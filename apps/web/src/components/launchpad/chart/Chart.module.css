@@ -337,7 +337,7 @@
  * it, and the Trade dock (81 px; a coin page has no tab bar, AppShell). It is in rem, as those rows grow with
  * the root text on a wider phone.
  * `svh` is the screen with the browser's bars shown, and it holds still while they slide, so scrolling
- * never resizes the chart. The controls row precedes the plot; dock measurements include it in the rows above.
+ * never resizes the chart. On the coin page the measured toolbar follows the plot.
  * The query is the chart's phone layout (`useMobileChartLayout`), so a touch screen wider than 760 px sizes the same way.
  */
 @media (max-width: 760px), (pointer: coarse) {
@@ -347,7 +347,7 @@
     --coin-chart-dock-grow: calc(clamp(20rem, 100svh - var(--coin-chart-dock-chrome) - var(--coin-chart-dock-gap, .5rem), 520px) - 428px);
     --kline-grow: var(--coin-chart-dock-grow, calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px));
   }
-  .chart[data-compact-chart] > .compactHead { order: 0; }
+  :global([data-bonding-coin]) .chart[data-compact-chart] > .compactHead { order: 1; }
 }
 @media (max-width: 760px) {
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
@@ -365,7 +365,7 @@
 .filterClose { grid-column: 1 / -1; justify-self: end; }
 
 
-/* Time controls precede the plot at every size and use its full width. */
+/* The toolbar uses the full width of the plot. */
 .compactHead { justify-content: flex-start; }
 .compactTools { flex: 1 1 100%; margin-inline-start: 0; }
 .compactTools .unitChoice { margin-inline-start: auto; }
@@ -380,3 +380,16 @@
   .tradersIcon svg { width: 1rem; height: 1rem; }
   .tradersToggle { gap: .25rem; }
 }
+
+.filterUnit { grid-column: 1 / -1; }
+.compactHead .compactTools[data-phone-tools] { gap: .25rem; align-items: center; flex-wrap: nowrap; padding-inline: .5rem; }
+.compactTools[data-phone-tools] .phoneRanges { flex: 1 1 0; min-inline-size: 11.5rem; }
+.phoneRanges button { padding-inline: .125rem; font-size: .8125rem; }
+.compactTools[data-phone-tools] .phoneTraders, .compactTools[data-phone-tools] .filterTrigger {
+  --control-pad-start: 0;
+  --control-pad-end: 0;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+.phoneTraders svg { width: 1.25rem; height: 1.25rem; }
+.phoneTraders[aria-pressed="true"] { color: var(--ink); background: var(--raised); }

@@ -774,9 +774,10 @@ function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, iden
   );
   return <>
     {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} stats={graduated && !phone ? overview : null}
-      pressure={<CoinPressure view={view} streamed={streamed} phone={phone} />} metadata={metadata} />} foot={foot}>{chart}</ChartCard> : price}
+      pressure={phone ? null : <CoinPressure view={view} streamed={streamed} />} metadata={metadata} />} foot={foot}>{chart}</ChartCard> : price}
     {!chart || !graduated || phone ? overview : null}
     {phoneProgress && facts ? <div className={clsx(styles.card, styles.progressFacts)}>{facts}</div> : null}
+    {chart && phone ? <CoinPressure view={view} streamed={streamed} compact /> : null}
     {activity}
   </>;
 }
@@ -980,10 +981,6 @@ function windowPressure(activity: HomeCoin["activity"] | null) {
   };
 }
 
-function marketVolumeFigure(market: ReturnType<typeof useHomeCoinMarket>, pool: ReturnType<typeof poolFacts>) {
-  return market.volume ?? (pool.exists && !market.hasVolumeSource && pool.dayVolumeUsd !== null ? readableUsd(pool.dayVolumeUsd) : undefined);
-}
-
 /**
  * The coin page's row of facts: how deep the pool is, what traded today, how many wallets bought,
  * how many hold, and how much of the supply the biggest holders between them hold.
@@ -1014,7 +1011,7 @@ function marketFacts(
   const liquidity = market.liquidityUsd === null ? (pool.exists ? waiting : null) : readableUsd(market.liquidityUsd);
   // The page's own read answers the day's volume, so the cell is never a skeleton when the page can
   // fill it: Home's figure when Home has one, the page's when it does not.
-  const volume = marketVolumeFigure(market, pool);
+  const volume = market.volume ?? (pool.exists && !market.hasVolumeSource && pool.dayVolumeUsd !== null ? readableUsd(pool.dayVolumeUsd) : undefined);
   return [
     { label: "Liquidity", value: liquidity },
     // The read's own freshness, not the FDV's: this cell is the day's volume from that read.
@@ -1039,20 +1036,10 @@ function poolFacts(view: View): Readonly<{ exists: boolean; dayVolumeUsd: string
 }
 
 /** The window's pressure, read from the row the facts above it already paid for. */
-function CoinPressure({ view, streamed, phone }: Readonly<{ view: View; streamed: LiveCoinStats | null; phone: boolean }>) {
+function CoinPressure({ view, streamed, compact }: Readonly<{ view: View; streamed: LiveCoinStats | null; compact?: boolean }>) {
   const market = useHomeCoinMarket(view.identity.coinType, streamed);
-  if (!phone || market.pressure) return <PressureBar pressure={market.pressure} />;
-  // On phones the full facts row is below the chart. Use the reserved band for
-  // independently known figures when the buy/sell split cannot be priced.
-  const holders = market.holders ?? view.coin?.stats.holders;
-  const volume = view.lifecycle === "migrated" && !view.pool ? null : marketVolumeFigure(market, poolFacts(view));
-  return <div className={styles.phoneContext}>
-    <PressureBar pressure={null} />
-    <dl className={styles.stats}>
-      <Fact label="24h volume" timing={market}>{volume ?? ABSENT}</Fact>
-      <Fact label="Holders">{holders?.toLocaleString("en-US") ?? ABSENT}</Fact>
-    </dl>
-  </div>;
+  if (compact && !market.pressure) return null;
+  return <PressureBar pressure={market.pressure} />;
 }
 
 function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed }: Readonly<{

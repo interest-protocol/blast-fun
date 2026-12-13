@@ -53,9 +53,6 @@
 .aside { grid-area: aside; }
 
 /* Which way the window leaned: one bar of dollars, with the wallets on each side under it. */
-.phoneContext { display: grid; align-items: center; }
-.phoneContext > * { grid-area: 1 / 1; }
-.phoneContext .stats { justify-content: space-between; }
 .pressure { display: grid; gap: .375rem; container-type: inline-size; }
 .pressureTrack { display: block; inline-size: 100%; block-size: .375rem; border-radius: var(--r-inner); overflow: hidden; }
 .pressureBuy { fill: var(--up); }
@@ -756,3 +753,25 @@
 /* The tape's pending bars: one line tall, so a row measures the same before and after its figures land. */
 .bone { block-size: .9375rem; inline-size: 100%; }
 .boneRank { block-size: .9375rem; inline-size: 1.375rem; }
+
+@media (max-width: 760px) {
+  .page[data-bonding-coin] .marketChart:has([data-compact-chart]) {
+    background: transparent;
+    padding-block: 0;
+    border-radius: 0;
+  }
+  .page[data-bonding-coin] .marketStats:not(.progressCard) {
+    background: transparent;
+    padding-inline: 0;
+  }
+  .page[data-bonding-coin] .marketStats:not(.progressCard) .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    text-align: center;
+    gap: .75rem .375rem;
+  }
+  .page[data-bonding-coin] .marketStats:not(.progressCard) .stats dd {
+    font-size: clamp(1rem, 5vw, 1.375rem);
+    font-weight: 650;
+    line-height: 1.25;
+  }
+}
