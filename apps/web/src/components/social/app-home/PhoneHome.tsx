@@ -55,7 +55,7 @@ import {
   type RowBuy,
 } from "./phone-home-model";
 import { FeedLive } from "#web/components/blast-ui/blocks/home/feed-live.tsx";
-import { useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
+import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
 import type { HomeController } from "./use-home-controller";
 import { shellWallet } from "../use-shell-portfolio";
 import { useAccountSwitchPending, useHeaderAccountState } from "../use-header-account-state";
@@ -102,6 +102,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const nowMs = useNow(serverNowMs, 30_000);
   // The kept trade is held here, above the tabs; every board updates it through the history it hands back.
   const { history: tradeHistory, kept: keptTrade } = useKeptTrade(useHomeTradeHistory());
+  useHomeMarketTicker(tradeHistory, live);
   // A trade by any public Blast account carries their callsign and face on the ticker.
   const tapeNames = useTapeNames();
   const balances = usePayBalances();

@@ -48,7 +48,7 @@ import { SUI_COIN, USDC_COIN } from "../swap/swap-dialog-model.ts";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useSignedOut } from "../use-following-rows";
 import { useTapeNames } from "../../buy-alerts/tape-names";
-import { useHomeBoard, useHomeTradeHistory, type StreamWord } from "../use-home-board";
+import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory, type StreamWord } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
@@ -124,6 +124,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const tab: DesktopHomeTab = home.tab;
   const launches = tab === "launches";
   const tradeHistory = useHomeTradeHistory();
+  useHomeMarketTicker(tradeHistory, streaming);
   // A trade by any public Blast account carries their callsign and face on the pill.
   const tapeNames = useTapeNames();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);

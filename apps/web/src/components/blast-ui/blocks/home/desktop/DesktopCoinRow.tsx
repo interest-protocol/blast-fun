@@ -1,5 +1,6 @@
 "use client";
 
+import { TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
@@ -89,6 +90,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
   const graduated = lane === "graduated";
   return (
     <div className={clsx("k-row lr2", styles.row, arrived)}>
+      <TradeFlash pop={pop} />
       <Link aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
       <span className={styles.tile}>
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />

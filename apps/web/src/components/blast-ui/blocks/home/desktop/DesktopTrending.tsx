@@ -1,5 +1,6 @@
 "use client";
 
+import { TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
@@ -216,6 +217,7 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
   const notable = coin.standout;
   return (
     <div className="tr-r" data-tr={coin.symbol} role="row">
+      <TradeFlash pop={row.pop} />
       <span className="tr-c0 num" role="cell"><span>{row.rank}</span></span>
       <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
       <Figure className="tr-pr" note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} pending={row.detailsPending} say={row.price?.say} text={row.price?.text} />

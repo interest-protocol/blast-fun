@@ -195,9 +195,9 @@ function AccountMenu({
   );
 }
 
-/** Counts buys since the pill appeared; the first one shows still, each later one slides in. */
+/** Flash the first fill after a quiet spell, then alternate animations for successive fills. */
 function useArrivals(id: string): number {
-  const [seen, setSeen] = useState({ id, count: 0 });
+  const [seen, setSeen] = useState({ id, count: 1 });
   if (seen.id !== id) {
     const next = { id, count: seen.count + 1 };
     setSeen(next);

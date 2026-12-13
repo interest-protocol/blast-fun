@@ -570,14 +570,17 @@ export class MarketStreamHub {
     const presale = this.subscribers.find(({ request }) => request.presale !== undefined)?.request.presale;
     const expected = this.subscribers.find(({ request }) => request.pools.length > 0 || request.expected !== null)?.request.expected ?? null;
     const coins: string[] = [];
+    const ticker: string[] = [];
     for (const { request } of this.subscribers) {
       if (!fitsExpected(request, expected)) continue;
       for (const pool of request.pools) if (pools.size < MARKET_STREAM_BUDGET.maxPoolsPerClient) pools.add(pool);
-      coins.push(...request.priceCoins ?? []);
+      // Trade-only listeners can use spare slots, never displace a displayed price.
+      const target = request.listener.tradeCue && !request.listener.prices ? ticker : coins;
+      target.push(...request.priceCoins ?? []);
     }
     // Create's quote coins first: a page's dollar rate rides one, so a long price list never pushes it out.
     const quotes = coins.filter((coin) => CREATE_QUOTE_TYPES.has(coin));
-    for (const coin of [...quotes, ...coins]) if (priceCoins.size < MARKET_STREAM_BUDGET.maxPriceCoinsPerClient) priceCoins.add(coin);
+    for (const coin of [...quotes, ...coins, ...ticker]) if (priceCoins.size < MARKET_STREAM_BUDGET.maxPriceCoinsPerClient) priceCoins.add(coin);
     const discovery = this.subscribers.some(({ request }) => request.discovery && fitsExpected(request, expected));
     const homeRank = this.subscribers.some(({ request }) => request.homeRank && fitsExpected(request, expected));
     const laneSet = new Set(this.subscribers.flatMap(({ request }) => fitsExpected(request, expected) ? request.homeLanes ?? [] : []));
