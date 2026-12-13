@@ -173,14 +173,14 @@
       "oneOf": [{ "type": "null" }, { "type": "array", "items": { "$ref": "#/$defs/coin" } }]
     },
     "vesting": {
-      "description": "The vesting entry includes presale allocations across linked wallets and utility schedules receiving or created by the authenticated active wallet. Owner href is /portfolio/vestings; public portfolios retain the paying sale website or null. Null (and listed) when the schedules cannot be read.",
+      "description": "The vesting entry includes presale allocations across linked wallets and utility schedules receiving or created by the authenticated active wallet. Owner href is /claims; public portfolios retain the paying sale website or null. Null (and listed) when the schedules cannot be read.",
       "oneOf": [
         { "type": "null" },
         {
           "type": "object",
           "properties": {
             "has_schedule": { "type": "boolean" },
-            "href": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 512, "pattern": "^(/portfolio/vestings|https://[^\\s/?#@:]+(/[^\\s#]*)?)$" }] }
+            "href": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 512, "pattern": "^(/claims|https://[^\\s/?#@:]+(/[^\\s#]*)?)$" }] }
           },
           "required": ["has_schedule", "href"],
           "additionalProperties": false

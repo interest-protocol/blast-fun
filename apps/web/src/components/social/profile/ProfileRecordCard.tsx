@@ -5,7 +5,7 @@ import { lazy, Suspense, useState } from "react";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { CLAIMS_PATH } from "#web/components/blast-ui/nav.ts";
+import { openProfileTool } from "./ProfileTools";
 import { ProfileClaimRow, ProfileRecord } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
@@ -83,7 +83,7 @@ export function ProfileRecordCard({ pnl, hidden, own, ownerCallsign, claimable, 
       amount={waiting ? <SkeletonText>••••••</SkeletonText> : total.text}
       claim={claim ? (
         <ProfileClaimRow
-          action={<KitButtonLink href={CLAIMS_PATH} size="sm" variant="primary">Claim</KitButtonLink>}
+          action={<KitButtonLink href="#claims" onClick={openProfileTool} size="sm" variant="primary">Claim</KitButtonLink>}
           total={claim}
         />
       ) : null}

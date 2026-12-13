@@ -8,12 +8,11 @@ import { Popover } from "@base-ui/react/popover";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import styles from "./AppShell.module.css";
-import { Button, ButtonLink, DisclosureButton, type ControlSize } from "./Button";
+import { Button, DisclosureButton, type ControlSize } from "./Button";
 import { CoinMark } from "./CoinMark";
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, ChevronIcon } from "./Icons";
+import { ArrowDownIcon, ArrowUpIcon, BridgeIcon } from "./Icons";
 import { LoadingIndicator } from "./LoadingIndicator";
 import { SkeletonText } from "./Skeleton";
-import { PORTFOLIO_PATH } from "./nav";
 import type { PortfolioSummaryState } from "./portfolio";
 
 /** Money moves the wallet offers; Bridge only when the bridge is on. */
@@ -44,9 +43,6 @@ export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "ch
             {note?.retry ? null : <BalanceValues portfolio={portfolio} hidden={hidden} amount={amount} loading={showLoading} />}
             {retry ? <Button className={styles.balanceAction} onClick={retry}>Try again</Button> : null}
             {actions && !switchingWallet ? <WalletMoves actions={actions} /> : null}
-            <Popover.Close disabled={switchingWallet} render={<ButtonLink className={styles.walletPortfolio} href={PORTFOLIO_PATH} prefetch={false} variant="ghost" />} nativeButton={false}>
-              View portfolio <ChevronIcon />
-            </Popover.Close>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

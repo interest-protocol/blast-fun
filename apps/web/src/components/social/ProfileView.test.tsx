@@ -111,14 +111,14 @@ test("one's own profile: Edit and Share, the three doors, the record and the sec
   const html = at(<ProfileScreen data={OWN} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
   assert.match(text(html), /EditShare/);
   assert.match(text(html), /SettingsInvitesClaims/);
-  assert.match(html, /href="\/settings"/);
-  assert.match(html, /href="\/invites"/);
-  assert.match(html, /href="\/portfolio\/claims"/);
+  assert.match(html, /href="#settings"/);
+  assert.match(html, /href="#invites"/);
+  assert.match(html, /href="#claims"/);
   assert.match(text(html), /PnL · Blast launches, since launch/);
   assert.match(text(html), /PositionsHistoryPosts/);
   // Someone else's: Follow and Share, no doors.
   const other = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "mira" });
-  assert.doesNotMatch(other, /href="\/settings"|href="\/invites"|href="\/portfolio\/claims"/);
+  assert.doesNotMatch(other, /href="#settings"|href="#invites"|href="#claims"/);
   assert.match(text(other), /Share/);
   assert.doesNotMatch(text(other), /History|Export CSV|Coin card/);
 });

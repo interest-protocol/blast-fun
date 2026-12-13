@@ -25,7 +25,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
-import { useAccountWallets, useWalletSuiName } from "../../account-wallets";
+import { useWalletSuiName } from "../../account-wallets";
 import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch";
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { portfolioQuery } from "../../queries";
@@ -192,9 +192,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const kit = useTradeKit();
   const captureViewer = useCaptureViewerScope();
   const client = useAppQueryClient();
-  const { accountId, address, walletCount, portfolio, shellState, summaryUpdatedAt, refresh, retryHoldings } = useHomeWalletPortfolio();
-  const { hasOther } = useAccountWallets();
-  const allWallets = hasOther || walletCount > 1;
+  const { accountId, address, portfolio, shellState, summaryUpdatedAt, refresh, retryHoldings } = useHomeWalletPortfolio();
   const name = useWalletSuiName(address);
   const activeWallet = homeWallet(address, name);
   const owner = accountId && address ? saleKey(accountId, address) : null;
@@ -462,7 +460,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     onOpenChange: setOpen,
   } : null;
 
-  const phone = signedIn ? phoneView(state, hidden, coins, figures, activeWallet, allWallets) : null;
+  const phone = signedIn ? phoneView(state, hidden, coins, figures, activeWallet) : null;
 
   return {
     state,
@@ -526,14 +524,13 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
 }
 
 /** The phone sheet once the read is in. */
-function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined, allWallets: boolean): Portfolio["phone"] {
+function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined): Portfolio["phone"] {
   if (state.status !== "ready") return null;
   const wallet = phoneWallet(state, hidden);
   return {
     // The sheet shows cents, as the desktop drawer does.
     total: figures?.total ?? wallet.value,
     activeWallet,
-    allWallets,
     pricedSubtotal: wallet.pricedSubtotal,
     today: wallet.today,
     presaleFunds: presaleFundsNote(state, hidden),

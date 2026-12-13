@@ -31,20 +31,15 @@ export async function generateMetadata({ params }: Readonly<{ params: Params }>)
  * every reader. A callsign no account holds (or one that is not a callsign)
  * renders the social not-found view; a Mission Control member who never opened
  * Blast gets its account on this first read.
- *
- * `?view=portfolio` was the separate public-portfolio screen. The profile now
- * carries the positions itself, so the address redirects here (the 2026-12-11
- * "Profile is the only place" board) and old links still land somewhere real.
  */
-export default async function CrewProfilePage({ params, searchParams }: Readonly<{ params: Params; searchParams: Promise<{ view?: string }> }>) {
+export default async function CrewProfilePage({ params }: Readonly<{ params: Params }>) {
   const { callsign } = await params;
   if (!isProfileCallsign(callsign)) notFound();
   await connection();
   const nowMs = requestNow();
-  const [profile, { trading }, search] = await Promise.all([
+  const [profile, { trading }] = await Promise.all([
     profileOf(callsign).then((value) => ({ ok: true as const, value })).catch(() => ({ ok: false as const, value: null })),
     requestLaunchFlags(),
-    searchParams,
   ]);
   if (!profile.ok) {
     recordMetric("social.profile_page", { outcome: "error" });
@@ -52,6 +47,5 @@ export default async function CrewProfilePage({ params, searchParams }: Readonly
   }
   if (!profile.value) notFound();
   if (profile.value.callsign !== callsign) redirect(`/@${profile.value.callsign}`);
-  if (search.view === "portfolio") redirect(profilePagePath(profile.value.callsign));
   return <ProfileView nowMs={nowMs} profile={profile.value} trading={trading} />;
 }

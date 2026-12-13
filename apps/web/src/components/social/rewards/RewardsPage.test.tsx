@@ -4,9 +4,9 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
-  PortfolioView,
-  type PortfolioViewData,
-} from "../portfolio/PortfolioView";
+  ClaimsView,
+  type ClaimsViewData,
+} from "../portfolio/ClaimsView";
 import { RewardsSection, type RewardsPageData } from "./RewardsPage";
 import { staticRounds } from "../../../../test/fixtures/social/rewards/static-rounds.ts";
 import {
@@ -136,15 +136,10 @@ test("reward panels retain closing content but immediately remove keyboard acces
   assert.equal(panel.hasAttribute("aria-hidden"), false);
 });
 
-test("OA-45, TS-5: Portfolio's Claims tab shows the rewards that came in", async (t) => {
-  const data: PortfolioViewData = {
+test("OA-45, TS-5: Claims shows the rewards that came in", async (t) => {
+  const data: ClaimsViewData = {
     mode: "ready",
     portfolio: "ready",
-    figures: { total: 1, coins: 1, committed: 0, claimable: 0 },
-    today: null,
-    isPublic: false,
-    coins: [],
-    prices: new Map(),
     holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] },
     holdingsFailed: false,
     hidden: false,
@@ -163,25 +158,9 @@ test("OA-45, TS-5: Portfolio's Claims tab shows the rewards that came in", async
     container.remove();
   });
   await act(async () =>
-    root.render(withQueryClient(createTestQueryClient(), <AppRouterContext value={router}><PortfolioView data={data} nowMs={sample.nowMs} /></AppRouterContext>)),
+    root.render(withQueryClient(createTestQueryClient(), <AppRouterContext value={router}><ClaimsView data={data} nowMs={sample.nowMs} /></AppRouterContext>)),
   );
-  const tab = (label: string) =>
-    [...container.querySelectorAll<HTMLButtonElement>('#pfTabs [role="tab"]')].find((button) => button.textContent === label)!;
-  await act(async () => tab("Claims").click());
-  const html = container.innerHTML;
-  assert.deepEqual(
-    [...container.querySelectorAll('#pfTabs [role="tab"]')].map((button) => button.textContent),
-    ["Coins", "Presales", "Claims"],
-  );
-  assert.equal(tab("Claims").getAttribute("aria-selected"), "true");
-  assert.match(
-    text(html),
-    /Claims .*Received ≈ \$21\.23.*By coin/,
-  );
-  assert.match(html, /aria-labelledby="pft-claims"[^>]*role="tabpanel"/);
-  await act(async () => tab("Coins").click());
-  const coins = container.innerHTML;
-  assert.doesNotMatch(coins, /Latest/);
+  assert.match(text(container.innerHTML), /Holder rewards .*Received ≈ \$21\.23.*By coin/);
 });
 
 test("OA-46: the page — back to Portfolio, the two figures, By coin with one collapsed row per coin", () => {

@@ -1,14 +1,5 @@
 "use client";
 
-/*
- * The profile, and the only place: who you are, your record, and your positions and posts, with
- * quiet doors into Settings, Invites and Claims (the 2026-12-11 "Profile is the only place" board).
- * The pill in the header is your wallet and answers "what have I got"; this page is your record and
- * answers "how have I done", and holds the positions and the public portfolio that used to be a
- * screen of their own (`?view=portfolio`, which now redirects here).
- *
- * Presentational: every figure comes from `ProfileView` (or a fixture).
- */
 import { personName } from "@blast/core/web/format.ts";
 import clsx from "clsx";
 import { use, type ReactNode } from "react";
@@ -22,7 +13,7 @@ import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import { BoltIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { GearIcon, MailIcon, PenIcon, ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
 import { ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { CLAIMS_PATH, INVITES_PATH, SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
+import { ProfileTools, openProfileTool, useProfileTool } from "./ProfileTools";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
@@ -75,14 +66,14 @@ function Actions({ own, callsign, onEdit, onShare }: Readonly<{
   );
 }
 
-/** The three screens the profile keeps behind it, each with its own back bar. */
+/** Owner-only sections keep the same identity and wallet context. */
 function Doors() {
   const warm = use(WarmAccountSettingsContext);
   return (
     <>
-      <KitButtonLink href={SETTINGS_PATH} onFocus={warm} onPointerEnter={warm} icon={<GearIcon />} size="sm" variant="text">Settings</KitButtonLink>
-      <KitButtonLink href={INVITES_PATH} icon={<MailIcon />} size="sm" variant="text">Invites</KitButtonLink>
-      <KitButtonLink href={CLAIMS_PATH} icon={<BoltIcon />} size="sm" variant="text">Claims</KitButtonLink>
+      <KitButtonLink href="#settings" onClick={openProfileTool} onFocus={warm} onPointerEnter={warm} icon={<GearIcon />} size="sm" variant="text">Settings</KitButtonLink>
+      <KitButtonLink href="#invites" onClick={openProfileTool} icon={<MailIcon />} size="sm" variant="text">Invites</KitButtonLink>
+      <KitButtonLink href="#claims" onClick={openProfileTool} icon={<BoltIcon />} size="sm" variant="text">Claims</KitButtonLink>
     </>
   );
 }
@@ -152,21 +143,25 @@ export function ProfileScreen({
   const name = personName(profile);
   const recordAllowed = own || (!profile.private && profile.portfolio_public);
   const closed = profile.private && !own;
+  const tool = useProfileTool(own);
   return (
     <ProfileBoard busy={loading} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
       <Identity loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />
+      {tool ? <ProfileTools tool={tool} nowMs={nowMs} /> : null}
       {closed ? (
         <PrivateNote />
       ) : (
         <>
-          {recordAllowed ? <ProfileRecordCard claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
-          <ProfileSectionsCard
-            callsign={profile.callsign}
-            holdings={holdingsFor(profile, data, pnl)}
-            loading={loading}
-            nowMs={nowMs}
-            own={own}
-          />
+          <div hidden={!!tool} className={styles.overview}>
+            {recordAllowed ? <ProfileRecordCard claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
+            <ProfileSectionsCard
+              callsign={profile.callsign}
+              holdings={holdingsFor(profile, data, pnl)}
+              loading={loading}
+              nowMs={nowMs}
+              own={own}
+            />
+          </div>
         </>
       )}
       {sheet}

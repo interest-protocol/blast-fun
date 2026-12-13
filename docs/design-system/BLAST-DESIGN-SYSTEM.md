@@ -145,10 +145,7 @@ Competitions, Swap, phones and the shared library sheet.
     (2:1 on phones). Create recommends 3072 × 1024 px, at least 1536 × 512,
     with logos inside the centre safe area.
 - **Page structure** (2026-11-14, TS-5, KA-2):
-  - A tab row offers at most three choices. Portfolio is Coins · Presales ·
-    Claims. Claims holds vesting unlocks, holder rewards, creator earnings
-    and your launches; `/portfolio/vestings`, `/rewards` and `/launches`
-    redirect to `/portfolio/claims`. The presale catalog is Live · Upcoming ·
+  - A tab row offers at most three choices. Profile holds positions, trading history and account tools. Claims includes vesting unlocks, holder rewards, creator earnings and launches. The presale catalog is Live · Upcoming ·
     Ended. What you created lives on your profile, and an old `?view=mine`
     link opens it.
   - Your profile is Created · Backed · Activity; someone else's is Backed ·

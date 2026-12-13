@@ -34,7 +34,7 @@ test("each public page address maps to its family; every other path to none", ()
     "/": "home", "/feed": "home", "/coin/0xabc": "coin", "/presale": "presale",
     "/presale/7": "presale", "/competitions": "competitions", "/competitions/s1": "competitions",
     "/@kai": "profile", "/crew/kai": "profile", "/p/a-1": "post",
-    "/crew/kai/followers": null, "/portfolio": null, "/settings": null, "/bonding": null, "/api/social/me": null,
+    "/crew/kai/followers": null, "/claims": null, "/settings": null, "/bonding": null, "/api/social/me": null,
   };
   for (const [path, family] of Object.entries(cases)) assert.equal(pageCacheFamily(path), family, path);
   // No family has a stored twin: the spike's `/bonding` twin went with its page.

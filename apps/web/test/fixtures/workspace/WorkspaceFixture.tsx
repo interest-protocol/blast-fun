@@ -111,7 +111,7 @@ function FixturePage({
   return (
     <div id="view">
       <h1>
-        {path === "/" ? "Home" : path === "/presale" ? "Presales" : "Portfolio"}
+        {path === "/" ? "Home" : path === "/presale" ? "Presales" : "Profile"}
       </h1>
       <p role="note">
         Test fixture · API and asset outcomes are simulated. No transaction send
@@ -126,8 +126,8 @@ function FixturePage({
           Presales
         </Link>{" "}
         ·{" "}
-        <Link prefetch={false} href="/portfolio?tab=coins#holdings">
-          Portfolio
+        <Link prefetch={false} href="/@fixture-reader">
+          Profile
         </Link>
       </p>
       <p>

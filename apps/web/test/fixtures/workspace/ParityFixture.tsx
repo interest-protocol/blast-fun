@@ -47,10 +47,7 @@ import { InvitesPage } from "../../../src/components/social/referrals/InvitesPag
 import { ProfileFollow } from "../../../src/components/social/profile/ProfileFollow.tsx";
 import { CompetitionHero } from "../../../src/components/social/competitions/CompetitionHeader.tsx";
 import competitionStyles from "../../../src/components/social/competitions/CompetitionScreen.module.css";
-import { PortfolioView } from "../../../src/components/social/portfolio/PortfolioView.tsx";
 import { LaunchRewards } from "../../../src/components/social/launch-rewards/LaunchRewards.tsx";
-import { portfolioCoverage, portfolioFigures, pricedFigures } from "../../../src/components/social/portfolio/portfolio-model.ts";
-import { shellPortfolioSummary } from "../../../src/components/social/use-shell-portfolio.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATE_DEFAULT_FEE_POLICY } from "@blast/core/modules/social/create/model.ts";
@@ -59,7 +56,7 @@ import { FIXTURE_NOW } from "../../../../../packages/core/test/fixtures/presale-
 import { walletHolderRewardsBody, walletLaunchRewardsBody } from "../../../../../packages/core/test/fixtures/modules/launchpad-coin/rewards-fixtures.ts";
 import { proofCoinTypes, proofCoins, proofHistory, proofMarket, proofThread } from "./redesign-fixtures";
 import {
-  COMPETITION, HAPPENING, HOLDERS, HOME_COINS, INVITEES, MEMBERS_TOTAL, NOW, OPENS, PORTFOLIO, PORTFOLIO_COINS, RANK,
+  COMPETITION, HAPPENING, HOLDERS, HOME_COINS, INVITEES, MEMBERS_TOTAL, NOW, OPENS, PORTFOLIO, RANK,
   SALE_COINS, SHELL_PORTFOLIO, SHELL_VIEWER, WATCHLIST, homeCoinsByIds, presalesPage, pricesFor, termsDetail, tradingDetail,
 } from "./parity-fixtures";
 
@@ -347,36 +344,9 @@ function Surface({ surface, variant, snapshot }: Readonly<{ surface: string; var
   if (surface === "create") return <SignedIn><CreateView onList={noop} onLogo={noop} onRetry={noop} signIn={<a href="/sign-in">Sign in</a>} state={variant === "blank-review" ? (createStore.reset({ ...raiseState(""), draft: blankDraft(), step: "review" }), createStore.get()) : raiseState(variant)} /></SignedIn>;
   if (surface === "sections") return <ProfileSectionsCard callsign="kaimoreno" holdings={null} nowMs={NOW} own />;
   if (surface === "competitions") return <SignedIn><div className={competitionStyles.screen}><PageHeader title="Competitions" /><CompetitionHero competition={snapshot?.competition ?? COMPETITION} membersTotal={MEMBERS_TOTAL} nowMs={snapshot?.nowMs ?? NOW} /></div></SignedIn>;
-  if (surface === "portfolio") return <PortfolioSurface variant={variant} />;
   if (surface === "rewards") return <SignedIn><PageHeader title="Rewards" /><LaunchRewards active addresses={[FIXTURE_WALLET]} hidden={false} /></SignedIn>;
   return <p>Unknown surface.</p>;
 }
-
-function portfolioFixture(variant: string) {
-  if (variant !== "unpriced" && variant !== "empty") return PORTFOLIO;
-  return {
-    ...PORTFOLIO,
-    balances: { sui: { atoms: "0", usd: "0.00" }, usdc: { atoms: "0", usd: "0.00" } },
-    commitments: { committed_usd: "0.00", claimable_usd: "0.00" },
-    coins: variant === "empty" ? [] : PORTFOLIO.coins?.filter((coin) => coin.value_usd === null) ?? [],
-  };
-}
-
-function PortfolioSurface({ variant }: Readonly<{ variant: string }>) {
-    const unpriced = variant === "unpriced";
-    const portfolio = portfolioFixture(variant);
-    const historyRead = variant === "loading" ? { status: "loading" as const } : variant === "error" ? { status: "error" as const, retry: noop } : { status: "ready" as const, trend: null, first: null, last: null };
-    return (
-      <PortfolioView
-        nowMs={NOW}
-        data={{
-          mode: variant === "visitor" ? "visitor" : variant === "loading" ? "loading" : "ready", portfolio: variant === "loading" ? "loading" : variant === "error" ? "error" : "ready", figures: portfolioFigures(portfolio), valuation: portfolioCoverage(portfolio), priced: pricedFigures(portfolio),
-          today: null, history: { "1w": historyRead, "1m": historyRead, all: historyRead }, isPublic: false, coins: variant === "empty" || variant === "loading" ? [] : unpriced ? PORTFOLIO_COINS.filter((coin) => coin.usd === null) : PORTFOLIO_COINS, prices: new Map(), holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] },
-          holdingsFailed: false, hidden: false, rewards: { status: variant === "loading" ? "loading" : "ready", coins: [], latest: [], retry: noop },
-        }}
-      />
-    );
- }
 
 const narrowQuery = "(max-width: 1219px)";
 const narrow = () => window.matchMedia(narrowQuery).matches;
@@ -387,11 +357,10 @@ function NarrowOnly({ children }: Readonly<{ children: ReactNode }>) {
   return shown ? <div data-parity-narrow="" style={{ display: "grid", gap: "0.75rem", margin: "0.75rem 0" }}>{children}</div> : null;
 }
 
-function fixtureShellPortfolio(surface: string, variant: string, member: boolean): PortfolioSummaryState {
+function fixtureShellPortfolio(variant: string, member: boolean): PortfolioSummaryState {
   if (!member) return { status: "unavailable" };
   if (variant === "loading") return { status: "loading" };
-  if (surface !== "portfolio") return SHELL_PORTFOLIO;
-  return { status: "ready", summary: shellPortfolioSummary(portfolioFixture(variant), new Map()) };
+  return SHELL_PORTFOLIO;
 }
 
 export function ParityFixture({ initial }: Readonly<{ initial?: { surface: string; variant: string; theme: string; shell: string; transition: string } & ServerFixture }>) {
@@ -409,7 +378,7 @@ export function ParityFixture({ initial }: Readonly<{ initial?: { surface: strin
   const variant = initial?.transition ? resolved ? initial.transition : "loading" : requestedVariant;
   const shell = useSyncExternalStore(noSubscription, param("shell", "visitor"), () => initial?.shell ?? "visitor");
   const member = shell === "member" && variant !== "visitor";
-  const shellPortfolio = fixtureShellPortfolio(surface, variant, member);
+  const shellPortfolio = fixtureShellPortfolio(variant, member);
   const aside = surface === "watchlist" ? <WatchlistCard nowMs={NOW} rows={variant === "empty" ? [] : WATCHLIST} /> : surface === "coin" ? <SignedIn><SaleAside detail={tradingDetail()} kit={null} nowMs={FIXTURE_NOW} /></SignedIn> : undefined;
   const overlays = surface === "holders" ? <BlastMode view="holders" /> : surface === "blast-rows" ? <BlastMode view="rows" /> : undefined;
   return (

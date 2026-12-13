@@ -26,7 +26,7 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   give null USD. `wallet_sync` distinguishes initial sync and stale holdings.
  * - `vesting`: presale allocations across linked wallets plus covered utility
  *   schedules receiving or created by the authenticated active wallet (the same
- *   scope as `/me/vesting`). The owner's `href` opens `/portfolio/vestings`.
+ *   scope as `/me/vesting`). The owner's `href` opens `/claims`.
  *   Public portfolios retain the paying sale's website for presale allocations.
  *   An unavailable required schedule read stays null and listed in `unavailable`.
  * - The public read (OA-10, below) answers the same body, `coins` and
@@ -171,7 +171,7 @@ export const NO_PORTFOLIO_TREND: PortfolioTrend = Object.freeze({
  *   Account required, `private, no-store`.
  * - `GET /api/social/profiles/{callsign}/portfolio/history?range=`: a public
  *   portfolio's, only the days since it became public, refused as
- *   `portfolio_private` otherwise, as `/portfolio` is.
+ *   `portfolio_private` otherwise.
  */
 export const PORTFOLIO_HISTORY_RANGES = ["1w", "1m", "all"] as const;
 export type PortfolioHistoryRange = (typeof PORTFOLIO_HISTORY_RANGES)[number];
@@ -445,14 +445,14 @@ export const socialPortfolioSchema = z
             z.null(),
             z
               .string()
-              .regex(/^(\/portfolio\/vestings|https:\/\/[^\s\/?#@:]+(\/[^\s#]*)?)$/)
+              .regex(/^(\/claims|https:\/\/[^\s\/?#@:]+(\/[^\s#]*)?)$/)
               .max(512),
           ]),
         }),
       ])
       .register(portfolioSchemaMetadata, {
         description:
-          "The vesting entry includes presale allocations across linked wallets and utility schedules receiving or created by the authenticated active wallet. Owner href is /portfolio/vestings; public portfolios retain the paying sale website or null. Null (and listed) when the schedules cannot be read.",
+          "The vesting entry includes presale allocations across linked wallets and utility schedules receiving or created by the authenticated active wallet. Owner href is /claims; public portfolios retain the paying sale website or null. Null (and listed) when the schedules cannot be read.",
       }),
     totals: z.xor([
       z.null(),

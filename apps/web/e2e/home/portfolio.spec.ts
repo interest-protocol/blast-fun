@@ -224,7 +224,6 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
   await pay.waitFor({ state: "hidden" });
   await openSheet(page);
   await holding(page, "MOON").waitFor();
-  assert.equal(await sheet(page).getByRole("link", { name: "All wallets" }).getAttribute("href"), "/portfolio");
   assert.deepEqual(scopedViews, new Set(["summary", "full"]));
 });
 

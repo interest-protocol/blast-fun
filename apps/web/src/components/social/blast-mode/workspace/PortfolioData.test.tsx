@@ -29,7 +29,7 @@ const guest: ActionAccountSession = { status: "ready", account: null, sessionSta
 
 async function mounted(identity: ActionAccountSession = guest, reply: typeof fetch = async () => Response.json({}), mobile = false, kit?: TradeKit) {
   document.body.innerHTML = '<div data-blast-ui><main id="main"></main><div id="mount"></div></div>';
-  window.history.replaceState(null, "", "/portfolio?tab=rewards#untouched");
+  window.history.replaceState(null, "", "/@fixture?tab=history#untouched");
   window.matchMedia = query => ({ matches: query.includes("prefers-reduced-motion") || (mobile && query.includes("1099")), media: query, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false });
   const store = createWorkspaceStore();
   store.selectDataView("Portfolio");
@@ -89,7 +89,7 @@ test("Portfolio distinguishes guest, pending identity, read error and account se
     await page.identity({ ...guest, sessionStatus: "authenticated" });
     assert.match(document.body.textContent!, /Finish setting up your account/);
     assert.equal(page.requests.length, 0);
-    assert.equal(window.location.pathname + window.location.search + window.location.hash, "/portfolio?tab=rewards#untouched");
+    assert.equal(window.location.pathname + window.location.search + window.location.hash, "/@fixture?tab=history#untouched");
   } finally { await page.dispose(); }
 });
 

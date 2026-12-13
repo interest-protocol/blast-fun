@@ -240,7 +240,7 @@ test("background music keeps playing across navigation and tab switches until tu
   assert.equal(audio.loop, true);
   assert.equal(audio.paused, false, "the listener starts the music");
   assert.equal(window.sessionStorage.getItem("blast.backgroundMusic"), "true", "a reload can recover the on choice");
-  await navigate("/portfolio");
+  await navigate("/presale");
   assert.equal(audio.paused, false, "the route change keeps the same track playing");
   Object.defineProperty(document, "hidden", { value: true, configurable: true });
   try {

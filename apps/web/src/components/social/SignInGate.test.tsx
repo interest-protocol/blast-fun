@@ -98,7 +98,7 @@ test("the shell: a visitor gets the top bar's Sign in, the page in <main>, the t
   assert.match(profile, /<p>Notice<\/p><div[^>]*id="view"/);
   assert.ok(!profile.includes("<p>Rail</p>"));
   // Every other route keeps its right column, and what the page lends it.
-  const filled = shellAt("/portfolio", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
+  const filled = shellAt("/claims", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
   assert.match(filled, /<p>Notice<\/p><div[^>]*id="view"/);
   assert.match(filled, /<aside aria-label="What&#x27;s happening".*<p>Rail<\/p>/s);
 });

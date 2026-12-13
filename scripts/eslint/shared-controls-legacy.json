@@ -74,8 +74,6 @@
   "apps/web/src/components/social/notifications/NotificationsView.tsx": 0,
   "apps/web/src/components/social/onboarding/CallsignField.tsx": 1,
   "apps/web/src/components/social/portfolio/holding-search.tsx": 0,
-  "apps/web/src/components/social/portfolio/PortfolioLoading.tsx": 0,
-  "apps/web/src/components/social/portfolio/PortfolioView.tsx": 0,
   "apps/web/src/components/social/post/PostCard.tsx": 0,
   "apps/web/src/components/social/post/PostFollow.tsx": 0,
   "apps/web/src/components/social/post/PostMenu.tsx": 3,

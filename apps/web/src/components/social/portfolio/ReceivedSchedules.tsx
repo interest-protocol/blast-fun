@@ -11,11 +11,11 @@ import { scheduleState } from "#web/components/vesting/detail-schedule.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSocialViewer } from "../SignInGate.tsx";
-import { RowSkeletons } from "./HoldingsSkeleton.tsx";
+import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { schedulesPaying } from "./received-schedules.ts";
 // The row shape lives with the profile rows these mirror; the Claims section wrapper with the portfolio.
 import rowStyles from "../profile/Profile.module.css";
-import styles from "./Portfolio.module.css";
+import styles from "./Claims.module.css";
 
 /**
  * Schedules that pay this trader and came from the standalone vesting tool,
@@ -53,7 +53,7 @@ export function ReceivedSchedules({ nowMs, hasSchedule }: Readonly<{ nowMs: numb
   return <section aria-labelledby="pf-received" className={styles.claimsPart}>
     <h3 className={styles.claimsH} id="pf-received">Schedules paying you</h3>
     {read.isError ? <EmptyState compact heading={3} role="alert" title="Your schedules could not load" /> : null}
-    {read.isError || schedules !== undefined ? null : <RowSkeletons kind="vestings" label="Loading your schedules" />}
+    {read.isError || schedules !== undefined ? null : <PendingPanel label="Loading your schedules" />}
     {schedules?.length === 0 ? <EmptyState compact heading={3} title="Nothing vesting to you" /> : null}
     {schedules?.length ? <div className={rowStyles.pfList}>
       {schedules.map((schedule) => <ScheduleRow key={schedule.schedule_id} nowMs={nowMs} schedule={schedule} />)}

@@ -49,7 +49,6 @@ for (const scenario of ["visitor", "positions", "empty", "retry"] as const) {
     assert.equal(window.location.pathname, "/presale");
     assert.equal(container.querySelector('[aria-label="View"] button[aria-pressed="true"]')?.textContent, "Backed");
     assert.equal(container.querySelectorAll('[aria-label="View"] button').length, 3);
-    assert.equal(container.querySelector('[href="/portfolio?tab=presales"]'), null);
     assert.equal(container.querySelector('[role="tablist"]'), null);
     if (scenario === "visitor") {
       assert.match(container.textContent!, /Sign in to see the presales you’ve backed/);

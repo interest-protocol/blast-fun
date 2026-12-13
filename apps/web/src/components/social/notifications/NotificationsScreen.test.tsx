@@ -147,7 +147,6 @@ test("the page is notifications and nothing else: no vesting reminder, and no ho
   const page = await mount(t, true);
   assert.equal(page.unread(), 0);
   // Jose, 2026-12-11: V2 has no vesting, and notifications is notifications.
-  assert.equal(page.container.querySelector('a[href^="/portfolio"]'), null);
   assert.doesNotMatch(page.container.textContent ?? "", /vesting/i);
   assert.match(page.container.textContent ?? "", /Nothing yet/);
   // The screen no longer polls the holdings read for a reminder it does not draw: the
@@ -159,7 +158,6 @@ test("the page is notifications and nothing else: no vesting reminder, and no ho
   // A row points at the coin, which is where the reader can act.
   assert.ok(page.container.querySelector('a[href="/coin/a"]'));
   assert.equal(page.unread(), 0);
-  assert.equal(page.container.querySelector('a[href^="/portfolio"]'), null);
 });
 
 test("a failed seen write shows the unread rows again and does not retry in a loop", async (t) => {

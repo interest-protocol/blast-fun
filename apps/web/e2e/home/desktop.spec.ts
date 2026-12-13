@@ -496,10 +496,9 @@ test("desktop: the rail holds primary actions and guest preferences open Hotkeys
   const rail = page.getByRole("navigation", { name: "Primary" });
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Blast home", "Launch", "Home", "Swap", "Portfolio", "Search", "More", "Send feedback", "Theme: switch light or dark", "Notifications",
+    "Blast home", "Launch", "Home", "Swap", "Search", "More", "Send feedback", "Theme: switch light or dark", "Notifications",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
-  assert.equal(await rail.getByRole("link", { name: "Portfolio" }).getAttribute("href"), "/portfolio");
   assert.equal(await rail.getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
 
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");

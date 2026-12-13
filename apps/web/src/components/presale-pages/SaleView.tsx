@@ -53,7 +53,6 @@ import { encodeTradeAction } from "#web/components/social/coins/swap-model.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useHeldBlast, type HeldBlastTarget } from "#web/components/social/commit/use-held-blast.ts";
 import { useViewerFollow, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
-import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
 import { BACK_PLACES } from "#web/components/social/bonding/coin-back-place.ts";
 import { presalePreviewUrl, presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
@@ -97,8 +96,6 @@ function referrerLabel(path: string, current: string): string | null {
       return null;
     }
   }
-  const portfolioTab = portfolioTabAt(path);
-  if (portfolioTab !== null) return `Back to ${portfolioTab}`;
   return path === PRESALES_PATH && path === current ? null : pageLabel(path);
 }
 

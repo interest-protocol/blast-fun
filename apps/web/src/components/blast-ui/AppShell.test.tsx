@@ -39,7 +39,7 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
   );
 }
 
-test("the rail is the helmet, Launch, then Home, Swap, Portfolio, Search and More, then feedback, theme and the bell at its foot, each named beside its icon", () => {
+test("the rail is the helmet, Launch, then Home, Swap, Search and More, then feedback, theme and the bell at its foot, each named beside its icon", () => {
   const html = shell();
   const document = new JSDOM(html).window.document;
   const rail = document.querySelector('nav[aria-label="Primary"]')!;
@@ -47,7 +47,7 @@ test("the rail is the helmet, Launch, then Home, Swap, Portfolio, Search and Mor
   assert.equal(brand.getAttribute("aria-label"), "Blast home");
   assert.equal(brand.getAttribute("href"), "/");
   assert.equal(brand.textContent, "Blast");
-  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Launch", "Home", "Swap", "Portfolio", "Search", "More"]);
+  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Launch", "Home", "Swap", "Search", "More"]);
   // The open rail's names are decorative: each control keeps its own accessible name, and no tooltip is left.
   assert.ok(places.every((item) => item.classList.contains("navItem") && item.querySelector("svg") && item.querySelector('.navLabel[aria-hidden="true"]')?.textContent === item.getAttribute("aria-label")));
   assert.equal(rail.querySelector("[data-base-ui-tooltip-trigger], [data-popup-open]"), null);
@@ -56,7 +56,6 @@ test("the rail is the helmet, Launch, then Home, Swap, Portfolio, Search and Mor
   assert.deepEqual(foot.map((item) => item.querySelector(".navLabel")?.textContent), ["Send feedback", "Theme", "Notifications"]);
   assert.equal(rail.getAttribute("data-open"), null, "the rail rests closed on the first paint");
   assert.equal(rail.querySelector('a[aria-label="Home"]')?.getAttribute("aria-current"), "page");
-  assert.equal(rail.querySelector('a[aria-label="Portfolio"]')?.getAttribute("href"), "/portfolio");
   assert.equal(rail.querySelector('button[aria-label="Swap"]')?.getAttribute("aria-haspopup"), "dialog");
   assert.equal(rail.querySelector('button[aria-label="Search"]')?.getAttribute("aria-keyshortcuts"), "/");
   assert.equal(rail.querySelector('button[aria-label="More"]')?.getAttribute("aria-haspopup"), "menu");
@@ -100,7 +99,7 @@ test("the account bar puts the bell, then the wallet pill and the account; Launc
   assert.doesNotMatch(bar, /href="\/launch"/, "the top bar no longer carries Launch");
   assert.doesNotMatch(bar, /Fund|class="button deposit"/);
   assert.match(bar, /<button(?=[^>]*aria-label="Portfolio value, \$4,760\.34)(?=[^>]*data-ui-size="chip")(?=[^>]*data-ui-disclosure="")[^>]*class="button accountBalance"/);
-  for (const pathname of ["/feed", "/presale", "/portfolio", "/notifications", "/competitions", "/create"]) {
+  for (const pathname of ["/feed", "/presale", "/notifications", "/competitions", "/create"]) {
     assert.equal(new JSDOM(shell({}, pathname)).window.document.querySelector("main .pageWallet"), null);
   }
   const coin = at("/coin/0x1", <AppShell portfolio={READY} signInHref="/sign-in" signedIn viewer={KAI}><div><Link href="/">Back</Link><CoinPageWallet /></div><h1>Coin detail</h1></AppShell>);
@@ -110,7 +109,6 @@ test("the account bar puts the bell, then the wallet pill and the account; Launc
   assert.equal(coinWallet.previousElementSibling?.textContent, "Back");
   assert.equal(coinMain.querySelectorAll(".pageWallet").length, 1);
   assert.ok(!bar.includes('USD') && !bar.includes('today'));
-  assert.match(shell({}, "/portfolio"), /<a aria-current="page" aria-label="Portfolio" class="navItem"[^>]*href="\/portfolio">/);
 });
 
 test("the site's shell has no Blast Mode control", () => {
@@ -183,7 +181,7 @@ test("the account avatar marks the viewer's profile and Settings", () => {
     const document = new JSDOM(shell({}, path)).window.document;
     assert.equal(document.querySelector("button.topbarAvatar")?.getAttribute("data-current"), "true", path);
   }
-  for (const path of ["/", "/portfolio", "/@nova"]) {
+  for (const path of ["/", "/@nova"]) {
     const document = new JSDOM(shell({}, path)).window.document;
     assert.equal(document.querySelector('button.topbarAvatar[data-current="true"]'), null, path);
   }

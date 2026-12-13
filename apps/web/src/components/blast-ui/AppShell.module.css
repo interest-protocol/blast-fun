@@ -128,7 +128,7 @@
 }
 
 /*
- * The Portfolio and Notifications boards: the title row spans the right column
+ * The Notifications board: the title row spans the right column
  * too, so its actions end at the page's right edge; the column's first card
  * starts under it (AppShell places it). A sale page's column starts beside its title.
  */
@@ -530,9 +530,7 @@
 /*
  * 64px with no divider: the helmet at the page's left edge, then the wallet
  * pill, Launch and the account ball at its right edge, 8px apart. The material
- * fades out where the page meets it, so content scrolls beneath it. Portfolio
- * and Settings carry their own wallet actions, so there the bar has no pill
- * (the shell leaves it out).
+ * fades out where the page meets it, so content scrolls beneath it.
  */
 .topbar {
   grid-column: 2 / -1;
@@ -671,7 +669,6 @@
 .walletMove svg { width: 1.25rem; height: 1.25rem; color: var(--pink); }
 .walletMove:active { transform: scale(.96); }
 @media (hover: hover) and (pointer: fine) { .walletMove:hover { background: var(--track); } }
-.walletPortfolio { width: 100%; margin-top: 0.5rem; min-height: max(44px, 2.75rem); color: var(--pink); }
 .balanceAction { width: 100%; min-height: max(44px, 2.75rem); }
 .balanceDescription + .balanceAction { margin-top: 1rem; }
 /* On a phone the popover spans the screen with even 16px sides instead of hanging off the chip's right edge. */
@@ -1085,16 +1082,7 @@
   .shell.shell[data-home-header] .main { padding: 0; }
   /* The Launch form caps its own width. Center it in the full workspace beside the rail. */
   .shell[data-launch-route] { --page-max: var(--home-measure); }
-  .shell[data-portfolio] {
-    grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, 1fr) var(--aside) calc(var(--home-gutter-right) + var(--lead));
-  }
   .shell > .deskHeader > :global(.bar) {
     margin-inline-start: calc(-1 * var(--lead));
   }
-}
-@media (min-width: 761px) and (max-width: 1219px) {
-  .shell[data-portfolio] {
-    grid-template-columns: var(--rail) minmax(0, 1fr) var(--home-gutter-right);
-  }
-  .shell[data-portfolio] .main { padding-inline-end: 0; }
 }
