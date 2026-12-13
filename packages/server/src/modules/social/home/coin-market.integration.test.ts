@@ -638,6 +638,7 @@ test("public trader totals include live holdings and omit missing costs, unclass
     await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [A.maya]);
     await admin.query("UPDATE blast_infra_fixture.activity SET usd_value = NULL WHERE checkpoint = 57000");
     assert.deepEqual(await read(), []);
-    await admin.query("UPDATE blast_infra_fixture.activity SET usd_value = 10, event_slot = 4294967295 WHERE checkpoint = 57000");
+    await admin.query("UPDATE blast_infra_fixture.activity SET usd_value = 10, event_slot = 4294967295, venue = 'cetus' WHERE checkpoint = 57000");
+    await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 57001");
     assert.deepEqual(await read(), []);
   }));

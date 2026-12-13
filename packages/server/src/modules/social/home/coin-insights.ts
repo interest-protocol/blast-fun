@@ -19,7 +19,7 @@ const TRADE_KINDS = ["trade_buy", "trade_sell", "trade_unresolved"];
 
 // One day of this coin, then one existence probe per distinct buying wallet
 // against the actor/time index, across all Blast coins. No identity joins.
-const BUYERS = `WITH buys AS MATERIALIZED (
+const BUYERS = `SELECT summary.* FROM (WITH buys AS MATERIALIZED (
   SELECT a.actor FROM chain_read_v1.activity a
   WHERE a.coin_type = $1 AND a.kind = 'trade_buy' AND a.timestamp_ms BETWEEN $2 AND $3 AND a.checkpoint <= $4
   LIMIT ${MAX_ROWS + 1}
@@ -30,14 +30,14 @@ SELECT count(*)::int AS wallets, count(*) FILTER (WHERE NOT EXISTS (
   SELECT 1 FROM chain_read_v1.activity prev
   WHERE prev.actor = w.actor AND prev.timestamp_ms < $2 AND prev.checkpoint <= $4 AND prev.kind = ANY($5::text[])
 ))::int AS first_time
-FROM wallets w HAVING count(*) <= ${MAX_BUYERS} AND (SELECT count(*) FROM buys) <= ${MAX_ROWS}`;
+FROM wallets w HAVING count(*) <= ${MAX_BUYERS} AND (SELECT count(*) FROM buys) <= ${MAX_ROWS}) summary`;
 assertChainReadThroughViews(BUYERS);
 
 // Start with the coin ledger, including traders whose balance row is gone.
 // A capped ledger is unavailable, never a ranking of an arbitrary prefix.
 // Reconcile across all currently named wallets, including wallets that only
 // received transfers. Never attribute a trade from before linking or sharing.
-const RANKING = `WITH indexed_coin_rows AS MATERIALIZED (
+const RANKING = `SELECT results.* FROM (WITH indexed_coin_rows AS MATERIALIZED (
   SELECT a.actor,a.timestamp_ms,a.kind,a.checkpoint,a.tx_slot,a.event_slot,a.part,a.usd_value,a.coin_amount
   FROM chain_read_v1.activity a WHERE a.coin_type = $1 AND a.kind = ANY($4::text[])
   LIMIT ${MAX_ROWS + 1}
@@ -77,7 +77,7 @@ const RANKING = `WITH indexed_coin_rows AS MATERIALIZED (
 )
 SELECT s.covered,t.account_id::text,round(t.bought,2)::text AS bought_usd,round(t.sold,2)::text AS sold_usd,
   round(coalesce(t.holding,0),2)::text AS holding_usd,round(t.gain,2)::text AS pnl_usd
-FROM scope s LEFT JOIN ranked t ON true ORDER BY t.gain DESC,t.account_id`;
+FROM scope s LEFT JOIN ranked t ON true ORDER BY t.gain DESC,t.account_id) results`;
 assertChainReadThroughViews(RANKING);
 
 type Trader = NonNullable<Insights["public_traders"]>[number];
