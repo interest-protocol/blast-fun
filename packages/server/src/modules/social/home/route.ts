@@ -296,9 +296,9 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     MARKET: kit.route({ name: SOCIAL_HOME_MARKET_ROUTE, ...publicRead }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
       const coin = parseMarketCoin(params);
-      const week = params.get("week") === "1";
-      const ctxRead = { ...context(ctx), week };
-      return cachedResponse(ctx, dependencies.caches?.market, JSON.stringify([coin, ctxRead.hiddenKinds, week]), () => readHomeMarket(database(), coin, ctxRead));
+      const returns = params.get("returns") === "1";
+      const ctxRead = { ...context(ctx), returns };
+      return cachedResponse(ctx, dependencies.caches?.market, JSON.stringify([coin, ctxRead.hiddenKinds, returns]), () => readHomeMarket(database(), coin, ctxRead));
     }),
     // A holder's P&L shows only while its owner shares the portfolio: never served stale, as Home's traders are not.
     HOLDERS: kit.route({ name: SOCIAL_HOME_HOLDERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {

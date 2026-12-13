@@ -290,21 +290,25 @@ test("a public curve keeps its market windows and public and private chart trade
     assert.equal((await trades(`${tracked}&from_ms=${now - HOUR}&to_ms=${now}`)).status, 404);
   }));
 
-test("weekly moves are opt-in, use the cutoff price and leave daily pressure unchanged", { skip }, () =>
+test("chart returns are opt-in, use the cutoff price and leave daily pressure unchanged", { skip }, () =>
   withFixture(async ({ admin, now, market, cachedMarket }) => {
-    const week = `${coin}&week=1`;
-    assert.equal((await (await market(week)).json()).change_7d_bps, null);
+    const returns = `${coin}&returns=1`;
+    assert.equal((await (await market(returns)).json()).change_7d_bps, null);
     const cutoff = now - 7 * DAY;
     const bucket = Math.floor(cutoff / (5 * MINUTE)) * 5 * MINUTE;
     await seedChainRead(admin, { price_history: [
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - DAY, usd_price: "0.02", as_of_ms: bucket - DAY + MINUTE, source: "pool" },
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket + 7 * DAY - 6 * HOUR - 5 * MINUTE, usd_price: "0.025", as_of_ms: now - 6 * HOUR - MINUTE, source: "pool" },
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - 5 * MINUTE, usd_price: "0.04", as_of_ms: bucket - MINUTE, source: "pool" },
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket, usd_price: "0.06", as_of_ms: cutoff + 1, source: "pool" },
     ] });
     const normal = await (await cachedMarket(coin)).json();
-    const extended = await cachedMarket(week);
+    const extended = await cachedMarket(returns);
     assert.equal(extended.status, 200);
-    const { change_7d_bps, ...rest } = await extended.json();
+    const { change_6h_bps, change_7d_bps, change_launch_bps, ...rest } = await extended.json();
+    assert.equal(change_6h_bps, 10000);
     assert.equal(change_7d_bps, 2500);
+    assert.equal(change_launch_bps, 15000);
     assert.deepEqual(rest.windows, normal.windows);
     assert.equal("change_7d_bps" in await (await cachedMarket(coin)).json(), false);
   }));
