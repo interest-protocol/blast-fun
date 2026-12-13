@@ -51,10 +51,9 @@
   --control-field-edge: inset 0 0 0 1px var(--hair-2), inset 0 1px 0 var(--card-lit);
 }
 .card [data-ui-input] { font-weight: 550; }
-/* Let large text grow past the shared coarse-pointer floor. */
 [data-blast-ui] .card [data-ui-input][data-f],
 [data-blast-ui] .search input[data-ui-input],
-[data-blast-ui] .linkField input[data-ui-input] { font-size: max(1rem, 16px); }
+[data-blast-ui] .linkField input[data-ui-input] { font-size: var(--launch-input-size, 1rem); }
 .links { display: flex; align-items: center; gap: .25rem; }
 .links .slot, .links .description {
   --control-height: 2.75rem;
@@ -417,6 +416,8 @@
 .waitRow { height: 3.375rem; width: 100%; }
 .waitAction { height: 3.25rem; width: 100%; }
 @media (pointer: coarse) {
+  /* Avoid iOS focus zoom while allowing larger text settings to scale. */
+  .card, .search, .linkField { --launch-input-size: max(1rem, 16px); }
   .waitPair { height: 3.25rem; }
   .card .waitAction { height: 52px; }
   .names .waitInput { height: 44px; }
