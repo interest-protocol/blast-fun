@@ -646,6 +646,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     let dock: HTMLElement | null = null;
 
     const property = "--coin-chart-dock-chrome";
+    const status = stage.querySelector("[data-plot-status]");
     const measure = () => {
       if (!dock) return;
       // The document position and the dock's bottom inset hold steady as the page scrolls.
@@ -653,9 +654,10 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
       const before = plotBounds.top + window.scrollY;
       const bar = dock.getBoundingClientRect().height;
       const bottom = Number.parseFloat(getComputedStyle(dock).bottom) || 0;
-      // Include the status below the canvas when the toolbar follows the plot.
-      const canvas = stage.querySelector("[data-kline-plot]");
-      const after = Math.max(0, toolbar.getBoundingClientRect().bottom - (canvas?.getBoundingClientRect().bottom ?? plotBounds.bottom));
+      // A lazy canvas replaces an equal-height placeholder without resizing the stage.
+      // Measure the status directly so a warning already present at mount still fits.
+      const after = Math.max(0, toolbar.getBoundingClientRect().bottom - plotBounds.bottom)
+        + (status?.getBoundingClientRect().height ?? 0);
       frame.style.setProperty(property, `${Math.ceil(before + bar + bottom + after)}px`);
     };
     const resize = new ResizeObserver(measure);
@@ -672,6 +674,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     attachDock();
     resize.observe(toolbar);
     resize.observe(stage);
+    if (status) resize.observe(status);
     if (stage.nextElementSibling) resize.observe(stage.nextElementSibling);
     // Headings and other rows before the plot can wrap without resizing the chart itself.
     for (let row: Element | null = stage; row && row !== page; row = row.parentElement) {
@@ -711,7 +714,7 @@ function IntervalButtons({ controls, onControls }: Readonly<{ controls: ChartCon
 function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
   const alert = view.geometry ? compactSourceAlert(view) : null;
   const hint = view.geometry && !alert ? chartHint(view) : null;
-  return <div className={styles.alertSlot} role="status">
+  return <div className={styles.alertSlot} data-plot-status="" role="status">
     {alert ? <p className={clsx(styles.note, styles.alertCard)}>{alert}</p>
       : hint ? <p className={clsx(styles.note, styles.alertCard)} data-chart-hint="">{hint}</p> : null}
   </div>;

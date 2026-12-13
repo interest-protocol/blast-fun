@@ -351,6 +351,8 @@
 }
 @media (max-width: 760px) {
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
+    /* Show the first row of market figures above Trade when height permits. */
+    --coin-chart-dock-gap: clamp(.5rem, 100svh - 46rem, 6.5rem);
     /* Reserve an initial height before the trade bar and preceding rows are measured. */
     --coin-chart-dock-chrome: calc(25rem + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
   }

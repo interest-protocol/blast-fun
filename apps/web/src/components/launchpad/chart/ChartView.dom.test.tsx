@@ -446,10 +446,11 @@ test("a phone measures a resized trade dock without adding a connection notice",
   };
   t.after(() => { globalThis.ResizeObserver = originalObserver; });
   let dockHeight = 81;
+  let warningHeight = 0;
   t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
     const plot = this.className.includes("plotStage");
     const top = plot ? 300 : 0;
-    const height = plot ? 400 : this.hasAttribute("data-coin-trade-dock") ? dockHeight : 0;
+    const height = plot ? 400 + warningHeight : this.hasAttribute("data-coin-trade-dock") ? dockHeight : this.hasAttribute("data-plot-status") ? warningHeight : 0;
     return { top, bottom: top + height, left: 0, right: 320, width: 320, height, x: 0, y: top, toJSON: () => ({}) };
   });
   const page = document.createElement("div");
@@ -473,6 +474,12 @@ test("a phone measures a resized trade dock without adding a connection notice",
     const frame = container.querySelector<HTMLElement>("[data-compact-chart]")!;
     assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "381px");
     assert.equal(container.querySelector("[data-stream-notice]"), null);
+    const status = frame.querySelector<HTMLElement>("[data-plot-status]")!;
+    warningHeight = 96;
+    callbacks.get(status)!();
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "477px", "count a wrapped warning before the canvas mounts");
+    warningHeight = 0;
+    callbacks.get(status)!();
     dockHeight = 107;
     callbacks.get(dock)!();
     assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "407px");
