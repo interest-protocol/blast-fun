@@ -482,9 +482,27 @@ for (const frame of FRAMES) {
   test(`${frame}: the Launches, Trending and Posts tabs each open their list`, async (t) => {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
-    for (const name of ["Trending", "Posts", "Launches"]) {
-      await home.page.getByRole("tab", { name, exact: true }).click();
+    const list = home.page.getByRole("tablist", { name: "Home lists" });
+    await home.page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const bounds = () => list.getByRole("tab").evaluateAll((tabs) => tabs.map((tab) => {
+      const { x, y, width, height } = tab.getBoundingClientRect();
+      return { x, y, width, height };
+    }));
+    const start = await bounds();
+    const sizes = await list.getByRole("tab").evaluateAll((tabs) => tabs.map((tab) => getComputedStyle(tab).fontSize));
+    assert.deepEqual(sizes, Array(3).fill(frame === "desktop" ? "18px" : "15px"));
+    for (const name of ["Posts", "Trending", "Launches", "Trending", "Posts", "Launches"]) {
+      await list.getByRole("tab", { name, exact: true }).click();
       await eventually(async () => (await selectedTab(home.page)) === name, `${name} selected`);
+      const result = await list.getByRole("tab", { selected: true }).evaluate(async (tab) => {
+        await Promise.all(tab.getAnimations({ subtree: true }).map((animation) => animation.finished));
+        const label = tab.firstElementChild!;
+        const text = label.getBoundingClientRect();
+        const line = label.querySelector('[aria-hidden="true"]')!.getBoundingClientRect();
+        return [line.x - text.x, line.width - text.width, line.height, getComputedStyle(tab).fontWeight];
+      });
+      assert.deepEqual(result, [0, 0, 2, "600"], "the line follows the rendered label");
+      assert.deepEqual(await bounds(), start, "no target moves when the selected list changes");
     }
     await home.row("MOON").waitFor();
   });

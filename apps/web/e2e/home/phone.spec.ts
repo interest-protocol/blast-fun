@@ -185,14 +185,13 @@ test("phone: the five navigation icons keep accessible names and Launch opens th
 test("phone: a tab picked from the keyboard keeps focus on the tabs row", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   const page = home.page;
-  // Picking the tab already selected would not remount the screen, so the test would prove nothing.
-  assert.equal(await page.getByRole("tab", { name: /^Trending/ }).getAttribute("aria-selected"), "false", "Home opens on another tab");
-  await page.getByRole("tab", { name: /^Trending/ }).focus();
-  await page.keyboard.press("Enter");
-  const trending = page.getByRole("tab", { name: /^Trending/ }).and(page.locator('[aria-selected="true"]'));
-  await trending.waitFor();
-  await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "tab");
-  assert.equal(await trending.evaluate((el) => el === document.activeElement), true, "focus is on the tab just picked");
+  const list = page.getByRole("tablist", { name: "Home lists" });
+  await list.getByRole("tab", { name: "Launches", selected: true }).focus();
+  for (const [key, name] of [["ArrowRight", "Trending"], ["ArrowRight", "Posts"], ["Home", "Launches"], ["ArrowLeft", "Posts"]] as const) {
+    await page.keyboard.press(key);
+    const active = list.getByRole("tab", { name, selected: true });
+    await active.and(page.locator('[tabindex="0"]:focus-visible')).waitFor();
+  }
 });
 
 test("phone: returning from Trending keeps the last buy still and rolls only on a new buy", async (t) => {

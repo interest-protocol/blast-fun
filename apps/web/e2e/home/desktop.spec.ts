@@ -593,7 +593,9 @@ test("desktop: List and Grid match the Home toolbar control height and corners",
     }));
     // Tabs, search, List/Grid and the Tabs button: Launches as a list keeps an empty Filters slot (each lane has its own).
     assert.equal(frames.length, 4);
-    assert.ok(frames.every(({ height, radius }) => height === 40 && radius === frames[0].radius));
+    assert.ok(frames.every(({ height }) => height === 40));
+    assert.equal(frames[0].radius, "0px", "Home navigation has no segmented frame");
+    assert.ok(frames.slice(1).every(({ radius }) => radius === frames[1].radius));
     assert.ok(frames.every(({ left, right }) => left >= 0 && right <= width));
     const sameRow = width === 1414 ? frames : frames.slice(2);
     assert.ok(sameRow.every(({ top }) => top === sameRow[0].top));
