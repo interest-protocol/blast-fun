@@ -1,5 +1,6 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PortfolioPositionStatus } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { MeHoldingCoin, MePresalePosition, MeVesting, ProfileMutual, SocialMePresales, SocialProfileMutuals } from "@blast/core/modules/social/contracts/profile-page.ts";
 import { vestedAtoms, vestingSteps } from "@blast/core/modules/social/contracts/vesting.ts";
 import { readCreatedPresaleIds } from "@blast/server/modules/social/profiles/created-presales.ts";
@@ -95,12 +96,14 @@ export function positionStatusOf(facts: PresaleFacts, claimed: boolean): Portfol
   return facts.presale.status === "open" ? "open" : "closed";
 }
 
-export async function readMePresales(db: ReadableDatabase, accountId: string, nowMs: number): Promise<SocialMePresales> {
+export async function readMePresales(db: ReadableDatabase, accountId: string, nowMs: number, wallet: string | null = null): Promise<SocialMePresales> {
   const step = readSteps("me_presales");
-  const [addresses, watch] = await step("round_1", () => Promise.all([
+  const [linked, watch] = await step("round_1", () => Promise.all([
     readAccountAddresses(db, accountId),
     readWatchlistEntries(db, accountId, { limit: WATCHLIST_ROWS, cursor: null, includeFollows: false }),
   ]));
+  if (wallet && !linked.includes(wallet)) throw new SocialRouteError("not_found");
+  const addresses = wallet ? [wallet] : linked;
   const [positions, coins, vestings, ledger, created] = await step("round_2", () => Promise.all([
     addresses.length ? step("positions", () => db.read<PositionRow>(POSITIONS_SQL, [addresses])).then((result) => result.rows) : [],
     addresses.length ? step("coins", () => readSaleCoinHoldings(db, addresses)) : [],
@@ -125,6 +128,7 @@ export async function readMePresales(db: ReadableDatabase, accountId: string, no
       const presale = facts.get(id);
       return presale ? [presale.presale] : [];
     }),
+    ...(wallet ? { wallet } : {}),
     positions: positions.flatMap((row): MePresalePosition[] => {
       const presale = facts.get(row.presale_id);
       if (!presale) return [];
