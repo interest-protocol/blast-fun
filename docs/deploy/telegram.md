@@ -1,6 +1,6 @@
 # Blast Live on Telegram
 
-Run one `/app/apps/workers/start.sh telegram` process for one or two mainnet groups.
+Run one `/app/apps/workers/start.sh telegram` process for up to three mainnet groups.
 It reads the committed market projection, checkpoints the queue in PostgreSQL
 and sends formatted messages with Blast coin buttons via
 [sendAnimation](https://core.telegram.org/bots/api#sendanimation),
@@ -59,6 +59,10 @@ current pass can finish before the database pool closes.
    messages. Removing the variable disables this destination. Re-enabling
    resumes from its saved cursor. Roll back the worker first if needed.
    The down migration refuses to discard existing General feed history.
+7. For an additional community group, apply `0188_telegram_community` and
+   set `TELEGRAM_COMMUNITY_CHAT_ID` after confirming membership and posting
+   permissions. Use a distinct numeric supergroup ID. It has its own cursor
+   and posts without a thread ID. Inviting the bot alone never enables a feed.
 
 ## Animation and logo settings
 
@@ -101,7 +105,7 @@ They cannot trigger milestone alerts. The worker marks pending sell posts
 from prior deployments as superseded before claiming a batch.
 Ambiguous pool mappings are skipped. The first purchase in a launch
 transaction joins its announcement. Opening fills are identified separately.
-The settlement pot can move progress but is never a trader. Both groups require a confirmed value of at least $1 USD per purchase or
+The settlement pot can move progress but is never a trader. All groups require a confirmed value of at least $1 USD per purchase or
 opening fill. Unpriced and smaller trades can move the curve, but appear in
 neither alerts nor recaps. The threshold is evaluated before rounding and
 checked again when claiming queued posts.
@@ -137,7 +141,7 @@ The collector uses one database connection. No browser or public API traffic is 
 ## Pause and recover
 
 Stop the service to stop all work. To pause delivery while collecting, set
-`paused=true` on the selected feed (`live` for the primary group or `general` for the second). One already claimed send can still finish.
+`paused=true` on the selected feed (`live` for the primary group, `general` for the second or `community` for the third). One already claimed send can still finish.
 
 ```sql
 UPDATE telegram_feeds SET paused=true WHERE feed='live';

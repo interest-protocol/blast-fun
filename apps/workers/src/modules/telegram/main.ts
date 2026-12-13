@@ -13,7 +13,8 @@ import { finish, prepare, prune, type Config } from "./queue.ts";
 type Environment = Readonly<Record<string, string | undefined>>;
 
 export function telegramSecrets(env: Environment): string[] {
-  return [env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_DATABASE_URL, env.TELEGRAM_CHAT_ID, env.TELEGRAM_GENERAL_CHAT_ID].filter((s): s is string => !!s);
+  return [env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_DATABASE_URL, env.TELEGRAM_CHAT_ID,
+    env.TELEGRAM_GENERAL_CHAT_ID, env.TELEGRAM_COMMUNITY_CHAT_ID].filter((s): s is string => !!s);
 }
 
 type Route = { config: Config; destination?: Destination };
@@ -45,13 +46,16 @@ export function settings(env: Environment): { routes: Route[]; url: string } | u
     return { config: { feed: name, fingerprint, binding, logoHost: env.TELEGRAM_LOGO_HOST, launchpad }, destination: target };
   }
   const routes = [route(feed, destination)];
-  const general = env.TELEGRAM_GENERAL_CHAT_ID;
-  if (destination && general !== undefined) {
-    if (!/^-100[0-9]+$/.test(general) || !Number.isSafeInteger(Number(general)) ||
-        general === destination.chat) throw new Error("telegram.invalid_general_destination");
-    // Omit the private thread ID so Telegram selects the forum's General topic.
-    routes.push(route("general", { chat: general, token: destination.token }));
+  // Additional groups never inherit the primary topic. Only explicit numeric
+  // destinations are allowed, even when the bot joins another group.
+  function addGroup(name: "general" | "community", chat: string | undefined) {
+    if (!destination || chat === undefined) return;
+    if (!/^-100[0-9]+$/.test(chat) || !Number.isSafeInteger(Number(chat)) ||
+        routes.some((entry) => entry.destination?.chat === chat)) throw new Error("telegram.invalid_group_destination");
+    routes.push(route(name, { chat, token: destination.token }));
   }
+  addGroup("general", env.TELEGRAM_GENERAL_CHAT_ID);
+  addGroup("community", env.TELEGRAM_COMMUNITY_CHAT_ID);
   return { routes, url };
 }
 

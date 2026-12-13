@@ -133,6 +133,10 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     const publicBuy = (await prepare(reader, general, now + 8000)).claim!;
     assert.deepEqual(publicBuy.posts, venue.posts);
     await finish(reader, "general", publicBuy, { status: "sent", id: 11 }, now + 8000);
+    const community: Config = { ...config, feed: "community", binding: "another-group" };
+    const joined = await prepare(reader, community, now + 8000);
+    assert.equal(joined.queued, 0);
+    assert.equal(joined.claim, undefined);
     const skipped = await admin.query("SELECT status,attempts FROM telegram_posts WHERE source='old-sale'");
     assert.deepEqual(skipped.rows, [{ status: "superseded", attempts: 0 }]);
     assert.match(message(venue.posts, now + 8000).text, /Buy!.*Spent  <b>5 SUI.*24h  4 buys.*Cetus/s);
