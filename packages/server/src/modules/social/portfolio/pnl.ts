@@ -13,7 +13,7 @@ const UNKNOWN: PnlFigures = Object.freeze({ realized_usd: null, unrealized_usd: 
 const USD_UNIT = 10n ** 18n;
 
 /** Integer USD units (10^-18) to signed cents, half away from zero. */
-function usd(absoluteUnits: bigint): string {
+export function usd(absoluteUnits: bigint): string {
   const negative = absoluteUnits < 0n;
   const magnitude = negative ? -absoluteUnits : absoluteUnits;
   const cents = (magnitude + USD_UNIT / 200n) / (USD_UNIT / 100n);
@@ -22,7 +22,7 @@ function usd(absoluteUnits: bigint): string {
 }
 
 /** Add displayed cents exactly; any unknown component makes the total unknown. */
-function sum(values: readonly (string | null)[]): string | null {
+export function sum(values: readonly (string | null)[]): string | null {
   let cents = 0n;
   for (const value of values) {
     if (value === null) return null;
@@ -47,8 +47,9 @@ function launchIdentity(item: AssetMetadata): Pick<PnlAsset, "presale_id" | "lau
  * wallet can hide any coin's rows; a row the indexer could not account for only hides its own coin's.
  */
 function historyCompleteness(ledger: CostBasisLedger, wallet: WalletHoldings) {
-  const readComplete = !ledger.truncated && wallet.sync.status === "ready";
+  const readComplete = !ledger.truncated && !wallet.holdings.some(h => h.missingCurve) && wallet.sync.status === "ready";
   const unaccounted = new Set(ledger.rows.flatMap((row) => row.accounting_complete === false ? [row.asset_id] : []));
+  for (const id of ledger.uncoveredAssets ?? []) unaccounted.add(id);
   return { all: readComplete && unaccounted.size === 0, of: (assetId: string) => readComplete && !unaccounted.has(assetId) };
 }
 
@@ -67,16 +68,18 @@ function lineOf(line?: Line) {
 }
 
 function purchaseCost(coin: CoinLedgerState) {
-  if (coin.unknown || coin.realised === null || !coin.exits) return {};
-  return { invested_usd: usd(coin.basis + coin.exits.proceeds - coin.realised) };
+  if (coin.unknown || coin.realised === null || !coin.exits || coin.purchased === null) return {};
+  return { invested_usd: usd(coin.purchased) };
 }
 
 /** Each full exit ends a trade even when its cost was unknown. Lifetime accounting stays separate. */
 function walletTrades() {
-  const sold = new Map<string, { cost: bigint; gain: bigint | null }>();
+  const sold = new Map<string, { gain: bigint | null }>();
   const closed = new Map<string, NonNullable<PnlAsset["last_closed_trade"]>>();
   const lines = new Map<string, Line>();
+  const purchases = new Map<string, bigint>();
   const onBuy = (id: string, atoms: bigint, cost: bigint | null, bought: boolean) => {
+    if (cost !== null) purchases.set(id, (purchases.get(id) ?? 0n) + cost);
     const line = lines.get(id) ?? { prices: [], bought };
     // A presale allocation contributes to cost, but it is not a market execution.
     if (bought && cost !== null) {
@@ -90,27 +93,35 @@ function walletTrades() {
     const line = lines.get(id);
     if (gain !== null && atoms > 0n) line?.prices.push(Number(cost + gain) / 1e18 / Number(atoms));
     const previous = sold.get(id);
-    const spent = (previous?.cost ?? 0n) + cost;
     const realized = gain === null || previous?.gain === null ? null : (previous?.gain ?? 0n) + gain;
     if (coin.tracked > 0n) {
-      sold.set(id, { cost: spent, gain: realized });
+      sold.set(id, { gain: realized });
       return;
     }
     sold.delete(id);
     lines.delete(id);
-    if (realized === null) closed.delete(id);
-    else closed.set(id, { ...lineOf(line), invested_usd: usd(spent), realized_usd: usd(realized) });
+    const invested = purchases.get(id);
+    purchases.delete(id);
+    if (realized === null || invested === undefined) closed.delete(id);
+    else closed.set(id, { ...lineOf(line), invested_usd: usd(invested), realized_usd: usd(realized) });
   };
   const amounts = (coin: CoinLedgerState, balance: bigint, accounted: boolean) => {
     if (!accounted || balance !== coin.tracked) return {};
     const last = closed.get(coin.asset_id);
     const partial = sold.get(coin.asset_id);
     const open = coin.tracked > 0n && !coin.unknown && partial?.gain !== null
-      ? { ...lineOf(lines.get(coin.asset_id)), invested_usd: usd(coin.basis + (partial?.cost ?? 0n)), realized_usd: usd(partial?.gain ?? 0n) }
+      ? { ...lineOf(lines.get(coin.asset_id)), invested_usd: usd(purchases.get(coin.asset_id) ?? coin.basis), realized_usd: usd(partial?.gain ?? 0n) }
       : undefined;
     return { ...purchaseCost(coin), ...(open ? { open_trade: open } : {}), ...(last ? { last_closed_trade: last } : {}) };
   };
-  return { onBuy, onSale, amounts };
+  function onTransfer(coin: CoinLedgerState) {
+    if (coin.tracked === 0n) {
+      sold.delete(coin.asset_id);
+      lines.delete(coin.asset_id);
+      purchases.delete(coin.asset_id);
+    }
+  }
+  return { onBuy, onSale, onTransfer, amounts };
 }
 
 type PnlDetail = "summary" | "portfolio" | "wallet";
@@ -119,13 +130,27 @@ function portfolioCost(detail: PnlDetail, state: CoinLedgerState, balance: bigin
   return detail === "portfolio" && accounted && balance === state.tracked ? purchaseCost(state) : {};
 }
 
+function figuresOf(state: CoinLedgerState, holding: WalletHolding | undefined, figures: CostBasisFigures,
+  accounted: boolean, tracked: bigint, nowMs: number) {
+  const realized = accounted && state.realised !== null ? usd(state.realised) : null;
+  const unrealized = accounted ? unrealizedPnl(figures, holding, tracked, nowMs) : null;
+  return { tracked_balance: tracked.toString(), basis_usd: accounted ? completeBasisUsd(figures) : null,
+    realized_usd: realized, unrealized_usd: unrealized, total_usd: sum([realized, unrealized]) };
+}
+
+function assetBalancesMatch(ledger: CostBasisLedger, balance: bigint, tracked: bigint) {
+  return ledger.uncoveredAssets ? balance === tracked : balance >= tracked;
+}
+
 /** Pure accounting shared by the owner and opt-in profile reads. */
 export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, metadata: readonly PnlAssetMetadata[], nowMs: number, detail: PnlDetail = "summary"): SocialPnl {
   const trades = detail === "wallet" ? walletTrades() : null;
   const book = costBasisBook(ledger, trades ?? undefined);
   const holdings = new Map(wallet.holdings.map((holding) => [holding.coin_type, holding]));
   const history = historyCompleteness(ledger, wallet);
-  const historyComplete = history.all;
+  const identities = new Set(metadata.map(item => item.launch_id ?? item.presale_id));
+  let historyComplete = history.all && pnlAssetIds(ledger).every(id => identities.has(id))
+    && (ledger.heldAssets ?? []).every(id => book.coins.has(id));
   const assets: PnlAsset[] = [];
   for (const item of metadata) {
     const assetId = item.launch_id ?? item.presale_id!;
@@ -135,16 +160,14 @@ export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, met
     const balance = BigInt(holding?.balance ?? "0");
     const tracked = balance < state.tracked ? balance : state.tracked;
     const figures = coinBasisFigures(book, assetId, { balance: tracked.toString(), decimals: item.decimals, price: holding?.price ?? null }, nowMs);
-    // shortcut: transfers are reconciled at the current balance; replay transfer events before attributing PNL across intervening external transfers.
-    const accounted = history.of(assetId) && balance >= state.tracked;
-    const realized = accounted && state.realised !== null ? usd(state.realised) : null;
-    const unrealized = accounted ? unrealizedPnl(figures, holding, tracked, nowMs) : null;
+    const matched = assetBalancesMatch(ledger, balance, state.tracked);
+    if (!matched) historyComplete = false;
+    const accounted = history.of(assetId) && matched;
     assets.push({
       ...portfolioCost(detail, state, balance, accounted),
       ...trades?.amounts(state, balance, accounted),
       ...launchIdentity(item), coin_type: item.coin_type, symbol: item.symbol, icon_url: item.icon_url || null,
-      tracked_balance: tracked.toString(), basis_usd: accounted ? completeBasisUsd(figures) : null,
-      realized_usd: realized, unrealized_usd: unrealized, total_usd: sum([realized, unrealized]),
+      ...figuresOf(state, holding, figures, accounted, tracked, nowMs),
     });
   }
   return {
@@ -160,7 +183,7 @@ export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, met
 
 /** The Blast launches named by a wallet's indexed history. */
 export function pnlAssetIds(ledger: CostBasisLedger): readonly string[] {
-  return [...new Set(ledger.rows.map((row) => row.asset_id))];
+  return [...new Set([...ledger.rows.map((row) => row.asset_id), ...(ledger.heldAssets ?? [])])];
 }
 
 /** The Blast launches' coin identities, for the assets a ledger names (Home's traders read the same). */
@@ -171,9 +194,8 @@ export async function readPnlAssets(db: ReadableDatabase, ids: readonly string[]
 }
 
 export async function readLifetimePnl(db: ReadableDatabase, wallets: readonly SocialAccountWallet[], nowMs: number, detail: PnlDetail = "summary"): Promise<SocialPnl> {
-  const [ledger, wallet] = await Promise.all([
-    readPnlLedger(db, wallets.map((wallet) => wallet.address)),
-    readWalletHoldings(db, wallets.map((wallet) => wallet.address)),
-  ]);
+  const addresses = wallets.map((wallet) => wallet.address);
+  const wallet = await readWalletHoldings(db, addresses);
+  const ledger = await readPnlLedger(db, addresses, wallet);
   return lifetimePnl(ledger, wallet, await readPnlAssets(db, pnlAssetIds(ledger)), nowMs, detail);
 }
