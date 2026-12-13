@@ -297,19 +297,20 @@ function shownHolders(stats: LiveCoinStats | null, read: number | null | undefin
   return stats?.holders ?? read ?? null;
 }
 
-/**
- * `stats` is the coin's live `coin_stats`, newer than the page's read: its holder count moves on each trade.
- * `streamed` is every frame, so the 24h volume Home shows takes the newest one over Home's read.
- */
 // The chart close prices both supplies. Before the chart answers, keep the
 // curve's own quote or the venue's latest indexed valuation.
-function useDisplayedFdv(view: View, price: string | null | undefined) {
+function useDisplayedFdv(view: View, close: ChartPriceUpdate | null) {
+  const price = close?.price ?? (view.lifecycle === "migrated" ? null : view.economics?.price);
   const rate = exactDecimal(useCoinPriceCurrency()?.rate);
   const inputs = view.economics?.inputs;
   const quoted = fdvInQuote(price, inputs?.currencySupply, inputs?.quoteDecimals);
   return quoted && rate ? exactText(multiplyExact(quoted, rate)) : null;
 }
 
+/**
+ * `stats` is the coin's live `coin_stats`, newer than the page's read: its holder count moves on each trade.
+ * `streamed` is every frame, so the 24h volume Home shows takes the newest one over Home's read.
+ */
 function ProgressFacts({ view, tradeId, stats, streamed, displayedFdv }: Readonly<{ view: View; tradeId: string | null; stats: LiveCoinStats | null; streamed: LiveCoinStats | null; displayedFdv: string | null }>) {
   const { coin, venue, lifecycle } = view;
   const holders = shownHolders(stats, coin?.stats.holders);
@@ -705,7 +706,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const priceRead = useChartPriceRead(poolKey, null, page.launchId);
   const price = priceRead?.price != null ? priceRead : null;
   const units = priceUnits(view);
-  const displayedFdv = useDisplayedFdv(view, price?.price ?? (graduated ? null : view.economics?.price));
+  const displayedFdv = useDisplayedFdv(view, price);
   const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, units, price, live.joining);
   const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);

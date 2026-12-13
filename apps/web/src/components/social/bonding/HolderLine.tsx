@@ -15,6 +15,7 @@ import { CoinPosition } from "./CoinPosition.tsx";
 import { holderLine } from "./holder-line.ts";
 import styles from "./bonding-coin.module.css";
 
+const ZERO_ATOMS = 0n;
 const noToken = async () => null;
 /** The cost basis moves only with the trader's own trades, which invalidate it; syncing and mismatched reads may need to catch up. */
 const HOLDER_STALE_MS = 30 * 60_000;
@@ -29,14 +30,33 @@ export function HolderLine({ coinType, capUsd }: Readonly<{ coinType: string | n
   const viewer = useSocialViewer();
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const phone = usePhoneLayout();
-  const client = useAppQueryClient();
   const held = useHeldCoin(coinType);
   const canRead = !!coinType && supply != null && canReadHolderPnl(viewer, amountsHidden);
   const phoneHolding = usePhoneHolderBalance(coinType ?? "", phone && canRead);
   const holding = phone ? phoneHolding : held;
+  const { asset, isFetching } = useWalletPosition(coinType ?? "", canRead ? holding : null, getAccessToken);
+  if (!canRead || !holding) return null;
+  const line = holderLine(asset, supply.atoms, capUsd);
+  if (!line) return isFetching ? <span className={styles.holderLine} data-holder-line="" aria-hidden /> : null;
+  if (line.basis === null) return <CoinPosition line={line} label="Your position">
+    <span className={styles.holderLine} data-holder-line="">You hold {line.value} · Cost unavailable</span>
+  </CoinPosition>;
+  return <CoinPosition line={line} label="Your position"><span className={styles.holderLine} data-holder-line="">
+    <span className={styles.positionLabel}>Your position </span>
+    <span>Entry at current supply {line.entry} </span>
+    <span className={styles.priceChange} data-direction={line.tone === "flat" ? undefined : line.tone}><span className="sr-only">Profit or loss </span>{line.pnl} · {line.percent}</span>
+  </span></CoinPosition>;
+}
+
+// The rail and the closed phone sheet have different balance sources. Both
+// must agree with the same wallet-scoped read before it can price an entry.
+function useWalletPosition(coinType: string, holding: ReturnType<typeof useHeldCoin>, getAccessToken: NonNullable<SocialViewer["getAccessToken"]>) {
+  const client = useAppQueryClient();
+  const address = holding?.address ?? "";
+  const atoms = holding?.atoms;
   const { data, isFetching, isError, refetch } = useQuery({
-    ...walletPnlQuery(getAccessToken, holding?.address ?? ""),
-    enabled: canRead && !!holding,
+    ...walletPnlQuery(getAccessToken, address),
+    enabled: !!holding,
     staleTime: HOLDER_STALE_MS,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -47,27 +67,17 @@ export function HolderLine({ coinType, capUsd }: Readonly<{ coinType: string | n
     },
     retry: false,
   }, client);
-  const ready = canRead && holding && !isError && data?.wallet === holding.address && data.wallet_sync.status === "ready";
+  const ready = atoms !== undefined && !isError && data?.wallet === address && data.wallet_sync.status === "ready";
   const asset = ready ? positionOf(data.assets, coinType) : null;
-  const mismatch = ready && asset?.tracked_balance !== holding.atoms.toString();
+  const mismatch = ready && asset?.tracked_balance !== atoms.toString();
   // A post-trade invalidation can beat the indexer. Retry once per balance
   // change. An unindexed transfer must never turn into an endless poll.
   useEffect(() => {
     if (!mismatch) return;
     const timer = setTimeout(() => { void refetch({ cancelRefetch: false }); }, spreadMs(5_000, Date.now()));
     return () => clearTimeout(timer);
-  }, [mismatch, holding?.address, holding?.atoms, coinType, refetch]);
-  if (!canRead || !holding) return null;
-  const line = mismatch ? null : holderLine(asset, supply.atoms, capUsd);
-  if (!line) return isFetching ? <span className={styles.holderLine} data-holder-line="" aria-hidden /> : null;
-  if (line.basis === null) return <CoinPosition line={line} label="Your position">
-    <span className={styles.holderLine} data-holder-line="">You hold {line.value} · Cost unavailable</span>
-  </CoinPosition>;
-  return <CoinPosition line={line} label="Your position"><span className={styles.holderLine} data-holder-line="">
-    <span className={styles.positionLabel}>Your position </span>
-    <span>Entry at current supply {line.entry} </span>
-    <span className={styles.priceChange} data-direction={line.tone === "flat" ? undefined : line.tone}><span className="sr-only">Profit or loss </span>{line.pnl} · {line.percent}</span>
-  </span></CoinPosition>;
+  }, [mismatch, address, atoms, coinType, refetch]);
+  return { asset: mismatch ? null : asset, isFetching };
 }
 
 function canReadHolderPnl(viewer: SocialViewer, amountsHidden: boolean) {
@@ -93,7 +103,7 @@ function usePhoneHolderBalance(coinType: string, enabled: boolean) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   }, client);
-  return checkBalance && address && balance.isSuccess && !balance.isFetching && balance.data.atoms > 0n
+  return checkBalance && address && balance.isSuccess && !balance.isFetching && balance.data.atoms > ZERO_ATOMS
     ? { address, atoms: balance.data.atoms } : null;
 }
 
