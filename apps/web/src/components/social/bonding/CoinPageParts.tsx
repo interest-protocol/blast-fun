@@ -518,15 +518,23 @@ type ActivityTab = "holders" | "trades" | "posts";
 const ACTIVITY_TABS = [["holders", "Holders"], ["trades", "Trades"], ["posts", "Theses"]] as const;
 
 /**
- * `lazy` mounts each tab when first shown; `lazyTrades` defers only Trades, now that Holders leads.
+ * `lazy` mounts each tab when first shown. Trades is NOT deferred, though Holders now leads and it
+ * would be the obvious saving: the Trades panel is what publishes the page's latest trade, and the
+ * chart header's Last-trade pill reads it from that publication. Deferred, the pill opened empty on
+ * every visit and filled only once a trade arrived on the stream or the reader opened the tab --
+ * and on a quiet coin, never.
+ *
+ * The publication belongs in the data layer rather than in a panel, and when it moves there Trades
+ * can be deferred again. Until then this stays mounted behind `hidden`, which is what it did before
+ * Holders led, so the change costs nothing it was not already costing.
  *
  * `defaultTab` has no default on purpose: which destination a screen opens on is a product decision
  * for that screen, and a silent default is how one route drifts from another. The coin page opens
  * on Holders. The sale page still opens on Trades; the presale board says Holders there too, and
  * that move lands with the presale screen and its own tests rather than silently here.
  */
-export function CoinTradingActivity({ trades, holders, posts, defaultTab, lazy = false, lazyTrades = false }: Readonly<{
-  trades: ReactNode; holders: ReactNode; posts?: ReactNode; defaultTab: ActivityTab; lazy?: boolean; lazyTrades?: boolean;
+export function CoinTradingActivity({ trades, holders, posts, defaultTab, lazy = false }: Readonly<{
+  trades: ReactNode; holders: ReactNode; posts?: ReactNode; defaultTab: ActivityTab; lazy?: boolean;
 }>) {
   const phone = usePhoneLayout();
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
@@ -541,7 +549,7 @@ export function CoinTradingActivity({ trades, holders, posts, defaultTab, lazy =
       * is written against the panel, not a tab count, so it keeps holding when the fourth returns.
       */}
     {tabs.map(([key]) => <div className={styles.activityPanel} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
-      {(tab === key || !(lazy || (lazyTrades && key === "trades"))) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
+      {(tab === key || !lazy) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
     </div>)}
   </section>;
 }

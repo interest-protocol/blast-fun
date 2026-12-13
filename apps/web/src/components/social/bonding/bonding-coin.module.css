@@ -673,11 +673,23 @@
   .cProfit { grid-area: profit; display: block; }
   .cThesis { grid-area: thesis; display: block; }
   /* Stacked, a dropped cell leaves its named area empty rather than taking a track with it, so the
-     areas are respelled for each pair the page can actually render. */
+     areas are respelled for each pair the page can actually render.
+     The tracks are respelled with them, and that is not repetition. The fold above sets its own
+     `grid-template-columns` on `.holdersTape[data-columns^="plain"] .holderGrid`, which outranks the
+     bare `.holderGrid` here by one attribute selector -- and both queries match a phone, because 30rem
+     is inside 48rem. Without these, a plain row kept the fold's four fixed tracks while its areas
+     named three: the holder's name was left 67px at 375px and 12px at 320px, a column of single
+     letters beside 200px of figures nobody asked to keep. */
   .holdersTape[data-columns="figures-quiet"] .holderGrid { grid-template-areas: "rank who value" "rank share profit"; }
-  .holdersTape[data-columns="plain-thesis"] .holderGrid { grid-template-areas: "rank who value" "rank share share" "rank thesis thesis"; }
+  .holdersTape[data-columns="plain-thesis"] .holderGrid {
+    grid-template-columns: 1.375rem minmax(0, 1fr) auto;
+    grid-template-areas: "rank who value" "rank share share" "rank thesis thesis";
+  }
   .holdersTape[data-columns="plain-quiet"] .holderGrid,
-  .tapeBones .holderGrid { grid-template-areas: "rank who value" "rank share share"; }
+  .tapeBones .holderGrid {
+    grid-template-columns: 1.375rem minmax(0, 1fr) auto;
+    grid-template-areas: "rank who value" "rank share share";
+  }
   /* A row with no thesis is two lines, not three with a dash on the end: the phone board renders
      the thesis only where there is one, and a column header no longer says what the dash stands in
      for. The table above still draws it, because there a cell that goes takes its column with it. */
