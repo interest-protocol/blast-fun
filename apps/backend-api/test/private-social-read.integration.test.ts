@@ -747,7 +747,6 @@ async function verifySocialReads(t: TestContext, pnlOnly: boolean): Promise<void
     const call = socialCall(relay, credentials);
     if (pnlOnly) {
       await verifyHome(call, presaleId);
-      await verifyPortfolio(call, true);
       const scoped = await call("me/pnl?wallet=" + address);
       assert.equal(scoped.status, 200);
       assert.equal(scoped.headers.get("cache-control"), "private, no-store");
@@ -758,6 +757,7 @@ async function verifySocialReads(t: TestContext, pnlOnly: boolean): Promise<void
         assert.equal((await call("me/pnl?wallet=" + selector)).status, 400);
       }
       assert.equal((await call("me/pnl?wallet=0x" + "d".repeat(64))).status, 404);
+      await verifyPortfolio(call, true);
       continue;
     }
     await verifyCommunityScenario(

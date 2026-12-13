@@ -2,8 +2,8 @@ import { z } from "zod";
 import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
-import { portfolioWallets } from "@blast/server/modules/social/portfolio/portfolio-wallets.ts";
 import { readPortfolioCoinPage } from "@blast/server/modules/social/portfolio/coin-page.ts";
+import { portfolioWallets } from "@blast/server/modules/social/portfolio/portfolio-wallets.ts";
 import { summarizePortfolio } from "@blast/server/modules/social/portfolio/summary.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";

@@ -16,7 +16,7 @@ import {
   type ChainPresaleRow,
 } from "../../../../../../packages/core/test/fixtures/modules/database/chain-read-rows.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { seedTradeReceipts, urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
+import { advanceWatermark, seedTradeReceipts, urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
 import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
@@ -405,8 +405,8 @@ test("T-020-AC-1 (AC-114): sale coins across two wallets are listed once each, b
     const kai = await ok(await get({ authorization: KAI }));
     assert.deepEqual(kai.coins, [
       // 1.5 + 2.5 MIGR at $0.21. R3-32: the story's claim of MIGR has no commitment behind it, so its cost is
-      // unknown; of the 1,150 MIGR the ledger saw arrive (a $12.50 buy too) 4 are held, at the known part's average.
-      { coin_type: MIGR_COIN, symbol: "MIGR", name: "Migr", decimals: 9, icon_url: "https://i.blast.test/migr.png", presale_id: P.migratedRecently, balance: "4000000000", value_usd: "0.84", value_usd_exact: "0.84", basis_usd: "0.04", basis_complete: false, pnl_usd: null, pnl_multiple: null },
+      // unknown. Only 4 of 1,150 MIGR remain without a matching debit, so no remaining basis can be assigned.
+      { coin_type: MIGR_COIN, symbol: "MIGR", name: "Migr", decimals: 9, icon_url: "https://i.blast.test/migr.png", presale_id: P.migratedRecently, balance: "4000000000", value_usd: "0.84", value_usd_exact: "0.84", basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null },
       { coin_type: `${hex("0ff")}::other::OTHER`, symbol: "OTHER", name: null, decimals: null, icon_url: null, presale_id: null, balance: "5", value_usd: null, value_usd_exact: null, ...UNKNOWN_BASIS },
       // The AGED price is 121 s old: atoms, no USD. Held with no acquisition at all: an unknown basis.
       { coin_type: AGED_COIN, symbol: "AGED", name: "Aged", decimals: 9, icon_url: "https://i.blast.test/aged.png", presale_id: P.migratedLongAgo, balance: "250000000000", value_usd: null, value_usd_exact: null, ...UNKNOWN_BASIS },
@@ -1131,6 +1131,10 @@ test("launch readiness and the checkpoint boundary exclude prelaunch profit from
     assert.deepEqual(answer.totals, { realized_usd: "20.00", unrealized_usd: "0.00", total_usd: "20.00" });
     const source = await admin.query("SELECT count(*)::int AS count FROM blast_infra_fixture.activity");
     assert.equal(source.rows[0].count, 4, "the route preserves excluded source history");
+    await admin.query(advanceWatermark(99999));
+    const behind = await getPnl({ authorization: NOVA });
+    assert.equal(behind.status, 200);
+    assert.equal((await behind.json() as SocialPnl).totals.total_usd, null, "never price a wallet ahead of its market evidence");
   });
 });
 

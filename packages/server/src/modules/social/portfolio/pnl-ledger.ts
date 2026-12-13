@@ -69,16 +69,22 @@ async function readActivities(db: ReadableDatabase, addresses: readonly string[]
   return { rows, truncated: rows.some(row => row.missing_curve) || [...counts.values()].some((count) => count > COST_BASIS_ROWS_PER_WALLET) };
 }
 
-/** Read the same checkpoint for settlements, custody and balances, including full exits. */
-export async function readPnlLedger(db: ReadableDatabase, wallets: readonly string[], wallet?: WalletHoldings): Promise<CostBasisLedger> {
+export async function readPnlBoundary(db: ReadableDatabase) {
   const { rows: period } = await db.read<{ first_checkpoint: string; market_checkpoint: string | null; presale_checkpoint: string | null }>(
     `SELECT first_checkpoint::text, w.market_checkpoint::text, w.presale_checkpoint::text
       FROM chain_read_v1.blast_pnl_period LEFT JOIN chain_read_v1.watermark w ON true`,
   );
   if (period.length !== 1) throw new SocialRouteError("service_unavailable");
+  return period[0]!;
+}
+
+/** Read the same checkpoint for settlements, custody and balances, including full exits. */
+export async function readPnlLedger(db: ReadableDatabase, wallets: readonly string[], wallet?: WalletHoldings,
+  boundary?: Awaited<ReturnType<typeof readPnlBoundary>>): Promise<CostBasisLedger> {
+  const period = boundary ?? await readPnlBoundary(db);
   const addresses = [...new Set(wallets)];
   if (addresses.length === 0) return { rows: [], truncated: false };
-  const { first_checkpoint: first, market_checkpoint: market, presale_checkpoint: presale } = period[0];
+  const { first_checkpoint: first, market_checkpoint: market, presale_checkpoint: presale } = period;
   const cut = wallet?.sync.checkpoint;
   if (!wallet || !cut || !market || BigInt(cut) > BigInt(market) || BigInt(cut) < BigInt(first)) {
     return { rows: [], truncated: true };
