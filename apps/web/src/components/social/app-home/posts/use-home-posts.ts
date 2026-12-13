@@ -39,7 +39,7 @@ import { LAUNCHES_WINDOW, type QuickPay } from "../app-home-model";
 import { homeCoinView, listStandouts } from "../home-coin-view";
 import { rowBuy } from "../phone-home-model";
 import { useEndReached } from "../use-end-reached";
-import type { HomeController } from "../use-home-controller";
+import { useQuickBuyState, type HomeController } from "../use-home-controller";
 import type { HomeTradeHistory } from "../use-home-board";
 import { useRowFigures } from "../use-home-rows";
 import type { HomeBuyPress } from "../use-quick-buy";
@@ -180,6 +180,7 @@ function useCurveSignals(coins: ReadonlyMap<string, BoardCoin>, active: boolean,
 
 export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHistory }: HomePostsInput) {
   const client = useAppQueryClient();
+  const buys = useQuickBuyState(home.quickBuys);
   const options = feedQuery(HOME_FEED_ENDPOINT, null);
   const feed = useInfiniteQuery({ ...options, select: feedSelection }, client);
   const { refetch } = feed;
@@ -233,7 +234,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
       buy: buy ? {
         label: quickBuyLabel(buy.pill, coin.row.name),
         disabled: !buy.pill.amount || !buy.pill.enough,
-        busy: home.buys.busy.has(homeCoinKey(coin.row)),
+        busy: buys.busy.has(homeCoinKey(coin.row)),
         signs: buy.pill.signs,
         tip: quickBuyTip(buy.pill, true),
         ...(buy.pill.amount ? { amount: buy.pill.amount, coin: buy.pill.coin } : {}),

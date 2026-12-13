@@ -27,16 +27,17 @@ export function useHeaderAccountState(detailsPending = false): HeaderAccountStat
 
 /**
  * The session the shell's desktop header reads: the server seed first, so a reader we already know
- * is signed in has their wallet and avatar in the first rendered frame rather than a skeleton that
- * resolves a moment later. The live state only decides a guest from a guest whose sign-in is still
+ * is signed in has their account menu in the first rendered frame. The three wallet controls wait
+ * for the verified portfolio. The live state only decides a guest from a guest whose sign-in is still
  * in flight, which the seed cannot know.
  */
 export function shellHeaderSession(
   seed: Readonly<{ signedIn: boolean; viewerLoading?: boolean }>,
-  live: Readonly<{ state: HeaderAccountState; switchingWallet: boolean }> | undefined,
+  live: Readonly<{ state: HeaderAccountState; switchingWallet: boolean }>,
 ): Readonly<{ accountState: HeaderAccountState; switchingWallet: boolean; signedIn: boolean }> {
-  const accountState: HeaderAccountState = seed.viewerLoading
-    ? "loading"
-    : seed.signedIn ? "signed-in" : live?.state ?? "guest";
-  return { accountState, signedIn: seed.signedIn, switchingWallet: live?.switchingWallet ?? false };
+  if (live.state === "guest-pending") {
+    return { accountState: live.state, signedIn: false, switchingWallet: live.switchingWallet };
+  }
+  const accountState = seed.viewerLoading ? "loading" : seed.signedIn ? "signed-in" : "guest";
+  return { accountState, signedIn: seed.signedIn, switchingWallet: live.switchingWallet };
 }

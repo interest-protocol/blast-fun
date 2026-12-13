@@ -34,9 +34,13 @@ test("the real social shell server-renders a verified account while its client s
     assert.equal(bars.length, 2, "the desktop header and the phone bar");
     const [desktop, phone] = bars;
 
-    // Desktop: the account menu, and the ⚡ Preset a signed-in reader spends, never Sign in.
+    // The verified account can paint while all three wallet controls wait for the same read.
     assert.match(desktop, /aria-label="Account"/);
     assert.match(desktop, /data-header-account="signed-in"/);
+    for (const slot of ["balance", "preset", "wallet"]) {
+      assert.ok(desktop.includes('data-header-' + slot + '="loading"'));
+    }
+    assert.doesNotMatch(desktop, /<button[^>]*data-header-(?:balance|preset|wallet)/);
 
     // Phone: the balance pill, still pending its figure.
     assert.match(phone, /Account menu/);

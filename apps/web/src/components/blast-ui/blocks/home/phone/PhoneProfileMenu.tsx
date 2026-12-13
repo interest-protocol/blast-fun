@@ -59,7 +59,7 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
         <Menu.Backdrop className="m-pm-scrim" />
         <Menu.Positioner className={styles.place}>
           <Menu.Popup aria-label="Profile menu" className="k-glass-thick m-pm" data-kit="">
-            <Menu.LinkItem className="m-pm-i press" closeOnClick render={<Link href={profileHref} />}>
+            <Menu.LinkItem className="m-pm-i press" closeOnClick render={<Link href={profileHref} prefetch />}>
               <PersonGlyph size={20} />
               <span className="t">Profile</span>
             </Menu.LinkItem>

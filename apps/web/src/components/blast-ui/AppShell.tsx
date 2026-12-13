@@ -53,6 +53,8 @@ import type { PortfolioSummaryState } from "./portfolio";
 import { nextTheme, type ThemeSetting } from "./prefs";
 import { ShellActionsProvider, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
+import { LaunchPlus, PersonGlyph, TabGlyph } from "./blocks/home/phone/phone-icons.tsx";
+import { kitSlots } from "./kit/board-slots.ts";
 import { ShellAvatar } from "./ShellAvatar";
 import { ShellAvatarRenderer, type RenderAvatar } from "./shell-avatar-renderer.ts";
 import { ToastProvider, useToast } from "./Toasts";
@@ -335,18 +337,18 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
     if ((signedIn && loading) || (headerActions && (loading || headerActions.switchingWallet))) event.preventDefault();
     else if (!signedIn && !loading) onSignIn(event);
   };
-  const face = <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : headerActions?.state === "loading" ? <HeaderPendingProfile /> : <UserIcon />}</span>;
+  const face = <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={24} viewer={account} /> : headerActions?.state === "loading" ? <HeaderPendingProfile /> : <PersonGlyph size={15} />}</span>;
   return (
     <nav aria-label="Tabs" className={clsx("k-glass-thick glass-bar", styles.tabbar)} data-shell-tabbar="">
-      <TabItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
+      <TabItem current={current} href={HOME_PATH} icon={<TabGlyph current={current === "home"} kind="home" />} item="home" label="Home" prefetch={current !== "home" ? true : undefined} />
       <button aria-haspopup="dialog" aria-label="Swap" className={styles.tabSwap} onClick={() => run("openTrade")} type="button">
-        <SwapIcon />
+        <TabGlyph kind="swap" />
       </button>
-      <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" data-header-launch={headerActions ? "" : undefined} className={styles.tabLaunch} href={LAUNCH_PATH}>
-        <span aria-hidden="true"><PlusIcon /></span>
+      <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" data-header-launch={headerActions ? "" : undefined} className={clsx(kitSlots.launchTab, styles.tabLaunch)} href={LAUNCH_PATH} prefetch>
+        <span aria-hidden="true" className="tab-ln-c"><LaunchPlus /></span>
       </Link>
       <button aria-haspopup="dialog" aria-label="Search" className={styles.tabSwap} onClick={() => run("openSearch")} type="button">
-        <SearchIcon />
+        <TabGlyph kind="search" />
       </button>
       {/* On Home the Profile tab is a small menu: your profile, and the ⚡ amount every quick buy spends. */}
       {home && account ? (

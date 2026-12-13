@@ -86,6 +86,12 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
 
   const balance = page.locator('[data-header-balance="loading"]');
   await balance.waitFor();
+  const money = page.locator("[data-header-money]");
+  const slots = money.locator("[data-header-balance], [data-header-preset], [data-header-wallet]");
+  const geometry = () => slots.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
+  const pending = await geometry();
+  assert.equal(pending.length, 3);
+  assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
   assert.equal(await page.getByRole("button", { name: "Deposit", exact: true }).count(), 0);
   await page.keyboard.press("p");
   assert.equal(await balance.count(), 1);
@@ -93,6 +99,8 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
 
   identity.resolve();
   await totalButton(page).waitFor({ timeout: 25_000 });
+  assert.equal(await money.locator("button").count(), 3);
+  assert.deepEqual(await geometry(), pending, "all three controls fill the skeletons exactly");
   await page.keyboard.press("p");
   await sheet(page).getByRole("button", { name: "Deposit", exact: true }).click();
   await sheet(page).getByRole("button", { name: "Copy your Sui address" }).click();
@@ -185,6 +193,7 @@ test("desktop: no coins yet shows the empty line", async (t) => {
 test("desktop: Home uses the signing wallet for Quick Buy balances and holdings when the account total differs", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: true });
   const scopedViews = new Set<string>();
+  let otherPortfolioReads = 0;
   const otherAddress = `0x${"ab".repeat(32)}`;
   await page.route(/\/api\/social\/me(?:\/portfolio(?:\?|$)|$)/, async (route) => {
     const url = new URL(route.request().url());
@@ -200,6 +209,7 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
     if (url.pathname === "/api/social/me") {
       data.account.wallets.push({ address: otherAddress, kind: "external", linked_at_ms: Date.now() });
     } else {
+      otherPortfolioReads += 1;
       data.balances.sui = { atoms: "999000000000", usd: "3196.80" };
       data.balances.usdc = { atoms: "999000000", usd: "999.00" };
       data.coins = [];
@@ -216,7 +226,7 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
   await wallets.getByRole("menuitemradio", { checked: true }).waitFor();
   await page.keyboard.press("Escape");
   await wallets.waitFor({ state: "hidden" });
-  await page.locator("[data-header-preset]").click();
+  await page.locator("button[data-header-preset]").click();
   const pay = page.getByRole("radiogroup", { name: "Buy with, sell to" });
   await pay.getByRole("radio", { name: "SUI, balance 140.1" }).waitFor();
   await pay.getByRole("radio", { name: "USDC, balance 25" }).waitFor();
@@ -224,8 +234,9 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
   await pay.waitFor({ state: "hidden" });
   await openSheet(page);
   await holding(page, "MOON").waitFor();
-  assert.equal(await sheet(page).getByRole("link", { name: "All wallets" }).getAttribute("href"), "/portfolio");
+  assert.doesNotMatch(await sheet(page).innerText(), /3,196\.80|999\.00/, "other wallets stay out of the active portfolio");
   assert.deepEqual(scopedViews, new Set(["summary", "full"]));
+  assert.equal(otherPortfolioReads, 0, "Home should only fetch the active wallet");
 });
 
 test("desktop: a missing signing identity keeps Deposit accessible and hides unrelated balances", async (t) => {
@@ -238,7 +249,7 @@ test("desktop: a missing signing identity keeps Deposit accessible and hides unr
   await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
   await page.keyboard.press("Escape");
   await page.locator("#wal-sheet").waitFor({ state: "hidden" });
-  await page.locator("[data-header-preset]").click();
+  await page.locator("button[data-header-preset]").click();
   assert.equal(await page.getByRole("radio", { name: /balance/ }).count(), 0);
 });
 
@@ -502,7 +513,7 @@ test("desktop: a busy Buy and an unaffordable Buy keep their face beside Sell", 
   const card = page.locator(".gc").filter({ has: sell });
   const buy = card.locator(".k-qbuy");
   const setAmount = async (value: string) => {
-    await page.locator("[data-header-preset]").click();
+    await page.locator("button[data-header-preset]").click();
     await page.getByRole("textbox", { name: /^Custom buy amount/ }).fill(value);
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name: new RegExp(`^Preset: ${value}\\b`) }).waitFor();
@@ -631,7 +642,7 @@ test("desktop: USDC stays selected on a SUI curve and a missing route stops both
 
   await page.keyboard.press("Escape");
   await sheet(page).waitFor({ state: "hidden" });
-  await page.locator("[data-header-preset]").click();
+  await page.locator("button[data-header-preset]").click();
   await page.getByRole("radio", { name: /^SUI, balance/ }).click();
   await page.keyboard.press("Escape");
   await openSheet(page);
@@ -777,6 +788,19 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
   await home.wallet.approve();
   const receipt = await expectTradeReceipt(home.page, /Bought AUG/, request);
   assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
+});
+
+test("phone: the active wallet links to all wallets when another wallet is linked", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", signedIn: true });
+  await page.route("**/api/social/me", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.account.wallets.push({ address: `0x${"ab".repeat(32)}`, kind: "external", linked_at_ms: Date.now() });
+    await route.fulfill({ response, json: data });
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator("header .mp").click({ timeout: 30_000 });
+  assert.equal(await page.locator("#wl-sheet").getByRole("link", { name: "All wallets" }).getAttribute("href"), "/portfolio");
 });
 
 test("phone: the wallet sheet shows balances and 24-hour performance without a profile link", async (t) => {

@@ -1,6 +1,6 @@
 "use client";
 
-
+import dynamic from "next/dynamic";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import type { AllowlistProof } from "@interest-protocol/blast-sdk/presale";
@@ -40,7 +40,7 @@ import { useCommitClock } from "./commit-clock";
 import type { CommitFacts, CommitKit } from "./commit-kit";
 import { createCommitQuotes } from "./commit-quote";
 import { contributionReceipt, type ContributionReceipt } from "./commit-receipt";
-import { CommitDialog, SaleDialog, type SaleDialogProps } from "./CommitDialog";
+import type { SaleDialogProps } from "./CommitDialog";
 import type { CommitBlastInput, CommitPanelProps } from "./CommitPanel";
 import { fetchCommitSale } from "./commit-client";
 import { commitFactsAt, allowlistLeafOf, publicBuyActive, commitSaleOf, commitViewerOf, quoteCoinOf, sourceThroughName, type CommitSaleRead } from "./commit-view";
@@ -48,6 +48,12 @@ import type { CommitPhase, CommitResult, CommitSigner } from "./commit-flow";
 import { blastWalletSigner } from "./commit-signers";
 
 import { requestTradeQuote } from "../trades/trades-client";
+
+// Begin loading the sheets alongside their first sale read. The shell itself only
+// needs the actions, not the payment picker and its dependencies.
+const loadDialogs = () => import("./CommitDialog");
+const CommitDialog = dynamic(() => loadDialogs().then(module => module.CommitDialog));
+const SaleDialog = dynamic(() => loadDialogs().then(module => module.SaleDialog));
 
 const loadCommitRun = () => import("./commit-run");
 
@@ -197,6 +203,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const currentDialog = useRef(dialog);
   const reopening = useRef<Dialog | null>(null);
   const setDialog = useCallback((next: Dialog) => {
+    if (next.kind === "sale" || next.kind === "commit") void loadDialogs().catch(() => undefined);
     currentDialog.current = next;
     updateDialog(next);
   }, []);

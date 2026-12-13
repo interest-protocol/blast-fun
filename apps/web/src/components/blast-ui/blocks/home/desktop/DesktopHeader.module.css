@@ -44,8 +44,20 @@
   box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.1), 0 0.375rem 0.75rem rgba(0, 0, 0, 0.6);
 }
 [data-blast-ui] .live .ticker:global(.tk):focus-visible { outline-offset: 0; }
-/* Money (balance, ⚡ Preset) and you (address, avatar): two groups, the gap between them wider than inside. */
+/* Shared dimensions for the inert slots and real controls. A long amount may grow leftward. */
 .money { display: flex; align-items: center; gap: var(--header-gap); }
+[data-blast-ui] .money :is([data-header-balance], [data-header-preset], [data-header-wallet]) {
+  block-size: var(--header-action-height);
+  justify-content: center;
+}
+[data-blast-ui] .money [data-header-balance] { min-inline-size: 12rem; }
+[data-blast-ui] .money [data-header-preset] { min-inline-size: 6.5rem; }
+[data-blast-ui] .actions .money [data-header-wallet] { inline-size: var(--header-address-width); }
+@media (max-width: 57.5rem) { [data-blast-ui] .money [data-header-balance] { min-inline-size: 10rem; } }
+@media (max-width: 52.5rem) { [data-blast-ui] .money [data-header-balance] { min-inline-size: 6.5rem; } }
+/* The desktop ticker belongs to the shell, outside the board that shows the receipt. */
+:global([data-blast-ui]:has(.k-toast-dock[data-y-position="top"] [data-sonner-toast])) .ticker { visibility: hidden; }
+:global([data-blast-ui][data-top-receipt]) .ticker { visibility: hidden; }
 .ticker { position: relative; }
 .ball > svg { width: 1rem; height: 1rem; }
 [data-blast-ui] .ticker .sellAmount { color: var(--c-down, var(--down)); }
@@ -53,30 +65,31 @@
 
 [data-blast-ui] .actions:global(.hd-r) {
   --header-action-height: 2.25rem;
+  --header-address-width: 11rem;
   --header-gap: 0.5rem;
   grid-column: 3;
   justify-self: end;
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: var(--header-gap);
 }
 
 .account {
   display: grid;
-  grid-template-columns: 9.5rem var(--header-action-height);
+  grid-template-columns: var(--header-action-height);
   gap: var(--header-gap);
   align-items: center;
 }
 
 .account > :is(span, button) { min-inline-size: 0; }
 .account > span { display: grid; }
-.account > :only-child { grid-column: 2; }
+.account:is([data-header-account="guest"], [data-header-account="guest-pending"]) { grid-template-columns: var(--header-address-width) var(--header-action-height); }
 .account > .signIn:only-child { grid-column: 1 / -1; justify-self: end; }
 
 [data-blast-ui] .ball { transform: none; }
 
 @media (max-width: 62rem) {
-  .account { grid-template-columns: 8rem var(--header-action-height); }
+  [data-blast-ui] .actions:global(.hd-r) { --header-address-width: 10.5rem; }
 }
 
 /* The trader's name can arrive while their buy is still in the bar: the read that says who the
@@ -108,8 +121,7 @@
     column-gap: 0;
     overflow-x: auto;
   }
-  [data-blast-ui] .actions:global(.hd-r) { gap: .25rem; --header-gap: .25rem; }
-  .account { grid-template-columns: 6.75rem 2.25rem; }
+  [data-blast-ui] .actions:global(.hd-r) { --header-gap: .25rem; --header-address-width: 6.75rem; }
 }
 
 /* Keep the trade and amount visible beside wallet controls on smaller desktops.

@@ -76,6 +76,7 @@ export type PhoneQuickBuy = Readonly<{
   held?: string | null;
   /** True when a press signs a trade, so it waits for the signing wallet; a presale join opens its sheet and never waits. */
   signs: boolean;
+  onIntent?: () => void;
 }>;
 
 /**
