@@ -93,6 +93,33 @@ export async function publishLaunch(input: LaunchPublishInput): Promise<string> 
   });
   const launchId = readLaunchCreation(created, launchpad).launch.objectId;
 
+  return recordConfirmedLaunch(input, launchId);
+}
+
+type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage">;
+
+/** A saved plan alone cannot prove the wallet paid for a step. */
+export async function launchReceipt(input: Pick<LaunchPublishInput, "client" | "creator" | "draftId" | "storage" | "version">) {
+  const { transactions } = loadProgress(input);
+  const confirmed = async (step?: Saved) => {
+    if (!step) return null;
+    const result = await findTransaction(input.client, step.digest);
+    return result?.$kind === "Transaction" && result.Transaction.digest === step.digest ? result.Transaction : null;
+  };
+  const creation = await confirmed(transactions.create_launch);
+  if (creation && transactions.create_launch) {
+    return { launchId: readLaunchCreation(creation, transactions.create_launch.package).launch.objectId };
+  }
+  const publication = transactions.publish_coin;
+  if (!publication?.corePackage) return null;
+  const transaction = await confirmed(publication);
+  if (!transaction) return null;
+  const coin = readMemePublication(transaction, { originalPackageId: publication.package, core: { originalPackageId: publication.corePackage } });
+  return coin.ticket.owner === input.creator ? { launchId: null } : null;
+}
+
+/** A paid launch may only be missing its server record. Never prepare or sign a step here. */
+export async function recordConfirmedLaunch(input: RecoveryInput, launchId: string): Promise<string> {
   input.api.signal?.throwIfAborted();
   const recorded = await recordLaunchPublished(input.api, input.draftId, launchId);
   if (recorded.status !== "ok") {
@@ -282,7 +309,7 @@ async function prepare(input: LaunchPublishInput, step: LaunchPublishStepKind, c
   return { bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), reservationId: planned.sponsorship.reservation_id, ...packages };
 }
 
-function loadProgress(input: LaunchPublishInput): Checkpoint {
+function loadProgress(input: Pick<LaunchPublishInput, "storage" | "creator" | "draftId" | "version">): Checkpoint {
   const raw = input.storage.getItem(launchProgressKey(input.draftId, input.creator));
   if (!raw) return { version: input.version, transactions: {} };
   return readPublishProgress(raw, checkpointSchema, input.version, {

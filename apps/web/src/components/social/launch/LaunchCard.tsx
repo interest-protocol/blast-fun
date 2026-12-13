@@ -13,7 +13,7 @@ import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
 import { FieldGroup, FileField, SelectField, TextArea, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
-import { INITIAL_LAUNCH_GAS_RESERVE_MIST } from "@blast/core/web/contracts/launch.ts";
+import { launchPostQuantumTermsSchema } from "@blast/core/web/contracts/launch.ts";
 import { groupedExact } from "@blast/core/lib/exact-amount.ts";
 import { keepFocusedFieldVisible, revealControl } from "./launch-reveal";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
@@ -30,8 +30,6 @@ import {
   LAUNCH_LINK_MAX,
   LAUNCH_VENUES,
   launchFigures,
-  launchMaxAmount,
-  launchOwnSui,
   launchSplit,
   launchVenueTiers,
   pct,
@@ -41,11 +39,9 @@ import {
 } from "@blast/core/modules/social/launch/model.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { refreshWalletCoinBalance, useWalletCoinBalance } from "../coins/use-wallet-coin-balance";
-import { launchShortfall } from "./launch-funding";
+import { checksSigner, useLaunchPayment, type LaunchPayment } from "./launch-payment";
 import { UploadIcon } from "../create/create-icons";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -56,7 +52,7 @@ import { FirstBuyBalance } from "./FirstBuyBalance";
 import { CreatorRecipientField, Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
 import { launchFieldsLocked, launchFirstBuyLocked, advancedRowOfIssue, isCreatorRecipientIssue, visibleIssues, toggleLaunchAdvancedRow, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
-import { launchBlockedReason, launchPublishBlocked } from "./launch-review-model";
+import { launchBlockedReason } from "./launch-review-model";
 import { compact, creatorRecipientLabel, launchAmount, quoteLabel } from "./launch-format";
 import styles from "./launch-card.module.css";
 
@@ -605,6 +601,7 @@ export function LaunchCard({
   reset?: ReactNode;
   onLogo: (file: File) => void;
 }>) {
+  const payment = useLaunchPayment(form.state, form.issues);
   const ids = useId();
   const { state, rules } = form;
   const { draft } = state;
@@ -619,7 +616,10 @@ export function LaunchCard({
   }, []);
 
   return (
-    <div className={clsx(kitSlots.card, styles.card)}>
+    <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={event => {
+      event.preventDefault();
+      if ((payment.eligible || payment.finish) && !state.sheetOpen) launchPublishAction.get()?.();
+    }}>
       <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
       {/* Under the row, not inside a pill: three pills share one line, and a
           sentence in the third of them at 390px squeezed the handle to "@l"
@@ -662,8 +662,8 @@ export function LaunchCard({
         <QuantumRow state={state} />
       </div>
       <AdvancedSection form={form} ids={ids} locked={locked} reset={reset} />
-      <LaunchAction form={form} />
-    </div>
+      <LaunchAction form={form} payment={payment} />
+    </form>
   );
 }
 
@@ -703,7 +703,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
   const file = useRef<HTMLInputElement>(null);
   const logo = state.logoPreview ?? state.logoUrl;
   const logoLabel = state.logoPreview ? "Uploading logo" : logo ? "Replace logo" : "Upload logo (required)";
-  const logoError = shown(form, "logo");
+  const logoError = state.logoFailed ? "Upload the logo again." : shown(form, "logo");
   const descriptionError = shown(form, "description");
   return (
     <div>
@@ -720,6 +720,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
               className={clsx(cx(createSlots.logo), styles.logo)}
               data-f="logo"
               disabled={state.saveConflict}
+              onBlur={() => launchStore.touch("logo")}
               onClick={() => file.current?.click()}
               variant="ghost"
             >
@@ -787,173 +788,152 @@ function QuantumRow({ state }: Readonly<{ state: LaunchState }>) {
   const quantum = selectedPostQuantum(state);
   const offer = !state.publishing ? state.context.post_quantum : state.stored?.post_quantum;
   if (!offer) return null;
+  const valid = launchPostQuantumTermsSchema.safeParse(offer).success;
   return (
     <div className={styles.quantum}>
       <span className={styles.quantumName}>
         <CoinPostQuantumMark decorative />
         <span>Post-quantum<span className={styles.detail}> publishing</span></span>
       </span>
-      <span className={styles.quantumFee} id={id}>+{sui(offer.fee_mist)} <Unit symbol="SUI" /></span>
+      <span className={styles.quantumFee} id={id}>{valid ? <>+{paymentNumber(BigInt(offer.fee_mist), 9)} <Unit symbol="SUI" /></> : "Unavailable"}</span>
       <Switch
         aria-describedby={id}
         aria-label="Post-quantum publishing"
         checked={Boolean(quantum)}
-        disabled={state.sheetOpen || state.publishing}
+        disabled={state.sheetOpen || state.publishing || (!valid && !quantum)}
         onCheckedChange={(on) => launchStore.set({ selectPostQuantum: on })}
       />
     </div>
   );
 }
 
-// Resumed launches use the budget of the remaining step. The worker publishes
-// post-quantum coins, so the creator never needs the initial publish reserve there.
-function needsPublishReserve(state: LaunchState): boolean {
-  return !state.publishing && state.networkFees !== "blast" && !selectedPostQuantum(state);
+function paymentNumber(atoms: bigint, scale: number, available = false) {
+  const value = groupedExact({ n: atoms, scale }, 2, "floor");
+  if (atoms > 0n && value === "0") return "<0.01";
+  const remainder = atoms % (10n ** BigInt(Math.max(0, scale - 2)));
+  return !available && remainder ? `>${value}` : value;
 }
 
-function checksSigner(state: LaunchState): boolean {
-  return state.networkFees === "wallet" && state.phase === "ready" && !state.saveConflict
-    && !state.publishedLaunchId && !state.publishing;
+function PaymentRow({ label, children, total }: Readonly<{ label: string; children: ReactNode; total?: boolean }>) {
+  return <div className={styles.charge} data-total={total || undefined}><dt>{label}</dt><dd>{children}</dd></div>;
 }
 
-/** Check the selected signer before the first publish. Keep per-step checks at signing. */
-function useLaunchFunding({ state, rules }: Form) {
-  const { selfAddress, draft } = state;
-  const check = checksSigner(state);
-  const queries = useAppQueryClient();
-  const balance = useWalletCoinBalance(selfAddress, SUI_COIN_TYPE, check);
-  if (!check || !selfAddress) return null;
-  if (balance.status === "unavailable") {
-    if (balance.retrying) return { rechecking: true, short: false, reason: "Checking SUI balance…", retry: null };
-    const reason = balance.retry
-      ? diagnosticMessage("Couldn’t check your SUI balance.", { code: balance.code, requestId: balance.requestId })
-      : "Verify your selected wallet to check your SUI balance.";
-    return { rechecking: false, short: false, reason, retry: balance.retry };
-  }
-
-  // Invalid edits belong to field validation. They must never reduce the required fees.
+function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payment: LaunchPayment }>) {
+  const { costs, available, other } = payment;
+  const { amountsHidden } = useShellPrefs();
   const quantum = selectedPostQuantum(state);
-  const valid = draft.first_buy >= 0 && draft.first_buy <= launchMaxAmount(draft.quote_type);
-  const own = launchOwnSui(valid ? draft : { ...draft, first_buy: 0 }, rules);
-  if (balance.status === "loading") {
-    // Use the previous read only to keep the deposit shortcut in place.
-    const short = balance.lastAtoms !== undefined && launchShortfall(balance.lastAtoms, own, quantum) !== null;
-    return { rechecking: short || Boolean(balance.retrying), short, reason: "Checking SUI balance…", retry: null };
-  }
-  const reason = launchShortfall(balance.atoms, own, quantum);
-  return reason ? { rechecking: false, short: true, reason, retry: () => void refreshWalletCoinBalance(queries, selfAddress, SUI_COIN_TYPE) } : null;
-}
-
-function FundingActions({ funding, issues }: Readonly<{
-  funding: NonNullable<ReturnType<typeof useLaunchFunding>>;
-  issues: readonly LaunchIssue[];
-}>) {
-  const run = useShellActions();
-  if (!funding.rechecking && !funding.retry) return null;
+  const atSigning = Boolean(quantum || costs?.minimum);
+  const number = (atoms: bigint | null | undefined, scale = 9, symbol = "SUI", holding = false) => {
+    if (atoms == null) return "—";
+    const exact = groupedExact({ n: atoms, scale }, scale);
+    return <span title={exact + " " + symbol}>{paymentNumber(atoms, scale, holding)} <Unit symbol={symbol} /></span>;
+  };
+  const buyAmount = (atoms: bigint | null, holding = false) =>
+    number(atoms, costs?.quote.decimals, costs?.quote.symbol, holding);
+  const total = atSigning ? costs?.own : costs?.required;
   return (
-    <div className={styles.fundingActions}>
-      {funding.short ? <Button onClick={() => run("openDeposit")} size="sm" variant="secondary">Add funds</Button> : null}
-      <Button
-        focusableDisabled
-        loading={funding.rechecking}
-        loadingLabel="Checking SUI balance"
-        onClick={funding.retry ?? undefined}
-        size="sm"
-        variant="ghost"
-      >Recheck balance</Button>
-      {issues.length > 0 ? <Button onClick={() => reviewLaunch(issues)} size="sm" variant="ghost">Check draft</Button> : null}
+    <div>
+      <dl className={styles.charges} aria-label="Launch payment">
+        <PaymentRow label={quantum ? "Launch fee" : "Creation fee"}>{number(costs?.fee)}</PaymentRow>
+        <PaymentRow label={atSigning ? "Network gas" : "Gas reserve"}>
+          {atSigning ? "At signing" : number(payment.restoring ? null : costs?.gas)}
+        </PaymentRow>
+        {costs && costs.buy > 0n && <PaymentRow label="First buy">{buyAmount(costs.buy)}</PaymentRow>}
+        <PaymentRow label="Required balance" total>
+          {number(payment.restoring ? null : total)}
+          {costs?.separate && <> + {buyAmount(costs.buy)}</>}
+          {!payment.restoring && costs && atSigning && " + gas"}
+        </PaymentRow>
+        <PaymentRow label="Available balance">
+          {amountsHidden ? "Hidden" : <>{number(available, 9, "SUI", true)}{costs?.separate && <> + {buyAmount(other, true)}</>}</>}
+        </PaymentRow>
+      </dl>
+      {!atSigning && <p className={styles.gas}>Unused gas stays in your wallet.</p>}
     </div>
   );
 }
 
-function launchActionLabel(state: LaunchState, ready: boolean) {
+function paymentMessage(state: LaunchState, payment: LaunchPayment) {
+  const { failed, shortfall, loading, costs } = payment;
+  if (state.staleDraft) return "Reload to verify your saved draft.";
+  if (payment.restoring) return "Checking launch progress…";
+  if (!costs) return "Launch costs unavailable.";
+  if (shortfall) return shortfall;
+  if (failed?.retry) return diagnosticMessage("Couldn’t check your balance.", { code: failed.code, requestId: failed.requestId });
+  if (failed) return state.selfAddress ? "Verify your selected wallet." : "Verify your selected wallet to launch.";
+  if (loading && costs.separate) return "Checking balances…";
+  if (loading) return "Checking SUI balance…";
+  if (state.checkingDraftEdit || state.pendingReset || state.pendingImages || state.reopening) return "Updating draft…";
+  return null;
+}
+
+function LaunchGuidance({ form, locked, message }: Readonly<{ form: Form; locked: boolean; message: string | null }>) {
+  const { state, issues } = form;
+  const visible = visibleIssues(state, issues);
+  const reason = launchBlockedReason(state, visible) ?? (visible.length < issues.length ? "Loading starting amounts…" : null);
+  if (!reason || reason === message) return null;
+  if (!visible.length || locked) return <span>{reason}</span>;
+  return (
+    <Button className={styles.guidance} variant="ghost" onClick={() => reviewLaunch(visible)}>
+      <AlertCircleIcon aria-hidden="true" />
+      {reason}
+    </Button>
+  );
+}
+
+function launchButtonLabel(state: LaunchState) {
   if (state.publishing) return "Resume launch";
-  if (ready && state.missingCreatorX) return "Retry launch";
+  if (state.missingCreatorX) return "Retry launch";
   return state.draft.symbol ? `Launch $${state.draft.symbol}` : "Launch";
 }
 
-/**
- * Launch, and above it the one line that says why it is off, or what it costs.
- *
- * A draft that is not finished does not disable the button: pressing it is how
- * a creator asks what is left, and it answers by showing every field's error
- * at once (`reviewLaunch`) instead of leaving them silent until each field has
- * been visited. Only what the creator cannot fix here — a launch in flight, an
- * unverified or underfunded wallet, a picture still uploading, a draft that already launched —
- * closes it.
- */
-function LaunchAction({ form }: Readonly<{ form: Form }>) {
+function paymentAction(state: LaunchState, payment: LaunchPayment) {
+  const locked = state.sheetOpen || state.publishedLaunchId !== null || state.saveConflict || state.staleDraft;
+  const fund = !locked && payment.shortfall !== null;
+  const retry = !locked && !fund && payment.costs ? payment.failed?.retry : null;
+  const loading = payment.busy || (!fund && !retry && (payment.loading || state.checkingDraftEdit || !!state.pendingReset || !!state.pendingImages));
+  const label = fund ? "Add funds" : retry ? "Retry balance" : launchButtonLabel(state);
+  return { locked, fund, retry, loading, label };
+}
+
+function LaunchAction({ form, payment }: Readonly<{ form: Form; payment: LaunchPayment }>) {
   const { state, issues } = form;
-  const ready = issues.length === 0;
-  const funding = useLaunchFunding(form);
-  const blocked = launchPublishBlocked(state, true) || funding !== null;
-  const visible = visibleIssues(state, issues);
-  const reason = funding?.reason ?? launchBlockedReason(state, visible) ?? (visible.length < issues.length ? "Loading starting amounts…" : null);
-  const showGas = ready && !blocked;
+  const run = useShellActions();
   const id = useId();
+  if (payment.finish) return (
+    <div className={styles.finish}>
+      <p className={styles.note} id={id}>Your coin is live. Save its cover and links.</p>
+      <Button aria-describedby={id} className={styles.launch} data-launch="" type="submit" size="lg" variant="primary">Finish saving</Button>
+    </div>
+  );
+  const message = state.publishedLaunchId ? null : paymentMessage(state, payment);
+  const { locked, fund, retry, loading, label } = paymentAction(state, payment);
   return (
     <div className={styles.finish}>
-      <LaunchCharges form={form} />
-      {reason ? (
-        <>
-          <p className={styles.note} id={id} role="status"><DiagnosticText message={reason} /></p>
-          {funding && <FundingActions funding={funding} issues={issues} />}
-        </>
-      ) : showGas ? (
-        <div className={styles.gas} id={id}>
-          <LaunchGas state={state} />
-          <span className="sr-only">Launching locks the curve and pool.</span>
-        </div>
-      ) : null}
+      <PaymentSummary state={state} payment={payment} />
+      {message && <div id={id + "-payment"} role="status" className={payment.loading && !fund && !payment.failed ? "sr-only" : styles.message} data-shortfall={fund || undefined}>
+        <DiagnosticText message={message} />
+      </div>}
       <Button
-        aria-describedby={reason || showGas ? id : undefined}
-        title={showGas ? "Launching locks the curve and pool." : undefined}
+        aria-describedby={message ? `${id}-payment ${id}` : id}
         className={styles.launch}
         data-launch=""
-        disabled={blocked}
-        onClick={() => (ready ? launchPublishAction.get()?.() : reviewLaunch(issues))}
+        disabled={locked || (!fund && !retry && !payment.eligible)}
+        loading={loading}
+        loadingLabel={payment.busy ? "Launching" : message ?? "Checking draft"}
+        type={fund || retry ? "button" : "submit"}
+        onClick={fund ? () => run("openDeposit") : retry ?? undefined}
         size="lg"
         variant="primary"
       >
-        {launchActionLabel(state, ready)}
+        {label}
       </Button>
+      <div className={styles.note} id={id} role="status">
+        <LaunchGuidance form={form} locked={locked} message={message} />
+        {issues.length === 0 && <span className="sr-only">Launching locks the curve and pool.</span>}
+      </div>
     </div>
   );
-}
-
-function LaunchCharges({ form }: Readonly<{ form: Form }>) {
-  const { state, rules } = form;
-  const { draft } = state;
-  const quantum = selectedPostQuantum(state);
-  const fee = BigInt(rules.creation_fee) + BigInt(quantum?.fee_mist ?? 0);
-  return <>
-    <div className={styles.charges}>
-      <div className={styles.charge}>
-        <span>{quantum ? "Launch fee" : "Creation fee"}</span>
-        <b>{sui(fee)} <Unit symbol="SUI" /></b>
-      </div>
-      {needsPublishReserve(state) && <div className={styles.charge} title="Unused SUI stays in your wallet.">
-        <span>Gas reserve</span>
-        <b>{sui(INITIAL_LAUNCH_GAS_RESERVE_MIST)} <Unit symbol="SUI" /></b>
-      </div>}
-    </div>
-    {draft.first_buy > 0 && <div className={styles.charge}>
-      <span>First buy</span><b>{launchAmount(draft.first_buy)} <Unit symbol={quoteLabel(draft.quote_type)} /></b>
-    </div>}
-  </>;
-}
-
-function LaunchGas({ state }: Readonly<{ state: LaunchState }>) {
-  if (selectedPostQuantum(state)) return <>
-    <div className={styles.charge}><span>Publishing gas</span><b>Blast pays</b></div>
-    <div className={styles.charge}><span>Registration &amp; launch gas</span><b>You pay</b></div>
-  </>;
-  if (!state.publishing || state.networkFees !== "wallet") return null;
-  return <div className={styles.charge}><span>Network fees</span><b>You pay</b></div>;
-}
-
-function sui(mist: bigint | string): string {
-  return groupedExact({ n: BigInt(mist), scale: 9 }, 9);
 }
 
 export type { LaunchIssue };

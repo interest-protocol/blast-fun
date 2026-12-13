@@ -76,7 +76,7 @@ for (const frame of ["phone", "desktop"] as const) {
       assert.equal(await pair.locator(":scope > svg").count(), selected ? 1 : 0, "the current pair also has a checkmark");
       assert.equal(await pair.locator(".sr-only").textContent(), symbol);
     }
-    const units = settings.locator('dd [title="SUI"]');
+    const units = settings.locator('dl:not([aria-label]) dd [title="SUI"]');
     await units.nth(1).waitFor();
     assert.equal(await units.locator("svg").count(), 2);
     assert.deepEqual(await units.locator(".sr-only").allTextContents(), ["SUI", "SUI"]);
@@ -139,8 +139,8 @@ for (const frame of ["phone", "desktop"] as const) {
     await settled(settings);
     assert.match(await button(page, /^Advanced/).innerText(), /110% total/);
     // Only press on a verified invalid draft. This must reopen both nested panels.
-    await settings.getByText("Fix the fees to launch.").waitFor();
-    await settings.locator("[data-launch]").click();
+    assert.ok(await settings.locator("[data-launch]").isDisabled());
+    await settings.getByText("Fix the fees to launch.").click();
     await visibleAboveBar(settings.locator('[data-err="fee_total"]'));
     assert.deepEqual(wallet.requests(), []);
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -292,8 +292,8 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
   const upload = page.waitForResponse(response => response.url().includes("/logo?") && response.request().method() === "PUT");
   await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
   assert.ok((await upload).ok());
-  await settings.getByText("Publishing gas", { exact: true }).waitFor();
-  await settings.getByText("Registration & launch gas", { exact: true }).waitFor();
+  await settings.getByText("Network gas", { exact: true }).waitFor();
+  await settings.getByText("At signing", { exact: true }).waitFor();
   assert.doesNotMatch(await settings.innerText(), /Blast covers publishing gas|Your wallet pays registration/);
   await button(page, /^Preview/).click();
   const preview = page.getByRole("dialog");
@@ -346,8 +346,9 @@ test("failed logo upload leaves the draft editable and the requirement visible",
   const action = page.locator("[data-launch]");
   await field(page, "name").fill("Northern Lights");
   await field(page, "symbol").fill("GLOW");
-  await page.getByText("Add a logo to launch.").waitFor();
-  await action.click();
+  await page.getByText("Add logo").waitFor();
+  assert.ok(await action.isDisabled());
+  await page.getByText("Add logo").click();
   await field(page, "logo").and(page.locator(":focus")).waitFor();
   assert.equal(await field(page, "logo").getAttribute("aria-describedby"), "cr-error-logo");
   assert.equal(await field(page, "logo").getAttribute("aria-invalid"), "true");
@@ -364,7 +365,8 @@ test("failed logo upload leaves the draft editable and the requirement visible",
     hold.resolve();
   }
   await button(page, /^Upload logo/).waitFor();
-  await page.getByText("Add a logo to launch.").waitFor();
+  await page.getByRole("button", { name: "Upload the logo again." }).waitFor();
+  assert.ok(await action.isDisabled());
   assert.equal(await field(page, "symbol").inputValue(), "GLOW");
   assert.deepEqual(wallet.requests(), []);
 });
@@ -401,7 +403,7 @@ for (const frame of ["phone", "desktop"] as const) {
         heights.set(width, await loading.evaluate(node => node.getBoundingClientRect().height));
       }
       hold.resolve();
-      await card.getByText("Checking SUI balance…").waitFor();
+      await action.getByRole("status", { name: "Checking SUI balance…" }).waitFor();
       assert.ok(await action.isDisabled());
       assert.equal(await button(page, /^Check draft/).count(), 0);
       for (const [width, height] of sizes) {
@@ -413,7 +415,7 @@ for (const frame of ["phone", "desktop"] as const) {
       hold.resolve();
       balance.resolve();
     }
-    await card.getByText("Add a name, a ticker and a logo to launch.").waitFor();
+    await card.getByText("Add name, ticker and logo").waitFor();
     await page.evaluate(() => document.fonts.ready);
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });

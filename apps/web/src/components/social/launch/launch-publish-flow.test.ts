@@ -38,11 +38,11 @@ test("a wallet short of the launch's network fee is told the amount before anyth
 
   await assert.rejects(
     assertGasCovered(wallet(0n), CREATOR, planned(budget), "publish_coin"),
-    { deposit: { address: CREATOR, title: "Deposit 2 SUI", quoted: true }, message: "You have 0 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas." },
+    { deposit: { address: CREATOR, title: "Deposit 2 SUI", quoted: true }, message: "Unused gas stays in your wallet. Code: insufficient_gas." },
   );
   await assert.rejects(
     assertGasCovered(wallet(1_000_000_000n), CREATOR, planned(budget), "publish_coin"),
-    { deposit: { address: CREATOR, title: "Deposit 1 SUI", quoted: true }, message: "You have 1 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas." },
+    { deposit: { address: CREATOR, title: "Deposit 1 SUI", quoted: true }, message: "Unused gas stays in your wallet. Code: insufficient_gas." },
   );
 
   // Enough, exactly enough, no budget to check, and a balance that cannot be
