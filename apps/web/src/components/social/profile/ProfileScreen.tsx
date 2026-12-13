@@ -153,7 +153,7 @@ export function ProfileScreen({
       ) : (
         <>
           <div hidden={!!tool} className={styles.overview}>
-            {recordAllowed ? <ProfileRecordCard claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
+            {recordAllowed ? <ProfileRecordCard valueTrend={data.ownerPortfolio?.valueTrend} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
             <ProfileSectionsCard
               callsign={profile.callsign}
               holdings={holdingsFor(profile, data, pnl)}

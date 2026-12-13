@@ -48,22 +48,6 @@
 .pnlCardSkeleton { align-self: stretch; justify-self: stretch; width: 100%; height: 100%; border-radius: var(--r-button); }
 .pnlCardActions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 0.5rem; }
 .pnlCardLabel { overflow-wrap: anywhere; }
-.pnlCardEditor { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.8125rem; }
-.pnlCardTemplates { margin: 0; padding: 0; border: 0; min-width: 0; }
-.pnlCardTemplates legend { padding: 0; margin-bottom: 0.5rem; font-size: 0.8125rem; font-weight: 600; }
-.pnlCardTemplateGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
-.pnlCardTemplate { display: flex; flex-direction: column; gap: 0.3125rem; position: relative; cursor: pointer; min-width: 0; border: 0.125rem solid var(--hair-2); border-radius: var(--r-button); padding: 0.3125rem; font-size: 0.75rem; }
-.pnlCardTemplate:has(input:checked) { border-color: var(--ink); background: var(--raised); }
-.pnlCardTemplate:has(input:focus-visible) { outline: 0.125rem solid var(--ink); outline-offset: 0.1875rem; }
-[data-blast-ui] .pnlCardTemplate input:focus-visible { box-shadow: none; }
-.pnlCardTemplate:active { background: var(--hair); }
-@media (hover: hover) and (pointer: fine) { .pnlCardTemplate:not(:has(input:checked)):hover { border-color: var(--ink-2); } }
-.pnlCardTemplate input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.pnlCardTemplateArt { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; border-radius: 0.25rem; overflow: hidden; background: #ffe5ef; color: #a63869; }
-.pnlCardTemplateArt img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.pnlCardTemplates:disabled { opacity: .5; }
-.pnlCardEditor .field { flex: 1; min-width: 8.75rem; }
-.pnlCardEditor select { width: 100%; min-height: max(44px, 2.75rem); border: 1px solid var(--hair-2); border-radius: var(--r-sm); padding: 0.5rem 0.75rem; background: var(--field); color: var(--ink); font: inherit; font-size: 1rem; }
 
 /* ---------- private ---------- */
 section.privateNote { margin-top: 0.8125rem; padding: 2.125rem 1.3125rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; text-align: center; color: var(--muted); }

@@ -43,7 +43,7 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   if (mode === "error") {
     return <EmptyState action={<Button onClick={refresh}>Try again</Button>} role="alert" title="Your account could not load" />;
   }
-  const schedulesFailed = balance.shellState || balance.portfolio?.unavailable.includes("vesting");
+
 
   return (
     <>
@@ -54,7 +54,7 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
         data={{
           mode,
           scheduleScope: balance.address,
-          retrySchedules: schedulesFailed ? balance.retryHoldings : undefined,
+          retrySchedules: scheduleRetry(balance),
           vesting: balance.portfolio?.vesting,
           holdingsErrorMessage: me.status === "error" ? me.message : undefined,
           retryHoldings: me.retry,
@@ -72,6 +72,10 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
       /></RewardRoundsProvider>
     </>
   );
+}
+
+function scheduleRetry(balance: ReturnType<typeof useHomeWalletPortfolio>) {
+  return balance.shellState || balance.portfolio?.unavailable.includes("vesting") ? balance.retryHoldings : undefined;
 }
 
 function claimsMode(ready: boolean, signedIn: boolean, status: UseSocialAccount["status"], account: UseSocialAccount["account"]): ClaimsMode | "error" {

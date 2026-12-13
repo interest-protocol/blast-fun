@@ -126,6 +126,7 @@ export type Portfolio = Readonly<{
   /** The sell signer: render once, inside the shell (it reads the trade setup and wallet). */
   runner: ReactNode;
   liveMarks: readonly PortfolioCoin[];
+  valueTrend?: readonly number[];
   quickSell: (coinType: string) => QuickSellControl & { swapCoin?: ReturnType<typeof heldTradeCoin> };
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -192,7 +193,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const kit = useTradeKit();
   const captureViewer = useCaptureViewerScope();
   const client = useAppQueryClient();
-  const { accountId, address, portfolio, shellState, summaryUpdatedAt, refresh, retryHoldings } = useHomeWalletPortfolio();
+  const { accountId, address, walletCount, portfolio, shellState, summaryUpdatedAt, refresh, retryHoldings } = useHomeWalletPortfolio();
   const name = useWalletSuiName(address);
   const activeWallet = homeWallet(address, name);
   const owner = accountId && address ? saleKey(accountId, address) : null;
@@ -470,6 +471,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     address,
     coins,
     commitments: readyCommitments(portfolio),
+    // Snapshots cover the account. Never attach a linked wallet’s values to another address.
+    valueTrend: walletCount === 1 ? portfolio?.trend?.points.map(point => Number(point.value_usd)) : undefined,
     liveMarks,
     retryHoldings,
     desktop,

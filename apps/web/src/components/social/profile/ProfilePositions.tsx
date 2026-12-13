@@ -84,7 +84,7 @@ function PositionList({ coins, action, empty }: Readonly<{
 }
 
 
-export type PositionPortfolio = Pick<Portfolio, "coins" | "positions" | "hidden" | "retryHoldings" | "quickSell">;
+export type PositionPortfolio = Pick<Portfolio, "coins" | "positions" | "hidden" | "retryHoldings" | "quickSell" | "valueTrend">;
 
 function SellPosition({ name, control }: Readonly<{ name: string; control: ReturnType<Portfolio["quickSell"]> }>) {
   const run = useShellActions();

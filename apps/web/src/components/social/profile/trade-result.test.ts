@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
-import { tradeResults, tradeReturn } from "./trade-result.ts";
+import { portfolioReturn, tradeResults, tradeReturn } from "./trade-result.ts";
 import { pnlCardSvg } from "./pnl-card.ts";
 
 test("the current trade and previous exit keep separate returns even on the same coin", () => {
@@ -16,7 +16,7 @@ test("the current trade and previous exit keep separate returns even on the same
   assert.equal(open?.figures.total_usd, "50.00");
   assert.equal(last?.returnText, "−40%");
   assert.equal(last?.figures.unrealized_usd, "0.00");
-  assert.ok(pnlCardSvg({ ...last!, callsign: "kai", wallet: true }).includes("LAST CLOSED TRADE · −40%"));
+  assert.ok(pnlCardSvg({ ...last!, callsign: "kai", wallet: true }).includes("−40%"));
   const stale = tradeResults({ ...asset, unrealized_usd: null, total_usd: null });
   assert.equal(stale.length, 1);
   assert.deepEqual(stale[0]?.figures, last?.figures);
@@ -25,4 +25,11 @@ test("the current trade and previous exit keep separate returns even on the same
   assert.equal(tradeReturn(25n, 0n), null);
   assert.equal(tradeReturn(-1n, 30000n), "−<0.01%");
   assert.equal(tradeReturn(300000000000000000000n, 200000000000000000000n), "+150%");
+});
+
+test("portfolio return counts all purchases, including positions already sold", () => {
+  const pnl = { ...PROFILE_PNL, assets: PROFILE_PNL.assets.map(asset => ({ ...asset, invested_usd: "500.00" })) };
+  assert.equal(portfolioReturn(pnl), "−17%");
+  assert.equal(portfolioReturn(PROFILE_PNL), null);
+  assert.equal(portfolioReturn({ ...pnl, history_complete: false }), null);
 });

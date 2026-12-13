@@ -11,6 +11,7 @@ import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
 import { PnlCardLoading } from "./PnlCardLoading";
 import type { PnlCard } from "./pnl-card";
+import { portfolioReturn } from "./trade-result";
 import { canCreatePnlCard, pnlFigure } from "./pnl-model";
 import type { Loadable } from "./use-profile-data";
 
@@ -59,8 +60,9 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean) {
   return { value, total, realized, unrealized, syncing, waiting, failed };
 }
 
-export function ProfileRecordCard({ pnl, hidden, own, ownerCallsign, claimable, subcent, retry }: Readonly<{
+export function ProfileRecordCard({ pnl, valueTrend, hidden, own, ownerCallsign, claimable, subcent, retry }: Readonly<{
   pnl: Loadable<SocialPnl>;
+  valueTrend?: readonly number[];
   hidden: boolean;
   own: boolean;
   /** Whose record this is: the callsign the shareable card carries. */
@@ -78,7 +80,7 @@ export function ProfileRecordCard({ pnl, hidden, own, ownerCallsign, claimable, 
   return (
     <ProfileRecord
       action={shareable ? (
-        <KitButton aria-haspopup="dialog" onClick={() => setCard({ callsign: ownerCallsign, figures: value.totals, wallet: true })} size="sm" variant="line">PnL card</KitButton>
+        <KitButton aria-haspopup="dialog" onClick={() => setCard({ callsign: ownerCallsign, figures: value.totals, wallet: true, values: valueTrend, returnText: portfolioReturn(value) })} size="sm" variant="line">PnL card</KitButton>
       ) : null}
       amount={waiting ? <SkeletonText>••••••</SkeletonText> : total.text}
       claim={claim ? (

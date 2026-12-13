@@ -265,13 +265,14 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
   const pnl = {
     ...PROFILE_PNL,
     assets: PROFILE_PNL.assets.map((item) => item.symbol === "KSTL"
-      ? { ...item, coin_type: proofCoinTypes.KSTL, tracked_balance: "649500000000000", icon_url: null, open_trade: { invested_usd: "400.00", realized_usd: "120.00" } }
-      : { ...item, coin_type: proofCoinTypes.LUMN, last_closed_trade: { invested_usd: "500.00", realized_usd: "-250.00" } }),
+      ? { ...item, coin_type: proofCoinTypes.KSTL, tracked_balance: "649500000000000", icon_url: null, invested_usd: "400.00", open_trade: { invested_usd: "400.00", realized_usd: "120.00", bought: true, prices: [1.8e-13, 2.4e-13, 2.2e-13, 4.1e-13] } }
+      : { ...item, coin_type: proofCoinTypes.LUMN, invested_usd: "500.00", last_closed_trade: { invested_usd: "500.00", realized_usd: "-250.00", bought: true, prices: [10, 9.5, 8, 8.2, 6, 6.7, 5] } }),
   };
   return <SignedIn><ProfileScreen
     data={{
       own,
       ownerPortfolio: own ? {
+        valueTrend: [970, 920, 928, 915, 893, 889, 850, 811, 826, 814, 788, 792, 770, 800],
         coins: portfolio.coins,
         positions: variant === "error" ? "unavailable" : new Set<string>(),
         hidden: false,

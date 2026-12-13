@@ -1,145 +1,85 @@
 import type { PnlAsset, PnlFigures } from "@blast/core/web/contracts/pnl.ts";
-import { referralCallsign, referralPath } from "@blast/core/modules/social/referrals/contracts.ts";
-import { brandLockup, helmetMark, svgText } from "@blast/core/web/card-brand.ts";
 import { canCreatePnlCard, pnlFigure } from "./pnl-model.ts";
+
+import { escapeSvgText } from "@blast/core/web/card-brand.ts";
+import { CARD_DEFS, COIN_FADE, FIELD, LOCKUP, PORTFOLIO_FADE } from "./pnl-art.ts";
+import { chart, executionSeries } from "./pnl-chart.ts";
 
 export type PnlCard = Readonly<{
   callsign: string;
   figures: PnlFigures;
   wallet?: boolean;
+  values?: readonly number[];
   period?: "Open trade" | "Last closed trade" | "Since launch";
   returnText?: string | null;
   asset?: PnlAsset;
 }>;
-
-export const PNL_CARD_MEMES = [
-  { value: "auto", label: "Match my PnL" },
-  { value: "printer", label: "Money printer go brrr" },
-  { value: "cook", label: "Let them cook" },
-  { value: "fine", label: "This is fine" },
-  { value: "last", label: "This is the last time · Death" },
-  { value: "diamond", label: "Diamond hands" },
-  { value: "tuition", label: "Market tuition paid" },
-] as const;
-export type PnlCardMeme = typeof PNL_CARD_MEMES[number]["value"];
-
-const MEME_INK = { paper: "#30212B", muted: "#806372", punch: "#FF4C98", kicker: "#A63869", up: "#117A43", down: "#D32F45", word: "#FF4C98", veil: true };
-const NIGHT_INK = { paper: "#F8F5F7", muted: "#C1B5C8", punch: "#FF4C98", kicker: "#EFA1C9", up: "#81CBA5", down: "#FF8DA6", word: "#F8F5F7", veil: false };
-const PINK_INK = { ...MEME_INK, paper: "#0D1117", muted: "#260D1B", punch: "#0D1117", kicker: "#260D1B", up: "#064829", down: "#65112E", word: "#0D1117", veil: false };
-
-export const PNL_CARD_TEMPLATES = [
-  { value: "flight-report", label: "Flight report", artwork: "/social/pnl-flight-report.svg", ink: NIGHT_INK, tone: null },
-  { value: "afterburner", label: "Afterburner", artwork: "/social/pnl-afterburner.svg", ink: NIGHT_INK, tone: null },
-  { value: "full-blast", label: "Full blast", artwork: "/social/pnl-full-blast.svg", ink: PINK_INK, tone: null },
-  { value: "launch-pad", label: "Launch pad", artwork: "/social/pnl-launch-pad.svg", ink: NIGHT_INK, tone: null },
-  { value: "helmet-grid", label: "Helmet grid", artwork: "/social/pnl-helmet-grid.svg", ink: NIGHT_INK, tone: null },
-  { value: "soft-landing", label: "Soft landing", artwork: "/social/pnl-soft-landing.svg", ink: { ...MEME_INK, veil: false }, tone: null },
-  { value: "money-printer", label: "Money printer", artwork: "/social/pnl-gain-meme.webp", ink: MEME_INK, tone: "up" },
-  { value: "this-is-fine", label: "This is fine", artwork: "/social/pnl-loss-meme.webp", ink: MEME_INK, tone: "down" },
-  { value: "death", label: "This is the last time · Death", artwork: "/social/pnl-death-meme.webp", ink: MEME_INK, tone: "down" },
-] as const;
-export type PnlCardTemplate = typeof PNL_CARD_TEMPLATES[number]["value"];
-export type PnlCardStyle = Readonly<{ meme: PnlCardMeme; template?: PnlCardTemplate; image?: string; coinIcon?: string }>;
-
-export function pnlCardTemplates(card: PnlCard) {
-  const tone = pnlFigure(card.figures.total_usd).tone;
-  return PNL_CARD_TEMPLATES.filter((template) => template.tone === null || template.tone === tone);
-}
-
-export function defaultPnlCardTemplate(card: PnlCard): PnlCardTemplate {
-  if (card.wallet) return "flight-report";
-  const tone = pnlFigure(card.figures.total_usd).tone;
-  if (tone === "up") return "money-printer";
-  return tone === "down" ? "this-is-fine" : "flight-report";
-}
-
-function cardTemplate(card: PnlCard, style: PnlCardStyle) {
-  const value = style.template ?? (style.meme === "last" ? "death" : defaultPnlCardTemplate(card));
-  const template = pnlCardTemplates(card).find((option) => option.value === value);
-  if (!template) throw new Error("This design is unavailable for this PnL.");
-  return template;
-}
-
-function cardMeme(tone: "up" | "down" | null, template: PnlCardTemplate, meme: PnlCardMeme) {
-  if (meme !== "auto") return meme;
-  if (template === "death") return "last";
-  if (tone === "down") return "fine";
-  return tone === "up" ? "printer" : "even";
-}
-
-const MEME_CAPTIONS = {
-  printer: "MONEY PRINTER GO BRRR.",
-  cook: "LET THEM COOK.",
-  fine: "THIS IS FINE.",
-  last: "This is the last time.",
-  diamond: "DIAMOND HANDS.",
-  tuition: "MARKET TUITION PAID.",
-  even: "EVEN STEVEN.",
-};
-
-const C = { canvas: "#FFFFFF", paper: "#30212B", muted: "#806372", punch: "#FF4C98", kicker: "#A63869", up: "#117A43", down: "#D32F45" };
 
 export function pnlCardDescription({ callsign, figures, asset, wallet, period, returnText }: PnlCard): string {
   if (asset && period) return `@${callsign} · $${asset.symbol} · ${period} · ${pnlFigure(figures.total_usd).text}${returnText ? " · " + returnText : ""}`;
   return `@${callsign} · ${asset ? `$${asset.symbol}` : wallet ? "Wallet" : "Account"} PnL since launch ${pnlFigure(figures.total_usd).text}.${asset?.tracked_balance === "0" ? " Closed position." : ""}`;
 }
 
-function cardPeriod(card: PnlCard) {
-  if (card.period && card.period !== "Since launch") {
-    const title = card.period === "Open trade" ? "OPEN TRADE" : "LAST CLOSED TRADE";
-    return title + (card.returnText ? " · " + card.returnText : "");
-  }
-  return "PnL SINCE LAUNCH" + (card.asset?.tracked_balance === "0" ? " · CLOSED" : "");
+// Inter 900 italic advances from Blast_social_cards_v2/source/pnl_card.js.
+const widths: Record<string, number> = {
+  "0": .642, "1": .373, "2": .59, "3": .598, "4": .65, "5": .581, "6": .605, "7": .539,
+  "8": .602, "9": .606, "+": .638, "−": .638, "-": .638, "%": .978, ".": .226, ",": .226, "$": .645,
+};
+
+function width(text: string) {
+  return [...text].reduce((sum, c) => sum + (widths[c] ?? .6), 0);
 }
 
-function cardTitle({ asset, wallet }: PnlCard) {
-  if (asset) return `$${asset.symbol}`;
-  return wallet ? "BLAST LAUNCHES · WALLET PnL" : "ACCOUNT PnL";
+function identity(asset: PnlAsset | undefined, icon?: string) {
+  if (!asset) return '<text x="44" y="189" font-size="36" font-weight="800" letter-spacing=".02em">PORTFOLIO</text>';
+  if (icon && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(icon)) throw new Error("Use a prepared card image.");
+  const image = icon
+    ? `<image href="${icon}" x="44" y="150" width="52" height="52" preserveAspectRatio="xMidYMid slice" clip-path="url(#cic)"/>`
+    : `<text x="70" y="185" font-size="26" font-weight="800" text-anchor="middle">${escapeSvgText([...asset.symbol][0]?.toUpperCase() ?? "?")}</text>`;
+  const name = "$" + asset.symbol.replace(/^\$/, "");
+  const size = Math.min(36, Math.floor(560 / Math.max(1, [...name].length)));
+  return `<rect x="44" y="150" width="52" height="52" rx="13" fill="#18181E"/>${image}
+    <text x="114" y="189" font-size="${size}" font-weight="800" letter-spacing="-.01em">${escapeSvgText(name)}</text>`;
 }
 
-/** Social artwork stays focused on the result; the profile holds the accounting detail. */
-export function pnlCardSvg(card: PnlCard, style: PnlCardStyle = { meme: "auto" }): string {
+export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; fonts?: readonly string[] } = {}): string {
   if (!canCreatePnlCard(card.figures)) throw new Error("PnL is incomplete. Wait for prices and history to update.");
-  if ([style.image, style.coinIcon].some((image) => image !== undefined && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(image))) throw new Error("Use a prepared card image.");
   const total = pnlFigure(card.figures.total_usd);
-  const template = cardTemplate(card, style);
-  const ink = style.image && !style.template ? MEME_INK : template.ink;
-  const artwork = style.image ?? template.artwork;
-  const resultColor = ink[total.tone ?? "paper"];
-  const meme = cardMeme(total.tone, template.value, style.meme);
-  const headline = MEME_CAPTIONS[meme];
-  const title = cardTitle(card);
-  const callsign = referralCallsign(card.callsign);
-  const text = (x: number, y: number, size: number, fill: string, value: string, width = 1060) => svgText(x, y, size, fill, value, {
-    weight: 700, length: [...value].length * size * 0.65 > width ? width : undefined,
-  });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
-    <defs><clipPath id="coin-icon"><circle cx="96" cy="200" r="32"/></clipPath><linearGradient id="readability" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".94"/><stop offset=".34" stop-color="#FFFFFF" stop-opacity=".86"/><stop offset=".54" stop-color="#FFFFFF" stop-opacity=".4"/><stop offset=".72" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs>
-    <rect width="1200" height="675" fill="${C.canvas}"/>
-    ${artwork ? `<image href="${artwork}" x="0" y="0" width="1200" height="675" preserveAspectRatio="xMidYMid slice"/>` : `
-      <circle cx="918" cy="372" r="280" fill="${C.punch}" fill-opacity=".12"/>
-      ${helmetMark(764, 218, 308, C.punch)}
-    `}
-    ${ink.veil ? '<rect width="1200" height="675" fill="url(#readability)"/>' : ""}
-    ${brandLockup(64, 54, 240, ink.punch, ink.word)}
-    ${text(64, 143, 24, ink.muted, `@${card.callsign}`, 580)}
-    ${coinMark(card.asset, style.coinIcon)}
-    ${text(card.asset ? 144 : 64, card.asset ? 210 : 204, 28, ink.paper, title, card.asset ? 500 : 580)}
-    ${text(64, 254, 20, ink.kicker, cardPeriod(card), 580)}
-    ${text(64, 374, 96, resultColor, total.text, 580)}
-    ${card.wallet ? text(64, 422, 22, ink.paper, "Realized " + pnlFigure(card.figures.realized_usd).text + " · Unrealized " + pnlFigure(card.figures.unrealized_usd).text, 580) : ""}
-    ${text(64, 496, 34, ink.kicker, headline, 580)}
-    ${meme === "last" ? text(64, 538, 24, ink.kicker, "sayin it since $MELANIA", 580) : ""}
-    ${text(64, 610, 20, ink.muted, callsign ? `blast.fun${referralPath(callsign)}` : "blast.fun")}
+  const color = total.tone === "up" ? "#3FD38B" : total.tone === "down" ? "#FF6B7E" : "#F5F5F7";
+  const pct = card.returnText ?? "—";
+  const size = Math.min(204, Math.floor((total.tone === "up" ? 840 : 490) / width(pct)));
+  const dollars = Math.min(52, Math.floor(456 / (width(total.text) + .04 * total.text.length)));
+  const line = card.asset ? executionSeries(card.asset, card.period) : { portfolio: true, values: card.values ?? [] };
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" fill="#F5F5F7">
+    <defs>${fontCss(options.fonts)}${CARD_DEFS}${card.asset ? COIN_FADE : PORTFOLIO_FADE}</defs>
+    ${FIELD}${chart(line, color, 44 + size * width(pct))}${LOCKUP}
+    ${identity(card.asset, options.coinIcon)}
+    <text x="40" y="398" font-size="${size}" font-weight="900" font-style="italic" letter-spacing="-.04em" fill="${color}">${escapeSvgText(pct)}</text>
+    <text x="44" y="486" font-size="${dollars}" letter-spacing="-.01em" font-weight="800">${total.text}</text>
+    <text x="44" y="629" font-size="24" font-weight="700">@${escapeSvgText(card.callsign)}</text>
   </svg>`;
 }
 
-function coinMark(asset: PnlAsset | undefined, icon: string | undefined): string {
-  if (!asset) return "";
-  const image = icon
-    ? `<image href="${icon}" x="64" y="168" width="64" height="64" preserveAspectRatio="xMidYMid meet" clip-path="url(#coin-icon)"/>`
-    : svgText(96, 210, 28, C.kicker, [...asset.symbol][0]?.toUpperCase() ?? "?", { weight: 700, anchor: "middle" });
-  return `<circle cx="96" cy="200" r="33" fill="#FFFFFF" stroke="#FFC7DF" stroke-width="2"/>${image}`;
+const weights = [700, 800, 900] as const;
+function fontCss(data?: readonly string[]) {
+  if (!data) return "";
+  const faces = weights.map((weight, i) => {
+    const font = data[i];
+    if (!font || !/^[A-Za-z0-9+/=]+$/.test(font)) return "";
+    return `@font-face{font-family:Inter;font-weight:${weight};font-style:${weight === 900 ? "italic" : "normal"};src:url(data:font/woff2;base64,${font}) format("woff2")}`;
+  });
+  return "<style>" + faces.join("") + "</style>";
+}
+
+// SVG images cannot use document fonts. Embed the local Inter cuts on export.
+let fonts: Promise<string[]> | undefined;
+async function loadFonts() {
+  fonts ??= Promise.all(weights.map(async weight => {
+    const response = await fetch(`/social/inter/${weight}.woff2`);
+    if (!response.ok) throw new Error("Could not read the card font.");
+    return btoa(String.fromCharCode(...new Uint8Array(await response.arrayBuffer())));
+  }));
+  try { return await fonts; } catch { fonts = undefined; return undefined; }
 }
 
 async function prepareImage(source: string, maxSize = 1024, timeoutMs?: number): Promise<string> {
@@ -180,17 +120,10 @@ async function prepareCoinIcon(source: string | null | undefined): Promise<strin
   }
 }
 
-/** Embed artwork and coin icons so downloaded PNGs are self-contained. */
-export async function pnlCardPng(card: PnlCard, style: PnlCardStyle = { meme: "auto" }): Promise<Blob> {
+export async function pnlCardPng(card: PnlCard): Promise<Blob> {
   if (!canCreatePnlCard(card.figures)) throw new Error("PnL is incomplete. Wait for prices and history to update.");
-  const template = cardTemplate(card, style);
-  const inkTemplate = style.image ? undefined : template.value;
-  const meme = style.meme === "auto" && template.value === "death" ? "last" : style.meme;
-  const [artwork, coinIcon] = await Promise.all([
-    style.image ?? prepareImage(template.artwork),
-    style.coinIcon ?? prepareCoinIcon(card.asset?.icon_url),
-  ]);
-  const svg = pnlCardSvg(card, { ...style, meme, template: inkTemplate, image: artwork, coinIcon });
+  const [fonts, coinIcon] = await Promise.all([loadFonts(), prepareCoinIcon(card.asset?.icon_url)]);
+  const svg = pnlCardSvg(card, { fonts, coinIcon });
   const image = new Image();
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   await image.decode();

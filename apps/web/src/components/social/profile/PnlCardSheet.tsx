@@ -1,7 +1,6 @@
 "use client";
 
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PendingStatus, SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import Image from "next/image";
@@ -10,22 +9,10 @@ import { referralPath } from "@blast/core/modules/social/referrals/contracts.ts"
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useSocialViewer } from "../SignInGate";
 import { sharePnlCardOnX } from "./pnl-card-sharing";
-import { PNL_CARD_MEMES, defaultPnlCardTemplate, pnlCardDescription, pnlCardPng, pnlCardTemplates, type PnlCard, type PnlCardMeme, type PnlCardTemplate } from "./pnl-card";
+import { pnlCardDescription, pnlCardPng, type PnlCard } from "./pnl-card";
 import styles from "./Profile.module.css";
 
-type RenderedCard = { url: string; file: File; card: PnlCard; attempt: number; meme: PnlCardMeme; template: PnlCardTemplate };
-
-function matchesCardImage(rendered: RenderedCard | null, current: Omit<RenderedCard, "url" | "file">) {
-  return rendered?.card === current.card && rendered?.attempt === current.attempt && rendered?.meme === current.meme && rendered?.template === current.template;
-}
-
-function availableCaptions(templates: ReturnType<typeof pnlCardTemplates>) {
-  return PNL_CARD_MEMES.filter((option) => {
-    if (option.value === "printer") return templates.some((design) => design.value === "money-printer");
-    if (option.value === "fine" || option.value === "last") return templates.some((design) => design.value === "death");
-    return true;
-  });
-}
+type RenderedCard = { url: string; file: File; card: PnlCard; attempt: number; };
 
 function CardActions({ image, filename, sharing, status, share, shareOnX, retry }: Readonly<{
   image: { url: string; file: File } | null; filename: string; sharing: boolean; status: string;
@@ -50,16 +37,10 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
   const viewer = useSocialViewer();
   const heading = useId();
   const shareRequest = useRef<AbortController | null>(null);
-  const [chosenMeme, setMeme] = useState<PnlCardMeme>("auto");
-  const [chosenTemplate, setTemplate] = useState<PnlCardTemplate>(() => defaultPnlCardTemplate(card));
-  const templates = pnlCardTemplates(card);
-  const template = templates.find((option) => option.value === chosenTemplate)?.value ?? defaultPnlCardTemplate(card);
-  const captions = availableCaptions(templates);
-  const meme = captions.find((option) => option.value === chosenMeme)?.value ?? "auto";
   const [open, setOpen] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [rendered, setRendered] = useState<RenderedCard | null>(null);
-  const image = matchesCardImage(rendered, { card, attempt, meme, template }) ? rendered : null;
+  const image = rendered?.card === card && rendered.attempt === attempt ? rendered : null;
   const [status, setStatus] = useState("Creating PnL card…");
   const [sharing, setSharing] = useState(false);
   const filename = `blast-pnl-${card.callsign}-${card.asset?.symbol ?? "since-launch"}`.replace(/[^a-z0-9_-]/gi, "_").slice(0, 160) + ".png";
@@ -74,11 +55,11 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
   useEffect(() => {
     let cancelled = false;
     let url: string | undefined;
-    const render = async () => pnlCardPng(card, { meme, template });
+    const render = async () => pnlCardPng(card);
     render().then((blob) => {
       if (cancelled) return;
       url = URL.createObjectURL(blob);
-      setRendered({ url, file: new File([blob], filename, { type: "image/png" }), card, attempt, meme, template });
+      setRendered({ url, file: new File([blob], filename, { type: "image/png" }), card, attempt });
       setStatus("");
     }).catch(() => {
       if (!cancelled) setStatus("Card could not render. Try again.");
@@ -87,7 +68,7 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [card, filename, attempt, meme, template]);
+  }, [card, filename, attempt]);
 
   async function share() {
     if (!image || sharing) return;
@@ -119,24 +100,10 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
     <SheetHeading id={heading} title="Your PnL card" lead={<span className={styles.pnlCardLabel}>{card.asset ? `$${card.asset.symbol} · ${card.period ?? "Since launch"}` : card.wallet ? "Wallet · Blast launches" : "Account · Since launch"}</span>} />
     <p className={styles.pnlNote}>Share on X creates a public card link. Your portfolio settings stay the same.</p>
     <CardPreview card={card} failed={status === "Card could not render. Try again."} image={image} />
-    <fieldset className={styles.pnlCardTemplates} disabled={sharing}>
-      <legend>Card style</legend>
-      <div className={styles.pnlCardTemplateGrid}>
-        {templates.map((option) => <label className={styles.pnlCardTemplate} key={option.value}>
-          <input checked={template === option.value} name={`${heading}-style`} onChange={() => { setTemplate(option.value); setMeme("auto"); setStatus("Creating PnL card…"); }} type="radio" value={option.value} />
-          <span className={styles.pnlCardTemplateArt}><Image alt="" height={675} src={option.artwork} unoptimized width={1200} /></span>
-          <span>{option.label}</span>
-        </label>)}
-      </div>
-    </fieldset>
-    <div className={styles.pnlCardEditor}>
-      <div className={styles.field}>
-        <label htmlFor={`${heading}-meme`}>Meme caption</label>
-        <SelectField disabled={sharing} id={`${heading}-meme`} onChange={(event) => { const selected = captions.find((option) => option.value === event.target.value); if (selected) { setMeme(selected.value); if (selected.value === "last") setTemplate("death"); setStatus("Creating PnL card…"); } }} value={meme}>
-          {captions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </SelectField>
-      </div>
-    </div>
+    <p className={styles.pnlNote}>
+      {card.returnText ? "Return on total purchases." : "Percentage unavailable without a verified cost."}
+      {card.values?.length ? " Line shows 30-day portfolio value." : null}
+    </p>
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === "Creating PnL card…" || sharing ? <span className="sr">{status}</span> : status}</p>
     <CardActions filename={filename} image={image} retry={() => { setStatus("Creating PnL card…"); setAttempt(attempt + 1); }} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} status={status} />
   </Sheet>;
