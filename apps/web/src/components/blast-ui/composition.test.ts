@@ -7,7 +7,7 @@ import { rules } from "./spacing-scale.ts";
 // Flag common structural patterns for review. Control borders and compact
 // label/value spacing are separate concerns. Rendered spacing belongs in e2e.
 const GROUP = /\.[\w-]*(?:section|group|summary|options|advanced|body|settings|pair|fold|finish|form|panel|card)(?:\[.*?\])?$/i;
-const NESTED = /\.[\w-]*(?:section|group|fold|card|panel)\b.*\s+\.[\w-]*(?:section|group|fold|body|card|panel)\b/i;
+const NESTED = /\.[\w-]*(?:section|group|fold|card|panel|advanced|options)\b.*\s+\.[\w-]*(?:section|group|fold|body|card|panel)\b/i;
 const EDGE = /(?:^|;)\s*(?:border-(?:top|bottom|block(?:-start|-end)?)\s*:\s*(?:[.1-9]|var\(|solid)|box-shadow:\s*inset 0 -?1px)/i;
 const BOX = /(?:^|;)\s*(?:background(?:-color)?|box-shadow|border)\s*:\s*(?:var\(|[1-9#]|inset)/;
 const TIGHT = /(?:^|;)\s*(?:gap|row-gap|--[\w-]+gap|margin-block)\s*:\s*(?:0(?:\s|;|$)|-|0?\.\d+rem|[1-9]px|1[0-5]px|var\(--blast-space-[123]\))/;
@@ -28,11 +28,17 @@ test("flag repeated rules, nested surfaces and compressed groups while preservin
   assert.deepEqual(concerns(`
     .section + .section { border-top: 1px solid var(--hair); }
     .card .panel { background: var(--raised); }
+    .advanced .section[data-expanded] { background: var(--raised); }
     .options { @media (max-height: 700px) { row-gap: var(--blast-space-1); } }
     .field:focus-visible { box-shadow: inset 0 0 0 1px var(--ink); }
     .card .button { border: 1px solid var(--hair); }
     .label { gap: .25rem; }
-  `), ["divider .section + .section", "box .card .panel", "short-screen gap .options"]);
+  `), [
+    "divider .section + .section",
+    "box .card .panel",
+    "box .advanced .section[data-expanded]",
+    "short-screen gap .options",
+  ]);
 });
 
 test("use space first across web stylesheets", () => {
