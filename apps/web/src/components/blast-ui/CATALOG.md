@@ -15,7 +15,7 @@ at `/dev/ui` (local runs and dev.blast.fun only; production answers 404).
 
 [AccountMenu.tsx](AccountMenu.tsx) · examples [AccountMenu.example.tsx](AccountMenu.example.tsx) · `/dev/ui#AccountMenu`
 
-The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839) on base-ui's `Menu` (`BlastMenu`): the viewer's row (`@handle · View profile` and a chevron, to their profile), Invites, Settings ("Notifications, privacy, wallets"; it left the rail and the tab bar), Appearance (cycles System → Light → Dark and stays open, as the gate's does), and Log out.
+The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839) on base-ui's `Menu` (`BlastMenu`): the viewer's row (`@handle · View profile` and a chevron, to their profile), Appearance (cycles System → Light → Dark and stays open, as the gate's does), and Log out.
 
 | Example | Title | Frame |
 | --- | --- | --- |

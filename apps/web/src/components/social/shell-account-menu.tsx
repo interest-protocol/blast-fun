@@ -10,8 +10,7 @@
 import { MoonIcon, SunIcon } from "#web/components/blast-ui/Icons.tsx";
 import type { DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { KeyboardIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-icons.tsx";
-import { FeedbackIcon, InvitesIcon, ProfileIcon, SettingsIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
-import { INVITES_PATH, SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
+import { FeedbackIcon, ProfileIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
 import { applyTheme } from "#web/components/blast-ui/use-shell-prefs.ts";
 
 export type ShellAccountMenuInput = Readonly<{
@@ -36,10 +35,10 @@ export function shellAccountMenu({ dark, profileHref, onFeedback, hotkeys }: She
     { label: "Feedback", icon: <FeedbackIcon />, onPress: onFeedback },
     ...(hotkeys ? [{ label: "Hotkeys", icon: <KeyboardIcon />, onPress: hotkeys }] : []),
   ];
+  // Profile is the only place the menu goes: Settings, Invites and Claims are doors on the profile
+  // itself (the 2026-12-11 board), so the header stops being a second way in.
   const account: readonly DesktopAccountItem[] = [
     ...(profileHref ? [{ label: "Profile", href: profileHref, icon: <ProfileIcon /> }] : []),
-    { label: "Invites", href: INVITES_PATH, icon: <InvitesIcon /> },
-    { label: "Settings", href: SETTINGS_PATH, icon: <SettingsIcon /> },
     ...preferences,
   ];
   return { preferences, account };

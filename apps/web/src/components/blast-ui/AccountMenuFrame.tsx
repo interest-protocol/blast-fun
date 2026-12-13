@@ -28,10 +28,8 @@ export function AccountMenuFrame() {
         handle={handle}
         onCycleTheme={nothing}
         onFeedback={nothing}
-        onInvites={nothing}
         onLogOut={nothing}
         onProfile={nothing}
-        onSettings={nothing}
         theme="dark"
         viewer={KAI}
       />
