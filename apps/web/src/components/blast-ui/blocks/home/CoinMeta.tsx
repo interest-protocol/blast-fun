@@ -73,7 +73,7 @@ type Part = Readonly<{ key: string; node: ReactNode; speak?: string }>;
 
 function holderPart(holders: number | null | undefined, holderChange: RecentHolderChange | undefined, top = false, compact = false): Part | null {
   if (holders) {
-    // A narrow row draws the fast-growth signal in bold, having dropped the "+24 5m" that carries
+    // A narrow row draws the fast-growth signal in bold, having dropped the "+24 in 5m" that carries
     // it in words. Colour is not a signal a reader or a colour-blind eye gets, so the words go in the
     // spoken label instead of being lost with the figure.
     const fast = fastHolderGrowth(holders, holderChange);

@@ -23,7 +23,7 @@ import { useBefore } from "../use-before.ts";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "../CoinActivity.tsx";
 import { changeTrend } from "../card-figures.ts";
 import { CoinLinks } from "./CoinLinks.tsx";
-import { HolderChange } from "../HolderCount.tsx";
+import { HolderChange, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
 import { useRankMotion, type RankAnchor } from "../../../use-rank-motion.ts";
 import { missingChange, missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
@@ -324,6 +324,7 @@ function holdersFigure(coin: DesktopCoin): Pick<Cell, "value" | "say"> {
     say,
     value: (
       <span className={styles.holders} data-holder-count={counted ?? undefined}>
+        {counted !== null && coin.holderChange ? <HolderIcon /> : null}
         {figure(counted === null ? null : holdersText(counted), waiting, say)}
         {counted === null ? null : <HolderChange change={coin.holderChange} />}
       </span>
