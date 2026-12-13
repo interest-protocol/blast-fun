@@ -1,6 +1,7 @@
-import { ago, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
+import { ago, servedText, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
 import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
-import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
+import { exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 /**
@@ -18,7 +19,6 @@ export type HolderRow = Readonly<{
   name: string;
   /** The full value to copy, where the name on screen is a shortened address; null for an account. */
   address: string | null;
-  avatarUrl: string | null;
   /** `/@callsign`, or null for a wallet with no account. */
   path: string | null;
   verified: boolean;
@@ -60,8 +60,12 @@ export function holderProfit(multiple: string | null, pnlUsd: string | null, bas
    * of them. Past 10x it stops being one: "+823,045,110%" is a figure nobody takes in, and it runs
    * out of a 78px column and over the thesis beside it. A win that big reads as the multiple a
    * trader says out loud, compacted the way every other big number here is.
+   *
+   * Unsigned, because a multiple is a count and not a change: the app writes `4.2x` everywhere
+   * else, and `+10x` reads as eleven times to anybody who reads the plus. The direction is still
+   * carried -- by the colour and by `direction`, which is what the row is coloured from.
    */
-  const text = change + 1 >= 10 ? `+${shortQty(change + 1)}\u00d7` : signPct(percent);
+  const text = change + 1 >= 10 ? `${shortQty(change + 1)}\u00d7` : signPct(percent);
   return { text, direction };
 }
 
@@ -109,7 +113,6 @@ function holderWho(actor: HomeHolderPosition["actor"]) {
       key: actor.callsign,
       name: actor.display_name ?? `@${actor.callsign}`,
       address: null,
-      avatarUrl: actor.avatar_url,
       path: actor.path,
       verified: actor.verified,
     };
@@ -119,7 +122,6 @@ function holderWho(actor: HomeHolderPosition["actor"]) {
     key: actor.address,
     name: actor.short || shortAddress(actor.address),
     address: actor.address,
-    avatarUrl: null,
     path: null,
     verified: false,
   };
@@ -131,14 +133,59 @@ function holderWho(actor: HomeHolderPosition["actor"]) {
  * `basis_complete` is honoured rather than ignored: an average buy worked out from a partial trade
  * history is a number the page would be stating as fact, and a trader sizes a buy against it.
  */
-export function holderRows(holders: readonly HomeHolderPosition[], nowMs: number): readonly HolderRow[] {
+/**
+ * A holder's share, where zero does not mean none.
+ *
+ * The server floors `share_bps`, so anybody holding less than a hundredth of a percent arrives as
+ * `0` -- and they are in the top eight, so they hold something by definition. A dash there says
+ * "we do not know", which is the one thing that is not true: we know it is small. The shared
+ * `shareText` reads an exact count, where zero really is none, so the two cannot be the same
+ * function; this is the floored reading and that is the counted one.
+ *
+ * Live today, HEAR's top eight run 3516, 167, 131, 2 and 1 basis points. One basis point is one
+ * trade from zero, which is why this is written before anybody has seen it.
+ */
+function holderShare(holder: HomeHolderPosition): string | null {
+  if (holder.share_bps === null) return null;
+  return holder.share_bps === 0 ? "<0.01%" : shareText(holder.share_bps);
+}
+
+/** The coin's supply in circulation, as the page's own headline and chart axis measure it. */
+export type TapeSupply = Readonly<{ atoms: bigint; decimals: number }>;
+
+/**
+ * What the holder bought in at, as a market cap.
+ *
+ * The read answers a price per coin, and the board asks for the cap -- which is the right question,
+ * because nothing else on this page is a price per coin. The viewer's own line directly above the
+ * tape already reads "In at $12K", computed as average cost times the supply in circulation
+ * (`holder-line.ts`), and the chart defaults to market cap. A per-coin price in this column cannot
+ * be read against either of them, so the page would be stating one quantity two ways.
+ *
+ * Computed with the same exact-amount arithmetic as `holderLine`, not with floating point: these
+ * are token atoms times a decimal price, and `Number` loses cents on both ends of that.
+ *
+ * Null without a supply, which is honest rather than a fallback: a cap needs one, and a page that
+ * does not know the supply does not know the cap. The column drops for everybody in that case, the
+ * same as when the basis is unanswered, so no row shows a dash where another shows a figure.
+ */
+function entryCap(holder: HomeHolderPosition, supply: TapeSupply | null): string | null {
+  if (!supply || holder.average_entry_usd === null) return null;
+  const price = exactDecimal(holder.average_entry_usd);
+  const whole = exactAtoms(supply.atoms, supply.decimals);
+  if (!price?.n || !whole?.n) return null;
+  const cap = multiplyExact(price, whole);
+  return cap === null ? null : readableUsd(exactText(cap));
+}
+
+export function holderRows(holders: readonly HomeHolderPosition[], nowMs: number, supply: TapeSupply | null = null): readonly HolderRow[] {
   return holders.map((holder, index) => ({
     ...holderWho(holder.actor),
     rank: index + 1,
     shareFraction: holder.share_bps === null ? null : Math.min(1, holder.share_bps / 10_000),
-    share: shareText(holder.share_bps),
-    value: holder.value_usd === null ? null : readableUsd(holder.value_usd),
-    averageEntry: holder.basis_complete && holder.average_entry_usd !== null ? readableUsdPrice(holder.average_entry_usd) : null,
+    share: holderShare(holder),
+    value: holder.value_usd === null ? null : servedText(holder.value_usd, holder.balance, readableUsd(holder.value_usd)),
+    averageEntry: holder.basis_complete ? entryCap(holder, supply) : null,
     profit: holder.basis_complete ? holderProfit(holder.pnl_multiple, holder.pnl_usd, holder.basis_usd) : null,
     thesis: holderThesis(holder, nowMs),
   }));
@@ -162,10 +209,49 @@ export function holderRows(holders: readonly HomeHolderPosition[], nowMs: number
  */
 export type TapeColumns = Readonly<{ entry: boolean; profit: boolean; thesis: boolean }>;
 
+/**
+ * The set a reader keeps, once the page has answered one.
+ *
+ * `tapeColumns` asks what this read answers, which changes between reads: the thesis column is
+ * drawn when any of the top eight wrote one, so the day the one writer is outbid out of eighth
+ * place, three columns leave the table and Value slides 184px at a 1280 window -- 366px in the
+ * four-column set the deployed backend answers today. That is a column vanishing under the eyes of
+ * someone reading it, which is worse than a column that was never there.
+ *
+ * So a column may arrive and may not leave: the set only ever widens while the reader is on this
+ * coin. The card is keyed by launch, so moving to another coin starts the question again rather
+ * than carrying one coin's answer onto the next.
+ */
+export function settledColumns(settled: TapeColumns, answered: TapeColumns): TapeColumns {
+  return {
+    entry: settled.entry || answered.entry,
+    profit: settled.profit || answered.profit,
+    thesis: settled.thesis || answered.thesis,
+  };
+}
+
+/** Whether two sets name the same columns, so state is only written when the set really widened. */
+export function sameColumns(one: TapeColumns, other: TapeColumns): boolean {
+  return one.entry === other.entry && one.profit === other.profit && one.thesis === other.thesis;
+}
+
 export function tapeColumns(rows: readonly HolderRow[]): TapeColumns {
-  // Average buy and Profit stand or fall together: both are the cost basis answered two ways, both
-  // are gated on the same `basis_complete`, and a page that knows what a holder paid but not where
-  // they are now is a worse page than one dash in a column that is otherwise answered.
-  const basis = rows.some((row) => row.averageEntry !== null || row.profit !== null);
-  return { entry: basis, profit: basis, thesis: rows.some((row) => row.thesis !== null) };
+  /*
+   * Each column answers for itself, from the figures the rows actually carry.
+   *
+   * These two used to stand or fall together, because both were the cost basis answered twice and
+   * both were gated on the same `basis_complete`. Bought at now needs a second thing -- the supply,
+   * because it is a market cap and not a price per coin -- so they can part: a page with the basis
+   * and no supply has a profit for every holder and a cap for none. Coupled, that drew the heading
+   * "Bought at" over eight dashes, which is the exact fault this function exists to prevent.
+   *
+   * Profit is self-contained and so cannot be the one that goes missing; the reverse pairing, a cap
+   * with no profit, cannot happen, because both still need the basis before either needs anything
+   * else.
+   */
+  return {
+    entry: rows.some((row) => row.averageEntry !== null),
+    profit: rows.some((row) => row.profit !== null),
+    thesis: rows.some((row) => row.thesis !== null),
+  };
 }

@@ -9,6 +9,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { HoldersSkeleton } from "./HoldersSkeleton.tsx";
 import { HoldersTape } from "./HoldersTape.tsx";
+import type { TapeSupply } from "./holders-tape.ts";
 
 /**
  * The coin page's Holders tape, from the social holders read.
@@ -31,7 +32,7 @@ import { HoldersTape } from "./HoldersTape.tsx";
 const HOLDERS_SHOWN = 8;
 
 /** `coinType` is never null here: the slot answers Unavailable without one rather than asking. */
-export function CoinHoldersTape({ coinType }: Readonly<{ coinType: string }>) {
+export function CoinHoldersTape({ coinType, supply }: Readonly<{ coinType: string; supply: TapeSupply | null }>) {
   const client = useAppQueryClient();
   // Whether the stream is actually live, not whether the flag is on: a dead stream must not
   // slow this read to 60 s, which is how a page ends up showing numbers nobody is updating.
@@ -45,8 +46,17 @@ export function CoinHoldersTape({ coinType }: Readonly<{ coinType: string }>) {
   // The skeleton is the tape's own shape, so the card is the same height before and after the rows
   // land and nothing below it moves (the panel reserves its height either way).
   if (isPending) return <HoldersSkeleton />;
-  // A failed read is not an empty coin. Saying "no holders" over an outage is the page telling a
-  // lie about the coin; saying nothing loaded is the truth and keeps the card's height.
-  if (isError || !data) return <HoldersTape holders={[]} nowMs={0} emptyNote="Holders could not load. They will appear on the next read." />;
-  return <HoldersTape holders={data.holders} nowMs={data.as_of.timestamp_ms} emptyNote="Nobody holds it yet. The first buy puts a wallet here." />;
+  /*
+   * A failed read is not an empty coin, and a failed *re*-read is not even a failed read: the rows
+   * from the last good answer are still the best thing the page knows about this coin. Replacing
+   * eight real holders with "could not load" because one poll in a hundred timed out is throwing
+   * away the truth to announce a network event.
+   *
+   * So the message is for a page that has nothing: no answer has ever landed. With rows in hand the
+   * tape keeps drawing them and says they are from the last read -- stale and honest about it,
+   * rather than absent.
+   */
+  if (!data) return <HoldersTape holders={[]} nowMs={0} supply={supply} emptyNote="Holders could not load. They will appear on the next read." />;
+  return <HoldersTape holders={data.holders} nowMs={data.as_of.timestamp_ms} supply={supply} stale={isError}
+    emptyNote="Nobody holds it yet. The first buy puts a wallet here." />;
 }

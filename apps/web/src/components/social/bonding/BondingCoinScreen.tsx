@@ -1066,8 +1066,42 @@ function CoinCreatorFees({ launchId, view, details, expected }: Readonly<{
  * A launch's permanent page, preserving chart, execution and migration contracts. `expected`: the
  * deployment the chart streams for (null without a stream), so the live screen joins the same stream.
  */
-export function BondingCoinScreen({ page, details, verified = false, slots, expected = null }: Readonly<{
+/**
+ * The tape beside the chart: Holders, Trades, Theses.
+ *
+ * Its own component because the screen was over the complexity the react-doctor gate allows once it
+ * had to choose a default tab as well as place everything else, and a card that is already three
+ * named panels and three rules about them is the obvious thing to lift out.
+ */
+function TradingActivity({ page, slots, slot, anchored }: Readonly<{
+  page: CoinPage;
+  slots: TerminalSlots;
+  slot: (name: keyof TerminalSlots) => ReactNode;
+  anchored: boolean;
+}>) {
+  return <CoinTradingActivity key={page.launchId}
+    holders={slot("holders")}
+    trades={slots.activity}
+    /*
+     * Theses is the tape's third tab, not a disclosure at the foot of the page: down there nobody
+     * scrolled to it (Jose, 2026-12-11). What holders say about the coin belongs beside who holds
+     * it and what they traded.
+     */
+    posts={slot("theses")}
+    /*
+     * Holders leads, unless the reader followed a link to one trade. `?activity=` puts that trade
+     * at the top of the Trades list and scrolls it into view -- and used to do both inside a hidden
+     * panel, so the link landed on Holders and the trade it named was nowhere on screen. A
+     * permalink opens where the thing it names is.
+     */
+    defaultTab={anchored ? "trades" : "holders"}
+    reserve />;
+}
+
+export function BondingCoinScreen({ page, details, verified = false, slots, expected = null, activityAnchored = false }: Readonly<{
   page: CoinPage; details: LaunchPageDetails | null; verified?: boolean; slots: TerminalSlots; expected?: ExpectedDeployment | null;
+  /** `?activity=<position>` names a trade: the reader followed a link to it, so open where it is. */
+  activityAnchored?: boolean;
 }>) {
   const view = coinView(page);
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, checkpoint } = coinPageMarket(page, view);
@@ -1082,16 +1116,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
             <CoinMarket key={marketKey} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
               identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
               chart={charted ? slot("chart") : null}
-              activity={marketOffline ? null : <CoinTradingActivity key={page.launchId}
-                holders={slot("holders")}
-                trades={slots.activity}
-                /*
-                 * Theses is the tape's third tab, not a disclosure at the foot of the page: down
-                 * there nobody scrolled to it (Jose, 2026-12-11). What holders say about the coin
-                 * belongs beside who holds it and what they traded.
-                 */
-                posts={slot("theses")}
-                defaultTab="holders" />}
+              activity={marketOffline ? null : <TradingActivity page={page} slots={slots} slot={slot} anchored={activityAnchored} />}
             />
           </CoinPriceCurrencyProvider>
         ) : null}

@@ -449,6 +449,11 @@ type ActivityTab = "holders" | "trades" | "posts";
 const ACTIVITY_TABS = [["holders", "Holders"], ["trades", "Trades"], ["posts", "Theses"]] as const;
 
 /**
+ * Theses waits to be asked, always. Its slot reads the theses list *and* mounts the wallet-signing
+ * provider on mount, so a hidden mounted tab costs every visitor a request and a signing provider
+ * for a tab they did not open. Before Holders led it sat in a closed disclosure and never mounted
+ * its contents, so this is not a saving: it is keeping what the page already had.
+ *
  * `lazy` mounts each tab when first shown. Trades is NOT deferred, though Holders now leads and it
  * would be the obvious saving: the Trades panel is what publishes the page's latest trade, and the
  * chart header's Last-trade pill reads it from that publication. Deferred, the pill opened empty on
@@ -464,8 +469,8 @@ const ACTIVITY_TABS = [["holders", "Holders"], ["trades", "Trades"], ["posts", "
  * on Holders. The sale page still opens on Trades; the presale board says Holders there too, and
  * that move lands with the presale screen and its own tests rather than silently here.
  */
-export function CoinTradingActivity({ trades, holders, posts, defaultTab, lazy = false }: Readonly<{
-  trades: ReactNode; holders: ReactNode; posts?: ReactNode; defaultTab: ActivityTab; lazy?: boolean;
+export function CoinTradingActivity({ trades, holders, posts, defaultTab, lazy = false, reserve = false }: Readonly<{
+  trades: ReactNode; holders: ReactNode; posts?: ReactNode; defaultTab: ActivityTab; lazy?: boolean; reserve?: boolean;
 }>) {
   const phone = usePhoneLayout();
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
@@ -479,8 +484,8 @@ export function CoinTradingActivity({ trades, holders, posts, defaultTab, lazy =
       * column beside the rail grows no dead band. The board measured 436px for four tabs; the rule
       * is written against the panel, not a tab count, so it keeps holding when the fourth returns.
       */}
-    {tabs.map(([key]) => <div className={styles.activityPanel} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
-      {(tab === key || !lazy) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
+    {tabs.map(([key]) => <div className={styles.activityPanel} data-reserve={reserve || undefined} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
+      {(tab === key || !(lazy || key === "posts")) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
     </div>)}
   </section>;
 }
