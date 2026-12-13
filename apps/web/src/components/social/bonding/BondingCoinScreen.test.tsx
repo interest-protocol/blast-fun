@@ -182,6 +182,7 @@ test("graduated reading order groups market stats above the chart and the holder
   assert.equal(text.split("Recent trades fixture").length - 1, 1);
   assert.equal(text.split("Top holders fixture").length - 1, 1);
   assert.match(text, /Pool fees.*Pool trading fee/);
+  assert.match(text, /Pool fee split at launch/);
   assert.doesNotMatch(text, /Curve fees|Trade fee · Quote/);
 });
 

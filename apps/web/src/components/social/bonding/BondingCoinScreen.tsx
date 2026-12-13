@@ -16,7 +16,7 @@ import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
@@ -61,6 +61,8 @@ import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx"
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
+import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
+import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { CreatorFees } from "./CreatorFees.tsx";
 import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
@@ -394,25 +396,36 @@ function BondBar({ percent, projected }: Readonly<{ percent: number; projected: 
   </span>;
 }
 
+const PoolFeeSplit = lazy(() => import("./CoinPoolFeeSplit.tsx").then(({ CoinPoolFeeSplit }) => ({ default: CoinPoolFeeSplit })));
+
 const DETAIL_TABS = [["supply", "Supply"], ["curve", "Curve"], ["fees", "Fees"], ["about", "About"]] as const;
 
-function CoinDetails({ view, details, graduated }: Readonly<{
+function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<{
+  launchId: string; poolFees?: PoolFeeSetup | null;
   view: View; details: LaunchPageDetails | null; graduated: boolean;
 }>) {
   const id = useId();
   const [selected, select] = useState<(typeof DETAIL_TABS)[number][0]>("supply");
-  if (!view.curve) return <AboutCard details={details} view={view} />;
-  const about = details?.tagline || details?.cover || details?.links.length || view.curve.launch.metadata?.description;
-  const tabs = about ? DETAIL_TABS : DETAIL_TABS.slice(0, 3);
-  const tab = selected === "about" && !about ? "supply" : selected;
+  const [feesOpened, setFeesOpened] = useState(false);
+  if (!view.curve && !poolFees) return <AboutCard details={details} view={view} />;
+  const about = details?.tagline || details?.cover || details?.links.length || view.curve?.launch.metadata?.description;
+  const tabs = DETAIL_TABS.filter(([key]) => key === "about" ? about : key === "fees" || !!view.curve);
+  const tab = tabs.some(([key]) => key === selected) ? selected : tabs[0]![0];
+  const liveSplit = poolFees && view.lifecycle === "migrated" && (feesOpened || tab === "fees")
+    ? <Suspense fallback={<LoadingIndicator label="Loading pool fee split" />}>
+      <PoolFeeSplit {...poolFees} launchId={launchId} open={tab === "fees"} memeSymbol={view.identity.symbol} quoteSymbol={view.identity.quoteSymbol} />
+    </Suspense> : null;
   const panels = {
     supply: <AllocationCard view={view} />,
     curve: graduated ? <LaunchHistory view={view} /> : <TermsCard view={view} />,
-    fees: <FeesCard view={view} />,
+    fees: <FeesCard view={view} liveSplit={liveSplit} />,
     about: <AboutCard details={details} view={view} />,
   };
   return <section className={styles.card} aria-label="Coin details">
-    <Segmented label="Coin details" options={tabs} tabs stretch wrap value={tab} onChange={select}
+    <Segmented label="Coin details" options={tabs} tabs stretch wrap value={tab} onChange={(next) => {
+        if (next === "fees") setFeesOpened(true);
+        select(next);
+      }}
       tabId={key => id + key} panelId={key => id + key + "-panel"} />
     {tabs.map(([key]) => <div key={key} className={styles.detailPanel} role="tabpanel" hidden={key !== tab}
       id={id + key + "-panel"} aria-labelledby={id + key}>{panels[key]}</div>)}
@@ -455,29 +468,29 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   );
 }
 
-function FeesCard({ view }: Readonly<{ view: View }>) {
+function FeesCard({ view, liveSplit }: Readonly<{ view: View; liveSplit: ReactNode }>) {
   const { curve, coin, identity } = view;
   const policy = coin?.feePolicy;
   const graduated = view.lifecycle === "migrated";
   const curvePolicy = graduated ? null : policy?.curve;
-  if (!curve) return null;
-  const poolFeeRate = curve.launch.launch.poolFeeRate;
-  const routes = curve.split.routes.filter(({ bps }) => bps > ZERO);
+  if (!curve && !liveSplit) return null;
+  const poolFeeRate = curve?.launch.launch.poolFeeRate ?? null;
+  const routes = curve?.split.routes.filter(({ bps }) => bps > ZERO) ?? [];
   return (
     <Card title={graduated ? "Pool fees" : "Where money goes"}>
       <dl className={styles.facts}>
         {graduated && poolFeeRate !== null ? <Fact label="Pool trading fee">{Number(poolFeeRate) / 10_000}%</Fact> : null}
-        {!graduated ? <Fact label="Raised">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact> : null}
+        {!graduated && curve ? <Fact label="Raised">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact> : null}
         {curvePolicy ? <Fact label="Curve fees">{curveFeeSplit(curvePolicy.protocol_bps)}</Fact> : null}
-        {policy?.lp ? [
+        {!liveSplit && policy?.lp ? [
           { unit: "quote", symbol: identity.quoteSymbol, bps: BigInt(policy.lp.quote_bps) },
           { unit: "meme", symbol: identity.symbol, bps: BigInt(policy.lp.meme_bps) },
         ].filter(({ bps }) => bps > ZERO).map(({ unit, symbol, bps }) => (
           <Fact key={unit} label={`Blast’s share of pool fees (${symbol})`}>{bpsPercent(bps)}</Fact>
         )) : null}
       </dl>
-      {routes.length ? <>
-        <p className={styles.note}>Who gets the remaining pool fees</p>
+      {liveSplit ?? (routes.length ? <>
+        <p className={styles.note}>{graduated ? "Pool fee split at launch" : "Who gets the remaining pool fees"}</p>
         <dl className={styles.facts}>
           {routes.map(({ destination, bps }) => (
             destination.kind === "Address" ? <div key={destination.address}>
@@ -488,7 +501,7 @@ function FeesCard({ view }: Readonly<{ view: View }>) {
             </Fact>
           ))}
         </dl>
-      </> : null}
+      </> : null)}
     </Card>
   );
 }
@@ -1293,8 +1306,9 @@ function TradingActivity({ page, slots, slot, anchored }: Readonly<{
     reserve />;
 }
 
-export function BondingCoinScreen({ page, details, verified = false, slots, expected = null, activityAnchored = false }: Readonly<{
+export function BondingCoinScreen({ page, details, poolFees, verified = false, slots, expected = null, activityAnchored = false }: Readonly<{
   page: CoinPage; details: LaunchPageDetails | null; verified?: boolean; slots: TerminalSlots; expected?: ExpectedDeployment | null;
+  poolFees?: PoolFeeSetup | null;
   /** `?activity=<position>` names a trade: the reader followed a link to it, so open where it is. */
   activityAnchored?: boolean;
 }>) {
@@ -1319,7 +1333,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
         <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol}
           checks={<CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />} />
         <div className={styles.details}>
-          <CoinDetails key={page.launchId} view={view} graduated={graduated} details={details} />
+          <CoinDetails key={page.launchId} launchId={page.launchId} poolFees={poolFees} view={view} graduated={graduated} details={details} />
           {(!showMarket || marketOffline) && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
           <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />
         </div>

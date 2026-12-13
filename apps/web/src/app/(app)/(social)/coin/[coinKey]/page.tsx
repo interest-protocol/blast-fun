@@ -25,7 +25,7 @@ import { openingBidActions } from "#web/components/launchpad/opening/opening-slo
 import { CoinTradeExecution, GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
 import { coinTradeActions } from "#web/components/launchpad/trade/coin-trade-slot.tsx";
 import { CoinThesesSlot } from "#web/components/launchpad/theses/CoinThesesSlot.tsx";
-import { serverTradeAvailability, serverOpeningAvailability } from "#web/components/launchpad/trade/server-availability.ts";
+import { hasReleasedSigningDeployment, serverTradeAvailability, serverOpeningAvailability } from "#web/components/launchpad/trade/server-availability.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
@@ -183,6 +183,11 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   );
 }
 
+function poolFeeSetup(config: ReturnType<typeof webConfig>, nonce: string) {
+  if (!config.signingChain || !hasReleasedSigningDeployment(config.expectedDeployment)) return null;
+  return { config: config.signingChain, privyAppId: config.privyAppId, nonce };
+}
+
 async function renderLaunchCoin(
   coinKey: string,
   launchId: string,
@@ -200,12 +205,15 @@ async function renderLaunchCoin(
   // They need a released, connected deployment; until then each says why
   // nothing can be signed.
   const [flags, requestHeaders, requestCookies, query] = await Promise.all([requestLaunchFlags(), headers(), cookies(), searchParams]);
-  const tradeAvailability = serverTradeAvailability(webConfig(), flags.trading);
+  const config = webConfig();
+  const tradeAvailability = serverTradeAvailability(config, flags.trading);
   const connection = {
-    privyAppId: webConfig().privyAppId,
+    privyAppId: config.privyAppId,
     nonce: requestHeaders.get("x-nonce") ?? "",
     migrationPosition: venueRoute(page)?.migration?.cursor ?? null,
   };
+  const poolFees = page.fresh.status === "read" && page.fresh.launch.lifecycle === "Migrated"
+    ? poolFeeSetup(config, connection.nonce) : null;
   const actions = {
     ...coinTradeActions(tradeAvailability),
     ...openingBidActions(
@@ -263,7 +271,7 @@ async function renderLaunchCoin(
   return (
     <LiveScreen enabled={flags.liveScreen}>
       <HydrationBoundary state={quoteRate ?? undefined}>
-        <BondingCoinScreen page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
+        <BondingCoinScreen poolFees={poolFees} page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
       </HydrationBoundary>
       <CoinLive launchId={launchId} coinType={identity.coinType} tradable={page.tradable} refreshMs={refreshMs} restWhileListening={flags.liveScreen && healthy} />
     </LiveScreen>
