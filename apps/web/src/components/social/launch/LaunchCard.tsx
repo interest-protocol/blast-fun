@@ -317,6 +317,18 @@ function AdvancedRow({ aside, children, locked, name, open, onToggle, value, war
   );
 }
 
+function advancedWarnings(form: Form) {
+  const feeTotal = launchFeeTotalBps(form.state.draft);
+  const errors = visibleIssues(form.state, form.issues).map(advancedRowOfIssue);
+  const allocationIssues = form.issues.filter(issue => issue.section === "split" && issue.path.startsWith("recipients"));
+  const feeRecipientIssues = form.issues.filter(issue => issue.path.startsWith("fee_recipients"));
+  const curveWarning = allocationIssues.length || errors.includes("curve") ? "Check graduation" : undefined;
+  const poolWarning = errors.includes("pool") ? "Check pool" : undefined;
+  const feeWarning = feeTotal !== 10_000 ? `${pct(feeTotal)} total` : feeRecipientIssues.length || errors.includes("fees") ? "Check fees" : undefined;
+  const warning = curveWarning || poolWarning || feeWarning;
+  return { feeTotal, allocationIssues, feeRecipientIssues, curveWarning, poolWarning, feeWarning, warning };
+}
+
 function AdvancedSection({ form, creatorXAvailable, ids, locked, reset }: Readonly<{ reset?: ReactNode; form: Form; creatorXAvailable: boolean; ids: string; locked: boolean }>) {
   const id = useId();
   const { advancedOpen: advOpen, advancedRows } = form.state;
@@ -326,16 +338,9 @@ function AdvancedSection({ form, creatorXAvailable, ids, locked, reset }: Readon
   const split = launchSplit(draft, rules);
   const tiers = launchVenueTiers(rules, draft.venue, draft.quote_type);
   const creatorRecipient = creatorRecipientLabel(draft);
-  const feeTotal = launchFeeTotalBps(draft);
 
   const available = LAUNCH_VENUES.filter(venue => launchVenueTiers(rules, venue, draft.quote_type).length);
-  const errors = visibleIssues(form.state, form.issues).map(advancedRowOfIssue);
-  const allocationIssues = form.issues.filter(issue => issue.section === "split" && issue.path.startsWith("recipients"));
-  const feeRecipientIssues = form.issues.filter(issue => issue.path.startsWith("fee_recipients"));
-  const curveWarning = allocationIssues.length || errors.includes("curve") ? "Check graduation" : undefined;
-  const poolWarning = errors.includes("pool") ? "Check pool" : undefined;
-  const feeWarning = feeTotal !== 10_000 ? `${pct(feeTotal)} total` : feeRecipientIssues.length || errors.includes("fees") ? "Check fees" : undefined;
-  const warning = curveWarning || poolWarning || feeWarning;
+  const { feeTotal, allocationIssues, feeRecipientIssues, curveWarning, poolWarning, feeWarning, warning } = advancedWarnings(form);
   return (
     <div className={styles.advanced}>
       <Button

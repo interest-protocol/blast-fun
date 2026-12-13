@@ -4,7 +4,7 @@ import test from "node:test";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 import { portfolioQuery } from "../queries";
-import { balanceSource } from "./FirstBuyBalance";
+import { balanceSource } from "./first-buy-balance";
 
 const token = async () => null;
 const address = "0x" + "1".repeat(64);
