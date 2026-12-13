@@ -6,12 +6,9 @@ import { useState, type FocusEvent } from "react";
 
 import { ago } from "@blast/core/web/format.ts";
 
-import { COMPACT_TICKER_MIN, tickerAmount } from "#web/lib/market-format.ts";
+import { tickerAmount } from "#web/lib/market-format.ts";
 
-import { InfoIcon } from "../../../Icons.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
-import { IconButton } from "../../../kit/IconButton.tsx";
-import { KitPopover, KitPopoverPopup, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { SellReturn } from "../../../SellReturn.tsx";
@@ -131,8 +128,6 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, mov
   const age = keptAge(buy, fresh, nowMs);
   const action = buy ? tradeAction(buy) : null;
   const result = buy?.verb === "sold" && sellReturnLabel(buy.sellReturn);
-  const trade = buy && action && (buy.details || buy.amount >= COMPACT_TICKER_MIN)
-    ? { action, details: buy.details, fee: buy.fee } : null;
   return (
     <div className={clsx(styles.wrap, styles.live)} data-home-live-trade="">
       {buy && roll.current && !held ? (
@@ -147,7 +142,6 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, mov
           <Pill buy={buy} fresh={fresh} roll={roll} />
         </Link>
       ) : <Quiet movers={movers} onHold={setHeld} startHref={startHref} window={moversWindow} />}
-      <TradeDetails trade={trade} />
     </div>
   );
 }
@@ -234,24 +228,6 @@ function tradeAction(buy: PhoneTickerBuy) {
   const amount = tickerAmount(buy.amount, buy.pay, "detail");
   if (buy.verb === "sold") return `${buy.who.name} sold ${buy.coin.name} for ${amount}`;
   return `${buy.who.name} ${buy.verb} ${amount} of ${buy.coin.name}`;
-}
-
-type TickerDetails = Readonly<{ action: string; details?: string; fee?: string }>;
-
-function TradeDetails({ trade }: Readonly<{ trade: TickerDetails | null }>) {
-  const [selected, setSelected] = useState<TickerDetails | null>(null);
-  if (!trade && !selected) return null;
-  return <KitPopover
-    onOpenChange={(open) => { if (open) setSelected(trade); }}
-    onOpenChangeComplete={(open) => { if (!open) setSelected(null); }}
-  >
-    <KitPopoverTrigger render={<IconButton className={styles.info} aria-label="Trade details" size="lg"><InfoIcon /></IconButton>} />
-    <KitPopoverPopup className={styles.detail} aria-label="Trade details">
-      <strong>{selected?.action}</strong>
-      {selected?.details ? <span>{selected.details}</span> : null}
-      {selected?.fee ? <span>{selected.fee}</span> : null}
-    </KitPopoverPopup>
-  </KitPopover>;
 }
 
 function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: string }>) {

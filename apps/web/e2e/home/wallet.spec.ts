@@ -239,7 +239,7 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(home.wallet.requests().length, 0);
   });
 
-  test(`${frame}: Withdraw search with no match says so`, async (t: TestContext) => {
+  test(`${frame}: Withdraw search with no match clears back to wallet coins`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: true, reducedMotion: true });
     await openWallet(home, frame, "Withdraw");
     const root = panel(home.page, frame);
@@ -248,6 +248,8 @@ for (const frame of ["desktop", "phone"] as const) {
     await root.getByRole("searchbox", { name: "Search your coins" }).fill("zzzz");
     await root.getByText("No coin matches. Try the ticker.").waitFor();
     assert.equal(await root.locator(".ws-cr").count(), 0);
+    await root.getByRole("button", { name: "Clear search" }).click();
+    await root.locator(".ws-cr").first().waitFor();
     assert.equal(await root.evaluate((el) => (el as HTMLElement).offsetHeight), height);
   });
 

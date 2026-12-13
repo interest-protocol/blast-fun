@@ -9,7 +9,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { SkeletonBox, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { COIN_VERIFIED_LABEL } from "#web/components/blast-ui/Icons.tsx";
+import { ChartLineIcon, COIN_VERIFIED_LABEL } from "#web/components/blast-ui/Icons.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { ListsLate } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { useListsLate } from "#web/components/blast-ui/service-status.ts";
@@ -218,7 +218,7 @@ function BondingResult({
       )}
       {page && page.rows.length > 0
         ? <BondingRows view={view} nowMs={now()} rows={page.rows} pending={pending} busy={busy} onOpen={onOpen} />
-        : <div className={styles.state}><EmptyState listEmpty title={EMPTY[view]} /></div>}
+        : <div className={styles.state}><EmptyState icon={<ChartLineIcon />} listEmpty title={EMPTY[view]} /></div>}
     </>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -42,6 +43,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
   const searchable = quoteListSearchable(quotes.length);
   const groups = quoteGroups(quotes, searchable ? query : "");
   const listed = groups.flatMap((group) => group.quotes);
+  const search = useRef<HTMLInputElement | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
   // The rows as they stand, read from the list itself: a search can drop one
   // between renders, and a stale array would move focus to a row that is gone.
@@ -83,6 +85,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
             onKeyDown={onSearchKeyDown}
             placeholder="Search name, ticker or coin type"
             ref={(field) => {
+              search.current = field;
               // The keyboard is where a keyboard is likely; a phone keeps its own down until asked.
               if (field && focusRef && window.matchMedia("(hover: hover)").matches) focusRef.current = field;
             }}
@@ -91,7 +94,10 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
           />
         </FieldGroup>
       ) : null}
-      <div aria-label={label} className={cx("qp-list")} data-search={searchable ? "" : undefined} onKeyDown={onKeyDown} ref={list} role="radiogroup">
+      {listed.length === 0 ? <div className={cx("qp-list")} data-search={searchable ? "" : undefined}>
+        <EmptyState compact icon={<SearchIcon />} role="status" title={quoteNoMatch(query)}
+          action={query.trim() && <Button onClick={() => { setQuery(""); search.current?.focus(); }}>Clear search</Button>} />
+      </div> : <div aria-label={label} className={cx("qp-list")} data-search={searchable ? "" : undefined} onKeyDown={onKeyDown} ref={list} role="radiogroup">
         {groups.map((group) => (
           <section className={cx("qp-sect")} key={group.label}>
             {group.label ? <h3 className={cx("qp-glabel")}>{group.label}</h3> : null}
@@ -138,8 +144,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
             </div>
           </section>
         ))}
-        {listed.length === 0 ? <p className={cx("qp-empty")} role="status">{quoteNoMatch(query)}</p> : null}
-      </div>
+      </div>}
     </>
   );
 }

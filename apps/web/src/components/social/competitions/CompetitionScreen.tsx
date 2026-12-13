@@ -1,5 +1,6 @@
 "use client";
 
+import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
@@ -175,8 +176,10 @@ function DirectoryEvents({
   if (competitions.length === 0)
     return <EmptyState
       framed
-      title={period === "past" ? "No past competitions yet" : "No current or upcoming competitions"}
-    />;
+      icon={<HelmetMark />}
+      title={period === "past" ? "No past competitions yet" : "No current or upcoming competitions"}>
+      {period === "past" ? "Final standings appear here when a competition ends." : "Check back here for the next start date."}
+    </EmptyState>;
   return (
     <ul className={styles.directory}>
       {competitions.map((competition) => (
@@ -281,7 +284,7 @@ function MemberResults({
   if (page > 1) message = "No members on this page. Try the previous page.";
   else if (data.as_of_ms < data.competition.starts_at_ms)
     message = "The competition has not started yet.";
-  return <EmptyState title={message} />;
+  return <EmptyState icon={<HelmetMark />} title={message} />;
 }
 
 function Leaderboard({ children, heading }: Readonly<{ children: ReactNode; heading: RefObject<HTMLHeadingElement | null> }>) {

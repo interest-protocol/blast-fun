@@ -149,7 +149,7 @@ test("the page is notifications and nothing else: no vesting reminder, and no ho
   // Jose, 2026-12-11: V2 has no vesting, and notifications is notifications.
   assert.equal(page.container.querySelector('a[href^="/portfolio"]'), null);
   assert.doesNotMatch(page.container.textContent ?? "", /vesting/i);
-  assert.match(page.container.textContent ?? "", /Nothing yet/);
+  assert.match(page.container.textContent ?? "", /No notifications yet/);
   // The screen no longer polls the holdings read for a reminder it does not draw: the
   // fetch stub answers the notification routes only, so any other read fails this test.
 
@@ -333,18 +333,18 @@ test("a seen answer from the previous account cannot write the new account's unr
 
 test("a revisit keeps a known empty notifications page through refresh and refresh failure", async (t) => {
   const page = await mount(t, true);
-  assert.match(page.container.textContent!, /Nothing yet/);
+  assert.match(page.container.textContent!, /No notifications yet/);
   await page.navigate();
   page.holdRefresh();
   await page.render("a", undefined, true, false);
-  assert.match(page.container.textContent!, /Nothing yet/);
+  assert.match(page.container.textContent!, /No notifications yet/);
   assert.equal(page.container.querySelector('[aria-label="Loading notifications"]'), null);
   await act(async () => {
     page.requests[0]!.answer(Response.json({ error: { code: "unavailable" } }, { status: 503 }));
   });
   const error = await waitFor(() => [...page.container.querySelectorAll("[data-sonner-toast]")].find((row) =>
     row.textContent?.includes("Review it and retry.")), "the failed refresh offers recovery");
-  assert.match(page.container.textContent!, /Nothing yet/);
+  assert.match(page.container.textContent!, /No notifications yet/);
   assert.doesNotMatch(error.textContent!, /Code:|unavailable/);
 });
 

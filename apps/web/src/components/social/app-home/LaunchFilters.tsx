@@ -95,8 +95,17 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
   const key = JSON.stringify([onlyHeld, onlyFollowed, follows.viewer, onlyHeld ? positionOwner : null]);
   const notice = filterNotice(error, waiting, () => selectFilters(false, false)) ??
     (follows.limit ? <div className={styles.notice} role="status">Following covers only the first {follows.limit} results.</div> : null);
-  return { controls, key, notice, waiting, failed: Boolean(error), active: onlyHeld || onlyFollowed,
+  const reason = launchEmptyReason(heldKeys, followedKeys, follows.following, follows.limit);
+  return { controls, key, notice, waiting, held: onlyHeld, followed: onlyFollowed, reason,
+    clear: () => selectFilters(false, false), failed: Boolean(error), active: onlyHeld || onlyFollowed,
     filter: (lanes: Lanes) => filterLaunches(lanes, heldKeys, followedKeys) };
+}
+
+/** Only a complete read can explain an empty board across all stages. */
+export function launchEmptyReason(held: Positions | undefined, buys: ReadonlySet<string> | null | undefined, following: number | null | undefined, limit: number | null) {
+  if (buys?.size === 0 && !limit) return following === 0 ? "none" : "quiet";
+  if (held && typeof held !== "string" && held.size === 0) return "wallet";
+  return null;
 }
 
 export type LaunchSelection = ReturnType<typeof useLaunchFilters>;

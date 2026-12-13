@@ -179,12 +179,18 @@ for (const [kind, term, title, target] of [
   });
 }
 
-test("desktop: no match shows the empty line", async (t) => {
-  const desk = await openDesk(t);
-  if (!desk) return;
-  await typeTerm(desk, "zzzz");
-  await desk.panel.getByText("Try a ticker or a name").waitFor();
-  assert.equal(await options(desk.panel).count(), 0);
+test("desktop: no match offers a fresh search", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop" });
+  await answerSearchReads(page);
+  await page.locator("[data-home-search-trigger]").click();
+  const panel = page.getByRole("dialog", { name: "Search" });
+  const field = panel.getByRole("combobox");
+  await field.fill("zzzz");
+  await panel.getByText("No results found").waitFor();
+  assert.equal(await options(panel).count(), 0);
+  await panel.getByRole("button", { name: "Clear search" }).click();
+  assert.equal(await field.inputValue(), "");
+  assert.ok(await field.evaluate(input => input === document.activeElement));
 });
 
 test("desktop: Escape closes the panel", async (t) => {

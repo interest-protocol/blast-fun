@@ -1,5 +1,7 @@
 "use client";
 
+import { PieIcon } from "#web/components/blast-ui/Icons.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import clsx from "clsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useQuery } from "@tanstack/react-query";
@@ -26,7 +28,7 @@ function Holding({ coin }: Readonly<{ coin: PortfolioCoin }>) {
 
 function Holdings({ coins }: Readonly<{ coins: readonly PortfolioCoin[] | null }>) {
   if (coins === null) return null;
-  if (coins.length === 0) return <p>No holdings.</p>;
+  if (coins.length === 0) return <EmptyState compact icon={<PieIcon />} title="No holdings to show">This trader’s public balances appear here.</EmptyState>;
   const sorted = [...coins].sort((a, b) => {
     if (a.value_usd === null || b.value_usd === null) return a.value_usd === b.value_usd ? a.coin_type.localeCompare(b.coin_type) : a.value_usd === null ? 1 : -1;
     return Number(b.value_usd) - Number(a.value_usd);
@@ -36,7 +38,7 @@ function Holdings({ coins }: Readonly<{ coins: readonly PortfolioCoin[] | null }
 
 function Commitments({ positions }: Readonly<{ positions: SocialPortfolio["positions"] }>) {
   if (positions === null) return null;
-  if (positions.length === 0) return <p>No presales.</p>;
+  if (positions.length === 0) return <EmptyState compact icon={<PieIcon />} title="No presales backed">Presales this trader backs appear here.</EmptyState>;
   return positions.map((position) => <div className={styles.activityRow} key={position.presale_id}><Link className={styles.name} href={presaleHref(position.presale_id)}>{position.symbol}</Link><span>{coinFigure(position.commitment, position.quote_symbol, position.quote_decimals)}</span><span>{position.status}</span></div>);
 }
 
