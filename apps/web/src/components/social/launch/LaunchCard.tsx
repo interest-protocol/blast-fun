@@ -847,7 +847,7 @@ function LaunchAction({ form }: Readonly<{ form: Form }>) {
       {reason ? (
         <>
           <p className={styles.note} id={id} role="status">{reason}</p>
-          {funding && <FundingActions funding={funding} issues={issues} />}
+          {funding?.retry && <FundingActions funding={funding} issues={issues} />}
         </>
       ) : showGas ? (
         <div className={styles.gas} id={id}>

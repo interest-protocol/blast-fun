@@ -547,7 +547,7 @@ function ShellFrame({
 
   return (
     <>
-      <div className={styles.shell} data-account={Boolean(account) || undefined} data-home={home || undefined} data-home-header={homeHeader || undefined} data-portfolio={pageIdentity(pathname) === PORTFOLIO_PATH || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
+      <div className={styles.shell} data-account={Boolean(account) || undefined} data-home={home || undefined} data-home-header={homeHeader || undefined} data-launch-route={pathname === "/launch" || undefined} data-portfolio={pageIdentity(pathname) === PORTFOLIO_PATH || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="" {...railOpen}>
           <Link aria-label="Blast home" className={styles.railBrand} href={HOME_PATH}>
             <BrandMark />

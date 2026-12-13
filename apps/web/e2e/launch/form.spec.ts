@@ -257,9 +257,15 @@ for (const frame of ["phone", "desktop"] as const) {
     const form = page.locator("[data-launch-page]");
     const action = form.locator("[data-launch]");
     const sizes = frame === "phone" ? [[390, 844], [320, 680], [407, 850]] : [[1440, 900], [1280, 800], [1221, 656], [1014, 572], [768, 1024]];
-    await field(page, "name").waitFor();
+    const card = form.locator(".k-card:visible").filter({ has: page.locator("[data-launch]") });
+    await card.getByTitle("Wallet balance").waitFor();
     const hold = Promise.withResolvers<void>();
+    const balance = Promise.withResolvers<void>();
     const requested = Promise.withResolvers<void>();
+    await page.route(url => url.searchParams.has("balance_coin"), async route => {
+      await balance.promise;
+      await route.fallback();
+    });
     await page.route("**/api/social/me/launches*", async route => {
       requested.resolve();
       await hold.promise;
@@ -276,20 +282,33 @@ for (const frame of ["phone", "desktop"] as const) {
         await page.setViewportSize({ width, height });
         heights.set(width, await loading.evaluate(node => node.getBoundingClientRect().height));
       }
+      hold.resolve();
+      await card.getByText("Checking SUI balance…").waitFor();
+      assert.ok(await action.isDisabled());
+      assert.equal(await button(page, /^Check draft/).count(), 0);
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        const checking = await card.evaluate(node => node.getBoundingClientRect().height);
+        assert.ok(Math.abs(heights.get(width)! - checking) < 4, `${width}: loading ${heights.get(width)}, checking ${checking}`);
+      }
     } finally {
       hold.resolve();
+      balance.resolve();
     }
+    await card.getByText("Add a name, a ticker and a logo to launch.").waitFor();
     await page.evaluate(() => document.fonts.ready);
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-      await form.getByText("Add a name, a ticker and a logo to launch.").waitFor();
-      const bounds = await form.locator(".k-card:visible").filter({ has: page.locator("[data-launch]") }).evaluate(node => {
-        const { width, height, y } = node.getBoundingClientRect();
-        return { width, height, y };
+      const bounds = await card.evaluate(node => {
+        const { width, height, x, y } = node.getBoundingClientRect();
+        const rail = document.querySelector("[data-shell-rail]")!.getBoundingClientRect().right;
+        const offset = x + width / 2 - (document.documentElement.clientWidth + rail) / 2;
+        return { width, height, y, offset };
       });
       assert.ok(Math.abs(heights.get(width)! - bounds.height) < 4, `${width}: loading ${heights.get(width)}, ready ${bounds.height}`);
       assert.ok(bounds.width <= 720 && bounds.y > 0);
+      assert.ok(Math.abs(bounds.offset) <= 1, `${width}: form is off center by ${bounds.offset}px`);
       assert.ok(await form.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       if (width === 320 || width === 1014) await action.scrollIntoViewIfNeeded();
       if (width === 320) await action.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));

@@ -37,7 +37,7 @@ export function balanceSource(client: QueryClient, { address, checkSigner, quote
     snapshot: () => {
       if (signer) {
         const verified = client.getQueryState(signer);
-        if (verified?.status !== "success" || verified.isInvalidated || verified.fetchStatus !== "idle") return null;
+        if (!verified?.data || verified.status !== "success" || verified.isInvalidated || verified.fetchStatus !== "idle") return null;
         return amtExact({ n: verified.data.atoms, scale: 9 }, "floor");
       }
       const read = client.getQueryState(scoped) ?? (fallback && client.getQueryState(fallback));
