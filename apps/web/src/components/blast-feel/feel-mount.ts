@@ -16,7 +16,7 @@
 
 import { keyPressSignal, ownSignal, pointerPressSignal, type FeelNode, type FeelSignal } from "./feel-cues.ts";
 import { soundMix, watchMix } from "./sound-mix.ts";
-import { accepts, performanceSignal, type Pack } from "./sound-packs.ts";
+import { accepts, performanceSignal } from "./sound-packs.ts";
 import { documentVisible, FeelGate, type FeelPlayOptions } from "./feel-gate.ts";
 import type { FeelEventTarget, FeelScope } from "./feel-scope.ts";
 import { followSoundEnabled, touchAudioDevice } from "./feel-sound-pref.ts";
@@ -107,7 +107,7 @@ export type FeelAudio = Readonly<{
   /** One cue through the gate: silent while sound is off, before a gesture, while hidden, or over a cap. */
   play: (signal: FeelSignal, options?: FeelPlayOptions) => void;
   preview: () => void;
-  audition: (pack: Pack, signals: readonly FeelSignal[]) => void;
+  audition: FeelSynth["audition"];
   /** Stops following the flag and closes the audio context. The listeners go with the host's scope. */
   dispose: () => void;
 }>;
@@ -146,10 +146,10 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
   });
   return {
     play,
-    audition: (pack, signals) => {
+    audition: (pack, signals, playing) => {
       if (!host.visible()) return synth.stopPreview();
       const touch = touchAudioDevice();
-      synth.audition(pack, signals.map(signal => performanceSignal(signal, touch, pack)));
+      synth.audition(pack, signals.map(signal => performanceSignal(signal, touch, pack)), playing);
     },
     preview: () => {
       gate.gesture();

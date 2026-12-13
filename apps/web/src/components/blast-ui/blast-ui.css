@@ -964,8 +964,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --ground-fade-90: rgba(var(--c-bg-rgb, 10, 10, 13), 0.9);
   --hover-color: rgba(var(--c-fg-rgb, 255, 255, 255), var(--tone-hover-a, .06));
   --info-tint-9: color-mix(in srgb, var(--info) 9%, transparent);
-  --pink-text-tint-25: color-mix(in srgb, var(--pink-text) 25%, transparent);
-  --pink-text-on-bg-14: color-mix(in srgb, var(--pink-text) 14%, var(--bg));
+  --tab-inactive: color-mix(in srgb, var(--ink-2) 32%, var(--muted));
+  --tab-hover: color-mix(in srgb, var(--ink-2), var(--ink) 65%);
   --ink-on-card-11: color-mix(in srgb, var(--ink) 11%, var(--card));
   --ink-on-card-5: color-mix(in srgb, var(--ink) 5%, var(--card));
   --ink-on-card-7: color-mix(in srgb, var(--ink) 7%, var(--card));
@@ -1060,6 +1060,35 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   box-shadow: inset 0 0 0 0.125rem var(--ink);
 }
 
+/* Preference rows share the kit switch behavior and keep the hit area inside each row. */
+[data-blast-ui] button.k-sw.settings {
+  width: 2.75rem;
+  height: max(44px, 2.75rem);
+  background: transparent;
+  box-shadow: none;
+}
+[data-blast-ui] button.k-sw.settings::after { inset: 0; }
+[data-blast-ui] .k-sw.settings::before {
+  inset: calc(50% - .875rem) 0;
+  background: var(--hair-2);
+  opacity: 1;
+  box-shadow: none;
+}
+[data-blast-ui] .k-sw.settings .k-th {
+  top: calc(50% - .6875rem);
+  left: .1875rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  background: var(--ink);
+  box-shadow: none;
+}
+[data-blast-ui] .k-sw.settings[aria-checked="true"]::before { background: var(--ink); }
+[data-blast-ui] .k-sw.settings[aria-checked="true"] .k-th { background: var(--bg); transform: translateX(1rem); }
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  [data-blast-ui] .k-sw.settings:not(:disabled):hover::before { background: color-mix(in srgb, var(--hair-2) 85%, var(--ink)); }
+  [data-blast-ui] .k-sw.settings[aria-checked="true"]:not(:disabled):hover::before { background: var(--ink-2); }
+}
+
 /* System paints keep the track, selection, knob and keyboard focus distinct. */
 @media (forced-colors: active) {
   [data-blast-ui] .k-sw[role="switch"] {
@@ -1071,6 +1100,9 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   [data-blast-ui] .k-sw[role="switch"] .k-th { background: ButtonText; }
   [data-blast-ui] .k-sw[aria-checked="true"] .k-th { background: HighlightText; }
   [data-blast-ui] .k-sw[role="switch"]:focus-visible { outline: 0.125rem solid Highlight; outline-offset: 0.1875rem; }
+  [data-blast-ui] .k-sw.settings[role="switch"]::before { background: ButtonFace; outline: 1px solid ButtonText; }
+  [data-blast-ui] .k-sw.settings[aria-checked="true"]::before { background: Highlight; }
+  [data-blast-ui] .k-sw.settings[aria-checked="true"] .k-th { background: HighlightText; }
   [data-blast-ui] .k-btn[aria-pressed="true"] { outline: 0.125rem solid Highlight; outline-offset: -0.125rem; }
 }
 

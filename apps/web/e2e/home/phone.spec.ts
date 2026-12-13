@@ -185,14 +185,13 @@ test("phone: the five navigation icons keep accessible names and Launch opens th
 test("phone: a tab picked from the keyboard keeps focus on the tabs row", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   const page = home.page;
-  // Picking the tab already selected would not remount the screen, so the test would prove nothing.
-  assert.equal(await page.getByRole("tab", { name: /^Trending/ }).getAttribute("aria-selected"), "false", "Home opens on another tab");
-  await page.getByRole("tab", { name: /^Trending/ }).focus();
-  await page.keyboard.press("Enter");
-  const trending = page.getByRole("tab", { name: /^Trending/ }).and(page.locator('[aria-selected="true"]'));
-  await trending.waitFor();
-  await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "tab");
-  assert.equal(await trending.evaluate((el) => el === document.activeElement), true, "focus is on the tab just picked");
+  const list = page.getByRole("tablist", { name: "Home lists" });
+  await list.getByRole("tab", { name: "Launches", selected: true }).focus();
+  for (const [key, name] of [["ArrowRight", "Trending"], ["ArrowRight", "Posts"], ["Home", "Launches"], ["ArrowLeft", "Posts"]] as const) {
+    await page.keyboard.press(key);
+    const active = list.getByRole("tab", { name, selected: true });
+    await active.and(page.locator('[tabindex="0"]:focus-visible')).waitFor();
+  }
 });
 
 test("phone: returning from Trending keeps the last buy still and rolls only on a new buy", async (t) => {
@@ -411,3 +410,33 @@ async function assertEventually(check: () => boolean, what: string | (() => stri
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 }
+
+test("phone: Sound keeps its header, separates previews from preferences and restores focus", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
+  await row("MOON").first().waitFor();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const speaker = page.getByRole("button", { name: "Sound, effects off, music off" });
+  await speaker.click();
+  const sheet = page.getByRole("dialog", { name: "Sound", exact: true });
+  const close = sheet.getByRole("button", { name: "Close", exact: true });
+  const rewards = sheet.getByRole("switch", { name: "Rewards", exact: true });
+  await rewards.waitFor();
+  assert.equal(await sheet.getByRole("switch").count(), 9);
+  assert.equal(await sheet.getByRole("checkbox").count(), 0);
+  assert.equal(await sheet.getByRole("button", { name: /^Preview / }).count(), 7);
+  const top = await close.boundingBox();
+  await sheet.getByRole("button", { name: "Preview Rewards" }).click();
+  assert.equal(await rewards.getAttribute("aria-checked"), "false");
+  await rewards.click();
+  assert.equal(await rewards.getAttribute("aria-checked"), "true");
+  assert.equal(await sheet.getByRole("switch", { name: "Sound effects" }).getAttribute("aria-checked"), "false");
+  assert.deepEqual(await close.boundingBox(), top);
+  assert.equal(await sheet.evaluate(node => node.scrollWidth), await sheet.evaluate(node => node.clientWidth));
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "detached" });
+  await speaker.evaluate(node => { if (node !== document.activeElement) throw new Error("Speaker lost focus"); });
+  await speaker.press("Enter");
+  await rewards.waitFor();
+  assert.equal(await rewards.getAttribute("aria-checked"), "true");
+  await close.click();
+});

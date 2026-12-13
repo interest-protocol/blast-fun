@@ -26,6 +26,7 @@ import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/Pho
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
 import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
+import type { TabMotion } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { isQuickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
@@ -163,12 +164,13 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
       startHref={answered && views.length === 0 ? LAUNCH_PATH : undefined}
     />
   );
-  const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory, ticker } as const;
+  const tabMotion: TabMotion = useRef(null);
+  const shared = { tabMotion, home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory, ticker } as const;
   // The buys and sells in flight outlive a tab switch.
   return <>
     {home.tab === "launches" ? <LaunchesTab personal={personal} {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
       : home.tab === "trending" ? <TrendingTab {...shared} live={live} />
-        : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} ticker={ticker} unreadPosts={unreadPosts}>
+        : <PhoneScreen tabMotion={tabMotion} filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} ticker={ticker} unreadPosts={unreadPosts}>
           <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} tradeHistory={postsHistory} trading={trading} />
         </PhoneScreen>}
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
@@ -238,6 +240,7 @@ type TabProps = Readonly<{
   portfolio: PortfolioSummaryState;
   /** A held coin's quick sell, for the grid cards' Sell. */
   quickSell: (coinType: string) => QuickSellControl;
+  tabMotion: TabMotion;
   unreadPosts: boolean;
   onSwap: () => void;
   /** The phone ticker every tab draws above its tabs row. */
@@ -254,6 +257,7 @@ type ScreenProps = Readonly<{
   pill?: ReactNode;
   /** The tab's Filters sheet. */
   sheet?: ReactNode;
+  tabMotion: TabMotion;
   filter: PhoneTabsFilter | null;
   onFilter: () => void;
   onSwap: () => void;
@@ -268,7 +272,7 @@ type ScreenProps = Readonly<{
 let tabFocusMoves = false;
 
 /** The frame every tab shares: header, ticker, tabs row (sticky), the tab's list, and the floating bar. */
-function PhoneScreen({ home, children, priceStatus, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
+function PhoneScreen({ tabMotion, home, children, priceStatus, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
   const viewer = useSocialViewer();
   const avatar = useViewerAvatar();
   const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
@@ -284,8 +288,22 @@ function PhoneScreen({ home, children, priceStatus, ticker, pill, sheet, filter,
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!tabFocusMoves) return;
-    tabFocusMoves = false;
-    section.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+    const selected = section.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (!selected) return;
+    // The new tablist registers its buttons after mounting. Focusing before
+    // Base UI assigns its tab stop makes the next arrow start at the wrong tab.
+    const restore = () => {
+      tabFocusMoves = false;
+      selected.focus({ preventScroll: true });
+    };
+    if (selected.tabIndex === 0) return restore();
+    const observer = new MutationObserver(() => {
+      if (selected.tabIndex !== 0) return;
+      observer.disconnect();
+      restore();
+    });
+    observer.observe(selected, { attributeFilter: ["tabindex"] });
+    return () => observer.disconnect();
   }, []);
   const openTab = (tab: PhoneHomeTab) => {
     // Only a new tab remounts the screen; pressing the selected one must not leave the flag set.
@@ -310,7 +328,7 @@ function PhoneScreen({ home, children, priceStatus, ticker, pill, sheet, filter,
     <section className={styles.section} ref={section}>
       <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
       <PhoneTabs
-        filter={filter} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}
+        filter={filter} motion={tabMotion} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}
         tab={home.tab} tabs={APP_HOME_TABS} unread={{ posts: unreadPosts }} view={home.tab === "launches" ? home.view : null}
       />
       {children}
@@ -395,7 +413,7 @@ function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["
 /** The lane board as the Launches tab hands it up: no clock, which only a sale plan reads and the screen adds. */
 type LaneBoard = Omit<NonNullable<PortfolioInput["board"]>, "nowMs">;
 
-function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio, quickSell, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
+function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio, quickSell, tabMotion, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
   personal: LaunchSelection;
   initial: AppHomeRead | null;
   initialAt: number;
@@ -463,7 +481,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   // On a relay with no lane feed `live` is the pool fallback, which carries no such flag: there the
   // figures hold their leader rather than take turns on numbers we cannot prove are arriving.
   return <FeedLive live={"laneReady" in live && live.laneReady}><PhoneScreen
-    unreadPosts={unreadPosts} onSwap={onSwap}
+    tabMotion={tabMotion} unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ handle, "aria-label": filterLabel("launches", on, lane, home.sort), on, open: sheet }}
     home={home}
     onFilter={() => setSheet((open) => !open)}
@@ -503,7 +521,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
  * Trending: the Home read's coins over the picked window (1m to 24h), in the Filters sheet's order, live. With the
  * Following chip on, the same list holds only the coins the traders you follow bought.
  */
-function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
+function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, tabMotion, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
   const window = home.trendingWindow;
   const handle = useKitSheetHandle();
   const [sheet, setSheet] = useState(false);
@@ -517,7 +535,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const shown = following ? followingWindow(window) : window;
   const list = { home, nowMs, trading, tap, balances, tradeHistory, window: shown, sort };
   return <PhoneScreen
-    unreadPosts={unreadPosts} onSwap={onSwap}
+    tabMotion={tabMotion} unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ handle, "aria-label": filterLabel("trending", on, home.lane, sort), on, open: sheet }}
     home={home}
     onFilter={() => setSheet((open) => !open)}
