@@ -521,6 +521,30 @@
  * than widening the column and pushing the thesis out of the card.
  */
 .cRank, .cWho, .cShare, .cValue, .cEntry, .cProfit, .cThesis { min-inline-size: 0; }
+/*
+ * A column nobody on the page can answer is not drawn, and the rest take its width back; the row
+ * and its heading drop the cell together, so the tracks here are the cells the markup renders.
+ * `data-columns` carries the pair that varies: the cost basis (Average buy with Profit, answered by
+ * one read) and the thesis. Four spellings, written out, rather than a template built in the
+ * browser -- production allows one inline style attribute by hash
+ * (`web-security/browser-policy.ts`), so a computed `grid-template-columns` would be dropped on the
+ * way out and the server's HTML would lay out as a single column until hydration.
+ */
+/* The slack goes to the share bar, never to the holder's name: a bar is read by its length, and a
+   10.5rem name column that suddenly runs half the card looks like a mistake rather than a wider
+   column. The thesis takes it where there is a thesis, which is the board's own order. */
+.holdersTape[data-columns="figures-quiet"] .holderGrid {
+  grid-template-columns: 1.375rem 10.5rem minmax(5.5rem, 1fr) 4.875rem 5.25rem 4.875rem;
+}
+.holdersTape[data-columns="plain-thesis"] .holderGrid {
+  grid-template-columns: 1.375rem 10.5rem 5.5rem 4.875rem minmax(0, 1fr);
+}
+/* `.tapeBones` is the skeleton, which draws these same four and takes the attribute's tracks
+   without it: `SkeletonRegion` passes a class, not arbitrary attributes. */
+.holdersTape[data-columns="plain-quiet"] .holderGrid,
+.tapeBones .holderGrid {
+  grid-template-columns: 1.375rem 10.5rem minmax(5.5rem, 1fr) 4.875rem;
+}
 /* `th` centres and `td` pads in the user-agent sheet; the board does neither. */
 .tapeHead { block-size: 2.5rem; padding-inline: .625rem; font-size: .8125rem; color: var(--muted); }
 .tapeHead th { padding: 0; font-weight: inherit; text-align: start; }
@@ -580,6 +604,9 @@
 @container (max-width: 48rem) {
   .holderGrid { grid-template-columns: 1.625rem minmax(0, 1.2fr) 6rem 5.25rem 5.625rem; }
   .cProfit, .cThesis { display: none; }
+  /* Profit and the thesis are already gone here, so only the average buy can still drop. */
+  .holdersTape[data-columns^="plain"] .holderGrid,
+  .tapeBones .holderGrid { grid-template-columns: 1.625rem minmax(0, 1.2fr) minmax(6rem, 1fr) 5.25rem; }
 }
 
 /*
@@ -605,6 +632,12 @@
   .cValue { grid-area: value; }
   .cProfit { grid-area: profit; display: block; }
   .cThesis { grid-area: thesis; display: block; }
+  /* Stacked, a dropped cell leaves its named area empty rather than taking a track with it, so the
+     areas are respelled for each pair the page can actually render. */
+  .holdersTape[data-columns="figures-quiet"] .holderGrid { grid-template-areas: "rank who value" "rank share profit"; }
+  .holdersTape[data-columns="plain-thesis"] .holderGrid { grid-template-areas: "rank who value" "rank share share" "rank thesis thesis"; }
+  .holdersTape[data-columns="plain-quiet"] .holderGrid,
+  .tapeBones .holderGrid { grid-template-areas: "rank who value" "rank share share"; }
   /* A row with no thesis is two lines, not three with a dash on the end: the phone board renders
      the thesis only where there is one, and a column header no longer says what the dash stands in
      for. The table above still draws it, because there a cell that goes takes its column with it. */

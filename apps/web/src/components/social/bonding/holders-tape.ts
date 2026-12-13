@@ -143,3 +143,29 @@ export function holderRows(holders: readonly HomeHolderPosition[], nowMs: number
     thesis: holderThesis(holder, nowMs),
   }));
 }
+
+/**
+ * Which of the tape's three answered-or-not columns to draw at all.
+ *
+ * A dash is the honest mark for a figure one holder is missing while the others have it. It is the
+ * wrong mark for a figure the read cannot answer for anybody: eight dashes under a heading called
+ * Profit reads as eight flat positions, and a heading over nothing says the page is broken when the
+ * page is fine. So a column the whole page cannot answer is not drawn, and the ones that remain
+ * take the width back.
+ *
+ * This is not hypothetical. The deployed backend runs `main`, whose holders read keys the cost
+ * basis by the sale (`packages/server/src/modules/social/home/holders.ts:306` on `main`), so a coin
+ * that never had a presale — every bonding and every graduated coin — answers `UNKNOWN_BASIS` for
+ * every holder. `dev` keys it by the coin instead (`:384`, commit 5c2be5e46) and answers properly.
+ * The tape renders four columns against one backend and seven against the other, with no flag to
+ * set and nothing to change here when the release lands.
+ */
+export type TapeColumns = Readonly<{ entry: boolean; profit: boolean; thesis: boolean }>;
+
+export function tapeColumns(rows: readonly HolderRow[]): TapeColumns {
+  // Average buy and Profit stand or fall together: both are the cost basis answered two ways, both
+  // are gated on the same `basis_complete`, and a page that knows what a holder paid but not where
+  // they are now is a worse page than one dash in a column that is otherwise answered.
+  const basis = rows.some((row) => row.averageEntry !== null || row.profit !== null);
+  return { entry: basis, profit: basis, thesis: rows.some((row) => row.thesis !== null) };
+}

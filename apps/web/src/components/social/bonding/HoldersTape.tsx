@@ -4,7 +4,7 @@ import Link from "next/link";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { RocketIcon } from "#web/components/blast-ui/blocks/home/posts/post-icons.tsx";
-import { holderRows, type HolderRow } from "./holders-tape.ts";
+import { holderRows, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import styles from "./bonding-coin.module.css";
 
@@ -36,7 +36,8 @@ export function HoldersTape({ holders, nowMs, emptyNote }: Readonly<{
    * Chromium's tree reads table → rowgroup → row → columnheader here, with the roles and without
    * them alike. Checked in headless Chromium against this component's own markup.
    */
-  return <table className={styles.holdersTape}>
+  const columns = tapeColumns(rows);
+  return <table className={styles.holdersTape} data-columns={columnsAttribute(columns)}>
     <caption className="sr">Holders of this coin, largest first</caption>
     <thead className={styles.tapeGroup}>
       <tr className={`${styles.holderGrid} ${styles.tapeHead}`}>
@@ -45,18 +46,27 @@ export function HoldersTape({ holders, nowMs, emptyNote }: Readonly<{
         <th className={styles.cWho} scope="col">Holder</th>
         <th className={styles.cShare} scope="col">Share</th>
         <th className={`${styles.cValue} ${styles.toEnd}`} scope="col">Value</th>
-        <th className={`${styles.cEntry} ${styles.toEnd}`} scope="col">Average buy</th>
-        <th className={`${styles.cProfit} ${styles.toEnd}`} scope="col">Profit</th>
-        <th className={styles.cThesis} scope="col">Thesis</th>
+        {columns.entry ? <th className={`${styles.cEntry} ${styles.toEnd}`} scope="col">Average buy</th> : null}
+        {columns.profit ? <th className={`${styles.cProfit} ${styles.toEnd}`} scope="col">Profit</th> : null}
+        {columns.thesis ? <th className={styles.cThesis} scope="col">Thesis</th> : null}
       </tr>
     </thead>
     <tbody className={styles.tapeGroup}>
-      {rows.map((row) => <HolderRowView key={row.key} row={row} />)}
+      {rows.map((row) => <HolderRowView key={row.key} row={row} columns={columns} />)}
     </tbody>
   </table>;
 }
 
-function HolderRowView({ row }: Readonly<{ row: HolderRow }>) {
+/**
+ * The column set as one token the stylesheet matches, so the grid's tracks and the cells it lays
+ * out can never disagree. Four spellings, because `tapeColumns` moves the two figure columns
+ * together and the thesis is independent of them.
+ */
+function columnsAttribute(columns: TapeColumns): string {
+  return `${columns.entry ? "figures" : "plain"}-${columns.thesis ? "thesis" : "quiet"}`;
+}
+
+function HolderRowView({ row, columns }: Readonly<{ row: HolderRow; columns: TapeColumns }>) {
   return <tr className={`${styles.holderGrid} ${styles.tapeRow}`}>
     <td className={`${styles.cRank} ${styles.rank}`}>{row.rank}</td>
     <td className={`${styles.cWho} ${styles.who}`}><HolderName row={row} /></td>
@@ -64,11 +74,11 @@ function HolderRowView({ row }: Readonly<{ row: HolderRow }>) {
     {/* A figure the read did not answer is a dash, never a zero: a holder whose value is unknown
         has not been measured at nothing. */}
     <td className={`${styles.cValue} ${styles.num} ${styles.toEnd}`}>{row.value ?? dash}</td>
-    <td className={`${styles.cEntry} ${styles.num} ${styles.toEnd} ${styles.second}`}>{row.averageEntry ?? dash}</td>
-    <td className={`${styles.cProfit} ${styles.num} ${styles.toEnd}`} data-dir={row.profit?.direction}>
+    {columns.entry ? <td className={`${styles.cEntry} ${styles.num} ${styles.toEnd} ${styles.second}`}>{row.averageEntry ?? dash}</td> : null}
+    {columns.profit ? <td className={`${styles.cProfit} ${styles.num} ${styles.toEnd}`} data-dir={row.profit?.direction}>
       {row.profit ? row.profit.text : dash}
-    </td>
-    <td className={styles.cThesis}><HolderThesis row={row} /></td>
+    </td> : null}
+    {columns.thesis ? <td className={styles.cThesis}><HolderThesis row={row} /></td> : null}
   </tr>;
 }
 

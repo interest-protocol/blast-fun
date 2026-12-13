@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { holderProfit, holderRows, holderThesis } from "./holders-tape.ts";
+import { holderProfit, holderRows, holderThesis, tapeColumns } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 const NOW = 1_770_000_000_000;
@@ -124,4 +124,42 @@ test("a read with no share draws no bar rather than an empty one", () => {
   const [row] = holderRows([holder({ share_bps: null })], NOW);
   assert.equal(row.share, null);
   assert.equal(row.shareFraction, null);
+});
+
+/**
+ * The deployed backend runs `main`, whose holders read keys the cost basis by the sale
+ * (`packages/server/src/modules/social/home/holders.ts:306` on `main`), so every bonding and every
+ * graduated coin -- none of which had a presale -- answers `UNKNOWN_BASIS` for every holder.
+ * `dev` keys it by the coin (`:384`). The tape has to be right against both.
+ */
+test("a column nobody on the page can answer is dropped, not filled with dashes", () => {
+  const unanswered = holderRows([
+    holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_entry_usd: null }),
+    holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_entry_usd: null }),
+  ], NOW);
+  assert.deepEqual(tapeColumns(unanswered), { entry: false, profit: false, thesis: false });
+});
+
+test("one holder short of a figure keeps the column, because the others answer it", () => {
+  const mixed = holderRows([
+    holder(),
+    holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_entry_usd: null }),
+  ], NOW);
+  assert.equal(tapeColumns(mixed).entry, true, "a dash belongs in a row, not over a whole column");
+  assert.equal(mixed[1]?.averageEntry, null);
+  assert.equal(mixed[1]?.profit, null);
+});
+
+test("the two cost-basis columns stand or fall together", () => {
+  // The basis is complete and the P&L is answered, but this read carries no average entry.
+  const half = holderRows([holder({ average_entry_usd: null })], NOW);
+  assert.equal(half[0]?.averageEntry, null);
+  assert.deepEqual(tapeColumns(half), { entry: true, profit: true, thesis: false });
+});
+
+test("the thesis column is independent of the figures", () => {
+  const spoken = holderRows([
+    holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_entry_usd: null, why: "Still early." }),
+  ], NOW);
+  assert.deepEqual(tapeColumns(spoken), { entry: false, profit: false, thesis: true });
 });
