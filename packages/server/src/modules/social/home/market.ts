@@ -19,7 +19,7 @@ import { socialParameter } from "@blast/server/modules/social/route-kit/validati
 
 import { observedHomePrice } from "@blast/server/modules/social/home/coins.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, supplyOf, usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
-import { HOME_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
+import { HOME_MARKET_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readHomeBounds, visibleKinds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import { rollingPriceAtSql } from "@blast/server/modules/social/prices/price-at.ts";
@@ -79,7 +79,7 @@ export const MARKET_COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, 
     reserves.pool_id, reserves.venue, reserves.coin_reserve, reserves.quote_reserve, reserves.reserves_as_of_ms,
     ${HOME_MARKET_WINDOWS.map((_, index) => `trim_scale(open_${index}.usd_price)::text AS open_usd_${index}, open_${index}.as_of_ms::text AS open_as_of_ms_${index}`).join(",\n    ")},
     escrow.escrowed, cs.supply::text AS supply, coalesce(cs.total_supply, ps.total_supply)::text AS total_supply
-  FROM ${HOME_COIN_SOURCES} c
+  FROM ${HOME_MARKET_COIN_SOURCES} c
   LEFT JOIN chain_read_v1.coins cs ON c.presale_id IS NULL AND cs.coin_type = c.sale_token
   LEFT JOIN chain_read_v1.presale_coin_supply ps ON c.presale_id IS NOT NULL AND ps.coin_type = c.sale_token
   LEFT JOIN ${displayPriceOf("c.sale_token")} pr ON TRUE
@@ -247,7 +247,7 @@ export type MarketReadContext = Readonly<{
   terms: PresaleTermsReader | null;
 }>;
 
-/** The coin's market, or `not_found` when no shown sale or standalone vault trades it. */
+/** The coin's market, or `not_found` when no shown sale, launch vault or public curve trades it. */
 export async function readHomeMarket(db: ReadableDatabase, coinType: string, context: MarketReadContext): Promise<HomeCoinMarket> {
   const [bounds, asOf] = await Promise.all([readHomeBounds(db, context.nowMs), readAsOf(db)]);
   if (!asOf) throw new SocialRouteError("service_unavailable");

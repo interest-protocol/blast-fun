@@ -246,6 +246,46 @@ const onCurve = (at: number, side: "buy" | "sell", actor: string, dollars: numbe
 /** A trade of CURVE on another venue, read from the transaction's balance changes. */
 const offCurve = (...args: Parameters<typeof onCurve>): ChainActivityRow => ({ ...onCurve(...args), event_slot: 4_294_967_295, venue: "cetus" });
 
+test("a public curve keeps its market windows and public and private chart trades through graduation", { skip }, () =>
+  withFixture(async ({ admin, now, market, trades, mine }) => {
+    await launchCurve(admin, now, hex("de02"));
+    const bucket = Math.floor((now - 4 * HOUR - 10 * MINUTE) / 300_000) * 300_000;
+    await seedChainRead(admin, {
+      prices: [{ coin_type: CURVE, usd_price: "0.05", as_of_ms: now - 10_000, source: "pool" }],
+      price_history: [{ coin_type: CURVE, resolution: "5m", bucket_ms: bucket, usd_price: "0.04", as_of_ms: bucket + MINUTE, source: "pool" }],
+      activity: [
+        onCurve(now - 2 * MINUTE, "buy", W.mayaA, 20, 57_000),
+        onCurve(now - MINUTE, "sell", W.anon, 1_500, 57_001),
+      ],
+    });
+    const query = `?coin=${encodeURIComponent(CURVE)}`;
+    const span = `${query}&from_ms=${now - HOUR}&to_ms=${now}`;
+    const check = async () => {
+      const answer = await ok<HomeCoinMarket>(await market(query), "home-coin-market");
+      assert.deepEqual([answer.coin_type, answer.presale_id, answer.quote.symbol, answer.price_usd], [CURVE, null, "USDC", "0.05"]);
+      assert.equal(answer.windows["4h"].change_bps, 2500);
+      const recent = answer.windows["5m"];
+      assert.deepEqual([recent.buys, recent.sells, recent.bought_usd, recent.sold_usd, recent.change_bps], [1, 1, "20.00", "1500.00", null]);
+      const big = await ok<HomeChartTradesPage>(await trades(span), "home-chart-trades-page");
+      assert.deepEqual(big.trades.map((fill) => fill.usd), ["1500.00"]);
+      const own = await ok<HomeChartTradesPage>(await mine("maya", span), "home-chart-trades-page", "private, no-store");
+      assert.deepEqual(own.trades.map((fill) => fill.usd), ["20.00"]);
+    };
+    const setLifecycle = (state: string) => admin.query("UPDATE pools SET lifecycle = $2 WHERE pool_key = $1", [CURVE_POOL, state]);
+    await setLifecycle("opening_round");
+    assert.equal((await market(query)).status, 404);
+    assert.equal((await trades(span)).status, 404);
+    await setLifecycle("live");
+    await check();
+    await setLifecycle("migration_ready");
+    await check();
+    await graduateCurve(admin);
+    await check();
+    const tracked = `?coin=${encodeURIComponent(INDEXED_POOL_COINS[0]!.coinType)}`;
+    assert.equal((await market(tracked)).status, 404);
+    assert.equal((await trades(`${tracked}&from_ms=${now - HOUR}&to_ms=${now}`)).status, 404);
+  }));
+
 test("gaps 1, 2, 8, 10: each window's opening price and move, per-side pressure, FDV, market cap and liquidity", { skip }, () =>
   withFixture(async ({ market, now }) => {
     const answer = await ok<HomeCoinMarket>(await market(coin), "home-coin-market");
