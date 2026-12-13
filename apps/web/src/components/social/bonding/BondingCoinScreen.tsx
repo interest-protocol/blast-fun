@@ -61,7 +61,6 @@ import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx"
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { CreatorFees } from "./CreatorFees.tsx";
 import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
@@ -88,7 +87,7 @@ import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
-import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, MoveChips, PressureBar, useLastPrice, type CapFigure, type MarketFact, type MoveChip, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, MoveChips, PoolFeeSkeleton, PressureBar, useLastPrice, type CapFigure, type MarketFact, type MoveChip, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -412,7 +411,7 @@ function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<
   const tabs = DETAIL_TABS.filter(([key]) => key === "about" ? about : key === "fees" || !!view.curve);
   const tab = tabs.some(([key]) => key === selected) ? selected : tabs[0]![0];
   const liveSplit = poolFees && view.lifecycle === "migrated" && (feesOpened || tab === "fees")
-    ? <Suspense fallback={<LoadingIndicator label="Loading pool fee split" />}>
+    ? <Suspense fallback={<PoolFeeSkeleton />}>
       <PoolFeeSplit {...poolFees} launchId={launchId} open={tab === "fees"} memeSymbol={view.identity.symbol} quoteSymbol={view.identity.quoteSymbol} />
     </Suspense> : null;
   const panels = {

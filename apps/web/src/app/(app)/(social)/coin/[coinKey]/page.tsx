@@ -33,6 +33,7 @@ import { refreshIntervalMs } from "@blast/core/modules/launchpad-coin/contracts.
 import { parseCoinRouteKey, readCoinRoute } from "#web/modules/launchpad-coin/read.ts";
 import { coinShareIdentity, coinShareMetadata } from "#web/modules/launchpad-coin/share.ts";
 import { activityAnchor } from "@blast/core/modules/launchpad-contract/activity.ts";
+import type { FreshLaunch } from "@blast/core/modules/launchpad-coin/fresh-types.ts";
 import type { CoinPageTransfer } from "@blast/core/modules/launchpad-coin/transfer.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
@@ -183,7 +184,8 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   );
 }
 
-function poolFeeSetup(config: ReturnType<typeof webConfig>, nonce: string) {
+function poolFeeSetup(fresh: FreshLaunch, config: ReturnType<typeof webConfig>, nonce: string) {
+  if (fresh.status !== "read" || fresh.launch.lifecycle !== "Migrated") return null;
   if (!config.signingChain || !hasReleasedSigningDeployment(config.expectedDeployment)) return null;
   return { config: config.signingChain, privyAppId: config.privyAppId, nonce };
 }
@@ -212,8 +214,7 @@ async function renderLaunchCoin(
     nonce: requestHeaders.get("x-nonce") ?? "",
     migrationPosition: venueRoute(page)?.migration?.cursor ?? null,
   };
-  const poolFees = page.fresh.status === "read" && page.fresh.launch.lifecycle === "Migrated"
-    ? poolFeeSetup(config, connection.nonce) : null;
+  const poolFees = poolFeeSetup(page.fresh, config, connection.nonce);
   const actions = {
     ...coinTradeActions(tradeAvailability),
     ...openingBidActions(

@@ -11,6 +11,7 @@ import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { IconButton } from "#web/components/blast-ui/Button.tsx";
 import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
@@ -22,6 +23,16 @@ import { formatChange, priceDirection } from "#web/components/presale-pages/sale
 import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import styles from "./bonding-coin.module.css";
+
+export function PoolFeeSkeleton() {
+  return <SkeletonRegion label="Loading pool fee split" className={styles.feeSplit}>
+    <SkeletonText>Current split after Blast’s fee</SkeletonText>
+    <dl className={styles.facts} aria-hidden="true">
+      <Fact label="Creator"><SkeletonText>00.00%</SkeletonText></Fact>
+      <Fact label="Holder rewards"><SkeletonText>00.00%</SkeletonText></Fact>
+    </dl>
+  </SkeletonRegion>;
+}
 
 export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; width: number; height: number }> }>) {
   const [failed, setFailed] = useState<string | null>(null);

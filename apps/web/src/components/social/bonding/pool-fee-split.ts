@@ -8,8 +8,29 @@ import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { feeRouteLabel } from "#web/components/launchpad/coin/coin-view.ts";
 import { findCurrencyRegistration } from "#web/components/launchpad/launch/chain-facts.ts";
-import { reconcileTransaction } from "#web/components/launchpad/transaction/execution.ts";
+import { reconcileTransaction, signAndSubmitOnce } from "#web/components/launchpad/transaction/execution.ts";
 import type { CompletionExpectation, LaunchpadActionAdapter } from "#web/components/launchpad/transaction/preflight.ts";
+
+type FeeSubmission = Parameters<typeof signAndSubmitOnce>[0];
+
+/** Re-read the server session after the wallet prompt. A different tab can
+ * switch wallets without changing this tab's connected signer or fee cap. */
+export function signFeeUpdate({ readActive, onSigned, ...submission }: FeeSubmission & {
+  readActive: () => Promise<{ address: string | null; signer: string | null }>;
+  onSigned: (digest: string) => Promise<void>;
+}) {
+  return signAndSubmitOnce({
+    ...submission,
+    async onSigned(digest) {
+      const active = await readActive();
+      if (!active.address || normalizeSuiAddress(active.address) !== submission.signer.address ||
+        active.signer !== submission.signer.kind || submission.canSubmit?.() === false) {
+        throw new Error("Active fee wallet changed");
+      }
+      await onSigned(digest);
+    },
+  });
+}
 
 export type FeeSplit = VaultState["feeSplit"];
 type PendingSplit = NonNullable<VaultState["pendingFeeSplit"]>;

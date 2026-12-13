@@ -19,19 +19,20 @@ import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { formatDuration } from "#web/components/launchpad/coin/coin-format.ts";
 import { feeRouteLabel } from "#web/components/launchpad/coin/coin-view.ts";
 import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
-import { signAndSubmitOnce } from "#web/components/launchpad/transaction/execution.ts";
 import { explorerTransactionUrl } from "#web/components/launchpad/transaction/explorer.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 import { runFreshPreflight } from "#web/components/launchpad/transaction/preflight.ts";
 import type { LaunchpadSigner } from "#web/components/launchpad/transaction/signer.ts";
-import { useSignInGate } from "#web/components/social/SignInGate.tsx";
-import { useActiveWalletQuery } from "#web/components/social/use-active-wallet.ts";
+import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { fetchWalletIdentity } from "#web/components/social/coins/coins-client.ts";
+import { publicErrorMessage } from "#web/lib/errors.ts";
+import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { Fact } from "./CoinPageParts.tsx";
-import { editHolderShare, isCurrentFeeAction, poolFeeSplitAdapter, readPoolFeeSplit, reconcileFeeSplit, sameFeeSplit, splitShare, type FeeSplit, type FeeSplitAction, type FeeSplitReceipt } from "./pool-fee-split.ts";
+import { Fact, PoolFeeSkeleton } from "./CoinPageParts.tsx";
+import { editHolderShare, isCurrentFeeAction, poolFeeSplitAdapter, readPoolFeeSplit, reconcileFeeSplit, sameFeeSplit, signFeeUpdate, splitShare, type FeeSplit, type FeeSplitAction, type FeeSplitReceipt } from "./pool-fee-split.ts";
 import styles from "./bonding-coin.module.css";
 
 export type PoolFeeSetup = Readonly<{
@@ -110,7 +111,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
   const deployment = useMemo(() => defineBlastDeployment(manifest), [manifest]);
   const queries = useAppQueryClient();
   const wallet = useCoinTradeWallet();
-  const walletQuery = useActiveWalletQuery();
+  const { getAccessToken } = useSocialViewer();
   const signers = useLaunchpadSigners();
   const id = useId();
   const walletIdentity = wallet?.identity;
@@ -166,6 +167,9 @@ function useFeeUpdate({ config, launchId, open }: Props) {
     setBusy("Checking fee update");
     setMessage("");
     const walletIsCurrent = () => currentIdentity.current === walletIdentity && signers.current()?.address === signer.address;
+    const readActive = async () => unwrapApiResult(await fetchWalletIdentity({
+      getAccessToken: getAccessToken ?? (async () => null), signal: AbortSignal.timeout(10_000),
+    }));
     void submitUpdate(signer).catch(() => setMessage("Couldn’t finish the fee update. Try again.")).finally(clearBusy);
 
     async function submitUpdate(signer: LaunchpadSigner) {
@@ -183,15 +187,15 @@ function useFeeUpdate({ config, launchId, open }: Props) {
       const signedEpoch = Transaction.from(review.transactionBytes).getData().expiration?.ValidDuring?.maxEpoch;
       if (signedEpoch == null) throw new Error("Missing fee update expiration");
       const maxEpoch = String(signedEpoch);
-      const active = await queries.fetchQuery({ ...walletQuery, staleTime: 0 });
+      const active = await readActive();
       if (!walletIsCurrent() || !active.address || normalizeSuiAddress(active.address) !== signer.address || active.signer !== signer.kind) {
         setMessage("Your active wallet changed. Review the split and try again.");
         return;
       }
       setBusy("Approve in your wallet");
       const expiresAt = Date.now() + APPROVAL_WINDOW_MS;
-      const result = await signAndSubmitOnce({
-        client, signer, review, canSubmit: walletIsCurrent,
+      const result = await signFeeUpdate({
+        client, signer, review, readActive, canSubmit: walletIsCurrent,
         async onSigned(digest) {
           setBusy("Rechecking fee update");
           const latest = await readPoolFeeSplit(client, deployment, launchId);
@@ -228,9 +232,15 @@ function PoolFeeSplit(props: Props) {
   const vault = query.data?.vault;
   const pending = vault?.pendingFeeSplit;
   const owner = Boolean(wallet?.address && query.data?.owner === normalizeSuiAddress(wallet.address));
-  if (!vault) return query.isError
-    ? <div className={styles.feeSplit}><p role="status">Couldn’t load the current fee split.</p><Button size="lg" onClick={() => void query.refetch()}>Retry</Button></div>
-    : <LoadingIndicator className={styles.note} label="Loading pool fee split" />;
+  const status = <FeeUpdateStatus wallet={wallet} busy={busy} message={message} receipt={receipt} deployment={deployment} checkAgain={checkAgain} />;
+  const error = query.isError && <p className={styles.note} role="status">
+    <DiagnosticText message={publicErrorMessage(query.error, vault ? "Couldn’t refresh pool fees." : "Couldn’t load the current fee split.", "pool_fee_read_failed")} />{" "}
+    <Button size="lg" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</Button>
+  </p>;
+  if (!vault) return <div className={styles.feeSplit}>
+    {error || <PoolFeeSkeleton />}
+    {status}
+  </div>;
 
   const locked = Boolean(busy || receipt || query.isFetching || query.isError || wallet?.pending);
   const editable = splitShare(vault.feeSplit, "Owner") + splitShare(vault.feeSplit, "HolderRewards");
@@ -238,14 +248,14 @@ function PoolFeeSplit(props: Props) {
   return (
     <div className={styles.feeSplit}>
       <CurrentSplit vault={vault} memeSymbol={memeSymbol} quoteSymbol={quoteSymbol} />
-      {query.isError && <p className={styles.note} role="status">Couldn’t refresh pool fees. <Button size="lg" onClick={() => void query.refetch()}>Retry</Button></p>}
+      {error}
       {pending && <ScheduledSplit pending={pending} updatedAt={query.dataUpdatedAt}
         owner={owner} locked={locked} wallet={wallet} submit={submit} />}
       {owner && !pending && editable > ZERO_BPS && (
         <FeeSplitEditor draft={edit} current={vault.feeSplit} editable={editable} delay={vault.feeSplitDelayMs}
           locked={locked} busy={Boolean(busy)} onDraft={setDraft} onSchedule={(next) => void submit({ kind: "schedule", current: vault.feeSplit, next })} />
       )}
-      <FeeUpdateStatus wallet={wallet} busy={busy} message={message} receipt={receipt} deployment={deployment} checkAgain={checkAgain} />
+      {status}
     </div>
   );
 }
