@@ -138,7 +138,11 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.equal(launchStore.get().receiptFailed, false);
   await show({ ...complete, publishing: true, receipt: null });
   assert.equal(button().textContent, "Add funds", "an unsigned publish plan still needs the reserve");
-  await show({ ...complete, publishing: true, receipt: { launchId: null } });
+  await show({ ...complete, publishing: true, receipt: { launchId: null, coinPublished: false, unconfirmed: true } });
+  assert.equal(button().textContent, "Add funds", "an unconfirmed digest does not discount the reserve");
+  await press("Check launch progress");
+  assert.equal(launchStore.get().receipt, undefined);
+  await show({ ...complete, publishing: true, receipt: { launchId: null, coinPublished: true } });
   assert.equal(button().textContent, "Resume launch");
   assert.equal(button().disabled, false, "confirmed publication no longer needs the initial reserve");
   await show(quantum);

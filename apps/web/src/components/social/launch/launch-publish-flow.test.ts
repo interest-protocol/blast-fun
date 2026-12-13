@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
@@ -24,9 +24,11 @@ test("a new device verifies the owning draft’s creation digest without prepari
     objectTypes: { [launchId]: `${pkg}::launch::Launch<${pkg}::coin::COIN,0x2::sui::SUI>` },
   };
   let online = false;
+  let indexed = false;
   const client = { core: { async getTransaction({ digest }: { digest: string }) {
     assert.equal(digest, progress.create_launch.digest);
     if (!online) throw new Error("offline");
+    if (!indexed) throw new TransactionError("notFound", digest);
     return { $kind: "Transaction", Transaction: transaction };
   } } } as unknown as ClientWithCoreApi;
   const storage = { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() };
@@ -34,6 +36,8 @@ test("a new device verifies the owning draft’s creation digest without prepari
   await assert.rejects(launchReceipt(input, progress), /offline/);
   online = true;
   await assert.rejects(launchReceipt({ ...input, creator: pkg }, progress), /original launching wallet/);
+  assert.deepEqual(await launchReceipt(input, progress), { launchId: null, coinPublished: false, unconfirmed: true });
+  indexed = true;
   assert.deepEqual(await launchReceipt(input, progress), { launchId });
 });
 

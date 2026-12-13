@@ -21,7 +21,7 @@ export function launchCosts(state: LaunchState) {
 
   const worker = BigInt(quantum?.fee_mist ?? 0);
   const fee = BigInt(rules.creation_fee) + worker;
-  const minimum = Boolean(quantum || (state.publishing && (state.receipt || state.stored?.coin_published)));
+  const minimum = Boolean(quantum || (state.publishing && (state.receipt?.coinPublished || state.stored?.coin_published)));
   const gas = minimum ? MIN_GAS_BUDGET_MIST : INITIAL_LAUNCH_GAS_RESERVE_MIST;
   // A malformed edit must not discount the base fee or hide a known shortfall.
   const valid = validFirstBuy(draft);
@@ -51,14 +51,15 @@ function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs
   if (!restoring && costs && available !== null && available < costs.required) shortfall = shortfallText(costs.required - available, 9, "SUI");
   else if (!restoring && costs && other !== null && other < costs.buy) shortfall = shortfallText(costs.buy - other, costs.quote.decimals, costs.quote.symbol);
   const busy = state.sheetOpen && !state.publishError;
-  const active = Boolean(!busy && !state.receiptFailed && state.phase === "ready" && state.context.publish.available && state.accountId && state.draftId
+  const wrongWallet = Boolean(state.publishing && state.stored?.launch_progress && state.selfAddress !== state.stored.launch_progress.creator);
+  const active = Boolean(!busy && !wrongWallet && !state.receiptFailed && state.phase === "ready" && state.context.publish.available && state.accountId && state.draftId
     && state.selfAddress && state.networkFees === "wallet" && !state.publishedLaunchId
     && !state.saveConflict && !state.staleDraft && !state.reopening && !state.checkingDraftEdit);
   const finish = active && state.publishing && !!state.receipt?.launchId;
   const eligible = Boolean(active && !finish && costs?.valid && !failed && !loading && !shortfall
     && !state.pendingReset && !state.pendingImages && !amountsPending(state) && state.logoUrl && !state.logoFailed
     && !state.logoPreview && !state.coverPreview && issues.length === 0);
-  return { costs, available, other, shortfall, failed, loading, eligible, busy, finish, restoring };
+  return { costs, available, other, shortfall, failed, loading, eligible, busy, finish, restoring, wrongWallet };
 }
 
 export function checksSigner(state: LaunchState) {

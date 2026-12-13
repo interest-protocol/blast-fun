@@ -122,7 +122,7 @@ export type LaunchState = Readonly<{
   publishedLaunchId: string | null;
   /** Undefined while restoring progress, null if no paid step was found. */
   receiptFailed?: boolean;
-  receipt?: Readonly<{ launchId: string | null }> | null;
+  receipt?: Readonly<{ launchId: string | null; coinPublished?: boolean; unconfirmed?: boolean }> | null;
   /** Advanced's state, here rather than in the card because pressing Launch opens the row holding the first error. */
   advancedOpen: boolean;
   recipientOpen: boolean;

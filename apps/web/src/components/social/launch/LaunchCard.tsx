@@ -920,6 +920,12 @@ function paymentAction(state: LaunchState, payment: LaunchPayment) {
 function LaunchAction({ form, payment }: Readonly<{ form: Form; payment: LaunchPayment }>) {
   const { state } = form;
   const id = useId();
+  if (payment.wrongWallet) return (
+    <div className={styles.finish}>
+      <p className={styles.note} id={id} role="status">Switch to the original launching wallet.</p>
+      <Button aria-describedby={id} className={styles.launch} data-launch="" disabled size="lg" variant="primary">Resume launch</Button>
+    </div>
+  );
   if (state.receiptFailed && state.publishing) return (
     <div className={styles.finish}>
       <p className={styles.note} id={id} role="status">Couldn’t check launch progress.</p>
@@ -962,6 +968,9 @@ function PaymentAction({ form, payment }: Readonly<{ form: Form; payment: Launch
         {label}
       </Button>
       <div className={styles.note} id={id} role="status">
+        {state.receipt?.unconfirmed && !locked && (
+          <Button className={styles.guidance} variant="ghost" onClick={() => launchStore.set({ receipt: undefined })}>Check launch progress</Button>
+        )}
         <LaunchGuidance form={form} locked={locked} message={message} />
         {issues.length === 0 && <span className="sr-only">Launching locks the curve and pool.</span>}
       </div>

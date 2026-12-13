@@ -106,6 +106,7 @@ export async function launchReceipt(
   // A new device can recover the same digests from the account-owned draft.
   if (progress && progress.creator !== input.creator) throw new PublicError("Use the original launching wallet.");
   const transactions = progress ?? loadProgress(input).transactions;
+  let unconfirmed = false;
   const confirmed = async (step?: Pick<Saved, "digest">) => {
     if (!step) return null;
     let result = await findTransaction(input.client, step.digest);
@@ -113,6 +114,7 @@ export async function launchReceipt(
       // A submitted transaction may take a moment to appear on another node.
       await new Promise(resolve => setTimeout(resolve, 1_000));
       result = await findTransaction(input.client, step.digest);
+      if (!result) unconfirmed = true;
     }
     return result?.$kind === "Transaction" && result.Transaction.digest === step.digest ? result.Transaction : null;
   };
@@ -121,11 +123,14 @@ export async function launchReceipt(
     return { launchId: readLaunchCreation(creation, transactions.create_launch.package).launch.objectId };
   }
   const publication = transactions.publish_coin;
-  if (!publication?.corePackage) return null;
-  const transaction = await confirmed(publication);
-  if (!transaction) return null;
-  const coin = readMemePublication(transaction, { originalPackageId: publication.package, core: { originalPackageId: publication.corePackage } });
-  return coin.ticket.owner === input.creator ? { launchId: null } : null;
+  if (publication?.corePackage) {
+    const transaction = await confirmed(publication);
+    if (transaction) {
+      const coin = readMemePublication(transaction, { originalPackageId: publication.package, core: { originalPackageId: publication.corePackage } });
+      if (coin.ticket.owner === input.creator) return { launchId: null, coinPublished: true, unconfirmed };
+    }
+  }
+  return unconfirmed ? { launchId: null, coinPublished: false, unconfirmed } : null;
 }
 
 /** A paid launch may only be missing its server record. Never prepare or sign a step here. */
