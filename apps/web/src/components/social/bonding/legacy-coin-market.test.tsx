@@ -278,6 +278,10 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, swap.cursor);
   const row = container.querySelector('ol[aria-label="Recent trades"] li');
   assert.match(row?.textContent ?? "", /Sell/);
+  const summary = row?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+  assert.ok(summary);
+  await act(async () => summary.click());
+  assert.equal(summary.getAttribute("aria-expanded"), "true");
   assert.ok(row?.querySelector('[aria-label="Inspect full ONE amount: 1.234567 ONE"]'));
   assert.ok(row?.querySelector('[aria-label="Inspect full SUI amount: 2.5 SUI"]'));
   assert.ok(row?.querySelector(`[aria-label="Inspect full trader address: ${trader}"]`));
@@ -297,6 +301,8 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.equal(document.activeElement, link);
   assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, "", "holding the tape does not freeze chart trades");
   await act(async () => link.blur());
+  assert.equal(summary.getAttribute("aria-expanded"), "true", "the open receipt holds its trade");
+  await act(async () => summary.click());
   assert.match(container.textContent ?? "", /No swaps indexed yet/);
 });
 
