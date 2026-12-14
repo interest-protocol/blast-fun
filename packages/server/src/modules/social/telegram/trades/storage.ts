@@ -27,7 +27,7 @@ export interface OrderStore {
   persist(link: TelegramLink, order: Order, digest: string): Promise<boolean>;
   cancel(link: TelegramLink, id: string): Promise<boolean>;
   failSigning(id: string): Promise<boolean>;
-  settle(order: Order, proof: Outcome): Promise<boolean>;
+  settle(order: Order, proof: Outcome, notify?: boolean): Promise<boolean>;
   recent(link: TelegramLink): Promise<Order[]>;
   pending(afterId?: string, limit?: number): Promise<Order[]>;
 }
@@ -348,7 +348,7 @@ export function createOrderStore(
 
     // Reconcile exactly the saved snapshot even after unlink. A timeout,
     // stale copy or competing worker cannot release a submitted wallet.
-    async settle(order, proof) {
+    async settle(order, proof, notify = false) {
       if (
         order.mode !== "live" ||
         order.status !== "submitted" ||
@@ -369,6 +369,7 @@ export function createOrderStore(
         TABLE,
         `UPDATE social_telegram_orders o SET status=$4,
            settled_output=$5, settled_checkpoint=$6, settled_event_index=$7
+           ${notify ? ", receipt_pending_since=clock_timestamp()" : ""}
          WHERE o.bot_id=$1 AND o.id=$2 AND o.mode='live'
            AND o.status='submitted' AND ${ORDER}=$3::jsonb`,
         [

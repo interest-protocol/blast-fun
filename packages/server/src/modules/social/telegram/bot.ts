@@ -26,6 +26,7 @@ type HandlerOptions = Readonly<{
   balance: (address: string) => Promise<TelegramBalance>;
   send: (telegramId: string, text: string, buttons?: BotReply["buttons"]) => Promise<void>;
   manual?: (request: ManualRequest) => Promise<BotReply | null>;
+  receipts?: (link: TelegramLink) => Promise<BotReply>;
   botId?: string;
   answerCallbackQuery?: (queryId: string, text?: string) => Promise<void>;
   sendMessageDraft?: SendMessageDraft;
@@ -172,6 +173,11 @@ async function manualReply(options: HandlerOptions, input: Input): Promise<BotRe
   const link = await options.store.bySender(sender);
   if (link && (link.telegramId !== sender || date < Math.floor(link.linkedAtMs / 1000))) {
     return null;
+  }
+  // Resolve the original wallet activation only after the final grant check.
+  // Re-enabling a wallet can replace that activation without changing the link.
+  if (link && options.receipts && !queryId && text.trim() === "/receipts") {
+    return (await current(options, sender, link)) ? options.receipts(link) : null;
   }
   const stream =
     link && options.sendMessageDraft

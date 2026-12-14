@@ -93,10 +93,10 @@ test(
 
     const alice = await connect();
     const bob = await connect(b, other.address, "1234");
-    const migration = (direction: "up" | "down") =>
+    const migration = (direction: "up" | "down", name = "0197_social_telegram_settlement") =>
       readFile(
         new URL(
-          "../../../../../core/src/modules/database/migrations/0197_social_telegram_settlement." +
+          "../../../../../core/src/modules/database/migrations/" + name + "." +
             direction +
             ".sql",
           import.meta.url,
@@ -105,9 +105,11 @@ test(
       );
 
     await t.test("empty settlement schema rolls back and reapplies", async () => {
+      await admin.query(await migration("down", "0198_social_telegram_receipts"));
       await admin.query(await migration("down"));
       assert.deepEqual(await store.pending(), []);
       await admin.query(await migration("up"));
+      await admin.query(await migration("up", "0198_social_telegram_receipts"));
     });
 
     await t.test(
