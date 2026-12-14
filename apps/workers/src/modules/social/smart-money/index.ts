@@ -38,6 +38,7 @@ type Position = {
   buys: number;
   sells: number;
   wins: number;
+  losses: number;
 };
 type Cursor = {
   first: string;
@@ -92,6 +93,7 @@ function resume(row: Trade, existing?: Position) {
         buys: 0,
         sells: 0,
         wins: 0,
+        losses: 0,
       };
   const coin = {
     asset_id: row.asset_id,
@@ -144,7 +146,10 @@ function tradeRow(row: Trade, profit: bigint | null, { state, coin }: ReturnType
   // No entry basis means no meaningful multiple or winning sale.
   if (sell && (cost === null || cost <= 0n)) coin.realised = null;
   const known = cost !== null && cost > 0n;
-  if (known && profit !== null && profit > 0n) state.wins++;
+  if (known && profit !== null) {
+    if (profit > 0n) state.wins++;
+    if (profit < 0n) state.losses++;
+  }
   return {
     activity_id: row.activity_id,
     chain_position: row.activity_id.split(":"),
@@ -207,7 +212,7 @@ async function store(tx: ModuleTransaction<"social">, rows: Trade[]) {
     ON CONFLICT (actor,coin_type) DO UPDATE SET tracked=excluded.tracked, basis=excluded.basis,
       last_checkpoint=excluded.last_checkpoint, expected=excluded.expected, reconciled=excluded.reconciled,
       unknown=excluded.unknown, realised=excluded.realised, committed=excluded.committed,
-      paid=excluded.paid, unpriced=excluded.unpriced, buys=excluded.buys, sells=excluded.sells, wins=excluded.wins`,
+      paid=excluded.paid, unpriced=excluded.unpriced, buys=excluded.buys, sells=excluded.sells, wins=excluded.wins, losses=excluded.losses`,
     [JSON.stringify(positions)],
   );
   if (trades.length)

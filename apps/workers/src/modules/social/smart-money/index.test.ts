@@ -77,9 +77,10 @@ test("incomplete flows, opening balances and unpriced or oversized sales never c
 });
 
 test("unpriced proceeds invalidate net profit while leaving the remaining cost basis intact", () => {
-  const result = projectTrades([
-    row("trade_buy", "2", "6"), row("trade_sell", "1", null), row("trade_sell", "1", "5"),
-  ], []);
+  const result = projectTrades(
+    [row("trade_buy", "2", "6"), row("trade_sell", "1", null), row("trade_sell", "1", "5")],
+    [],
+  );
   assert.equal(result.positions[0]!.realised, null);
   assert.equal(result.trades[1]!.profit, null);
   assert.equal(result.trades[2]!.profit, String(2n * unit));

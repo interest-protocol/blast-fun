@@ -16,6 +16,7 @@ CREATE TABLE social_smart_positions (
   buys integer NOT NULL,
   sells integer NOT NULL,
   wins integer NOT NULL,
+  losses integer NOT NULL,
   PRIMARY KEY (actor, coin_type)
 );
 
@@ -36,7 +37,7 @@ CREATE TABLE social_smart_trades (
   profit numeric
 );
 CREATE INDEX social_smart_chart ON social_smart_trades (coin_type, timestamp_ms DESC, chain_position DESC);
-CREATE INDEX social_smart_wins ON social_smart_trades (actor, timestamp_ms DESC, chain_position DESC) WHERE profit > 0;
+CREATE INDEX social_smart_sales ON social_smart_trades (actor, timestamp_ms DESC, chain_position DESC) WHERE profit IS NOT NULL;
 
 -- Only the smart money cursor is readable on a replica.
 CREATE VIEW social_smart_progress AS

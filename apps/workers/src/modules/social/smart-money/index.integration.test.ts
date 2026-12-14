@@ -112,6 +112,10 @@ test(
       const losing = await read({ wallet });
       assert.equal(losing.wallets[0]!.realizedUsd, "-50");
       assert.equal(losing.wallets[0]!.smart, false);
+      assert.equal(losing.wallets[0]!.losses, 1);
+      assert.equal((await read({ wallet, outcome: "loss" })).trades[0]!.profitUsd, "-150");
+      assert.equal((await read({ wallet, outcome: "all" })).trades.length, 2);
+      assert.deepEqual((await read({ leaderboard: "1" })).wallets, []);
       assert.equal(losing.trades.length, 1, "winning cards survive a net loss");
       await admin.query("INSERT INTO presale_embedded_wallets (privy_did,address) VALUES ('did:privy:unknown',$1)", [
         wallet,

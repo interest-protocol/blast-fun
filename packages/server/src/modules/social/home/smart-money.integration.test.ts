@@ -36,6 +36,9 @@ test(
       for (const bad of [
         "",
         "positions=malformed",
+        "leaderboard=0",
+        "leaderboard=1&wallet=bad",
+        "callsign=maya&outcome=bad",
         "wallet=0x1",
         "callsign=maya&coin=x",
         "callsign=maya&before=999",
@@ -52,7 +55,7 @@ test(
       await admin.query("UPDATE social_accounts SET portfolio_public=true");
       await admin.query(
         `INSERT INTO social_smart_positions
-      SELECT w,$1,$2,900,0,true,0,0,false,31e18,0,0,false,1,31,31 FROM unnest($3::text[]) w`,
+      SELECT w,$1,$2,900,0,true,0,0,false,31e18,0,0,false,1,31,31,0 FROM unnest($3::text[]) w`,
         [activityAssets.coin, now - 120000, [activityWallets.public, activityWallets.private, activityWallets.late]],
       );
       await admin.query(
@@ -67,6 +70,17 @@ test(
       assert.equal(page.wallets[0].wallet, null);
       assert.equal(page.wallets[0].callsign, "maya");
       assert.equal(page.wallets[0].smart, true);
+      const leaders = await read("leaderboard=1");
+      assert.deepEqual(
+        leaders.wallets.map((w: { wallet: string }) => w.wallet),
+        [activityWallets.public],
+      );
+      assert.equal(leaders.wallets[0].wins, 31);
+      assert.equal(leaders.wallets[0].losses, 0);
+      assert.deepEqual(leaders.trades, []);
+      const shared = await read("positions=" + page.trades[0].position);
+      assert.equal(shared.trades[0].profitUsd, "1");
+      assert.equal(shared.trades[0].callsign, "maya");
       assert.equal(page.trades.length, 30);
       assert.equal(page.trades[0].wallet, null);
       assert.equal((await read("callsign=maya&before=" + page.next)).trades.length, 1);
@@ -77,6 +91,7 @@ test(
       const hidden = await read("wallet=" + activityWallets.public);
       assert.deepEqual(hidden.trades, []);
       assert.equal(hidden.next, null);
+      assert.deepEqual((await read("leaderboard=1")).wallets, []);
       assert.deepEqual((await read("positions=900:1:0:0")).trades, []);
       await admin.query("UPDATE social_accounts SET portfolio_public=true");
       await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1", [CREATE_TEST_SUI_QUOTE_TYPE]);

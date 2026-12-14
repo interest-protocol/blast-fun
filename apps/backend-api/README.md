@@ -457,10 +457,24 @@ defines the response. Choose one query per request.
 
 | Surface | Query | Result |
 | --- | --- | --- |
+| Leaderboard | `?leaderboard=1` | Up to 50 wallets ranked by positive net realized USD, highest first. Ties use ascending canonical address. Use the array order for rank. |
 | Trade tags | `?positions=900:1:0:0,900:2:0:0` | Up to 50 distinct activity IDs. Match by `position`, never by digest alone. Show a tag only for `smart: true`. |
 | Chart | `?coin=<encoded coin type>&from_ms=<exclusive>&to_ms=<inclusive>` | Buys and sells by currently qualifying wallets. Use the same range as chart trades, up to 30 days. |
 | Wallet | `?wallet=<canonical 0x address>` | One visible address's score and verified profitable sells, including wins by an overall losing wallet. |
 | Profile | `?callsign=maya` | Separate scores for qualifying public portfolio addresses and their profitable sells. The address fields are null. |
+
+Wallet and profile queries default to `outcome=win`. Set `outcome=loss` for
+losses or `outcome=all` for all verified sales, including break-even sales.
+Each wallet has buy, sell, win and loss counts. Unknown and break-even
+results count as neither wins nor losses. Open a leaderboard row by its
+`wallet` to avoid mixing a user's separate addresses.
+
+For a shared card, keep the exact `position` in the share link and fetch
+`?positions=<position>` when it opens. The fill has the current public
+identity, coin, venue, time, transaction digest, quantities, proceeds,
+average cost allocated to the sale, profit and percentage return. A losing
+trade can be shared as well. If the row disappears or its cost becomes
+unknown, withhold the result. A saved screenshot cannot be revoked.
 
 Read `asOfMs` and `checkpoint` as the score's effective time. Results are
 newest first. Pass the returned `next` as `before` with the same query until
