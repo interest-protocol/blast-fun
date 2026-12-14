@@ -1407,23 +1407,16 @@ test("desktop: copy puts the coin's full type on the clipboard", async (t) => {
   await eventually(async () => (await home.readClipboard()) === COINS.MOON!.coinType, async () => `the clipboard holds MOON's type (has "${await home.readClipboard()}")`);
 });
 
-test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
+test("desktop: the keys Q W E, G, /, ?, L, S, P, U and M work", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const page = home.page;
   await home.row("MOON").waitFor();
   const press = (key: string) => page.locator("body").press(key);
 
-  for (const [key, name] of [["w", "Trending"], ["r", "Posts"], ["q", "Launches"]] as const) {
+  for (const [key, name] of [["w", "Trending"], ["e", "Posts"], ["q", "Launches"]] as const) {
     await press(key);
     await eventually(async () => (await selectedTab(page)) === name, `${key.toUpperCase()} opens ${name}`);
   }
-  await press("e");
-  await eventually(async () => (await selectedTab(page)) === "Trending", "E opens Trending");
-  await page.getByRole("button", { name: "Following", pressed: true }).waitFor();
-  await press("e");
-  await page.getByRole("button", { name: "Following", pressed: false }).waitFor();
-  await press("q");
-  await eventually(async () => (await selectedTab(page)) === "Launches", "Q returns to Launches");
 
   await press("g");
   await page.getByRole("radio", { name: "Grid", checked: true }).waitFor();
