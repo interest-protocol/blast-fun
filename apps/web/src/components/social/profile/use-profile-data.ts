@@ -6,8 +6,8 @@ import { useCallback, useState } from "react";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { unwrapApiResult } from "#web/lib/query/client.ts";
-import { fetchPeriodPnl } from "./pnl-client";
+import { QueryRefusal, unwrapApiResult } from "#web/lib/query/client.ts";
+import { fetchPeriodPnl, PNL_SCOPE_UNAVAILABLE } from "./pnl-client";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { loadableOf, useSeededQuery, type Loadable } from "#web/lib/query/seed.ts";
 import type { SocialMePresales, SocialProfileCalls, SocialProfileMutuals } from "@blast/core/web/contracts/profile-page.ts";
@@ -58,13 +58,17 @@ export function useProfileCalls(callsign: string, initial: SocialProfileCalls | 
 
 const noToken = async () => null;
 
+function scopeAvailable(error: unknown) {
+  return !(error instanceof QueryRefusal && error.code === PNL_SCOPE_UNAVAILABLE);
+}
+
 /** An absent signer never falls back to the combined account response. */
 export function useWalletPnl(address?: string): Loadable<SocialPnl> & Readonly<{ retry: () => void }> {
   const viewer = useSocialViewer();
   const enabled = useHydrated() && !viewer.sessionPending && viewer.signedIn && Boolean(address);
   const query = useQuery({ ...walletPnlQuery(viewer.getAccessToken ?? noToken, address ?? ""), enabled }, useAppQueryClient());
   const retry = () => { if (enabled) void query.refetch(); };
-  return { ...loadableOf(query, enabled), retry };
+  return { ...loadableOf(query, enabled && scopeAvailable(query.error)), retry };
 }
 
 function usePnlScope() {
@@ -88,7 +92,7 @@ export function useAccountRecord(address: string | undefined, wallet: ReturnType
   if (loading || waiting) return { status: "loading", retry: refresh };
   if (single) return wallet;
   if (!enabled) return { status: "none", retry: refresh };
-  return { ...loadableOf(query, true), retry: () => void query.refetch() };
+  return { ...loadableOf(query, scopeAvailable(query.error)), retry: () => void query.refetch() };
 }
 
 /** Read historical marks only on explicit selection, never in the header or public profile. */
@@ -106,7 +110,7 @@ export function usePeriodPnl(hidden: boolean) {
   }, useAppQueryClient());
   if (failed) return { range, setRange, result: { status: "error" as const }, retry: refresh };
   if (loading) return { range, setRange, result: { status: "loading" as const }, retry: refresh };
-  return { range, setRange, result: loadableOf(query, enabled), retry: () => { if (enabled) void query.refetch(); } };
+  return { range, setRange, result: loadableOf(query, enabled && scopeAvailable(query.error)), retry: () => { if (enabled) void query.refetch(); } };
 }
 
 export function usePublicPnl(callsign: string, isPublic: boolean): Loadable<SocialPnl> & Readonly<{ retry: () => void }> {

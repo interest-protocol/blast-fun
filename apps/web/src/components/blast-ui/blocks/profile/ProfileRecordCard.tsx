@@ -86,8 +86,7 @@ function recordLabel(own: boolean, period?: Period) {
   return "PnL · Blast launches · " + (period.range === "1w" ? "7 days" : "30 days") + " · All wallets";
 }
 
-function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void, period?: Period) {
-  if (period && period.range !== "all" && period.result.status === "none") return "Select All or connect a wallet to see period results.";
+function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void) {
   if (failed) return <><DiagnosticText message={failed} /> {retry ? <KitButton onClick={retry} size="xs" variant="text">Try again</KitButton> : "Refresh the page to try again."}</>;
   return syncing ? "Syncing wallet history…" : null;
 }
@@ -135,25 +134,26 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
   subcent?: number;
   retry?: () => void;
 }>) {
+  const claim = claimText(own && !hidden ? claimable : null, subcent);
+  const claimRow = claim ? (
+    <ProfileClaimRow
+      action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={onClaim} size="sm" variant="primary">Claim</KitButtonLink>}
+      total={claim}
+    />
+  ) : null;
+  if (own && pnl.status === "none") return claimRow;
   const record = recordState(pnl, hidden, period);
   const { total, waiting } = record;
   const ranged = period && period.range !== "all";
   const share = own && !hidden ? cardAction(record, ownerCallsign) : null;
-  // The claim row is yours alone, and only while something is owed.
-  const claim = claimText(own && !hidden ? claimable : null, subcent);
   return (
     <ProfileRecord
       action={share}
       range={periodControls(own ? period : undefined, share)}
       amount={headline(record)}
-      claim={claim ? (
-        <ProfileClaimRow
-          action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={onClaim} size="sm" variant="primary">Claim</KitButtonLink>}
-          total={claim}
-        />
-      ) : null}
+      claim={claimRow}
       label={recordLabel(own, period)}
-      note={hidden ? null : recordNote(record, ranged ? period.retry : retry, period)}
+      note={hidden ? null : recordNote(record, ranged ? period.retry : retry)}
       second={breakdown(record, Boolean(ranged))}
       tone={waiting ? null : total.tone}
       details={hidden ? null : results(record.value, own ? ownerCallsign : undefined)}

@@ -11,6 +11,7 @@ import type { SocialProfile } from "@blast/core/modules/social/contracts/profile
 import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 
+import { PROFILE_PNL } from "../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { FIXTURE_NOW } from "../../../test/fixtures/social/feed-fixtures.ts";
 import { ProfileScreen, type ProfileScreenData } from "#web/app/(app)/(social)/crew/_profile/ProfileScreen.tsx";
 import { ProfileView } from "#web/app/(app)/(social)/crew/_profile/ProfileView.tsx";
@@ -107,7 +108,22 @@ test("a private account shows its identity and the private note: no record and n
   assert.doesNotMatch(text(html), /PnL|Positions|Posts/);
 });
 
-const OWN: ProfileScreenData = { own: true, pnl: { status: "none" } };
+const OWN: ProfileScreenData = { own: true, pnl: { status: "loading" } };
+
+test("a missing scoped record leaves positions and verified claims available until a scoped response arrives", () => {
+  const period = { range: "all" as const, result: { status: "none" as const }, setRange: () => {}, retry: () => {} };
+  const screen = (pnl: ProfileScreenData["pnl"], claimable: string | null) =>
+    at(<ProfileScreen data={{ ...OWN, pnl, period, claimable }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
+  const missing = screen({ status: "none" }, null);
+  assert.match(text(missing), /PositionsHistoryPresalesPosts/);
+  assert.doesNotMatch(missing, /Trading record|Trading PnL period|PnL card|Try again|Presale claims|\$0\.00/);
+  const claims = screen({ status: "none" }, "32.00");
+  assert.match(text(claims), /Presale claims \$32\.00Claim/);
+  assert.doesNotMatch(claims, /Trading record|PnL card|Try again/);
+  const ready = screen({ status: "ready", value: PROFILE_PNL }, null);
+  assert.match(ready, /Trading PnL period/);
+  assert.match(ready, /PnL card/);
+});
 
 test("one's own profile: Edit and Share, the three doors, the record and the sections", () => {
   const html = at(<ProfileScreen data={OWN} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });

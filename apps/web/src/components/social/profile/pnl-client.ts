@@ -1,21 +1,38 @@
 import { periodPnlSchema, SOCIAL_PNL_PATH, socialPublicPnlPath, socialPnlSchema, portfolioPnlSchema, walletPnlSchema, type SocialPnl } from "@blast/core/web/contracts/pnl.ts";
-import { callSocialApi, type SocialApiOptions } from "#web/components/social/social-api.ts";
+import { callSocialApi, parseSocialResponse, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
 
 export function isSocialPnl(value: unknown): value is SocialPnl {
   return socialPnlSchema.safeParse(value).success;
 }
 
+// A server that ignores the scope answers with its ordinary lifetime account record.
+// Discard that record without retrying it. Malformed or mismatched scoped answers still fail.
+export const PNL_SCOPE_UNAVAILABLE = "pnl_scope_unavailable";
+
+async function scopedPnl<T>(options: SocialApiOptions, path: string, schema: SocialResponseBody<T>): Promise<ApiResult<T>> {
+  const result = await callSocialApi<T | null>(options, path, { method: "GET" }, {
+    safeParse(value) {
+      const match = parseSocialResponse(schema, value);
+      if (match) return { success: true, data: match.data };
+      return isSocialPnl(value) ? { success: true, data: null } : { success: false };
+    },
+  });
+  if (result.status !== "ok") return result;
+  if (result.body === null) return { status: "refused", code: PNL_SCOPE_UNAVAILABLE, retryAfterSeconds: null };
+  return { ...result, body: result.body };
+}
+
 export function fetchPortfolioPnl(options: SocialApiOptions) {
-  return callSocialApi(options, SOCIAL_PNL_PATH + "?card=portfolio", { method: "GET" }, portfolioPnlSchema);
+  return scopedPnl(options, SOCIAL_PNL_PATH + "?card=portfolio", portfolioPnlSchema);
 }
 
 export function fetchPeriodPnl(options: SocialApiOptions, period: "1w" | "1m") {
-  return callSocialApi(options, SOCIAL_PNL_PATH + "?period=" + period, { method: "GET" }, periodPnlSchema.refine(p => p.period === period));
+  return scopedPnl(options, SOCIAL_PNL_PATH + "?period=" + period, periodPnlSchema.refine(p => p.period === period));
 }
 
 export function fetchWalletPnl(options: SocialApiOptions, address: string) {
   const path = SOCIAL_PNL_PATH + "?" + new URLSearchParams({ wallet: address });
-  return callSocialApi(options, path, { method: "GET" }, walletPnlSchema.refine((pnl) => pnl.wallet === address));
+  return scopedPnl(options, path, walletPnlSchema.refine((pnl) => pnl.wallet === address));
 }
 
 export function fetchPnl(options: SocialApiOptions) {

@@ -10,6 +10,7 @@ const examples: KitExample[] = [
   { id: "profile-pnl-public", title: "Public record", frame: "both", height: 500, render: () => <ProfileRecordCard {...visitor} pnl={{ status: "ready", value: pnl }} /> },
   { id: "profile-pnl-hidden", title: "Hidden amounts", frame: "both", render: () => <ProfileRecordCard {...visitor} hidden pnl={{ status: "ready", value: pnl }} /> },
   { id: "profile-pnl-pending", title: "Reading the record", frame: "both", render: () => <ProfileRecordCard {...visitor} pnl={{ status: "loading" }} /> },
+  { id: "profile-claim-only", title: "Known claim without trading results", frame: "both", render: () => <ProfileRecordCard {...visitor} own claimable="32.00" pnl={{ status: "none" }} /> },
   { id: "profile-pnl-error", title: "Record unavailable", frame: "both", render: () => <ProfileRecordCard {...visitor} pnl={{ status: "error" }} /> },
   { id: "profile-pnl-zero", title: "Break even", frame: "both", render: () => <ProfileRecordCard {...visitor} pnl={{ status: "ready", value: { ...pnl, assets: [], totals: { total_usd: "0.00", unrealized_usd: "0.00", realized_usd: "0.00" } } }} /> },
 ];

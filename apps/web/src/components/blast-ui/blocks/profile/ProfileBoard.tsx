@@ -123,7 +123,7 @@ export function ProfileRecord({
       </div>
       {second ? <div className={styles.second}>{second}</div> : null}
       {note ? <p className={styles.note}>{note}</p> : null}
-      {claim ? <div className={styles.claim}>{claim}</div> : null}
+      {claim}
       {details}
     </section>
   );
@@ -131,7 +131,7 @@ export function ProfileRecord({
 
 /** "To claim $32.00", then the action that takes it. */
 export function ProfileClaimRow({ total, action }: Readonly<{ total: ReactNode; action: ReactNode }>) {
-  return <><span className={styles.claimSpace}>Presale claims <b>{total}</b></span>{action}</>;
+  return <div className={styles.claim}><span className={styles.claimSpace}>Presale claims <b>{total}</b></span>{action}</div>;
 }
 
 /** The sections row: the tab switch, and the list's own switch beside it. */

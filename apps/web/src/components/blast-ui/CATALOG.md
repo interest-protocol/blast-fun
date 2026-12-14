@@ -1607,6 +1607,7 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `profile-pnl-public` | Public record | both |
 | `profile-pnl-hidden` | Hidden amounts | both |
 | `profile-pnl-pending` | Reading the record | both |
+| `profile-claim-only` | Known claim without trading results | both |
 | `profile-pnl-error` | Record unavailable | both |
 | `profile-pnl-zero` | Break even | both |
 
