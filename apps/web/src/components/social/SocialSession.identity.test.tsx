@@ -7,7 +7,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { QueryProvider } from "#web/lib/query/provider.tsx";
+import { QueryProvider, useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { waitFor } from "#web/test/fixtures/social/test-dom.ts";
 
 const ACCOUNT_A = "00000000-0000-4000-8000-000000000001";
@@ -267,7 +267,9 @@ test("only the verified principal's first pending account can warm the portfolio
   t.mock.method(globalThis, "fetch", () => response.promise);
   let current!: ReturnType<typeof useSocialAccount>;
   let wallet!: ReturnType<typeof useWalletSession>;
+  let active!: QueryClient;
   function Probe() {
+    active = useAppQueryClient();
     current = useSocialAccount();
     wallet = useWalletSession();
     return null;
@@ -277,9 +279,18 @@ test("only the verified principal's first pending account can warm the portfolio
   ));
   const candidate = { address: `0x${"a".repeat(64)}`, sessionIdentity: "principal-A" };
   try {
+    const { HOME_FEED_ENDPOINT } = await import("./feed-client");
+    const feed = queryKeys.feed.list(HOME_FEED_ENDPOINT);
+    client.setQueryData(feed, { pages: [], pageParams: [] }, { updatedAt: 123 });
+    client.setQueryData(queryKeys.me.portfolioRead(), "old viewer");
     await render();
     assert.equal(current.pendingPortfolioWallet, undefined);
-    await act(async () => wallet.activateVerified!("privy", candidate));
+    const prepared = new QueryClient();
+    await act(async () => wallet.activateVerified!("privy", { ...candidate, client: prepared }));
+    assert.equal(active, prepared);
+    assert.equal(active.getQueryState(feed)?.dataUpdatedAt, 123);
+    assert.equal(active.getQueryData(queryKeys.me.portfolioRead()), undefined);
+    assert.equal(client.getQueryCache().getAll().length, 0);
     assert.equal(current.status, "loading");
     assert.equal(current.pendingPortfolioWallet, candidate.address);
     auth.user.id = "principal-B";
