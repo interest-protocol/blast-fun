@@ -13,6 +13,8 @@
     "test": "node --test 'scripts/*.test.mjs' 'scripts/**/*.test.ts' && npm test --workspaces --if-present",
     "test:partner-live": "npm run test:partner-live --workspaces --if-present",
     "test:integration": "BLAST_INTEGRATION_OWNED_ONLY=1 npm run test:integration --workspaces --if-present",
+    "check:contributor": "bash scripts/contributor-checks.sh",
+    "hooks:install": "bash scripts/install-contributor-hook.sh",
     "gate": "npm run lint && npm run typecheck && npm test && npm run test:partner-live && npm run test:integration",
     "db:migrate": "npm run db:migrate -w @blast/web",
     "test:architecture-auth": "node scripts/test-integration.mjs packages/core/src/modules/database/runtime-roles.integration.test.ts apps/backend-api/test/partner-verifier-role.integration.test.ts packages/core/src/lib/web-security/redis-rate-limits.integration.test.ts packages/core/src/lib/web-security/gateway-admission.integration.test.ts apps/backend-api/test/gateway-admission.integration.test.ts apps/backend-api/test/physical.integration.test.ts",
