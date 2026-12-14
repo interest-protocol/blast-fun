@@ -751,6 +751,8 @@
    scroll inside the table instead of squeezing the four primary figures. */
 @container (max-width: 48rem) {
   .holdersTape, .tapeBones {
+    /* Keep screen-reader labels inside the horizontal scroller. */
+    position: relative;
     grid-template-columns: minmax(0, 1fr);
     overflow-x: auto;
     overscroll-behavior-inline: contain;
@@ -764,7 +766,10 @@
 }
 @container (max-width: 33rem) {
   .holderGrid {
-    --t-holder-values: 3.25rem 4rem;
+    --t-holder-share: 3.25rem;
+    --t-holder-value: 4rem;
+    --t-holder-entry: 4rem;
+    --t-holder-values: var(--t-holder-share) var(--t-holder-value);
     grid-template-columns: minmax(7.5rem, 1fr) var(--t-holder-values);
     grid-auto-columns: 4.125rem;
     column-gap: .25rem;
@@ -772,7 +777,7 @@
     font-size: .8125rem;
   }
   .holdersTape:is([data-columns^="figures"], [data-columns^="entry"]) .holderGrid {
-    grid-template-columns: minmax(7.5rem, 1fr) var(--t-holder-values) 4.125rem;
+    grid-template-columns: minmax(7.5rem, 1fr) var(--t-holder-values) var(--t-holder-entry);
   }
   .tapeHead { font-size: .75rem; }
   .cRank { display: none; }
@@ -791,10 +796,21 @@
   .tapeRow .who button:not(.holderCopy) > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .tapeRow .num { font-size: .8125rem; }
 }
-@container (max-width: 19rem) {
-  .holderGrid { --t-holder-values: 2.75rem 3.25rem; column-gap: .25rem; padding-inline: 0; }
+@container (max-width: 25rem) {
+  /* Reserve the first screen for Holder, Share, Value and Avg MC. Additional
+     columns scroll as a unit without leaving a partial heading at the edge. */
   .holdersTape:is([data-columns^="figures"], [data-columns^="entry"]) .holderGrid {
-    grid-template-columns: minmax(7.5rem, 1fr) var(--t-holder-values) 3.75rem;
+    grid-template-columns: calc(100% - var(--t-holder-share) - var(--t-holder-value) - var(--t-holder-entry) - .75rem) var(--t-holder-values) var(--t-holder-entry);
+  }
+}
+@container (max-width: 20rem) {
+  .holdersTape { margin-inline: -.25rem; }
+  .tapeRow .holderCopy { margin-inline-end: -.5rem; }
+  .holderGrid {
+    --t-holder-share: 2.75rem;
+    --t-holder-value: 3.25rem;
+    --t-holder-entry: 3.75rem;
+    padding-inline: 0;
   }
 }
 /* The tape's pending bars: one line tall, so a row measures the same before and after its figures land. */
