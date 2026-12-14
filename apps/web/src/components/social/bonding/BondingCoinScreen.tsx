@@ -698,7 +698,8 @@ function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey:
   return { liveOn, live, stats: statsAfterRead(live.stats, checkpoint) };
 }
 
-function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected }: Readonly<{
+function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected, creator }: Readonly<{
+  creator: PoolFeeSetup | null;
   snapshot: View; page: CoinPage; details: LaunchPageDetails | null; identity: ReactNode; chart: ReactNode; activity: ReactNode; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
 }>) {
   const phone = usePhoneLayout();
@@ -722,7 +723,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
       <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<>
           {phone && <>
-            <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />
+            <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />
             <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
           </>}
           {activity}
@@ -1426,7 +1427,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
         {showMarket ? (
           <CoinPriceCurrencyProvider key={page.launchId} quoteType={view.identity.quoteType} quoteSymbol={view.identity.quoteSymbol}>
-            <CoinMarket key={marketKey} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
+            <CoinMarket key={marketKey} creator={creator} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
               identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
               chart={charted ? slot("chart") : null}
               activity={marketOffline ? null : <TradingActivity page={page} coinType={view.identity.coinType} slots={slots} slot={slot} anchored={activityAnchored} />}
