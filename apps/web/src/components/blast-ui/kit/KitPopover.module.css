@@ -1,0 +1,2 @@
+.layer { z-index: 48; }
+.note { box-sizing: border-box; width: min(17rem, calc(100vw - 2rem)); line-height: 1.25rem; padding: 0.75rem; border-radius: var(--rd-l); font-size: 0.875rem; color: var(--ink); }

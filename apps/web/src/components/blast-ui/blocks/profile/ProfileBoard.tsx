@@ -11,7 +11,7 @@ import type { FocusEvent, ReactNode } from "react";
 
 import { RouteLink as Link } from "../../NavigationLink.tsx";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
-import { Popover, PopoverSurface } from "../../Popover.tsx";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { useBefore } from "../home/use-before.ts";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { Tile } from "../../kit/Tile.tsx";
@@ -176,15 +176,10 @@ function RowGain({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
 function PositionValue({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
   const note = coin.gainMissing?.note;
   if (!note) return <b>{coin.value}</b>;
-  return <Popover.Root>
-    <Popover.Trigger aria-label={coin.value + ". Why is " + coin.symbol + " gain unavailable?"} className={styles.explain}>{coin.value}</Popover.Trigger>
-    <PopoverSurface
-      positioner={{ side: "top", align: "end", sideOffset: 8, collisionPadding: 16, className: styles.reasonLayer }}
-      popup={{ "aria-label": note, className: styles.reason }}
-    >
-      {note}
-    </PopoverSurface>
-  </Popover.Root>;
+  return <KitPopover>
+    <KitPopoverTrigger aria-label={coin.value + ". Why is " + coin.symbol + " gain unavailable?"} className={styles.explain}>{coin.value}</KitPopoverTrigger>
+    <KitPopoverNote>{note}</KitPopoverNote>
+  </KitPopover>;
 }
 
 /**

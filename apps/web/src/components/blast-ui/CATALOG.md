@@ -476,6 +476,7 @@ A popover (Wallet, Sound, Filters): non-modal, closes on outside press and Escap
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `popover-note` | Value explanation | both |
 | `menu-account` | Account menu | desktop |
 
 ### KitSheet

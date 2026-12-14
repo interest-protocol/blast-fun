@@ -121,6 +121,16 @@ function results(value: SocialPnl | null, owner?: string) {
     <AssetResults owner={owner} assets={value.assets} complete={value.history_complete} /> : null;
 }
 
+function recordAvailability(pnl: Loadable<SocialPnl>, period?: Period) {
+  const selected = period && period.range !== "all" ? period : undefined;
+  const missing = !selected || selected.result.status === "none";
+  return {
+    selected,
+    empty: missing && pnl.status === "none",
+    lifetimeOnly: selected && missing && pnl.status === "ready",
+  };
+}
+
 export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCallsign, claimable, subcent, retry }: Readonly<{
   onClaim?: MouseEventHandler<HTMLAnchorElement>;
   pnl: Loadable<SocialPnl>;
@@ -134,20 +144,20 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
   subcent?: number;
   retry?: () => void;
 }>) {
-  const claim = claimText(own && !hidden ? claimable : null, subcent);
+  const canAct = own && !hidden;
+  const claim = claimText(canAct ? claimable : null, subcent);
   const claimRow = claim ? (
     <ProfileClaimRow
       action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={onClaim} size="sm" variant="primary">Claim</KitButtonLink>}
       total={claim}
     />
   ) : null;
-  const ranged = period && period.range !== "all";
-  const missingPeriod = ranged && period.result.status === "none";
-  if (own && pnl.status === "none" && (!ranged || missingPeriod)) return claimRow;
+  const { selected, empty, lifetimeOnly } = recordAvailability(pnl, period);
+  if (own && empty) return claimRow;
   const record = recordState(pnl, hidden, period);
   const { total, waiting } = record;
-  const note = missingPeriod && pnl.status === "ready" ? "Select All to see lifetime PnL." : recordNote(record, ranged ? period.retry : retry);
-  const share = own && !hidden ? cardAction(record, ownerCallsign) : null;
+  const note = lifetimeOnly ? "Select All to see lifetime PnL." : recordNote(record, selected?.retry ?? retry);
+  const share = canAct ? cardAction(record, ownerCallsign) : null;
   return (
     <ProfileRecord
       action={share}
@@ -156,7 +166,7 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
       claim={claimRow}
       label={recordLabel(own, period)}
       note={hidden ? null : note}
-      second={breakdown(record, Boolean(ranged))}
+      second={breakdown(record, Boolean(selected))}
       tone={waiting ? null : total.tone}
       details={hidden ? null : results(record.value, own ? ownerCallsign : undefined)}
     />
