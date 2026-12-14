@@ -428,7 +428,9 @@ async function assertEventually(check: () => boolean, what: string | (() => stri
 
 test("phone: the profile menu opens Sound above the coin trade dock", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: `/coin/${encodeURIComponent(COINS.MOON!.coinType)}`, reducedMotion: true });
-  await page.locator("[data-coin-trade-dock] button").waitFor({ timeout: 30_000 });
+  const dock = page.locator("[data-coin-trade-dock]");
+  await dock.getByRole("button", { name: "Buy", exact: true }).waitFor({ timeout: 30_000 });
+  await dock.getByRole("button", { name: "Sell", exact: true }).waitFor({ timeout: 30_000 });
   await page.getByRole("button", { name: "Profile menu", exact: true }).tap();
   await page.getByRole("menuitem", { name: "Sound", exact: true }).tap();
   await page.getByRole("dialog", { name: "Sound", exact: true }).waitFor();
