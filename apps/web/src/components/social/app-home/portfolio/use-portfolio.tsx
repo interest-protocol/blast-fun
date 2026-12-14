@@ -321,11 +321,9 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const figures = signedIn ? balanceFigures(state, hidden) : null;
   const todayMark = ticks.marks.today;
   const desktop: Portfolio["desktop"] = figures ? {
-    total: figures.total,
+    ...figures,
     sellSlippagePct,
     today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
-    todayUsd: figures.todayUsd,
-    empty: figures.empty,
     presaleFunds: presaleFundsNote(state, hidden),
     coins: coins ? [...cashCoins(state, hidden), ...coins.map(coinView)] : null,
     onSell,
@@ -400,7 +398,7 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
   const wallet = phoneWallet(state, hidden);
   return {
     // The sheet shows cents, as the desktop drawer does.
-    total: figures?.total ?? wallet.value,
+    total: figures?.hasUnpricedAssets ? wallet.value : figures?.total ?? wallet.value,
     activeWallet,
     today: wallet.today,
     presaleFunds: presaleFundsNote(state, hidden),

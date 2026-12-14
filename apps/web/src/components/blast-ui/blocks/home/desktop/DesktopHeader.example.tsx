@@ -33,6 +33,20 @@ const examples: KitExample[] = [
     render: () => <HomeFrameExample total="$125.42" today={{ dir: "flat", amount: "0%" }} />,
   },
   {
+    id: "desktop-header-portfolio-partial",
+    title: "Portfolio, priced assets and 24-hour change",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample unpriced total="$226.77" today={{ dir: "down", amount: "1%" }} />,
+  },
+  {
+    id: "desktop-header-portfolio-unpriced",
+    title: "Portfolio, no prices available",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample unpriced total={null} today={null} />,
+  },
+  {
     id: "desktop-header-portfolio-unknown",
     title: "Portfolio, performance unavailable",
     frame: "desktop",

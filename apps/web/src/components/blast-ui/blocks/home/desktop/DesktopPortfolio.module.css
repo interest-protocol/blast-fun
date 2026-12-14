@@ -33,11 +33,6 @@
 .pillSkeleton { display: block; inline-size: 9.25rem; block-size: 2.25rem; border-radius: var(--rd-s, 0.5rem); }
 .deposit.deposit { height: 2.25rem; }
 
-@media (max-width: 57.5rem) {
-  .move.move { display: none; }
-  .pillSkeleton { inline-size: 5.25rem; }
-}
-
 /* The drawer: full height on the right, sliding in over the faded page. */
 .drawer.drawer {
   position: fixed;
@@ -168,6 +163,14 @@
 .noGain { cursor: default; }
 
 @container home-header (width < 48rem) {
-  .move.move { display: none; }
+  /* Stack both figures beside the icon when space is tight. */
+  [data-blast-ui] .pill.pill:has(.move) {
+    display: inline-grid;
+    grid-template-rows: 1rem 1rem;
+    align-content: center;
+    row-gap: 0;
+  }
+  .pill > .panel { grid-area: 1 / 2 / 3; }
+  .move.move { grid-column: 1; min-inline-size: 0; }
   .pillSkeleton { inline-size: 5.25rem; }
 }

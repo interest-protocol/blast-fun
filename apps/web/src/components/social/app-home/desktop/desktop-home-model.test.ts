@@ -231,9 +231,22 @@ test("a held coin shows its value, cost and gain, or hides them", () => {
   assert.equal(portfolioCoinOf({ ...COIN, pnl_usd: null, pnl_multiple: null, value_usd: null }, false).value, "");
 });
 
-test("the drawer remains accessible when the full balance is unknown", () => {
-  const summary = { total_usd: null, known_value_usd: 226.77, unpriced_assets: true as const, today: null };
-  assert.deepEqual(balanceFigures({ status: "ready", summary }, false), { total: null, today: null, todayUsd: null, empty: false });
+test("an unpriced asset keeps the priced subtotal and the reported 24-hour move", () => {
+  const summary = { total_usd: null, known_value_usd: 226.77, unpriced_assets: true as const, today: { usd: -2.29, pct: -1 } };
+  assert.deepEqual(balanceFigures({ status: "ready", summary }, false), {
+    total: "$226.77", hasUnpricedAssets: true, today: { amount: "1%", dir: "down" }, todayUsd: "$2.29", empty: false,
+  });
+  assert.deepEqual(balanceFigures({ status: "ready", summary }, true), {
+    total: "••••", today: null, todayUsd: null, empty: false,
+  });
+  const zero = { ...summary, known_value_usd: 0, today: null };
+  assert.deepEqual(balanceFigures({ status: "ready", summary: zero }, false), {
+    total: "$0.00", hasUnpricedAssets: true, today: null, todayUsd: null, empty: false,
+  });
+  const unknown = { total_usd: null, unpriced_assets: true as const, today: null };
+  assert.deepEqual(balanceFigures({ status: "ready", summary: unknown }, false), {
+    total: null, hasUnpricedAssets: true, today: null, todayUsd: null, empty: false,
+  });
 });
 
 test("a row with no gain draws no dash and says why", () => {

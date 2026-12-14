@@ -316,10 +316,15 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
   const { page } = await openHome(t, { frame: "desktop", signedIn: true });
   const actions = page.locator("[data-header-actions]:has([data-header-money])");
   await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });
-  for (const width of [1600, 1599, 1440, 1280, 1024, 960, 800, 761]) {
+  const balance = page.locator('[data-header-balance="ready"]');
+  for (const width of [1920, 1600, 1599, 1512, 1440, 1280, 1024, 960, 900, 800, 761]) {
     await page.setViewportSize({ width, height: 900 });
     await assertEventually(() => actions.evaluate((box) => box.getBoundingClientRect().right <= window.innerWidth
       && document.documentElement.scrollWidth <= window.innerWidth), `the header's right side fits at ${width}px`);
+    await assertEventually(async () => await balance.locator("[data-total] small").isVisible()
+      && await balance.locator("svg").isVisible()
+      && await balance.locator(".k-delta").isVisible()
+      && /\d%/.test(await balance.locator(".k-delta").innerText()), `balance, move and drawer icon at ${width}px`);
     const pop = await openPopover(page, presetPill(page), "Preset");
     const options = pop.getByRole("radio", { name: /^(SUI|USDC), balance / });
     await assertEventually(async () => await options.count() === 2, "both currency balances");
@@ -349,15 +354,6 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
       const lists = document.querySelector("[data-desktop-home] section[aria-label=Lists]")?.getBoundingClientRect();
       return lists !== undefined && lists.right <= mine.left;
     }), `the corner clears the lists at ${width}px`);
-  }
-  // The 24-hour move yields to the full balance and the drawer affordance.
-  const balance = page.locator('[data-header-balance="ready"]');
-  for (const [width, move] of [[1024, true], [900, false], [800, false], [761, false]] as const) {
-    await page.setViewportSize({ width, height: 900 });
-    await assertEventually(async () => await balance.locator("[data-total] small").isVisible()
-      && await balance.locator("svg").isVisible()
-      && await balance.locator(".k-delta").isVisible() === move, `at ${width}px cents and panel stay visible, the move ${move ? "shows" : "hides"}`);
-    assert.ok(await balance.locator("[data-total]").isVisible(), `at ${width}px the total shows`);
   }
 });
 
