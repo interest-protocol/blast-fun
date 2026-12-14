@@ -5,6 +5,7 @@ import { addProtocolAllocation, apportionMeme, deriveLaunchEconomics, previewBuy
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import { z } from "zod";
 
+import { launchMaxAmount, validLaunchAmount } from "../contracts/launch-amount.ts";
 import { createQuoteOf, CREATE_LOGO_MAX_BYTES, CREATE_SUI_QUOTE_TYPE, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 import { bluefinTierSupported, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
@@ -104,8 +105,6 @@ export const LAUNCH_CREATOR_RECIPIENT_MAX = 256;
 export const LAUNCH_MAX_RECIPIENTS = 16;
 export const LAUNCH_DEAD_ADDRESS = `0x${"dead".padStart(64, "0")}`;
 export const LAUNCH_MAX_SELL_BURN_BPS = 5_000;
-/** Largest whole-coin amount a draft holds; every admitted Quote converts within u64. */
-export const LAUNCH_MAX_AMOUNT = 1_000_000_000;
 /** Decimal places a typed Quote amount keeps. */
 export const LAUNCH_AMOUNT_DECIMALS = 4;
 export const LAUNCH_LOGO_MAX_BYTES = CREATE_LOGO_MAX_BYTES;
@@ -140,7 +139,7 @@ export function launchDefaultAmounts(quoteType: string, quoteUsd: number): Pick<
   const places = launchAmountDecimals(quoteType);
   const target = Number(significant(LAUNCH_DEFAULT_RAISE_USD / quoteUsd, 2).toFixed(places));
   const virtual = Number(significant((target * LAUNCH_CURVE_SHAPE.virtual) / LAUNCH_CURVE_SHAPE.raise, 4).toFixed(places));
-  return target > 0 && target <= LAUNCH_MAX_AMOUNT && virtual > 0 ? { virtual_quote: virtual, graduation_target: target } : null;
+  return target > 0 && target <= launchMaxAmount(quoteType) && virtual > 0 ? { virtual_quote: virtual, graduation_target: target } : null;
 }
 
 /**
@@ -387,9 +386,9 @@ function field<T>(schema: z.ZodType<T>, value: unknown, name: string): T {
 
 const text = (value: unknown, max: number, name: string) => field(z.string().max(max), value, name);
 const bps = (value: unknown, name: string) => field(z.number().int().min(0).max(BPS), value, name);
-const amount = (value: unknown, name: string) => {
-  const parsed = field(z.number().min(0).max(LAUNCH_MAX_AMOUNT), value, name);
-  if (Number(parsed.toFixed(LAUNCH_AMOUNT_DECIMALS)) !== parsed) throw new LaunchDraftShapeError(name);
+const amount = (value: unknown, name: string, quoteType: string) => {
+  const parsed = field(z.number(), value, name);
+  if (!validLaunchAmount(parsed, quoteType)) throw new LaunchDraftShapeError(name);
   return parsed;
 };
 
@@ -425,6 +424,8 @@ export function parseLaunchDraft(value: unknown): LaunchDraft {
   const creatorXHandle = normalizedCreatorX.ok ? normalizedCreatorX.value ?? creatorXInput : creatorXInput;
   const symbol = text(raw.symbol, LAUNCH_SYMBOL_MAX, "symbol");
   field(z.string().regex(/^[A-Z0-9_]*$/), symbol, "symbol");
+  // The coin decides how large an amount may be, so it is read first.
+  const quoteType = field(z.string().max(512), raw.quote_type, "quote_type");
   return {
     name: text(raw.name, LAUNCH_NAME_MAX, "name"),
     symbol,
@@ -432,9 +433,9 @@ export function parseLaunchDraft(value: unknown): LaunchDraft {
     decimals: field(z.number().int().min(0).max(18), raw.decimals, "decimals"),
     burnable: field(z.boolean(), raw.burnable, "burnable"),
     sell_burn_bps: field(z.number().int().min(0).max(LAUNCH_MAX_SELL_BURN_BPS), raw.sell_burn_bps, "sell_burn_bps"),
-    quote_type: field(z.string().max(512), raw.quote_type, "quote_type"),
-    virtual_quote: amount(raw.virtual_quote, "virtual_quote"),
-    graduation_target: amount(raw.graduation_target, "graduation_target"),
+    quote_type: quoteType,
+    virtual_quote: amount(raw.virtual_quote, "virtual_quote", quoteType),
+    graduation_target: amount(raw.graduation_target, "graduation_target", quoteType),
     curve_bps: bps(raw.curve_bps, "curve_bps"),
     pool_bps: bps(raw.pool_bps, "pool_bps"),
     recipients: recipients(raw.recipients, "recipients"),
@@ -447,7 +448,7 @@ export function parseLaunchDraft(value: unknown): LaunchDraft {
     auto_lp_fee_bps: bps(raw.auto_lp_fee_bps, "auto_lp_fee_bps"),
     burn_fee_bps: bps(raw.burn_fee_bps, "burn_fee_bps"),
     fee_recipients: recipients(raw.fee_recipients, "fee_recipients"),
-    first_buy: amount(raw.first_buy, "first_buy"),
+    first_buy: amount(raw.first_buy, "first_buy", quoteType),
     tagline: text(raw.tagline, 160, "tagline"),
     site: text(raw.site, LAUNCH_LINK_MAX, "site"),
     x_handle: bareXHandle(text(raw.x_handle, LAUNCH_LINK_MAX, "x_handle")).slice(0, LAUNCH_HANDLE_MAX),
@@ -476,7 +477,7 @@ export function sameLaunchDraft(a: LaunchDraft, b: LaunchDraft): boolean {
 
 /** Whole coins (at most `LAUNCH_AMOUNT_DECIMALS` places) as atomic units of a coin with `decimals`. */
 export function toAtomic(value: number, decimals: number): bigint {
-  const [whole, fraction = ""] = value.toFixed(LAUNCH_AMOUNT_DECIMALS).split(".");
+  const [whole, fraction = ""] = value.toFixed(Math.min(decimals, LAUNCH_AMOUNT_DECIMALS)).split(".");
   const scaled = BigInt(whole!) * 10n ** BigInt(decimals);
   const places = Math.min(decimals, LAUNCH_AMOUNT_DECIMALS);
   const kept = fraction.slice(0, places).padEnd(places, "0");

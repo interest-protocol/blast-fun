@@ -20,9 +20,9 @@ import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
-import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_QUOTES, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATOR_CAPS_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
-import { LAUNCH_COIN_PUBLISHED_CAPABILITY, LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
+import { launchDraftResponseSchema, LAUNCH_COIN_PUBLISHED_CAPABILITY, LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
@@ -212,6 +212,22 @@ const commands = (plan: LaunchPublishPlan) => Transaction.from(plan.steps[0].tra
 function rpcError(code: string, message: string): Error & { code: string } {
   return Object.assign(new Error(message), { name: "RpcError", code });
 }
+
+test("catalog quotes save and reopen on Bluefin at launch scale", { skip }, () =>
+  withDatabase(async ({ routes: make, png }) => {
+    const quotes = CREATE_QUOTES.filter(({ symbol }) => ["LOFI", "BLUB", "MANIFEST", "ONE"].includes(symbol));
+    assert.equal(quotes.length, 4);
+    const routes = make({ rules: async () => ({ ...RULES, quotes: quotes.map((coin) => coin.quote_type) }) });
+    for (const [index, quote] of quotes.entries()) {
+      const id = uuid(0x501 + index);
+      const target = quote.symbol === "BLUB" ? 1_100_000_000_000 : 10_000_000;
+      const draft = named({ quote_type: quote.quote_type, venue: "bluefin", virtual_quote: target / 4, graduation_target: target });
+      const saved = launchDraftResponseSchema.parse(await finishedDraft(routes, png, id, draft));
+      assert.deepEqual(saved.issues, [], quote.symbol);
+      const opened = launchDraftResponseSchema.parse(await ok(await routes.draft.GET(request(KAI.did, path(id)), testClient())));
+      assert.deepEqual(opened.draft, draft);
+    }
+  }));
 
 test("drafts save, resume and answer their issues against the deployed rules", { skip }, () =>
   withDatabase(async ({ admin, routes: make, logos, png }) => {

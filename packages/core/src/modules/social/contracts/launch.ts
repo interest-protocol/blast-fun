@@ -1,5 +1,6 @@
 import { SUI_OBJECT_ID_PATTERN } from "../../../lib/sui/ids.ts";
 import { z } from "zod";
+import { validLaunchAmount } from "./launch-amount.ts";
 import { createDraftResponseSchema } from "./create.ts";
 import { MIGRATOR_VENUES } from "../../launchpad-contract/venues.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
@@ -133,8 +134,6 @@ export type LaunchPageContext = Readonly<{
 }>;
 
 const launchBpsSchema = z.number().int().min(0).max(10_000);
-const launchAmountSchema = z.number().min(0).max(1_000_000_000)
-  .refine((value) => Number(value.toFixed(4)) === value);
 const launchRecipientSchema = z.strictObject({
   label: z.string().max(40), address: z.string().max(66), bps: launchBpsSchema,
 });
@@ -144,18 +143,19 @@ export const launchDraftSchema = z.strictObject({
   name: z.string().max(128), symbol: z.string().max(32).regex(/^[A-Z0-9_]*$/),
   description: z.string().max(1_024), decimals: z.number().int().min(0).max(18),
   burnable: z.boolean(), sell_burn_bps: z.number().int().min(0).max(5_000),
-  quote_type: z.string().max(512), virtual_quote: launchAmountSchema,
-  graduation_target: launchAmountSchema, curve_bps: launchBpsSchema, pool_bps: launchBpsSchema,
+  quote_type: z.string().max(512), virtual_quote: z.number(),
+  graduation_target: z.number(), curve_bps: launchBpsSchema, pool_bps: launchBpsSchema,
   recipients: z.array(launchRecipientSchema).max(16).readonly(),
   venue: z.enum(MIGRATOR_VENUES), pool_fee: z.number().int().min(1).max(1_000_000),
   creator_fee_bps: launchBpsSchema, creator_x_handle: z.string().max(64).optional(),
   creator_fee_recipient: z.string().max(256).optional(), holders_fee_bps: launchBpsSchema,
   auto_lp_fee_bps: launchBpsSchema, burn_fee_bps: launchBpsSchema,
-  fee_recipients: z.array(launchRecipientSchema).max(16).readonly(), first_buy: launchAmountSchema,
+  fee_recipients: z.array(launchRecipientSchema).max(16).readonly(), first_buy: z.number(),
   tagline: z.string().max(160), site: z.string().max(2_048),
   x_handle: z.string().max(64), telegram: z.string().max(64),
   docs_url: z.string().max(2_048), audit_url: z.string().max(2_048),
-});
+}).refine((draft) => [draft.virtual_quote, draft.graduation_target, draft.first_buy]
+  .every((amount) => validLaunchAmount(amount, draft.quote_type)));
 
 export const launchRulesSchema = z.strictObject({
   meme_decimals: z.array(z.number().int().min(0).max(255)).readonly(),
