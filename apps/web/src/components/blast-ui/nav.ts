@@ -9,7 +9,7 @@ import { SOCIAL_CALLSIGN_PATTERN } from "@blast/core/modules/social/contracts/ac
  * HTML and the browser's render agree.
  */
 
-export type ShellNavKey = "home" | "launch" | "alerts" | "profile";
+export type ShellNavKey = "home" | "launch" | "leaderboard" | "alerts" | "profile";
 
 export const SHELL_PHONE_QUERY = "(max-width: 760px)";
 
@@ -41,6 +41,7 @@ export function shellNavKeyFor(pathname: string | null, ownCallsign: string | nu
   if (!pathname) return null;
   if (isHomePath(pathname)) return "home";
   if (pathname === LAUNCH_PATH) return "launch";
+  if (pathname === LEADERBOARD_PATH) return "leaderboard";
   // Coins belong to Home: V2 has no separate launch lists.
   if (pathname.startsWith(`${SOCIAL_PAGE_PATHS.coin}/`)) return "home";
   if (pathname === NOTIFICATIONS_PATH || pathname.startsWith(`${NOTIFICATIONS_PATH}/`)) return "alerts";
@@ -62,6 +63,7 @@ export const {
   feed: FEED_PATH,
   presales: PRESALES_PATH,
   notifications: NOTIFICATIONS_PATH,
+  leaderboard: LEADERBOARD_PATH,
   claims: CLAIMS_PATH,
   invites: INVITES_PATH,
   settings: SETTINGS_PATH,
@@ -72,6 +74,7 @@ const PAGE_LABELS: ReadonlyMap<string, string> = new Map([
   [HOME_PATH, "Home"],
   [PRESALES_PATH, "Presales"],
   [NOTIFICATIONS_PATH, "Notifications"],
+  [LEADERBOARD_PATH, "Leaderboard"],
   [CLAIMS_PATH, "Claims"],
   [SETTINGS_PATH, "Settings"],
 ]);

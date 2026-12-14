@@ -6,6 +6,7 @@ export const SOCIAL_PROFILE_PORTFOLIO_HISTORY_PATH = "/api/social/profiles/:call
 export const SOCIAL_PROFILE_PNL_PATH = "/api/social/profiles/:callsign/pnl" satisfies RoutePath;
 
 const METHODS: readonly PrivateRouteContract[] = [
+  { id: "social.home.smart-money", method: "GET", path: "/api/social/home/smart-money", maxBodyBytes: 0 },
   { id: "social.home.trader-profiles", method: "GET", path: "/api/social/home/trader-profiles", maxBodyBytes: 0 },
   { id: "social.home.trade-trader", method: "GET", path: "/api/social/home/trade/:activity_id/trader", maxBodyBytes: 0 },
   { id: "social.home", method: "GET", path: "/api/social/home", maxBodyBytes: 0, ssrRead: true },

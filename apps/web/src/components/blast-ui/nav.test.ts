@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isHomePath, profileCallsignOf, profilePath, shellNavKeyFor } from "./nav.ts";
+import { isHomePath, pageLabel, profileCallsignOf, profilePath, shellNavKeyFor } from "./nav.ts";
 
 test("UI-01: the current rail item, from the browser's path or the server's rewrite target", () => {
   assert.equal(shellNavKeyFor("/", null), "home");
@@ -10,6 +10,9 @@ test("UI-01: the current rail item, from the browser's path or the server's rewr
   assert.equal(shellNavKeyFor("/launch", null), "launch");
   assert.equal(shellNavKeyFor("/coin/0xabc", null), "home");
   assert.equal(shellNavKeyFor("/presale", null), null);
+  assert.equal(shellNavKeyFor("/leaderboard", null), "leaderboard");
+  assert.equal(shellNavKeyFor("/leaderboard", "kai"), "leaderboard");
+  assert.equal(pageLabel("/leaderboard"), "Leaderboard");
   assert.equal(shellNavKeyFor("/settings", "kai"), "profile");
   assert.equal(shellNavKeyFor("/invites", "kai"), "profile");
   assert.equal(shellNavKeyFor("/settings/wallets", "kai"), "profile");

@@ -1288,3 +1288,16 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 [data-modal-background] :is([data-home-live-trade], [data-home-trade-flash], .hm-pop) {
   visibility: hidden !important;
 }
+
+/* The stage stays dark in both themes. Its steps share the page surface. */
+[data-blast-ui] {
+  --podium-first: var(--warn);
+  --podium-second: var(--board-violet-ink);
+  --podium-third: var(--pink-text);
+  --podium-beam: linear-gradient(to top, #ff8aca4a, #ffb9e51f);
+}
+[data-blast-ui]:not([data-theme="light"]) {
+  --podium-first: var(--series-4);
+  --podium-second: var(--series-1);
+  --podium-third: var(--pink-accent);
+}

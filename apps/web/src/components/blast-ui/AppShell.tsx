@@ -36,7 +36,8 @@ import {
   UserIcon,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { HOME_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { LeaderboardIcon } from "./kit/icons.tsx";
+import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
@@ -167,7 +168,7 @@ export function AppShell({ renderAvatar, ...props }: AppShellProps) {
 
 /** A profile fills the column itself (the 2026-12-11 board), as do these pages. */
 function pageHidesAside(pathname: string | null, home: boolean, aside: ReactNode): boolean {
-  return pathname === "/launch" || pathname === "/presale" || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname?.startsWith("/coin/") === true || pathname?.startsWith(NOTIFICATIONS_PATH) === true || profileCallsignOf(pathname ?? "") !== null || (home && aside === null);
+  return pathname === "/launch" || pathname === "/presale" || pathname === LEADERBOARD_PATH || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname?.startsWith("/coin/") === true || pathname?.startsWith(NOTIFICATIONS_PATH) === true || profileCallsignOf(pathname ?? "") !== null || (home && aside === null);
 }
 
 function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Readonly<{ hidden: boolean }>) {
@@ -374,6 +375,10 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
             <UserIcon />
             Profile
           </BlastMenuLinkItem>
+          <BlastMenuLinkItem className={styles.mitem} render={<Link href={LEADERBOARD_PATH} prefetch={false} />}>
+            <LeaderboardIcon />
+            Leaderboard
+          </BlastMenuLinkItem>
           <BlastMenuItem className={styles.mitem} onClick={() => run("openQuickBuy")}>
             <BoltIcon />
             Quick buy
@@ -407,6 +412,7 @@ function RailPlaces({ current, onSearch, onSwap }: Readonly<{
       <SwapIcon />
       <RailLabel>Swap</RailLabel>
     </Button>
+    <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" />
     <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.search ?? "/"} aria-label="Search" className={styles.navItem} onClick={onSearch}>
       <SearchIcon />
       <RailLabel>Search</RailLabel>

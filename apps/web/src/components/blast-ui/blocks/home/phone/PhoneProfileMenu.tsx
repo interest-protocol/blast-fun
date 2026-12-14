@@ -11,8 +11,8 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { AudioMenu } from "../../../AudioMenu.tsx";
 import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
-import { profileCallsignOf, SETTINGS_PATH, showProfileSection } from "../../../nav.ts";
-import { SoundIcon } from "../../../kit/icons.tsx";
+import { LEADERBOARD_PATH, profileCallsignOf, SETTINGS_PATH, showProfileSection } from "../../../nav.ts";
+import { LeaderboardIcon, SoundIcon } from "../../../kit/icons.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { MenuBell, MenuBolt, PersonGlyph } from "./phone-icons.tsx";
@@ -67,7 +67,9 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
                 <PersonGlyph size={20} />
                 <span className="t">Sign in</span>
               </Menu.Item>
-            ) : <AccountLinks profileHref={profileHref} notificationsHref={notificationsHref} unread={unread} onQuickBuySettings={onQuickBuySettings} />}
+            ) : profileHref ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
+            <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
+            {!onSignIn && <AccountLinks profileHref={profileHref} notificationsHref={notificationsHref} unread={unread} onQuickBuySettings={onQuickBuySettings} />}
             <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={() => setSoundOpen(true)}>
               <SoundIcon size={20} />
               <span className="t">Sound</span>
@@ -82,7 +84,6 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
 
 function AccountLinks({ profileHref, notificationsHref, unread, onQuickBuySettings }: Pick<PhoneProfileMenuProps, "profileHref" | "notificationsHref" | "unread" | "onQuickBuySettings">) {
   return <>
-    {profileHref ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
     {notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Notifications" unread={unread} /> : null}
     {onQuickBuySettings ? (
       <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>

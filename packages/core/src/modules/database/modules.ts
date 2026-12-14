@@ -209,6 +209,9 @@ export const TABLE_OWNERSHIP = {
     "social_blocked_terms",
     "social_operator_log",
     "social_worker_state",
+    "social_smart_positions",
+    "social_smart_trades",
+    "social_smart_progress",
     "social_wallet_balance_requests",
     // 0058 (UI-08 sign-in): wallet sign-in sessions.
     "social_wallet_sessions",
@@ -371,6 +374,7 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.dex_swap_volume_coverage",
   "chain_read_v1.dex_swap_volume_tracked_coverage",
   "chain_read_v1.blast_pnl_activity",
+  "chain_read_v1.blast_pnl_inventory",
   "chain_read_v1.blast_pnl_period",
   "chain_read_v1.blast_pnl_receipt_coverage",
   "chain_read_v1.blast_pnl_receipt_movements",

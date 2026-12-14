@@ -4,6 +4,7 @@ export const SOCIAL_PAGE_PATHS = {
   presales: "/presale",
   notifications: "/notifications",
   claims: "/claims",
+  leaderboard: "/leaderboard",
   invites: "/invites",
   settings: "/settings",
   signIn: "/sign-in",

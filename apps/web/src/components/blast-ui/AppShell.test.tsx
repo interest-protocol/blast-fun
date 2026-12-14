@@ -40,7 +40,7 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
   );
 }
 
-test("the rail is the helmet, Launch, then Home, Swap and Search, then feedback, theme and the bell at its foot, each named beside its icon", () => {
+test("the rail is the helmet, Launch, then Home, Swap, Leaderboard and Search, then feedback, theme and the bell at its foot, each named beside its icon", () => {
   const html = shell();
   const document = new JSDOM(html).window.document;
   const rail = document.querySelector('nav[aria-label="Primary"]')!;
@@ -48,7 +48,7 @@ test("the rail is the helmet, Launch, then Home, Swap and Search, then feedback,
   assert.equal(brand.getAttribute("aria-label"), "Blast home");
   assert.equal(brand.getAttribute("href"), "/");
   assert.equal(brand.textContent, "Blast");
-  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Launch", "Home", "Swap", "Search"]);
+  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Launch", "Home", "Swap", "Leaderboard", "Search"]);
   // The open rail's names are decorative: each control keeps its own accessible name, and no tooltip is left.
   assert.ok(places.every((item) => item.classList.contains("navItem") && item.querySelector("svg") && item.querySelector('.navLabel[aria-hidden="true"]')?.textContent === item.getAttribute("aria-label")));
   assert.equal(rail.querySelector("[data-base-ui-tooltip-trigger], [data-popup-open]"), null);
@@ -307,4 +307,10 @@ test("the avatar is a 36px chip (44px on touch and phones)", async () => {
   const css = readFileSync(new URL("./AppShell.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.match(css, /\.topbarAvatar \{[^}]*width: 36px;[^}]*height: 36px;/);
   assert.match(css, /@media \(max-width: 760px\), \(pointer: coarse\) \{\s*\.topbarAvatar \{ width: 44px; height: 44px; \}/);
+});
+
+test("the public leaderboard has its own rail selection and the full page column", () => {
+  const page = new JSDOM(shell({}, "/leaderboard")).window.document;
+  assert.equal(page.querySelector('nav[aria-label="Primary"] [aria-current="page"]')?.getAttribute("href"), "/leaderboard");
+  assert.ok(page.querySelector("[data-no-aside]"));
 });
