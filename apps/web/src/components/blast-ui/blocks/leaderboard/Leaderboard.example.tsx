@@ -1,38 +1,29 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
-import { Leaderboard } from "./Leaderboard.tsx";
-import { sample } from "./example-board.ts";
+import { ExampleBoard } from "./Leaderboard.example.client.tsx";
 const examples: KitExample[] = [
   {
     id: "leaderboard-podium",
     title: "PnL leaderboard",
     frame: "both",
-    render: () => <Leaderboard load={async () => sample} />,
+    render: () => <ExampleBoard state="podium" />,
   },
   {
     id: "leaderboard-pending",
     title: "Waiting for rankings",
     frame: "both",
-    render: () => <Leaderboard load={() => new Promise(() => {})} />,
+    render: () => <ExampleBoard state="pending" />,
   },
   {
     id: "leaderboard-empty",
     title: "No ranked wallets",
     frame: "both",
-    render: () => (
-      <Leaderboard load={async () => ({ ...sample, wallets: [] })} />
-    ),
+    render: () => <ExampleBoard state="empty" />,
   },
   {
     id: "leaderboard-retry",
     title: "Rankings unavailable",
     frame: "both",
-    render: () => (
-      <Leaderboard
-        load={async () => {
-          throw Error("Unavailable");
-        }}
-      />
-    ),
+    render: () => <ExampleBoard state="retry" />,
   },
 ];
 export default examples;

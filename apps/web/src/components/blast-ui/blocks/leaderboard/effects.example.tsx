@@ -1,6 +1,6 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
 import styles from "./Leaderboard.module.css";
-import { Effects, Fireworks } from "./effects.tsx";
+import { Effects, Fireworks } from "./Leaderboard.example.client.tsx";
 import { StageLights } from "./art.tsx";
 const examples: KitExample[] = [
   {

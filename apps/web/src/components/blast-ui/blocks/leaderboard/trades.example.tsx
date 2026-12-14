@@ -1,6 +1,6 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
 import styles from "./Leaderboard.module.css";
-import { History } from "./trades.tsx";
+import { History } from "./Leaderboard.example.client.tsx";
 import { players } from "./example-board.ts";
 const examples: KitExample[] = [
   {

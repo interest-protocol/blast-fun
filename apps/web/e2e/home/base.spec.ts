@@ -1478,3 +1478,17 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   await press("l");
   await page.waitForURL((url) => url.pathname.startsWith("/launch"));
 });
+
+test("the dev catalog renders leaderboard loaders, trades, owner cards and fireworks", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", path: "about:blank", reducedMotion: true });
+  for (const [id, selector] of [
+    ["podium", '[data-place="1"]'],
+    ["trades", "text=No wins"],
+    ["card-owner", "text=Download"],
+    ["celebration", "canvas"],
+  ] as const) {
+    const response = await page.goto(`/dev/ui/frame/leaderboard-${id}`, { timeout: 90_000 });
+    assert.equal(response?.status(), 200, id);
+    await page.locator(selector).first().waitFor({ state: "attached" });
+  }
+});
