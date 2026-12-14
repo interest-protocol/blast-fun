@@ -415,7 +415,7 @@ function combinedSummary(url: URL) {
   return url.pathname === "/api/social/me/portfolio" && url.searchParams.get("view") === "summary" && !url.searchParams.has("wallet");
 }
 
-test("Launch loads the combined portfolio only when the phone header becomes visible", async (t) => {
+test("Launch keeps the selected wallet when switching to the phone header", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: true });
   let summaries = 0;
   page.on("request", (request) => {
@@ -424,12 +424,10 @@ test("Launch loads the combined portfolio only when the phone header becomes vis
   await page.goto("/launch", { waitUntil: "domcontentloaded", timeout: 30_000 });
   await page.locator("button[data-header-wallet]:visible").waitFor({ timeout: 30_000 });
   assert.equal(summaries, 0);
-  const [response] = await Promise.all([
-    page.waitForResponse((response) => combinedSummary(new URL(response.url())), { timeout: 30_000 }),
-    page.setViewportSize({ width: 390, height: 844 }),
-  ]);
-  assert.equal(response.status(), 200);
-  assert.equal(summaries, 1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("[data-header-launch]:visible > span.tab-ln-c").waitFor({ timeout: 30_000 });
+  await page.locator("button[data-header-wallet]:visible").waitFor({ timeout: 30_000 });
+  assert.equal(summaries, 0, "the phone frame also reads only the selected wallet");
 });
 
 for (const frame of ["desktop", "phone"] as const) {
@@ -494,7 +492,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await home.row("MOON").waitFor();
     assert.equal(new URL(page.url()).pathname, "/");
     assert.deepEqual(documents, [], "neither journey requests a new document");
-    assert.equal(combinedSummaries, frame === "phone" ? 1 : 0, "only the visible phone header reads the combined portfolio");
+    assert.equal(combinedSummaries, 0, "Profile and Home share the selected wallet on both layouts");
   });
 }
 

@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
 
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
-import { useOnPhone } from "./app-home/use-home-board";
 import { useWarmProfile } from "./use-warm-profile";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import { HeaderExtrasProvider } from "#web/components/blast-ui/header-extras.tsx";
@@ -93,12 +92,6 @@ function isLaunchOrProfile(pathname: string | null) {
   return pathname === LAUNCH_PATH || (pathname !== null && profileCallsignOf(pathname) !== null);
 }
 
-/** Home reads the selected wallet. On Launch and Profile only the phone bar shows the combined total. */
-function needsCombinedTotal(pathname: string | null, onPhone: boolean | null) {
-  if (isHomePath(pathname)) return false;
-  return !isLaunchOrProfile(pathname) || onPhone === true;
-}
-
 function useSocialHeader({
   pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message,
 }: Readonly<{
@@ -157,9 +150,8 @@ function SocialShellContent({
   const { desktopSession, headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message });
   const warmSettings = useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
   const setSound = useSoundSwitch();
-  const onPhone = useOnPhone();
   const portfolio = useShellPortfolio({
-    enabled: viewer.signedIn && needsCombinedTotal(pathname, onPhone),
+    enabled: viewer.signedIn && !isHomePath(pathname) && !isLaunchOrProfile(pathname),
     accountId: shellViewer?.accountId ?? null,
     getAccessToken: viewer.getAccessToken,
   });
