@@ -2,7 +2,7 @@
 
 import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
-import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
+import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { useId, useState, type ReactNode } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
@@ -12,17 +12,16 @@ import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
-import { IconButton } from "#web/components/blast-ui/Button.tsx";
-import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
-import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
-import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
+import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
+import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
+import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
 import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
-import styles from "./bonding-coin.module.css";
+import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
 export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; width: number; height: number }> }>) {
   const [failed, setFailed] = useState<string | null>(null);
@@ -162,7 +161,6 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   const displayCurrency = useCoinPriceCurrency();
   const currency = showCurrency ? displayCurrency : null;
   const quoteSymbol = currency?.quoteSymbol ?? reserveCurrency;
-  const currencyHeld = !currency && quoteSymbol != null;
   const hasPrice = price != null;
   if (!hasPrice && quoteSymbol == null && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null, amountsHidden)}>
@@ -170,16 +168,23 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
       {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} />}
       {activity}
     </div> : null}
-    {quoteSymbol != null && <div className={styles.priceControls} aria-hidden={currencyHeld || undefined}>
-      <Segmented
+    {quoteSymbol != null && <CurrencyControls coinHeader={coinHeader} currency={currency} quoteSymbol={quoteSymbol} />}
+  </div>;
+}
+
+function CurrencyControls({ coinHeader, currency, quoteSymbol }: Readonly<{
+  coinHeader: boolean; currency: ReturnType<typeof useCoinPriceCurrency>; quoteSymbol: string;
+}>) {
+  const currencyHeld = !currency;
+  return <div className={styles.priceControls} aria-hidden={currencyHeld || undefined}>
+      {coinHeader && currency ? <PriceCurrencySelect /> : <Segmented
         label="Price currency" size="sm"
         options={[["usd", "USD"], ["quote", quoteSymbol]]}
         value={currency?.currency ?? "usd"} onChange={(choice) => currency?.setCurrency(choice)}
         disabled={currencyHeld}
         optionDisabled={(choice) => choice === "usd" && currency?.rate === null && !currency.reading}
-      />
-    </div>}
-  </div>;
+      />}
+    </div>;
 }
 
 /** Reserve a pending move beside a cap. A confirmed absence (null) needs no space. */
@@ -198,7 +203,7 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, coinHe
   const lead = cap ? cap.figure : price;
   const leadReserve = cap ? cap.reserve : reserve;
   const headline = <>
-    <span className={coinHeader ? styles.quoteLabel : undefined}>{cap ? "Market cap" : priceLabel}</span>
+    <span className={coinHeader ? styles.quoteLabel : undefined} data-cap-label={coinHeader && cap ? "" : undefined}>{cap ? "Market cap" : priceLabel}</span>
     <PriceSlot price={lead} reserve={leadReserve} />
     <HeadlineChange cap={cap} change={change} reserve={leadReserve} />
   </>;
@@ -264,46 +269,19 @@ export function MarketOverview({
   </section>;
 }
 
-function CoinPriceCurrencyControl() {
-  const currency = useCoinPriceCurrency();
-  if (!currency) return null;
-  return <Segmented label="Price currency" size="sm"
-    options={[["usd", "USD"], ["quote", currency.quoteSymbol]]}
-    value={currency.currency} onChange={currency.setCurrency}
-    optionDisabled={(choice) => choice === "usd" && currency.rate === null && !currency.reading} />;
-}
-
 /** One terminal header: identity, live figures and market facts, with copyable metadata below. */
 export function CoinChartHeader({ identity, price, stats, pressure, metadata, showCurrency = true }: Readonly<{
   identity: ReactNode; price: ReactNode; stats?: ReactNode; pressure?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
 }>) {
   return <div className={styles.terminalHeader} data-coin-chart-header="" data-unit-shown="">
     <div className={styles.headerIdentity}>{identity}</div>
-    <div className={styles.headerMetadata}>{metadata}<span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span></div>
+    {metadata && <CoinMetadataRow metadata={metadata} stats={stats} showCurrency={showCurrency} />}
     <div className={styles.headerPrice}>{price}</div>
-    {showCurrency && <div className={styles.headerCurrency}><CoinPriceCurrencyControl /></div>}
+    {showCurrency && <div className={styles.headerCurrency}><PriceCurrencySelect /></div>}
     {/* The facts and the bar under them share the one area, so the board's reading order holds at
         every width and a coin with no facts row still gets its pressure. */}
     {(stats || pressure) && <div className={styles.headerStats}>{stats}{pressure}</div>}
   </div>;
-}
-
-/** Secondary phone information stays available without taking height from the plot. */
-function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadata: ReactNode; stats?: ReactNode; showCurrency: boolean }>) {
-  const [open, setOpen] = useState(false);
-  const title = useId();
-  return <>
-    <IconButton variant="ghost" size="touch" aria-label="Token details and price currency" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><InfoIcon /></IconButton>
-    <Sheet labelledBy={title} open={open} onRequestClose={() => setOpen(false)}>
-      <SheetClose onClick={() => setOpen(false)} />
-      <SheetHeading id={title} title="Token details" />
-      <div className={styles.headerDetails}>
-        {showCurrency && <div className={styles.detailsCurrency}><span>Price currency</span><CoinPriceCurrencyControl /></div>}
-        <div className={styles.detailsStats}>{stats}</div>
-        <div className={styles.detailsMetadata}>{metadata}</div>
-      </div>
-    </Sheet>
-  </>;
 }
 
 /**
@@ -312,7 +290,7 @@ function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadat
  * the name, the price and the controls sit above the candles; a wider screen does not show it.
  */
 /** The window's buying against its selling, as the board draws it under the plot. */
-export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number; unpriced: number }>;
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number; unpriced: number; window: string }>;
 
 /**
  * Which way the window leaned, in one line a trader can read without arithmetic.
@@ -325,14 +303,40 @@ export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; 
  * truth is "not known" -- but it keeps the band's height, so the chart above does not drop 30px
  * when a late read lands. Reserved and empty, never collapsed.
  */
+/**
+ * Dollars bought less dollars sold, with its own sign: "Net +$4.1K", "Net \u2212$920".
+ *
+ * A true minus sign, not a hyphen, because this sits beside percentages in the same line and a
+ * hyphen reads as a dash between two figures. A net of nothing is "Net $0", not "Net +$0": a
+ * window that bought and sold the same did not lean, and a plus sign would say it leaned up.
+ */
+function netText(pressure: Pressure): string {
+  const net = pressure.bought - pressure.sold;
+  const size = readableUsd(String(Math.abs(net)));
+  return net === 0 ? `Net ${size}` : `Net ${net > 0 ? "+" : "\u2212"}${size}`;
+}
+
 export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }>) {
+  const { amountsHidden } = useShellPrefs();
   // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
-  // cannot read as "balanced") and a blank row of the same type, so the two states measure alike
+  // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
   // whatever the font does.
+  //
+  // The same shape means all three cells, not one blank span. With one, the filled row and the
+  // reserved row agreed only as long as the filled one stayed a single line; measured at 390px the
+  // filled row ran to two and the band grew by 17px when a late read landed. The cells are here and
+  // the CSS lays the row out in a fixed number of lines at each width, so neither state can wrap
+  // into a height the other does not have.
   if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-empty="">
     <div className={styles.pressureTrack} />
     <p className={styles.pressureRow}>
-      <span>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
+      {/* Three cells, because the filled row has three and a band at two shapes is a band that
+          moves. `pressureReserve` is `dev`'s: under 21rem each side's wallet count wraps to a line
+          of its own, so the empty state has to reserve that line on each side or the card is one
+          line shorter before its figures land than after. */}
+      <span className={styles.pressureBuySide}>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
+      <span className={styles.pressureNet}>&nbsp;</span>
+      <span className={styles.pressureSellSide}>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
     </p>
   </div>;
   const total = pressure.bought + pressure.sold;
@@ -350,10 +354,14 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
     </svg>
     <p className={styles.pressureRow}>
       <span className={styles.pressureBuySide}>
-        <b>{buyShare}%</b> buying<span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
+        Buying <b>{amountsHidden ? HIDDEN_AMOUNT : readableUsd(String(pressure.bought))}</b><span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
       </span>
+      {/* The board's middle figure: which way the window leaned, in dollars, and which window it is.
+          The amounts either side say how the window split; this says how much it was, and a
+          window named here cannot be mistaken for the range the chart happens to be showing. */}
+      <span className={styles.pressureNet}>{amountsHidden ? HIDDEN_AMOUNT : netText(pressure)} · {pressure.window}</span>
       <span className={styles.pressureSellSide}>
-        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span>selling <b>{100 - buyShare}%</b>
+        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span><b>{amountsHidden ? HIDDEN_AMOUNT : readableUsd(String(pressure.sold))}</b> Selling
       </span>
     </p>
     {/* A trade the read could not price is left out of the split rather than counted as nothing, and
@@ -364,18 +372,13 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
   </div>;
 }
 
-/**
- * How a check reads: a share low enough to ignore, one worth a look, one worth stopping at.
- *
- * The bands are this change's one product judgment -- nothing in the contracts or the design system
- * sets them -- so they live here, named, rather than scattered as literals through the panel. They
- * are deliberately generous at the top: on a curve the earliest buyers hold most of the supply by
- * construction, so a bonding coin with a concentrated top ten is ordinary rather than alarming, and
- * a panel that shouts at every new coin teaches people to ignore it.
- */
-const CHECK_BANDS: Readonly<Record<"top10" | "dev", readonly [number, number]>> = {
-  top10: [2_000, 4_000],
-  dev: [500, 1_500],
+/** Exclusive upper bounds in basis points, from the Coin checks board. */
+const CHECK_BANDS: Readonly<Record<"top10" | "dev" | "snipers", readonly [number, number]>> = {
+  top10: [2_500, 4_000],
+  dev: [500, 1_200],
+  // The board's own bands for snipers (note n1): clean under 3%, watch under 8%, risky at or above.
+  // Tighter than the creator's because a sniper has already shown what it does with the coin.
+  snipers: [300, 800],
 };
 
 type CheckState = "ok" | "watch" | "risk";
@@ -383,14 +386,11 @@ type CheckState = "ok" | "watch" | "risk";
 /**
  * The checks the board names, in its order, less the ones no read answers.
  *
- * Note n1 asks for six: top ten, creator, snipers, fresh wallets, liquidity, supply. Three of them
- * have data on the read this page makes. `sniper_bps` and `insider_bps` ride on the lane stat
- * Home's stream carries and this page's does not decode; supply is on the market read, which the
- * page does not make. None of the three is drawn greyed, pending or as a dash: a check with no
- * measurement behind it is not a check, and a row that only ever says "unknown" teaches people to
- * skip the block.
+ * Only measured risk checks contribute to the verdict. The New to Blast
+ * buyer share is descriptive and has its own coverage and UTC boundary.
+ * Mint authority stays with supply in Tokenomics.
  */
-const CHECK_KEYS = ["top10", "dev", "liq"] as const;
+const CHECK_KEYS = ["top10", "dev", "snipers", "liq"] as const;
 
 /** "top 10", "top 10 and dev", "top 10, dev and liq": the checks a verdict is drawn from, named. */
 function listed(names: readonly string[]): string {
@@ -403,9 +403,9 @@ const VERDICT: Readonly<Record<CheckState, string>> = { ok: "Clean", watch: "Mix
 function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | undefined {
   if (stat.none) return undefined;
   if (key === "dev" && stat.sold) return "risk";
-  const band = key === "top10" ? CHECK_BANDS.top10 : key === "dev" ? CHECK_BANDS.dev : undefined;
+  const band = key === "liq" ? undefined : CHECK_BANDS[key];
   if (!band) return undefined;
-  return stat.value <= band[0] ? "ok" : stat.value <= band[1] ? "watch" : "risk";
+  return stat.value < band[0] ? "ok" : stat.value < band[1] ? "watch" : "risk";
 }
 
 /**
@@ -423,7 +423,7 @@ function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | 
  * the shape of the block leaking out through a number; the names say the same thing without the
  * question, and stay right when a third band arrives.
  */
-export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
+export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; buyerCheck?: ReactNode }>) {
   const rows = CHECK_KEYS.flatMap((key) => {
     const stat = stats[key];
     return stat ? [[key, stat, bandOf(key, stat)] as const] : [];
@@ -432,7 +432,7 @@ export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
   const judged = rows.filter(([, , state]) => state !== undefined);
   const states = judged.map(([, , state]) => state);
   const worst: CheckState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
-  return <section className={clsx(styles.card, styles.checks)} aria-labelledby="coin-checks">
+  return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
       {worst ? <span role="group" aria-label={`${VERDICT[worst]} on ${listed(judged.map(([key]) => STAT_WORD[key].toLowerCase()))}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
@@ -445,33 +445,71 @@ export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
             phone, where there is no hover at all. */}
         <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
       </div>)}
+      {buyerCheck}
     </dl>
   </section>;
 }
 
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
-  return <section className={clsx(styles.card, styles.marketChart, fadeCard.surface)} data-coin-surface="" aria-label="Price chart">
+  return <section className={clsx(styles.card, styles.marketChart)} data-coin-surface="" aria-label="Price chart">
     {head}{children}
     {foot ? <div className={styles.chartFoot} data-chart-foot="">{foot}</div> : null}
   </section>;
 }
 
-type ActivityTab = "trades" | "holders" | "posts";
-const ACTIVITY_TABS = [["trades", "Trades"], ["holders", "Holders"], ["posts", "Posts"]] as const;
+type ActivityTab = "holders" | "trades" | "posts" | "top";
+/*
+ * Holders leads and is the default at both widths (Jose, 2026-12-11, from a Fomo coin page): "who
+ * else is in this, and why" is what a trader opens a coin to find out, and a tape that opens on
+ * anonymous trades answers it last.
+ *
+ * The optional ranking comes from the full coin ledger, including complete exits.
+ */
+const ACTIVITY_NAMES: Record<ActivityTab, string> = { holders: "Holders", trades: "Trades", top: "Top traders", posts: "Theses" };
+const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => [key, ACTIVITY_NAMES[key]] as const);
 
-/** `lazy` mounts each tab when first shown; `lazyHolders` defers only Holders (the live screen keeps trades streaming). */
-export function CoinTradingActivity({ trades, holders, posts, lazy = false, lazyHolders = false }: Readonly<{
-  trades: ReactNode; holders: ReactNode; posts?: ReactNode; lazy?: boolean; lazyHolders?: boolean;
+/**
+ * Theses waits to be asked, always. Its slot reads the theses list *and* mounts the wallet-signing
+ * provider on mount, so a hidden mounted tab costs every visitor a request and a signing provider
+ * for a tab they did not open. Before Holders led it sat in a closed disclosure and never mounted
+ * its contents, so this is not a saving: it is keeping what the page already had.
+ *
+ * `lazy` mounts each tab when first shown. Trades is NOT deferred, though Holders now leads and it
+ * would be the obvious saving: the Trades panel is what publishes the page's latest trade, and the
+ * chart header's Last-trade pill reads it from that publication. Deferred, the pill opened empty on
+ * every visit and filled only once a trade arrived on the stream or the reader opened the tab --
+ * and on a quiet coin, never.
+ *
+ * The publication belongs in the data layer rather than in a panel, and when it moves there Trades
+ * can be deferred again. Until then this stays mounted behind `hidden`, which is what it did before
+ * Holders led, so the change costs nothing it was not already costing.
+ *
+ * `defaultTab` has no default on purpose: which destination a screen opens on is a product decision
+ * for that screen, and a silent default is how one route drifts from another. The coin page opens
+ * on Holders. The sale page still opens on Trades; the presale board says Holders there too, and
+ * that move lands with the presale screen and its own tests rather than silently here.
+ */
+export function CoinTradingActivity({ trades, holders, posts, top, defaultTab, coin = false, lazy = false, reserve = false }: Readonly<{
+  trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean; reserve?: boolean;
 }>) {
   const phone = usePhoneLayout();
-  const [tab, setTab] = useState<ActivityTab>("trades");
+  const [tab, setTab] = useState<ActivityTab>(defaultTab);
   const id = useId();
-  const panels = { trades, holders, posts };
-  const tabs = posts == null ? ACTIVITY_TABS.slice(0, 2) : ACTIVITY_TABS;
-  return <section className={styles.card} aria-label="Trading activity">
-    <Segmented label="Trading activity" options={tabs} value={tab} onChange={setTab} stretch={phone} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />
-    {tabs.map(([key]) => <div className={styles.activityPanel} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
-      {(tab === key || !(lazy || (lazyHolders && key === "holders"))) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
+  const panels = { holders, trades, posts, top };
+  const tabs = ACTIVITY_TABS.filter(([key]) => (key !== "posts" && key !== "top") || panels[key] != null);
+  return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
+    {coin ? <UnderlineTabs<ActivityTab> label="Trading activity" instant panelGroup={id}
+      tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
+      shortNames={phone ? { top: "Top" } : undefined} tab={tab} onTab={setTab} />
+      : <Segmented label="Trading activity" size="md" options={tabs} value={tab} onChange={setTab}
+        stretch={phone} wrap={top != null} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />}
+    {/*
+      * Every panel reserves the same height, so switching tabs moves nothing under the card and the
+      * column beside the rail grows no dead band. The board measured 436px for four tabs; the rule
+      * is written against the panel, not a tab count, so it keeps holding when the fourth returns.
+      */}
+    {tabs.map(([key]) => <div className={styles.activityPanel} data-reserve={reserve || undefined} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
+      {(tab === key || !(lazy || key === "posts" || key === "top" || (coin && key === "holders"))) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
     </div>)}
   </section>;
 }

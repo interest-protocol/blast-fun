@@ -12,13 +12,13 @@ import styles from "./Seg.module.css";
 type AccessibleName = { "aria-label": string } | { "aria-labelledby": string };
 
 type SegLook = {
-  /** `sm` 28 px tall segments (toolbars), `md` 34 (the default), `lg` 40. */
+  /** `sm` 28 px tall segments (toolbars), `md` 32 (the default), `lg` 40. */
   size?: "sm" | "md" | "lg";
-  /** `.fit`: each segment as wide as its content instead of an equal share of the row. */
+  /** `.fit`: equal segments sized to the widest label. */
   fit?: boolean;
-  /** `.float`: a glass bar of its own, floating over content. */
+  /** `.float`: a larger control for floating over content. */
   float?: boolean;
-  /** `.in-glass`: a darker well, for a control sitting on a glass bar. */
+  /** `.in-glass`: kept for existing glass layouts. The segment surface is opaque in all contexts. */
   inGlass?: boolean;
   /** Layout only (flex basis, margins). */
   className?: string;
@@ -152,6 +152,7 @@ export function Seg<V extends string>({
           className={item.className}
           disabled={item.disabled}
           key={item.value}
+          title={item.label == null ? item["aria-label"] : undefined}
           nativeButton
           render={<button type="button" />}
           value={item.value}

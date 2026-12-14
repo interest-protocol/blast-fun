@@ -45,7 +45,7 @@ function usePayBalanceText(signedIn: boolean, balances: Readonly<Record<QuickPay
 
 /**
  * The header's money: your balance pill, which opens the portfolio drawer (its Deposit, Withdraw and Bridge
- * open as pages inside it, drawn by a wallet host of their own), then the ⚡ Preset. A guest sees the Preset only.
+ * open as pages inside it, drawn by a wallet host of their own), then the ⚡ Preset.
  *
  * This is the shell's, not Home's. It reads the preset from shell state, so the figures it shows and the
  * figures ⚡ spends are the same ones on every page, and switching page cannot quietly change them.
@@ -68,7 +68,8 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
   const payBalances = usePayBalanceText(signedIn, balances);
   const pages = useDrawerPages(!loading && desktop?.open === true);
   const [quick, setQuick] = usePresetPrefs();
-  if (loading) return <DesktopMoneySkeleton guest={accountState === "guest-pending"} switching={switching} />;
+  if (accountState === "guest" || accountState === "guest-pending") return null;
+  if (loading) return <DesktopMoneySkeleton switching={switching} preset={quick.amount && `${quick.amount} ${quick.pay.toUpperCase()}`} />;
   const change = presetHandlers(setQuick);
   const presetPop = (
     <DesktopPreset
@@ -79,7 +80,6 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
       {...preset}
     />
   );
-  if (!signedIn) return presetPop;
   const drawer = desktop ? { ...desktop, hotkey: keys?.portfolio, onSwap: onCashSwap, ...pages } : null;
   return <>
     <DesktopBalance onWallet={() => openWallet("deposit")} portfolio={drawer} />

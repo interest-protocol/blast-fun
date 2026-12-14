@@ -10,6 +10,8 @@ export type AccountSession = "privy" | "wallet";
 
 // Share the verification lock across the wallet trigger and its neighboring controls.
 let verifyingSwitch = false;
+let preview: import("./wallet-switch-preview").PendingSwitch | undefined;
+export const accountSwitchPreview = () => preview;
 const switchListeners = new Set<() => void>();
 
 export function subscribeAccountSwitch(listener: () => void): () => void {
@@ -21,7 +23,8 @@ export function accountSwitchPending(): boolean {
   return verifyingSwitch || accountSwitch.signal.aborted;
 }
 
-export function setAccountSwitchVerifying(verifying: boolean): void {
+export function setAccountSwitchVerifying(verifying: boolean, next?: typeof preview): void {
+  preview = verifying ? next : undefined;
   verifyingSwitch = verifying;
   for (const listener of switchListeners) listener();
 }

@@ -12,10 +12,10 @@ import { tabMarketStream } from "../market-stream-hub";
 import { useMarketPoll } from "../use-market-poll";
 import { createActivityReader, readFlow } from "./activity-client";
 import { browserAnchorPorts, keepAnchorInView } from "./anchor-keeper";
-import { createActivityFeed, linkTarget, listStart, shownActivity } from "./activity-feed";
+import { chartActivityRows, createActivityFeed, linkTarget, listStart, shownActivity } from "./activity-feed";
 import { followLiveTrades } from "./activity-live";
 import type { PageOutcome } from "./activity-model";
-import { usePublishWalletTrades } from "./wallet-trades";
+import { useLaunchWallet, usePublishWalletTrades } from "./wallet-trades";
 import { dustQuoteUsd, isTradeUnderDollar, tradeFloor } from "./small-trades";
 import { recordedTradeUsd } from "../chart/last-trade-usd";
 import { useCoinPriceCurrency } from "../chart/CoinPriceCurrency";
@@ -25,7 +25,6 @@ import { useLiveScreen } from "../coin/LiveScreen";
 
 export { TradeListSkeleton } from "./ActivityView";
 
-const NO_ROWS: readonly ActivityRow[] = [];
 const skipSubscription = () => () => {};
 
 /**
@@ -48,6 +47,7 @@ export type ActivitySource = Readonly<{
    * Absent, the list only polls.
    */
   livePools?: readonly string[];
+  publicStartMs?: number;
 }>;
 
 type CoinActivityProps = Readonly<{
@@ -102,10 +102,9 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const quoteUsd = dustQuoteUsd(source.units.quoteType, useCoinPriceCurrency(), source.units.quoteUsd);
   const isUnder = (row: ActivityRow, floor?: Exact) => isTradeUnderDollar({ usd: recordedTradeUsd(row.volumeUsd), quote: row.amounts.quote, decimals: source.units.quoteDecimals, quoteUsd }, floor);
   const shownTrade = (row: ActivityRow) => isActivityTrade(row) && !isUnder(row, tradeFloor(false));
-  const lastTrade = start === null
-    ? activity.newer?.rows.find(shownTrade) ?? activity.view?.rows.find(shownTrade)
-    : null;
-  usePublishWalletTrades(activity.view?.rows ?? NO_ROWS, lastTrade ?? null);
+  const chartRows = useMemo(() => chartActivityRows(state), [state]);
+  const lastTrade = start === null ? chartRows.find(shownTrade) : null;
+  usePublishWalletTrades(chartRows, lastTrade ?? null);
   const scrolled = useRef(false);
   const showTape = Boolean(compact && !anchor);
   const recent = useSyncExternalStore(showTape ? tape.subscribe : skipSubscription, tape.snapshot, tape.serverSnapshot);
@@ -116,7 +115,10 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const [hideSmallTrades, setHideSmallTrades] = useState(true);
   const following = useRef<ReturnType<typeof followLiveTrades> | null>(null);
   const historyOpen = useRef(false);
-  const hidesLive = useEffectEvent((row: ActivityRow) => showTape && isUnder(row, tradeFloor(hideSmallTrades)));
+  // Only the table filters small Dev trades. Keep the chart and its marks in sync.
+  const launcher = useLaunchWallet();
+  const hidesLive = useEffectEvent((row: ActivityRow) => showTape &&
+    isUnder(row, tradeFloor(hideSmallTrades && (!launcher || row.actor !== launcher))));
   const smallTradeFilter = useMemo(() => [hideSmallTrades, (hide: boolean) => {
     setHideSmallTrades(hide);
     if (!hide) following.current?.showHidden();
@@ -140,6 +142,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
       feed,
       recentOnly,
       historyOpen: historyOpen.current,
+      publicStartMs: source.publicStartMs,
       hides: (row) => hidesLive(row),
       onState: (state) => setStream({ key: poolsKey, live: state === "live" }),
       schedule: (run, ms) => {
@@ -154,7 +157,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
       following.current = null;
       follow();
     };
-  }, [feed, launchId, network, deployment, poolsKey, recentOnly]);
+  }, [feed, launchId, network, deployment, poolsKey, recentOnly, source.publicStartMs]);
   useMarketPoll({
     live,
     stopWhileLive: liveScreen,

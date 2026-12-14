@@ -5,12 +5,13 @@ import { traderProfilesSchema, type TraderProfile } from "@blast/core/modules/so
 import { tradeWalletLabels, WALLET_LABELS, type WalletLabel } from "#web/components/launchpad/activity/wallet-labels.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
+import { HOME_CHART_TRADES_MAX, type HomeChartTrade } from "@blast/core/web/contracts/coin-market.ts";
 import type { Bar } from "./kline-model.ts";
 
 type TraderIdentity = Readonly<{ address: string; profile?: never } | { address: null; profile: TraderProfile }>;
 
 /** One trade by a wallet or public profile. `id` is the activity row's position, unique per event. */
-export type PersonTrade = TraderIdentity & Readonly<{ id: string; timestampMs: number; side: "buy" | "sell"; usd: number | null; labels: readonly WalletLabel[] }>;
+export type PersonTrade = TraderIdentity & Readonly<{ anonymous?: true; id: string; timestampMs: number; side: "buy" | "sell"; usd: number | null; labels: readonly WalletLabel[] }>;
 
 /** One trader on one bar. `bought`/`sold` are USD, null when a trade's size is unknown. */
 export type Person = TraderIdentity & Readonly<{
@@ -38,10 +39,44 @@ export function personTrades(rows: readonly ActivityRow[], deployer: string | nu
     const quote = row.amounts.quote;
     let usd: number | null = null;
     if (row.volumeUsd !== undefined) usd = servedUsd(row.volumeUsd, quote);
-    else if (quote !== undefined && quoteDecimals !== null && quoteUsd !== null) usd = Number(shiftDecimal(quote.toString(), -quoteDecimals)) * Number(quoteUsd);
+    else if (row.actor !== deployer && quote !== undefined && quoteDecimals !== null && quoteUsd !== null) usd = Number(shiftDecimal(quote.toString(), -quoteDecimals)) * Number(quoteUsd);
     const side = row.kind === "curve_buy" || row.kind === "venue_buy" ? "buy" : "sell";
     return [{ id: row.position, address: row.actor, timestampMs: row.timestampMs, side, usd: usd !== null && Number.isFinite(usd) ? usd : null, labels: tradeWalletLabels(row, deployer) }];
   });
+}
+
+/** Keep a bounded set when the activity list rolls past a launcher's trades. */
+export function retainCreatorTrades(previous: readonly PersonTrade[], trades: readonly PersonTrade[]): readonly PersonTrade[] {
+  const creators = trades.filter(t => t.labels.includes("deployer"));
+  if (!creators.length) return previous;
+  const byId = new Map(previous.map(t => [t.id, t]));
+  for (const trade of creators) byId.set(trade.id, trade);
+  return [...byId.values()].sort((a, b) => b.timestampMs - a.timestampMs).slice(0, HOME_CHART_TRADES_MAX);
+}
+
+/** Match events by their full cursor. The public history owns naming and execution
+ * dollars for covered events, including unknown dollars. Preserve live labels. */
+export function includeCreatorTrades(activity: PersonTrade[], history: readonly HomeChartTrade[] | undefined, launcher: string | null, retained: readonly PersonTrade[] = []): PersonTrade[] {
+  if (!launcher) return activity;
+  const merged = new Map([...retained, ...activity].map(trade => [trade.id, trade]));
+  for (const trade of history ?? []) {
+    const id = trade.entry_id.slice(2);
+    const { actor } = trade;
+    if (actor.type === "address" && actor.address !== launcher) continue;
+    const live = merged.get(id);
+    if (live && !live.labels.includes("deployer")) continue;
+    const identity = actor.type === "account"
+      ? { address: null, profile: { callsign: actor.callsign, avatarUrl: actor.avatar_url } }
+      : { address: actor.address, anonymous: true as const };
+    merged.set(id, { ...identity, id, timestampMs: trade.timestamp_ms, side: trade.side, labels: live?.labels ?? ["deployer"],
+      usd: trade.usd === null ? null : servedUsd(trade.usd, trade.quote_atoms) });
+  }
+  return [...merged.values()];
+}
+
+/** Dev trades belong to the launch chart independently of the optional trader layer. */
+export function visibleTrades(trades: readonly PersonTrade[], showTraders: boolean) {
+  return showTraders ? trades : trades.filter(trade => trade.labels.includes("deployer"));
 }
 
 /** A trader's dollars as the bubbles print them; under a cent by `dollarsText`, so a real trade never reads `$0`. */
@@ -84,11 +119,14 @@ export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], 
   for (const trade of trades) {
     const index = barIndex(bars, trade.timestampMs);
     if (index === null || (interval && bars[index]!.timestamp !== candleBucketStart(interval, trade.timestampMs))) continue;
-    const key = `${index}:${traderKey(trade)}`;
+    // One launcher per launch, even when only some events have public profiles.
+    const key = `${index}:${trade.labels.includes("deployer") ? "@launcher" : traderKey(trade)}`;
     const person: Held = held.get(key) ?? {
       identity: trade.address === null ? { address: null, profile: trade.profile } : { address: trade.address },
       index, bought: 0, sold: 0, buys: 0, sells: 0, labels: new Set(), lastMs: trade.timestampMs, trades: [],
     };
+    // A named event cannot reveal its account for a trade before naming.
+    if (trade.address !== null) person.identity = { address: trade.address };
     if (trade.side === "buy") { person.buys++; person.bought = addUsd(person.bought, trade.usd); } else { person.sells++; person.sold = addUsd(person.sold, trade.usd); }
     person.trades.push(trade);
     for (const label of trade.labels) person.labels.add(label);
@@ -106,9 +144,12 @@ export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], 
       lastMs: person.lastMs,
       trades: [...person.trades].sort((a, b) => b.timestampMs - a.timestampMs),
     };
-  }).sort((a, b) => b.lastMs - a.lastMs);
-  // Own first, then newest; the layout keeps the visible ones up to MAX_PEOPLE.
-  return [...people.filter((person) => person.own), ...people.filter((person) => !person.own)];
+  });
+  return people.sort((a, b) => priority(b) - priority(a) || b.lastMs - a.lastMs);
+}
+
+function priority(person: Person): number {
+  return person.own ? 2 : Number(person.labels.includes("deployer"));
 }
 
 /** A bar on screen: its x, and the y of its high (`top`) and low (`bottom`), in px. */
@@ -217,7 +258,7 @@ const rightEdge = (stack: readonly Bubble[], size: number) =>
  * it fits with its gap; the viewer's own bubbles always show.
  */
 function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, spans = [], halfBar = 0 }: DrawnPrice): Bubble[] {
-  const ranked = [...placed].sort((a, b) => Number(b.person.own) - Number(a.person.own) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
+  const ranked = [...placed].sort((a, b) => priority(b.person) - priority(a.person) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
   const own = ranked.filter((entry) => entry.person.own).length;
   const roomFor = (limit: number) => Math.max(own, ranked.length > limit ? limit - 1 : limit);
   // Centred on the people a full stack shows, but no further left than `least`, where it clears the column before.
@@ -304,6 +345,14 @@ function mergeProfile(known: SeenProfile | undefined, profile: TraderProfile, si
   const same = known?.profile.callsign === profile.callsign;
   if (known && same && known.sinceMs <= sinceMs && known.profile.avatarUrl === profile.avatarUrl) return null;
   return { profile, sinceMs: known && same ? Math.min(known.sinceMs, sinceMs) : sinceMs };
+}
+
+/** Cached profiles must cover every trade on the candle. Public history can explicitly withhold a name. */
+export function bubbleProfile(person: Person, seen: ReadonlyMap<string, SeenProfile>, own: TraderProfile | null): TraderProfile | null {
+  if (person.address === null) return person.profile;
+  const first = person.trades.at(-1);
+  if (!first || person.trades.some(trade => trade.anonymous)) return null;
+  return person.own ? own : profileAt(seen, person.address, first.timestampMs);
 }
 
 /** The profile to show for a wallet's trade at `timestampMs`, if one is known for that time. */

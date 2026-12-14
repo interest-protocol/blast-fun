@@ -2,27 +2,35 @@ import { divideExact, exactAtoms, exactDecimal, exactText, groupedExact, multipl
 import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 
-/** A holder's coin in the account's PnL: the basis of the coins its history accounts for (null when unknown), and those coins, in atoms. */
+/** A holder's coin in the active wallet's PnL: the basis of the coins its history accounts for (null when unknown), and those coins, in atoms. */
 export type HeldCoin = Pick<PnlAsset, "basis_usd" | "tracked_balance">;
 
-/** "Entry cap $12K · +$340 · +600%": the market cap the holder bought in at, and the P&L at today's. */
-export type HolderLine = Readonly<{ entry: string; pnl: string; percent: string; tone: "up" | "down" | "flat" }>;
+/** "Entry cap $12K · +$340 · +600%": the entry price scaled to today’s supply, and the P&L at today's. */
+export type HolderLine =
+  | Readonly<{ value: string; basis: null; entry?: never; pnl?: never; percent?: never; tone?: never }>
+  | Readonly<{ value: string; basis: string; entry: string; pnl: string; percent: string; tone: "up" | "down" | "flat" }>;
 
 /**
  * The holder's entry and P&L in market-cap terms. The average cost per coin times the supply in
- * circulation is the market cap the holder bought in at; the balance's share of today's market cap
- * is its value. Null for a non-holder, an unknown cost basis, or without today's market cap.
+ * circulation is the entry price scaled to today’s supply; the balance's share of today's market cap
+ * is its value. An unknown cost permits valuation alone.
  */
 export function holderLine(held: HeldCoin | null | undefined, supplyAtoms: bigint | string, capUsd: string | null): HolderLine | null {
-  if (!held || held.basis_usd === null) return null;
-  const basis = exactDecimal(held.basis_usd);
+  if (!held) return null;
   const balance = exactAtoms(held.tracked_balance, 0);
   const supply = exactAtoms(supplyAtoms, 0);
   const cap = exactDecimal(capUsd);
-  if (!basis?.n || !balance?.n || !supply?.n || !cap) return null;
-  const entry = divideExact(multiplyExact(basis, supply), balance);
+  if (!balance?.n || !supply?.n || balance.n > supply.n || !cap) return null;
   const value = divideExact(multiplyExact(cap, balance), supply);
-  if (!entry || !value) return null;
+  if (!value) return null;
+  const basis = exactDecimal(held.basis_usd);
+  if (!basis?.n) return { value: readableUsd(exactText(value)), basis: null };
+  const entry = divideExact(multiplyExact(basis, supply), balance);
+  if (!entry) return null;
+  return openPosition(value, basis, entry);
+}
+
+function openPosition(value: Exact, basis: Exact, entry: Exact): HolderLine | null {
   const gain = subtractExact(value, basis);
   const loss = gain ? null : subtractExact(basis, value);
   const move = gain ?? loss;
@@ -34,6 +42,8 @@ export function holderLine(held: HeldCoin | null | undefined, supplyAtoms: bigin
   const ratio = divideExact(move, basis, 3);
   if (!ratio) return null;
   return {
+    value: readableUsd(exactText(value)),
+    basis: readableUsd(exactText(basis)),
     entry: readableUsd(exactText(entry)),
     pnl: flat ? "$0" : `${sign}${readableUsd(exactText(move))}`,
     percent: flat ? "0%" : `${sign}${gainPercent(ratio)}%`,

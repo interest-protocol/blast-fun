@@ -123,7 +123,11 @@ export class ChartStream {
       });
     } else this.options.onStatus?.("unavailable");
     // HTTP remains the fallback and periodically observes indexer lag/corrections during quiet markets.
-    const reads = this.visible() ? [...this.pools].filter(([, pool]) => pool.page === null).map(([key]) => this.load(key)) : [];
+    // A cached page can outlive its price proof. Keep its candles visible, but
+    // refresh a delayed snapshot now, joining any read already started by a fence.
+    const reads = this.visible() ? [...this.pools]
+      .filter(([, pool]) => pool.page === null || pool.section?.state === "stale")
+      .map(([key]) => this.load(key)) : [];
     if (!this.options.pollMs || !reads.length) this.poll();
   }
 
@@ -422,6 +426,11 @@ export class ChartStream {
     this.retry(key);
   }
 
+  private historySection(section: Section<PoolCandlePage>, close: string | undefined): Section<PoolCandlePage> {
+    if (section.state !== "available" || close === undefined || this.priceRemaining(section.provenance) > 0) return section;
+    return { ...section, state: "stale", reason: "expired-snapshot" };
+  }
+
   /**
    * Show a history read and its close. `follow`: the read reaches the stream's fence, so buffered
    * and later frames apply on top of it.
@@ -433,9 +442,11 @@ export class ChartStream {
     this.pending.delete(key);
     this.pendingPrices.delete(key);
     pool.page = page;
-    pool.section = section;
-    pool.untouched = checkpoint;
     const close = latestClose(page);
+    // REST cache age and the upstream lag at the time of the read are independent.
+    // Keep an expired close inspectable without presenting it as the live price.
+    pool.section = this.historySection(section, close);
+    pool.untouched = checkpoint;
     this.pending.add(key);
     // Both the history tail and live tape read up to the newest trade without a lower time bound.
     const empty = follow && section.state === "empty" && !(page.source === "curve" && page.migration);

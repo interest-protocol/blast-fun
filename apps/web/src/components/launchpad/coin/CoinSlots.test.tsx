@@ -263,17 +263,21 @@ test("an unconfirmed ID shows no source or lifecycle it cannot know", async () =
   assert.ok(!text(chart).includes("blast_curve:"));
 });
 
-test("the Holders destination reads the coin's native holder snapshot in the browser, through the app's market route", async () => {
+test("the Holders destination reads the social holders tape, which needs no blast-infra", async () => {
   const page = await coinPage(indexed("live"), freshAt("live"));
-  const holders = (shown: CoinPage, market?: Parameters<typeof coinTerminalSlots>[2]) =>
-    text(renderToStaticMarkup(<>{coinTerminalSlots(shown, undefined, market).holders}</>));
+  const markup = (shown: CoinPage, market?: Parameters<typeof coinTerminalSlots>[2]) =>
+    renderToStaticMarkup(<>{coinTerminalSlots(shown, undefined, market).holders}</>);
+  const holders = (shown: CoinPage, market?: Parameters<typeof coinTerminalSlots>[2]) => text(markup(shown, market));
 
-  const reading = holders(page, { expected: null });
-  assert.match(reading, /Loading Loading holders/);
-  assert.doesNotMatch(reading, /not connected yet/);
+  const reading = markup(page, { expected: null });
+  assert.match(reading, /aria-busy="true" aria-label="Holders are loading"/);
+  assert.doesNotMatch(text(reading), /not connected yet/);
 
-  // Without blast-infra's origin, or before the coin type is known, holders are Unavailable, never zero.
-  assert.match(holders(page), /Unavailable Holders couldn’t load/);
+  // The tape reads this app's own social holders route, so a page with no blast-infra origin waits
+  // on the same read rather than reading Unavailable. That is the point of leaving the native snapshot.
+  assert.match(markup(page), /aria-busy="true" aria-label="Holders are loading"/);
+
+  // Before the coin type is known, or on a launch nothing confirms, holders are Unavailable, never zero.
   const unknown: CoinPage = { ...page, curve: { state: "unavailable", reason: "unreachable" }, fresh: { status: "unavailable", reason: "down" } };
   assert.match(holders(unknown, { expected: null }), /Unavailable Holders couldn’t load/);
   const unconfirmed: CoinPage = { ...page, confirmed: false };
@@ -365,6 +369,7 @@ test("the Activity destination reads the launch's activity and flow from blast-i
     anchor: "325910100:0:1:1",
     // The chart's pools: the list's trade frames ride the chart's stream.
     livePools: [CURVE_POOL_KEY],
+    publicStartMs: 1_790_200_000_000,
   });
 
   // After migration the venue pool's swaps are rows of the same classified list: no second list, no second read.
@@ -416,10 +421,10 @@ test("the Theses destination reads the launch's public theses and offers posting
   const open = theses(page, posting({ network: "mainnet", privyAppId: "privy-app", nonce: "n" }));
   assert.doesNotMatch(open, /Thesis are their authors' claims, not Blast's/);
   assert.match(open, /Loading Fetching thesis…/);
-  assert.match(open, /Post a thesis .* Post with Privy Post with wallet/);
+  assert.match(open, /Sign in to post a thesis/);
   assert.doesNotMatch(open, /not connected yet/);
   const walletOnly = theses(page, posting({ network: "mainnet", privyAppId: null, nonce: "n" }));
-  assert.match(walletOnly, /Post with wallet/);
+  assert.match(walletOnly, /Sign in to post a thesis/);
   assert.doesNotMatch(walletOnly, /Post with Privy/);
 
   const readOnly = theses(page);

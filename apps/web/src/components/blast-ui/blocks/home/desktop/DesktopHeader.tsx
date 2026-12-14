@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { HeaderPendingProfile, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
+import { HeaderPendingProfile, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
 import { SkeletonRegion } from "../../../Skeleton.tsx";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
@@ -14,7 +14,7 @@ import { SellReturn } from "../../../SellReturn.tsx";
 import { sellReturnLabel } from "../../../sell-return.ts";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
-import { LogOutIcon, ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
+import { LogOutIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import {
   KitMenu,
@@ -54,10 +54,7 @@ export type DesktopBuy = Readonly<{
   big?: boolean;
 }>;
 
-/**
- * An account menu row: a page (`href`) or an action that opens a sheet (`onPress`, e.g. Feedback).
- */
-export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & (Readonly<{ href: string; prefetch?: boolean }> | Readonly<{ onPress: () => void }>);
+export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode; href: string; prefetch?: boolean }>;
 
 export type DesktopHeaderProps = Readonly<{
   /** The latest buy; null before the first one arrives (the pill stays out). */
@@ -86,21 +83,16 @@ export type DesktopHeaderProps = Readonly<{
    * back link here (the coin page). The buy pill stays centred on the bar whatever sits here.
    */
   lead?: ReactNode;
-  /**
-   * The balance pill, ⚡ Preset and wallet switcher (signed out, the
-   * Preset alone, beside Sign in).
-   */
+  /** The signed-in balance, Quick Buy preset and wallet switcher. */
   money?: ReactNode;
   accountState?: HeaderAccountState;
   switchingWallet?: boolean;
-  guestMenu?: readonly DesktopAccountItem[];
   onSignIn?: () => void;
 }>;
 
 /**
  * The desktop Home bar: the live buy pill centred on it; on the right, money (balance and ⚡ Preset),
- * then you (the address pill and the account menu). Signed out, Sign in and optional preferences
- * stand in for you. When the bar narrows, the buy pill steps out first.
+ * then you (the address pill and the account menu). Guests see Sign in. When the bar narrows, the buy pill steps out first.
  */
 export function DesktopHeader({
   buy,
@@ -109,7 +101,6 @@ export function DesktopHeader({
   money,
   accountState = account ? "signed-in" : "guest",
   switchingWallet = false,
-  guestMenu,
   onSignIn,
   names,
 }: DesktopHeaderProps) {
@@ -129,21 +120,20 @@ export function DesktopHeader({
           {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
         </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
-          <div className={styles.money} data-header-money="">
-            {money ?? <DesktopMoneySkeleton guest={accountState === "guest" || accountState === "guest-pending"} switching={switchingWallet} />}
-          </div>
+          {(accountState === "signed-in" || accountState === "loading") && (
+            <div className={styles.money} data-header-money="">
+              {money ?? <DesktopMoneySkeleton switching={switchingWallet} />}
+            </div>
+          )}
           <div className={styles.account} data-header-account={accountState}>
             {accountState === "loading" ? (
               <span data-header-profile=""><HeaderPendingProfile /></span>
             ) : accountState === "signed-in" && account ? (
               <AccountMenu account={account} switchingWallet={switchingWallet} />
             ) : (
-              <>
-                <KitButton aria-disabled={accountState === "guest-pending" || undefined} className={styles.signIn} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest-pending" ? undefined : onSignIn}>
-                  Sign in
-                </KitButton>
-                {guestMenu?.length ? <AccountMenu account={{ menu: guestMenu }} guest /> : null}
-              </>
+              <KitButton aria-disabled={accountState === "guest-pending" || undefined} className={styles.signIn} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest-pending" ? undefined : onSignIn}>
+                Sign in
+              </KitButton>
             )}
           </div>
         </div>
@@ -153,25 +143,24 @@ export function DesktopHeader({
 }
 
 /** Same three slots from the server frame through verification and the first portfolio read. */
-export function DesktopMoneySkeleton({ guest = false, switching }: Readonly<{ guest?: boolean; switching: boolean }>) {
+export function DesktopMoneySkeleton({ switching, preset }: Readonly<{ switching: boolean; preset?: string }>) {
+  const preview = useWalletPreview();
   return (
     <SkeletonRegion className={styles.money} label={switching ? "Switching wallets" : "Loading wallet"}>
-      {guest ? null : <span data-header-balance="loading"><HeaderWalletSkeleton /></span>}
-      <span data-header-preset="loading"><HeaderWalletSkeleton /></span>
-      {guest ? null : <span data-header-wallet="loading"><HeaderWalletSkeleton /></span>}
+      <span data-header-balance="loading"><HeaderWalletSkeleton text={preview.balance} /></span>
+      <span data-header-preset="loading"><HeaderWalletSkeleton text={preview.address && !preview.amountsHidden ? preset : undefined} /></span>
+      <span data-header-wallet="loading" data-switch-address={preview.address}><HeaderWalletSkeleton text={preview.label} /></span>
     </SkeletonRegion>
   );
 }
 
 function AccountMenu({
   account,
-  guest = false,
   switchingWallet = false,
-}: Readonly<{ account: NonNullable<DesktopHeaderProps["account"]>; guest?: boolean; switchingWallet?: boolean }>) {
+}: Readonly<{ account: NonNullable<DesktopHeaderProps["account"]>; switchingWallet?: boolean }>) {
   const id = useId();
   const [own, setOwn] = useState(false);
   const shown = !switchingWallet && (account.menuOpen ?? own);
-  const label = guest ? "Preferences" : "Account";
   // The board lands on the first row when the menu opens.
   useLandFocus(shown, id, ".mm-i");
   return (
@@ -184,17 +173,17 @@ function AccountMenu({
         open={shown}
       >
         <KitMenuTrigger
-          aria-label={label}
-          data-header-profile={guest ? undefined : ""}
+          aria-label="Account"
+          data-header-profile=""
           disabled={switchingWallet}
           className={clsx(kitSlots.accountTrigger, styles.ball)}
         >
-          {guest ? <SettingsIcon /> : <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>}
+          <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>
         </KitMenuTrigger>
-        <KitMenuPopup aria-label={label} className={kitSlots.accountMenu} id={id}>
-          {account.menu.map((item) => "onPress" in item
-            ? <KitMenuItem icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
-            : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>)}
+        <KitMenuPopup aria-label="Account" className={kitSlots.accountMenu} id={id}>
+          {account.menu.map((item) => (
+            <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>
+          ))}
           {account.onLogOut ? <>
             <KitMenuSeparator />
             <KitMenuItem className={kitSlots.logOut} icon={<LogOutIcon />} onClick={account.onLogOut}>

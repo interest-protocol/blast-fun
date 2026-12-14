@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
+import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { usePrivySession, type PrivySession } from "#web/components/auth/privy-session.ts";
 import { useRestorePrivyWallet } from "#web/components/auth/privy-wallet-picker.ts";
 import type { ActivitySession } from "#web/components/analytics/account-activity.ts";
@@ -23,8 +24,9 @@ import {
   type PrivyAccountSeed,
 } from "./use-social-account";
 import { useWalletSession, WalletSessionProvider, type SwitchCandidate } from "./WalletSession";
-import { setAccountSwitchVerifying, switchAccountSession, type AccountSession } from "./account-selection";
+import { accountSwitchPreview, subscribeAccountSwitch, setAccountSwitchVerifying, switchAccountSession, type AccountSession } from "./account-selection";
 import { useActivePrivySession } from "./use-active-privy-session";
+import { HOME_FEED_ENDPOINT } from "./feed-client";
 import { showWallet } from "./app-home/wallet/wallet-store";
 import { viewerSession } from "./viewer-session";
 
@@ -53,7 +55,13 @@ export function SocialSession({ children, initialSelection = null, accountSeed }
   const activeClient = useRef(inherited);
   const activateVerified = useCallback((selection: AccountSession, candidate?: SwitchCandidate) => {
     showWallet(null);
-    const client = makeQueryClient();
+    const client = candidate?.client ?? makeQueryClient();
+    // Only the anonymous For You pages survive. Viewer overlays have their own cache.
+    const key = queryKeys.feed.list(HOME_FEED_ENDPOINT);
+    const feed = activeClient.current.getQueryState(key);
+    if (feed?.status === "success" && !feed.isInvalidated) {
+      client.setQueryData(key, feed.data, { updatedAt: feed.dataUpdatedAt });
+    }
     setScope((previous) => ({ client, selection, candidate, generation: previous.generation + 1 }));
   }, []);
   // Unlock only after the new tree commits and the old forms and signer callbacks have detached.
@@ -81,6 +89,53 @@ function useSessionAccount(accountSeed?: PrivyAccountSeed, candidate?: SwitchCan
   if (initialWallet && !pendingPortfolioWallet) setInitialWallet(undefined);
   return useMemo(() => pendingPortfolioWallet ? { ...account, pendingPortfolioWallet } : account,
     [account, pendingPortfolioWallet]);
+}
+
+// Keep the same non-interactive header across the verified viewer remount.
+// Drop the handoff after five seconds even if the network never settles.
+function useSwitchPreview(account: ReturnType<typeof useSessionAccount>, user?: string) {
+  const client = useAppQueryClient();
+  const switching = useSyncExternalStore(subscribeAccountSwitch, accountSwitchPreview, () => undefined);
+  const session = account.sessionIdentity;
+  const owner = account.account?.account_id;
+  const pending = switching && switching.source === client && switching.user === user
+    && switching.sourceSession === session && switching.sourceAccount === owner ? switching : undefined;
+  const [handoff, setHandoff] = useState(() => {
+    if (!switching || switching.target !== client || switching.user !== user || !owner || switching.sessionIdentity !== session) return;
+    const { address, snapshot } = switching;
+    return { address, snapshot, user, session, owner };
+  });
+  const retained = handoff && handoff.session === session && handoff.owner === owner && handoff.user === user ? handoff : undefined;
+  if (handoff && !retained) setHandoff(undefined);
+  const preview = pending ?? retained;
+  const [expiredAt, setExpiredAt] = useState(0);
+  const expires = preview?.snapshot?.expiresAt;
+  useEffect(() => {
+    if (!handoff) return;
+    const timer = setTimeout(() => setHandoff(undefined), 5_000);
+    return () => clearTimeout(timer);
+  }, [handoff]);
+  useEffect(() => {
+    if (!expires) return;
+    const timer = setTimeout(() => setExpiredAt(expires), Math.max(0, expires - Date.now()));
+    return () => clearTimeout(timer);
+  }, [expires]);
+  return useMemo(() => {
+    if (!preview) return;
+    const snapshot = expires && expires > expiredAt ? preview.snapshot : undefined;
+    return { address: preview.address, sui: snapshot?.sui, positions: pending ? undefined : snapshot?.positions };
+  }, [preview, expiredAt, expires, pending]);
+}
+
+function SwitchPreviewProvider({ account, privy, signingOut, children }: Readonly<{
+  account: ReturnType<typeof useSessionAccount>;
+  privy: ReturnType<typeof useActivePrivySession>;
+  signingOut: boolean;
+  children: ReactNode;
+}>) {
+  const preview = useSwitchPreview(account, privy.user?.id);
+  const visible = !signingOut && account.sessionStatus === "authenticated";
+  return <HeaderWalletPreview value={visible ? preview : undefined}>{children}</HeaderWalletPreview>;
 }
 
 function SocialSessionViewer({ children, accountSeed, candidate }: SessionContent & { candidate?: SwitchCandidate }) {
@@ -160,7 +215,9 @@ function SocialSessionViewer({ children, accountSeed, candidate }: SessionConten
         leaveWallet={leaveWallet}
       >
         {activityEnabled && <AccountActivity session={activitySession} />}
-        {children}
+        <SwitchPreviewProvider account={account} privy={privy} signingOut={signingOut}>
+          {children}
+        </SwitchPreviewProvider>
       </SocialViewerProvider>
     </SocialAccountContext>
   );

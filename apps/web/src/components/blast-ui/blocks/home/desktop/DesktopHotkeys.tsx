@@ -29,7 +29,7 @@ export type DesktopHotkeysProps = Readonly<{
 
 /**
  * Desktop Home's Hotkeys: every key Home answers to, each one changeable in place (press its chip,
- * then a key; Escape cancels), and Reset. Opened from the rail, Search, the account menu or `?`.
+ * then a key; Escape cancels), and Reset. Opened from the rail, Search or `?`.
  */
 export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysProps }>) {
   const { keys, tabOrder, onChange, hidden = [] } = hotkeys;

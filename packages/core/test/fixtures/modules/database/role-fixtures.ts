@@ -684,6 +684,7 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
         WHERE ph.coin_type = $1 AND ph.resolution = '5m' AND ph.usd_price > 0
           AND ph.as_of_ms > $2 AND ph.as_of_ms <= $3 AND (NOT $4 OR NOT EXISTS (SELECT FROM native))
       ) observed
+      WHERE $2 >= 0 AND $3::numeric - $2 <= 86400000
       ORDER BY CASE WHEN $4 THEN observed.as_of_ms ELSE -observed.as_of_ms END, observed.is_native DESC
       LIMIT 1
     $$;

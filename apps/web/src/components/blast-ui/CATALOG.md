@@ -37,6 +37,24 @@ Give the amount the actual space left beside its coin and keep the native input 
 | `amount-normal` | Normal | both |
 | `amount-large` | Large | both |
 
+### AppShell
+
+[AppShell.tsx](AppShell.tsx) · examples [AppShell.example.tsx](AppShell.example.tsx) · `/dev/ui#AppShell`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `shell-home-guest` | Guest utilities with Home hotkeys | desktop |
+| `shell-account` | Account and utilities away from Home | desktop |
+
+### Disclosure
+
+[Disclosure.tsx](Disclosure.tsx) · examples [Disclosure.example.tsx](Disclosure.example.tsx) · `/dev/ui#Disclosure`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `disclosure-summary` | Load on open | both |
+| `disclosure-mounted` | Keep content mounted | both |
+
 ### EmptyState
 
 [EmptyState.tsx](EmptyState.tsx) · examples [EmptyState.example.tsx](EmptyState.example.tsx) · `/dev/ui#EmptyState`
@@ -49,6 +67,25 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `empty-framed` | Framed | both |
 | `empty-compact` | Compact | both |
 | `empty-failure` | Failure | both |
+
+### HeaderAccountSlots
+
+[HeaderAccountSlots.tsx](HeaderAccountSlots.tsx) · examples [HeaderAccountSlots.example.tsx](HeaderAccountSlots.example.tsx) · `/dev/ui#HeaderAccountSlots`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-header-switching` | Switching wallets, balance pending | desktop |
+| `desktop-header-switching-cached` | Switching wallets, recent balance | desktop |
+| `phone-header-switching` | Switching wallets, balance pending | phone |
+| `phone-header-switching-cached` | Switching wallets, recent balance | phone |
+
+### Icons
+
+[Icons.tsx](Icons.tsx) · examples [Icons.example.tsx](Icons.example.tsx) · `/dev/ui#Icons`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-creator-icons` | Creator and claim | both |
 
 ### NotFoundPanel
 
@@ -122,6 +159,14 @@ Home's Wallets menu with sample rows (catalog only): the same rows and controls 
 | `wallet-menu-switching` | Wallets menu: switching to Slush | both |
 | `wallet-menu-wallet-only` | Wallets menu: Slush sign-in only | both |
 | `wallet-menu-long-name` | Wallets menu: a long SuiNS name on the active wallet | both |
+
+### header-extras
+
+[header-extras.tsx](header-extras.tsx) · examples [header-extras.example.tsx](header-extras.example.tsx) · `/dev/ui#header-extras`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `header-extras-home` | Home keyboard shortcuts in the rail | desktop |
 
 ### AvatarBall
 
@@ -269,9 +314,20 @@ The shared trigger owns the chevron for menus, panels and quote details.
 | `fields-disabled` | Disabled | both |
 | `fields-invalid` | Invalid | both |
 | `fields-textarea` | Description | both |
+| `fields-inline` | Price currency | both |
 | `fields-select` | Currency | both |
 | `fields-file` | Upload | both |
 | `fields-radio` | Select one | both |
+
+### FullscreenPanel
+
+[kit/FullscreenPanel.tsx](kit/FullscreenPanel.tsx) · examples [kit/FullscreenPanel.example.tsx](kit/FullscreenPanel.example.tsx) · `/dev/ui#kit/FullscreenPanel`
+
+Preserve the mounted panel, including canvas state and nested popup targets, in the top layer.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-fullscreen` | Expand and restore focus | both |
 
 ### Glass
 
@@ -409,6 +465,16 @@ Mounts and coverage gaps have no preceding figure to animate from; a missing fig
 | `roll-figure` | Market cap | both |
 | `roll-price` | Tiny price | both |
 
+### MetricButton
+
+[kit/MetricButton.tsx](kit/MetricButton.tsx) · examples [kit/MetricButton.example.tsx](kit/MetricButton.example.tsx) · `/dev/ui#kit/MetricButton`
+
+A selectable figure with a short label above it, for equal-width dashboard columns.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-metric` | Selected range | both |
+
 ### MoreButton
 
 [kit/MoreButton.tsx](kit/MoreButton.tsx) · examples [kit/MoreButton.example.tsx](kit/MoreButton.example.tsx) · `/dev/ui#kit/MoreButton`
@@ -468,7 +534,9 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | --- | --- | --- |
 | `seg-tabs-home` | Tabs with hotkeys (Home lists) | desktop |
 | `seg-tabs-dot` | Tabs, one with something new | desktop |
-| `seg-view` | Small, fit, with icons (View) | desktop |
+| `seg-view` | List and Grid, icons with accessible names | desktop |
+| `seg-launch-stage` | Launch stage | desktop |
+| `seg-disabled` | Timeframe with an unavailable choice | phone |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
 
 ### SortButton
@@ -581,6 +649,115 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 
 ## Layer 3: blocks
 
+### CoinEditForm
+
+[blocks/coin/CoinEditForm.tsx](blocks/coin/CoinEditForm.tsx) · examples [blocks/coin/CoinEditForm.example.tsx](blocks/coin/CoinEditForm.example.tsx) · `/dev/ui#blocks/coin/CoinEditForm`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-edit` | Admin editing | both |
+| `coin-edit-busy` | Wallet approval | both |
+| `coin-edit-check` | Previous transaction | both |
+| `coin-edit-failed` | Retry changes | both |
+
+### CoinMetadataRow
+
+[blocks/coin/CoinMetadataRow.tsx](blocks/coin/CoinMetadataRow.tsx) · examples [blocks/coin/CoinMetadataRow.example.tsx](blocks/coin/CoinMetadataRow.example.tsx) · `/dev/ui#blocks/coin/CoinMetadataRow`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-details` | Token details | both |
+
+### CoinPosition
+
+[blocks/coin/CoinPosition.tsx](blocks/coin/CoinPosition.tsx) · examples [blocks/coin/CoinPosition.example.tsx](blocks/coin/CoinPosition.example.tsx) · `/dev/ui#blocks/coin/CoinPosition`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-held` | Open gain | both |
+| `coin-loss` | Open loss | both |
+| `coin-untracked` | Unknown cost basis | both |
+
+### CoinReturnStrip
+
+[blocks/coin/CoinReturnStrip.tsx](blocks/coin/CoinReturnStrip.tsx) · examples [blocks/coin/CoinReturnStrip.example.tsx](blocks/coin/CoinReturnStrip.example.tsx) · `/dev/ui#blocks/coin/CoinReturnStrip`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-returns` | Weekly and launch returns | both |
+| `coin-sparse` | Missing history | both |
+
+### FeeSummary
+
+[blocks/coin/FeeSummary.tsx](blocks/coin/FeeSummary.tsx) · examples [blocks/coin/FeeSummary.example.tsx](blocks/coin/FeeSummary.example.tsx) · `/dev/ui#blocks/coin/FeeSummary`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-fees-curve` | Public history | both |
+| `coin-fees-pool` | Two reward tokens | both |
+| `coin-fees-claimed` | Fully claimed | both |
+
+### HolderResults
+
+[blocks/coin/HolderResults.tsx](blocks/coin/HolderResults.tsx) · examples [blocks/coin/HolderResults.example.tsx](blocks/coin/HolderResults.example.tsx) · `/dev/ui#blocks/coin/HolderResults`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-holders-recovery` | Waiting for the next read | both |
+
+### HoldersSkeleton
+
+[blocks/coin/HoldersSkeleton.tsx](blocks/coin/HoldersSkeleton.tsx) · examples [blocks/coin/HoldersSkeleton.example.tsx](blocks/coin/HoldersSkeleton.example.tsx) · `/dev/ui#blocks/coin/HoldersSkeleton`
+
+The Holders tape waiting for its read.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-holders-pending` | Loading holders | both |
+
+### HoldersTape
+
+[blocks/coin/HoldersTape.tsx](blocks/coin/HoldersTape.tsx) · examples [blocks/coin/HoldersTape.example.tsx](blocks/coin/HoldersTape.example.tsx) · `/dev/ui#blocks/coin/HoldersTape`
+
+The board's Holders tape: who is in this coin, how much of it they hold, what they paid, what they are up, and the thesis they wrote.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-holders` | Accounted position | both |
+| `coin-holders-stale` | Previous snapshot | both |
+| `coin-holders-empty` | No holders | both |
+
+### PoolFeeSkeleton
+
+[blocks/coin/PoolFeeSkeleton.tsx](blocks/coin/PoolFeeSkeleton.tsx) · examples [blocks/coin/PoolFeeSkeleton.example.tsx](blocks/coin/PoolFeeSkeleton.example.tsx) · `/dev/ui#blocks/coin/PoolFeeSkeleton`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-split-loading` | Loading pool fee split | both |
+
+### PriceCurrencySelect
+
+[blocks/coin/PriceCurrencySelect.tsx](blocks/coin/PriceCurrencySelect.tsx) · examples [blocks/coin/PriceCurrencySelect.example.tsx](blocks/coin/PriceCurrencySelect.example.tsx) · `/dev/ui#blocks/coin/PriceCurrencySelect`
+
+The market cap stays in USD.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-currency` | Price in USD or SUI | both |
+| `coin-no-rate` | USD unavailable | both |
+
+### TraderResults
+
+[blocks/coin/TraderResults.tsx](blocks/coin/TraderResults.tsx) · examples [blocks/coin/TraderResults.example.tsx](blocks/coin/TraderResults.example.tsx) · `/dev/ui#blocks/coin/TraderResults`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-traders-exit` | Full exit | both |
+| `coin-traders-hidden` | Hidden amounts | both |
+| `coin-traders-retry` | Recover and show empty ranking | both |
+| `coin-buyers-missing` | Unavailable buyer share | both |
+| `coin-buyers` | New to Blast | both |
+
 ### BridgeView
 
 [blocks/home/bridge/BridgeView.tsx](blocks/home/bridge/BridgeView.tsx) · examples [blocks/home/bridge/BridgeView.example.tsx](blocks/home/bridge/BridgeView.example.tsx) · `/dev/ui#blocks/home/bridge/BridgeView`
@@ -659,11 +836,11 @@ A desktop Home lane row (`CoinRow`).
 
 [blocks/home/desktop/DesktopCorner.tsx](blocks/home/desktop/DesktopCorner.tsx) · examples [blocks/home/desktop/DesktopCorner.example.tsx](blocks/home/desktop/DesktopCorner.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCorner`
 
-Desktop Home's corner: Sound, X, Telegram, Docs and the live services dot, floating in the bottom-right corner with no bar behind them.
+Sound, social links, documentation and service status in the desktop page's right gutter.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-corner` | Corner: Sound, X, Telegram, Docs and the live dot (a column under 1600 px) | desktop |
+| `desktop-corner` | Corner with Sound, X, Telegram, Docs, How Blast works and service status | desktop |
 | `desktop-corner-sound-off` | Corner, sound off | desktop |
 
 ### DesktopHeader
@@ -679,7 +856,7 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-header-empty` | Header, a trader at $0: the balance is a pink Deposit | desktop |
 | `desktop-header-loading` | Header, total still loading (the stand-in holds the pill's width) | desktop |
 | `desktop-header-preset` | Header, ⚡ Preset open | desktop |
-| `desktop-header-shortcuts` | Hotkeys (from the account menu or ?): press a key chip, then a key; Escape cancels | desktop |
+| `desktop-header-shortcuts` | Hotkeys (from the rail, Search or ?): press a key chip, then a key; Escape cancels | desktop |
 | `desktop-home-frame` | Home frame: rail, header and Trending at the frame's width | desktop |
 | `desktop-home-frame-empty` | Home frame, a trader at $0 | desktop |
 | `desktop-home-frame-guest` | Home frame, signed out | desktop |
@@ -695,6 +872,16 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-header-signed-out` | Header, signed out: the ⚡ Preset beside Sign in | desktop |
 | `desktop-header-no-buy` | Header, before the first buy | desktop |
 | `desktop-header-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | desktop |
+
+### DesktopHotkeys
+
+[blocks/home/desktop/DesktopHotkeys.tsx](blocks/home/desktop/DesktopHotkeys.tsx) · examples [blocks/home/desktop/DesktopHotkeys.example.tsx](blocks/home/desktop/DesktopHotkeys.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHotkeys`
+
+Desktop Home's Hotkeys: every key Home answers to, each one changeable in place (press its chip, then a key; Escape cancels), and Reset.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-hotkeys` | Edit or reset Home shortcuts | desktop |
 
 ### DesktopLane
 
@@ -739,7 +926,7 @@ Launch under the helmet, then the primary actions, with notifications and option
 | --- | --- | --- |
 | `desktop-rail` | Rail (board) | desktop |
 | `desktop-rail-picture` | Rail, reader with a profile picture | desktop |
-| `desktop-rail-more` | Rail, More open | desktop |
+| `desktop-rail-more` | Home utilities and links | desktop |
 | `desktop-rail-search` | Rail on Search, signed out (no profile ball) | desktop |
 
 ### DesktopSearch
@@ -1137,3 +1324,60 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-withdraw-done` | Wallet, Withdraw: Sent | desktop |
 | `wallet-phone-withdraw` | Phone wallet, Withdraw flow sheet: your coins | phone |
 | `wallet-phone-withdraw-ready` | Phone wallet, Withdraw flow sheet: ready | phone |
+
+### LaunchBalance
+
+[blocks/launch/LaunchBalance.tsx](blocks/launch/LaunchBalance.tsx) · examples [blocks/launch/LaunchBalance.example.tsx](blocks/launch/LaunchBalance.example.tsx) · `/dev/ui#blocks/launch/LaunchBalance`
+
+The live balance comes from the Launch signer or portfolio cache.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `launch-balance` | First buy balance | both |
+| `launch-balance-zero` | Zero balance | both |
+| `launch-balance-tiny` | One MIST | both |
+| `launch-balance-large` | Large SUI balance | both |
+| `launch-balance-usdc` | Large USDC balance | both |
+| `launch-balance-blub` | Large BLUB balance | both |
+| `launch-balance-exact` | Exact balance open | both |
+
+### LaunchOverview
+
+[blocks/launch/LaunchOverview.tsx](blocks/launch/LaunchOverview.tsx) · examples [blocks/launch/LaunchOverview.example.tsx](blocks/launch/LaunchOverview.example.tsx) · `/dev/ui#blocks/launch/LaunchOverview`
+
+Launch valuations and required funds.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `launch-overview` | SUI launch | both |
+| `launch-overview-large` | Large SUI first buy | both |
+| `launch-overview-loading` | Loading settings | both |
+| `launch-overview-unavailable` | Waiting for valid figures | both |
+| `launch-overview-paid` | Already paid | both |
+| `launch-overview-minimum` | Minimum plus gas | both |
+| `launch-overview-separate` | Separate first buy and gas | both |
+| `launch-overview-separate-minimum` | First buy and minimum plus gas | both |
+| `launch-overview-payment-pending` | Waiting for payment | both |
+| `launch-overview-valuations-pending` | Waiting for valuations | both |
+
+### LaunchPair
+
+[blocks/launch/LaunchPair.tsx](blocks/launch/LaunchPair.tsx) · examples [blocks/launch/LaunchPair.example.tsx](blocks/launch/LaunchPair.example.tsx) · `/dev/ui#blocks/launch/LaunchPair`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `launch-pair` | Trading pair | both |
+| `launch-pair-open` | Pair picker open | both |
+| `launch-pair-usdc` | USDC selected | both |
+| `launch-pair-locked` | Only one pair available | both |
+
+### LaunchUnit
+
+[blocks/launch/LaunchUnit.tsx](blocks/launch/LaunchUnit.tsx) · examples [blocks/launch/LaunchUnit.example.tsx](blocks/launch/LaunchUnit.example.tsx) · `/dev/ui#blocks/launch/LaunchUnit`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `launch-unit-sui` | SUI drop | both |
+| `launch-unit-usdc` | Quote icon | both |
+| `launch-unit-symbol` | Quote with symbol | both |
+| `launch-unit-test` | Test SUI | both |

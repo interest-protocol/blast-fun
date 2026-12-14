@@ -22,7 +22,7 @@ import { edit, shown, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
 import { advancedRowOfIssue, amountsUnpriced, isCreatorRecipientIssue, launchFieldsLocked, launchStore, visibleIssues, type LaunchAdvancedRow } from "./launch-store";
 import { revealControl } from "./launch-reveal";
-import { Unit } from "./LaunchUnit";
+import { LaunchUnit as Unit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.tsx";
 import styles from "./launch-card.module.css";
 
 function keyedRecipients(rows: readonly LaunchRecipient[]): readonly { key: string; recipient: LaunchRecipient }[] {
@@ -109,7 +109,7 @@ function PoolSplit({ form }: Readonly<{ form: Form }>) {
         <Share form={form} path="auto_lp_fee_bps" label="Auto LP" />
         <Share form={form} path="burn_fee_bps" label="Burn" />
       </div>
-      <CrErr message={message} path="fee_total" />
+      <CrErr message={form.state.reviewed ? message : ""} path="fee_total" />
       {message && remaining >= 0 && <KitButton variant="text" onClick={() => edit({ holders_fee_bps: remaining })}>Set holders to {pct(remaining)}</KitButton>}
       {!launchFieldsLocked(form.state) && <RecipientRows add="Add fee wallet" color="var(--ink)" form={form} label="Pool fees" list="fee_recipients" />}
       <CrErr message={shown(form, "fee_recipients")} path="fee_recipients" />
@@ -147,8 +147,9 @@ export function CreatorFees({ form }: Readonly<{ form: Form }>) {
   const fallback = recipient.kind === "account" ? "Your Blast account" : "Your wallet";
   const total = launchFeeTotalBps(draft);
   const locked = launchFieldsLocked(form.state);
-  const warning = missingCreatorX || form.issues.some(isCreatorRecipientIssue) ? "Check recipient"
-    : total !== 10_000 ? pct(total) + " total" : form.issues.some(issue => issue.section === "fees") ? "Check fees" : undefined;
+  const errors = form.state.reviewed ? form.issues : [];
+  const warning = missingCreatorX || errors.some(isCreatorRecipientIssue) ? "Check recipient"
+    : total !== 10_000 ? pct(total) + " total" : errors.some(issue => issue.section === "fees") ? "Check fees" : undefined;
   const saved = locked && draft.fee_recipients.length > 0 && <div className={styles.group}>
     {keyedRecipients(draft.fee_recipients).map(({ key, recipient: row }) => (
       <div className={styles.fact} key={key}>
@@ -219,8 +220,7 @@ function Supply({ form }: Readonly<{ form: Form }>) {
           <div className={styles.fact} key={key}><span>{recipient.address}</span><b>{pct(recipient.bps)}</b></div>
         ))
         : <RecipientRows color="var(--ink)" form={form} label="Saved allocation" list="recipients" />)}
-      {form.issues.filter(issue => issue.section === "split" && issue.path === "recipients").map(issue =>
-        <CrErr key={issue.path} message={issue.message} path={issue.path} />)}
+      <CrErr message={shown(form, "recipients")} path="recipients" />
     </div>
     <div className={styles.group}>
       <h3>Token settings</h3>
@@ -308,7 +308,7 @@ const tabs = ["curve", "supply", "pool"] as const;
 const names = { curve: "Curve", supply: "Supply", pool: "Pool" };
 export function AdvancedSection({ form }: Readonly<{ form: Form }>) {
   const { advancedOpen, advancedTab, draft } = form.state;
-  const errors = visibleIssues(form.state, form.issues).map(advancedRowOfIssue);
+  const errors = form.state.reviewed ? visibleIssues(form.state, form.issues).map(advancedRowOfIssue) : [];
   const problem = errors.find(row => row !== null);
   const value = <>{venueName(draft.venue)} · {ppmPct(draft.pool_fee)}{draft.graduation_target > 0 && <> · {compact(draft.graduation_target)} <Unit symbol={quoteLabel(draft.quote_type)} /></>}</>;
   return <AdvancedRow locked={false} name="Advanced" onToggle={() => launchStore.set({ advancedOpen: !advancedOpen })}

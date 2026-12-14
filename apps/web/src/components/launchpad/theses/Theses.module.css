@@ -293,3 +293,7 @@
 .post[data-pending] {
   opacity: 0.72;
 }
+
+.extras > summary { cursor: pointer; color: var(--ink-2); padding-block: .75rem; font-size: .875rem; }
+.extras > summary:focus-visible { outline: 2px solid var(--focus-color); }
+.extras .field + .field { margin-block-start: 1rem; }

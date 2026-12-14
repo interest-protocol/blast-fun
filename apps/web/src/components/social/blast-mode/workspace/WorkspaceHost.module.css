@@ -473,9 +473,9 @@
 .panel[data-focus-hidden="true"] { display:none; }
 .saveStatus { display:flex; flex:0 0 4.5rem; align-items:center; justify-content:center; height:2rem; color:var(--muted); font-size:0.75rem; }
 .saveStatus button { width:4.5rem; padding:0.25rem; }
-.viewSwitch { display:flex; flex:none; gap:0.125rem; padding:0.1875rem; background:var(--chip); border-radius:var(--r-button); }
+.viewSwitch { display:flex; flex:none; gap:0.125rem; padding:0.1875rem; background: var(--seg-track); box-shadow: inset 0 0 0 1px var(--seg-edge); border-radius:var(--r-button); }
 .viewSwitch button { border:0; border-radius:var(--r-inner); background:transparent; color:var(--muted); font:600 0.75rem var(--font); padding:0.375rem 0.5rem; cursor:pointer; }
-.viewSwitch button[aria-pressed="true"] { background:var(--card); color:var(--ink); box-shadow:var(--sh-1); }
+.viewSwitch button[aria-pressed="true"] { background:var(--thumb); color:var(--ink); }
 .mode { position:static; width:auto; height:auto; overflow:visible; clip-path:none; padding:0; background:transparent; color:var(--muted); font-size:0.75rem; }
 .undo { position:absolute; bottom:1.5rem; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:0.5rem; padding:0.5rem 0.75rem; border-radius:var(--r-md); background:var(--card); box-shadow:var(--sh-pop); z-index:40; white-space:nowrap; font-size:0.8125rem; }
 @media (max-width:1099px) {
@@ -647,7 +647,7 @@
 /* The collapsed rail keeps the last visible list within reach. Controls own their geometry. */
 .dataEdge { flex-direction:column; align-items:center; gap:0.5rem; }
 .discoveryIcons { display:flex; flex-direction:column; gap:0.25rem; max-height:calc(100dvh - 13rem); overflow-y:auto; scrollbar-width:none; padding:0.25rem; }
-.discoveryIcons [aria-current="true"] { background:var(--thumb); box-shadow:var(--thumb-sh); }
+.discoveryIcons [aria-current="true"] { background:var(--thumb); box-shadow:none; }
 @media (hover:hover) and (pointer:fine) {
   .discoveryIcons button:not([aria-current="true"]):hover { background:var(--workspace-press); }
 }
@@ -737,7 +737,7 @@
 /* Title-row More (live audit F33): 32px like the collapse button, 12px text; muted while closed views hide,
  * and a tab's selected thumb while it holds the open view, so the open view always shows. */
 .dataTitleRow .moreViews:not([data-current]) { color:var(--muted); }
-.dataTitleRow .moreViews[data-current] { background:var(--thumb); color:var(--ink); box-shadow:var(--thumb-sh),inset 0 0 0 1px var(--hair-2); }
+.dataTitleRow .moreViews[data-current] { background:var(--thumb); color:var(--ink); box-shadow:none; }
 
 /* The panel header lives in the chart card's first row (see FocusPanel.module.css). */
 :global([data-panel-header-slot]) > .panelControls { display:flex; flex:1; align-items:center; gap:0.125rem; min-width:0; min-height:0; margin:0; padding:0; background:transparent; border:0; border-radius:0; color:var(--muted); }

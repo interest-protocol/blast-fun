@@ -233,6 +233,12 @@ function SearchClear({ home, empty, clear }: Readonly<{ home: boolean; empty: bo
  * remembers it on this device (five, newest first). Slash, Escape, the scrim or
  * opening a result closes it, and focus returns to where it was.
  */
+function searchLabels(topic: string | undefined) {
+  if (topic === "markets") return { title: "Markets", placeholder: "Search coins" };
+  if (topic === "people") return { title: "Find traders", placeholder: "Search by name or @handle" };
+  return { title: "Search", placeholder: "Coins, presales, people" };
+}
+
 export function SearchSheet() {
   const home = isHomePath(usePathname());
   const viewer = useSocialViewer();
@@ -249,9 +255,12 @@ export function SearchSheet() {
   const results = useRef<HTMLDivElement>(null);
   const ids = useId();
 
-  const [peopleOnly, setPeopleOnly] = useState(false);
-  useShellAction("openSearch", (topic) => {
-    setPeopleOnly(topic === "people");
+  const [topic, setTopic] = useState<string>();
+  const peopleOnly = topic === "people";
+  const markets = topic === "markets";
+  const labels = searchLabels(topic);
+  useShellAction("openSearch", (next) => {
+    setTopic(next);
     setRaw("");
     setComposing(false);
     setHighlight(0);
@@ -267,8 +276,9 @@ export function SearchSheet() {
   const coins = useCoinPrices(listed, ready && !peopleOnly);
   const groups = useMemo(() => {
     const matches = searchGroups(read.term, answer, recents, viewer.callsign, coins);
+    if (markets) return matches.filter(group => group.id === "coins");
     return peopleOnly ? matches.filter(group => group.id === "people") : matches;
-  }, [read.term, answer, recents, viewer.callsign, coins, peopleOnly]);
+  }, [read.term, answer, recents, viewer.callsign, coins, peopleOnly, markets]);
   const rows = useMemo(
     () => groups.flatMap((group) => group.rows).filter((row) => row.kind !== "coin" || row.href !== null),
     [groups],
@@ -424,7 +434,7 @@ export function SearchSheet() {
       onRequestClose={close}
       open={open}
     >
-      <SearchHeading title={peopleOnly ? "Find traders" : "Search"} close={close} home={home} id={`${ids}-title`} />
+      <SearchHeading title={labels.title} close={close} home={home} id={`${ids}-title`} />
       <FieldGroup className={styles.box}>
         <span aria-hidden="true" className={styles.icon}><SearchIcon /></span>
         <TextField
@@ -444,7 +454,7 @@ export function SearchSheet() {
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => setComposing(false)}
           onKeyDown={onKeyDown}
-          placeholder={peopleOnly ? "Search by name or @handle" : "Coins, presales, people"}
+          placeholder={labels.placeholder}
           ref={input}
           role="combobox"
           size="lg"

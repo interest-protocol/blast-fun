@@ -211,6 +211,8 @@ test("compact style controls keep one chart and the trade cue above it", async (
     const plot = () => container.querySelector("[data-kline-plot]")!;
     const toggle = container.querySelector<HTMLButtonElement>('button[role="switch"]')!;
     const originalPlot = plot();
+    assert.equal(toggle.getAttribute("aria-checked"), "false", "a first visit leaves the candles clear");
+    await act(async () => toggle.click());
     assert.equal(toggle.getAttribute("aria-checked"), "true");
     await act(async () => toggle.click());
     assert.equal(toggle.getAttribute("aria-checked"), "false");
@@ -444,10 +446,11 @@ test("a phone measures a resized trade dock without adding a connection notice",
   };
   t.after(() => { globalThis.ResizeObserver = originalObserver; });
   let dockHeight = 81;
+  let warningHeight = 0;
   t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
     const plot = this.className.includes("plotStage");
     const top = plot ? 300 : 0;
-    const height = plot ? 400 : this.hasAttribute("data-coin-trade-dock") ? dockHeight : 0;
+    const height = plot ? 400 + warningHeight : this.hasAttribute("data-coin-trade-dock") ? dockHeight : this.hasAttribute("data-plot-status") ? warningHeight : 0;
     return { top, bottom: top + height, left: 0, right: 320, width: 320, height, x: 0, y: top, toJSON: () => ({}) };
   });
   const page = document.createElement("div");
@@ -471,15 +474,112 @@ test("a phone measures a resized trade dock without adding a connection notice",
     const frame = container.querySelector<HTMLElement>("[data-compact-chart]")!;
     assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "381px");
     assert.equal(container.querySelector("[data-stream-notice]"), null);
+    const status = frame.querySelector<HTMLElement>("[data-plot-status]")!;
+    warningHeight = 96;
+    callbacks.get(status)!();
+    await new Promise(window.requestAnimationFrame.bind(window));
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "477px", "count a wrapped warning before the canvas mounts");
+    warningHeight = 0;
+    callbacks.get(status)!();
     dockHeight = 107;
     callbacks.get(dock)!();
+    await new Promise(window.requestAnimationFrame.bind(window));
     assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "407px");
     dockHeight = 81;
     callbacks.get(dock)!();
+    await new Promise(window.requestAnimationFrame.bind(window));
     assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "381px");
   } finally {
     await act(async () => root.unmount());
     page.remove();
   }
   assert.equal(callbacks.size, 0, "unmount disconnects every layout observation");
+});
+
+test("phone time control separates history from candle size in a sheet", async (t) => {
+  const original = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
+  const picked: unknown[] = [];
+  const { CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const controls = { interval: "5m", range: "all" } as const;
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+      <CoinPageRanges value={{}}>
+        <ChartView compact
+          source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+          state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+          controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
+          onControls={choice => picked.push(choice)} onToggle={() => {}} onRefresh={() => {}} />
+      </CoinPageRanges>
+    </AppRouterContext>));
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Chart range and interval: All history · 5m candles"]');
+    assert.ok(trigger);
+    for (const tile of container.querySelectorAll<HTMLButtonElement>("[data-return-window]")) {
+      await act(async () => tile.click());
+    }
+    assert.deepEqual(picked, [
+      { range: "1h", interval: "1m" }, { range: "6h", interval: "5m" },
+      { range: "24h", interval: "15m" }, { range: "7d", interval: "1h" },
+    ]);
+    picked.length = 0;
+    assert.equal(container.querySelector('[aria-label="Chart range"]'), null);
+    await act(async () => trigger.click());
+    const sheet = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "chart settings");
+    assert.equal(trigger.getAttribute("aria-expanded"), "true");
+    const groups = [...sheet.querySelectorAll("fieldset")];
+    assert.deepEqual(groups.map(group => group.querySelector("legend")?.textContent), ["Time range", "Candle size"]);
+    const choice = (group: number, label: string) => [...groups[group]!.querySelectorAll("button")].find(button => button.textContent === label)!;
+    assert.equal(choice(0, "All history").getAttribute("aria-pressed"), "true");
+    assert.equal(choice(1, "5m").getAttribute("aria-pressed"), "true");
+    await act(async () => choice(1, "4h").click());
+    assert.deepEqual(picked, [{ range: "all", interval: "4h" }]);
+    const done = [...sheet.querySelectorAll("button")].find(button => button.textContent === "Done")!;
+    await act(async () => done.click());
+    assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+test("the Coin chart moves its existing plot in and out of full screen and can unmount there", async () => {
+  const { CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const controls = { interval: "5m", range: "all" } as const;
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+      <CoinPageRanges value={{}}>
+        <ChartView compact
+          source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+          state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+          controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
+          onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+      </CoinPageRanges>
+    </AppRouterContext>));
+    const dialog = container.querySelector("dialog")!;
+    const frame = container.querySelector("[data-compact-chart]")!;
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Full screen"]')!;
+    const parent = frame.parentElement;
+    // jsdom does not implement the browser's top layer.
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; };
+    await act(async () => trigger.click());
+    assert.equal(dialog.open, true);
+    assert.equal(dialog.querySelector("[data-compact-chart]"), frame);
+    assert.equal(trigger.getAttribute("aria-label"), "Exit full screen");
+    await act(async () => trigger.click());
+    assert.equal(dialog.open, false);
+    assert.equal(frame.parentElement, parent);
+    await act(async () => trigger.click());
+    assert.equal(dialog.open, true);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
 });

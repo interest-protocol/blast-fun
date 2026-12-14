@@ -1,48 +1,78 @@
 "use client";
 
-import { useContext } from "react";
+import { useContext, useEffect } from "react";
 import { isValidStructTag, normalizeStructTag } from "@mysten/sui/utils";
 import { useQuery } from "@tanstack/react-query";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useHeldCoin } from "#web/components/launchpad/trade/held-balance.tsx";
 import { walletCoinBalanceQuery } from "#web/components/social/coins/use-wallet-coin-balance.ts";
-import { profilePnlQuery, walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
+import { walletPnlQuery, walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
 import { useSocialViewer, type SocialViewer } from "#web/components/social/SignInGate.tsx";
-import { pollInterval } from "#web/lib/query/polling.ts";
+import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
+import { compactFigure } from "#web/lib/market-format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { holderLine } from "./holder-line.ts";
-import styles from "./bonding-coin.module.css";
+import { CoinPosition } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
+import { holderLine, type HolderLine as PositionLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
+import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
+const ZERO_ATOMS = 0n;
 const noToken = async () => null;
-/** The cost basis moves only with the trader's own trades, which invalidate it; a timer reads it again only while the wallet is not ready. */
+/** The cost basis moves only with the trader's own trades, which invalidate it; syncing and mismatched reads may need to catch up. */
 const HOLDER_STALE_MS = 30 * 60_000;
 const NOT_READY_POLL_MS = new Map([["syncing", 15_000], ["stale", 60_000]]);
 
-/**
- * "Your position Entry cap $12K +$340 · +600%" for a holder of `coinType`, from the account's PnL since launch: every
- * venue's trades, judged coin by coin, so one coin's gap in history hides only that coin's line (the
- * profile's PnL reads the same entry). It reads only for a signed-in
- * trader whose active wallet holds this coin: once per page open, and once
- * again after each of their own committed trades, plus one every 15 s while the wallet's history is still syncing and every 60 s while it is delayed.
- * No other polling and no read on focus. Without a PnL,
- * or until this account's balance is known (and after a sell of all of it), it shows nothing. While the PnL is in flight
- * the line keeps its space unseen, so nothing moves when it lands.
- */
-export function HolderLine({ coinType, capUsd }: Readonly<{ coinType: string | null; capUsd: string | null }>) {
+/** Show only the active wallet's open position. The balance and PnL reads
+ * can resolve in either order after a trade. Require agreement in atoms before
+ * displaying any basis or gain. A transfer with unknown costs stays unknown. */
+export function HolderLine({ coinType, capUsd, units }: Readonly<{ coinType: string | null; capUsd: string | null; units?: PositionUnits | null }>) {
   const supply = useContext(ChartMarketCapSupply);
   const { amountsHidden } = useShellPrefs();
   const viewer = useSocialViewer();
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const phone = usePhoneLayout();
-  const client = useAppQueryClient();
   const held = useHeldCoin(coinType);
   const canRead = !!coinType && supply != null && canReadHolderPnl(viewer, amountsHidden);
-  const phoneHoldsCoin = usePhoneHolderBalance(coinType ?? "", phone && canRead);
-  const holdsCoin = phone ? phoneHoldsCoin : held === "holds";
-  const { data, isFetching } = useQuery({
-    ...profilePnlQuery(getAccessToken, "", true),
-    enabled: canRead && holdsCoin,
+  const phoneHolding = usePhoneHolderBalance(coinType ?? "", phone && canRead);
+  const holding = phone ? phoneHolding : held;
+  const { asset, isFetching } = useWalletPosition(coinType ?? "", canRead ? holding : null, getAccessToken);
+  if (!canRead || !holding) return null;
+  const balance = formatHolding(holding.atoms, units);
+  // A verified wallet quantity remains useful while indexing catches up. Never infer its cost.
+  const current = asset ?? (balance ? { tracked_balance: holding.atoms.toString(), basis_usd: null } : null);
+  const line = holderLine(current, supply.atoms, capUsd);
+  if (!line) return isFetching ? <span className={styles.holderLine} data-holder-line="" aria-hidden /> : null;
+  return <PositionSummary line={line} balance={balance} />;
+}
+
+function PositionSummary({ line, balance }: Readonly<{ line: PositionLine; balance: string | null }>) {
+  if (line.basis === null) return <CoinPosition line={line} balance={balance} label="Your position">
+    <span className={styles.holderLine} data-holder-line="">You hold {line.value} · Cost unavailable</span>
+  </CoinPosition>;
+  return <CoinPosition line={line} balance={balance} label="Your position"><span className={styles.holderLine} data-holder-line="">
+    <span className={styles.positionLabel}>Your position </span>
+    <span>Entry at current supply {line.entry} </span>
+    <span className={styles.priceChange} data-direction={line.tone === "flat" ? undefined : line.tone}><span className="sr-only">Profit or loss </span>{line.pnl} · {line.percent}</span>
+  </span></CoinPosition>;
+}
+
+type PositionUnits = Readonly<{ symbol: string; memeDecimals: number }>;
+
+function formatHolding(atoms: bigint, units?: PositionUnits | null) {
+  if (!units) return null;
+  const amount = compactFigure(atoms.toString(), units.memeDecimals);
+  return amount ? `${amount} ${units.symbol}` : null;
+}
+
+// The rail and the closed phone sheet have different balance sources. Both
+// must agree with the same wallet-scoped read before it can price an entry.
+function useWalletPosition(coinType: string, holding: ReturnType<typeof useHeldCoin>, getAccessToken: NonNullable<SocialViewer["getAccessToken"]>) {
+  const client = useAppQueryClient();
+  const address = holding?.address ?? "";
+  const atoms = holding?.atoms;
+  const { data, isFetching, isError, refetch } = useQuery({
+    ...walletPnlQuery(getAccessToken, address),
+    enabled: !!holding,
     staleTime: HOLDER_STALE_MS,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -53,14 +83,17 @@ export function HolderLine({ coinType, capUsd }: Readonly<{ coinType: string | n
     },
     retry: false,
   }, client);
-  if (!canRead || !holdsCoin) return null;
-  const line = data?.wallet_sync.status === "ready" ? holderLine(positionOf(data.assets, coinType), supply.atoms, capUsd) : null;
-  if (!line) return isFetching ? <span className={styles.holderLine} data-holder-line="" aria-hidden /> : null;
-  return <span className={styles.holderLine} data-holder-line="">
-    <span className={styles.positionLabel}>Your position </span>
-    <span>Entry cap {line.entry} </span>
-    <span className={styles.priceChange} data-direction={line.tone === "flat" ? undefined : line.tone}><span className="sr-only">Profit or loss </span>{line.pnl} · {line.percent}</span>
-  </span>;
+  const ready = atoms !== undefined && !isError && data?.wallet === address && data.wallet_sync.status === "ready";
+  const asset = ready ? positionOf(data.assets, coinType) : null;
+  const mismatch = ready && asset?.tracked_balance !== atoms.toString();
+  // A post-trade invalidation can beat the indexer. Retry once per balance
+  // change. An unindexed transfer must never turn into an endless poll.
+  useEffect(() => {
+    if (!mismatch) return;
+    const timer = setTimeout(() => { void refetch({ cancelRefetch: false }); }, spreadMs(5_000, Date.now()));
+    return () => clearTimeout(timer);
+  }, [mismatch, address, atoms, coinType, refetch]);
+  return { asset: mismatch ? null : asset, isFetching };
 }
 
 function canReadHolderPnl(viewer: SocialViewer, amountsHidden: boolean) {
@@ -79,14 +112,15 @@ function usePhoneHolderBalance(coinType: string, enabled: boolean) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   }, client);
-  const address = identity.isSuccess ? identity.data.address : null;
+  const address = identity.isSuccess && !identity.isFetching ? identity.data.address : null;
   const balance = useQuery({
     ...walletCoinBalanceQuery(address ?? "", coinType, getAccessToken),
     enabled: checkBalance && !!address,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   }, client);
-  return checkBalance && balance.isSuccess && !balance.isFetching && balance.data.atoms > BigInt(0);
+  return checkBalance && address && balance.isSuccess && !balance.isFetching && balance.data.atoms > ZERO_ATOMS
+    ? { address, atoms: balance.data.atoms } : null;
 }
 
 function positionOf<Coin extends Readonly<{ coin_type: string }>>(coins: readonly Coin[], coinType: string): Coin | undefined {

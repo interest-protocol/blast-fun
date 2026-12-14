@@ -32,16 +32,20 @@ type Props<T extends string> = Readonly<{
   onTab: (tab: T) => void;
   className?: string;
   motion?: TabMotion;
+  instant?: boolean;
+  /** Link to panels kept mounted by the page, including live data providers. */
+  panelGroup?: string;
+  shortNames?: Readonly<Partial<Record<T, string>>>;
 }>;
 
 // The selected word sizes the line, including on the server and while fonts load.
 // Only a change of selection needs geometry. Ref cleanup sees the outgoing line
 // mid-flight, before React removes it, even when the phone replaces its screen.
 /** Text tabs with a sliding underline, keyboard navigation and optional unread dots. */
-export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion }: Props<T>) {
+export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion, instant, panelGroup, shortNames }: Props<T>) {
   const local = useTabMotion();
   const underline = useCallback((line: HTMLSpanElement | null) => {
-    if (!line) return;
+    if (!line || instant) return;
     const list = line.closest('[role="tablist"]')!;
     const buttons = motion ? Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]')) : [];
     const previous = motion ?? local;
@@ -68,7 +72,7 @@ export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys,
       const colors = motion ? buttons.map((button) => getComputedStyle(button).color) : undefined;
       previous.current = { tab, left, width, colors };
     };
-  }, [local, motion, tab]);
+  }, [instant, local, motion, tab]);
 
   return (
     <Tabs.Root className={styles.root} onValueChange={(next) => onTab(next as T)} value={tab}>
@@ -76,10 +80,12 @@ export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys,
         {tabs.map((id) => {
           const dot = id !== tab && unread?.[id];
           return (
-            <Tabs.Tab aria-keyshortcuts={keys?.[id]} aria-label={names[id] + (dot ? ", new" : "")}
+            <Tabs.Tab id={panelGroup ? `${panelGroup}-${id}` : undefined}
+              aria-controls={panelGroup ? `${panelGroup}-${id}-panel` : undefined}
+              aria-keyshortcuts={keys?.[id]} aria-label={names[id] + (dot ? ", new" : "")}
               className={styles.tab} key={id} value={id}>
               <span className={styles.label}>
-                {names[id]}
+                {shortNames?.[id] ?? names[id]}
                 {dot && <span aria-hidden="true" className={styles.dot} />}
                 {id === tab && <span aria-hidden="true" className={styles.line} ref={underline} />}
               </span>

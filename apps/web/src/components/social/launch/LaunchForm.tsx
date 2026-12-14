@@ -77,6 +77,7 @@ export function Field(props: Readonly<{ form: Form; path: string; type: FieldTyp
   return (
     <CrIn
       addressError={props.type === "addr" ? error : undefined}
+      showLookupError={form.state.reviewed}
       bad={error !== ""}
       className={props.className}
       describedBy={props.describedBy}

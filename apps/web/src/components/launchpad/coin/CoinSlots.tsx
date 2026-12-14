@@ -6,6 +6,8 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 
+import { CoinHoldersTape } from "#web/components/social/bonding/CoinHoldersTape.tsx";
+
 import type { TerminalSlots } from "../LaunchpadTerminal";
 import { CoinExecution, type CoinActionSlots } from "./CoinExecution";
 import { CoinHeader } from "./CoinHeader";
@@ -20,8 +22,6 @@ import { DEFAULT_CHART_CONTROLS, type ChartControls } from "../chart/chart-model
 import { CoinFees } from "../fees/CoinFees";
 import type { FeesSource } from "../fees/fees-client";
 import { FeesSection } from "../fees/FeesView";
-import { CoinHolders } from "../holders/CoinHolders";
-import type { HoldersSource } from "../holders/holders-client";
 import { DataState } from "../primitives/DataState";
 import { placeholderTerminalSlots } from "../terminal-placeholders";
 import { CoinTheses } from "../theses/CoinTheses";
@@ -97,6 +97,7 @@ function activitySource(page: CoinPage, market: BrowserMarket | null, options: A
     explorer: options.explorer,
     anchor: options.anchor,
     livePools: marketPools(page),
+    publicStartMs: Number(sectionData(page.curve)?.launch.publicStartMs ?? NaN),
   };
 }
 
@@ -131,22 +132,6 @@ function CoinActivitySlot({ source, compact, initialActivity }: ActivityProps & 
 
 function CoinActivityWithSeed({ seed, ...props }: ActivityProps & { seed: CoinSlotOptions["initialActivity"] }) {
   return <CoinActivity {...props} initialActivity={seed ? use(seed) : undefined} />;
-}
-
-/** Where the browser reads the coin's holder snapshot, or why it cannot. */
-function holdersSource(page: CoinPage, market: BrowserMarket | null): HoldersSource | string {
-  // Null when the origin or the expected deployment is not configured (`runtime.ts`).
-  if (!market) return "this app's blast-infra connection is not configured";
-  if (!page.confirmed) return "neither blast-infra nor the node confirms this launch";
-  const identity = coinIdentity(page);
-  if (!identity.coinType) return describeReason("coin type unknown");
-  return {
-    launchId: page.launchId,
-    coinType: identity.coinType,
-    expected: market.expected,
-    symbol: identity.symbol,
-    decimals: identity.memeDecimals,
-  };
 }
 
 /** Where the browser reads the launch's fees, or why it cannot. */
@@ -187,15 +172,22 @@ function CoinFeesSlot({ page, market, quoteLabel }: Readonly<{ page: CoinPage; m
 }
 
 /**
- * The Holders destination: the coin's native holder snapshot, which the
- * browser reads through this app's market routes. Without blast-infra, a confirmed
- * launch or a known coin type, it is Unavailable, never zero.
+ * The Holders destination: who holds the coin, what each stake is worth, what
+ * it cost them and why they bought, read from this app's own social holders
+ * route (`/api/social/home/holders`). That route answers share, value, average
+ * buy, profit and thesis in one page, which the native blast-infra snapshot
+ * cannot, so the Holders tab no longer waits on blast-infra — only on a known
+ * coin type. Unavailable without one, never zero.
  */
-function CoinHoldersSlot({ page, market, compact }: Readonly<{ page: CoinPage; market: BrowserMarket | null; compact?: boolean }>) {
-  const source = holdersSource(page, market);
-  if (typeof source !== "string") return <CoinHolders source={source} compact={compact} />;
+function CoinHoldersSlot({ page }: Readonly<{ page: CoinPage }>) {
+  const coinType = coinIdentity(page).coinType;
+  // Still gated on a confirmed launch, as the native snapshot was: an empty read of a coin nobody
+  // has confirmed exists would draw "Nobody holds it yet", which is a claim about a coin rather
+  // than an answer about its holders.
+  if (page.confirmed && coinType) return <CoinHoldersTape coinType={coinType} />;
+  const reason = page.confirmed ? describeReason("coin type unknown") : "neither blast-infra nor the node confirms this launch";
   return (
-    <DataState state={{ status: "unavailable", reason: source }} subject="holders" recovery="">
+    <DataState state={{ status: "unavailable", reason }} subject="holders" recovery="">
       {() => null}
     </DataState>
   );
@@ -302,7 +294,7 @@ export function coinTerminalSlots(
     overview: <CoinOverview page={page} fees={<CoinFeesSlot page={page} market={market} quoteLabel={options.quoteLabel} />} />,
     theses: thesesSlot(page, options.theses ?? READ_ONLY_THESES),
     activity: activitySlot(page, market, activity, options.quoteLabel, options.compact, options.initialActivity),
-    holders: <CoinHoldersSlot page={page} market={market} compact={options.compact} />,
+    holders: <CoinHoldersSlot page={page} />,
     execution: <CoinExecution page={page} actions={actions} market={market} />,
   };
 }

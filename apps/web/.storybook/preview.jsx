@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
+import '../src/app/globals.css';
 import '../src/components/ui-libraries/library-csp.css';
 import '../src/components/blast-ui/blast-ui.css';
 import '../src/components/blast-ui/kit/kit.css';

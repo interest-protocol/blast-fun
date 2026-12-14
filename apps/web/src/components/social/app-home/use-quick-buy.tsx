@@ -1,5 +1,6 @@
 "use client";
 
+import { accountSwitchPending } from "../account-selection.ts";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
@@ -187,6 +188,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   }, [viewer.signedIn, run]);
 
   const tap: QuickBuyTap = (buy, coin, source = "board") => {
+    if (accountSwitchPending()) return;
     const key = lockKey(buy);
     const walletAddress = coin.walletAddress ?? address;
     const press = quickBuyPress({

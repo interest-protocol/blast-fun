@@ -177,12 +177,12 @@
   line-height: 20px;
 }
 
-/* The plot and what floats over it: a delayed source's notice over the plot's foot, clear of the Latest button. */
+/* Keep a delayed feed's recovery action clear of both volume and the time scale. */
 .plotFrame { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-inline-size: 0; }
 .plotStage { position: relative; min-inline-size: 0; }
 .plotNotices { display: grid; gap: inherit; }
 .plotNotices:empty { display: none; }
-.alertSlot { position: absolute; inset-block-end: 2.25rem; inset-inline: .5rem 7rem; z-index: 5; pointer-events: none; }
+.alertSlot:not(:empty) { padding-block-start: .25rem; }
 .alertCard {
   display: flex;
   flex-wrap: wrap;
@@ -330,29 +330,29 @@
   .chart[data-compact-chart] { --kline-grow: clamp(0rem, 100dvh - 60rem, 14rem); }
 }
 /*
- * A phone's chart is the screen less the rows around it and the safe areas, from 360 px to 520 px; the
- * price pane takes the change from its 428 px plot (kline-model `plotHeightFor`). `--coin-chart-chrome`
- * is those rows at a 390 px phone (368 px at its 16 px root): 234 px above the plot on a bonding coin (the
- * shell header, the back row, the coin's row, the price row), the 52 px controls row under
- * it, and the Trade dock (81 px, above the shared tab bar). It is in rem, as those rows grow with
- * the root text on a wider phone.
+ * Use the available phone height after the header, coin identity, controls,
+ * return tiles and trade dock. The shared navigation includes the bottom safe area.
+ * The live measurement replaces this initial estimate after layout.
  * `svh` is the screen with the browser's bars shown, and it holds still while they slide, so scrolling
- * never resizes the chart. The controls row precedes the plot; dock measurements include it in the rows above.
+ * never resizes the chart. On the coin page the return tiles follow the plot.
  * The query is the chart's phone layout (`useMobileChartLayout`), so a touch screen wider than 760 px sizes the same way.
  */
 @media (max-width: 760px), (pointer: coarse) {
   .chart[data-compact-chart] {
     --coin-chart-chrome: 23rem;
     /* Leave a gap above the dock. A very short screen can still scroll to the controls. */
-    --coin-chart-dock-grow: calc(clamp(20rem, 100svh - var(--coin-chart-dock-chrome) - var(--coin-chart-dock-gap, .5rem), 520px) - 428px);
+    --coin-chart-dock-grow: calc(clamp(var(--coin-plot-min, 220px), 100svh - var(--coin-chart-dock-chrome) - var(--coin-chart-dock-gap, .5rem), 520px) - 428px);
     --kline-grow: var(--coin-chart-dock-grow, calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px));
   }
-  .chart[data-compact-chart] > .compactHead { order: 0; }
 }
 @media (max-width: 760px) {
+  /* On short phones keep the two-line return tiles above the fixed Trade dock. */
+  .chart[data-compact-chart]:has([data-coin-returns]) { --coin-plot-min: 128px; }
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
+    /* Show the first row of market figures above Trade when height permits. */
+    --coin-chart-dock-gap: clamp(.5rem, 100svh - 850px, 4.5rem);
     /* Reserve an initial height before the trade bar and preceding rows are measured. */
-    --coin-chart-dock-chrome: calc(25rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 0px));
+    --coin-chart-dock-chrome: calc(24.5rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
   }
 }
 
@@ -365,7 +365,7 @@
 .filterClose { grid-column: 1 / -1; justify-self: end; }
 
 
-/* Time controls precede the plot at every size and use its full width. */
+/* The toolbar uses the full width of the plot. */
 .compactHead { justify-content: flex-start; }
 .compactTools { flex: 1 1 100%; margin-inline-start: 0; }
 .compactTools .unitChoice { margin-inline-start: auto; }
@@ -380,3 +380,89 @@
   .tradersIcon svg { width: 1rem; height: 1rem; }
   .tradersToggle { gap: .25rem; }
 }
+
+.filterUnit { grid-column: 1 / -1; }
+.compactHead:has([data-phone-tools]) { padding-inline: .5rem; min-inline-size: 0; }
+.compactHead .compactTools[data-phone-tools] { padding-block: 0; gap: .25rem; align-items: center; flex-wrap: nowrap; padding-inline: 0; }
+.chart[data-compact-chart]:has([data-phone-tools]) { grid-template-columns: minmax(0, 1fr); }
+.chart:has([data-phone-tools]) .alertCard { box-sizing: border-box; inline-size: 100%; justify-content: space-between; }
+.chart:has([data-phone-tools]) .alertCard button { min-block-size: 44px; }
+.compactTools[data-phone-tools] .phoneTraders { inline-size: 44px; }
+.compactTools[data-phone-tools] .phoneTraders {
+  --control-pad-start: 0;
+  --control-pad-end: 0;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+.phoneTraders svg { width: 1.25rem; height: 1.25rem; }
+.phoneTraders[aria-pressed="true"] { color: var(--ink); background: var(--raised); }
+
+/* Pair the range control with the quote at wide widths. Keep the host at the
+   full plot width so candle density is based on the actual drawing area. */
+@media (min-width: 761px) {
+  @container (width >= 46rem) {
+    :global([data-bonding-coin]) .chartHost:has([data-range-tools]) { margin-block-start: -4rem; }
+  }
+  :global([data-bonding-coin]) .compactHead:has([data-range-tools]) {
+    justify-content: flex-end;
+    min-block-size: 3.5rem;
+  }
+  :global([data-bonding-coin]) .compactTools[data-range-tools] {
+    flex: 0 1 auto;
+    gap: .25rem;
+    align-items: center;
+    flex-wrap: nowrap;
+  }
+  .compactTools[data-range-tools] .filterTrigger[data-ui-disclosure] { padding-inline: .25rem; }
+  .compactTools[data-range-tools] .tradersLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .compactTools[data-range-tools] .tradersIcon { display: inline-flex; }
+  .compactTools[data-range-tools] .tradersIcon svg { width: 1.125rem; height: 1.125rem; }
+  .compactTools[data-range-tools] .tradersToggle { gap: .25rem; }
+}
+
+.compactTools[data-range-tools] .phoneTraders { inline-size: 2.25rem; }
+.compactTools[data-phone-tools] .phoneTraders,
+.compactTools[data-phone-tools] .expand { inline-size: 44px; min-block-size: 44px; }
+
+@container (width < 23rem) {
+  .compactHead .compactTools[data-phone-tools] { gap: 0; }
+}
+
+.fullChart .chart[data-compact-chart] { --kline-grow: 0px; }
+.fullChart .plotStage [data-kline-plot] {
+  block-size: max(12rem, 100dvh - var(--full-chart-chrome, 7rem) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.fullChart .plotStage:has(.alertSlot:not(:empty)) { --full-chart-chrome: 12rem; }
+.fullChart .compactHead { padding-inline: .5rem; }
+
+.compactTools[data-phone-tools] .timeframe[data-ui-disclosure] {
+  min-block-size: 44px;
+  min-inline-size: 0;
+  flex-shrink: 1;
+  font-variant-numeric: tabular-nums;
+}
+.timeframe [data-ui-label] { display: flex; flex-wrap: wrap; gap: 0 .375rem; align-items: baseline; }
+.reconnecting { margin: 0; padding-inline: .5rem; color: var(--ink-2); font-size: .8125rem; line-height: 1.5; }
+.chartSettings { display: grid; gap: 1rem; margin-block-start: .5rem; }
+.chartSettings fieldset { margin: 0; border: 0; padding: 0; min-inline-size: 0; }
+.chartSettings legend { padding: 0; margin-block-end: .625rem; font-size: .875rem; font-weight: 600; }
+.chartSettings .legend { gap: .75rem; }
+.choices { display: grid; gap: .5rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.choices:has(> :last-child:nth-child(6)), .choices:has(> :last-child:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.choices:has(> :last-child:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.choices > button { min-inline-size: 0; }
+.choices:first-of-type > :last-child:nth-child(7) { grid-column: span 2; }
+.chartSettings .choices [aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); font-weight: 650; }
+
+@media (max-height: 41rem) {
+  .chartSettings { margin-block-start: 0; }
+  .chartSettings legend { margin-block-end: .375rem; }
+}
+
+.interval { display: inline-flex; gap: .375rem; align-items: center; }
+.interval svg, .timeframe svg:first-child { inline-size: 1rem; block-size: 1rem; }
+.compactTools[data-phone-tools] [data-ui-select]:has([data-price-currency]),
+.compactTools[data-phone-tools] .expand { margin-inline-start: auto; }
+.compactTools[data-phone-tools] [data-ui-select]:has([data-price-currency]) + .expand { margin-inline-start: 0; }
+.fullChart .chart:has([data-coin-returns]) { --full-chart-chrome: 11rem; }
+.fullChart .chart:has([data-coin-returns]) .plotStage:has(.alertSlot:not(:empty)) { --full-chart-chrome: 16rem; }

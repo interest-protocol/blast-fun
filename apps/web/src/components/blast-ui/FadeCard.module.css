@@ -3,13 +3,14 @@
 .surface, .heading {
   --fade-start: var(--card-heading-height, 3rem);
   --fade-end: min(100%, 35rem);
+  --card-fade: linear-gradient(var(--card) var(--fade-start), var(--bg) var(--fade-end));
 }
 [data-blast-ui] .surface:global(.k-card),
 [data-blast-ui] .surface:global(.card),
 [data-blast-ui] .surface:global([data-coin-surface]),
 [data-blast-ui] .surface:global(.hp-list) {
   background-color: var(--bg);
-  background-image: linear-gradient(var(--card) var(--fade-start), var(--bg) var(--fade-end));
+  background-image: var(--card-fade);
   box-shadow: none;
 }
 
@@ -41,7 +42,7 @@
 }
 
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-  [data-blast-ui] .surface.surface { background: var(--card); }
+  [data-blast-ui] .surface.surface { --card-fade: none; background: var(--card); }
   .heading::before { animation: none; }
 }
 @media (forced-colors: active) {

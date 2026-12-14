@@ -121,7 +121,28 @@ async function checkLongRows(page) {
   }
 }
 
+async function checkViewSwitch(page) {
+  const view = page.getByRole('radiogroup', { name: 'View' });
+  const list = view.getByRole('radio', { name: 'List', exact: true });
+  const grid = view.getByRole('radio', { name: 'Grid', exact: true });
+  await list.waitFor();
+  assert.equal(await view.getAttribute('aria-keyshortcuts'), 'G');
+  assert.equal(await list.innerText(), '');
+  assert.equal(await grid.innerText(), '');
+  assert.equal(await view.evaluate(node => getComputedStyle(node).backgroundImage), 'none');
+  const thumb = view.locator('.k-thumb');
+  assert.deepEqual(await thumb.evaluate(node => {
+    const style = getComputedStyle(node);
+    return [style.backgroundImage, style.boxShadow];
+  }), ['none', 'none']);
+  await grid.click();
+  await view.getByRole('radio', { name: 'Grid', checked: true }).waitFor();
+  await grid.press('ArrowLeft');
+  await view.getByRole('radio', { name: 'List', checked: true }).waitFor();
+}
+
 export async function checkMarketStory(page, id) {
+  if (id === 'blocks-home-desktop-desktoptabs--story-desktop-tabs') return checkViewSwitch(page);
   if (id === 'foundations--home') {
     await page.locator('.story-root tbody tr').nth(8).waitFor();
   }

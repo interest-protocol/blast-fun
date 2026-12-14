@@ -3,7 +3,7 @@
  * so no row shows between the tabs and the search, or beside it (audit BM-01). */
 .discoveryControls { --cover-top:var(--data-body-top, 0rem); --cover-inline:var(--data-body-inline, 0rem); position:sticky; top:calc(-1 * var(--cover-top)); z-index:2; display:grid; gap:0.5rem; margin:calc(-1 * var(--cover-top)) calc(-1 * var(--cover-inline)) 0.25rem; padding:var(--cover-top) var(--cover-inline) 0.75rem; background:var(--card); }
 /* Trending · New · Saved: one segmented track; the pressed list carries the shared neutral thumb. */
-.categories { display:flex; gap:0; padding:0.1875rem; border-radius:var(--r-button); background:var(--track); }
+.categories { display:flex; gap:0; padding:0.1875rem; border-radius:var(--r-button); background: var(--seg-track); box-shadow: inset 0 0 0 1px var(--seg-edge); }
 .categories button { flex:1; min-width:0; font-size:0.75rem; }
 .categories button:focus-visible,.clearFilters:focus-visible { outline:0.125rem solid var(--workspace-focus); outline-offset:0.125rem; }
 .clearFilters { padding:0 0.25rem; color:var(--ink); font-size:0.75rem; }

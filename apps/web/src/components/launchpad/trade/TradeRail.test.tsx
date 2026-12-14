@@ -45,7 +45,7 @@ test("the coin trade rail uses quote marks, exact balances and shared controls w
   assert.match(text, /TSUI/);
   assert.doesNotMatch(text, /TEST_SUI|\bSUI\b|\bUSDC\b/);
   assert.match(html, /aria-label="Trade direction"/);
-  assert.match(text, /Slippage tolerance 0\.5% 1% 2%/);
+  assert.match(text, /Slippage tolerance 1% 0\.5% 1% 2%/);
   assert.match(html, /<[^>]*?(?=[^>]*aria-label="Slippage tolerance")(?=[^>]*role="radiogroup")/);
   assert.match(text, /Buy TOAD/);
   assert.equal(bridges, 0);

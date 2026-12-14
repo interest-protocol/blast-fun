@@ -9,8 +9,6 @@ import { parseStructTag } from "@mysten/sui/utils";
 
 import { readQuoteAsset, type QuoteAsset } from "./quote-asset.ts";
 
-import { describeError } from "../transaction/errors.ts";
-
 export type CurveObservation = Readonly<{ version: string; observedAtMs: number }>;
 
 export type Curve = Readonly<{
@@ -71,7 +69,7 @@ export async function readCurve(
         symbol: parseStructTag(launch.memeType).name,
       },
     };
-  } catch (error) {
-    return { status: "unavailable", message: `The launch could not be read from Sui: ${describeError(error)}` };
+  } catch {
+    return { status: "unavailable", message: "Sui couldn’t return the latest bonding curve. Try again in a moment." };
   }
 }

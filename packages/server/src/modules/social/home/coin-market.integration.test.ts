@@ -298,7 +298,8 @@ test("chart returns are opt-in, use the cutoff price and leave daily pressure un
     assert.equal((await (await market(returns)).json()).change_7d_bps, null);
     const cutoff = now - 7 * DAY;
     const bucket = Math.floor(cutoff / (5 * MINUTE)) * 5 * MINUTE;
-    await seedChainRead(admin, { price_history: [
+    const first = bucket - DAY + MINUTE;
+    await seedChainRead(admin, { activity: [{ ...trade("buy", W.mayaA, 10, first), checkpoint: 40_010 }], price_history: [
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - DAY, usd_price: "0.02", as_of_ms: bucket - DAY + MINUTE, source: "pool" },
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket + 7 * DAY - 6 * HOUR - 5 * MINUTE, usd_price: "0.025", as_of_ms: bucket + 7 * DAY - 6 * HOUR - MINUTE, source: "pool" },
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - 5 * MINUTE, usd_price: "0.04", as_of_ms: bucket - MINUTE, source: "pool" },
@@ -315,6 +316,39 @@ test("chart returns are opt-in, use the cutoff price and leave daily pressure un
     assert.equal(change_launch_bps, 15000);
     assert.deepEqual(rest.windows, normal.windows);
     assert.equal("change_7d_bps" in await (await cachedMarket(coin)).json(), false);
+  }));
+
+test("old curve returns use stamped trades before the cutoff even after short-lived closes expire", { skip }, () =>
+  withFixture(async ({ admin, now, market }) => {
+    const returns = `${coin}&returns=1`;
+    const first = now - 23 * DAY;
+    const prior = now - 9 * DAY;
+    const after = now - 7 * DAY + 1;
+    const stamps = [first - DAY, first, prior, after];
+    await seedChainRead(admin, { activity: stamps.map((at, i) => ({
+      ...trade("buy", W.mayaA, 10, at), checkpoint: i === 0 ? 80_000 : 40_010 + i,
+    })) });
+    await seedChainRead(admin, { activity: [
+      { ...trade("buy", W.mayaA, 10, first - HOUR, null), checkpoint: 40_004 },
+      { ...trade("sell", W.mayaA, 10, prior + HOUR, null), checkpoint: 40_019 },
+    ] });
+    const empty = await (await market(returns)).json();
+    assert.deepEqual([empty.launch_usd, empty.open_7d_usd], [null, null]);
+    for (const [i, stamp] of stamps.entries()) {
+      await admin.query("INSERT INTO blast_infra_fixture.native_coin_prices VALUES ($1, $2, $3, $2)", [ORBIT, stamp, ["0.9", "0.01", "0.025", "0.7"][i]]);
+    }
+    const answer = await (await market(returns)).json();
+    assert.deepEqual([answer.launch_usd, answer.open_7d_usd], ["0.01", "0.025"]);
+    assert.deepEqual([answer.change_launch_bps, answer.change_7d_bps], [40000, 10000]);
+    await seedChainRead(admin, { activity: [
+      { ...trade("buy", W.mayaB, 10, first), checkpoint: 40_014 },
+      { ...trade("buy", W.mayaB, 10, prior), checkpoint: 80_001 },
+    ] });
+    await seedChainRead(admin, { price_history: [{
+      coin_type: ORBIT, resolution: "5m", bucket_ms: Math.floor(first / 300_000) * 300_000, usd_price: "0.02", as_of_ms: first, source: "pool",
+    }] });
+    const ambiguous = await (await market(returns)).json();
+    assert.deepEqual([ambiguous.launch_usd, ambiguous.open_7d_usd], [null, null]);
   }));
 
 test("gaps 1, 2, 8, 10: each window's opening price and move, per-side pressure, FDV, market cap and liquidity", { skip }, () =>
@@ -438,7 +472,7 @@ test("presale exits respect the wallet snapshot and the pool accounting cutoff",
   }));
 
 test("a curve coin's holders have their entry and exits, filling and graduated, by the portfolio's rule", { skip }, () =>
-  withFixture(async ({ admin, now, holders }) => {
+  withFixture(async ({ admin, now, holders, cachedHolders }) => {
     const [trader, keeper, gifted] = [hex("cc01"), hex("cc02"), hex("cc03")];
     const tokens = (count: number) => String(count * 1_000_000_000);
     const balance = (owner: string, count: number) => ({ coin_type: CURVE, owner, balance: tokens(count), updated_checkpoint: 50_000 });
@@ -473,7 +507,37 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
       [gifted]: [null, false, null, "0", "0.00"], // a transfer in: no known cost, and nothing sold
     };
     assert.deepEqual(await figures(), filling);
-    const tradesHidden = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1`, false), "home-holders-page", "public, s-maxage=10");
+    const prices = async () => {
+      const path = `?coin=${encodeURIComponent(CURVE)}&limit=10&avg_buy=1`;
+      const page = await ok<HomeHoldersPage>(await holders(path), "home-holders-page", "public, s-maxage=10");
+      return Object.fromEntries(page.holders.map(holder => [
+        holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, holder.average_buy_usd,
+      ]));
+    };
+    const plain = `?coin=${encodeURIComponent(CURVE)}&limit=10`;
+    const cached = async (suffix = "") => {
+      const page = await cachedOk(await cachedHolders(plain + suffix));
+      return page.holders.find(holder => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
+    };
+    assert.equal("average_buy_usd" in await cached(), false);
+    assert.equal((await cached("&avg_buy=1")).average_buy_usd, "0.04");
+    assert.equal((await cached("&holder_wallet=1")).holder_wallet, W.mayaA);
+    assert.equal("holder_wallet" in await cached(), false);
+    const named = await cachedOk(await cachedHolders(plain + "&holder_wallet=1"));
+    assert.deepEqual(named.holders.flatMap(row => row.holder_wallet ?? []), [W.mayaA]);
+    const grouped = await cachedOk(await cachedHolders(coin + "&holder_wallet=1"));
+    const maya = grouped.holders.find(row => row.actor.type === "account" && row.actor.callsign === "maya");
+    assert.ok(maya);
+    assert.equal("holder_wallet" in maya, false, "two holding wallets have no single address to copy");
+    assert.equal("average_buy_usd" in await cached(), false);
+    const before = await prices();
+    assert.deepEqual([before[trader], before.maya, before.leo, before[gifted]], ["0.04", "0.04", null, null]);
+    await setBalance(trader, 175);
+    assert.equal((await figures())[trader]![2], null);
+    assert.equal((await prices())[trader], "0.04");
+    await setBalance(trader, 150);
+    const tradesHidden = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1&avg_buy=1`, false), "home-holders-page", "public, s-maxage=10");
+    assert.ok(tradesHidden.holders.every(holder => holder.average_buy_usd === null));
     assert.ok(tradesHidden.holders.every((holder) => holder.sold_atoms === null && holder.proceeds_usd === null), "trading hidden: no exits");
     // A trade committed after the read took its bounds may be in a balance but not in the ledger: that holder is
     // unknown, the others stand. Maya's B wallet holds nothing, so only the trade can show her sale.
@@ -505,6 +569,8 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     // A pool buy in one transaction with a curve sell: the net amounts cannot say what was paid, so nothing is claimed.
     await seedChainRead(admin, { activity: [onCurve(now - 4 * HOUR, "sell", keeper, 1, 57_012), offCurve(now - 4 * HOUR, "buy", keeper, 1, 57_012)] });
     assert.deepEqual((await figures())[keeper], unknown);
+    await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - HOUR), A.maya]);
+    assert.equal((await prices()).maya, null, "the buy predates public sharing");
     // A trade the indexer could not resolve.
     await seedChainRead(admin, { activity: [offCurve(now - 3 * HOUR, "buy", W.mayaB, 0, 57_013, { kind: "trade_unresolved", coin_amount: null, usd_value: null })] });
     assert.deepEqual((await figures()).maya, unknown);
@@ -514,10 +580,12 @@ test("a tracked pool's coin, launched on no curve, claims no entry or exits from
   withFixture(async ({ admin, now, holders }) => {
     const { coinType } = INDEXED_POOL_COINS[0]!;
     await seedChainRead(admin, {
-      activity: [{ ...trade("buy", W.anon, 10, now - HOUR), checkpoint: 57_000, coin_type: coinType, presale_id: null }, { ...trade("sell", W.anon, 4, now - HOUR), checkpoint: 57_001, coin_type: coinType, presale_id: null }],
-      coin_balances: [{ coin_type: coinType, owner: W.anon, balance: "150000000000", updated_checkpoint: 50_000 }],
+      activity: [{ ...trade("buy", W.mayaA, 10, now - HOUR), checkpoint: 57_000, coin_type: coinType, presale_id: null }, { ...trade("sell", W.mayaA, 4, now - HOUR), checkpoint: 57_001, coin_type: coinType, presale_id: null }],
+      coin_balances: [{ coin_type: coinType, owner: W.mayaA, balance: "150000000000", updated_checkpoint: 50_000 }],
     });
-    const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(coinType)}&limit=10&exits=1`), "home-holders-page", "public, s-maxage=10");
+    const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(coinType)}&limit=10&exits=1&holder_wallet=1`), "home-holders-page", "public, s-maxage=10");
+    assert.equal(page.holders[0]?.actor.type, "account");
+    assert.equal("holder_wallet" in page.holders[0]!, false);
     assert.deepEqual(page.holders.map((holder) => [holder.basis_usd, holder.average_entry_usd, holder.sold_atoms, holder.proceeds_usd]), [[null, null, null, null]]);
   }));
 

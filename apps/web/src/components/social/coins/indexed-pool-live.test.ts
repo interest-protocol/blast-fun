@@ -26,6 +26,10 @@ test("the coin tape keeps known fees only for the same pool, direction and physi
   const fees = { quote: 1n, meme: 0n };
   const pool = { ...shared, fees };
   assert.deepEqual(withConfirmedPoolFees([shared], [pool]), [pool]);
+  const classified = { ...shared, labels: ["whale"] as const };
+  assert.deepEqual(withConfirmedPoolFees([shared], [classified]), [classified]);
+  assert.deepEqual(withConfirmedPoolFees([pool], [classified]), [{ ...pool, labels: ["whale"] }]);
+  assert.deepEqual(withConfirmedPoolFees([shared], [{ ...classified, actor: null }]), [shared]);
   assert.deepEqual(withConfirmedPoolFees([shared], [{ ...pool, source: SECOND }]), [shared]);
   assert.deepEqual(withConfirmedPoolFees([shared], [{ ...pool, kind: "venue_sell" }]), [shared]);
   assert.deepEqual(withConfirmedPoolFees([shared], [{ ...pool, digest: "different" }]), [shared]);

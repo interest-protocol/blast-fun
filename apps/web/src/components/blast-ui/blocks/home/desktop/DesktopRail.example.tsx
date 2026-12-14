@@ -1,5 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { EXAMPLE_AVATAR } from "../example-avatar.ts";
+import { ShellExample } from "../../../AppShell.example.client.tsx";
 import { RailExample } from "./example-bar.tsx";
 
 const examples: KitExample[] = [
@@ -20,11 +21,12 @@ const examples: KitExample[] = [
     render: () => <RailExample avatar={EXAMPLE_AVATAR} />,
   },
   {
+    // Keep the old catalog link pointing to the utilities that replaced More.
     id: "desktop-rail-more",
-    title: "Rail, More open",
+    title: "Home utilities and links",
     frame: "desktop",
     height: 900,
-    render: () => <RailExample moreOpen />,
+    render: () => <ShellExample home />,
   },
   {
     id: "desktop-rail-search",

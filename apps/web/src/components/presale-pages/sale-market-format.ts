@@ -8,16 +8,8 @@ import { readablePrice } from "#web/lib/market-format.ts";
 /** The day's move from the coin's market read (`windows["24h"]`): the signed USD change and its basis points, from one opening price. */
 export type PriceMove = Readonly<{ usd: string; bps: number }>;
 
-export function priceDirection(change: number) {
-  return change > 0 ? "up" : change < 0 ? "down" : undefined;
-}
-
-/** A move in basis points as a signed percent with a true minus: `+3.42%`, `−1.20%`, `0.00%` (a move that rounds to nothing carries no sign). */
-export function formatChange(change: number) {
-  const text = (Math.abs(change) / 100).toFixed(2);
-  const sign = !/[1-9]/.test(text) ? "" : change > 0 ? "+" : MINUS;
-  return `${sign}${text}%`;
-}
+import { formatChange } from "#web/components/blast-ui/blocks/coin/price-change.ts";
+export { priceDirection, formatChange } from "#web/components/blast-ui/blocks/coin/price-change.ts";
 
 /** The board's "+$0.0137 (3.42%)": the signed dollar move, then the percentage; the percentage alone when the dollar move is unreadable. */
 export function formatMove(move: PriceMove) {

@@ -50,6 +50,7 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
     health: { top10_bps: "1873", dev_bps: "250", dev_sold: false, sniper_bps: "40", insider_bps: "12", bundled_bps: "8", reserves: [{ label: "curve", bps: "7100" }, { label: "pool", bps: "200" }] },
     windows: {
       "5m": { buyers: 4, sellers: 1, buys: 9, sells: 2, trades: 11, volume_usd: "512.00", change_bps: "180" },
+      "6h": { buyers: 36, sellers: 15, buys: 74, sells: 23, trades: 97, volume_usd: "11000.00", change_bps: "322" },
       "1h": { buyers: 31, sellers: 12, buys: 60, sells: 20, trades: 80, volume_usd: "9100.00", change_bps: "-45" },
       "24h": { buyers: 420, sellers: 190, buys: 900, sells: 410, trades: 1310, volume_usd: "8400.25", change_bps: "-2124" },
     },
@@ -70,6 +71,7 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
     health: { top10Bps: 1873, devBps: 250, devSold: false, sniperBps: 40, insiderBps: 12, bundledBps: 8, curveBps: 7100 },
     windows: {
       "5m": { buyers: 4, sellers: 1, buys: 9, sells: 2, trades: 11, volumeUsd: "512.00", changeBps: 180 },
+      "6h": { buyers: 36, sellers: 15, buys: 74, sells: 23, trades: 97, volumeUsd: "11000.00", changeBps: 322 },
       "1h": { buyers: 31, sellers: 12, buys: 60, sells: 20, trades: 80, volumeUsd: "9100.00", changeBps: -45 },
       "24h": { buyers: 420, sellers: 190, buys: 900, sells: 410, trades: 1310, volumeUsd: "8400.25", changeBps: -2124 },
     },
@@ -80,7 +82,7 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
 test("a frame that carries none of it answers null, never a zero", () => {
   const bare = liveCoinStats(frame(7, { window_24h: null }));
   assert.deepEqual(bare.health, EMPTY_HEALTH);
-  assert.deepEqual(bare.windows, { "5m": EMPTY_WINDOW, "1h": EMPTY_WINDOW, "24h": EMPTY_WINDOW });
+  assert.deepEqual(bare.windows, { "5m": EMPTY_WINDOW, "1h": EMPTY_WINDOW, "6h": EMPTY_WINDOW, "24h": EMPTY_WINDOW });
   assert.deepEqual([bare.holders, bare.progressBps, bare.marketCapUsd, bare.changeBps], [null, null, null, null]);
   // Volume's completeness is the one figure that reads true when absent: nothing partial was claimed.
   assert.deepEqual([bare.volumeUsd, bare.volumeComplete], [null, true]);
