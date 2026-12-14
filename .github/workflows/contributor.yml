@@ -54,7 +54,14 @@ jobs:
       # so one red step cannot hide another (a failing unit test used to skip react-doctor, the build and types).
       - name: Check lint and package boundaries
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          BLAST_STORY_BASE: ${{ github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && 'HEAD^2' || '' }}
         run: npm run lint
+      - name: Build Storybook and check every catalog example
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          npm run storybook:build -w @blast/web
+          CHROME_BIN="$(command -v google-chrome)" npm run storybook:check -w @blast/web
       - name: Run unit and synthetic partner tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (github.event_name != 'pull_request' || github.base_ref != 'main') }}
         run: |

@@ -1,0 +1,65 @@
+import { checkMarketStory } from './check-market-stories.mjs';
+import { readFileSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const dir = fileURLToPath(new URL('../storybook-static/', import.meta.url));
+const index = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8'));
+const queue = Object.values(index.entries).filter(entry => entry.type === 'story');
+const count = queue.length;
+const errors = [];
+const origin = 'http://127.0.0.1';
+const browser = await chromium.launch(process.env.CHROME_BIN
+  ? { executablePath: process.env.CHROME_BIN }
+  : { channel: 'chrome' });
+
+// Fulfill from the built files only. Do not start a development server or call live APIs.
+async function localAsset(route) {
+  const url = new URL(route.request().url());
+  const path = resolve(dir, '.' + decodeURIComponent(url.pathname));
+  if (url.origin !== origin || !path.startsWith(resolve(dir) + sep)) return route.abort();
+  return route.fulfill({ path }).catch(() => route.abort());
+}
+
+async function worker() {
+  const page = await browser.newPage({ serviceWorkers: 'block' });
+  page.setDefaultTimeout(6000);
+  page.setDefaultNavigationTimeout(30000);
+  await page.route('**/*', localAsset);
+  const target = page.locator('.story-root [data-kit] > *, .story-root [role=dialog]').first();
+  while (queue.length) {
+    const { id, tags } = queue.shift();
+    const current = count - queue.length;
+    if (current % 50 === 0) console.log('Loading story ' + current + ' of ' + count);
+    try {
+      const width = tags.includes('blast-phone') ? 390 : 1440;
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(origin + '/iframe.html?viewMode=story&id=' + encodeURIComponent(id), {waitUntil:'domcontentloaded'});
+      // The decorator by itself is insufficient. A dialog can have a mounted but empty portal.
+      await target.waitFor({ state: 'attached', timeout: 8000 });
+      await checkMarketStory(page, id);
+      if (['components-accountmenu--story-account-menu', 'components-accountmenu--story-account-menu-phone'].includes(id)) {
+        const menu = page.getByRole('menu');
+        await menu.waitFor({ state: 'visible', timeout: 4000 });
+        const bounds = await menu.boundingBox();
+        if (!bounds || bounds.x < 0 || bounds.x + bounds.width > width + 1) throw new Error('Account menu outside viewport');
+        await page.keyboard.press('Escape');
+        await menu.waitFor({ state: 'hidden', timeout: 3000 });
+        await page.getByLabel('Account menu', {exact: true}).click({timeout: 3000});
+        await menu.waitFor({ state: 'visible', timeout: 3000 });
+      }
+    } catch (error) {
+      errors.push(id + ' ' + error.message.slice(0, 180));
+    }
+  }
+}
+
+try {
+  if (!count) throw new Error('Empty Storybook index');
+  await Promise.all(Array.from({ length: 2 }, worker));
+  if (errors.length) throw new Error(errors.join('\n'));
+  console.log('Mounted all ' + count + ' stories in Chromium.');
+} finally {
+  await browser.close();
+}

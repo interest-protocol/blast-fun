@@ -286,8 +286,8 @@ Blocks carry these once, so pages stop re-solving them.
   before building; it replaces the hand-kept table in the skill.
 - **Examples.** Each block gets `<Block>.example.tsx` with its real states
   (loading, unpriced, live, long ticker, sale, graduated). Tests render the
-  examples; later a dev-only page can show them. No Storybook for now (a
-  second build to keep alive).
+  examples. [Storybook](STORYBOOK.md) and /dev/ui use those same examples.
+  Every visual component and variation requires coverage in the same change.
 - **PR record.** Create `.github/pull_request_template.md` (the repo has
   none today) and add the same lines to the workspace `pr` skill: "UI skills loaded" and
   "Shared parts used / added / promoted". Reviewers check the second line

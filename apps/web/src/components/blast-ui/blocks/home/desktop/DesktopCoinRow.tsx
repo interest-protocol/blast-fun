@@ -108,7 +108,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
           pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
       </span>
       {graduated && hasSpark(coin.spark) ? <Sparkline form="row" trend={coin.sparkTrend} values={coin.spark} /> : null}
-      <span aria-hidden="true" className="num lr-end">
+      <span aria-hidden="true" className="num lr-end" data-cap={coin.marketCap ?? undefined}>
         {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
         {coin.marketCap ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.emphasis)}><RollText before={pop ? undefined : before.marketCap} text={coin.marketCap} tick={tick} /></span> : null}
         {coin.change ? <Delta before={pop ? undefined : before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash text={coin.change.text} tick={tick} /> : null}

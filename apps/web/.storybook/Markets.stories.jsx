@@ -1,0 +1,99 @@
+import { capturedLanes } from './home-snapshot.mjs';
+import { capNumber } from '#web/components/blast-ui/blocks/home/dollar-text.ts';
+import { useState } from 'react';
+import { DesktopLane } from '#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx';
+import { DesktopCoinRow } from '#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx';
+import { NEW_LANE, GRADUATING_LANE, GRADUATED_LANE, QUICK_BUY_2_SUI } from '#web/components/blast-ui/blocks/home/desktop/example-coins.ts';
+import { LaunchesScreenExample } from '#web/components/blast-ui/blocks/home/phone/example-phone-screen.tsx';
+import { KitDefs } from '#web/components/blast-ui/kit/icons-coin.tsx';
+import { CoinCapFigure, CoinPriceFigure, MarketPriceRow, MarketOverview } from '#web/components/social/bonding/CoinPageParts.tsx';
+import layout from '#web/components/social/bonding/bonding-coin.module.css';
+
+const meta = { title: 'Markets' };
+export default meta;
+
+const lanes = [
+  ['new', 'New', NEW_LANE],
+  ['graduating', 'Bonding', GRADUATING_LANE],
+  ['graduated', 'Graduated', GRADUATED_LANE],
+];
+
+function Lane({ group: [lane, title, coins], amount, held, holders, busy, onIntent }) {
+  const [filter, setFilter] = useState({});
+  const min = capNumber(filter.mcMin);
+  const max = capNumber(filter.mcMax);
+  const visible = coins.map((coin, i) => holders == null ? coin : {...coin, holders: holders + i}).filter(coin => {
+    const cap = capNumber(coin.marketCap?.slice(1));
+    return (!filter.holders || coin.holders >= filter.holders) &&
+      (!filter.verified || coin.verified) &&
+      (min == null || (cap != null && cap >= min)) &&
+      (max == null || (cap != null && cap <= max));
+  });
+  return (
+    <DesktopLane lane={lane} title={title} filter={filter} onFilterChange={setFilter}
+      hidden={['age','progress','devMax','volume1h','top10Max','lastTrade']}
+      empty="No matches">
+      {visible.map(coin =>
+        <DesktopCoinRow key={coin.key} lane={lane} coin={coin} busy={busy && coin.key === visible[0].key}
+          quickBuy={{...QUICK_BUY_2_SUI, amount}}
+          onQuickBuy={() => onIntent('Buy ' + coin.symbol)}
+          quickSell={{disabled: !held, disabledReason: held ? undefined : 'No position', onSell: () => onIntent('Sell ' + coin.symbol), out: 'SUI', slippagePct: 5}} />
+      )}
+    </DesktopLane>
+  );
+}
+
+function Board({ groups = lanes, ...props }) {
+  const [intent, setIntent] = useState('');
+  return <>
+    <KitDefs />
+    <div style={{display:'grid', gridTemplateColumns:'repeat(3,minmax(0,1fr))', gap:8, maxWidth:1292, margin:'auto', alignItems:'start'}}>
+      {groups.map(group => <Lane key={group[0]} group={group} {...props} onIntent={setIntent} />)}
+    </div>
+    <p role="status">{intent && intent + ' · Preview only'}</p>
+  </>;
+}
+
+export const Home = {
+  args: { amount: '2', holders: 12, held: true, busy: false },
+  argTypes: { holders: { control: {type:'number', min:0, step:1} } },
+  render: props => <Board {...props} />,
+};
+
+export const HomeSnapshot = {
+  args: { amount: '2', held: false, busy: false },
+  render: props => <>
+    <Board groups={capturedLanes} {...props} />
+    <p>dev.blast.fun · 14 Dec 2026 · Captured figures. Sample wallet and letter tiles. No live trades.</p>
+  </>,
+};
+
+export const HomePhone = {
+  tags: ['blast-phone'],
+  parameters: { blastFrame: 'phone' },
+  globals: {viewport: {value:'blastPhone'}},
+  args: { lane:0, fresh:false, arrivals:false, low:false, filtersOpen:false },
+  argTypes: { lane: { control: 'select', options:[0,1,2], labels:{0:'New',1:'Bonding',2:'Graduated'} } },
+  render: props => <LaunchesScreenExample key={JSON.stringify(props)} {...props}/>,
+};
+
+export const Coin = {
+  args: { cap:'16000', price:'0.0000263', move:0.83, holders:296, buyers:14, volume:'$439', topTen:'30%', pending:false },
+  render: ({ cap, price, move, holders, buyers, volume, topTen, pending }) =>
+    <div style={{maxWidth:960,containerType:'inline-size'}}>
+      <div className={layout.terminalHeader}>
+        <div className={layout.headerPrice}>
+          <MarketPriceRow coinHeader showCurrency={false} price={<CoinPriceFigure price={price} tradeId={null} />}
+            cap={{figure:<CoinCapFigure cap={cap} tradeId={null} />}}
+            change={{direction:move < 0 ? 'down' : 'up', value:<>{move > 0 ? '+' : ''}{move}% <span>24h price</span></>}}/>
+        </div>
+        <div className={layout.headerStats}>
+          <MarketOverview facts={[
+            {label:'Liquidity', value:undefined}, {label:'24h volume', value:volume},
+            {label:'Buyers', value:buyers}, {label:'Holders', value:pending ? undefined : holders},
+            {label:'Top 10', value:topTen}, {label:'FDV', value:<CoinCapFigure cap={cap} tradeId={null} />},
+          ]}/>
+        </div>
+      </div>
+    </div>,
+};
