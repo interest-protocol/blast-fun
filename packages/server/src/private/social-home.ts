@@ -5,6 +5,7 @@ import { socialPnlRoutes } from "../modules/social/portfolio/pnl-runtime.ts";
 import type { PrivateHandlers } from "./handler.ts";
 
 export const SOCIAL_HOME_HANDLERS = {
+  "social.home.smart-money": (request, { client }) => socialHomeRoutes().SMART_MONEY(request, client),
   "social.home.trader-profiles": (request, { client }) => socialHomeRoutes().TRADER_PROFILES(request, client),
   "social.home.trade-trader": (request, { client }) => socialHomeRoutes().TRADE_TRADER(request, client),
   "social.home": (request, { client }) => socialHomeRoutes().DISCOVER(request, client),

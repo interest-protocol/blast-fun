@@ -301,6 +301,7 @@ The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area)
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `copy-adjacent` | Avatar and coin tile sizes | both |
 | `copy-control-row` | Idle, desktop rich row | desktop |
 | `copy-control-button` | Button, wallet deposit address | desktop |
 
@@ -324,6 +325,7 @@ The shared trigger owns the chevron for menus, panels and quote details.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `disclosure-row` | Clickable row | both |
 | `disclosure-expanded` | Expanded | both |
 | `disclosure-collapsed` | Collapsed | both |
 
@@ -691,6 +693,16 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | `bridge-live` | Wallet, Bridge, live panel: signed in, stub Privy | desktop |
 | `bridge-live-signed-out` | Wallet, Bridge, live panel: signed out | desktop |
 | `bridge-live-phone` | Phone wallet, Bridge, live panel: signed in, stub Privy | phone |
+
+### icons
+
+[kit/icons.tsx](kit/icons.tsx) · examples [kit/icons.example.tsx](kit/icons.example.tsx) · `/dev/ui#kit/icons`
+
+The design board's line icons, path for path, so a kit piece draws what the board draws.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `leaderboard-icon` | Crowned podium | both |
 
 ## Layer 3: blocks
 
@@ -1461,3 +1473,55 @@ Launch valuations and required funds.
 | `launch-unit-usdc` | Quote icon | both |
 | `launch-unit-symbol` | Quote with symbol | both |
 | `launch-unit-test` | Test SUI | both |
+
+### Face
+
+[blocks/leaderboard/Face.tsx](blocks/leaderboard/Face.tsx) · examples [blocks/leaderboard/Face.example.tsx](blocks/leaderboard/Face.example.tsx) · `/dev/ui#blocks/leaderboard/Face`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `leaderboard-face` | Public and anonymous accounts | both |
+
+### Leaderboard
+
+[blocks/leaderboard/Leaderboard.tsx](blocks/leaderboard/Leaderboard.tsx) · examples [blocks/leaderboard/Leaderboard.example.tsx](blocks/leaderboard/Leaderboard.example.tsx) · `/dev/ui#blocks/leaderboard/Leaderboard`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `leaderboard-podium` | PnL leaderboard | both |
+| `leaderboard-pending` | Waiting for rankings | both |
+| `leaderboard-empty` | No ranked wallets | both |
+| `leaderboard-retry` | Rankings unavailable | both |
+
+### TradeCard
+
+[blocks/leaderboard/TradeCard.tsx](blocks/leaderboard/TradeCard.tsx) · examples [blocks/leaderboard/TradeCard.example.tsx](blocks/leaderboard/TradeCard.example.tsx) · `/dev/ui#blocks/leaderboard/TradeCard`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `leaderboard-card-sale` | Winning trade | both |
+| `leaderboard-card-loss` | Losing trade | both |
+
+### art
+
+[blocks/leaderboard/art.tsx](blocks/leaderboard/art.tsx) · examples [blocks/leaderboard/art.example.tsx](blocks/leaderboard/art.example.tsx) · `/dev/ui#blocks/leaderboard/art`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `leaderboard-medals` | Gold, silver and bronze | both |
+
+### effects
+
+[blocks/leaderboard/effects.tsx](blocks/leaderboard/effects.tsx) · examples [blocks/leaderboard/effects.example.tsx](blocks/leaderboard/effects.example.tsx) · `/dev/ui#blocks/leaderboard/effects`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `leaderboard-celebration` | Fireworks, music and pause | both |
+
+### trades
+
+[blocks/leaderboard/trades.tsx](blocks/leaderboard/trades.tsx) · examples [blocks/leaderboard/trades.example.tsx](blocks/leaderboard/trades.example.tsx) · `/dev/ui#blocks/leaderboard/trades`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `leaderboard-trades` | Wallet with no realized sales | both |

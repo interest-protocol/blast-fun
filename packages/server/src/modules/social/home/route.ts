@@ -1,4 +1,6 @@
 import { parseAppHomeRequest } from "@blast/server/modules/social/home/app-home-request.ts";
+import { SMART_MONEY_PATH, type SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
+import { parseSmartMoney, readSmartMoney } from "./smart-money.ts";
 import { TRADE_TRADER_ROUTE, TRADER_PROFILES_PATH, parseTradeTraderRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { readSellReturns } from "./sell-returns.ts";
 import { type TradeTraderResult, TAPE_TRADE_KINDS, readTradeTrader, readTraderProfiles } from "./trader-profiles.ts";
@@ -48,7 +50,7 @@ import { readHomeFollowing } from "@blast/server/modules/social/home/following.t
 import { readFollowingRequest } from "@blast/server/modules/social/home/following-request.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { READ_STEP_SAMPLE_RATE, readStep } from "@blast/server/modules/social/read-steps.ts";
-import { sharedLoad, type ReadCache, type ReadLoad, type SharedPublicRead } from "@blast/server/modules/social/read-cache.ts";
+import { SHARED_READ_TTL_MS, sharedLoad, type ReadCache, type ReadLoad, type SharedPublicRead } from "@blast/server/modules/social/read-cache.ts";
 import type { HomeCoinsPage, HomeCoinsByIds, HomeActivityStreamPage, HomeThreadPage } from "@blast/core/modules/social/contracts/home.ts";
 import { parseTradersQuery, readHomeTraders, type TraderLedger } from "@blast/server/modules/social/home/traders.ts";
 import { parseHomeQuery } from "@blast/server/modules/social/home/rank.ts";
@@ -100,6 +102,7 @@ export type SocialHomeRouteDependencies = Readonly<{
     thread?: ReadCache<HomeThreadPage>;
     market?: ReadCache<HomeCoinMarket>;
     holders?: ReadCache<HomeHoldersPage>;
+    smartMoney?: ReadCache<SmartMoneyPage>;
     /** Who made one fill, by its cursor: the live tape asks for the same one from every tab at once. */
     tradeTrader?: ReadCache<TradeTraderResult>;
     trades?: ReadCache<HomeChartTradesPage>;
@@ -317,6 +320,21 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const query = parseChartTradesQuery(new URL(ctx.request.url).searchParams);
       const ctxRead = context(ctx);
       return cachedResponse(ctx, dependencies.caches?.trades, JSON.stringify([query, ctxRead.hiddenKinds]), () => readChartTrades(database(), query, null, ctxRead));
+    }),
+    SMART_MONEY: kit.route({ name: `GET ${SMART_MONEY_PATH}`, ...publicRead, cache: "public-fresh" }, async (ctx) => {
+      const query = parseSmartMoney(new URL(ctx.request.url).searchParams);
+      if (ctx.hiddenKinds.some((kind) => TAPE_TRADE_KINDS.has(kind))) throw new SocialRouteError("not_found");
+      const key = JSON.stringify(query);
+      const read = async () => {
+        const started = now();
+        const result = await readSmartMoney(database(), ledgerDatabase(), query);
+        return query.mode === "wallet" && !query.before ? { ...result, reuseUntilMs: started + SHARED_READ_TTL_MS } : result;
+      };
+      // Share only the hot, public first pages. Keep the original read time so
+      // the edge, process and Redis never stack their privacy windows.
+      const hot = query.mode === "leaderboard" || (query.mode === "wallet" && !query.before);
+      const load = hot ? sharedLoad(dependencies.shared, `home.smartMoney:v1:${key}`, read, now) : read;
+      return cachedResponse(ctx, dependencies.caches?.smartMoney, key, load, { fresh: true, now });
     }),
     TRADER_PROFILES: kit.route({ name: `GET ${TRADER_PROFILES_PATH}`, auth: "none", bucket: "social_read", cache: "private" }, async (ctx) => {
       const traders = parseTraderProfilesRequest(new URL(ctx.request.url), now());

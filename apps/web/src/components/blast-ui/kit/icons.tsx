@@ -173,3 +173,13 @@ export function WalletIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+/** The three podium steps, crowned at the centre. */
+export function LeaderboardIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg aria-hidden="true" fill="none" height={size} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width={size}>
+      <path d="M8.5 20.5V10a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v10.5M8.5 12H3.5a1 1 0 0 0-1 1v6.5a1 1 0 0 0 1 1h17a1 1 0 0 0 1-1V15a1 1 0 0 0-1-1h-5" />
+      <path d="m9 3 1 3h4l1-3-1.8 1.1L12 2l-1.2 2.1Z" fill="currentColor" strokeWidth="1.2" />
+    </svg>
+  );
+}

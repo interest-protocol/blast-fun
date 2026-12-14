@@ -173,6 +173,9 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   // 0165: the admin website's verified mark appends its log row as the web role; nobody rewrites one.
   social_operator_log: ["blast_watcher:SELECT", "blast_web:INSERT,SELECT"],
   social_wallet_balance_requests: ["blast_watcher:DELETE,SELECT"],
+  social_smart_positions: ["blast_replica:SELECT", "blast_watcher:INSERT,SELECT,UPDATE", "blast_web:SELECT"],
+  social_smart_trades: ["blast_replica:SELECT", "blast_watcher:INSERT,SELECT", "blast_web:SELECT"],
+  social_smart_progress: ["blast_replica:SELECT", "blast_web:SELECT"],
   social_worker_state: ["blast_watcher:INSERT,SELECT,UPDATE", "blast_web:SELECT"],
   social_wallet_owners: ["blast_replica:SELECT", "blast_watcher:SELECT", "blast_web:SELECT"],
   social_feed_entries: ["blast_replica:SELECT", "blast_watcher:SELECT", "blast_web:SELECT"],

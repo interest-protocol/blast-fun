@@ -1,6 +1,7 @@
 "use client";
 
 import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
+import { LeaderboardIcon } from "./kit/icons.tsx";
 import { AudioMenu } from "./AudioMenu.tsx";
 import clsx from "clsx";
 import { Button, IconButton, IconButtonLink, type ControlSize } from "./Button";
@@ -37,7 +38,7 @@ import {
   UserIcon,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { useRoutePush } from "./RouteFeedback.tsx";
@@ -179,7 +180,7 @@ function pageHasWalletActions(pathname: string | null): boolean {
 }
 
 function pageHidesAside(pathname: string | null, home: boolean, aside: ReactNode): boolean {
-  return pathname === "/launch" || pathname === "/presale" || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname?.startsWith("/coin/") === true || pathname?.startsWith(NOTIFICATIONS_PATH) === true || (home && aside === null);
+  return pathname === "/launch" || pathname === "/presale" || pathname === LEADERBOARD_PATH || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname?.startsWith("/coin/") === true || pathname?.startsWith(NOTIFICATIONS_PATH) === true || (home && aside === null);
 }
 
 function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Readonly<{ hidden: boolean }>) {
@@ -398,6 +399,10 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
             <UserIcon />
             Profile
           </BlastMenuLinkItem>
+          <BlastMenuLinkItem className={styles.mitem} render={<Link href={LEADERBOARD_PATH} prefetch={false} />}>
+            <LeaderboardIcon />
+            Leaderboard
+          </BlastMenuLinkItem>
           <BlastMenuItem className={styles.mitem} onClick={() => run("openQuickBuy")}>
             <BoltIcon />
             Quick buy
@@ -432,6 +437,7 @@ function RailPlaces({ current, onSearch, onSwap }: Readonly<{
       <RailLabel>Swap</RailLabel>
     </Button>
     <RailItem current={current} href={PORTFOLIO_PATH} icon={<PieIcon />} item="portfolio" label="Portfolio" />
+    <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" />
     <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.search ?? "/"} aria-label="Search" className={styles.navItem} onClick={onSearch}>
       <SearchIcon />
       <RailLabel>Search</RailLabel>

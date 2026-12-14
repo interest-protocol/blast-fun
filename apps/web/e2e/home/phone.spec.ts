@@ -446,6 +446,7 @@ test("phone: the shared header keeps Sound and notifications in the profile menu
   const target = await profile.boundingBox();
   assert.ok(target && target.width >= 44 && target.height >= 44);
   await profile.tap();
+  assert.equal(await page.getByRole("menuitem", { name: "Leaderboard" }).getAttribute("href"), "/leaderboard");
   await page.getByRole("menuitem", { name: /^Notifications/ }).waitFor();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).waitFor();
   await page.getByRole("menuitem", { name: "Sound", exact: true }).tap();
@@ -506,4 +507,18 @@ test("phone: Sound keeps its header, separates previews from preferences and res
   await rewards.waitFor();
   assert.equal(await rewards.getAttribute("aria-checked"), "true");
   await close.click();
+});
+
+test("phone: Profile opens the public leaderboard and columns stay aligned as the screen widens", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", reducedMotion: true });
+  const { sample } = await import("../../src/components/blast-ui/blocks/leaderboard/example-board.ts");
+  const { assertLeaderboardLayout } = await import("../lib/leaderboard-layout.ts");
+  await page.route("**/api/social/home/smart-money?leaderboard=1", route => route.fulfill({ json: sample }));
+  await page.getByRole("button", { name: "Profile menu", exact: true }).tap();
+  await page.getByRole("menuitem", { name: "Leaderboard" }).tap();
+  await page.waitForURL("**/leaderboard");
+  for (const width of [390, 320, 360, 420, 480, 760, 768, 1360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await assertLeaderboardLayout(page);
+  }
 });

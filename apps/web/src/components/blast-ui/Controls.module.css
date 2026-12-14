@@ -262,3 +262,8 @@ label:has(> .checkbox:disabled) { color:var(--faint); cursor:not-allowed; }
   .checkbox { appearance:auto; background:revert; border:revert; color:revert; box-shadow:none; }
   .checkbox::before { display:none; }
 }
+
+/* A row-sized disclosure already gets hover feedback from its containing row. */
+.button[data-ui-disclosure][data-row-disclosure]:not(:disabled):hover {
+  background: transparent;
+}

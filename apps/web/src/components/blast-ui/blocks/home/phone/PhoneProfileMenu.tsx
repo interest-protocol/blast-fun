@@ -11,8 +11,8 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { AudioMenu } from "../../../AudioMenu.tsx";
 import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
-import { SETTINGS_PATH } from "../../../nav.ts";
-import { SoundIcon } from "../../../kit/icons.tsx";
+import { LEADERBOARD_PATH, SETTINGS_PATH } from "../../../nav.ts";
+import { LeaderboardIcon, SoundIcon } from "../../../kit/icons.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { MenuBell, MenuBolt, PersonGlyph } from "./phone-icons.tsx";
@@ -67,8 +67,9 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
                 <PersonGlyph size={20} />
                 <span className="t">Sign in</span>
               </Menu.Item>
-            ) : <>
-              <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch />
+            ) : <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch />}
+            <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
+            {!onSignIn && <>
               {notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Notifications" unread={unread} /> : null}
               {onQuickBuySettings ? (
                 <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>

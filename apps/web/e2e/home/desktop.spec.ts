@@ -505,7 +505,7 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the rail
   await hotkeys.waitFor();
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Blast home", "Launch", "Home", "Swap", "Portfolio", "Search", "Hotkeys", "Send feedback", "Dark theme", "Notifications",
+    "Blast home", "Launch", "Home", "Swap", "Portfolio", "Leaderboard", "Search", "Hotkeys", "Send feedback", "Dark theme", "Notifications",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await rail.getByRole("link", { name: "Portfolio" }).getAttribute("href"), "/portfolio");

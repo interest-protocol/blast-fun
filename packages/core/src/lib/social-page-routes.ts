@@ -5,6 +5,7 @@ export const SOCIAL_PAGE_PATHS = {
   feed: "/feed",
   presales: "/presale",
   notifications: "/notifications",
+  leaderboard: "/leaderboard",
   portfolio,
   portfolioPresales: `${portfolio}/presales`,
   portfolioClaims: `${portfolio}/claims`,

@@ -25,6 +25,7 @@ export type CopyControlProps = Readonly<{
    * a small button reading "Copy", then "Copied" with the check and `data-on` for 1.4 s; no toast.
    */
   variant?: "icon" | "button";
+  size?: "inline" | "avatar" | "tile";
 }>;
 
 /**
@@ -36,7 +37,7 @@ export type CopyControlProps = Readonly<{
  * The check's hold is a CSS animation, not a timer: each copy bumps `copies`, which remounts
  * the icon and replays it, so there is nothing to clear on unmount.
  */
-export function CopyControl({ value, "aria-label": label, done = "Address copied", className, variant = "icon" }: CopyControlProps) {
+export function CopyControl({ value, "aria-label": label, done = "Address copied", className, size = "inline", variant = "icon" }: CopyControlProps) {
   const [copies, setCopies] = useState(0);
   async function copy() {
     try {
@@ -52,7 +53,7 @@ export function CopyControl({ value, "aria-label": label, done = "Address copied
   return (
     <button
       aria-label={copies ? done : label}
-      className={clsx("lr2-cp", className)}
+      className={clsx("lr2-cp", size !== "inline" && styles[size], className)}
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();

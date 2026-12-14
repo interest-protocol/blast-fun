@@ -151,3 +151,10 @@ test("the app API follows the social surface whose Home reads it, and answers a 
   assert.equal(decideMissionControlRoute("/api/app/home", false, true), "allow");
   assert.equal(notFoundAnswersJson("/api/app/home"), true);
 });
+
+test("the PnL leaderboard follows the social surface flag", () => {
+  for (const experience of [false, true]) {
+    assert.equal(decideMissionControlRoute("/leaderboard", experience, true), "allow");
+    assert.equal(decideMissionControlRoute("/leaderboard", experience, false), "not-found");
+  }
+});

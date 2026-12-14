@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isHomePath, PORTFOLIO_PATH, profileCallsignOf, profilePath, shellNavKeyFor } from "./nav.ts";
+import { isHomePath, pageLabel, PORTFOLIO_PATH, profileCallsignOf, profilePath, shellNavKeyFor } from "./nav.ts";
 
 test("UI-01: the current rail item, from the browser's path or the server's rewrite target", () => {
   assert.equal(shellNavKeyFor("/", null), "home");
@@ -13,6 +13,9 @@ test("UI-01: the current rail item, from the browser's path or the server's rewr
   // OA-41 (R3-73): Portfolio is an item; Settings is not, and on it Profile is current (the gate's `curKey`).
   assert.equal(shellNavKeyFor("/portfolio", "kai"), "portfolio");
   assert.equal(shellNavKeyFor("/portfolio", null), "portfolio");
+  assert.equal(shellNavKeyFor("/leaderboard", null), "leaderboard");
+  assert.equal(shellNavKeyFor("/leaderboard", "kai"), "leaderboard");
+  assert.equal(pageLabel("/leaderboard"), "Leaderboard");
   assert.equal(shellNavKeyFor("/settings", "kai"), "profile");
   assert.equal(shellNavKeyFor("/invites", "kai"), "profile");
   assert.equal(shellNavKeyFor("/settings/wallets", "kai"), "profile");

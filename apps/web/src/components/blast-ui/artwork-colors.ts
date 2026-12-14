@@ -60,3 +60,22 @@ export function bondingPaint(percent: number, form: "ring" | "post") {
   const lightness = form === "ring" ? Math.round((62 - k * 6) * 10) / 10 : 62 - k * 6;
   return `hsl(332 ${saturation}% ${lightness}%)`;
 }
+
+/** Podium medals and the same paints baked into exported trade cards. */
+export const podiumPaint = {
+  silver: "#D1D9E8",
+  bronze: "#DB8953",
+  midnight: "#160F2B",
+  crownShine: "#FFACD4",
+  crownEdge: "#DF126B",
+  crown: "#EC1170",
+  sky: "#140E29",
+  glow: "#522464",
+  win: "#641D4F",
+  loss: "#40255D",
+  horizon: "#21132F",
+  shade: "#150D25",
+  positive: "#78FFBD",
+  negative: "#FF9DA7",
+  muted: "#F3CAE8",
+} as const;
