@@ -500,6 +500,8 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the rail
   await home.row("MOON").waitFor();
   const page = home.page;
   const rail = page.getByRole("navigation", { name: "Primary" });
+  const hotkeys = rail.getByRole("button", { name: "Hotkeys" });
+  await hotkeys.waitFor();
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
     "Blast home", "Launch", "Home", "Swap", "Portfolio", "Search", "Hotkeys", "Send feedback", "Dark theme", "Notifications",
@@ -523,7 +525,6 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the rail
   await theme.click();
   await assertEventually(async () => await scheme() !== before, "the rail switches theme");
   assert.equal(await theme.getAttribute("aria-pressed"), String(before !== "dark"));
-  const hotkeys = rail.getByRole("button", { name: "Hotkeys" });
   assert.equal(await hotkeys.getAttribute("aria-keyshortcuts"), "Shift+?");
   await hotkeys.click();
   const guide = page.getByRole("dialog", { name: "Hotkeys", exact: true });
