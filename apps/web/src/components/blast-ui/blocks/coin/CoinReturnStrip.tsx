@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/lib/format.ts";
 import { MetricButton } from "#web/components/blast-ui/kit/MetricButton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CoinPageRanges, RETURN_WINDOWS, type ReturnWindow } from "./coin-returns.ts";
@@ -24,7 +24,7 @@ export function CoinReturnStrip({ active, onRange }: Readonly<{
   return <div role="group" aria-label="Price returns" data-coin-returns="" className={styles.returns}>
     {RETURN_WINDOWS.map(range => {
       const bps = amountsHidden ? null : returns[range];
-      const full = bps == null ? HIDDEN_AMOUNT : formatChange(bps);
+      const full = bps == null ? (amountsHidden ? HIDDEN_AMOUNT : NO_VALUE) : formatChange(bps);
       const selected = active === range;
       const name = range === "all" ? "since first indexed price" : labels[range];
       const label = bps == null ? (amountsHidden ? "hidden" : "unavailable") : full;
@@ -33,7 +33,7 @@ export function CoinReturnStrip({ active, onRange }: Readonly<{
         title={`${name} · ${label}`} onClick={() => {
           if (!selected) onRange(range);
         }}>
-        {(amountsHidden || bps != null) && <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>}
+        {(amountsHidden || bps !== undefined) && <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>}
       </MetricButton>;
     })}
   </div>;

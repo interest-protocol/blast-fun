@@ -289,13 +289,15 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
     activity={activity} showCurrency={showCurrency} />;
 }
 
-/** A pool coin's price row, with Home's 24h move for the coin as a bonding coin's row has it (`useHomeDayChange`). */
-function PoolMarketPrice({ coinType, streamed, streamJoining, ...price }: Omit<Parameters<typeof MarketPrice>[0], "changeBps" | "coinType"> & Readonly<{
-  coinType: string | null; streamed: LiveCoinStats | null; streamJoining: boolean;
-}>) {
+/** The pool headline and the daily shortcut use the same repriced Home row. */
+function PoolTerminal({ price, streamed, streamJoining, returns, ...panel }: Readonly<{
+  price: Parameters<typeof MarketPrice>[0] & { coinType: string | null };
+  streamed: LiveCoinStats | null; streamJoining: boolean;
+}> & Omit<Parameters<typeof CoinTerminal>[0], "price">) {
   const read = price.read?.price != null ? price.read : null;
-  const changeBps = useHomeDayChange(coinType, streamed, price.units, read, streamJoining);
-  return <MarketPrice {...price} coinType={coinType} changeBps={changeBps} />;
+  const changeBps = useHomeDayChange(price.coinType, streamed, price.units, read, streamJoining);
+  return <CoinTerminal {...panel} price={<MarketPrice {...price} changeBps={changeBps} />}
+    returns={{ ...returns, "24h": changeBps ?? undefined }} />;
 }
 
 /** The live holder count once a frame carries one; otherwise the read's, so a frame without holders hides no count. */
@@ -914,9 +916,8 @@ type LegacyMarketInput = Readonly<{ discovery: ReturnType<typeof useLegacyMarket
 // Use only the windows supplied by the existing row and its newer stream.
 function poolReturns(coin: HomeCoin | null, stats: LiveCoinStats | null): CoinReturns {
   return {
-    "1h": stats?.windows["1h"].changeBps ?? coin?.mobile_market?.change_1h_bps,
-    "6h": stats?.windows["6h"].changeBps,
-    "24h": stats?.changeBps ?? coin?.change_24h_bps,
+    "1h": stats?.windows["1h"].changeBps ?? coin?.mobile_market?.change_1h_bps ?? undefined,
+    "6h": stats?.windows["6h"].changeBps ?? undefined,
   };
 }
 
@@ -1352,9 +1353,10 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
           <div className={styles.market}>
             <ChartMarketCapSupply value={homeMarket.supply}>
-              <CoinTerminal
+              <PoolTerminal streamed={live.stats} streamJoining={live.joining}
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
-                price={<PoolMarketPrice coinType={major ? null : coinType} streamed={live.stats} streamJoining={live.joining} units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<TradeHeadline activity={cue} />} />}
+                price={{ coinType: major ? null : coinType, units, read: price, tradeId: price?.price != null && !price.quiet ? price.cursor : null,
+                  showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
                 metadata={metadata} returns={homeMarket.returns}
                 foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}
                 chart={<SectionBoundary subject="chart">

@@ -999,7 +999,7 @@
     .page[data-coin-page] .layout:has(.terminalHeader) .aside { padding-block-start: var(--coin-banner); }
   }
   @container coin-page (width >= 72rem) {
-    .page[data-coin-page] .layout { grid-template-columns: minmax(0, 1fr) 21.5rem; gap: 1.5rem; }
+    .page[data-coin-page] .layout:not([data-no-trade]) { grid-template-columns: minmax(0, 1fr) 21.5rem; gap: 1.5rem; }
   }
   @container (width >= 46rem) {
     .page[data-coin-page] .marketChart:has([data-range-tools]) .headerPrice { margin-inline-end: 17rem; }
@@ -1208,7 +1208,7 @@
   .headerMetadata .coinActions { inline-size: 100%; margin-inline-start: -.75rem; flex: 1 1 100%; }
   .headerMetadata .coinActions .projectLink svg { width: 1.125rem; height: 1.125rem; }
   .headerMetadata .coinActions :global([data-feel-follow]) { margin-inline-start: auto; }
-  .headerMetadata .addresses > span { min-block-size: 2.75rem; }
+  .headerMetadata .addresses > span, .headerMetadata .addresses button { min-block-size: 2.75rem; }
   .page[data-coin-page] .details .card:has(> .detailPanel) { padding: 1rem; }
   .detailsMetadata .coinActions > button, .detailsMetadata .projectLink { min-block-size: 2.75rem; min-inline-size: 2.75rem; }
 }

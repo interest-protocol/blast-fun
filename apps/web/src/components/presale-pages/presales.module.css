@@ -569,7 +569,7 @@
 :global([data-blast-ui]) .coin-page .sale-head { gap: 0; margin-bottom: 0; padding-top: 0.75rem; }
 /* On wide screens the Sale board's head spans the page and the right column, which starts beside the main card. */
 @media (min-width: 1220px) { :global([data-blast-ui]) .sale-page:not(.coin-page) .sale-head { margin-right: calc(-1 * (var(--gap) + var(--aside))); } }
-:global([data-blast-ui]) .coin-page .sale-head .backbar { display: none; }
+@media (width > 760px) { :global([data-blast-ui]) .coin-page .sale-head .backbar { display: none; } }
 :global([data-blast-ui]) header .backbar { margin: 0; }
 :global([data-blast-ui]) .sale-head .backbar { height: auto; margin: 0; }
 :global([data-blast-ui]) .sale-head .backbar a { height: 2rem; padding: 0; gap: 0.25rem; border-radius: var(--r-inner); color: var(--muted); font-size: 0.8125rem; font-weight: 600; }

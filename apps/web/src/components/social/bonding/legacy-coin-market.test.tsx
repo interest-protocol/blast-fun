@@ -967,6 +967,8 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   const change = () => container.querySelector<HTMLElement>('[class*="priceChange"]:not([data-held])');
   await waitFor(() => change()?.textContent?.includes("24h"), "the 24h move");
   assert.equal(change()?.getAttribute("data-direction"), "up");
+  const daily = container.querySelector('[data-return-window="24h"]');
+  assert.equal(daily?.textContent, "1D" + change()?.textContent?.split(" ")[0]);
   // What the data has: the launch date and the type. The creator is not in any read: nothing drawn for it.
   // A pool coin's date is its package's publish time: when the coin was created.
   assert.match(container.querySelector('[class*="createdDate"]')?.textContent ?? "", /^Created .*Mar.*24/);
