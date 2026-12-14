@@ -84,7 +84,7 @@ export async function assemblePortfolio(
   const walletRead = step("coins", () => optionalPart("coins", () => readWalletHoldings(db, addresses, input.view)));
   const ledgerRead = walletRead.then(wallet => step("cost_basis", async () => {
     const positions = input.view === "summary" ? (await snapshot).positions : undefined;
-    if (positions?.length === 0) return { rows: [], truncated: false };
+    if (positions?.length === 0) return { rows: [], truncated: false, observation: undefined };
     return wallet ? readSettledBasis(db, addresses, wallet, positions?.map(position => position.presale_id)) : null;
   }));
   const [wallet, { prices, positions, totals }, vesting, ledger, trend] = await step("parts", () => Promise.all([
@@ -137,7 +137,7 @@ export async function assemblePortfolio(
   } satisfies Record<PortfolioPart, unknown>;
   const portfolio: SocialPortfolio = {
     ...parts,
-    wallet_sync: wallet?.sync ?? { status: "stale", checkpoint: null, as_of_ms: null },
+    wallet_sync: wallet ? { ...wallet.sync, ...ledger?.observation } : { status: "stale", checkpoint: null, as_of_ms: null },
     commitments: valued.commitments,
     prices_as_of_ms: asOf.length ? Math.min(...asOf) : null,
     unavailable: PORTFOLIO_PARTS.filter((part) => parts[part] === null),

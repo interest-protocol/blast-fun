@@ -373,9 +373,12 @@ test("receipt lag uses an earlier verified balance for every linked wallet or wi
     assert.equal((await result())?.basis_usd, null);
     await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_wallets
       SELECT owner, 80001, timestamp_ms - 1000 FROM blast_infra_fixture.wallet_sync`);
-    const aligned = await result();
-    assert.equal(aligned?.basis_complete, true);
-    assert.ok(aligned?.basis_usd);
+    const aligned = await portfolio(await own(KAI), "private, no-store");
+    assert.equal(aligned.wallet_sync?.checkpoint, "80001");
+    assert.equal(aligned.coins?.find(c => c.coin_type === AGED_COIN)?.basis_usd, "300.00");
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_wallets SET timestamp_ms=$1", [Date.now() - 121000]);
+    assert.equal((await result())?.basis_usd, null);
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_wallets SET timestamp_ms=$1", [Date.now() - 1000]);
     await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_wallets WHERE owner=$1", [KAI_EMBEDDED]);
     assert.equal((await result())?.basis_usd, null);
   }));

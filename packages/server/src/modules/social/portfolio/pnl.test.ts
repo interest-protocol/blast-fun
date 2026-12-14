@@ -279,6 +279,19 @@ function historical(price?: string) {
   return { read: async () => ({ rows: price ? [{ coin: COIN, cut: String(NOW - week), price }] : [] }) } as unknown as ReadableDatabase;
 }
 
+test("weekly PnL ends at the receipt timestamp and excludes a newer wallet price", async () => {
+  const observation = { checkpoint: "9", as_of_ms: NOW - 1000 };
+  const end = observation.as_of_ms;
+  const rows = [row("trade_buy", "1", "100", { timestamp_ms: String(end - week - 1) })];
+  const prices = { read: async () => ({ rows: [
+    { coin: COIN, cut: String(end - week), price: "150" },
+    { coin: COIN, cut: String(end), price: "170" },
+  ] }) } as unknown as ReadableDatabase;
+  const result = await periodResult(prices, { rows, truncated: false, observation }, wallet("1", "200"), metadata, NOW, "1w");
+  assert.deepEqual([result.start_ms, result.end_ms, result.total_usd], [end - week, end, "20.00"]);
+  assert.equal(result.daily_usd.length, 8);
+});
+
 test("weekly realized gains include original cost while the total counts only in-period gains", async () => {
   const rows = [openingBuy("100"), row("trade_sell", "1", "200", { timestamp_ms: String(NOW - 1) })];
   const result = await periodResult(historical("150"), { rows, truncated: false }, wallet("0"), metadata, NOW, "1w");
