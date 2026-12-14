@@ -53,16 +53,22 @@ jobs:
             exit 0
           fi
 
+          # Preserve the order across pages. A later change request on this
+          # commit supersedes an approval. Ignore short conversational replies.
           reviews="$(gh api --paginate "repos/$REPO/pulls/$PR/reviews?per_page=100" \
             --jq '.[] | select(.user.login == "coderabbitai[bot]" and
-              (.state == "APPROVED" or .state == "COMMENTED") and
-              (.body | length) > 800) | .commit_id')"
-          if grep -Fxq "$HEAD_SHA" <<<"$reviews"; then
+              (.state == "APPROVED" or .state == "CHANGES_REQUESTED" or
+               (.state == "COMMENTED" and (.body | length) > 800)))
+              | [.commit_id, .state] | @tsv')"
+          latest="$(awk -v sha="$HEAD_SHA" '$1 == sha {state=$2} END {print state}' <<<"$reviews")"
+          if [[ "$latest" == APPROVED || "$latest" == COMMENTED ]]; then
             echo "Review found for $HEAD_SHA. Resolve findings before merge."
             exit 0
           fi
 
-          if jq -e '.changed_files > 500' <<<"$pr" >/dev/null; then
+          if [[ "$latest" == CHANGES_REQUESTED ]]; then
+            echo "::error::Address the outstanding CodeRabbit findings before merge."
+          elif jq -e '.changed_files > 500' <<<"$pr" >/dev/null; then
             echo "::error::Check file selection first. Over 500 selected files requires splitting the release, not retrying."
           else
             echo "::error::No substantive CodeRabbit review on $HEAD_SHA. Check existing requests and limits before requesting once."
