@@ -11,9 +11,10 @@ async function checkType(page, selector, size, weight) {
 async function checkDock(row, height) {
   const dock = row.locator('.lr-qbo');
   await dock.page().waitForFunction(node => getComputedStyle(node).opacity === '1', await dock.elementHandle(), { timeout: 2000 });
-  const quote = await row.locator('.lr-end').boundingBox();
-  const actions = await dock.boundingBox();
-  assert.equal((await row.boundingBox()).height, height, 'Trade actions changed row height');
+  const [quote, actions, bounds] = await Promise.all([
+    row.locator('.lr-end').boundingBox(), dock.boundingBox(), row.boundingBox(),
+  ]);
+  assert.equal(bounds.height, height, 'Trade actions changed row height');
   assert.ok(quote.y + quote.height <= actions.y + 1, 'Actions covered the quote');
   assert.ok(await row.evaluate(node => node.scrollWidth <= node.clientWidth), 'Row overflow');
 }
@@ -24,13 +25,12 @@ async function checkHome(page) {
   await checkType(page, '.lane-h', 18, 640);
   await checkType(page, '.lr-mc', 18, 550);
   await checkType(page, '.lr2-l1 > b', 16, 635);
-  for (const header of await page.locator('.lane-hd[data-stage]').all()) {
-    const fade = await header.evaluate(node => {
+  const fades = await page.locator('.lane-hd[data-stage]').evaluateAll(nodes =>
+    nodes.map(node => {
       const style = getComputedStyle(node, '::before');
       return style.boxShadow === 'none' && style.backgroundImage.includes('linear-gradient');
-    });
-    assert.ok(fade, 'Lane header has lost the fade or gained a divider');
-  }
+    }));
+  assert.deepEqual(fades, [true, true, true], 'Lane header has lost the fade or gained a divider');
   const row = page.locator('.k-qb').first();
   assert.equal((await row.boundingBox()).height, 72);
   await row.hover();
@@ -38,8 +38,7 @@ async function checkHome(page) {
   const buttons = row.locator('.lr-qbo button');
   assert.equal(await buttons.count(), 2);
   const [buy, sell] = await buttons.all();
-  const a = await buy.boundingBox();
-  const b = await sell.boundingBox();
+  const [a, b] = await Promise.all([buy.boundingBox(), sell.boundingBox()]);
   assert.ok(a.y === b.y && a.x + a.width <= b.x, 'Buy and Sell must be side by side');
   await page.mouse.move(1, 1);
   await buy.focus();
@@ -54,21 +53,34 @@ async function checkHome(page) {
   assert.equal(await sell.getAttribute('aria-expanded'), 'false');
 }
 
-async function checkPhone(page) {
+async function checkPhoneWidth(page, width) {
   const row = page.locator('.m-qbw').first();
-  for (const width of [390, 320, 430]) {
-    await page.setViewportSize({ width, height: 844 });
-    assert.equal((await row.boundingBox()).height, 64);
-    assert.ok((await row.locator('.m-qb').boundingBox()).height >= 44);
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Phone overflow');
-    await checkType(page, '.lr-mc', width < 360 ? 12 : 15, 565);
-  }
+  await page.setViewportSize({ width, height: 844 });
+  const [bounds, action, fits] = await Promise.all([
+    row.boundingBox(), row.locator('.m-qb').boundingBox(),
+    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ]);
+  assert.equal(bounds.height, 64);
+  assert.ok(action.height >= 44);
+  assert.ok(fits, 'Phone overflow');
+  await checkType(page, '.lr-mc', width < 360 ? 12 : 15, 565);
+}
+
+async function selectLane(page, name) {
+  const lane = page.getByRole('radio', { name, exact: true });
+  await lane.click();
+  assert.equal(await lane.getAttribute('aria-checked'), 'true');
+}
+
+async function checkPhone(page) {
+  // Resize and navigate in sequence. Each step uses the same phone screen.
+  await checkPhoneWidth(page, 390);
   await checkType(page, '.lr-tk', 14, 635);
-  for (const name of ['Bonding', 'Graduated', 'New']) {
-    const lane = page.getByRole('radio', { name, exact: true });
-    await lane.click();
-    assert.equal(await lane.getAttribute('aria-checked'), 'true');
-  }
+  await checkPhoneWidth(page, 320);
+  await checkPhoneWidth(page, 430);
+  await selectLane(page, 'Bonding');
+  await selectLane(page, 'Graduated');
+  await selectLane(page, 'New');
 }
 
 async function checkSnapshot(page) {
@@ -78,8 +90,9 @@ async function checkSnapshot(page) {
   await page.evaluate(() => document.fonts.ready);
   await jj.hover();
   await checkDock(jj, 72);
+  const content = await jj.innerText();
   for (const text of ['1 holder', 'Vol $31', '$1.3K', '−0.4%']) {
-    assert.ok((await jj.innerText()).includes(text), 'JJ missing ' + text);
+    assert.ok(content.includes(text), 'JJ missing ' + text);
   }
 }
 

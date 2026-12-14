@@ -40,8 +40,8 @@ function TypeSample({ phone }) {
     <table style={{width:'100%', tableLayout:'fixed', textAlign:'left', fontSize:14, lineHeight:2, fontVariantNumeric:'tabular-nums'}}>
       <colgroup><col style={{width:'34%'}}/><col/><col/><col/></colgroup>
       <thead><tr>{['Role', 'Size', 'Line', 'Weight'].map(title => <th key={title}>{title}</th>)}</tr></thead>
-      <tbody>{values.map(([label, ...sizes]) => <tr key={label}>
-        <td>{label}</td>{sizes.map((size,i) => <td key={i}>{size}</td>)}
+      <tbody>{values.map(([label, size, line, weight]) => <tr key={label}>
+        <td>{label}</td><td>{size}</td><td>{line}</td><td>{weight}</td>
       </tr>)}</tbody>
     </table>
   </section>;

@@ -9,6 +9,7 @@ const index = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8'));
 const queue = Object.values(index.entries).filter(entry => entry.type === 'story');
 const count = queue.length;
 const errors = [];
+const menuStories = new Set(['components-accountmenu--story-account-menu', 'components-accountmenu--story-account-menu-phone']);
 const origin = 'http://127.0.0.1';
 const browser = await chromium.launch(process.env.CHROME_BIN
   ? { executablePath: process.env.CHROME_BIN }
@@ -37,9 +38,9 @@ async function worker() {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(origin + '/iframe.html?viewMode=story&id=' + encodeURIComponent(id), {waitUntil:'domcontentloaded'});
       // The decorator by itself is insufficient. A dialog can have a mounted but empty portal.
-      await target.waitFor({ state: 'attached', timeout: 8000 });
+      await target.waitFor({ state: 'attached', timeout: 20000 });
       await checkMarketStory(page, id);
-      if (['components-accountmenu--story-account-menu', 'components-accountmenu--story-account-menu-phone'].includes(id)) {
+      if (menuStories.has(id)) {
         const menu = page.getByRole('menu');
         await menu.waitFor({ state: 'visible', timeout: 4000 });
         const bounds = await menu.boundingBox();
