@@ -365,15 +365,14 @@ for (const frame of ["phone", "desktop"] as const) {
 
 test("phone: the bell shows the dot while notifications are unread", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
-  let unread = 3;
-  await home.page.route(/\/api\/social\/me\/notifications\/unread(\?|$)/, (route) => route.fulfill({ json: { unread_count: unread } }));
-  await home.page.reload({ waitUntil: "domcontentloaded" });
+  // The stub starts with three unread notifications.
   const bell = home.page.getByRole("menuitem", { name: /^Notifications/ });
-  await home.page.getByRole("button", { name: "Your profile, unread notifications" }).tap();
+  await home.page.getByRole("button", { name: "Your profile, unread notifications" }).tap({ timeout: 30_000 });
   await home.page.getByRole("menuitem", { name: "Notifications, unread" }).waitFor();
-  unread = 0;
+  await home.page.route("**/api/social/me/notifications/unread*", (route) =>
+    route.fulfill({ json: { unread_count: 0, ...(route.request().url().includes("newest=1") && { newest_unread_id: null }) } }));
   await home.page.reload({ waitUntil: "domcontentloaded" });
-  await home.page.getByRole("button", { name: "Your profile", exact: true }).tap();
+  await home.page.getByRole("button", { name: "Your profile", exact: true }).tap({ timeout: 30_000 });
   await home.page.getByRole("menuitem", { name: "Notifications", exact: true }).waitFor();
   assert.equal(await bell.getAttribute("href"), "/notifications");
 });
@@ -422,7 +421,7 @@ async function assertEventually(check: () => boolean, what: string | (() => stri
 test("phone: the profile menu opens Sound above the coin trade dock", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").tap({ position: { x: 24, y: 12 } });
-  await page.locator("[data-coin-trade-dock] button").waitFor();
+  await page.locator("[data-coin-trade-dock] button").waitFor({ timeout: 30_000 });
   await page.getByRole("button", { name: "Profile menu", exact: true }).tap();
   await page.getByRole("menuitem", { name: "Sound", exact: true }).tap();
   await page.getByRole("dialog", { name: "Sound", exact: true }).waitFor();

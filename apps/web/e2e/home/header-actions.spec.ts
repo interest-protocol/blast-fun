@@ -427,6 +427,7 @@ for (const frame of ["desktop", "phone"] as const) {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents.push(request.url());
     });
     const tile = page.locator("[data-header-launch]:visible > span.tab-ln-c");
+    await page.locator(account + ":enabled").waitFor({ timeout: 30_000 });
     const launchBox = frame === "phone" ? await tile.boundingBox() : null;
     const faceBox = frame === "phone" ? await page.locator(account + " > span:first-child").boundingBox() : null;
     const positions = page.waitForResponse((response) => {

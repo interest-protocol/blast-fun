@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
@@ -65,21 +65,15 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
                 <span className="t">Sign in</span>
               </Menu.Item>
             ) : <>
-              <Menu.LinkItem className="m-pm-i press" closeOnClick render={<Link href={profileHref} prefetch />}>
-                <PersonGlyph size={20} />
-                <span className="t">Profile</span>
-              </Menu.LinkItem>
-              {notificationsHref ? <NotificationsRow href={notificationsHref} unread={unread} /> : null}
+              <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch />
+              {notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Notifications" unread={unread} /> : null}
               {onQuickBuySettings ? (
                 <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
                   <MenuBolt />
                   <span className="t">Quick Buy settings</span>
                 </Menu.Item>
               ) : null}
-              <Menu.LinkItem className="m-pm-i press" closeOnClick render={<Link href={SETTINGS_PATH} />}>
-                <SettingsIcon size={20} />
-                <span className="t">Settings</span>
-              </Menu.LinkItem>
+              <MenuLink href={SETTINGS_PATH} icon={<SettingsIcon size={20} />} label="Settings" />
             </>}
             <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={() => setSoundOpen(true)}>
               <SoundIcon size={20} />
@@ -110,12 +104,17 @@ function ProfileBall({ avatar, avatarCard, pending, unread }: Pick<PhoneProfileM
   );
 }
 
-/** The Notifications row, which the phone header's bell left to this menu (Jose, 2026-12-11). */
-function NotificationsRow({ href, unread }: Readonly<{ href: string; unread: boolean }>) {
+function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
+  href: string;
+  icon: ReactNode;
+  label: string;
+  prefetch?: boolean;
+  unread?: boolean;
+}>) {
   return (
-    <Menu.LinkItem aria-label={unread ? "Notifications, unread" : "Notifications"} className="m-pm-i press" closeOnClick render={<Link href={href} />}>
-      <MenuBell />
-      <span className="t">Notifications</span>
+    <Menu.LinkItem aria-label={unread ? label + ", unread" : label} className="m-pm-i press" closeOnClick render={<Link href={href} prefetch={prefetch} />}>
+      {icon}
+      <span className="t">{label}</span>
       {unread ? <span aria-hidden="true" className="tdot" /> : null}
     </Menu.LinkItem>
   );
