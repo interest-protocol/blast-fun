@@ -2,8 +2,9 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
+import { isHomePath } from "./nav.ts";
 import { useRouteFeedback } from "./RouteFeedback.tsx";
-import { useState, useTransition, type ComponentProps, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 
 /** With a label, marks the text it wraps; without one, marks its link for the shared pressed style in `globals.css`. */
 export function NavPending({ label, children }: Readonly<{ label?: string; children?: ReactNode }> = {}) {
@@ -20,19 +21,31 @@ export function NavPending({ label, children }: Readonly<{ label?: string; child
 /** Keep Next's normal link navigation while reporting the click outside the route. */
 export function RouteLink({
   href,
+  onClick,
   onNavigate,
   ...props
 }: ComponentProps<typeof Link>) {
   const begin = useRouteFeedback();
+  const pointerLink = useRef<HTMLAnchorElement | null>(null);
 
   return (
     <Link
       {...props}
       href={href}
+      onClick={(event) => {
+        pointerLink.current = event.detail > 0 ? event.currentTarget : null;
+        onClick?.(event);
+      }}
       onNavigate={(event) => {
         let cancelled = false;
         onNavigate?.({ preventDefault: () => { cancelled = true; event.preventDefault(); } });
-        if (!cancelled && typeof href === "string") begin?.(href);
+        if (cancelled || typeof href !== "string") return;
+        // Chromium forces a style pass over Home when React removes a focused row.
+        // Release only the clicked link after Next accepts an ordinary pointer navigation.
+        const link = pointerLink.current;
+        if (link && link === document.activeElement && href.startsWith("/coin/") &&
+          isHomePath(window.location.pathname) && link.closest("[data-list-row]")) link.blur();
+        begin?.(href);
       }}
     />
   );
