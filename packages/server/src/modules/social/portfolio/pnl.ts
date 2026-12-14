@@ -177,7 +177,7 @@ export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, met
       unrealized_usd: sum(assets.map((asset) => asset.unrealized_usd)),
       total_usd: sum(assets.map((asset) => asset.total_usd)),
     } : UNKNOWN,
-    history_complete: historyComplete, wallet_sync: wallet.sync,
+    history_complete: historyComplete, wallet_sync: ledger.observation ? { ...wallet.sync, ...ledger.observation } : wallet.sync,
   };
 }
 

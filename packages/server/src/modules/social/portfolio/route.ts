@@ -82,7 +82,7 @@ export async function assemblePortfolio(
   const positionsRead = step("positions", () => readPortfolioPositions(db, addresses, nowMs));
   const walletRead = step("coins", () => optionalPart("coins", () => readWalletHoldings(db, addresses)));
   const ledgerRead = walletRead.then(wallet => step("cost_basis", () => optionalPart("coins", async () => {
-      if (input.view === "summary" && !(await positionsRead).length) return { rows: [], truncated: false };
+      if (input.view === "summary" && !(await positionsRead).length) return { rows: [], truncated: false, observation: undefined };
       return wallet ? readSettledBasis(db, addresses, wallet) : null;
     })));
   const [wallet, prices, positions, totals, vesting, ledger, trend] = await step("parts", () => Promise.all([
@@ -137,7 +137,7 @@ export async function assemblePortfolio(
   } satisfies Record<PortfolioPart, unknown>;
   const portfolio: SocialPortfolio = {
     ...parts,
-    wallet_sync: wallet?.sync ?? { status: "stale", checkpoint: null, as_of_ms: null },
+    wallet_sync: wallet ? { ...wallet.sync, ...ledger?.observation } : { status: "stale", checkpoint: null, as_of_ms: null },
     commitments: valued.commitments,
     prices_as_of_ms: asOf.length ? Math.min(...asOf) : null,
     unavailable: PORTFOLIO_PARTS.filter((part) => parts[part] === null),
