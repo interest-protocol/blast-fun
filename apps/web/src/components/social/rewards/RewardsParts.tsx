@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { rewardsHeadline } from "./rewards-headline.ts";
@@ -238,7 +239,7 @@ function RoundsList({
     if (from === null || !el || rounds.rows.length <= from) return;
     before.current = null;
     const added = Array.from(el.children).slice(from) as HTMLElement[];
-    if (!instantFeedback()) {
+    if (!instantFeedback() && !behindModal(el)) {
       added.forEach((row, index) =>
         row.animate(
           [

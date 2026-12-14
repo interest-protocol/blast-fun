@@ -46,6 +46,23 @@ Give the amount the actual space left beside its coin and keep the native input 
 | `shell-home-guest` | Guest utilities with Home hotkeys | desktop |
 | `shell-account` | Account and utilities away from Home | desktop |
 
+### BlastMenu
+
+[BlastMenu.tsx](BlastMenu.tsx) · examples [BlastMenu.example.tsx](BlastMenu.example.tsx) · `/dev/ui#BlastMenu`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `blast-menu-docked` | Docked phone menu over the account trigger | phone |
+| `blast-menu-anchored` | Desktop menu leaves the page active | desktop |
+
+### CoinMedia
+
+[CoinMedia.tsx](CoinMedia.tsx) · examples [CoinMedia.example.tsx](CoinMedia.example.tsx) · `/dev/ui#CoinMedia`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-media-poster` | Static poster | both |
+
 ### Disclosure
 
 [Disclosure.tsx](Disclosure.tsx) · examples [Disclosure.example.tsx](Disclosure.example.tsx) · `/dev/ui#Disclosure`
@@ -86,6 +103,16 @@ The one empty, not-found and read-failure message (System board): a short title,
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-creator-icons` | Creator and claim | both |
+
+### LiveFigureCue
+
+[LiveFigureCue.tsx](LiveFigureCue.tsx) · examples [LiveFigureCue.example.tsx](LiveFigureCue.example.tsx) · `/dev/ui#LiveFigureCue`
+
+Mark trade-driven changes at most once per second.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `live-figure-cue` | Tap to advance the live price | both |
 
 ### NavigationLink
 
@@ -142,6 +169,14 @@ The optional sale key gives the Blast Feel animation its landing target.
 | `progress-50` | 50 percent | both |
 | `progress-99` | 99 percent | both |
 | `progress-100` | 100 percent | both |
+
+### Sheet
+
+[Sheet.tsx](Sheet.tsx) · examples [Sheet.example.tsx](Sheet.example.tsx) · `/dev/ui#Sheet`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `sheet-stack` | Open filters over a phone sheet | phone |
 
 ### Ticker
 
@@ -777,6 +812,14 @@ The market cap stays in USD.
 | `coin-traders-retry` | Recover and show empty ranking | both |
 | `coin-buyers-missing` | Unavailable buyer share | both |
 | `coin-buyers` | New to Blast | both |
+
+### BuyLifetime
+
+[blocks/home/BuyLifetime.tsx](blocks/home/BuyLifetime.tsx) · examples [blocks/home/BuyLifetime.example.tsx](blocks/home/BuyLifetime.example.tsx) · `/dev/ui#blocks/home/BuyLifetime`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `buy-lifetime-modal` | Live ticker behind the portfolio drawer | desktop |
 
 ### BridgeView
 

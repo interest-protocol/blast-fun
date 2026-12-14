@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { instantFeedback } from "./feedback-motion";
 import { EASE_OUT, staggerDelay } from "./motion-tokens";
@@ -26,7 +27,7 @@ export function useAppendedRowsReveal(ids: readonly string[], loadMore: LoadMore
     // The page's rows fade in one after another (staggered), each clickable from the start.
     let index = 0;
     for (const row of list.current?.querySelectorAll<HTMLElement>("[data-row-id]") ?? []) {
-      if (pending.current.delete(row.dataset.rowId!) && !instantFeedback() && row.animate) {
+      if (pending.current.delete(row.dataset.rowId!) && !instantFeedback() && !behindModal(row) && row.animate) {
         animations.current.push(row.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: 140,
           delay: staggerDelay(index++),

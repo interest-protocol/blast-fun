@@ -1,3 +1,4 @@
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { motionMode } from "../ui-libraries/motion-mode.ts";
 import { instantFeedback } from "./feedback-motion.ts";
 import { MOTION } from "./motion-tokens.ts";
@@ -72,7 +73,7 @@ function reserve(row: HTMLElement, graduation: boolean, limit: number) {
 /** Attach only the lifetime of a live event to the current DOM. No persistent row prop.
  * Return visibility separately from motion intensity so sound follows its own preference. */
 export function playCoinCue(row: HTMLElement, cue: CoinCue, threshold = 0) {
-  if (document.hidden || row.closest("[inert]")) return false;
+  if (document.hidden || behindModal(row) || row.closest("[inert]")) return false;
   const origin = locate(row);
   if (!origin) return false;
   if (!row.animate || motionMode() === "Off") return true;

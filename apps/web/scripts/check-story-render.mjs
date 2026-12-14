@@ -1,3 +1,4 @@
+import { checkModalFocus } from './check-modal-focus.mjs';
 import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
 import { readFileSync } from 'node:fs';
@@ -114,6 +115,7 @@ async function worker() {
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
       await checkPortfolioHeader(page, id);
+      await checkModalFocus(page, id);
       if (launchStates.has(id)) {
         await checkLaunchStory(page, id);
         await page.goto(page.url() + '&globals=theme:light', { waitUntil: 'domcontentloaded' });

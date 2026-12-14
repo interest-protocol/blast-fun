@@ -1,5 +1,6 @@
 "use client";
 
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import clsx from "clsx";
 import type { ComponentProps, ReactNode } from "react";
@@ -46,7 +47,7 @@ type KitDialogPopupProps = Readonly<{
 export function KitDialogPopup({ wide = false, solid = false, strongBackdrop = false, className, children, ...popup }: KitDialogPopupProps) {
   const container = usePortalContainer();
   return (
-    <Dialog.Portal container={container}>
+    <Dialog.Portal container={container} ref={focusModal}>
       <Dialog.Backdrop
         className={clsx("k-scrim fixed", strongBackdrop && "strong", scrimStyles.scrim)}
         data-kit=""
