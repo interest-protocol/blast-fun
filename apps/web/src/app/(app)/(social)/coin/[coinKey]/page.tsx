@@ -1,7 +1,7 @@
 import { CANDLE_PAGE } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { contextImproves } from "#web/components/launchpad/chart/chart-context.ts";
 import { burstInterval } from "#web/components/launchpad/chart/chart-overview.ts";
-import { currentChartSnapshot, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
+import { currentChartSnapshot, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import { Suspense } from "react";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import type { CoinPage as LaunchCoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
@@ -128,6 +128,13 @@ function entryAlternative(
   return typeof wide === "string" ? null : wide.initialControls;
 }
 
+// The trade count only sizes the read. A missing or full page may need the age-based overview.
+function overviewFallback(chart: Exclude<ReturnType<typeof chartWithAllInterval>, string>, snapshot: ChartSnapshot) {
+  if (!("fallback" in chart) || !chart.fallback || snapshot.pools.length !== 1) return null;
+  const count = snapshot.pools[0]?.[1].page?.candles.length ?? 0;
+  return count === 0 || count >= CANDLE_PAGE.max ? chart.fallback : null;
+}
+
 /** Decide the opening interval before streaming the plot. A saved quiet range
  * may widen, or a sparse launch overview may gain detail, never both here. */
 async function readEntryChart(
@@ -140,10 +147,7 @@ async function readEntryChart(
   const { initialControls: controls, source } = chart;
   const snapshot = await readChartSnapshot(source, controls, market, now);
   const first = { controls, snapshot };
-  // The trade count only sizes the read. A missing or full page may need the age-based overview.
-  const fine = snapshot.pools[0]?.[1].page;
-  const fallback = "fallback" in chart && snapshot.pools.length === 1
-    && (!fine?.candles.length || fine.candles.length >= CANDLE_PAGE.max) ? chart.fallback : null;
+  const fallback = overviewFallback(chart, snapshot);
   const next = fallback ?? entryAlternative(controls, snapshot, query, chartFor);
   if (!next) return first;
   const overview = controls.range === "all";
@@ -159,7 +163,12 @@ async function readEntryChart(
   const returned = new Map(candidate.pools);
   if (snapshot.pools.some(([pool]) => !returned.has(pool))) return first;
   if (!candidate.pools.every(([pool, result]) => canWidenPool(result.section, previous.get(pool)?.section))) return first;
-  if (fallback) return snapshotTrades(candidate).length ? { controls: fallback, snapshot: candidate } : first;
+  if (fallback) {
+    // Venue trades cannot fill a gap in the curve history.
+    const curve = returned.get(source.curvePoolKey);
+    return curve && contextImproves(sectionTrades([curve.section]), fallback, snapshotTrades(snapshot), controls, now)
+      ? { controls: fallback, snapshot: candidate } : first;
+  }
   const improved = contextImproves(snapshotTrades(candidate), next, snapshotTrades(snapshot), controls, now);
   const entry = improved ? { controls: next, snapshot: candidate } : first;
   return overview ? { ...entry, snapshot: { ...entry.snapshot, densityChecked: true } } : entry;
