@@ -142,6 +142,14 @@ function observeDevCoinEntry(
   });
 }
 
+async function presaleDestination(presaleId: string, searchParams?: SearchParams) {
+  const query = new URLSearchParams();
+  for (const [key, values] of Object.entries((await searchParams) ?? {})) {
+    for (const value of typeof values === "string" ? [values] : values ?? []) query.append(key, value);
+  }
+  return presalePath(presaleId) + (query.size ? `?${query}` : "");
+}
+
 async function timedCoinRead(params: Params) {
   const started = performance.now();
   const resolved = await resolveCoinPage(params);
@@ -152,14 +160,7 @@ async function timedCoinRead(params: Params) {
 export default async function CoinPage({ params, searchParams }: { params: Params; searchParams?: SearchParams }) {
   const { resolved, started, canonicalWaitMs } = await timedCoinRead(params);
   if (resolved.kind === "not-found") notFound();
-  if (resolved.kind === "presale") {
-    const query = new URLSearchParams();
-    for (const [key, values] of Object.entries((await searchParams) ?? {})) {
-      for (const value of typeof values === "string" ? [values] : values ?? []) query.append(key, value);
-    }
-    const suffix = query.size ? `?${query}` : "";
-    redirect(presalePath(resolved.presaleId) + suffix);
-  }
+  if (resolved.kind === "presale") redirect(await presaleDestination(resolved.presaleId, searchParams));
   if (resolved.kind === "generic") return renderGenericCoin(resolved, searchParams);
   // Decide HTTP status and presale redirects before streaming a successful page.
   const { read, ...transfer } = resolved.transfer;

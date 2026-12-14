@@ -10,7 +10,7 @@
  */
 import { encodeCoinWire } from "@blast/core/modules/launchpad-coin/wire.ts";
 import { coinScreenFixture } from "../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
-import { launchIdOf, type BoardCoin } from "./board.ts";
+import { launchIdOf, PRESALE, type BoardCoin } from "./board.ts";
 import { coinRewrites, FIXTURE_DEPLOYMENT, rewrite } from "./coin-fixtures.ts";
 import { homeCoin } from "./reads.ts";
 import { json, type Route, type RouteRequest } from "./route.ts";
@@ -57,9 +57,20 @@ function homeCoins(request: RouteRequest): Response {
   });
 }
 
+export const MISSING_LAUNCH_ID = "0x" + "e".repeat(64);
+
 export function coinPageRoutes(): Route[] {
   return [{ method: "GET", path: "/api/social/home/coins", handle: homeCoins }, {
-    method: "GET", path: "/api/launchpad/coin-page/:key", handle(request) {
+    method: "GET", path: "/api/launchpad/coin-page/:key", async handle(request) {
+      // Give a misplaced loading boundary time to commit a premature HTTP 200.
+      const id = request.params.key;
+      if (id === PRESALE.presaleId || id === MISSING_LAUNCH_ID) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const result = id === PRESALE.presaleId
+          ? { kind: "presale", presaleId: id }
+          : { read: { kind: "not-found" }, browserMarket: null, explorer: null };
+        return new Response(encodeCoinWire(result), { headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
+      }
       const coin = coinOf(request);
       if (!coin) return json({ error: { code: "not_found", message: "No such coin." } }, 404);
       const launchId = launchIdOf(coin.n);
