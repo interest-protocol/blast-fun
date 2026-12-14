@@ -1,5 +1,6 @@
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
+import { TradeLevels, TradeLevelSettings } from "./TradeLevels.tsx";
 import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
 import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
@@ -452,6 +453,7 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
             value={unitChoice.value} onValueChange={unitChoice.onChange} />
         </fieldset>}
         <ChartLegend view={view} inFilters />
+        <TradeLevelSettings />
       </div>
       <KitButton block size="lg" variant="primary" onClick={close}>Done</KitButton>
       </KitSheetPopup>
@@ -484,6 +486,7 @@ function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; rang
           items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]}
           value={view.unitChoice.value} onValueChange={view.unitChoice.onChange} />}
         <ChartLegend view={view} inFilters />
+        <TradeLevelSettings />
         <Popover.Close render={<KitButton size="sm" variant="text" className={styles.filterClose}>Close</KitButton>} />
       </PopoverSurface>
     </Popover.Root>
@@ -690,7 +693,10 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const [traders, setTraders] = useTradersShown();
   const { source, geometry } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
-  return <><PortalHost value={expanded}><CompactChartFrame head={<>
+  return <><PortalHost value={expanded}><TradeLevels enabled={pageRanges}
+    expected={source.expected} pool={view.venuePoolKey && view.shown("venue") ? view.venuePoolKey : view.shown("curve") ? source.curvePoolKey : null}
+    quoteUsd={view.quoteUsd} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} marketCap={view.marketCap}>
+    <CompactChartFrame head={<>
       <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
         <CompactFilters view={view} ranges={ranges} phone={phone} />
@@ -702,7 +708,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
     </>} footer={<CoinReturnStrip active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <LaunchMarks><CompactChartBody view={view} traders={traders} /></LaunchMarks>
     <CompactStatus view={view} />
-  </CompactChartFrame></PortalHost>
+  </CompactChartFrame></TradeLevels></PortalHost>
     {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
       label={source.symbol + " chart"} onClose={closed} />}
   </>;

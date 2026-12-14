@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { levelTape, withLevelHistory, tradeLevels, type Trade } from "../../charts/kline/trade-levels.ts";
+
+installTestDom();
+const { act, useContext } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { ChartLevels } = await import("../../charts/kline/chart-coin.ts");
+const { labelStart, levelLabels } = await import("../../charts/kline/level-study.ts");
+const { TradeLevels, TradeLevelSettings } = await import("./TradeLevels.tsx");
+const { createTestQueryClient, withQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
+
+const native = { quoteDecimals: 9, memeDecimals: 6, marketCap: false };
+const buy = (cursor: string, quoteAmount: bigint, memeAmount = 1n): Trade => ({ cursor, kind: "buy", price: "1", side: "buy", quoteAmount, memeAmount });
+const sell = (cursor: string, quote: bigint): Trade => ({ ...buy(cursor, quote), side: "sell" });
+
+test("large trades rank each side in quote units, weight by token quantity and use the exact chart scale", () => {
+  const tape = [buy("a", 9_000n, 3n), buy("b", 7_000n), ...Array.from({ length: 19 }, (_, i) => buy(String(i), 4_000n)),
+    sell("s1", 1_000n), sell("s2", 3_000n), sell("s3", 90n)];
+  assert.deepEqual(tradeLevels(tape, native).levels.map(level => [level.side, level.count, level.value]), [["buy", 3, 4], ["sell", 2, 2]]);
+  assert.deepEqual(tradeLevels(tape, { ...native, quoteUsd: "2.5" }).levels.map(l => l.value), [10, 5]);
+  assert.deepEqual(tradeLevels(tape, { ...native, quoteUsd: "2500", marketCap: true }).levels.map(l => l.value), [10000, 5000]);
+  assert.equal(tradeLevels(tape, { ...native, memeDecimals: null }).levels.length, 0);
+});
+
+test("omit a lone side, duplicate positions, alternate routing legs, zero amounts and fills outside the window", () => {
+  const tape = [sell("s", 90n), sell("s", 90n), sell("z", 0n), buy("b", 90n, 0n), { ...sell("alt", 20n), coinSwapAlternate: true as const },
+    ...Array.from({ length: 99 }, (_, i) => buy(String(i), 2000n)), sell("old", 50_000n), buy("old2", 60_000n)];
+  assert.deepEqual(tradeLevels(tape, native), { sample: 100, levels: [{ side: "buy", count: 10, value: 2, label: "2" }] });
+  assert.equal(tradeLevels([buy("a", 3n), sell("b", 1n)], native).levels.length, 0);
+});
+
+test("hidden tiny swaps roll the whole window forward and a replay never displaces a trade", () => {
+  const history = [buy("2:0:0:0", 9000n), buy("1:0:0:0", 9000n)];
+  let live: readonly Trade[] = [];
+  for (let i = 3; i <= 102; i++) live = levelTape(live, buy(i + ":0:0:0", 1n));
+  assert.equal(levelTape(live, live[0]), live);
+  assert.equal(tradeLevels(withLevelHistory(history, 2, live), native).levels[0].value, .001);
+  assert.deepEqual(withLevelHistory(history, 102, live), history);
+  assert.equal(levelTape(live, buy("103:0:0:0", 10n)).length, 100);
+});
+
+test("opening allocations cannot count again alongside their pot buy, nor can a fill without a price", () => {
+  const pot = { ...buy("a", 9000n), kind: "opening_round_buy" };
+  const allocation = { ...buy("b", 9000n), kind: "opening_round_fill" };
+  const unpriced = { ...buy("c", 9000n), price: null };
+  const tape = [pot, allocation, unpriced, buy("d", 3000n)];
+  assert.equal(tradeLevels(tape, native).levels[0].value, 6);
+  assert.deepEqual(levelTape([pot], allocation), [pot]);
+  assert.deepEqual(levelTape([pot], unpriced), [pot]);
+});
+
+test("the labels separate at identical levels without moving the price or clamping offscreen lines", () => {
+  const pair = tradeLevels([buy("b", 1000n), buy("c", 1000n), sell("s", 1000n), sell("t", 1000n)], native).levels;
+  const [a, b] = levelLabels(pair, () => 101, 190);
+  assert.equal(a.y, b.y);
+  assert.ok(b.center - a.center >= 20);
+  assert.deepEqual(levelLabels(pair, () => -1, 190), []);
+  assert.ok(labelStart(240, 90, [17, 69, 81], 5) > 81);
+});
+
+function Values() {
+  return <output>{useContext(ChartLevels)?.map(level => level.side).join(",")}</output>;
+}
+
+test("opt in once, read the routed history and clear the study with the same switch", async () => {
+  const page = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-cetus.json", import.meta.url), "utf8"));
+  const pool = page.trades[0].pool_key;
+  const previous = globalThis.fetch;
+  const paths: string[] = [];
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const client = createTestQueryClient();
+  globalThis.fetch = async input => {
+    const path = String(input);
+    const provenance = { ...page.provenance, observed_ms: Date.now(), timestamp_ms: Date.now(), lag_ms: 0 };
+    if (path.endsWith("/status")) return Response.json({ provenance });
+    paths.push(path);
+    return Response.json({ ...page, provenance });
+  };
+  try {
+    await act(async () => root.render(withQueryClient(client, <TradeLevels {...native} enabled expected={null} pool={pool}>
+      <TradeLevelSettings /><Values />
+    </TradeLevels>)));
+    const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    assert.equal(paths.length, 0);
+    await act(async () => toggle.click());
+    await act(async () => settleQueries(client));
+    assert.deepEqual(paths, ["/api/launchpad/market/pools/" + pool.replace(":", "/") + "/trades?limit=100"]);
+    assert.equal(host.querySelector("output")?.textContent, "buy,sell", host.textContent ?? "");
+    await act(async () => toggle.click());
+    assert.equal(host.querySelector("output")?.textContent, "");
+    assert.equal(localStorage.getItem("blast.coin-chart.large-trades"), "off");
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previous;
+    client.clear();
+    host.remove();
+  }
+});

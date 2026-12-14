@@ -1,3 +1,4 @@
+import type { TradeLevel } from "./trade-levels.ts";
 import { createContext } from "react";
 import type { PersonTrade } from "./people-bubbles.ts";
 
@@ -10,3 +11,5 @@ export const EarlierCandlesFrom = createContext<number | undefined>(undefined);
 export const CreatorMarks = createContext<readonly PersonTrade[]>([]);
 
 export { CoinPageRanges, type CoinReturns, RETURN_WINDOWS } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
+
+export const ChartLevels = createContext<readonly TradeLevel[] | null>(null);

@@ -1,3 +1,4 @@
+import { registerLevelStudy } from "./level-study.ts";
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
@@ -25,6 +26,7 @@ export type FloorVolumeColors = Readonly<{ up: string; down: string; flat: strin
 export function registerStudies() {
   if (registered) return;
   registered = true;
+  registerLevelStudy();
 
   // The time scale compresses inactive buckets. Join only separated prices, behind the
   // candles, without changing either fill, manufacturing volume or crossing graduation.
