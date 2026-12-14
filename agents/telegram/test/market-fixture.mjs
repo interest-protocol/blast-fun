@@ -81,6 +81,22 @@ export function marketFeed({ state }, accept) {
   const token = "fixture";
   const signingKey = "a".repeat(64);
   const receive = createMarketSource({ baseUrl, token, signingKey, accept });
+  function signed(height, transactions) {
+    const data = {
+      version: 2,
+      kind: "market",
+      chain: mainnet.chainIdentifier,
+      checkpoint: String(height),
+      timestampMs: Date.now() + 100,
+      complete: true,
+      transactions,
+    };
+    return new Request("https://relay.invalid", {
+      method: "POST",
+      headers: { authorization: "Bearer " + token },
+      body: signedBody(data, signingKey),
+    });
+  }
   function frame(height, name, fields) {
     const event = {
       index: 0,
@@ -90,24 +106,12 @@ export function marketFeed({ state }, accept) {
       bcs: launchpadEventBcs[name].serialize({ launch_id: id, ...fields }).toBase64(),
     };
     const digest = toBase58(new Uint8Array(32).fill(height));
-    const data = {
-      version: 2,
-      kind: "market",
-      chain: mainnet.chainIdentifier,
-      checkpoint: String(height),
-      timestampMs: Date.now() + 100,
-      complete: true,
-      transactions: [{ position: 0, digest, events: [event] }],
-    };
-    return new Request("https://relay.invalid", {
-      method: "POST",
-      headers: { authorization: "Bearer " + token },
-      body: signedBody(data, signingKey),
-    });
+    return signed(height, [{ position: 0, digest, events: [event] }]);
   }
   return {
     receive,
     creation: frame(101, "LaunchCreated", created(state)),
     opening: frame(102, "LaunchShared", { public_start_ms: state.public_start_ms }),
+    next: signed(103, []),
   };
 }

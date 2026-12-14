@@ -89,7 +89,8 @@ function telegram({ store, pool, access, wallet }, market, assistant) {
   const orders = createManualStore(pool, botId);
   const trade = createTradeGuide({ store: orders, market, access, wallet });
   const services = { market, access, catalog: { find: async () => [], latest: async () => [] } };
-  const signals = createSignals({ ...services, send, store: createSignalStore(pool, botId) });
+  const jobs = createSignalStore(pool, botId);
+  const signals = createSignals({ ...services, send, store: jobs });
   const desk = createDesk({
     ...services,
     assistant,
@@ -128,8 +129,41 @@ function telegram({ store, pool, access, wallet }, market, assistant) {
     assert.equal(messages.length, count + 1, "one reply per Telegram update");
     return messages.at(-1);
   }
-  return { watch, tap, orders, signals, messages };
+  return { watch, tap, orders, signals, messages, jobs };
 }
+
+test("the next checkpoint recovers a lost enqueue acknowledgement without a duplicate alert", async (t) => {
+  const pairing = await paired(t);
+  const fixture = await mockBlast(t);
+  const { watch, tap, signals, messages, jobs } = telegram(
+    pairing,
+    createBlastMarket(fixture.baseUrl),
+    () => assert.fail("unexpected model call"),
+  );
+  await watch();
+  await tap("Start watch");
+  const feed = marketFeed(fixture, signals.accept);
+  assert.equal((await feed.receive(feed.creation)).status, 202);
+  const enqueue = jobs.enqueue;
+  const writes = [];
+  t.mock.method(jobs, "enqueue", async (...args) => {
+    const inserted = await enqueue(...args);
+    writes.push(inserted);
+    if (writes.length === 1) throw new Error("lost acknowledgement after commit");
+    return inserted;
+  });
+  const replay = feed.opening.clone();
+  assert.equal((await feed.receive(feed.opening)).status, 503);
+  assert.deepEqual(writes, [true]);
+  // The committed job may have reached the chat before the writer sends again.
+  await signals.drain();
+  assert.equal((await feed.receive(feed.next)).status, 202);
+  assert.deepEqual(writes, [true, false]);
+  assert.equal((await feed.receive(replay)).status, 409);
+  await signals.drain();
+  assert.equal(messages.filter(({ text }) => text.includes("Trading opened")).length, 1);
+  assert.equal((await jobs.history(pairing.link)).length, 1);
+});
 
 test("signed Blast opening alert to one simulated buy on a distinct projected wallet", async (t) => {
   const pairing = await paired(t);

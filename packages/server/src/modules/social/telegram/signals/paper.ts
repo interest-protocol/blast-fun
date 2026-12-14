@@ -5,7 +5,7 @@ import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
 
 import type { Venues } from "../venues/index.ts";
 import { createOrderReader, protectedMinimumOut } from "../venues/orders.ts";
-import { eventSchema, ruleSchema } from "./schema.ts";
+import { eventSchema, freshMarketTime, ruleSchema } from "./schema.ts";
 import type { Action, Condition, SignalJob } from "./types.ts";
 
 export type PaperResult = { text: string; skipped: boolean };
@@ -13,7 +13,6 @@ export type PaperResult = { text: string; skipped: boolean };
 type Providers = Pick<Venues, "preview" | "read" | "aftermath">;
 type PaperAction = Exclude<Action, { kind: "notify" }>;
 const maxAtoms = (1n << 64n) - 1n;
-const fresh = (at: number) => Math.abs(Date.now() - at) <= 15_000;
 
 // Share only public reads while pending. Every rule applies its own limits and freshness checks.
 function shared<Args extends string[], T>(load: (...args: Args) => Promise<T>) {
@@ -90,7 +89,8 @@ function prepare({ rule, tick, event }: SignalJob) {
   ) {
     return skip("Signal does not match the plan.");
   }
-  const expired = () => event && tick === 1 && (!fresh(event.at) || event.at < rule.createdAt);
+  const expired = () =>
+    event && tick === 1 && (!freshMarketTime(event.at) || event.at < rule.createdAt);
   if (expired()) return skip("Stale signal.");
 
   return { action, condition, amount, buy, title, skip, launchId, expired };
@@ -118,7 +118,7 @@ function checkMarket(
   }
   if (market.lifecycle !== "Live") return "Blast curve is not live.";
   const stale =
-    !fresh(Date.parse(market.asOf)) ||
+    !freshMarketTime(Date.parse(market.asOf)) ||
     (event && BigInt(market.checkpoint) < BigInt(event.checkpoint));
   if (stale) return "Stale Blast quote.";
 
@@ -174,7 +174,8 @@ export function createPaper(venues: Providers) {
       const format = (n: bigint) => exactText({ n, scale });
 
       const compare = buy ? await comparison(market, amount, action.slippageBps, floor) : "";
-      if (expired() || !fresh(Date.parse(market.asOf))) return skip("Signal or quote expired.");
+      if (expired() || !freshMarketTime(Date.parse(market.asOf)))
+        return skip("Signal or quote expired.");
       return {
         skipped: false,
         text:

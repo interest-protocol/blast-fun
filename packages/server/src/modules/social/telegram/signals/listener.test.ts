@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { createServer } from "node:net";
+import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 
 import { startListener } from "./listener.ts";
@@ -100,3 +101,50 @@ test("loopback accepts only signed POST frames on the exact path and closes clea
   await stop();
   await assert.rejects(fetch(url, request()));
 });
+
+test(
+  "closing the listener drains a write after the sender disconnected",
+  { timeout: 5000 },
+  async (t) => {
+    const probe = createServer();
+    await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+    const bound = probe.address();
+    assert.ok(bound && typeof bound !== "string");
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const logs: string[] = [];
+    t.mock.method(console, "info", (line: string) => logs.push(line));
+    const stop = await startListener(
+      { ...credentials, BLAST_TELEGRAM_MARKET_PORT: String(bound.port) },
+      baseUrl,
+      async () => {
+        started.resolve();
+        await release.promise;
+      },
+    );
+    t.after(async () => {
+      release.resolve();
+      await stop();
+    });
+    const controller = new AbortController();
+    const sent = fetch("http://127.0.0.1:" + bound.port + "/internal/telegram/market", {
+      ...request(),
+      signal: controller.signal,
+    });
+    await started.promise;
+    controller.abort();
+    await assert.rejects(sent, { name: "AbortError" });
+    const closing = stop();
+    await setImmediate();
+    assert.equal(logs.length, 0);
+    release.resolve();
+    await closing;
+    await stop();
+    assert.equal(logs.length, 1);
+    const report = JSON.parse(logs[0]);
+    assert.equal(report.metric, "telegram.market.coverage");
+    assert.equal(report.accepted, 1);
+    assert.equal(report.lastCheckpoint, 45);
+  },
+);
