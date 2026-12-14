@@ -35,7 +35,7 @@ export function wantsInitialMarket(headers: Headers, coinPath: string): boolean 
   }
 }
 
-async function withinMarketTimeout<T>(read: Promise<T>, remaining: number): Promise<T> {
+export async function withinMarketTimeout<T>(read: Promise<T>, remaining: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const timeout = new Promise<never>((_, reject) => {

@@ -119,7 +119,8 @@ export function CoinChart({
     refit();
     if (!history.fresh) return;
     densityChecked.current = true;
-    return burstInterval(history.times, model.interval);
+    // Still fit to this viewport, but never probe the same opening history twice.
+    if (!entry?.densityChecked) return burstInterval(history.times, model.interval);
   };
 
   function nextContext(sections: readonly Section<ChartCandlePage>[]) {

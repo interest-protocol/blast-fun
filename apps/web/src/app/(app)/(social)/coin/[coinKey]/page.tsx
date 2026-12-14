@@ -1,5 +1,6 @@
 import { contextImproves } from "#web/components/launchpad/chart/chart-context.ts";
-import { snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
+import { burstInterval } from "#web/components/launchpad/chart/chart-overview.ts";
+import { openingHistory, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import { Suspense } from "react";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import type { CoinPage as LaunchCoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
@@ -22,7 +23,7 @@ import { coinChartOptions, coinTerminalSlots, type CoinActionSlots } from "#web/
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
 import { canWidenPool, readChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
-import { initialMarketDependencies, initialQuoteRate, wantsInitialMarket } from "#web/modules/launchpad-coin/initial-market.ts";
+import { initialMarketDependencies, initialQuoteRate, wantsInitialMarket, withinMarketTimeout } from "#web/modules/launchpad-coin/initial-market.ts";
 import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigrationSlot.tsx";
 import { openingBidActions } from "#web/components/launchpad/opening/opening-slot.tsx";
 import { CoinTradeExecution, GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
@@ -97,7 +98,11 @@ function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, query:
   return { ...chart, initialControls: { ...chart.initialControls, interval: allChartInterval(chart.source.launchAt, Date.now()) } };
 }
 
-/** A quiet saved range opens wider only when the new history retains the trades already in range. */
+// Keep the first plot usable if the optional, finer history is slow.
+const DETAIL_BUDGET_MS = 150;
+
+/** Decide the opening interval before streaming the plot. A saved quiet range
+ * may widen, or a sparse launch overview may gain detail, never both here. */
 async function readEntryChart(
   chart: Exclude<ReturnType<typeof chartWithAllInterval>, string>,
   chartFor: (query: URLSearchParams) => ReturnType<typeof chartWithAllInterval>,
@@ -105,22 +110,40 @@ async function readEntryChart(
   market: Parameters<typeof readChartSnapshot>[2],
 ) {
   const now = Date.now();
-  const snapshot = await readChartSnapshot(chart.source, chart.initialControls, market, now);
-  const first = { controls: chart.initialControls, snapshot };
-  // A failed pool read judges nothing, and costs no second read.
-  const reads = snapshot.pools.map(([, read]) => read.section);
-  if (linkedRange(query.toString()) || !quietRange(chart.initialControls, reads, now)) return first;
-  const all = new URLSearchParams(query);
-  all.set("range", "all");
-  const wide = chartFor(all);
-  if (typeof wide === "string") return first;
-  const wider = await readChartSnapshot(wide.source, wide.initialControls, market, Date.now());
-  const bounded = new Map(snapshot.pools);
-  const returnedPools = new Set(wider.pools.map(([pool]) => pool));
-  if (snapshot.pools.some(([pool]) => !returnedPools.has(pool))) return first;
-  if (!wider.pools.every(([pool, read]) => canWidenPool(read.section, bounded.get(pool)?.section))) return first;
-  if (!contextImproves(snapshotTrades(wider), wide.initialControls, snapshotTrades(snapshot), chart.initialControls, now)) return first;
-  return { controls: wide.initialControls, snapshot: wider };
+  const { initialControls: controls, source } = chart;
+  const snapshot = await readChartSnapshot(source, controls, market, now);
+  const first = { controls, snapshot };
+  const sections = snapshot.pools.map(([, read]) => read.section);
+  const search = query.toString();
+  const overview = controls.range === "all";
+  let next = controls;
+  if (overview) {
+    if (linkedInterval(search)) return first;
+    const history = openingHistory(sections);
+    const interval = history?.fresh && burstInterval(history.times, controls.interval);
+    if (!interval) return first;
+    next = { ...controls, interval };
+  } else {
+    if (linkedRange(search) || !quietRange(controls, sections, now)) return first;
+    const all = new URLSearchParams(query);
+    all.set("range", "all");
+    const wide = chartFor(all);
+    if (typeof wide === "string") return first;
+    next = wide.initialControls;
+  }
+
+  // Include a venue discovered by the first curve read even if the page predates migration.
+  const migration = source.migration ?? snapshot.pools.find(([pool]) => pool === source.curvePoolKey)?.[1].page?.migration ?? null;
+  const read = readChartSnapshot({ ...source, migration }, next, market, Date.now());
+  const candidate = await (overview ? withinMarketTimeout(read, DETAIL_BUDGET_MS) : read).catch(() => null);
+  if (!candidate) return first;
+  const previous = new Map(snapshot.pools);
+  const returned = new Map(candidate.pools);
+  if (snapshot.pools.some(([pool]) => !returned.has(pool))) return first;
+  if (!candidate.pools.every(([pool, result]) => canWidenPool(result.section, previous.get(pool)?.section))) return first;
+  const improved = contextImproves(snapshotTrades(candidate), next, snapshotTrades(snapshot), controls, now);
+  const entry = improved ? { controls: next, snapshot: candidate } : first;
+  return overview ? { ...entry, snapshot: { ...entry.snapshot, densityChecked: true } } : entry;
 }
 
 function observeDevCoinEntry(

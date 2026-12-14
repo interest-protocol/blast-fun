@@ -30,6 +30,7 @@ const cases = [
   { title: "a quiet inherited range reveals older activity without rewriting the URL", scenario: "fit" },
   { title: "a manual interval wins over an in-flight range widening", scenario: "manual" },
   { title: "many trades in two recent buckets reveal earlier candles", scenario: "tail" },
+  { title: "a checked server overview fits the viewport without repeating its detail request", scenario: "checked" },
   { title: "rotation does not start another interval read", scenario: "resize" },
   { title: "panning while a wider range loads preserves the inspected chart", scenario: "pan" },
   { title: "two-finger inspection protects the current chart", scenario: "pinch" },
@@ -109,8 +110,9 @@ function agedSnapshot(seed: ChartSnapshot, scenario: string): ChartSnapshot {
 }
 
 for (const { title, scenario } of cases) {
-  const controls = { range: "24h", interval: "5m" } as const;
-  const candidate = "15m";
+  const checked = scenario === "checked";
+  const controls = { range: checked ? "all" : "24h", interval: "5m" } as const;
+  const candidate = checked ? "1m" : "15m";
   test(title, async (t) => {
     t.mock.method(Date, "now", () => now);
     const tail = scenario === "tail";
@@ -171,7 +173,7 @@ for (const { title, scenario } of cases) {
     let seed = await readChartSnapshot(source, controls, browserMarketDependencies(null, fetcher), now);
     assert.equal(seed.pools[0]?.[1].section.state, "available");
     refreshing = scenario === "expiredSeed";
-    seed = agedSnapshot(seed, scenario);
+    seed = checked ? { ...seed, densityChecked: true } : agedSnapshot(seed, scenario);
     const container = document.body.appendChild(document.createElement("div"));
     container.setAttribute("data-blast-ui", "");
     const root = createRoot(container);
@@ -186,6 +188,12 @@ for (const { title, scenario } of cases) {
     </AppRouterContext>));
     const intervals = () => container.querySelector('[aria-label="Candle interval"]')!;
     const selected = () => intervals()?.querySelector('[role="radio"][aria-checked="true"]')?.textContent;
+    if (checked) {
+      await waitFor(() => container.querySelector("[data-kline-plot]"), "opening chart");
+      assert.equal(selected(), "5m");
+      assert.equal(requested, 0);
+      return;
+    }
     if (scenario === "expiredSeed") {
       const plot = await waitFor(() => container.querySelector<HTMLElement>("[data-kline-plot]"), "inspectable history");
       assert.ok(requested > 0);
