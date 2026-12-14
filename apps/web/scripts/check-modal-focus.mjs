@@ -29,9 +29,18 @@ export async function checkModalFocus(page, id) {
     return [getComputedStyle(pageLoop).animationPlayState, getComputedStyle(panel).animationPlayState];
   });
   assert.deepEqual(state, ['paused', 'running']);
+  const arrival = await page.evaluateHandle(() => {
+    const row = document.createElement('span');
+    row.className = 'k-new';
+    row.style.animationDelay = '1s';
+    document.querySelector('[data-example]').append(row);
+    return row.getAnimations()[0];
+  });
+  assert.equal(await arrival.evaluate(animation => animation.playState), 'paused');
   await page.keyboard.press('Escape');
   await page.locator('#pf-sheet').waitFor({ state: 'detached' });
   assert.equal(await page.locator('[data-modal-background]').count(), 0);
+  assert.equal(await arrival.evaluate(animation => animation.playState), 'finished');
   assert.equal(await page.locator('[data-home-live-trade]').isVisible(), true);
   assert.equal(await trigger.evaluate(el => document.activeElement === el), true);
 }

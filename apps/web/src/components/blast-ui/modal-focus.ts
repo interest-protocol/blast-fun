@@ -20,8 +20,15 @@ export function behindModal(element: Element): boolean {
 // suspends loops and playback clocks at their current position instead.
 function settle(animation: Animation) {
   const effect = animation.effect as KeyframeEffect | null;
-  if (!effect?.target || effect.getTiming().iterations === Infinity || effect.target.hasAttribute("data-playback-clock")) return;
+  if (!effect?.target || effect.getComputedTiming().endTime === Infinity || effect.target.hasAttribute("data-playback-clock")) return;
   if (animation.playbackRate && animation.playState !== "finished") animation.finish();
+}
+
+function settleBackground() {
+  for (const animation of document.getAnimations?.() ?? []) {
+    const target = (animation.effect as KeyframeEffect | null)?.target;
+    if (target && behindModal(target)) settle(animation);
+  }
 }
 
 function onStart(event: Event) {
@@ -58,12 +65,12 @@ export function focusModal(layer: HTMLElement | null) {
     }
   }
   covered.forEach(hold);
-  for (const animation of document.getAnimations?.() ?? []) {
-    const target = (animation.effect as KeyframeEffect | null)?.target;
-    if (target && behindModal(target)) settle(animation);
-  }
+  settleBackground();
   document.dispatchEvent(new window.Event(modalFocusChange));
   return () => {
+    // A row added with a staggered delay never reached animationstart while
+    // paused. Finish it now so closing the dialog cannot replay the arrival.
+    settleBackground();
     covered.forEach(release);
     document.dispatchEvent(new window.Event(modalFocusChange));
   };
