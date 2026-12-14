@@ -25,7 +25,7 @@ export function useHomeWalletIdentity(enabled = true) {
 
 function useWalletResolution(enabled: boolean) {
   const viewer = useSocialViewer();
-  const { account, status, refresh } = useSocialAccount();
+  const { account, status, refresh, pendingPortfolioWallet } = useSocialAccount();
   const client = useAppQueryClient();
   const hydrated = useHydrated();
   const wallets = account?.wallets;
@@ -66,7 +66,7 @@ function useWalletResolution(enabled: boolean) {
     walletCount,
     accountId: active ? account?.account_id : undefined,
   };
-  return { identity: resolved, wallets };
+  return { identity: resolved, wallets, pendingPortfolioWallet };
 }
 
 /**
@@ -176,14 +176,17 @@ export function useHomeWalletPortfolio(enabled = true) {
   const client = useAppQueryClient();
   const { refresh } = useShellPortfolioContext();
   const token = viewer.getAccessToken ?? noToken;
-  const { identity, wallets } = useWalletResolution(enabled);
+  const { identity, wallets, pendingPortfolioWallet } = useWalletResolution(enabled);
   const { address, unavailable, walletCount, accountId, pending } = identity;
   const candidate = pending ? summaryCandidate(wallets, viewerSession(viewer)) : undefined;
+  const switching = enabled && viewer.signedIn && viewer.sessionPending && !viewer.signingOut;
+  const warm = switching ? pendingPortfolioWallet : candidate;
   useEffect(() => {
-    if (candidate) void client.prefetchQuery({ ...portfolioQuery(token, undefined, true, candidate), retry: false });
-  }, [candidate, client, token]);
-  // Enabling only at verification rechecks freshness after a slow signer read. A different
-  // signer switches keys, so a candidate's balance never becomes another wallet's balance.
+    if (warm) void client.prefetchQuery({ ...portfolioQuery(token, undefined, true, warm), retry: false });
+  }, [warm, client, token]);
+  // Observe only a listed candidate. Attaching to a switch hint first would cancel the
+  // in-flight prefetch when /me lists multiple wallets and the signer is still pending.
+  // Enabling at verification rechecks freshness and only exposes the verified key.
   const scoped = useQuery({
     ...portfolioQuery(token, undefined, true, address ?? candidate),
     enabled: Boolean(address),

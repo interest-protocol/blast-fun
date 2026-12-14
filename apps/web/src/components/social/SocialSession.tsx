@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { usePrivySession, type PrivySession } from "#web/components/auth/privy-session.ts";
 import { useRestorePrivyWallet } from "#web/components/auth/privy-wallet-picker.ts";
@@ -22,11 +22,18 @@ import {
   useSocialAccountRead,
   type PrivyAccountSeed,
 } from "./use-social-account";
-import { useWalletSession, WalletSessionProvider } from "./WalletSession";
+import { useWalletSession, WalletSessionProvider, type SwitchCandidate } from "./WalletSession";
 import { setAccountSwitchVerifying, switchAccountSession, type AccountSession } from "./account-selection";
 import { useActivePrivySession } from "./use-active-privy-session";
 import { showWallet } from "./app-home/wallet/wallet-store";
 import { viewerSession } from "./viewer-session";
+
+type AccountScope = Readonly<{
+  client: ReturnType<typeof makeQueryClient>;
+  selection: AccountSession | null;
+  generation: number;
+  candidate?: SwitchCandidate;
+}>;
 
 type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccountSeed }>;
 
@@ -42,12 +49,12 @@ type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccount
  */
 export function SocialSession({ children, initialSelection = null, accountSeed }: SessionContent & Readonly<{ initialSelection?: AccountSession | null }>) {
   const inherited = useAppQueryClient();
-  const [scope, setScope] = useState({ client: inherited, selection: initialSelection, generation: 0 });
+  const [scope, setScope] = useState<AccountScope>({ client: inherited, selection: initialSelection, generation: 0 });
   const activeClient = useRef(inherited);
-  const activateVerified = useCallback((selection: AccountSession) => {
+  const activateVerified = useCallback((selection: AccountSession, candidate?: SwitchCandidate) => {
     showWallet(null);
     const client = makeQueryClient();
-    setScope((previous) => ({ client, selection, generation: previous.generation + 1 }));
+    setScope((previous) => ({ client, selection, candidate, generation: previous.generation + 1 }));
   }, []);
   // Unlock only after the new tree commits and the old forms and signer callbacks have detached.
   useLayoutEffect(() => {
@@ -59,17 +66,28 @@ export function SocialSession({ children, initialSelection = null, accountSeed }
   return (
     <QueryProvider client={scope.client}>
       <WalletSessionProvider key={scope.generation} initialSelection={scope.selection} activateVerified={activateVerified}>
-        <SocialSessionViewer accountSeed={scope.generation === 0 ? accountSeed : undefined}>{children}</SocialSessionViewer>
+        <SocialSessionViewer candidate={scope.candidate} accountSeed={scope.generation === 0 ? accountSeed : undefined}>{children}</SocialSessionViewer>
       </WalletSessionProvider>
     </QueryProvider>
   );
 }
 
-function SocialSessionViewer({ children, accountSeed }: SessionContent) {
+function useSessionAccount(accountSeed?: PrivyAccountSeed, candidate?: SwitchCandidate) {
+  const account = useSocialAccountRead(true, accountSeed);
+  // Only the first account lookup in this fresh query client may use the switch hint.
+  const [initialWallet, setInitialWallet] = useState(candidate);
+  const pendingPortfolioWallet = initialWallet && account.status === "loading" && account.sessionIdentity === initialWallet.sessionIdentity
+    ? initialWallet.address : undefined;
+  if (initialWallet && !pendingPortfolioWallet) setInitialWallet(undefined);
+  return useMemo(() => pendingPortfolioWallet ? { ...account, pendingPortfolioWallet } : account,
+    [account, pendingPortfolioWallet]);
+}
+
+function SocialSessionViewer({ children, accountSeed, candidate }: SessionContent & { candidate?: SwitchCandidate }) {
   const privy = useActivePrivySession();
   useRestorePrivyWallet(privy.ready && privy.authenticated ? privy.user?.wallet : undefined);
   const wallet = useWalletSession();
-  const account = useSocialAccountRead(true, accountSeed);
+  const account = useSessionAccount(accountSeed, candidate);
   const client = useAppQueryClient();
   const privyId = privy.ready && privy.authenticated ? privy.user?.id : null;
   const linkedAccounts = privy.user?.linkedAccounts;
