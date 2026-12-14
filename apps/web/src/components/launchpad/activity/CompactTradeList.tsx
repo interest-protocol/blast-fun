@@ -39,12 +39,13 @@ export type TransactionExplorer = Readonly<{ environment: string; explorer: Read
 
 export type TradeExplorer = TransactionExplorer | SocialExplorer | null;
 
-export function Transaction({ digest, explorer }: Readonly<{ digest: string; explorer: TradeExplorer }>) {
+export function Transaction({ digest, explorer, iconOnly }: Readonly<{ digest: string; explorer: TradeExplorer; iconOnly?: boolean }>) {
   // The builder compares `environment` with "non-production" only; any other value is held to https.
   const url = typeof explorer === "string"
     ? socialTransactionUrl(explorer, digest)
     : explorer && explorerTransactionUrl(explorer as Parameters<typeof explorerTransactionUrl>[0], digest);
   const short = `${digest.slice(0, 6)}…${digest.slice(-4)}`;
+  if (!url && iconOnly) return null;
   if (!url) {
     return (
       <span>
@@ -69,16 +70,16 @@ export function TradeListSkeleton({ count = RECENT_TRADES_LIMIT }: Readonly<{ co
 }
 
 /** A trader's face opens who they are: their Blast profile, or else their wallet on the viewer's explorer. */
-function TraderAvatar({ profile, wallet }: Readonly<{ profile: TraderProfile | null; wallet: string | null }>) {
+function TraderAvatar({ profile, wallet, compact }: Readonly<{ profile: TraderProfile | null; wallet: string | null; compact?: boolean }>) {
   const explorer = useWalletExplorer(profile ? null : wallet);
   if (profile) {
     return <IconButtonLink size="touch" className={styles.traderFace} href={profilePagePath(profile.callsign)} aria-label={`View @${profile.callsign}’s Blast profile`}>
-      <AvatarBall name={profile.callsign} src={profile.avatarUrl} tone={buyerTone(profile.callsign)} size="sm" decorative />
+      <AvatarBall name={profile.callsign} src={profile.avatarUrl} tone={buyerTone(profile.callsign)} size={compact ? "xs" : "sm"} decorative />
     </IconButtonLink>;
   }
   if (!explorer) return <span className={styles.defaultAvatar} role="img" aria-label="Wallet trader"><UserIcon /></span>;
   return <IconButtonLink size="touch" className={styles.traderFace} href={explorer.url} rel="noopener noreferrer" target="_blank" aria-label={explorer.label} title={explorer.label}>
-    <span className={styles.walletFace}><UserIcon /></span>
+    {compact ? <WalletIcon /> : <span className={styles.walletFace}><UserIcon /></span>}
   </IconButtonLink>;
 }
 
@@ -281,7 +282,7 @@ type RowProps = TradeRowState & Readonly<{
   explorer: TradeExplorer;
 }>;
 
-type TradeFigures = Readonly<{ href?: string; value: string; badge?: ReactNode; cap: string | null }>;
+type TradeFigures = Readonly<{ href?: string; value: string; cap: string | null }>;
 
 export function CompactTradeRow({ figures, ...props }: RowProps & Readonly<{ figures?: TradeFigures }>) {
   return figures ? <MarketTradeRow {...props} figures={figures} /> : <InlineTradeRow {...props} />;
@@ -302,30 +303,26 @@ function MarketTradeRow({ side, trader, profile, figures, sellReturn, wallet = n
     <KitButton variant="text" className={styles.tradeSummary} aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
       <b data-side={side}>{side === "sell" ? "Sell" : "Buy"}</b>
       <MarketAge at={timestampMs} />
-      <TradeIdentity profile={profile} address={wallet} badge={figures.badge} />
-      <span title={figures.value}>{figures.value}</span>
+      <span className="sr">{profile ? `@${profile.callsign}` : wallet ? `Wallet ending ${wallet.slice(-4)}` : "Unknown"}</span>
+      <span className={styles.tradeValue} title={figures.value}>{figures.value}</span>
       <ControlChevron />
     </KitButton>
+    <span className={styles.tradeIdentity}>
+      <TraderAvatar profile={profile} wallet={wallet} compact />
+      {trader}
+    </span>
     <div id={id} hidden={!open} className={styles.receipt}>
-      <div><span className={styles.trader}><TraderAvatar profile={profile} wallet={wallet} />{trader}</span>
-        <span className={styles.receiptLinks}>
-          {figures.href && <Link prefetch={false} href={figures.href}>View trade</Link>}
-          {digest && <Transaction digest={digest} explorer={explorer} />}
-        </span></div>
       <dl className={styles.execution}>
         <div><dt>{side === "sell" ? "Sold" : "Bought"}</dt><dd>{tokens}</dd></div>
         <div><dt>{side === "sell" ? "Received" : "Paid"}</dt><dd>{quote}</dd></div>
-        <div title="Fill price × current circulating supply"><dt>Est. market cap</dt><dd>{figures.cap ?? "—"}</dd></div>
-        <div><dt>Time</dt><dd>{open && <ReceiptAge at={timestampMs} />}</dd></div>
+        <div title="Fill price × current circulating supply"><dt>Est. market cap</dt>
+          <dd>{figures.href ? <Link href={figures.href} prefetch={false} title="Open this trade">{figures.cap ?? "—"}</Link> : figures.cap ?? "—"}</dd>
+        </div>
       </dl>
+      {digest && explorer && <Transaction digest={digest} explorer={explorer} iconOnly />}
       {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
     </div>
   </li>;
-}
-
-function ReceiptAge({ at }: Readonly<{ at: number }>) {
-  const now = useCommitClock();
-  return <DateStamp at={at} label="Trade time" className={styles.link} displayText={tradeAge(at, now)} />;
 }
 
 function MarketAge({ at }: Readonly<{ at: number }>) {
@@ -404,15 +401,4 @@ export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUr
       )}
     </InspectValue>
   );
-}
-
-function TradeIdentity({ profile, address, badge }: Readonly<{ profile: TraderProfile | null; address: string | null; badge: ReactNode }>) {
-  const name = profile ? `@${profile.callsign}` : "Unknown";
-  return <span className={styles.tradeIdentity}>
-    {profile ? <AvatarBall size="xs" decorative name={profile.callsign} src={profile.avatarUrl} tone={buyerTone(profile.callsign)} />
-      : !badge && address ? <WalletIcon aria-hidden="true" /> : null}
-    {badge}{address && !profile ? <>
-    <span className={styles.address}>{address.slice(0, 5)}…{address.slice(-3)}</span>
-    <span className={styles.suffix}>…{address.slice(-4)}</span>
-  </> : <span>{name}</span>}</span>;
 }

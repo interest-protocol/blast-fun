@@ -537,6 +537,10 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
   assert.equal(receipt?.hidden, true);
   await act(async () => first.click());
   assert.equal(receipt?.hidden, false);
+  assert.equal(receipt?.querySelector("time"), null);
+  assert.doesNotMatch(receipt?.textContent ?? "", /Trade time|Price|View trade|ago/);
+  assert.equal(receipt?.querySelectorAll("dt").length, 3);
+  assert.ok(receipt?.querySelector('a[aria-label="View transaction"][target="_blank"]'));
   assert.equal(first.getAttribute("aria-expanded"), "true");
   await act(async () => first.click());
   assert.equal(receipt?.hidden, true);

@@ -42,7 +42,6 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
@@ -52,7 +51,7 @@ import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import type { TerminalSlots } from "#web/components/launchpad/LaunchpadTerminal.tsx";
-import { formatAmountShort, formatTime } from "#web/components/launchpad/coin/coin-format.ts";
+import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { allocationRows, coinIdentity, coinMarketOffline, feeRouteLabel, pageLifecycle, sectionData, venueMarketCatchingUp, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinCreatorAddress, witnessVenue, type CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
@@ -65,7 +64,7 @@ import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { ExternalIcon, GlobeIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { GlobeIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
@@ -148,14 +147,18 @@ function statusLabel(lifecycle: View["lifecycle"], confirmed: boolean) {
   }
 }
 
+function launchWallet(page: CoinPage) {
+  return page.coin.state === "available" || page.coin.state === "stale" ? page.coin.data.launcher : null;
+}
+
 function CreatorByline({ page, handle, callsign }: Readonly<{ page: CoinPage; handle?: string; callsign?: string | null }>) {
+  const launcher = launchWallet(page);
   const creator = coinCreatorAddress(page);
-  if (!creator) return null;
-  const name = callsign ? `@${callsign}` : handle ? `@${handle}` : page.creatorName || shortId(creator);
+  const wallet = launcher ?? creator;
+  if (!wallet) return null;
+  const name = callsign ? `@${callsign}` : handle ? `@${handle}` : (wallet === creator && page.creatorName) || shortId(wallet);
   return <span className={styles.creator}>
-    {handle && !callsign && <ButtonLink href={`https://x.com/${encodeURIComponent(handle)}`} aria-label={`X recipient at launch @${handle}`}
-      prefetch={false} rel="noopener noreferrer" size="xs" target="_blank" variant="ghost"><XLogo /></ButtonLink>}
-    <CopyAddress inline value={creator} label="Dev" copyLabel="Copy creator wallet address" name={name} />
+    <CopyAddress inline value={wallet} label={launcher ? "Dev" : "Creator"} copyLabel="Copy creator wallet address" name={name} />
   </span>;
 }
 
@@ -789,65 +792,35 @@ function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
 function CoinHeaderMetadata({ page, view, details, expected }: Readonly<{
   page: CoinPage; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null;
 }>) {
-  const callsign = useLaunchAuthor(coinCreatorAddress(page), view.curve?.launch.createdAtMs);
-  // Assignment alone does not establish that the account ever collected fees.
+  const launcher = launchWallet(page);
+  const callsign = useLaunchAuthor(launcher ?? coinCreatorAddress(page), view.curve?.launch.createdAtMs);
+  // Only an account's first caps claim can establish the X recipient.
   const assigned = details?.creatorFeeAssignment?.handleAtAssignment;
-  const claimed = view.coin?.creatorSource === "claim" && !!view.coin.creator && !view.fresh?.creatorRecipient;
-  const paid = useCreatorWithdrawal(page.launchId, expected, !!assigned && claimed && !callsign);
+  const claimant = assigned && view.coin?.creatorSource === "claim" && !view.fresh?.creatorRecipient ? view.coin.creator : null;
+  const paid = useCreatorWithdrawal(page.launchId, expected, claimant);
+  const separate = launcher && launcher !== claimant;
   const status = statusLabel(view.lifecycle, page.confirmed);
   return <>{status !== "Bonding" && <span className={styles.stage}>{status}</span>}
     <span className={styles.addresses}>
-      <CreatorByline page={page} callsign={callsign} handle={paid ? assigned : undefined} />
+      <CreatorByline page={page} callsign={callsign} handle={paid && !separate ? assigned : undefined} />
       {view.identity.coinType && <CoinAddress coinType={view.identity.coinType} />}
+      {paid && assigned && (separate || callsign) && <ButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
+        aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
+        rel="noopener noreferrer" size="sm" target="_blank" variant="ghost"><XLogo />Fees @{assigned}</ButtonLink>}
     </span>
     <CoinActions links={details?.links ?? []} callsign={callsign} /></>;
 }
 
-/**
- * The coin's address, creator, creation date, Explorer link and description, each only where the coin has it (a pool
- * coin's creation date is its package's publish time, from Home). `createdPending` and `descriptionPending`: that value
- * is still on its way from its own client read, so its place is held at its size and nothing beside it moves when it lands.
- */
-function HeaderMetadata({ coinType, createdAt, description, creator = null, byline = null, createdPending = false, descriptionPending = false }: Readonly<{
-  coinType: string | null; createdAt: number | null | undefined; description: string | null | undefined; creator?: string | null; byline?: ReactNode;
-  createdPending?: boolean; descriptionPending?: boolean;
+function PoolMetadata({ coinType, createdAt, pending }: Readonly<{
+  coinType: string; createdAt: number | null | undefined; pending: boolean;
 }>) {
-  const createdHeld = createdPending && createdAt == null;
-  const descriptionHeld = descriptionPending && !description;
   return <>
-    {coinType && <span className={styles.coinAddress}>
-      <CopyAddress inline value={coinType} name={shortId(coinType.split("::")[0]!)} copyLabel="Copy full coin address" />
-    </span>}
-    <HeaderDate byline={byline} createdAt={createdAt} held={createdHeld} />
-    {coinType && <ButtonLink href={`https://suiscan.xyz/mainnet/coin/${encodeURIComponent(coinType)}`} aria-label="Open coin on Suiscan" title="Open coin on Suiscan" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm"><ExternalIcon /><span className={styles.explorerLabel}>Suiscan</span></ButtonLink>}
-    {descriptionHeld && <span className={styles.headerDescription} aria-hidden="true"><SkeletonText>Description</SkeletonText></span>}
-    {description && <span className={styles.headerDescription}><InspectValue value={description} label="description" triggerLabel="Read token description"><InfoIcon />Description</InspectValue></span>}
-    <HeaderInfo creator={creator} createdAt={createdAt} description={description} held={createdHeld || descriptionHeld} />
+    <span className={styles.addresses}><CoinAddress coinType={coinType} /></span>
+    <span className={styles.headerExtra}>
+      {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
+      {pending && createdAt == null && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
+    </span>
   </>;
-}
-
-/** The creator byline and the coin's date, or the date's held place while its read is on its way. */
-function HeaderDate({ byline, createdAt, held }: Readonly<{
-  byline: ReactNode; createdAt: number | null | undefined; held: boolean;
-}>) {
-  if (!byline && createdAt == null && !held) return null;
-  return <span className={styles.headerExtra}>{byline}
-    {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
-    {held && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
-  </span>;
-}
-
-/** The narrow layouts' one info button for the creator, date and description; its place is held while one is on its way. */
-function HeaderInfo({ creator, createdAt, description, held }: Readonly<{
-  creator: string | null; createdAt: number | null | undefined; description: string | null | undefined; held: boolean;
-}>) {
-  const information = [creator && `Created by ${creator}`, createdAt != null && `Created ${formatTime(createdAt)}`].filter(Boolean).join("\n\n");
-  if (!information && !description) {
-    return held ? <span className={styles.headerInfo} aria-hidden="true"><span className={styles.heldInfo}><SkeletonText>i</SkeletonText></span></span> : null;
-  }
-  return <span className={styles.headerInfo}><InspectValue value={information || description || ""} description={information ? description ?? undefined : undefined}
-    copyValue={[information, description].filter(Boolean).join("\n\n")} label="token details"
-    triggerLabel={creator ? "Token details: creator, creation date and description" : "Token details: creation date and description"}><InfoIcon /></InspectValue></span>;
 }
 
 /** The chart comes first at every width, the price row as its head; without a chart the price row stands alone. */
@@ -1347,8 +1320,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 price={<PoolMarketPrice coinType={major ? null : coinType} streamed={live.stats} streamJoining={live.joining} units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<TradeHeadline activity={cue} />} />}
                 stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
                   volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
-                metadata={<HeaderMetadata coinType={coinType} createdAt={homeMarket.launchedAt} description={poolCoinMetadata(discovery.market?.description).description}
-                  createdPending={homeMarket.launchPending} descriptionPending={discovery.isLoading} />} showCurrency={!major} />}
+                metadata={<PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />} showCurrency={!major} />}
                 foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
               <Card title="Trades">
                 <SectionBoundary subject="trades" key={poolKeys.join()}>

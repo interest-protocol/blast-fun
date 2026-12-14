@@ -13,12 +13,10 @@ import { WalletAddress } from "./WalletAddress";
 import { recentTrades } from "./recent-trades";
 import { dustQuoteUsd, isTradeUnderDollar, tradeFloor, type SmallTradeFilter } from "./small-trades";
 import { recordedTradeUsd } from "../chart/last-trade-usd";
-import { useLaunchWallet, usePublishWalletSellReturns } from "./wallet-trades";
+import { usePublishWalletSellReturns } from "./wallet-trades";
 import { useTraderProfiles } from "./trader-profiles";
 import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
-import { tradeWalletLabels, WALLET_LABELS } from "./wallet-labels";
-import { WalletLabelIcon } from "./WalletLabelIcon";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -585,18 +583,18 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, expl
   sellReturn?: SellReturn;
 }>) {
   const onInspect = useTradeInspector();
-  const label = tradeWalletLabels(row, useLaunchWallet())[0];
   const supply = useContext(ChartMarketCapSupply);
   return <CompactTradeRow
     figures={{
       href: launchId ? `/coin/${launchId}?activity=${row.position}` : undefined,
       ...executionFigures(row, units, supply),
-      badge: label &&
-        <span role="img" aria-label={WALLET_LABELS[label].name}><WalletLabelIcon label={label} /></span>,
     }}
     {...state}
     side={row.kind === "curve_sell" || row.kind === "venue_sell" ? "sell" : "buy"}
-    trader={row.actor ? <WalletAddress address={row.actor} row={row} label="trader address" onInspect={onInspect}>{profile ? `@${profile.callsign}` : shortId(row.actor)}</WalletAddress> : <span>Unknown trader</span>}
+    trader={row.actor ? <WalletAddress address={row.actor} row={row} label="trader address" onInspect={onInspect}>{profile ? `@${profile.callsign}` : <>
+        <span className={styles.fullWallet}>{shortId(row.actor)}</span>
+        <span className={styles.shortWallet}>…{row.actor.slice(-4)}</span>
+      </>}</WalletAddress> : <span>Unknown trader</span>}
     profile={profile}
     sellReturn={sellReturn}
     wallet={row.actor}

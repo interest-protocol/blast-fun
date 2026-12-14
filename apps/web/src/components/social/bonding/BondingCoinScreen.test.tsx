@@ -5,12 +5,13 @@ import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
+import { signedWithdrawal } from "./CreatorFees.tsx";
 import { BondingCoinScreen } from "./BondingCoinScreen.tsx";
 import { originLabel } from "./coin-back-place.ts";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
+import { coinScreenFixture as baseFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
@@ -20,6 +21,12 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
+
+function coinScreenFixture(...args: Parameters<typeof baseFixture>): CoinPage {
+  const page = baseFixture(...args);
+  if (page.coin.state !== "available") return page;
+  return { ...page, coin: { ...page.coin, data: { ...page.coin.data, launcher: page.coin.data.creator } } };
+}
 
 function coinScreen(page: CoinPage, verified = false, charted = true, postQuantum?: string, activityAnchored = false, x = false) {
   return <BondingCoinScreen page={page} verified={verified} activityAnchored={activityAnchored} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [], postQuantum, creatorFeeAssignment: x ? { provider: "x", handleAtAssignment: "moon" } : undefined }} slots={{
@@ -123,7 +130,7 @@ test("the byline shows the public launch wallet for unclaimed Blast creator righ
   assert.equal(missing, null);
 });
 
-test("the byline uses the on-chain wallet while the indexed creator is missing", () => {
+test("Dev always means the launch wallet, even when a different address receives fees", () => {
   const page = coinScreenFixture("live");
   assert.ok(page.coin.state === "available" && page.fresh.status === "read");
   const address = page.coin.data.creator!;
@@ -133,7 +140,7 @@ test("the byline uses the on-chain wallet while the indexed creator is missing",
     fresh: { ...page.fresh, launch: { ...page.fresh.launch, creatorRecipient: { kind: "address", address } } },
   });
   const creator = doc.querySelector('[data-coin-chart-header] .creator');
-  assert.equal(creator?.textContent, "Dev 0x5e9f…0b17");
+  assert.equal(creator?.textContent, "Dev 0xaaaa…aaaa");
   assert.ok(!creator?.innerHTML.includes(address));
 });
 
@@ -180,6 +187,12 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   }
   assert.doesNotMatch(header("address", 1n), /@moon/);
   assert.doesNotMatch(header("claim", 0n), /@moon/);
+  assert.doesNotMatch(header("claim", 1n), /@moon/);
+  const event = { actor: coin.data.creator!, kind: "creator_fees_claimed" as const, amounts: { meme: 0n, quote: 1n } };
+  assert.equal(signedWithdrawal(event, "someone else"), false);
+  assert.equal(signedWithdrawal({ ...event, kind: "owner_balances_claimed" }, event.actor), true);
+  assert.equal(signedWithdrawal({ ...event, kind: "protocol_fees_claimed" }, event.actor), false);
+  client.setQueryData([...queryKeys.public, "coin-withdrawal", page.launchId, undefined, undefined, event.actor], signedWithdrawal(event, event.actor));
   assert.match(header("claim", 1n), /Dev @moon/);
   client.clear();
 });

@@ -172,7 +172,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   await waitFor(() => button()?.textContent === "Claim fees", "the fresh balance after retry");
   assert.equal(quoteRow(), "SUI2");
   await act(async () => button()?.click());
-  await waitFor(() => button()?.disabled, "the withdrawn balance to disable withdrawals");
+  await waitFor(() => button()?.disabled && quoteRow() === "SUI0", "the withdrawn balance to settle and disable withdrawals");
   assert.deepEqual(actions, ["claim_creator_caps", "claim_launch_fees"]);
   assert.equal(quoteRow(), "SUI0");
   pool = { accrued: 1_000_000_000n, claimed: 0n, outstanding: 1_000_000_000n };
@@ -182,7 +182,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   assert.equal(quoteRow(), "SUI1");
   assert.ok(button()?.disabled, "the spent curve cannot be claimed again");
   await act(async () => poolAction()?.click());
-  await waitFor(() => panel()?.querySelectorAll("button:disabled").length === 2, "pool claim settles");
+  await waitFor(() => panel()?.querySelectorAll("button:disabled").length === 2 && quoteRow() === "SUI0", "pool claim settles");
   assert.deepEqual(actions, ["claim_creator_caps", "claim_launch_fees", "claim_launch_lp_fees"]);
   await render("launcher");
   assert.equal(quoteRow(), "SUI0");

@@ -58,7 +58,7 @@ export function HoldersTape({ holders, nowMs, supply, emptyNote, stale = false }
    * Chromium's tree reads table → rowgroup → row → columnheader here, with the roles and without
    * them alike. Checked in headless Chromium against this component's own markup.
    */
-  return <table tabIndex={columns.profit || columns.thesis ? 0 : undefined} className={styles.holdersTape} data-columns={columnsAttribute(columns)} data-stale={stale || undefined}>
+  return <table tabIndex={columns.entry || columns.profit || columns.thesis ? 0 : undefined} className={styles.holdersTape} data-columns={columnsAttribute(columns)} data-stale={stale || undefined}>
     <caption className="sr">
       Holders of this coin, largest first
       {stale ? ". The last read failed; these are from the read before it." : null}
