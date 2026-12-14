@@ -160,7 +160,7 @@ export const PRESALE_QUOTES: readonly CreateQuote[] = Object.freeze([
   { quote_type: CREATE_TEST_SUI_QUOTE_TYPE, symbol: "TEST_SUI", decimals: 9, name: "Test Sui", note: "Fake coins for testing" },
 ]);
 
-/** Bonding launches can also use the pool-priced coins. Keep presale admission unchanged. */
+/** Pool-priced coins follow the original quotes. Older clients receive only PRESALE_QUOTES. */
 export const CREATE_QUOTES: readonly CreateQuote[] = Object.freeze([
   ...PRESALE_QUOTES,
   ...CATALOG_QUOTE_COINS.map((coin) => ({
@@ -173,7 +173,8 @@ export const CREATE_QUOTES: readonly CreateQuote[] = Object.freeze([
 ]);
 
 /** Create's quote coin types, normalized: the few coins every coin page prices its dollar rate from. */
-export const CREATE_QUOTE_TYPES: ReadonlySet<string> = new Set(CREATE_QUOTES.map((quote) => quote.quote_type));
+const quoteTypes = CREATE_QUOTES.map((quote) => quote.quote_type) as [string, ...string[]];
+export const CREATE_QUOTE_TYPES: ReadonlySet<string> = new Set(quoteTypes);
 
 /** The quote of a coin type, or null for one Create does not raise. */
 export function createQuoteOf(quoteType: string): CreateQuote | null {
@@ -208,6 +209,14 @@ export function createMaxSupply(decimals: number): number {
 }
 /** Product bound on dollars (target, caps, minimums): keeps USDC atoms exact and far inside u64. */
 export const CREATE_MAX_USD = 10_000_000_000;
+
+/** Two-decimal quotes such as BLUB need larger unit counts for the same dollar target.
+ * The draft already stores up to 10T units, or 10^15 atoms at this precision. */
+export function presaleMaxTarget(quoteType: string): number {
+  return createQuoteOf(quoteType)?.decimals === 2 ? CREATE_MAX_USD * 1_000 : CREATE_MAX_USD;
+}
+
+export const CREATE_CATALOG_QUOTES_CAPABILITY = "catalog_quotes";
 export const CREATE_NAME_MAX = 32;
 export const CREATE_SYMBOL_MAX = 10;
 export const CREATE_TAGLINE_MAX = SALE_TAGLINE_MAX;
@@ -436,7 +445,7 @@ export const createDraftSchema = z.strictObject({
     address: z.string().refine((value) => [...value].length <= 66).meta({"maxLength": 66}),
     bps: z.number().min(0).max(1000000).refine(Number.isInteger).meta({"type": "integer"}),
   })).min(1).max(16).readonly(),
-  quote_type: z.enum(["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI", "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI", "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP", "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC", "0x963331df9a26c8674c33eb97655fe44807d5ff1aa4092bcbe2bdbe044b17b03d::test_sui::TEST_SUI"]).meta({"description": "The coin the sale raises: USDC (the default), SUI, USDsui, WAL, DEEP, hashiBTC, or TEST_SUI for test sales. Every amount is in this coin. Optional on a save; always in an answer."}).optional(),
+  quote_type: z.enum(quoteTypes).meta({ description: "The coin the sale raises. Amounts are in this coin. Defaults to USDC." }).optional(),
   site: z.string().refine((value) => [...value].length <= 512).meta({"description": "R3-25: the links as typed (each optional, blank when unset); a wrong one is an issue in the links section. Optional on a save; always in an answer.", "maxLength": 512}).optional(),
   x_handle: z.string().refine((value) => [...value].length <= 512).meta({"description": "A pasted profile link or an @ is accepted and kept as the bare handle (at most 64 characters).", "maxLength": 512}).optional(),
   telegram: z.string().refine((value) => [...value].length <= 512).meta({"maxLength": 512}).optional(),
@@ -490,7 +499,7 @@ export const createDraftResponseSchema = z.strictObject({
     lp_fee_quote_bps: z.number().min(0).max(10000).refine(Number.isInteger).meta({"type": "integer"}),
     source: z.enum(["chain", "config"]),
   }),
-  quotes: z.array(z.enum(["0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI", "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI", "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP", "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC", "0x963331df9a26c8674c33eb97655fe44807d5ff1aa4092bcbe2bdbe044b17b03d::test_sui::TEST_SUI"])).min(0).refine((items) => new Set(items).size === items.length).readonly().meta({"description": "Known quote types admitted by the deployed CreationPolicy. SUI also requires a conversion price; TEST_SUI requires the development opt-in. Empty when the live policy cannot be read or no quote is available.", "uniqueItems": true}),
+  quotes: z.array(z.enum(quoteTypes)).min(0).refine((items) => new Set(items).size === items.length).readonly().meta({"description": "Known quote types admitted by the deployed CreationPolicy. SUI also requires a conversion price; TEST_SUI requires the development opt-in. Empty when the live policy cannot be read or no quote is available.", "uniqueItems": true}),
   cetus_tiers: z.record(z.string(), z.array(z.tuple([z.number().min(1).refine(Number.isInteger).meta({"type": "integer"}), z.number().min(1).refine(Number.isInteger).meta({"type": "integer"})]).readonly()).readonly()).nullable().meta({"description": "Live permissioned Cetus tiers keyed by quote type, or null when verification failed."}).optional(),
   bluefin_options: z.xor([
     z.strictObject({

@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
+  CREATE_CATALOG_QUOTES_CAPABILITY,
   CREATE_DRAFT_PAGE_DEFAULT_LIMIT,
   CREATE_DRAFT_PAGE_MAX_LIMIT,
   CREATE_QUOTE_TYPE,
@@ -91,11 +92,14 @@ export function draftDetailColumns(draft: CreateDraft): readonly (string | null)
   ];
 }
 
-const READ_SQL = `SELECT ${COLUMNS} FROM social_presale_drafts WHERE draft_id = $1 AND account_id = $2`;
+// Filter before pagination and inside writes so a stale tab cannot replace a newer catalog draft.
+const visible = (param: number) => `COALESCE(quote_type, '') <> ALL($${param}::text[])`;
+
+const READ_SQL = `SELECT ${COLUMNS} FROM social_presale_drafts WHERE draft_id = $1 AND account_id = $2 AND ${visible(3)}`;
 
 /** The account's draft, or null (unknown, or another account's). */
-export async function readDraft(db: ReadableDatabase, accountId: string, draftId: string): Promise<DraftRow | null> {
-  const { rows } = await db.read<RawRow>(READ_SQL, [draftId, accountId]);
+export async function readDraft(db: ReadableDatabase, accountId: string, draftId: string, hidden: readonly string[]): Promise<DraftRow | null> {
+  const { rows } = await db.read<RawRow>(READ_SQL, [draftId, accountId, hidden]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
@@ -114,7 +118,7 @@ const INSERT_SQL = `INSERT INTO social_presale_drafts (draft_id, account_id, ver
 const UPDATE_SQL = `UPDATE social_presale_drafts
   SET body = $4::jsonb, allowlist = $5::jsonb, quote_type = $6, site = $7, x_handle = $8, telegram = $9, docs_url = $10, audit_url = $11,
     version = version + 1, updated_at = clock_timestamp()
-  WHERE draft_id = $1 AND account_id = $2 AND version = $3 AND published_presale_id IS NULL
+  WHERE draft_id = $1 AND account_id = $2 AND version = $3 AND published_presale_id IS NULL AND ${visible(12)}
   RETURNING ${COLUMNS}`;
 
 export type SaveOutcome =
@@ -140,13 +144,14 @@ export async function saveDraft(
     draft: CreateDraft;
     allowlist: CreateAllowlistSummary | null;
     limit: number;
+    hidden: readonly string[];
   }>,
 ): Promise<SaveOutcome> {
   const body = JSON.stringify(input.draft);
   const allowlist = input.allowlist ? JSON.stringify(input.allowlist) : null;
   if (input.version === 0) {
     await social.read(LOCK_ACCOUNT, [input.accountId]);
-    const existing = await readDraft(social, input.accountId, input.draftId);
+    const existing = await readDraft(social, input.accountId, input.draftId, input.hidden);
     if (existing) return { kind: "conflict", stored: existing };
     const { rows: counted } = await social.read<{ drafts: number }>(COUNT_SQL, [input.accountId]);
     if ((counted[0]?.drafts ?? 0) >= input.limit) throw new SocialRouteError("draft_limit");
@@ -154,21 +159,21 @@ export async function saveDraft(
     return rows[0] ? { kind: "saved", row: toRow(rows[0]) } : { kind: "not_found" };
   }
   const { rows } = await social.write<RawRow>("social_presale_drafts", UPDATE_SQL, [
-    input.draftId, input.accountId, input.version, body, allowlist, ...draftDetailColumns(input.draft),
+    input.draftId, input.accountId, input.version, body, allowlist, ...draftDetailColumns(input.draft), input.hidden,
   ]);
   if (rows[0]) return { kind: "saved", row: toRow(rows[0]) };
-  const stored = await readDraft(social, input.accountId, input.draftId);
+  const stored = await readDraft(social, input.accountId, input.draftId, input.hidden);
   return stored ? { kind: "conflict", stored } : { kind: "not_found" };
 }
 
 const LOGO_SQL = `UPDATE social_presale_drafts
   SET logo_url = $3, version = version + 1, updated_at = clock_timestamp()
-  WHERE draft_id = $1 AND account_id = $2
+  WHERE draft_id = $1 AND account_id = $2 AND ${visible(4)}
   RETURNING ${COLUMNS}`;
 
 /** Sets the draft's logo (a new version); null when the draft is not the account's. */
-export async function setDraftLogo(social: ModuleTransaction<"social">, accountId: string, draftId: string, url: string): Promise<DraftRow | null> {
-  const { rows } = await social.write<RawRow>("social_presale_drafts", LOGO_SQL, [draftId, accountId, url]);
+export async function setDraftLogo(social: ModuleTransaction<"social">, accountId: string, draftId: string, url: string, hidden: readonly string[]): Promise<DraftRow | null> {
+  const { rows } = await social.write<RawRow>("social_presale_drafts", LOGO_SQL, [draftId, accountId, url, hidden]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
@@ -189,8 +194,9 @@ export async function setDraftCover(
   accountId: string,
   draftId: string,
   cover: StoredCover | null,
+  hidden: readonly string[],
 ): Promise<Readonly<{ row: DraftRow; replaced: StoredCover | null }> | null> {
-  const { rows: before } = await social.read<RawRow>(`${READ_SQL} FOR UPDATE`, [draftId, accountId]);
+  const { rows: before } = await social.read<RawRow>(`${READ_SQL} FOR UPDATE`, [draftId, accountId, hidden]);
   if (!before[0] || before[0].published_presale_id !== null) return null;
   const { rows } = await social.write<RawRow>("social_presale_drafts", COVER_SQL, [
     draftId, accountId, cover?.key ?? null, cover?.url ?? null, cover?.width ?? null, cover?.height ?? null,
@@ -218,8 +224,9 @@ export async function recordDraftPublished(
   accountId: string,
   draftId: string,
   presaleId: string,
+  hidden: readonly string[],
 ): Promise<PublishedOutcome> {
-  const stored = await social.read<RawRow>(`${READ_SQL} FOR UPDATE`, [draftId, accountId]);
+  const stored = await social.read<RawRow>(`${READ_SQL} FOR UPDATE`, [draftId, accountId, hidden]);
   const current = stored.rows[0];
   if (!current) return { kind: "not_found" };
   if (current.published_presale_id === presaleId) return { kind: "already", row: toRow(current) };
@@ -230,11 +237,11 @@ export async function recordDraftPublished(
   return rows[0] ? { kind: "recorded", row: toRow(rows[0]) } : { kind: "conflict" };
 }
 
-const DELETE_SQL = "DELETE FROM social_presale_drafts WHERE draft_id = $1 AND account_id = $2 AND published_presale_id IS NULL";
+const DELETE_SQL = `DELETE FROM social_presale_drafts WHERE draft_id = $1 AND account_id = $2 AND published_presale_id IS NULL AND ${visible(3)}`;
 
 /** Removes an unpublished draft; publication records remain part of discovery. */
-export async function deleteDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string): Promise<boolean> {
-  return ((await social.write("social_presale_drafts", DELETE_SQL, [draftId, accountId])).rowCount ?? 0) > 0;
+export async function deleteDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, hidden: readonly string[]): Promise<boolean> {
+  return ((await social.write("social_presale_drafts", DELETE_SQL, [draftId, accountId, hidden])).rowCount ?? 0) > 0;
 }
 
 // ---- the list: most recently saved first, keyset (updated_at, draft_id) ----
@@ -279,7 +286,7 @@ export type DraftPageRequest = Readonly<{ limit: number; after: DraftCursor | nu
 
 /** `resume=true` limits automatic restoration to edits made since the latest publication. */
 export function parseDraftPage(searchParams: URLSearchParams): DraftPageRequest {
-  for (const key of searchParams.keys()) if (key !== "limit" && key !== "cursor" && key !== "resume") throw invalid(key);
+  for (const key of searchParams.keys()) if (key !== "limit" && key !== "cursor" && key !== "resume" && key !== CREATE_CATALOG_QUOTES_CAPABILITY) throw invalid(key);
   const rawLimit = searchParams.get("limit");
   const limit = socialParameter(z.string().regex(/^\d{1,2}$/).transform(Number).pipe(z.number().int().min(1).max(CREATE_DRAFT_PAGE_MAX_LIMIT)).nullable().transform((value) => value ?? CREATE_DRAFT_PAGE_DEFAULT_LIMIT), rawLimit, "limit");
   const cursor = searchParams.get("cursor");
@@ -296,6 +303,7 @@ const PAGE_SQL = `
     to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at
   FROM social_presale_drafts
   WHERE account_id = $1 AND published_presale_id IS NULL
+    AND ${visible(6)}
     AND (NOT $5::boolean OR updated_at > COALESCE(
       (SELECT MAX(published_at) FROM social_presale_drafts WHERE account_id = $1), '-infinity'::timestamptz))
     AND ($2::timestamptz IS NULL OR (updated_at, draft_id) < ($2::timestamptz, $3::uuid))
@@ -305,8 +313,8 @@ const PAGE_SQL = `
 type PageRow = { id: string; version: number; name: string; symbol: string; target: number; logo_url: string | null; updated_at_ms: string; updated_at: string };
 
 /** A page of the account's unfinished drafts, optionally restricted to current work. */
-export async function readDraftPage(db: ReadableDatabase, accountId: string, page: DraftPageRequest): Promise<CreateDraftPage> {
-  const { rows } = await db.read<PageRow>(PAGE_SQL, [accountId, page.after?.updatedAt ?? null, page.after?.draftId ?? null, page.limit + 1, page.resume]);
+export async function readDraftPage(db: ReadableDatabase, accountId: string, page: DraftPageRequest, hidden: readonly string[]): Promise<CreateDraftPage> {
+  const { rows } = await db.read<PageRow>(PAGE_SQL, [accountId, page.after?.updatedAt ?? null, page.after?.draftId ?? null, page.limit + 1, page.resume, hidden]);
   const more = rows.length > page.limit;
   const items: CreateDraftListItem[] = rows.slice(0, page.limit).map((row) => ({
     draft_id: row.id,
