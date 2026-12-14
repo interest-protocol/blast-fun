@@ -90,6 +90,8 @@ for (const frame of ["phone", "desktop"] as const) {
     const search = dialog.getByRole("searchbox");
     await search.waitFor();
     await settled(dialog);
+    const initialFocus = frame === "phone" ? dialog : search;
+    assert.ok(await initialFocus.evaluate(node => node === document.activeElement), "open the phone grid without raising the keyboard");
     const tiles = dialog.locator("button[aria-pressed]");
     const boxes = await tiles.evaluateAll(nodes => nodes.map(node => {
       const { width, height, top } = node.getBoundingClientRect();
