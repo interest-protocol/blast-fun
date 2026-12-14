@@ -43,6 +43,18 @@ test("the leaderboard batch drops only discarded icons; the profile keeps every 
       [[curve, icon(curve)], [other, icon(other)], [sold, icon(sold)]].sort(),
     );
 
+    const summary = await readWalletHoldings(db, [owner], "summary");
+    assert.deepEqual(summary.sync, profile.sync);
+    assert.equal(summary.holdings.length, profile.holdings.length);
+    for (const holding of summary.holdings) {
+      assert.equal(holding.icon_url, null);
+      assert.equal(holding.name, null);
+      const full = profile.holdings.find(row => row.coin_type === holding.coin_type)!;
+      for (const key of ["balance", "decimals", "presale_id", "price", "priceUnavailable"] as const) {
+        assert.deepEqual(holding[key], full[key]);
+      }
+    }
+
     // Leaderboard: the coin it discards loses its icon; the Blast coins keep theirs.
     const batch = (await readWalletHoldingsBatch(db, new Map([["account", [owner]]]))).get("account")!;
     assert.deepEqual(
