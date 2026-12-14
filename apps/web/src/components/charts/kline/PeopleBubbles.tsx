@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
-import { ChartCoin, ChartPopupHost } from "./chart-coin.ts";
+import { ChartCoin, ChartPopupHost, CreatorMarks } from "./chart-coin.ts";
 import Link from "next/link";
 import type { Chart } from "klinecharts";
 import type { BaseUIEvent } from "@base-ui/react/types";
@@ -25,7 +25,7 @@ import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/com
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { retainCreatorTrades, includeCreatorTrades, barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { includeCreatorTrades, barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import styles from "./PeopleBubbles.module.css";
 
@@ -106,15 +106,10 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const callsign = account?.callsign;
   const recent = useMemo(() => enabled && coinTrades === null
     ? personTrades(activity, deployer, quoteDecimals, quoteUsd) : [], [activity, deployer, quoteDecimals, quoteUsd, enabled, coinTrades]);
-  // As the tape rolls forward, remember at most one page of creator marks.
-  // Derive the new set before paint so a departing row cannot flash off the chart.
-  const [kept, setKept] = useState(() => ({ coin: launch, recent, trades: retainCreatorTrades([], recent) }));
-  if (kept.coin !== launch || kept.recent !== recent) {
-    setKept({ coin: launch, recent, trades: retainCreatorTrades(launch && kept.coin === launch ? kept.trades : [], recent) });
-  }
+  const kept = useContext(CreatorMarks);
   const trades = useMemo(() => enabled ? coinTrades ?? includeCreatorTrades(
-    recent, history?.trades, deployer, kept.coin === launch ? kept.trades : [],
-  ) : null, [enabled, coinTrades, recent, deployer, history, kept, launch]);
+    recent, history?.trades, deployer, kept,
+  ) : null, [enabled, coinTrades, recent, deployer, history, kept]);
   return useMemo(() => trades ? barPeople(trades, bars, own, callsign, interval) : NO_PEOPLE, [trades, bars, own, callsign, interval]);
 }
 
