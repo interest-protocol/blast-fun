@@ -755,7 +755,12 @@ test("the portfolio sheet and the swap's curve figures never stand a dash in for
   const rows = [portfolioCoinOf(holding, false), cashCoinOf("SUI", { units: 1, usd: null }, false), cashCoinOf("USDC", { units: 1, usd: null }, false)];
   const drawn = JSON.stringify(rows);
   assert.equal(drawn.includes("\u2014"), false, `a dash in the portfolio: ${drawn}`);
-  for (const row of rows) assert.ok(row.gainMissing?.note, "each missing gain still says why");
+  for (const row of rows) {
+    assert.equal(row.value, "");
+    assert.equal(row.gainMissing, undefined);
+  }
+  const priced = portfolioCoinOf({ ...holding, value_usd: "12.00" }, false);
+  assert.ok(priced.gainMissing?.note, "a priced holding explains a missing cost basis");
   assert.equal(curveUsd(null, 9, "3.2"), "");
   assert.equal(curveUsd(1n, 9, null), "");
 });

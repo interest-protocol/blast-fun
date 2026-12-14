@@ -32,7 +32,7 @@ import { readTraderPortfolios } from "@blast/server/modules/social/home/traders.
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { createSocialPortfolioRoute } from "@blast/server/modules/social/portfolio/route.ts";
 import { isSocialPortfolio } from "#web/components/social/portfolio-client.ts";
-import { portfolioCoverage, portfolioFigures } from "#web/components/social/portfolio/portfolio-model.ts";
+import { pricedFigures, portfolioFigures } from "#web/components/social/portfolio/portfolio-model.ts";
 import { PORTFOLIO_TREND_STATEMENTS, readPortfolioSnapshots } from "@blast/server/modules/social/portfolio/trend.ts";
 import { hex } from "../../../../../../packages/core/test/kit.ts";
 
@@ -843,7 +843,7 @@ test("mixed priced positions and claim refunds retain known subtotals in full an
       assert.equal(isSocialPortfolio(body), true);
       assert.deepEqual(body.commitments, { committed_usd: null, claimable_usd: null, known_committed_usd: "18.00", known_claimable_usd: "14.00" });
       assert.equal(portfolioFigures(body).total, null);
-      assert.deepEqual(portfolioCoverage(body), { knownUsd: 59.75 });
+      assert.deepEqual(pricedFigures(body)?.total, 59.75);
     }
   });
 });

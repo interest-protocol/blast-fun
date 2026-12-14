@@ -53,7 +53,11 @@ export function fetchMutuals(options: SocialApiOptions, callsign: string): Promi
 }
 
 /** `GET /api/social/me/presales` (viewer). */
-export function fetchMePresales(options: SocialApiOptions, positionsOnly = false): Promise<ApiResult<SocialMePresales>> {
+export function fetchMePresales(options: SocialApiOptions, positionsOnly = false, wallet?: string): Promise<ApiResult<SocialMePresales>> {
+  if (wallet) {
+    const path = SOCIAL_ME_PRESALES_PATH + "?" + new URLSearchParams({ view: "positions", wallet });
+    return callSocialApi(options, path, { method: "GET" }, socialMePresalesSchema.refine(body => body.wallet === wallet));
+  }
   return callSocialApi(options, positionsOnly ? `${SOCIAL_ME_PRESALES_PATH}?view=positions` : SOCIAL_ME_PRESALES_PATH, { method: "GET" }, socialMePresalesSchema);
 }
 

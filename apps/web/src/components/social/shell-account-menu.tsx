@@ -4,10 +4,10 @@ import { INVITES_PATH, SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
 
 /** The viewer's callsign can arrive after sign-in. Only offer Profile once its link is known. */
 export function shellAccountMenu(profileHref: string | null): readonly DesktopAccountItem[] {
-  return [
-    // The menu mounts on intent. Warm the dynamic profile only once its link is visible.
-    ...(profileHref ? [{ label: "Profile", href: profileHref, prefetch: true, icon: <ProfileIcon /> }] : []),
-    { label: "Invites", href: INVITES_PATH, icon: <InvitesIcon /> },
+  // Keep the account actions available while the profile link is resolving.
+  if (!profileHref) return [
     { label: "Settings", href: SETTINGS_PATH, icon: <SettingsIcon /> },
+    { label: "Invites", href: INVITES_PATH, icon: <InvitesIcon /> },
   ];
+  return [{ label: "Profile", href: profileHref, prefetch: true, icon: <ProfileIcon /> }];
 }

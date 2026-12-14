@@ -10,7 +10,6 @@ import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { PendingStatus } from "../../../Skeleton.tsx";
 import { HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
-import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta } from "../../../kit/Delta.tsx";
 import { HelmetLogo } from "./phone-icons.tsx";
 import { touchPress } from "./touch-press.ts";
@@ -20,7 +19,6 @@ import styles from "./PhoneHeader.module.css";
 export type PhoneWallet = Readonly<{
   /** The wallet's total in dollars, e.g. "$14,251"; null until it is known (the pill says "Wallet"). */
   value: string | null;
-  pricedSubtotal?: boolean;
   /** Today's move, e.g. { text: "+$96", dir: "up" }; null until it is known (the pill shows the total alone). */
   today: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
 }>;
@@ -107,7 +105,7 @@ function WalletButton({ wallet, walletOpen, onWallet }: Readonly<{
   const amount = useRef<HTMLSpanElement>(null);
   useFeedbackReveal(wallet.value?.split(".")[0] ?? "", amount);
   return (
-    <BoardAction surface="balance" {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
+    <BoardAction surface="balance" {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} onClick={onWallet}>
       <span ref={amount} className="mp-v">{wallet.value ?? "Wallet"}</span>
       {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
     </BoardAction>

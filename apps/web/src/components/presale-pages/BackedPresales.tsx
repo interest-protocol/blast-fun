@@ -9,17 +9,17 @@ import { ContinueSetup, SignInLink, useSocialViewer } from "#web/components/soci
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
+import { usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { PresaleRowsSkeleton } from "./PresalesSkeleton";
 import { cx } from "./cx";
 
 export function BackedPresales({ now, onBrowse }: Readonly<{ now: number; onBrowse?: () => void }>) {
   const viewer = useSocialViewer();
   const hydrated = useHydrated();
-  const positions = useMePresales(true, true);
   const hidden = useAmountsHidden();
-  const claims = useToastedClaims(useShellClaimPath(), { toastRefusals: true });
-  const pending = !hydrated || viewer.sessionPending || positions.status === "loading";
+  const claims = usePresaleClaims(useShellClaimPath(), { toastRefusals: true });
+  const positions = useMePresales(!claims.walletPending, true, claims.wallet ?? undefined);
+  const pending = !hydrated || viewer.sessionPending || claims.walletPending || positions.status === "loading";
   let content: ReactNode;
   if (pending) {
     content = <PresaleRowsSkeleton />;

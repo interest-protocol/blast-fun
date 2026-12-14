@@ -19,7 +19,7 @@ async function open(view, width = 407) {
   await page.waitForTimeout(250);
 }
 async function shot(name) { await page.screenshot({ path: `${out}/screenshots/${name}.png`, fullPage: true }); }
-for (const view of (process.env.AUDIT_INTERACTIONS_ONLY ? [] : ["settings", "settings-ready", "portfolio", "create", "detail", "picker-unknown", "picker-known", "chart", "unknown", "legal", "position-open", "position"])) {
+for (const view of (process.env.AUDIT_INTERACTIONS_ONLY ? [] : ["settings", "settings-ready", "create", "detail", "picker-unknown", "picker-known", "chart", "unknown", "legal", "position-open", "position"])) {
   for (const width of [320, 407, 768, 1054, 1414]) {
     await open(view, width);
     if (view === "position" || view === "position-open") await page.getByRole("alert").filter({ hasText: "Your position could not load" }).waitFor();

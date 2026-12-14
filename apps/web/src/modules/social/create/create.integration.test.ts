@@ -25,8 +25,7 @@ import { parsePresaleRuntimeIdentity } from "@blast/core/modules/presale/deploym
 import type { PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import {
   CREATE_WAL_QUOTE_TYPE,
-  CREATE_DEEP_QUOTE_TYPE,
-  CREATE_HASHI_BTC_QUOTE_TYPE,
+  CREATE_QUOTE_TYPE_LIST,
   CREATE_USDSUI_QUOTE_TYPE,
   CREATE_QUOTE_TYPE,
   CREATE_SUI_QUOTE_TYPE,
@@ -37,6 +36,7 @@ import {
   type CreateDraftResponse,
   type CreatePublishPlan,
 } from "@blast/core/modules/social/contracts/create.ts";
+import { CATALOG_QUOTE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
@@ -210,7 +210,7 @@ test("Create restores only drafts saved after the latest publication and allows 
     const coinPlan = (id: string) => withStore.publish.POST(request(did, `${path(id)}/publish`, {
       method: "POST", json: { version: 1, creator: ACCOUNTS.kai.wallet, step: "publish_coin" },
     }), testClient());
-    const resume = () => withStore.list.GET(request(did, `${path()}?limit=1&resume=true`), testClient());
+    const resume = () => withStore.list.GET(request(did, `${path()}?catalog_quotes=1&limit=1&resume=true`), testClient());
     const oldId = uuid(0xf01);
     const completedId = uuid(0xf02);
     await ok(await save(oldId), 201, "create-draft-response");
@@ -855,21 +855,22 @@ test("R3-42-AC-1/5: the draft answer lists the coins a sale can raise: normal qu
   withDatabase(async ({ admin, routes, routesWith, suiPrice }) => {
     const { did } = ACCOUNTS.kai;
     const id = uuid(0xe1);
+    const withoutSui = CREATE_QUOTE_TYPE_LIST.filter((type) => type !== CREATE_SUI_QUOTE_TYPE);
     // No price source at all: non-SUI quotes, nothing to convert at.
     const plain = await ok<CreateDraftResponse>(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft: named("Meridian") } }), testClient()), 201, "create-draft-response");
-    assert.deepEqual([plain.quotes, plain.sui_price], [[CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_DEEP_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE], null]);
+    assert.deepEqual([plain.quotes, plain.sui_price], [withoutSui, null]);
     const priced = routesWith({ quotePrice: suiPrice });
     // A source but no SUI row: still non-SUI quotes.
     const none = await ok<CreateDraftResponse>(await priced.draft.GET(request(did, path(id)), testClient()), 200, "create-draft-response");
-    assert.deepEqual([none.quotes, none.sui_price], [[CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_DEEP_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE], null]);
+    assert.deepEqual([none.quotes, none.sui_price], [withoutSui, null]);
     await admin.query("INSERT INTO blast_infra_fixture.prices (coin_type, usd_price, as_of_ms, source) VALUES ($1, 3.42, $2, 'pyth')", [CREATE_SUI_QUOTE_TYPE, SUI_AS_OF]);
     const read = await ok<CreateDraftResponse>(await priced.draft.GET(request(did, path(id)), testClient()), 200, "create-draft-response");
-    assert.deepEqual(read.quotes, [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_DEEP_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE]);
+    assert.deepEqual(read.quotes, CREATE_QUOTE_TYPE_LIST);
     assert.deepEqual(read.sui_price, { usd_price: "3.42", as_of_ms: SUI_AS_OF });
     // A read that fails answers non-SUI quotes, never a guessed rate.
     const failing = routesWith({ quotePrice: () => readSuiQuotePrice({ read: async () => { throw new Error("replica down"); } }) });
     const down = await ok<CreateDraftResponse>(await failing.draft.GET(request(did, path(id)), testClient()), 200, "create-draft-response");
-    assert.deepEqual([down.quotes, down.sui_price], [[CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_DEEP_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE], null]);
+    assert.deepEqual([down.quotes, down.sui_price], [withoutSui, null]);
   }));
 
 test("R3-42-AC-3: a SUI draft saves and reloads as it was: the coin and its figures, never converted again", { skip }, () =>
@@ -896,6 +897,7 @@ for (const { quoteType, symbol, decimals } of [
   { quoteType: CREATE_SUI_QUOTE_TYPE, symbol: "SUI", decimals: 9 },
   { quoteType: CREATE_USDSUI_QUOTE_TYPE, symbol: "USDsui", decimals: 6 },
   { quoteType: CREATE_WAL_QUOTE_TYPE, symbol: "WAL", decimals: 9 },
+  ...CATALOG_QUOTE_COINS.map(({ coinType, symbol, decimals }) => ({ quoteType: coinType, symbol, decimals })),
 ]) {
 test(`publishing a ${symbol} draft requires policy approval and uses its quote and decimals`, { skip }, () =>
   withDatabase(async ({ routesWith }) => {
@@ -909,6 +911,7 @@ test(`publishing a ${symbol} draft requires policy approval and uses its quote a
         authorize: async () => MAINNET,
         template: { bytecode: async () => ({ modules: [], dependencies: [] }) },
         creationPolicy: async () => unreadable ? null : { quotes, witnesses },
+        cetusTiers: async () => ({ [quoteType]: [[200, 10_000]] }),
       });
     const created = await ok<CreateDraftResponse>(await publishing([]).draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201, "create-draft-response");
     assert.deepEqual(created.issues, []);

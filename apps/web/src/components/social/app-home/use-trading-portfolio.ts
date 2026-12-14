@@ -1,5 +1,6 @@
 "use client";
 
+import { publicErrorMessage } from "#web/lib/errors.ts";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
@@ -171,13 +172,11 @@ function summaryCandidate(wallets: ReturnType<typeof useWalletResolution>["walle
 }
 
 /** Start the wallet-scoped read alongside identity, but publish only the verified signer's query. */
-export function useHomeWalletPortfolio(enabled = true) {
+function useWalletSummary(enabled: boolean, { identity, wallets, pendingPortfolioWallet }: ReturnType<typeof useWalletResolution>) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
-  const { refresh } = useShellPortfolioContext();
   const token = viewer.getAccessToken ?? noToken;
-  const { identity, wallets, pendingPortfolioWallet } = useWalletResolution(enabled);
-  const { address, unavailable, walletCount, accountId, pending } = identity;
+  const { address, pending } = identity;
   const candidate = pending ? summaryCandidate(wallets, viewerSession(viewer)) : undefined;
   const switching = enabled && viewer.signedIn && viewer.sessionPending && !viewer.signingOut;
   const warm = switching ? pendingPortfolioWallet : candidate;
@@ -187,7 +186,7 @@ export function useHomeWalletPortfolio(enabled = true) {
   // Observe only a listed candidate. Attaching to a switch hint first would cancel the
   // in-flight prefetch when /me lists multiple wallets and the signer is still pending.
   // Enabling at verification rechecks freshness and only exposes the verified key.
-  const scoped = useQuery({
+  return useQuery({
     ...portfolioQuery(token, undefined, true, address ?? candidate),
     enabled: Boolean(address),
     refetchOnWindowFocus: true,
@@ -199,6 +198,14 @@ export function useHomeWalletPortfolio(enabled = true) {
       return false;
     },
   }, client);
+}
+
+export function useHomeWalletPortfolio(enabled = true) {
+  const client = useAppQueryClient();
+  const { refresh } = useShellPortfolioContext();
+  const resolution = useWalletResolution(enabled);
+  const { address, unavailable, walletCount, accountId, reconnect } = resolution.identity;
+  const scoped = useWalletSummary(enabled, resolution);
   const failed = unavailable || (Boolean(address) && scoped.isError && !scoped.data);
   return {
     accountId,
@@ -207,6 +214,11 @@ export function useHomeWalletPortfolio(enabled = true) {
     portfolio: address ? scoped.data ?? null : null,
     shellState: failed ? PORTFOLIO_UNAVAILABLE : null,
     summaryUpdatedAt: address ? scoped.dataUpdatedAt : 0,
+    holdingsMessage: address && scoped.isError ? publicErrorMessage(scoped.error, "Portfolio unavailable.") : undefined,
+    retryHoldings: () => {
+      if (!address) return reconnect();
+      void client.invalidateQueries({ queryKey: queryKeys.me.portfolio() });
+    },
     refresh,
   };
 }

@@ -81,9 +81,7 @@ Jose, 2026-11-26: its own **Bridge** button, beside Deposit and Withdraw.
   label "Bridge".
 - Places, all opening the coin sheet on the new `bridge` screen through a
   new shell action `openBridge` (`firstScreen("bridge")` in `coin-model.ts`):
-  - Portfolio header on desktop (`PortfolioView.tsx` `actsD`) and the
-    "Funding" row on phones (`actsM`), plus the loading skeleton
-    (`PortfolioLoading.tsx`) so the row does not jump.
+  - Header wallet controls on desktop and mobile.
   - Settings wallet card (`WalletCard.tsx`, `onBridge`).
   - A coin's screen in the sheet (`CoinSheet.tsx` `quietActs`), beside
     Deposit and Withdraw.

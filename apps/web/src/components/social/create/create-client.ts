@@ -4,6 +4,7 @@ import type { AllowlistEntriesResponse, AllowlistResponse } from "@blast/core/mo
 import { responseDiagnostic } from "#web/lib/errors.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import {
+  CREATE_CATALOG_QUOTES_CAPABILITY,
   SOCIAL_CREATE_DRAFTS_PATH,
   createDraftPageSchema,
   createDraftResponseSchema,
@@ -88,39 +89,42 @@ export async function call<Body>(
   return { status: "refused", code: error.code, error, ...diagnostic };
 }
 
+// Only presale drafts opt in here. Launch shares call() and declares its own capabilities.
+const catalogPath = (path: string) => `${path}?${CREATE_CATALOG_QUOTES_CAPABILITY}=1`;
+
 /** Resume recent unfinished work; a completed launch starts the form over. */
 export async function fetchLatestDraftId(options: CreateApiOptions): Promise<CreateApiResult<string | null>> {
-  const page = await call<CreateDraftPage>(options, `${SOCIAL_CREATE_DRAFTS_PATH}?limit=1&resume=true`, { method: "GET" }, createDraftPageSchema);
+  const page = await call<CreateDraftPage>(options, `${catalogPath(SOCIAL_CREATE_DRAFTS_PATH)}&limit=1&resume=true`, { method: "GET" }, createDraftPageSchema);
   return page.status === "ok" ? { ...page, body: page.body.items[0]?.draft_id ?? null } : page;
 }
 
 export function fetchDraft(options: CreateApiOptions, draftId: string): Promise<CreateApiResult<CreateDraftResponse>> {
-  return call(options, socialCreateDraftPath(draftId), { method: "GET" }, draftResponseContract);
+  return call(options, catalogPath(socialCreateDraftPath(draftId)), { method: "GET" }, draftResponseContract);
 }
 
 /** Saves `draft` over `version` (0 creates). A conflict carries the stored draft in `error.draft`. */
 export function saveDraft(options: CreateApiOptions, draftId: string, version: number, draft: CreateDraft): Promise<CreateApiResult<CreateDraftResponse>> {
-  return call(options, socialCreateDraftPath(draftId), { method: "PUT", json: { version, draft } }, draftResponseContract);
+  return call(options, catalogPath(socialCreateDraftPath(draftId)), { method: "PUT", json: { version, draft } }, draftResponseContract);
 }
 
 export function deleteDraft(options: CreateApiOptions, draftId: string): Promise<CreateApiResult<null>> {
-  return call(options, socialCreateDraftPath(draftId), { method: "DELETE" }, z.null());
+  return call(options, catalogPath(socialCreateDraftPath(draftId)), { method: "DELETE" }, z.null());
 }
 
 export function uploadLogo(options: CreateApiOptions, draftId: string, file: Blob): Promise<CreateApiResult<CreateDraftResponse>> {
-  return call(options, socialCreateDraftLogoPath(draftId), { method: "PUT", raw: file }, draftResponseContract);
+  return call(options, catalogPath(socialCreateDraftLogoPath(draftId)), { method: "PUT", raw: file }, draftResponseContract);
 }
 
 /** R3-25: the sale's cover for the draft (`multipart/form-data`, one `cover` file); answers the draft. */
 export function uploadCover(options: CreateApiOptions, draftId: string, file: Blob): Promise<CreateApiResult<CreateDraftResponse>> {
   const form = new FormData();
   form.set("cover", file);
-  return call(options, socialCreateDraftCoverPath(draftId), { method: "POST", form }, draftResponseContract);
+  return call(options, catalogPath(socialCreateDraftCoverPath(draftId)), { method: "POST", form }, draftResponseContract);
 }
 
 /** R3-25: removes the draft's cover; answers the draft. */
 export function removeCover(options: CreateApiOptions, draftId: string): Promise<CreateApiResult<CreateDraftResponse>> {
-  return call(options, socialCreateDraftCoverPath(draftId), { method: "DELETE" }, draftResponseContract);
+  return call(options, catalogPath(socialCreateDraftCoverPath(draftId)), { method: "DELETE" }, draftResponseContract);
 }
 
 /**
@@ -129,7 +133,7 @@ export function removeCover(options: CreateApiOptions, draftId: string): Promise
  * details after the confirmed `create_presale` transaction.
  */
 export function recordPublished(options: CreateApiOptions, draftId: string, presaleId: string): Promise<CreateApiResult<SocialSaleMetadataResponse>> {
-  return call(options, socialCreateDraftPublishedPath(draftId), { method: "POST", json: { presale_id: presaleId } }, socialSaleMetadataResponseSchema);
+  return call(options, catalogPath(socialCreateDraftPublishedPath(draftId)), { method: "POST", json: { presale_id: presaleId } }, socialSaleMetadataResponseSchema);
 }
 
 /** The presale allowlist upload (`POST /api/presale/allowlists`, a Privy sign-in only): the CSV and the Quote. */
@@ -159,7 +163,7 @@ export async function uploadAllowlist(options: CreateApiOptions, file: Blob, quo
 
 /** Asks for one publish step after the preceding transaction has confirmed. */
 export function requestPublish(options: CreateApiOptions, draftId: string, version: number, creator: string, step: CreatePublishStep["kind"] = "publish_coin", coin?: Readonly<Record<string, unknown>>, fee?: "sponsored" | "wallet"): Promise<CreateApiResult<CreateSigningPublishPlan>> {
-  return call(options, socialCreateDraftPublishPath(draftId), { method: "POST", json: { version, step, creator, ...(coin ? { coin } : {}), ...(fee ? { fee } : {}) } }, createSigningPublishPlanSchema);
+  return call(options, catalogPath(socialCreateDraftPublishPath(draftId)), { method: "POST", json: { version, step, creator, ...(coin ? { coin } : {}), ...(fee ? { fee } : {}) } }, createSigningPublishPlanSchema);
 }
 
 export function fetchAllowlistEntries(options: CreateApiOptions, id: string): Promise<CreateApiResult<AllowlistEntriesResponse>> {

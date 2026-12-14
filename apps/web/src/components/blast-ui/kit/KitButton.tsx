@@ -125,10 +125,11 @@ export type KitButtonLinkProps = Omit<
   ComponentPropsWithRef<typeof Link>,
   "style" | "children"
 > &
-  KitButtonLook;
+  KitButtonLook & { compactOnPhone?: boolean };
 
 /** A place that looks like an action (Launch, Portfolio): the same look, link semantics. */
 export function KitButtonLink({
+  compactOnPhone,
   variant,
   danger,
   size,
@@ -147,7 +148,7 @@ export function KitButtonLink({
       className={classes(
         { variant, danger, size, block, wrap, start },
         false,
-        className,
+        clsx(className, compactOnPhone && styles.compactOnPhone),
       )}
     >
       {icon}

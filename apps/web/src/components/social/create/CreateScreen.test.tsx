@@ -43,6 +43,7 @@ const account: SocialMeAccount = {
 // The list producer always includes this saved-draft summary beside its ID.
 const draftSummaryFields = { version: 1, name: "Saved draft", symbol: "SAVE", target: 1000, logo_url: null, updated_at_ms: 2 };
 const publish = { available: false, reasons: ["presale_not_deployed"] } as const;
+const draftIdFrom = (input: RequestInfo | URL) => new URL(String(input), "https://blast.test").pathname.split("/").at(-1);
 // The page keeps its step in the URL hash; each test starts without one.
 beforeEach(() => dom.window.history.replaceState(null, "", "/"));
 after(() => getQueryClient().clear());
@@ -237,7 +238,7 @@ test("continuing separately with unavailable browser storage preserves guest edi
     assert.equal(init?.method, "PUT", "continuing must not replace a loaded account draft or contact another service");
     writes.push(String(input));
     const body = JSON.parse(String(init?.body));
-    return Response.json({ created_at_ms: 1, updated_at_ms: 2, published_presale_id: null, issues: [], draft_id: String(input).split("/").at(-1), version: 1, draft: body.draft, logo_url: null, cover: null, allowlist: null, fee_policy: CREATE_DEFAULT_FEE_POLICY, quotes: [filledSample().quote_type], sui_price: null });
+    return Response.json({ created_at_ms: 1, updated_at_ms: 2, published_presale_id: null, issues: [], draft_id: draftIdFrom(input), version: 1, draft: body.draft, logo_url: null, cover: null, allowlist: null, fee_policy: CREATE_DEFAULT_FEE_POLICY, quotes: [filledSample().quote_type], sui_price: null });
   };
   createStore.reset(); dom.window.sessionStorage.clear();
   Object.defineProperty(dom.window, "sessionStorage", { configurable: true, get() { throw new Error("Synthetic browser storage unavailable"); } });
@@ -435,7 +436,7 @@ test("recovered guest adoption creates a separate draft and clears matching back
     assert.equal(createStore.get().draft.name, "Recovered token");
     await act(async () => new Promise((resolve) => setTimeout(resolve, 850)));
     assert.equal(writes.length, 1);
-    assert.equal(writes[0]!.path, `${SOCIAL_CREATE_DRAFTS_PATH}/${newId}`);
+    assert.equal(writes[0]!.path, `${SOCIAL_CREATE_DRAFTS_PATH}/${newId}?catalog_quotes=1`);
     assert.equal(writes[0]!.body.version, 0);
     assert.equal(dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY), raw, "in-flight save does not clear retained source");
     await act(async () => response.resolve(Response.json({ ...original, draft_id: newId, version: 1, draft: recovered })));
@@ -654,11 +655,11 @@ test("Try again reloads the same saved draft after a refused read, without autos
       writes.push(path);
       return Response.json(saved, { status: 201 });
     }
-    if (path === `${SOCIAL_CREATE_DRAFTS_PATH}?limit=1&resume=true`) {
+    if (path === `${SOCIAL_CREATE_DRAFTS_PATH}?catalog_quotes=1&limit=1&resume=true`) {
       lists++;
       return Response.json({ next_cursor: null, items: [{ ...draftSummaryFields, draft_id: lists === 1 ? draftId : "00000000-0000-4000-8000-000000000099" }] });
     }
-    assert.equal(path, `${SOCIAL_CREATE_DRAFTS_PATH}/${draftId}`);
+    assert.equal(path, `${SOCIAL_CREATE_DRAFTS_PATH}/${draftId}?catalog_quotes=1`);
     reads++;
     return reads < 3
       ? Response.json({ error: { code: reads === 1 ? "invalid_request" : "unavailable", message: "secret backend payload", field: "token_recipients.0" } }, { status: reads === 1 ? 400 : 503, headers: { "X-Request-ID": "draft-read-213" } })
@@ -993,7 +994,7 @@ test("a completed presale shows success once, then Create opens a fresh editable
       return Response.json({ created_at_ms: 1, updated_at_ms: 2, issues: [], draft_id: createStore.get().draftId, version: 1, draft, logo_url: null, cover: null, allowlist: null, fee_policy: CREATE_DEFAULT_FEE_POLICY, quotes: [CREATE_TEST_SUI_QUOTE_TYPE], sui_price: null, published_presale_id: null });
     }
     reads.push(String(input));
-    if (String(input).includes("?limit=")) return Response.json({ items: [], next_cursor: null });
+    if (new URL(String(input), "https://blast.test").searchParams.has("limit")) return Response.json({ items: [], next_cursor: null });
     return Response.json({ created_at_ms: 1, updated_at_ms: 2, issues: [], draft_id: createStore.get().draftId, version: 7, draft: filledSample(), logo_url: null, cover: null, allowlist: null, fee_policy: CREATE_DEFAULT_FEE_POLICY, quotes: [], sui_price: null, published_presale_id: `0x${"1".repeat(64)}` });
   };
   createStore.reset();
@@ -1037,7 +1038,7 @@ test("a completed presale shows success once, then Create opens a fresh editable
     await act(async () => root.render(page()));
     assertFresh();
     assert.notEqual(createStore.get().draftId, completedId);
-    assert.deepEqual(reads, [`${SOCIAL_CREATE_DRAFTS_PATH}?limit=1&resume=true`], "the completed draft is never fetched again");
+    assert.deepEqual(reads, [`${SOCIAL_CREATE_DRAFTS_PATH}?catalog_quotes=1&limit=1&resume=true`], "the completed draft is never fetched again");
     await act(async () => complete());
     assert.match(dom.document.body.textContent ?? "", /Your presale is published\./);
     await act(async () => dom.document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
@@ -1053,7 +1054,7 @@ test("a completed presale shows success once, then Create opens a fresh editable
       input.dispatchEvent(testEvent("input"));
     });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 850)));
-    assert.deepEqual(writes, [`${SOCIAL_CREATE_DRAFTS_PATH}/${newId}`]);
+    assert.deepEqual(writes, [`${SOCIAL_CREATE_DRAFTS_PATH}/${newId}?catalog_quotes=1`]);
     assert.notEqual(newId, completedId);
     assert.equal(createStore.get().version, 1);
     assert.equal(createStore.get().draft.name, "Second presale");
@@ -1079,7 +1080,7 @@ test("Create resumes unfinished publishing but replaces a draft published in ano
     for (const publishedElsewhere of [false, true]) {
       createStore.reset({ phase: "ready", ownerId: account.account_id, draftId, version: 7, draft: filledSample(), publishLocked: true, reviewOpen: true });
       globalThis.fetch = async (input) => {
-        assert.equal(String(input), `${SOCIAL_CREATE_DRAFTS_PATH}/${draftId}`);
+        assert.equal(String(input), `${SOCIAL_CREATE_DRAFTS_PATH}/${draftId}?catalog_quotes=1`);
         return Response.json({ created_at_ms: 1, updated_at_ms: 2, issues: [], draft_id: draftId, version: 7, draft: filledSample(), logo_url: "https://assets.example/logo.png", cover: null, allowlist: null, fee_policy: CREATE_DEFAULT_FEE_POLICY, quotes: [], sui_price: null, published_presale_id: publishedElsewhere ? `0x${"2".repeat(64)}` : null });
       };
       await act(async () => root.render(<AppRouterContext value={router}>
@@ -1558,7 +1559,7 @@ test("Opus N1 separate guest survives remount and sign-in without overwriting or
   let writes = 0;
   globalThis.fetch = async (input, init) => {
     assert.equal(init?.method, "PUT"); writes++;
-    return Response.json(savedRecoveryDraft(String(input).split("/").at(-1)!, JSON.parse(String(init.body)).draft));
+    return Response.json(savedRecoveryDraft(draftIdFrom(input)!, JSON.parse(String(init.body)).draft));
   };
   createStore.reset(); dom.window.sessionStorage.clear();
   const copies = recoveredBrowserCopies(); const screen = recoveryScreenHarness();
@@ -1581,7 +1582,7 @@ test("Opus N2 adopting from an account load error starts a ready unsaved draft i
   const previousFetch = globalThis.fetch; const calls: string[] = [];
   globalThis.fetch = async (input, init) => {
     calls.push(init?.method ?? "GET");
-    return init?.method === "PUT" ? Response.json(savedRecoveryDraft(String(input).split("/").at(-1)!, JSON.parse(String(init.body)).draft)) : Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+    return init?.method === "PUT" ? Response.json(savedRecoveryDraft(draftIdFrom(input)!, JSON.parse(String(init.body)).draft)) : Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
   };
   createStore.reset(); dom.window.sessionStorage.clear(); recoveredBrowserCopies(); const screen = recoveryScreenHarness();
   try {
@@ -1599,7 +1600,7 @@ test("Opus N2 adopting from an account load error starts a ready unsaved draft i
 test("Opus N3 a plain guest saved through in-page sign-in does not resurrect after a full store reload", async () => {
   const previousFetch = globalThis.fetch; let saved: ReturnType<typeof savedRecoveryDraft> | null = null; let writes = 0;
   globalThis.fetch = async (input, init) => {
-    if (init?.method === "PUT") { writes++; saved = savedRecoveryDraft(String(input).split("/").at(-1)!, JSON.parse(String(init.body)).draft); return Response.json(saved); }
+    if (init?.method === "PUT") { writes++; saved = savedRecoveryDraft(draftIdFrom(input)!, JSON.parse(String(init.body)).draft); return Response.json(saved); }
     assert.equal(saved !== null, true);
     return String(input).endsWith("resume=true") ? Response.json({ next_cursor: null, items: [{ ...draftSummaryFields, draft_id: saved!.draft_id }] }) : Response.json(saved);
   };
@@ -1622,7 +1623,7 @@ test("Opus N4 an adopted account draft survives a failed save and remount with i
   globalThis.fetch = async (input, init) => {
     if (init?.method !== "PUT") return String(input).endsWith("resume=true") ? Response.json({ next_cursor: null, items: [{ ...draftSummaryFields, draft_id: originalId }] }) : Response.json(savedRecoveryDraft(originalId));
     writes++;
-    return writes === 1 ? Response.json({ error: { code: "unavailable" } }, { status: 503 }) : Response.json(savedRecoveryDraft(String(input).split("/").at(-1)!, JSON.parse(String(init.body)).draft));
+    return writes === 1 ? Response.json({ error: { code: "unavailable" } }, { status: 503 }) : Response.json(savedRecoveryDraft(draftIdFrom(input)!, JSON.parse(String(init.body)).draft));
   };
   createStore.reset(); dom.window.sessionStorage.clear(); recoveredBrowserCopies(); const screen = recoveryScreenHarness();
   try {
@@ -1659,7 +1660,7 @@ test("Opus N4 remount retries an interrupted adopted save and ignores its late r
   globalThis.fetch = async (input, init) => {
     if (init?.method !== "PUT") return String(input).endsWith("resume=true") ? Response.json({ next_cursor: null, items: [{ ...draftSummaryFields, draft_id: originalId }] }) : Response.json(savedRecoveryDraft(originalId));
     writes++;
-    return writes === 1 ? pending.promise : Response.json(savedRecoveryDraft(String(input).split("/").at(-1)!, JSON.parse(String(init.body)).draft));
+    return writes === 1 ? pending.promise : Response.json(savedRecoveryDraft(draftIdFrom(input)!, JSON.parse(String(init.body)).draft));
   };
   createStore.reset(); dom.window.sessionStorage.clear(); const copies = recoveredBrowserCopies(); const screen = recoveryScreenHarness();
   try {
@@ -1783,7 +1784,7 @@ for (const unavailable of ["loading", "error", "pending"] as const) for (const d
       writes++;
       assert.equal(identityAvailable, true, "unavailable account identity cannot authorize any new request");
       assert.equal(init?.method, "PUT", "temporary identity unavailability must not load a new unsaved draft UUID");
-      return Response.json(savedRecoveryDraft(String(input).split("/").at(-1)!, JSON.parse(String(init.body)).draft));
+      return Response.json(savedRecoveryDraft(draftIdFrom(input)!, JSON.parse(String(init.body)).draft));
     };
     createStore.reset(); dom.window.sessionStorage.clear(); recoveredBrowserCopies();
     const screen = recoveryScreenHarness();
@@ -1912,7 +1913,7 @@ test("Opus R4 saved guest cannot be adopted again after starting a new same-owne
   const storage = dom.window.sessionStorage; const prototype = Object.getPrototypeOf(storage);
   const descriptor = Object.getOwnPropertyDescriptor(prototype, "setItem")!;
   globalThis.fetch = async (input, init) => {
-    if (init?.method === "PUT") return Response.json(savedRecoveryDraft(String(input).split("/").at(-1)!, JSON.parse(String(init.body)).draft));
+    if (init?.method === "PUT") return Response.json(savedRecoveryDraft(draftIdFrom(input)!, JSON.parse(String(init.body)).draft));
     return Response.json({ next_cursor: null, items: [] });
   };
   createStore.reset(); storage.clear(); const copies = recoveredBrowserCopies(); const screen = recoveryScreenHarness();
@@ -1946,7 +1947,7 @@ test("Opus R3 first image save serializes autosave and preserves edits typed whi
   let imageWrites = 0;
   globalThis.fetch = async (input, init) => {
     const url = String(input);
-    if (url.endsWith("/logo")) { imageWrites++; return Response.json(savedRecoveryDraft(draftId, writes[0]!.draft)); }
+    if (url.endsWith("/logo?catalog_quotes=1")) { imageWrites++; return Response.json(savedRecoveryDraft(draftId, writes[0]!.draft)); }
     if (init?.method === "PUT") {
       writes.push(JSON.parse(String(init.body)));
       return writes.length === 1 ? pending.promise : Response.json(savedRecoveryDraft(draftId, writes.at(-1)!.draft, 2));
@@ -1987,7 +1988,7 @@ test("Opus F1 partial browser cleanup keeps the saved account draft editable and
   globalThis.fetch = async (input, init) => {
     if (init?.method !== "PUT") return Response.json({ next_cursor: null, items: [] });
     writes++;
-    return Response.json(savedRecoveryDraft(String(input).split("/").at(-1)!, JSON.parse(String(init.body)).draft, writes));
+    return Response.json(savedRecoveryDraft(draftIdFrom(input)!, JSON.parse(String(init.body)).draft, writes));
   };
   createStore.reset(); storage.clear(); recoveredBrowserCopies(); const screen = recoveryScreenHarness();
   try {
@@ -2051,7 +2052,7 @@ test("Opus F3 a lost save acknowledgement followed by newer edits preserves the 
   globalThis.fetch = async (input, init) => {
     assert.equal(init?.method, "PUT");
     writes.push(JSON.parse(String(init.body)));
-    const draftId = String(input).split("/").at(-1)!;
+    const draftId = draftIdFrom(input)!;
     if (writes.length === 1) {
       stored = savedRecoveryDraft(draftId, writes[0]!.draft, 1);
       throw new Error("Synthetic acknowledgement lost after the server committed");

@@ -11,7 +11,7 @@ import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { WalletIcon } from "../../../kit/icons.tsx";
-import { InvitesIcon, ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
+import { ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { DesktopCorner } from "./DesktopCorner.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
 import { DesktopHotkeys } from "./DesktopHotkeys.tsx";
@@ -32,8 +32,6 @@ import { WalletPanelExample } from "../wallet/example-wallet.tsx";
 /** The board's account menu, top to bottom; Log out follows the line. */
 export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
   { label: "Profile", href: "#profile", icon: <ProfileIcon /> },
-  { label: "Invites", href: "#invites", icon: <InvitesIcon /> },
-  { label: "Settings", href: "#settings", icon: <SettingsIcon /> },
 ];
 
 /** The board's first frame: Mira's 37.5 SUI into Stone Cut. */
@@ -235,10 +233,9 @@ function examplePortfolio(empty: boolean, view: Readonly<{
   const { trade, unpriced, ...rest } = view;
   return {
     ...rest,
-    pricedSubtotal: !empty && unpriced,
-    total: empty ? "$0.00" : view.total,
-    today: empty ? null : view.today,
-    todayUsd: !empty && view.today && view.total === BOARD_TOTAL ? "$96.40" : null,
+    total: empty ? "$0.00" : unpriced ? null : view.total,
+    today: empty || unpriced ? null : view.today,
+    todayUsd: !empty && !unpriced && view.today && view.total === BOARD_TOTAL ? "$96.40" : null,
     empty,
     coins: empty ? [] : view.coins,
     pageBody: () => (view.page ? <WalletPanelExample onBridge={() => view.onPage("bridge")} tab={view.page} withdraw="list" /> : null),

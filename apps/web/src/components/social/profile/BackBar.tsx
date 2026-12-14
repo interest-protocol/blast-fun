@@ -2,7 +2,7 @@ import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import type { MouseEvent } from "react";
 
 import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
-import styles from "./Profile.module.css";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
 /**
  * The back bar (§10.1, the gate's `backbar`): "‹ <the page you came from>".

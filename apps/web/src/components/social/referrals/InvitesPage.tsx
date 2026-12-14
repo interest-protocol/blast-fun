@@ -31,7 +31,7 @@ const noSubscription = () => () => {};
 const browserOrigin = () => window.location.origin;
 const siteOrigin = () => SITE_ORIGIN;
 
-export function InvitesPage() {
+export function InvitesPage({ embedded = false }: Readonly<{ embedded?: boolean }> = {}) {
   const { callsign, sessionPending, signedIn, getAccessToken } = useSocialViewer();
   let content;
   if (sessionPending) {
@@ -59,7 +59,7 @@ export function InvitesPage() {
 
   return (
     <article aria-labelledby="invites-title">
-      <BackBar href={callsign ? profilePath(callsign) : "/portfolio"} label={callsign ? "Profile" : "Portfolio"} pageHead={false} />
+      {embedded ? null : <BackBar href={callsign ? profilePath(callsign) : "/"} label={callsign ? "Profile" : "Home"} pageHead={false} />}
       <PageHeader title="Invites" titleId="invites-title" />
       {content}
     </article>

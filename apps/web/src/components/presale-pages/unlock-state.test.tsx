@@ -7,7 +7,7 @@ import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { SaleView, TeamVestingRow } from "./SaleView";
 import { SaleSkeleton } from "./SaleLoading";
-import { RowSkeletons } from "#web/components/social/portfolio/HoldingsSkeleton.tsx";
+import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 
 const base = fixtureDetail("mrdn");
 
@@ -42,7 +42,7 @@ test("sale loading reserves the board layout and holdings wait for confirmed lif
   assert.ok(sale.querySelector(".sale-head .sale-cover"));
   assert.equal(sale.querySelectorAll(".sale-raise .sale-tiles > span").length, 4);
   assert.ok(sale.querySelector(".sale-notice"));
-  const portfolio = new JSDOM(renderToStaticMarkup(<RowSkeletons count={1} kind="presales" />)).window.document;
+  const portfolio = new JSDOM(renderToStaticMarkup(<PendingPanel label="Loading your holdings" />)).window.document;
   const pending = portfolio.querySelector('[role="status"][aria-label="Loading your holdings"]');
   assert.equal(pending?.getAttribute("aria-busy"), "true");
   assert.equal(portfolio.querySelector("ol > li, button, a"), null);

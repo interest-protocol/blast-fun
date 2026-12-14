@@ -45,7 +45,7 @@ test('select and disclosure geometry cannot be bypassed elsewhere in the website
   assert.equal(lint('const x = <select />', file).at(0)?.messageId, 'native');
   assert.equal(lint('import {ChevIcon as Arrow} from "../profile/icons"; const x = <button aria-expanded={false}><span>More<Arrow /></span></button>', file).some(message => message.messageId === 'disclosure'), true);
   assert.equal(lint('const x = <DisclosureButton leadingIcon={<DotsIcon />}>More</DisclosureButton>', file).length, 0);
-  assert.equal(lint('import {ChevronIcon} from "./Icons"; const x = <a href="/portfolio"><ChevronIcon /></a>', file).length, 0);
+  assert.equal(lint('import {ChevronIcon} from "./Icons"; const x = <a href="/claims"><ChevronIcon /></a>', file).length, 0);
 });
 
 // Fails if an amount field is added that reads a comma keypad's `0,1` as 1, or refuses it (#1033).

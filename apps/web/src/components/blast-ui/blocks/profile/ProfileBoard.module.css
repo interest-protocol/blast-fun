@@ -1,0 +1,113 @@
+/*
+ * The Profile V2 board's page scaffolding (the 2026-12-11 board's `mock.css`): the parts the
+ * shipped kit does not carry. Every control on the page is the kit's own -- `k-card`, `KitButton`,
+ * `Seg`, `Tile`, `AvatarBall`, `Delta` -- so this file holds layout and type only, in the board's
+ * own pixels. The rail, the header and the phone tab bar are the shell's and are not drawn here.
+ */
+
+/* The board's column: 57.5rem, 1rem between its cards (12 on a phone). */
+/* The first route element needs a box so Next can measure it on navigation. */
+.kit { width: 100%; max-width: 57.5rem; }
+.wrap { display: flex; flex-direction: column; gap: 1rem; }
+.wrap :is(a, button, summary, input, select, [tabindex]) { scroll-margin-block: 4rem 5rem; }
+
+@media (max-width: 47.5rem) {
+  /* Next accounts for the sticky header when opening Profile from a scrolled page. */
+  :global(html):has(.kit) { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 4rem); }
+  .wrap { gap: 0.75rem; }
+}
+
+/* ---------- identity ---------- */
+.id { display: flex; align-items: center; gap: 1rem; }
+.who { flex: 1 1 auto; min-width: 0; }
+.name { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-family: var(--display); font-size: 1.5rem; font-weight: 700; line-height: 1.75rem; min-width: 0; }
+.name > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.name svg { flex: 0 0 auto; width: 1.25rem; height: 1.25rem; color: var(--pink-accent); }
+.handle { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.125rem; font-size: 0.875rem; color: var(--muted); min-width: 0; }
+.handle > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.handle a { display: inline-grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; color: var(--ink-2); }
+.handle a svg { width: 0.8125rem; height: 0.8125rem; }
+.bio { margin: 0.5rem 0 0; max-width: 62ch; font-size: 0.9375rem; line-height: 1.25rem; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* The counts: one 2.75rem row, each figure a link to its list. */
+.stats { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.25rem; min-height: 2.75rem; font-size: 0.8125rem; color: var(--muted); }
+.stats a, .stats > span { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.75rem 0; color: var(--muted); text-decoration: none; white-space: nowrap; }
+.stats > span:only-of-type { padding-block: 0; }
+.stats b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Edit and Share at the start, the quiet doors into Settings, Invites and Claims at the end. */
+.acts { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.doors { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+
+@media (max-width: 47.5rem) {
+  .acts { margin-top: 0.5rem; }
+  .doors { margin-inline-start: 0; width: 100%; justify-content: space-between; gap: .25rem; }
+  .kit .claim { padding: .5rem; }
+  .name { font-size: 1.3125rem; }
+}
+
+/* ---------- the record ---------- */
+.recTop { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.recTop > :first-child { min-width: 0; }
+.recTop > button { flex-shrink: 0; }
+.lab { text-wrap: balance; font-size: 0.8125rem; color: var(--muted); }
+.big { margin-top: 0.125rem; font-family: var(--display); font-size: 2.5rem; font-weight: 700; line-height: 2.75rem; letter-spacing: -0.03125rem; font-variant-numeric: tabular-nums; }
+.big[data-tone="up"] { color: var(--up); }
+.big[data-tone="down"] { color: var(--down); }
+.second { margin-top: 0.25rem; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* The row may wrap between the two figures, never inside one: a split amount is unreadable. */
+.second b { display: inline-block; max-width: 100%; text-wrap: balance; color: var(--ink-2); font-weight: 600; }
+.note { margin: 0.5rem 0 0; font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
+
+/* "To claim $32.00", with its one action; drawn only when something is owed. The board's ground is
+   4% white, which is dark-only; `--chip` is the same well in both themes. */
+.claim { box-sizing: border-box; display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; margin-top: 0.5rem; padding: 0 0.75rem; border-radius: var(--rd-l); font-size: 0.9375rem; font-weight: 500; color: var(--ink); background: var(--chip); }
+.claim b { font-variant-numeric: tabular-nums; }
+.claimSpace { flex: 1 1 8rem; overflow-wrap: anywhere; }
+
+@media (max-width: 47.5rem) {
+  .big { font-size: 2rem; }
+}
+
+/* ---------- the sections ---------- */
+.tabs { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 0.5rem 0.75rem; }
+.tabs > * { min-width: 0; }
+
+/* A position: mark, what it is, what it is worth, and Sell. */
+.row { display: flex; align-items: center; gap: 0.75rem; min-height: 4rem; padding: 0 0.75rem; border-radius: var(--rd-l); }
+@media (hover: hover) and (pointer: fine) { .row:hover { background: var(--chip); } }
+.rowMain { flex: 1 1 32%; min-width: 0; min-height: 4rem; display: flex; flex-direction: column; justify-content: center; color: inherit; text-decoration: none; }
+.rowMain b { font-size: 0.9375rem; font-weight: 600; overflow-wrap: anywhere; }
+.rowMain > span { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fig { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fig > b { font-size: 0.9375rem; font-weight: 600; line-height: 1.25rem; }
+.fig > span { font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
+/* Gain unavailable on a priced position. */
+.explain { min-width: 2.75rem; min-height: 1.5rem; text-align: right; cursor: help; font-size: 0.8125rem; text-decoration: underline dotted; text-underline-offset: 0.25rem; }
+.reason { max-width: min(17rem, 90vw); padding: 0.75rem; border-radius: var(--rd-l); font-size: 0.875rem; color: var(--ink); }
+.none { color: var(--muted); font-weight: 500; }
+.rowAct { flex: 0 0 auto; display: flex; align-items: center; }
+
+/* The list's own end: "Show more", and the small balances the board folds away. */
+.listEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3.25rem; }
+.listNote { margin: 0; padding: 1rem 0.75rem; font-size: 0.875rem; color: var(--muted); }
+
+/* ---------- the phone ---------- */
+/*
+ * At 390 the board steps the cards down to the kit's `m` padding and the marks down a size, and the
+ * row keeps what you paid instead of how much you hold. The kit's own rules are
+ * `[data-blast-ui] .k-card` (0,2,0), and Next may order this sheet either side of them, so these
+ * carry a third selector rather than relying on the cascade's order (#381).
+ */
+@media (max-width: 47.5rem) {
+  [data-blast-ui] .kit :global(.k-card) { padding: 1rem; }
+  [data-blast-ui] .kit :global(.k-card.list) { padding: 0.25rem; }
+  [data-blast-ui] .kit .id :global(.k-av) { --k-s: 3.5rem; font-size: 1.25rem; }
+  [data-blast-ui] .kit .row :global(.k-tile) { --k-s: 2.25rem; }
+  .hold { display: none; }
+}
+
+.big, .second, .fig { overflow-wrap: anywhere; min-width: 0; }
+.fig { flex-shrink: 1; white-space: normal; max-width: 46%; }
+.tabs, .claim { flex-wrap: wrap; }
+.wrap[aria-busy] .listNote { min-height: 12rem; }

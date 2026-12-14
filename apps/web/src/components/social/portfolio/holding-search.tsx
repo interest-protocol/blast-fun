@@ -7,7 +7,7 @@ import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 
 import { usePortfolioState } from "./use-portfolio-state";
-import styles from "./Portfolio.module.css";
+import styles from "#web/components/blast-ui/blocks/profile/Claims.module.css";
 
 const PAGE_SIZE = 20;
 

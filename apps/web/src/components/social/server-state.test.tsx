@@ -123,6 +123,42 @@ test("navigating elsewhere does not warm the owner's private profile data", asyn
   });
 });
 
+test("opening a linked account warms one portfolio PnL read without guessing the signer", async () => {
+  // A prefetch has no observer. Keep the result until the destination reads it.
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const linked = `0x${"b".repeat(64)}`;
+  const portfolio = {
+    card: "portfolio", scope: "indexed_sale_coins", period: "since_launch",
+    totals: { realized_usd: "12.00", unrealized_usd: "-2.00", total_usd: "10.00" },
+    assets: [], history_complete: true, wallet_sync: { status: "ready", checkpoint: "123", as_of_ms: 1 },
+  };
+  const api = routes(path => path.endsWith("/api/social/me/pnl?card=portfolio")
+    ? Response.json(portfolio)
+    : new Response(null, { status: 403 }));
+  const account = {
+    ...ME_ACCOUNT, kind: "new" as const, privacy: "public" as const,
+    wallets: [{ address: linked, kind: "slush" as const, linked_at_ms: 0 }, { address: ADDRESS, kind: "embedded" as const, linked_at_ms: 0 }],
+  };
+  function Navigate() {
+    const warm = useWarmProfile();
+    useEffect(() => { warm("/@kai"); }, [warm]);
+    return null;
+  }
+  await withFetch(api.fetch, async () => {
+    const page = await mount(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={token}>
+      <SocialAccountContext value={{ status: "ready", account, refresh() {} }}><Navigate /></SocialAccountContext>
+    </SocialViewerProvider>);
+    try {
+      assert.equal(api.count("/api/social/me/pnl"), 1);
+      assert.equal(api.count("/api/social/me/pnl?card=portfolio"), 1);
+      assert.deepEqual(client.getQueryData(queryKeys.me.portfolioPnl(`${ADDRESS},${linked}`)), portfolio);
+    } finally {
+      await page.unmount();
+      client.clear();
+    }
+  });
+});
+
 function Coins({ seen }: Readonly<{ seen: string[] }>) {
   const read = useWalletCoins();
   useEffect(() => void seen.push(`${read.status}:${read.coins.length}`));

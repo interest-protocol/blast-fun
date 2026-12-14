@@ -17,7 +17,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PhoneProfileMenu } = await import("./PhoneProfileMenu.tsx");
 
-async function open(props: Readonly<{ unread?: boolean; notificationsHref?: string; onSignIn?: () => void }>) {
+async function open(props: Readonly<{ profileHref?: string; unread?: boolean; notificationsHref?: string; onSignIn?: () => void }>) {
   const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
   const root = createRoot(mount);
   await act(async () => root.render(<PhoneProfileMenu notificationsHref="/notifications" onQuickBuySettings={() => undefined} open profileHref="/@kai" {...props} />));
@@ -32,7 +32,7 @@ function rows(menu: Element): string[] {
 test("the menu carries Notifications, the row the phone header's bell left to it", async () => {
   const { menu, root } = await open({ unread: true });
   assert.deepEqual(rows(menu), ["Profile", "Notifications", "Quick Buy settings", "Settings", "Sound"]);
-  assert.equal(menu.children[3]?.getAttribute("href"), "/settings");
+  assert.equal(menu.children[3]?.getAttribute("href"), "/@kai#settings");
   const alerts = menu.children[1]!;
   assert.equal(alerts.localName, "a", "it links to the notifications page");
   assert.equal(alerts.getAttribute("href"), "/notifications");
@@ -78,4 +78,26 @@ test("guests can reach Sound without signing in or seeing private links", async 
   assert.deepEqual(rows(menu), ["Sign in", "Sound"]);
   assert.equal(menu.querySelector("a"), null);
   await act(async () => root.unmount());
+});
+
+test("Settings stays reachable before a profile URL exists", async () => {
+  const { menu, root } = await open({ profileHref: undefined });
+  assert.deepEqual(rows(menu), ["Notifications", "Quick Buy settings", "Settings", "Sound"]);
+  assert.equal(menu.children[2]?.getAttribute("href"), "/settings");
+  await act(async () => root.unmount());
+});
+
+test("switching to Settings from Claims keeps one Back step to the overview", async () => {
+  const { showProfileSection } = await import("../../../nav.ts");
+  window.history.replaceState(null, "", "/@kai");
+  showProfileSection("#claims", "profile-link-claims");
+  const entries = window.history.length;
+  showProfileSection("#settings");
+  assert.equal(window.history.length, entries);
+  assert.equal(window.history.state.profileReturn, "profile-link-claims");
+  assert.equal(window.location.hash, "#settings");
+  const back = new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
+  showProfileSection("");
+  await back;
+  assert.equal(window.location.href, "https://blast.test/@kai");
 });

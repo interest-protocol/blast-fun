@@ -76,3 +76,29 @@ test("private viewer reads acknowledge refunds and private holdings acknowledge 
     } finally { stop(); client.clear(); }
   }
 });
+
+test("an unmounted signer position is read once after confirmation and only its delivery clears the watch", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  const signer = "0x" + "a".repeat(64);
+  const sale = "0x" + "b".repeat(64);
+  const delivered = { presale: { presale_id: sale }, status: "delivered" };
+  const runner = createClaimRunner(async () => ({ status: "confirmed", digest: "digest" }));
+  const stop = watchClaimReads(runner, client, async () => "token");
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({
+    wallet: signer, created: [], watchlist: [], coins: [], vestings: [], positions: [],
+  }));
+  try {
+    runner.run({ ...target, expectedWallet: signer, presaleId: sale });
+    await tick();
+    client.setQueryData(keys.me.presales(true, "other"), { wallet: "other", positions: [delivered] });
+    assert.equal(runner.pending().size, 1);
+    t.mock.timers.tick(18_000);
+    await tick();
+    assert.equal(fetch.mock.calls.length, 1);
+    assert.equal(String(fetch.mock.calls[0]?.arguments[0]), "/api/social/me/presales?view=positions&wallet=" + signer);
+    assert.equal(runner.pending().size, 1);
+    client.setQueryData(keys.me.presales(true, signer), { wallet: signer, positions: [delivered] });
+    assert.equal(runner.pending().size, 0);
+  } finally { stop(); client.clear(); }
+});

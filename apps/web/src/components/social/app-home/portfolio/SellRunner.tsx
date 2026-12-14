@@ -35,6 +35,7 @@ export type SellJob = Readonly<{
   slippageBps: number;
   /** The balance read the sale was cut from (`Spent`). */
   from: string;
+  readAt?: number;
 }>;
 
 /**

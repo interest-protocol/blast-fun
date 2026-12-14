@@ -8,9 +8,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
 
-import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
+import { publicErrorMessage } from "#web/lib/errors.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
-import { HeaderPendingProfile, HeaderWalletSkeleton } from "./HeaderAccountSlots";
+import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton } from "./HeaderAccountSlots";
 import { AccountMenu } from "./AccountMenu";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
 import { PhoneProfileMenu } from "./blocks/home/phone/PhoneProfileMenu";
@@ -29,7 +29,6 @@ import {
   HomeIcon,
   MoonIcon,
   PanelRightIcon,
-  PieIcon,
   PlusIcon,
   SearchIcon,
   SunIcon,
@@ -37,8 +36,7 @@ import {
   UserIcon,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
-import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
+import { HOME_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
@@ -141,12 +139,6 @@ function useHasNavigated(pathname: string | null): boolean {
   return navigated;
 }
 
-/** Peer portfolio sections keep their mounted summary and list controls. */
-function pageIdentity(pathname: string | null): string {
-  const path = pathname ?? "";
-  return portfolioTabAt(path) === null ? path : PORTFOLIO_PATH;
-}
-
 /** A page's first surface: the right column's first card lines up with it. */
 const SURFACE = "[data-surface], .card, .sbox, .seg";
 
@@ -173,13 +165,9 @@ export function AppShell({ renderAvatar, ...props }: AppShellProps) {
   );
 }
 
-/** Portfolio and Settings carry their own wallet actions, so the shell shows no balance or Fund there (Topbar board). */
-function pageHasWalletActions(pathname: string | null): boolean {
-  return /^\/(?:portfolio|settings)(?:\/|$)/.test(pathname ?? "");
-}
-
+/** A profile fills the column itself (the 2026-12-11 board), as do these pages. */
 function pageHidesAside(pathname: string | null, home: boolean, aside: ReactNode): boolean {
-  return pathname === "/launch" || pathname === "/presale" || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname?.startsWith("/coin/") === true || pathname?.startsWith(NOTIFICATIONS_PATH) === true || (home && aside === null);
+  return pathname === "/launch" || pathname === "/presale" || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname?.startsWith("/coin/") === true || pathname?.startsWith(NOTIFICATIONS_PATH) === true || profileCallsignOf(pathname ?? "") !== null || (home && aside === null);
 }
 
 function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Readonly<{ hidden: boolean }>) {
@@ -262,18 +250,6 @@ function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
         <PendingPhoneFrame current="home" onSearch={onSearch} onSwap={onSwap} />
       </div>
     </div>
-  );
-}
-
-function HeaderWalletFeedback({ error, accountError }: Readonly<{ error: boolean; accountError?: string }>) {
-  if (!error) return <span data-header-wallet=""><HeaderWalletSkeleton /></span>;
-  const message = accountError ?? diagnosticMessage("Account unavailable", { code: "account_read_failed" });
-  const { detail } = splitDiagnostic(message);
-  return (
-    <span className={styles.headerWalletFeedback} data-header-wallet="" role="status" title={message}>
-      Account unavailable
-      {detail && <span className="err-code">{detail}</span>}
-    </span>
   );
 }
 
@@ -431,7 +407,6 @@ function RailPlaces({ current, onSearch, onSwap }: Readonly<{
       <SwapIcon />
       <RailLabel>Swap</RailLabel>
     </Button>
-    <RailItem current={current} href={PORTFOLIO_PATH} icon={<PieIcon />} item="portfolio" label="Portfolio" />
     <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.search ?? "/"} aria-label="Search" className={styles.navItem} onClick={onSearch}>
       <SearchIcon />
       <RailLabel>Search</RailLabel>
@@ -478,9 +453,10 @@ function shellHeaderViewer({
   viewer, signedIn, viewerLoading, headerActions, signInHref,
 }: Pick<AppShellProps, "viewer" | "signedIn" | "viewerLoading" | "headerActions" | "signInHref">) {
   const phoneLoading = Boolean(viewerLoading) || headerActions?.state === "loading" || headerActions?.state === "guest-pending";
+  const account = signedIn && !viewerLoading && (!headerActions || headerActions.state === "signed-in") ? viewer : null;
   return {
-    account: signedIn && !viewerLoading && (!headerActions || headerActions.state === "signed-in") ? viewer : null,
-    ownProfile: viewer?.callsign ? profilePath(viewer.callsign) : signInHref,
+    account,
+    ownProfile: account?.callsign ? profilePath(account.callsign) : account ? SETTINGS_PATH : signInHref,
     phoneLoading,
     guest: !signedIn && !phoneLoading,
   };
@@ -510,7 +486,6 @@ function shellRouteAttributes(pathname: string | null, home: boolean, homeHeader
     "data-home": home || undefined,
     "data-home-header": homeHeader || undefined,
     "data-launch-route": pathname === LAUNCH_PATH || undefined,
-    "data-portfolio": pageIdentity(pathname) === PORTFOLIO_PATH || undefined,
     "data-no-aside": noAside || undefined,
   };
 }
@@ -673,7 +648,7 @@ function ShellFrame({
 
         <main className={styles.main} data-shell-column="" id="main">
           {banner}
-          <div className={styles.view} id="view" key={pageIdentity(pathname)}>
+          <div className={styles.view} id="view" key={pathname}>
             <CoinPageWalletContext value={phoneChrome === undefined ? <ShellWallet {...wallet} available={Boolean(account)} pending={viewerLoading} size="sm" /> : null}>
               <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
             </CoinPageWalletContext>
@@ -695,8 +670,6 @@ function ShellFrame({
         onOpen={onAccountMenuOpen}
         onSound={!home ? () => setSoundOpen(true) : undefined}
         onProfile={() => pushRoute(ownProfile)}
-        onSettings={() => pushRoute(SETTINGS_PATH)}
-        onInvites={() => pushRoute(INVITES_PATH)}
         theme={prefs.theme}
         viewer={account}
       >
@@ -713,7 +686,7 @@ type WalletSize = Extract<ControlSize, "chip" | "sm">;
 function ShellWallet({ pathname, hidden, portfolio, onRetry, actions, size, available = true, pending = false, stable = false, switchingWallet = false }: Readonly<{
   available?: boolean; pending?: boolean; stable?: boolean; switchingWallet?: boolean; pathname: string | null; hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; actions: WalletActions; size: WalletSize;
 }>) {
-  if ((!available && !pending) || pageHasWalletActions(pathname)) return null;
+  if (!available && !pending) return null;
   if (size === "sm" && !pathname?.startsWith("/coin/")) return null;
   const controls = <AccountBalance actions={actions} hidden={hidden} onRetry={onRetry} portfolio={portfolio} size={size} headerSlot={stable} switchingWallet={switchingWallet} />;
   return size === "sm" ? <span className={styles.pageWallet} inert={pending || undefined}>{controls}</span> : controls;
@@ -928,7 +901,7 @@ function ShellAside({
 
   return (
     <aside aria-label={pathname === "/create" || pathname === "/dev/social/create" ? "Presale preview and publishing" : home ? "Trending coins" : "What's happening"} className={styles.aside} data-shell-column="" id="aside" ref={asideRef}>
-      <div className={clsx(styles.asideLayer, styles.asideFull)} key={pageIdentity(pathname)} ref={fullRef}>
+      <div className={clsx(styles.asideLayer, styles.asideFull)} key={pathname} ref={fullRef}>
         {home ? (
           <div className={styles.asideHead}>
             <h2>Trending coins</h2>

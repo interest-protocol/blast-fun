@@ -27,7 +27,7 @@ test("reload retains selections without needing unload capture; viewer changes a
   document.body.append(container);
   let root = createRoot(container);
   t.after(async () => { await act(() => root.unmount()); container.remove(); window.history.replaceState({}, "", "/"); });
-  window.history.replaceState({ __NA: true }, "", "/portfolio/vestings");
+  window.history.replaceState({ __NA: true }, "", "/claims");
   await act(() => root.render(<Controls />));
   for (const button of container.querySelectorAll("button")) await act(() => button.click());
   const entry = structuredClone(window.history.state);

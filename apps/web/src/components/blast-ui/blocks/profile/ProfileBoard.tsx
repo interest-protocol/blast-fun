@@ -1,0 +1,215 @@
+"use client";
+
+/*
+ * The Profile V2 board's page, as parts a page fills in (the 2026-12-11 board). Three cards in one
+ * 920 px column: who you are, your record, and your positions. Nothing here reads anything -- the
+ * wiring in `components/social/profile` hands each part its figures -- and every control inside is
+ * the shipped kit's, so the page is Home's own material, type and pink.
+ */
+import clsx from "clsx";
+import type { FocusEvent, ReactNode } from "react";
+
+import { RouteLink as Link } from "../../NavigationLink.tsx";
+import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
+import { KitPopover, KitPopoverTrigger, KitPopoverPopup, KitPopoverTitle } from "../../kit/KitPopover.tsx";
+import { useBefore } from "../home/use-before.ts";
+import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
+import { Tile } from "../../kit/Tile.tsx";
+import styles from "./ProfileBoard.module.css";
+
+/** The shell can cover a focused control that the browser still considers in view. */
+function revealFocus({ currentTarget, target }: FocusEvent<HTMLElement>) {
+  if (!currentTarget.contains(target) || !target.matches(":focus-visible")) return;
+  const { top, bottom } = target.getBoundingClientRect();
+  const margin = getComputedStyle(target);
+  const above = top < parseFloat(margin.scrollMarginBlockStart);
+  if (above || bottom > window.innerHeight - parseFloat(margin.scrollMarginBlockEnd)) {
+    target.scrollIntoView?.({ block: above ? "start" : "end", inline: "nearest" });
+  }
+}
+
+/** The board's column: the page's cards, up to 920 px wide, inside the kit's own reset. */
+export function ProfileBoard({ children, label, busy = false }: Readonly<{
+  children: ReactNode;
+  label: string;
+  /** The page is still resolving who is reading: its shapes are in place, its figures are not. */
+  busy?: boolean;
+}>) {
+  return (
+    <div className={styles.kit} data-kit="" data-profile-board="">
+      <article inert={busy || undefined} aria-busy={busy || undefined} aria-label={label} className={styles.wrap} onFocusCapture={revealFocus}>{children}</article>
+    </div>
+  );
+}
+
+/**
+ * Who you are: the ball, the name with its mark, the handle and X, the bio, the counts, and the
+ * row of actions -- Edit and Share, then the quiet doors into Settings, Invites and Claims.
+ */
+export function ProfileIdentity({
+  avatar, name, mark, handle, x, tag, bio, stats, actions, doors,
+}: Readonly<{
+  avatar: ReactNode;
+  name: ReactNode;
+  /** The verified check, when the account carries one. */
+  mark?: ReactNode;
+  handle: string;
+  /** The X link, when the account has one. */
+  x?: ReactNode;
+  /** One pill beside the handle, where the account needs a word of its own ("Unverified"). */
+  tag?: ReactNode;
+  bio?: string | null;
+  /** The counts row: followers, following, and what else is known. */
+  stats?: ReactNode;
+  /** Edit and Share (yours), or Follow and Share (someone else's). */
+  actions?: ReactNode;
+  /** Settings, Invites and Claims; yours alone. */
+  doors?: ReactNode;
+}>) {
+  return (
+    <section className="k-card k-glass-thick" aria-labelledby="profile-name">
+      <div className={styles.id}>
+        {avatar}
+        <div className={styles.who}>
+          <h1 className={styles.name} id="profile-name"><span>{name}</span>{mark}</h1>
+          <div className={styles.handle}><span>@{handle}</span>{x}{tag}</div>
+        </div>
+      </div>
+      {bio ? <p className={styles.bio} dir="auto">{bio}</p> : null}
+      {stats ? <div className={styles.stats}>{stats}</div> : null}
+      {actions || doors ? (
+        <div className={styles.acts}>
+          {actions}
+          {doors ? <div className={styles.doors}>{doors}</div> : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * Your record: the headline is the PnL, not the balance -- the balance is in the header two inches
+ * above. Its label carries the scope as well as the period, so a figure that counts only part of
+ * what you traded says so. Realized and unrealized sit under it, and a claim row shows only when
+ * something is owed.
+ */
+export function ProfileRecord({
+  label, amount, tone = null, second, note, claim, range, action, details,
+}: Readonly<{
+  label: string;
+  /** The headline figure, already formatted ("+$18.40"), or a placeholder while it loads. */
+  amount: ReactNode;
+  tone?: "up" | "down" | null;
+  /** Realized and unrealized, under the headline. */
+  second?: ReactNode;
+  /** One quiet line: what the figure could not count. */
+  note?: ReactNode;
+  /** "To claim $32.00" and its one action; drawn only when there is something to claim. */
+  claim?: ReactNode;
+  details?: ReactNode;
+  /** The range switch, once a ranged read exists. */
+  range?: ReactNode;
+  /** One quiet action beside the headline, such as the shareable PnL card. */
+  action?: ReactNode;
+}>) {
+  return (
+    <section className="k-card" aria-label="Trading record">
+      <div className={styles.recTop}>
+        <div>
+          <div className={styles.lab}>{label}</div>
+          {amount != null ? <div className={styles.big} data-tone={tone ?? undefined}>{amount}</div> : null}
+        </div>
+        {range ?? action}
+      </div>
+      {second ? <div className={styles.second}>{second}</div> : null}
+      {note ? <p className={styles.note}>{note}</p> : null}
+      {claim ? <div className={styles.claim}>{claim}</div> : null}
+      {details}
+    </section>
+  );
+}
+
+/** "To claim $32.00", then the action that takes it. */
+export function ProfileClaimRow({ total, action }: Readonly<{ total: ReactNode; action: ReactNode }>) {
+  return <><span className={styles.claimSpace}>Presale claims <b>{total}</b></span>{action}</>;
+}
+
+/** The sections row: the tab switch, and the list's own switch beside it. */
+export function ProfileSections({ tabs, filter }: Readonly<{ tabs: ReactNode; filter?: ReactNode }>) {
+  return <div className={styles.tabs}>{tabs}{filter}</div>;
+}
+
+const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "" };
+
+/**
+ * What the row says and what you paid for it. How much you hold goes on the desktop row; the phone
+ * keeps what you paid, which is the figure the gain is measured from. Two elements, so CSS drops
+ * one rather than the page building a different string per width.
+ */
+function RowName({ coin, holding }: Readonly<{ coin: DesktopPortfolioCoin; holding?: string | null }>) {
+  const paid = coin.value && coin.cost ? `Cost ${coin.cost}` : null;
+  const body = (
+    <>
+      <b>{coin.symbol}</b>
+      {holding || paid ? (
+        <span>
+          {holding ? <span className={paid ? styles.hold : undefined}>{holding}{paid ? " · " : null}</span> : null}
+          {paid}
+        </span>
+      ) : null}
+    </>
+  );
+  return coin.href
+    ? <Link className={styles.rowMain} href={coin.href} prefetch={false}>{body}</Link>
+    : <span className={styles.rowMain}>{body}</span>;
+}
+
+/** A priced position can still have an unknown cost basis. */
+function RowGain({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
+  const { gain } = coin;
+  const text = gain ? `${SIGN[gain.dir]}${gain.amount} · ${gain.pct}` : null;
+  const before = useBefore({ tick: gain?.tick, change: text === null ? null : { text }, marketCap: null });
+  if (gain && text) return <Delta before={before.change} dir={gain.dir} digits flash text={text} tick={gain.tick ?? 0} />;
+  const missing = coin.gainMissing ?? {};
+  const said = <span className={styles.none}>{missing.text ?? "—"}</span>;
+  return missing.note ? <KitPopover>
+    <KitPopoverTrigger aria-label={"Why is " + coin.symbol + " gain unavailable?"} className={styles.explain}>{said}</KitPopoverTrigger>
+    <KitPopoverPopup placement="above-end" className={styles.reason}>
+      <KitPopoverTitle>{missing.note}</KitPopoverTitle>
+    </KitPopoverPopup>
+  </KitPopover> : said;
+}
+
+/**
+ * One position, the board's row: the coin's mark, what it is and what you paid, what it is worth
+ * with your gain under it, and Sell. The figures are the drawer's own, so they move with the
+ * price stream rather than waiting for a read.
+ */
+export function ProfilePositionRow({ coin, action, holding }: Readonly<{
+  coin: DesktopPortfolioCoin;
+  /** Sell (yours), or the shared ⚡ buy on someone else's. */
+  action?: ReactNode;
+  /** How much you hold ("1.2M"); the phone drops it and keeps what you paid. */
+  holding?: string | null;
+}>) {
+  return (
+    <div className={styles.row} data-slot="profile-position">
+      <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
+      <RowName coin={coin} holding={holding} />
+      <span className={styles.fig}>
+        {coin.value ? <><b>{coin.value}</b><RowGain coin={coin} /></> : null}
+      </span>
+      {action ? <span className={styles.rowAct}>{action}</span> : null}
+    </div>
+  );
+}
+
+/** The list's own end: "Show more", or the small balances the board folds away. */
+export function ProfileListEnd({ children, className }: Readonly<{ children: ReactNode; className?: string }>) {
+  return <div className={clsx(styles.listEnd, className)}>{children}</div>;
+}
+
+/** One quiet line where a list has nothing to show. */
+export function ProfileListNote({ children }: Readonly<{ children: ReactNode }>) {
+  return <p className={styles.listNote}>{children}</p>;
+}

@@ -160,7 +160,6 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
     <QuickBuySheet />
     <WalletHost frame="phone" portfolio={portfolio.phone} />
-    {portfolio.runner}
   </>;
 }
 

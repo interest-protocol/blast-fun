@@ -18,7 +18,7 @@ import { OWNER_CARD_PATH } from "@blast/core/web/contracts/card-identity.ts";
 import { useCardIdentityQuery } from "../card-identity-query";
 import { useSocialViewer } from "../SignInGate";
 import { socialRequestAuth, type AccessTokenSource } from "../social-fetch";
-import styles from "./Profile.module.css";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
 async function crewCardBlob(path: string, getAccessToken: AccessTokenSource | undefined, signal: AbortSignal): Promise<Blob> {
   const auth = path === OWNER_CARD_PATH ? await socialRequestAuth(getAccessToken) : { headers: {}, credentials: "same-origin" as const };

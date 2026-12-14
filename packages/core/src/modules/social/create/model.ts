@@ -21,6 +21,7 @@ import {
   CREATE_MAX_FEE_RECIPIENTS,
   CREATE_MAX_RECIPIENTS,
   CREATE_MAX_USD,
+  presaleMaxTarget,
   CREATE_MAX_WALLETS,
   CREATE_NAME_MAX,
   CREATE_QUOTE_TYPE,
@@ -364,7 +365,11 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
     if (!normalizeXHandle(draft.x_handle).ok) add("links", "x_handle", "X handles are up to 15 letters, digits or _");
     if (!normalizeTelegram(draft.telegram).ok) add("links", "telegram", "Telegram names are 5 to 32 letters, digits or _");
     if (!(draft.target > 0)) add("raise", "target", "Set a target");
-    else if (draft.target > CREATE_MAX_USD) add("raise", "target", draftQuote(draft).symbol === "SUI" ? "Use at most 10B SUI" : "Use at most $10B");
+    else if (draft.target > presaleMaxTarget(draft.quote_type)) {
+      const quote = draftQuote(draft);
+      const maximum = quote.decimals === 2 ? "10T" : "10B";
+      add("raise", "target", quote.symbol === "USDC" ? "Use at most $10B" : `Use at most ${maximum} ${quote.symbol}`);
+    }
 
   }
 
