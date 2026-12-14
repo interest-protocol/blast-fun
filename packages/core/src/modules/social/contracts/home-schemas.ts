@@ -839,6 +839,13 @@ export const homeCoinMarketSchema = z
 
 /** Indexed pool venues are open strings in the read model; the partner contract lists supported venues. */
 export const homeCoinMarketReadModelSchema = homeCoinMarketSchema.extend({
+  // Only requested by the Coin return strip. Older market payloads omit these keys.
+  change_6h_bps: homeIntegerSchema.nullable().optional(),
+  change_7d_bps: homeIntegerSchema.nullable().optional(),
+  change_launch_bps: homeIntegerSchema.nullable().optional(),
+  open_6h_usd: homeMarketWindowSchema.shape.open_usd.optional(),
+  open_7d_usd: homeMarketWindowSchema.shape.open_usd.optional(),
+  launch_usd: homeMarketWindowSchema.shape.open_usd.optional(),
   pool: z.xor([
     z.null(),
     homeCoinMarketSchema.shape.pool.options[1].extend({ venue: z.string() }),

@@ -165,8 +165,10 @@ export type HomeChartTradesPage = HomeWire<
 >;
 
 /** `GET /api/social/home/market` for one coin. */
-export function socialHomeMarketPath(coinType: string): string {
-  return `${SOCIAL_HOME_MARKET_PATH}?${new URLSearchParams({ coin: coinType }).toString()}`;
+export function socialHomeMarketPath(coinType: string, returns = false): string {
+  const params = new URLSearchParams({ coin: coinType });
+  if (returns) params.set("returns", "1");
+  return `${SOCIAL_HOME_MARKET_PATH}?${params.toString()}`;
 }
 
 /** `GET /api/social/home/holders` for one coin. */

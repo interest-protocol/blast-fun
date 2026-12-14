@@ -96,6 +96,7 @@ type Fixture = Readonly<{
   activity: readonly ChainActivityRow[];
   market(query: string, trades?: boolean): Promise<Response>;
   holders(query: string, trades?: boolean): Promise<Response>;
+  cachedMarket(query: string): Promise<Response>;
   cachedHolders(query: string): Promise<Response>;
   trades(query: string, shown?: boolean): Promise<Response>;
   mine(callsign: string | null, query: string): Promise<Response>;
@@ -189,7 +190,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     /* The production runtime gives HOLDERS a 10 s in-process cache (runtime.ts). With no cache here the
        key is never exercised, so a key missing a parameter looks correct however carefully it is read. */
-    const cached = createSocialHomeRoutes({ ...common, kit: kitWith(true), caches: { holders: createReadCache<HomeHoldersPage>(10_000, 128) } });
+    const cached = createSocialHomeRoutes({ ...common, kit: kitWith(true), caches: { market: createReadCache<HomeCoinMarket>(10_000, 128), holders: createReadCache<HomeHoldersPage>(10_000, 128) } });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
       now,
@@ -197,6 +198,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
       activity: rows,
       market: (query, trades = true) => (trades ? all : hidden).MARKET(get(`/api/social/home/market${query}`), testClient()),
       holders: (query, trades = true) => (trades ? all : hidden).HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
+      cachedMarket: (query) => cached.MARKET(get(`/api/social/home/market${query}`), testClient()),
       cachedHolders: (query) => cached.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       trades: (query, shown = true) => (shown ? all : hidden).TRADES(get(`/api/social/home/trades${query}`), testClient()),
       mine: (callsign, query) => all.MY_TRADES(get(`/api/social/me/home/trades${query}`, { origin: ORIGIN, ...(callsign ? { authorization: bearer(did(callsign)) } : {}) }), testClient()),
@@ -245,6 +247,73 @@ const onCurve = (at: number, side: "buy" | "sell", actor: string, dollars: numbe
   ({ ...trade(side, actor, dollars, at), checkpoint, coin_type: CURVE, presale_id: null, venue: "blast_curve", ...extra });
 /** A trade of CURVE on another venue, read from the transaction's balance changes. */
 const offCurve = (...args: Parameters<typeof onCurve>): ChainActivityRow => ({ ...onCurve(...args), event_slot: 4_294_967_295, venue: "cetus" });
+
+test("a public curve keeps its market windows and public and private chart trades through graduation", { skip }, () =>
+  withFixture(async ({ admin, now, market, trades, mine }) => {
+    await launchCurve(admin, now, hex("de02"));
+    const bucket = Math.floor((now - 4 * HOUR - 10 * MINUTE) / 300_000) * 300_000;
+    await seedChainRead(admin, {
+      prices: [{ coin_type: CURVE, usd_price: "0.05", as_of_ms: now - 10_000, source: "pool" }],
+      price_history: [{ coin_type: CURVE, resolution: "5m", bucket_ms: bucket, usd_price: "0.04", as_of_ms: bucket + MINUTE, source: "pool" }],
+      activity: [
+        onCurve(now - 2 * MINUTE, "buy", W.mayaA, 20, 57_000),
+        onCurve(now - MINUTE, "sell", W.anon, 1_500, 57_001),
+      ],
+    });
+    const query = `?coin=${encodeURIComponent(CURVE)}`;
+    const span = `${query}&from_ms=${now - HOUR}&to_ms=${now}`;
+    const check = async (afterPoolBuy = false) => {
+      const answer = await ok<HomeCoinMarket>(await market(query), "home-coin-market");
+      assert.deepEqual([answer.coin_type, answer.presale_id, answer.quote.symbol, answer.price_usd], [CURVE, null, "USDC", "0.05"]);
+      assert.equal(answer.windows["4h"].change_bps, 2500);
+      const recent = answer.windows["5m"];
+      assert.deepEqual([recent.buys, recent.sells, recent.bought_usd, recent.sold_usd, recent.change_bps], [afterPoolBuy ? 2 : 1, 1, afterPoolBuy ? "1220.00" : "20.00", "1500.00", null]);
+      const latest = afterPoolBuy ? ["1200.00"] : [];
+      const big = await ok<HomeChartTradesPage>(await trades(span), "home-chart-trades-page");
+      assert.deepEqual(big.trades.map((fill) => fill.usd), [...latest, "1500.00"]);
+      const own = await ok<HomeChartTradesPage>(await mine("maya", span), "home-chart-trades-page", "private, no-store");
+      assert.deepEqual(own.trades.map((fill) => fill.usd), [...latest, "20.00"]);
+    };
+    const setLifecycle = (state: string) => admin.query("UPDATE pools SET lifecycle = $2 WHERE pool_key = $1", [CURVE_POOL, state]);
+    await setLifecycle("opening_round");
+    assert.equal((await market(query)).status, 404);
+    assert.equal((await trades(span)).status, 404);
+    await setLifecycle("live");
+    await check();
+    await setLifecycle("migration_ready");
+    await check();
+    await graduateCurve(admin);
+    await seedChainRead(admin, { activity: [offCurve(now - 15_000, "buy", W.mayaA, 1_200, 57_002)] });
+    await check(true);
+    const tracked = `?coin=${encodeURIComponent(INDEXED_POOL_COINS[0]!.coinType)}`;
+    assert.equal((await market(tracked)).status, 404);
+    assert.equal((await trades(`${tracked}&from_ms=${now - HOUR}&to_ms=${now}`)).status, 404);
+  }));
+
+test("chart returns are opt-in, use the cutoff price and leave daily pressure unchanged", { skip }, () =>
+  withFixture(async ({ admin, now, market, cachedMarket }) => {
+    const returns = `${coin}&returns=1`;
+    assert.equal((await (await market(returns)).json()).change_7d_bps, null);
+    const cutoff = now - 7 * DAY;
+    const bucket = Math.floor(cutoff / (5 * MINUTE)) * 5 * MINUTE;
+    await seedChainRead(admin, { price_history: [
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - DAY, usd_price: "0.02", as_of_ms: bucket - DAY + MINUTE, source: "pool" },
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket + 7 * DAY - 6 * HOUR - 5 * MINUTE, usd_price: "0.025", as_of_ms: bucket + 7 * DAY - 6 * HOUR - MINUTE, source: "pool" },
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - 5 * MINUTE, usd_price: "0.04", as_of_ms: bucket - MINUTE, source: "pool" },
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: Math.floor((cutoff + 1) / (5 * MINUTE)) * 5 * MINUTE, usd_price: "0.06", as_of_ms: cutoff + 1, source: "pool" },
+    ] });
+    const normal = await (await cachedMarket(coin)).json();
+    const extended = await cachedMarket(returns);
+    assert.equal(extended.status, 200);
+    const { open_6h_usd, open_7d_usd, launch_usd, change_6h_bps, change_7d_bps, change_launch_bps, ...rest } = await extended.json();
+    assert.deepEqual([open_6h_usd, open_7d_usd, launch_usd], ["0.025", "0.04", "0.02"]);
+    assert.equal("launch_usd" in normal, false);
+    assert.equal(change_6h_bps, 10000);
+    assert.equal(change_7d_bps, 2500);
+    assert.equal(change_launch_bps, 15000);
+    assert.deepEqual(rest.windows, normal.windows);
+    assert.equal("change_7d_bps" in await (await cachedMarket(coin)).json(), false);
+  }));
 
 test("gaps 1, 2, 8, 10: each window's opening price and move, per-side pressure, FDV, market cap and liquidity", { skip }, () =>
   withFixture(async ({ market, now }) => {
