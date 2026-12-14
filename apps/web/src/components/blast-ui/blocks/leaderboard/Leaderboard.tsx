@@ -123,6 +123,7 @@ function PodiumHistory({
   checkpoint: string;
   onWithdrawn: (wallet: string) => void;
 }) {
+  const identity = JSON.stringify([p.wallet, p.callsign, p.avatarUrl]);
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = box.current!;
@@ -132,12 +133,12 @@ function PodiumHistory({
     });
     observer.observe(content, { box: "border-box" });
     return () => observer.disconnect();
-  }, [p.wallet]);
+  }, [identity]);
   return (
     <div ref={box} className={styles.podiumHistory}>
       <History
         onWithdrawn={onWithdrawn}
-        key={p.wallet}
+        key={identity}
         p={p}
         checkpoint={checkpoint}
       />
@@ -280,7 +281,7 @@ export function Leaderboard({
     let ctrl: AbortController | undefined;
     let timer: number;
     let due = 0;
-    async function refresh() {
+    function refresh() {
       clearTimeout(timer);
       ctrl?.abort();
       if (document.hidden) return;
@@ -290,32 +291,34 @@ export function Leaderboard({
       }
       const request = new AbortController();
       ctrl = request;
-      try {
-        const data = await load(request.signal);
-        if (!request.signal.aborted) {
-          const leader = ranked(data.wallets)[0];
-          announce(
-            prior.current && leader && leader.wallet !== prior.current
-              ? nameOf(leader) + " took the lead"
-              : "",
-          );
-          prior.current = leader?.wallet;
-          focus((prev) =>
-            prev && data.wallets.some((w) => w.wallet === prev && w.smart)
-              ? prev
-              : undefined,
-          );
-          set(data);
-          fail(false);
-        }
-      } catch {
-        if (!request.signal.aborted) fail(true);
-      } finally {
-        if (!request.signal.aborted) {
-          due = Date.now() + interval;
-          timer = window.setTimeout(refresh, interval);
-        }
-      }
+      void load(request.signal)
+        .then((data) => {
+          if (!request.signal.aborted) {
+            const leader = ranked(data.wallets)[0];
+            announce(
+              prior.current && leader && leader.wallet !== prior.current
+                ? nameOf(leader) + " took the lead"
+                : "",
+            );
+            prior.current = leader?.wallet;
+            focus((prev) =>
+              prev && data.wallets.some((w) => w.wallet === prev && w.smart)
+                ? prev
+                : undefined,
+            );
+            set(data);
+            fail(false);
+          }
+        })
+        .catch(() => {
+          if (!request.signal.aborted) fail(true);
+        })
+        .finally(() => {
+          if (!request.signal.aborted) {
+            due = Date.now() + interval;
+            timer = window.setTimeout(refresh, interval);
+          }
+        });
     }
     refresh();
     document.addEventListener("visibilitychange", refresh);

@@ -1,3 +1,5 @@
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
+import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs";
 import styles from "./Leaderboard.module.css";
 import { party } from "./party";
 import {
@@ -16,24 +18,17 @@ import { IconButton } from "#web/components/blast-ui/kit/IconButton";
 import { SoundIcon } from "#web/components/blast-ui/kit/icons";
 import { SoundOffIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-icons";
 
-export const StageSettings = createContext<{
+const StageSettings = createContext<{
   pause: boolean;
   audio: ReturnType<typeof party> | null;
 }>({ pause: false, audio: null });
 
 export function Effects({ children }: { children: React.ReactNode }) {
-  const [pause, setPause] = useState(
-    () =>
-      typeof window === "undefined" ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
+  const hydrated = useHydrated();
+  const reduced = useReducedMotion();
+  const [override, setPause] = useState<boolean>();
+  const pause = !hydrated || reduced || override === true;
   const [audio, setAudio] = useState<ReturnType<typeof party> | null>(null);
-  useEffect(() => {
-    const q = matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => setPause(q.matches);
-    q.addEventListener("change", sync);
-    return () => q.removeEventListener("change", sync);
-  }, []);
   useLayoutEffect(
     () => () => {
       audio?.close();
@@ -44,52 +39,58 @@ export function Effects({ children }: { children: React.ReactNode }) {
     <StageSettings.Provider value={{ pause, audio }}>
       <div className={styles.stageWrap} data-paused={pause}>
         {children}
-        <div className={styles.effectTools}>
-          <IconButton
-            size="lg"
-            aria-label={
-              pause ? "Play podium animation" : "Pause podium animation"
-            }
-            onClick={() => setPause(!pause)}
-          >
-            <svg
-              width="18"
-              height="18"
-              aria-hidden="true"
-              fill="currentColor"
-              viewBox="0 0 20 20"
-            >
-              <path
-                d={pause ? "M5 2L18 10 5 18Z" : "M4 3h4v14H4ZM12 3h4v14h-4Z"}
-              />
-            </svg>
-          </IconButton>
-          {typeof AudioContext !== "undefined" && (
+        {!reduced && (
+          <div className={styles.effectTools}>
             <IconButton
               size="lg"
               aria-label={
-                audio ? "Mute music and fireworks" : "Play music and fireworks"
+                pause ? "Play podium animation" : "Pause podium animation"
               }
-              title={
-                audio ? "Mute music and fireworks" : "Play music and fireworks"
-              }
-              aria-pressed={!!audio}
-              onClick={() => {
-                if (audio) {
-                  setAudio(null);
-                  return;
-                }
-                const a = new AudioContext({
-                  latencyHint: "interactive",
-                  sampleRate: 48000,
-                });
-                setAudio(party(a));
-              }}
+              onClick={() => setPause(!pause)}
             >
-              {audio ? <SoundIcon /> : <SoundOffIcon />}
+              <svg
+                width="18"
+                height="18"
+                aria-hidden="true"
+                fill="currentColor"
+                viewBox="0 0 20 20"
+              >
+                <path
+                  d={pause ? "M5 2L18 10 5 18Z" : "M4 3h4v14H4ZM12 3h4v14h-4Z"}
+                />
+              </svg>
             </IconButton>
-          )}
-        </div>
+            {hydrated && typeof AudioContext !== "undefined" && (
+              <IconButton
+                size="lg"
+                aria-label={
+                  audio
+                    ? "Mute music and fireworks"
+                    : "Play music and fireworks"
+                }
+                title={
+                  audio
+                    ? "Mute music and fireworks"
+                    : "Play music and fireworks"
+                }
+                aria-pressed={!!audio}
+                onClick={() => {
+                  if (audio) {
+                    setAudio(null);
+                    return;
+                  }
+                  const a = new AudioContext({
+                    latencyHint: "interactive",
+                    sampleRate: 48000,
+                  });
+                  setAudio(party(a));
+                }}
+              >
+                {audio ? <SoundIcon /> : <SoundOffIcon />}
+              </IconButton>
+            )}
+          </div>
+        )}
       </div>
     </StageSettings.Provider>
   );
@@ -155,7 +156,7 @@ export function Fireworks({ celebrate }: { celebrate?: number }) {
       b.sound = true;
       if (!instant && [0, 3, 5].includes(index % 8))
         settings.current.audio?.rise(x);
-      index++;
+      index += 1;
     }
     function draw(now: number) {
       frame = requestAnimationFrame(draw);
@@ -248,7 +249,8 @@ export function Fireworks({ celebrate }: { celebrate?: number }) {
     // Suspending freezes an in-flight tail. Playing continues that same burst.
     let revision = 0;
     function sync() {
-      const current = ++revision;
+      revision += 1;
+      const current = revision;
       cancelAnimationFrame(frame);
       const { pause, audio } = settings.current;
       if (
@@ -284,7 +286,7 @@ export function Fireworks({ celebrate }: { celebrate?: number }) {
     if (root) dialogs.observe(root, { childList: true });
     document.addEventListener("visibilitychange", sync);
     return () => {
-      ++revision;
+      revision += 1;
       update.current = null;
       cancelAnimationFrame(frame);
       dialogs.disconnect();

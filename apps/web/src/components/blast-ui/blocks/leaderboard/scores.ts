@@ -34,11 +34,13 @@ export function money(value: string | null, signed = true) {
     exactCents
   );
 }
-export function compactPnl(value: string) {
-  const amount = new Decimal(value);
-  return amount.gte(1000) || amount.lt("0.01")
-    ? "+" + readableUsd(value)
-    : money(value);
+export function compactPnl(value: string | null, signed = true) {
+  if (value == null) return "—";
+  const amount = new Decimal(value).abs();
+  if (amount.isZero() || (amount.lt(1000) && amount.gte("0.01")))
+    return money(value, signed);
+  const sign = value.startsWith("-") ? "−" : signed ? "+" : "";
+  return sign + readableUsd(amount.toFixed());
 }
 export function sales(trades: SmartMoneyFill[], outcome: "wins" | "losses") {
   const dir = outcome === "wins" ? 1 : -1;

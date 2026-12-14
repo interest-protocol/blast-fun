@@ -1,3 +1,4 @@
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import styles from "./Leaderboard.module.css";
 import { useTradeOwner } from "./card-session";
 import { ShareIcon } from "#web/components/blast-ui/blocks/home/posts/post-icons";
@@ -17,73 +18,37 @@ import { money, type Player } from "./scores";
 
 async function save(node: SVGSVGElement, signal: AbortSignal, share = false) {
   const image = new Image();
-  const blob = new Blob([new XMLSerializer().serializeToString(node)], {
-    type: "image/svg+xml;charset=utf-8",
-  });
-  const url = URL.createObjectURL(blob);
-  try {
-    image.src = url;
-    await image.decode();
+  image.src =
+    "data:image/svg+xml;charset=utf-8," +
+    encodeURIComponent(new XMLSerializer().serializeToString(node));
+  await image.decode();
+  if (signal.aborted) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = 1200;
+  canvas.height = 840;
+  canvas.getContext("2d")!.drawImage(image, 0, 0, 1200, 840);
+  if (share) {
+    const png = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(Error("PNG unavailable")))),
+    );
     if (signal.aborted) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = 1200;
-    canvas.height = 840;
-    canvas.getContext("2d")!.drawImage(image, 0, 0, 1200, 840);
-    if (share) {
-      const png = await new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob((b) =>
-          b ? resolve(b) : reject(Error("PNG unavailable")),
-        ),
-      );
-      if (signal.aborted) return;
-      const files = [new File([png], "blast-trade.png", { type: "image/png" })];
-      if (navigator.canShare?.({ files })) {
-        await navigator.share({ files });
-        return;
-      }
+    const files = [new File([png], "blast-trade.png", { type: "image/png" })];
+    if (navigator.canShare?.({ files })) {
+      await navigator.share({ files });
+      return;
     }
-    const a = document.createElement("a");
-    a.download = "blast-trade.png";
-    a.href = canvas.toDataURL();
-    a.click();
-  } finally {
-    URL.revokeObjectURL(url);
   }
+  const a = document.createElement("a");
+  a.download = "blast-trade.png";
+  a.href = canvas.toDataURL();
+  a.click();
 }
 export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
   const iconClip = useId(),
     shade = useId(),
     flash = useId();
-  // The row has already loaded inline icons. Keep the symbol in its final
-  // position from the first paint while preparing a raster for PNG export.
-  const [logo, paintLogo] = useState<string | undefined>(() =>
-    t.icon?.startsWith("data:image/") ? t.icon : undefined,
-  );
-  useEffect(() => {
-    if (
-      !t.icon ||
-      !/^data:image\/|^https:\/\/(h4swpwiztxadr5wd|p7ns5xeckaua4oov)\.public\.blob\.vercel-storage\.com\//.test(
-        t.icon,
-      )
-    )
-      return;
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 120;
-        canvas.getContext("2d")?.drawImage(img, 0, 0, 120, 120);
-        paintLogo(canvas.toDataURL());
-      } catch {
-        /* The symbol remains if artwork can't be embedded. */
-      }
-    };
-    img.src = t.icon;
-    return () => {
-      img.onload = null;
-    };
-  }, [t.icon]);
+  const logo = useCardLogo(t.icon);
+  const canShare = useHydrated() && supportsImageShare();
   const ref = useRef<SVGSVGElement>(null);
   const owner = useTradeOwner(p, t);
   const grant = useRef<AbortController | null>(null);
@@ -316,9 +281,7 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
           >
             Post on X
           </KitButton>
-          {navigator.canShare?.({
-            files: [new File([""], "blast-trade.png", { type: "image/png" })],
-          }) && (
+          {canShare && (
             <KitButton
               size="lg"
               block
@@ -354,8 +317,7 @@ function useCardIdentity(wallet: string, callsignValue: string | null) {
   useEffect(() => {
     let current = true;
 
-    import("./names")
-      .then(({ confirmedName }) => confirmedName(wallet))
+    resolveCardName(wallet)
       .then((name) => {
         if (current) identify({ wallet: wallet, name });
       })
@@ -374,4 +336,52 @@ function useCardIdentity(wallet: string, callsignValue: string | null) {
   const shorten = (name: string) =>
     name.length > 23 ? name.slice(0, 14) + "…" + name.slice(-7) : name;
   return { label, sublabel, resolving, shorten };
+}
+
+function useCardLogo(icon: SmartMoneyFill["icon"]) {
+  // The row has already loaded inline icons. Keep the symbol in its final
+  // position from the first paint while preparing a raster for PNG export.
+  const [logo, paintLogo] = useState<string | undefined>(() =>
+    icon?.startsWith("data:image/") ? icon : undefined,
+  );
+  useEffect(() => {
+    if (
+      !icon ||
+      !/^data:image\/|^https:\/\/(h4swpwiztxadr5wd|p7ns5xeckaua4oov)\.public\.blob\.vercel-storage\.com\//.test(
+        icon,
+      )
+    )
+      return;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 120;
+        canvas.getContext("2d")?.drawImage(img, 0, 0, 120, 120);
+        paintLogo(canvas.toDataURL());
+      } catch {
+        /* The symbol remains if artwork can't be embedded. */
+      }
+    };
+    img.src = icon;
+    return () => {
+      img.onload = null;
+    };
+  }, [icon]);
+
+  return logo;
+}
+
+function supportsImageShare() {
+  return (
+    navigator.canShare?.({
+      files: [new File([""], "blast-trade.png", { type: "image/png" })],
+    }) ?? false
+  );
+}
+
+async function resolveCardName(wallet: string) {
+  const { confirmedName } = await import("./names");
+  return confirmedName(wallet);
 }

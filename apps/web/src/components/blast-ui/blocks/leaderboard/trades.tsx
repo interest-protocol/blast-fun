@@ -36,7 +36,7 @@ import { SplitBar } from "#web/components/blast-ui/SplitBar";
 import { Seg } from "#web/components/blast-ui/kit/Seg";
 import { EmptyState } from "#web/components/blast-ui/EmptyState";
 import { circulation, details, publicX } from "./feed";
-import { sales, money, type Player } from "./scores";
+import { sales, money, compactPnl, type Player } from "./scores";
 import { Face } from "./Face";
 import { TradeCard } from "./TradeCard";
 import type {
@@ -109,6 +109,10 @@ function Trader({ p, checkpoint }: { p: Player; checkpoint: string }) {
     </div>
   );
 }
+const capFormat = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 2,
+});
 function cap(
   total: string | null,
   atoms: string | null,
@@ -117,13 +121,7 @@ function cap(
   if (!total || !atoms || !supply || Number(atoms) <= 0 || Number(supply) <= 0)
     return "—";
   const usd = new Decimal(total).times(supply).div(atoms);
-  return (
-    "≈$" +
-    new Intl.NumberFormat("en-US", {
-      notation: "compact",
-      maximumFractionDigits: 2,
-    }).format(usd.toNumber())
-  );
+  return "≈$" + capFormat.format(usd.toNumber());
 }
 const phoneQuery = "(max-width:760px)";
 function subscribe(callback: () => void) {
@@ -237,7 +235,9 @@ function TradeRow({
             cap(t.costUsd, t.amount, supply)
           )}
         </strong>
-        <small>Cost {money(t.costUsd, false)}</small>
+        <small title={money(t.costUsd, false)}>
+          Cost {compactPnl(t.costUsd, false)}
+        </small>
       </div>
       <div className={styles.exitValue}>
         <span>Exit MC</span>
@@ -248,12 +248,14 @@ function TradeRow({
             cap(t.usd, t.amount, supply)
           )}
         </strong>
-        <small>Sold {money(t.usd, false)}</small>
+        <small title={money(t.usd, false)}>
+          Sold {compactPnl(t.usd, false)}
+        </small>
       </div>
       <div
         className={styles.pnl + " " + (positive ? styles.gain : styles.loss)}
       >
-        <strong>{money(t.profitUsd)}</strong>
+        <strong title={money(t.profitUsd)}>{compactPnl(t.profitUsd)}</strong>
         <b>{pct}</b>
       </div>
       <div className={styles.cardAction}>
@@ -382,11 +384,10 @@ export function History({
         .catch(() => {
           if (!ctrl.signal.aborted) fail(true);
         });
-    return () => {
-      ctrl.abort();
-      pending.current?.abort();
-    };
+    return () => ctrl.abort();
   }, [p, filter, attempt, page, total, onWithdrawn]);
+  // Background ranking updates replace p without changing the open history.
+  useEffect(() => () => pending.current?.abort(), [filter, attempt]);
   async function older() {
     if (!page?.next || more === "loading") return;
     const ctrl = new AbortController();

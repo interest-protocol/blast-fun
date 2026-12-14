@@ -9,10 +9,18 @@ type Entry = {
 };
 const pages = new Map<string, Entry>();
 
-// One public first page per outcome. Never persist an account, card, or
+// One public first page per outcome. Never persist a session, card, or
 // sharing permission. Keep the reuse window as short as the public API's.
 function key(p: Player, kind: Kind) {
-  return [p.wallet, p.wins, p.losses, p.sells, p.realizedUsd, kind].join("/");
+  return [
+    p.wallet,
+    JSON.stringify([p.callsign, p.avatarUrl]),
+    p.wins,
+    p.losses,
+    p.sells,
+    p.realizedUsd,
+    kind,
+  ].join("/");
 }
 
 function fresh(id: string) {

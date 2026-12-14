@@ -25,6 +25,8 @@ test("the same wallet shares a pending and resolved page, without holding its ac
   assert.equal(loads, 1);
   assert.equal(recent(players[1]!, "wins"), undefined);
   assert.equal(recent(winner, "losses"), undefined);
+  assert.equal(recent({ ...winner, callsign: null }, "wins"), undefined);
+  assert.equal(recent({ ...winner, avatarUrl: "new" }, "wins"), undefined);
   assert.equal(recent({ ...winner, sells: 3 }, "wins"), undefined);
   t.mock.timers.tick(10000);
   assert.equal(recent(winner, "wins"), undefined);
