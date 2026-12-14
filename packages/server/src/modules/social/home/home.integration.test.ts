@@ -11,7 +11,7 @@ import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-ve
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { seedChainRead, type ChainActivityRow, type ChainPresaleRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { advanceWatermark, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
+import { advanceWatermark, seedTradeReceipts, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTerms, PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
@@ -1505,7 +1505,8 @@ test("Migrated sale market: bounded top 100, grouped accounts, exact backend vol
   }, { cached: true }));
 
 test("Traders: only public P&L appears, with ranked holdings and bounded public data", { skip }, () =>
-  withFixture(async ({ traders, now }) => {
+  withFixture(async ({ admin, traders, now }) => {
+    await seedTradeReceipts(admin);
     const page = await ok<HomeTradersPage>(await traders(), "home-traders-page", "public, s-maxage=10");
     assert.equal(page.clock_ms, now);
     // Only Maya has opted into public P&L; active accounts with private P&L are omitted.
@@ -1518,9 +1519,7 @@ test("Traders: only public P&L appears, with ranked holdings and bounded public 
     assert.deepEqual([maya.buys?.count, maya.sells?.count, maya.commits?.count, maya.claims], [3, 1, 2, null]);
     assert.deepEqual([maya.buys?.amounts[0]?.usd, maya.sells?.amounts[0]?.usd, maya.commits?.amounts[0]?.usd], ["100.00", "25.00", "150.00"]);
     assert.deepEqual([maya.latest_kind, maya.latest_ms, maya.followers], ["trade_sell", now - 2 * MINUTE, 1]);
-    // Maya shares her portfolio: 1,500 ORBIT at $0.05 is $75 held. Her ORBIT trades are the fixture's unstamped rows, which the
-    // cost-basis ledger does not read (T-038 stamps every trade in production): by the profile's rule, holdings the ledger never
-    // saw acquired carry no P&L, so the total is $0.00 (never a figure invented from the chain's unscoped rows).
+    // Her buys cost $100, the sale returned $25, and 1,500 ORBIT at $0.05 are worth the remaining $75.
     assert.deepEqual(maya.portfolio, { public: true, value_usd: "75.00", pnl_usd: "0.00" });
     assert.equal(maya.rank, 1);
     assert.deepEqual(maya.holdings?.map((holding) => [holding.symbol, holding.balance, holding.value_usd, holding.share_bps]), [["ORBIT", "1500000000000", "75.00", 10000]]);
@@ -1547,9 +1546,14 @@ test("Traders: global pages and literal name, handle and wallet search include 1
       SELECT account_id::uuid, wallet, to_timestamp($2 / 1000.0) FROM jsonb_to_recordset($1::jsonb) AS r(account_id text, wallet text)`, [JSON.stringify(accounts), now - DAY]);
     await admin.query(`INSERT INTO blast_infra_fixture.wallet_sync(owner, timestamp_ms)
       SELECT wallet, $2 FROM jsonb_to_recordset($1::jsonb) AS r(wallet text)`, [JSON.stringify(accounts), now]);
-    // A $0 trader is listed only while holding a coin.
-    await admin.query(`INSERT INTO blast_infra_fixture.coin_balances(coin_type, owner, balance, updated_checkpoint)
-      SELECT $2, wallet, 1, 45000 FROM jsonb_to_recordset($1::jsonb) AS r(wallet text)`, [JSON.stringify(accounts), coinOf(P.quiet, "QUIET")]);
+    // Each inactive wallet has one verified $1 purchase outside the activity window,
+    // still held at cost. A bare balance without a purchase cannot establish zero PnL.
+    await seedChainRead(admin, {
+      activity: accounts.map(({ wallet }) => buy(wallet, QUIET, 1, now - 2 * DAY)),
+      coin_balances: accounts.map(({ wallet }) => ({ coin_type: coinOf(P.quiet, "QUIET"), owner: wallet, balance: "20000000000", updated_checkpoint: checkpoint })),
+      prices: [{ coin_type: coinOf(P.quiet, "QUIET"), usd_price: "0.05", as_of_ms: now, source: "pool" }],
+    });
+    await seedTradeReceipts(admin);
     const start = performance.now();
     const first = await ok<HomeTradersPage>(await traders("?limit=50"), "home-traders-page", "public, s-maxage=10");
     const coldMs = performance.now() - start;

@@ -1,3 +1,4 @@
+import { socialAddressSchema } from "./primitives.ts";
 import { z } from "zod";
 
 import { profilePresaleSchema } from "./profile-page.ts";
@@ -125,6 +126,7 @@ export const meVestingSchema = z.strictObject({
 
 export const socialMePresalesSchema = z
   .strictObject({
+    wallet: socialAddressSchema.optional(),
     positions: z.array(mePresalePositionSchema),
     watchlist: z
       .array(

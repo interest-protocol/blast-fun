@@ -37,6 +37,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.blast_pnl_receipt_coverage",
   "chain_read_v1.blast_pnl_receipt_movements",
   "chain_read_v1.blast_pnl_receipt_settlements",
+  "chain_read_v1.blast_pnl_receipt_wallets",
   "chain_read_v1.checkpoint_headers",
   "chain_read_v1.coin_balances",
   "chain_read_v1.wallet_balances",
@@ -665,6 +666,13 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE TABLE blast_infra_fixture.pnl_receipt_coverage (
     coin_type TEXT PRIMARY KEY, first_checkpoint BIGINT NOT NULL, through_checkpoint BIGINT NOT NULL
   );
+  CREATE TABLE blast_infra_fixture.pnl_receipt_wallets (
+    owner TEXT PRIMARY KEY, through_checkpoint BIGINT NOT NULL, timestamp_ms BIGINT NOT NULL
+  );
+  ALTER TABLE blast_infra_fixture.pnl_receipt_wallets OWNER TO blast_indexer;
+  CREATE VIEW chain_read_v1.blast_pnl_receipt_wallets AS SELECT * FROM blast_infra_fixture.pnl_receipt_wallets;
+  ALTER VIEW chain_read_v1.blast_pnl_receipt_wallets OWNER TO blast_indexer;
+  GRANT SELECT ON chain_read_v1.blast_pnl_receipt_wallets TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE TABLE blast_infra_fixture.pnl_receipt_settlements (
     checkpoint BIGINT NOT NULL, tx_slot BIGINT NOT NULL, event_slot BIGINT NOT NULL, part BIGINT NOT NULL,
     quote_type TEXT NOT NULL, quote_amount NUMERIC NOT NULL, usd_value NUMERIC,
@@ -849,7 +857,7 @@ export async function seedTradeReceipts(admin: Pool, through = 100000): Promise<
   await admin.query(advanceWatermark(through));
   await admin.query(advanceWatermark(through, 0, "presale"));
   await admin.query("UPDATE blast_infra_fixture.wallet_sync SET checkpoint=$1", [through]);
-  await admin.query(`TRUNCATE blast_infra_fixture.pnl_receipt_movements, blast_infra_fixture.pnl_receipt_coverage,
+  await admin.query(`TRUNCATE blast_infra_fixture.pnl_receipt_wallets, blast_infra_fixture.pnl_receipt_movements, blast_infra_fixture.pnl_receipt_coverage,
     blast_infra_fixture.pnl_receipt_settlements;
     INSERT INTO blast_infra_fixture.pnl_receipt_movements
       SELECT a.actor, coalesce(p.sale_token, a.coin_type), a.checkpoint, a.tx_slot, a.timestamp_ms, a.digest, NULL,

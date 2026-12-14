@@ -22,6 +22,7 @@ import { walletSessionTokenHash } from "@blast/core/modules/social/wallet-sign-i
 import { privateBackendRelay } from "@blast/server/private/relay.ts";
 import { parseRelayConfig } from "@blast/server/private/relay-config.ts";
 import { seedPresaleStory } from "../../../packages/core/test/fixtures/modules/social/presales/presale-story.ts";
+import { seedTradeReceipts } from "../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { seedChainRead } from "../../../packages/core/test/fixtures/modules/database/chain-read-rows.ts";
 import { freshTestDatabase } from "../../../packages/core/test/fixtures/modules/database/template.ts";
 import { capacityFixture } from "./capacity-fixture.ts";
@@ -184,6 +185,7 @@ async function seedCurvePnl(pool: Pool, address: string): Promise<void> {
     "INSERT INTO blast_infra_fixture.wallet_sync(owner,timestamp_ms) VALUES($1,$2)",
     [address, now],
   );
+  await seedTradeReceipts(pool);
 }
 
 async function verifyPortfolio(call: SocialCall, curvePnl = false): Promise<void> {
@@ -745,6 +747,16 @@ async function verifySocialReads(t: TestContext, pnlOnly: boolean): Promise<void
     const call = socialCall(relay, credentials);
     if (pnlOnly) {
       await verifyHome(call, presaleId);
+      const scoped = await call("me/pnl?wallet=" + address);
+      assert.equal(scoped.status, 200);
+      assert.equal(scoped.headers.get("cache-control"), "private, no-store");
+      const body = await scoped.json();
+      assert.equal(body.wallet, address);
+      assert.equal(body.totals.total_usd, "100.00");
+      for (const selector of ["", "0x1", address + "&wallet=" + address]) {
+        assert.equal((await call("me/pnl?wallet=" + selector)).status, 400);
+      }
+      assert.equal((await call("me/pnl?wallet=0x" + "d".repeat(64))).status, 404);
       await verifyPortfolio(call, true);
       const history = await call("me/history");
       assert.equal(history.status, 200);
