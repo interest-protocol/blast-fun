@@ -11,14 +11,13 @@ import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { WalletIcon } from "../../../kit/icons.tsx";
-import { FeedbackIcon, HistoryIcon, InvitesIcon, ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
-import { DocsIcon, KeyboardIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
+import { InvitesIcon, ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
 import { DesktopCorner } from "./DesktopCorner.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
 import { DesktopHotkeys } from "./DesktopHotkeys.tsx";
 import { DesktopBalance, type DesktopMove, type DesktopPortfolioCoin, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
 import { DesktopPreset } from "./DesktopPreset.tsx";
-import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "./DesktopRail.tsx";
+import { DesktopRail, type DesktopRailItem } from "./DesktopRail.tsx";
 import { DESKTOP_TAB_ORDER } from "./desktop-tabs.ts";
 import { DesktopTrending } from "./DesktopTrending.tsx";
 import styles from "./example-home.module.css";
@@ -32,11 +31,8 @@ import { WalletPanelExample } from "../wallet/example-wallet.tsx";
 /** The board's account menu, top to bottom; Log out follows the line. */
 export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
   { label: "Profile", href: "#profile", icon: <ProfileIcon /> },
-  { label: "History", href: "#history", icon: <HistoryIcon /> },
   { label: "Invites", href: "#invites", icon: <InvitesIcon /> },
   { label: "Settings", href: "#settings", icon: <SettingsIcon /> },
-  { label: "Feedback", href: "#feedback", icon: <FeedbackIcon /> },
-  { label: "Hotkeys", icon: <KeyboardIcon />, onPress: () => undefined },
 ];
 
 /** The board's first frame: Mira's 37.5 SUI into Stone Cut. */
@@ -56,22 +52,14 @@ const LIVE_BUYS: readonly DesktopBuy[] = [
   BOARD_BUY,
 ];
 
-/** The board's rail: Home (here), Swap S, Search; More holds X, Telegram and Docs. */
+/** The board's rail: Home (here), Swap S, Search. */
 const RAIL_ITEMS: readonly DesktopRailItem[] = [
   { id: "home", label: "Home", icon: <HomeIcon />, href: "#home" },
   { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: "S", onPress: () => undefined },
   { id: "search", label: "Search", icon: <SearchIcon />, href: "#search" },
 ];
-const RAIL_MORE: readonly (readonly DesktopRailMoreItem[])[] = [
-  [
-    { label: "X", href: "#x", icon: <XIcon />, external: true },
-    { label: "Telegram", href: "#telegram", icon: <TelegramIcon />, external: true },
-    { label: "Docs", href: "#docs", icon: <DocsIcon />, external: true },
-  ],
-];
 
-export function RailExample({ active = "home", moreOpen = false, signedOut = false, avatar }: Readonly<{ active?: string; moreOpen?: boolean; signedOut?: boolean; avatar?: string }>) {
-  const [more, setMore] = useState(moreOpen);
+export function RailExample({ active = "home", signedOut = false, avatar }: Readonly<{ active?: string; signedOut?: boolean; avatar?: string }>) {
   const [sound, setSound] = useState(true);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const page = useRef<HTMLDivElement>(null);
@@ -81,8 +69,8 @@ export function RailExample({ active = "home", moreOpen = false, signedOut = fal
   }, []);
   return (
     <div className={styles.railPage} ref={page}>
-      <DesktopRail launch={{ href: "#launch", hotkey: "L" }} active={active} avatar={avatar} blastMode={{ href: "#blast", hotkey: "B" }} feedbackHref="#feedback" items={RAIL_ITEMS} more={RAIL_MORE}
-        moreOpen={more} notificationsHref="#notifications" onMoreOpenChange={setMore} profileHref={signedOut ? null : "#profile"}
+      <DesktopRail launch={{ href: "#launch", hotkey: "L" }} active={active} avatar={avatar} blastMode={{ href: "#blast", hotkey: "B" }} feedbackHref="#feedback" items={RAIL_ITEMS}
+        notificationsHref="#notifications" profileHref={signedOut ? null : "#profile"}
         sound={{ on: sound, onToggle: () => setSound((on) => !on), hotkey: "M" }}
         theme={{ current: theme, onToggle: () => setTheme((now) => (now === "dark" ? "light" : "dark")) }} />
     </div>
@@ -212,12 +200,12 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
     <>
       <DesktopHeader buy={shownBuy} money={who === "loading" ? null : money} onSignIn={() => undefined}
         account={signedIn ? {
-          menu: ACCOUNT_MENU.map((item) => item.label === "Hotkeys" ? { ...item, onPress: () => setOpen("shortcuts") } : item),
+          menu: ACCOUNT_MENU,
           menuOpen: menu,
           onMenuOpenChange: setMenu,
           onLogOut: () => undefined,
         } : null} />
-      {sound ? <DesktopCorner links={{ docs: "#docs", x: "#x", telegram: "#telegram" }}
+      {sound ? <DesktopCorner links={{ docs: "#docs", map: "#map", x: "#x", telegram: "#telegram" }}
         sound={{ ...sound, onChange: (on) => setSound({ on }) }} soundKey={keys.actions.sound}
         status={<span aria-label="Services online" className={styles.cornerDot} role="img" title="Services online" />} /> : null}
       <DesktopHotkeys hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("shortcuts") }} />
@@ -270,7 +258,7 @@ export function HomeFrameExample({ cornerSound = { on: true }, ...props }: Heade
   return (
     <div className={styles.homePage}>
       <KitDefs />
-      <DesktopRail launch={{ href: "#launch", hotkey: "L" }} active="home" blastMode={null} items={RAIL_ITEMS} more={[]}
+      <DesktopRail launch={{ href: "#launch", hotkey: "L" }} active="home" blastMode={null} items={RAIL_ITEMS}
         notificationsHref="#notifications" profileHref={null} />
       <div className={styles.homeColumn}>
         <HeaderExample {...props} cornerSound={cornerSound} />

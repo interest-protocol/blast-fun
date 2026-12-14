@@ -265,7 +265,9 @@ for (const theme of ["dark", "light"] as const) {
       await cdp.detach();
     }
 
-    await menu.getByRole("menuitem", { name: "Feedback" }).click();
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Send feedback" }).click();
     const sheet = page.getByRole("dialog", { name: "Send feedback" });
     await sheet.waitFor();
     const card = await sheet.evaluate((element) => {

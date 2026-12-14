@@ -4,17 +4,15 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { Fragment, useId, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import { DotsIcon, HelmetMark, MoonIcon, SunIcon } from "../../../Icons.tsx";
+import { HelmetMark, MoonIcon, SunIcon } from "../../../Icons.tsx";
 import { BellIcon, PlusIcon, SoundIcon } from "../../../kit/icons.tsx";
 import { FeedbackIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
-import { KitMenu, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger } from "../../../kit/KitPopover.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { useRailOpen } from "../../../use-rail-open.ts";
-import { BlastModeBolt, ExternalArrow, SoundOffIcon } from "./desktop-icons.tsx";
+import { BlastModeBolt, SoundOffIcon } from "./desktop-icons.tsx";
 import styles from "./DesktopRail.module.css";
-import { useLandFocus } from "./land-focus.ts";
 
 type RailItemBase = Readonly<{
   id: string;
@@ -29,9 +27,6 @@ type RailItemBase = Readonly<{
 /** A place (`href`) or an action that opens a dialog (`onPress`, e.g. Swap). */
 export type DesktopRailItem = RailItemBase & (Readonly<{ href: string }> | Readonly<{ onPress: () => void }>);
 
-/** A row in the More menu; `external` opens in a new tab and says so. */
-export type DesktopRailMoreItem = Readonly<{ label: string; href: string; icon: ReactNode; external?: boolean }>;
-
 export type DesktopRailProps = Readonly<{
   /** Launch: the rail's one action, a quiet pill with a pink plus under the helmet. Null leaves it out. */
   launch: Readonly<{ href: string; hotkey?: string }> | null;
@@ -39,12 +34,8 @@ export type DesktopRailProps = Readonly<{
   items: readonly DesktopRailItem[];
   /** The item for the current page: a grey tint, ink icon, `aria-current="page"`. */
   active?: string;
-  /** The More menu's groups (at the foot, under Sound), a line between each; empty hides More. */
-  more: readonly (readonly DesktopRailMoreItem[])[];
   /** The sound switch under the bell: one press turns it on or off. Left out, no switch. */
   sound?: Readonly<{ on: boolean; onToggle: () => void; hotkey?: string }>;
-  moreOpen?: boolean;
-  onMoreOpenChange?: (open: boolean) => void;
   /** Feedback: a page (`feedbackHref`) or a sheet this screen opens (`onFeedback`). */
   feedbackHref?: string;
   onFeedback?: () => void;
@@ -67,13 +58,11 @@ export type DesktopRailProps = Readonly<{
  * utilities at the foot, on a flush 64 px strip that opens over the page to show each name
  * (`useRailOpen`, the shell rail's behaviour).
  */
-export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, homeHref = "/", avatar, avatarCard }: DesktopRailProps) {
-  const [own, setOwn] = useState(false);
-  const open = moreOpen ?? own;
+export function DesktopRail({ launch, items, active, sound, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, homeHref = "/", avatar, avatarCard }: DesktopRailProps) {
   const railOpen = useRailOpen();
   return (
     <div className={styles.slot}>
-      <nav aria-label="Main" className={clsx("rail", styles.rail, open && "mm-on")} {...railOpen}>
+      <nav aria-label="Main" className={clsx("rail", styles.rail)} {...railOpen}>
         <Link aria-label="Blast home" className={clsx(kitSlots.press, styles.brand)} href={homeHref}>
           <HelmetMark className={styles.logo} />
           <Name>Blast</Name>
@@ -121,9 +110,6 @@ export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMo
             <Name>Notifications</Name>
           </Link>
           <RailSound sound={sound} />
-          {more.length ? (
-            <MoreMenu groups={more} open={open} onOpenChange={(next) => { setOwn(next); onMoreOpenChange?.(next); }} />
-          ) : null}
           {profileHref === null ? null : (
             <Link aria-label="Your profile" className={clsx(kitSlots.navigation, styles.nav)} href={profileHref}>
               <span aria-hidden="true" className={styles.ball}>
@@ -164,35 +150,5 @@ function RailSound({ sound }: Readonly<{ sound: DesktopRailProps["sound"] }>) {
       {sound.on ? <SoundIcon /> : <SoundOffIcon />}
       <Name>{sound.on ? "Sound on" : "Sound off"}</Name>
     </BoardAction>
-  );
-}
-
-function MoreMenu({ groups, open, onOpenChange }: Readonly<{ groups: DesktopRailProps["more"]; open: boolean; onOpenChange: (open: boolean) => void }>) {
-  const id = useId();
-  // Ours: the board leaves focus on More; we land on the first row, as the account menu does.
-  useLandFocus(open, id, ".mm-i");
-  return (
-    <div className={styles.host}>
-      <KitMenu onOpenChange={onOpenChange} open={open}>
-        <KitMenuTrigger aria-label="More" className={clsx(kitSlots.moreTrigger, styles.nav, styles.muted)}>
-          <DotsIcon />
-          <Name>More</Name>
-        </KitMenuTrigger>
-        <KitMenuPopup aria-label="More" className={clsx(kitSlots.moreMenu, styles.footMenu)} id={id}>
-          {groups.map((group, index) => (
-            <Fragment key={group.map((row) => row.label).join()}>
-              {index ? <KitMenuSeparator /> : null}
-              {group.map((row) =>
-                <KitMenuLinkItem aria-label={row.external ? `${row.label}, opens in a new tab` : undefined}
-                  end={row.external ? <ExternalArrow className={styles.end} /> : undefined} href={row.href} icon={row.icon} key={row.label}
-                  {...(row.external ? { target: "_blank" as const } : {})}>
-                  {row.label}
-                </KitMenuLinkItem>
-              )}
-            </Fragment>
-          ))}
-        </KitMenuPopup>
-      </KitMenu>
-    </div>
   );
 }

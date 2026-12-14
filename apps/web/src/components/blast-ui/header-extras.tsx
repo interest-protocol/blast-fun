@@ -17,10 +17,10 @@ export type HeaderExtras = Readonly<{
   buy: DesktopBuy | null;
   /** The tape's naming state; the pill lets a pinned name go when it changes. */
   names?: unknown;
-  railKeys?: Readonly<{ launch: string; swap: string; search: string }>;
+  railKeys?: Readonly<{ launch: string; swap: string; search: string; help: string }>;
   payKey?: string;
   portfolioKey?: string;
-  /** Opens the board's Hotkeys sheet from the account menu; absent where there is no board. */
+  /** Opens the board's Hotkeys sheet from the rail; absent where there is no board. */
   onHotkeys?: () => void;
   /** Home's money (balance pill, drawer and ⚡ Preset); the shell draws its own on every other page. */
   money?: ReactNode;
