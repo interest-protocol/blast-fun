@@ -52,8 +52,8 @@ desaturate the backdrop. A native modal holds the same focus while shown.
 Keep financial updates and expiry times live. Skip background feedback with
 `behindModal(element)` after recording the latest value so a missed trade
 cannot flash on dismissal. CSS loops resume in place. Mark finite playback
-clocks with `data-playback-clock` to pause them too. Keep anchored menus
-and ordinary popovers non-modal.
+clocks with `data-playback-clock` to pause them too. Apply this rule to menus that dim the page,
+including the phone Profile menu. Leave popovers without a scrim active.
 
 ## Direction
 
