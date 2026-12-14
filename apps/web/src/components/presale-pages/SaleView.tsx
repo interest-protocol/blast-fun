@@ -69,7 +69,7 @@ import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { cx, presaleSlots } from "./cx";
 import { BuyerVestingCard } from "./BuyerVestingCard";
 import { heldTargetOfSale } from "./held-target";
-import { BellIcon, ChevIcon, LockIcon, RocketIcon, ShieldIcon, StarIcon } from "./PresaleIcons";
+import { BellIcon, LockIcon, RocketIcon, ShieldIcon, StarIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
@@ -612,7 +612,6 @@ function SinceLaunch({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
       </div>
       <div className={cx("since")}>
         <div><span>Presale price</span><b className={cx("num")}>{entry}</b></div>
-        <ChevIcon className={cx("chev")} />
         <div><span>Now</span><b className={cx("num")}>{px(n(sale.price_usd))}</b></div>
         <div className={cx("mult", multipleValue >= 1 ? "up" : "down")}>{multipleValue.toFixed(1)}×</div>
         <Sparkline className={cx("spark")} height={40} points={sparkOf(price)} slot="since-sparkline" up={multipleValue >= 1} width={160} />

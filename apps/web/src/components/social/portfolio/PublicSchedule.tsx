@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
-import { TextField } from "#web/components/blast-ui/TextField.tsx";
+import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import styles from "../profile/Profile.module.css";
 

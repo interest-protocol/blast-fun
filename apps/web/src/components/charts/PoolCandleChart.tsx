@@ -17,7 +17,7 @@ import {
 import { exactChartScale } from "./exact-chart-scale";
 import { chartData, chartTimestamp } from "./tradingview-model";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
-import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
+import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { NO_VALUE } from "@blast/core/web/format.ts";
@@ -200,7 +200,7 @@ function WalletTagsToggle({ available, checked, onChange }: Readonly<{ available
   if (!available) return null;
   return <label className={styles.walletToggle}>
     Wallet tags
-    <Switch checked={checked} onCheckedChange={onChange} />
+    <Switch size="sm" aria-label="Wallet tags" checked={checked} onCheckedChange={onChange} />
   </label>;
 }
 

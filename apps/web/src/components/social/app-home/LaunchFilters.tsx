@@ -6,7 +6,7 @@ import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { replaceHomeUrl } from "./use-home-prefs";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { FollowingIcon, PieIcon } from "#web/components/blast-ui/Icons.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
@@ -32,7 +32,7 @@ export function filterLaunches(lanes: Lanes, held?: Positions, followed?: Readon
 function filterNotice(error: string | null, waiting: boolean, clear: () => void) {
   if (error) {
     const code = error === "Positions unavailable" ? "positions_unavailable" : "following_unavailable";
-    return <EmptyState compact role="alert" title={error} action={<Button size="sm" onClick={clear}>Clear filters</Button>}>
+    return <EmptyState compact role="alert" title={error} action={<KitButton size="sm" onClick={clear}>Clear filters</KitButton>}>
       <DiagnosticCode generic={error} message={diagnosticMessage(error, { code })} />
     </EmptyState>;
   }

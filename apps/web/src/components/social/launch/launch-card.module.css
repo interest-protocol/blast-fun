@@ -46,7 +46,6 @@
 .logo[data-f] .upload { background: var(--ink); color: var(--card); }
 .names { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; }
 .card [data-ui-field] {
-  --control-field: color-mix(in srgb, var(--ink) 5%, var(--card));
   --control-field-edge: inset 0 0 0 1px var(--hair-2), inset 0 1px 0 var(--card-lit);
 }
 .card [data-ui-input] { font-weight: 550; }
@@ -272,17 +271,44 @@
   border-top: 1px solid var(--hair);
   border-top-color: color-mix(in srgb, var(--hair) 72%, transparent);
 }
-.charges, .fundingActions { display: flex; flex-wrap: wrap; align-items: center; }
-.charges { justify-content: space-between; gap: .5rem 1rem; }
-.fundingActions { justify-content: center; gap: .25rem; }
-.fundingActions:empty { display: none; }
-.charge { justify-content: space-between; }
-.charges > :only-child { flex: 1; }
-.charge b { color: var(--ink); font-size: .875rem; overflow-wrap: anywhere; }
-.gas { display: contents; }
-.note { text-align: center; margin: 0; overflow-wrap: anywhere; }
+.charges { margin: 0; }
+.charge { justify-content: space-between; min-height: 1.75rem; }
+.charge dt { flex: none; }
+.charge dd {
+  margin: 0;
+  color: var(--ink);
+  text-align: end;
+  font-size: .875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.charge[data-total] { margin-top: .375rem; }
+.charge[data-total], .charge[data-total] dd { color: var(--ink); font-size: .9375rem; font-weight: 700; }
+.gas { margin: .375rem 0 0; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+.note {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 2.75rem;
+  text-align: center;
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.25rem;
+}
+.note:empty, .note:has(> :global(.sr-only):only-child) { position: absolute; min-height: 0; }
+.message { color: var(--muted); font-size: .875rem; text-align: center; overflow-wrap: anywhere; }
+.message[data-shortfall] { color: var(--ink); font-size: .9375rem; font-weight: 650; }
+.note .guidance > svg { color: var(--warn); }
+.note .guidance {
+  --control-icon: 1.125rem;
+  min-height: 2.75rem;
+  padding: 0;
+  color: var(--ink);
+  font-size: .875rem;
+  font-weight: 600;
+  white-space: normal;
+}
 .finish .launch {
-  --action-fill: linear-gradient(var(--blast-light-pink-ink), var(--action-press));
   inline-size: 100%;
   min-width: 0;
   overflow-wrap: anywhere;

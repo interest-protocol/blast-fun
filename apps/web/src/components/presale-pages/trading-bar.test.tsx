@@ -51,7 +51,10 @@ test("R3-34-AC-6: the open bar names its target and commitment action; pending a
       <SaleView detail={fixtureDetail(key)} nowMs={FIXTURE_NOW} viewerEntry={null} />
     </SocialViewerProvider>,
   ));
-  assert.match(html("mrdn"), /<div class="m-commitbar onSale"><span class="t"><b class="num">73.68% of target<\/b><span>Closes in 6h 12m<\/span><\/span><button class="btn btn-primary" disabled="" type="button">Commit USDC<\/button><\/div>/);
+  const bar = JSDOM.fragment(html("mrdn")).querySelector("div.m-commitbar.onSale");
+  assert.equal(bar?.querySelector(".t b.num")?.textContent, "73.68% of target");
+  assert.equal(bar?.querySelector(".t span")?.textContent, "Closes in 6h 12m");
+  assert.equal(bar?.querySelector('button.btn.btn-primary[type="button"]:disabled')?.textContent, "Commit USDC");
   const upcoming = html("sabl").match(/<div class="m-commitbar onSale">.*?<\/div>/)?.[0] ?? "";
   assert.match(upcoming, /Opens in 11d 0h/);
   assert.match(upcoming, /<time[^>]+>14 Oct ’26<\/time>/);

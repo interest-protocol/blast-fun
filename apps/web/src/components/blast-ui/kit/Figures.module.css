@@ -17,7 +17,7 @@
 }
 
 [data-blast-ui] .explain:focus-visible {
-  outline: 0.125rem solid var(--focus-color, var(--c-ink, #F5F5F7));
+  outline: 0.125rem solid var(--focus-color, var(--ink));
   border-radius: var(--rd-xs, 0.25rem);
 }
 
@@ -34,6 +34,6 @@
   inline-size: 2.75em;
   block-size: .5em;
   border-radius: 62.4375rem;
-  background: rgba(var(--c-fg-rgb, 255, 255, 255), .1);
+  background: var(--board-tint-10);
   vertical-align: middle;
 }

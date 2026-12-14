@@ -20,7 +20,7 @@ import {
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { CoinsHost } from "#web/components/social/coins/CoinsHost.tsx";
@@ -418,7 +418,7 @@ function GraduatedSession({ page, active, children }: Readonly<{
       iconUrl={identity.iconUrl}
     />
   ) : (
-    <EmptyState title="Trading couldn't load" role="alert" action={<Button onClick={() => router.refresh()}>Try again</Button>}>
+    <EmptyState title="Trading couldn't load" role="alert" action={<KitButton onClick={() => router.refresh()}>Try again</KitButton>}>
       The coin details could not be read. Try again shortly.
     </EmptyState>
   );

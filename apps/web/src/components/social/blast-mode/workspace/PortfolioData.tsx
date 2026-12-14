@@ -126,7 +126,6 @@ function PortfolioDayChange({ data, hidden }: Readonly<{ data: SocialPortfolio; 
   const change = todayChange(dockToday(data, [], null), hidden);
   if (!change) return null;
   return <span className={clsx(portfolioStyles.day, "num")} data-tone={change.tone ?? undefined}>
-    {change.tone ? <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" viewBox="0 0 24 24"><path d={change.tone === "up" ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} /></svg> : null}
     {change.text} today
   </span>;
 }

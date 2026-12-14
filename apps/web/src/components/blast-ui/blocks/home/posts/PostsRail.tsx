@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import Link from "next/link";
 
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
@@ -46,14 +46,14 @@ export function PostsRail({ talk, calls, onOpenCall }: Readonly<{
         <section className="hp-rc">
           <h3 className="hp-rh">Calls</h3>
           {calls.map((call) => (
-            <Button aria-label={call.label} className="hp-rr" key={call.id} onClick={() => onOpenCall(call.id)}>
+            <BoardAction surface="call" aria-label={call.label} key={call.id} onClick={() => onOpenCall(call.id)}>
               <AvatarBall decorative name={call.who} size="sm" src={call.avatar} tone={call.tone} toneKey={call.toneKey} />
               <span aria-hidden="true" className="hp-rn">
                 <b>{call.who}</b>
                 <small>{call.from ? `$${call.symbol} · from ${call.from}` : `$${call.symbol}`}</small>
               </span>
               <span aria-hidden="true" className="hp-mx num">{call.multiple}</span>
-            </Button>
+            </BoardAction>
           ))}
         </section>
       ) : null}

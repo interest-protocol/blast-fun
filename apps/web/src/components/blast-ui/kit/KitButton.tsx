@@ -1,8 +1,10 @@
 "use client";
 
+import { LoadingIndicator } from "../LoadingIndicator.tsx";
+import { ActionButton } from "./ActionButton.tsx";
 import clsx from "clsx";
 import { RouteLink as Link } from "../NavigationLink.tsx";
-import type { ComponentPropsWithRef, MouseEvent, ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode } from "react";
 
 import { CheckIcon } from "./icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
@@ -21,6 +23,8 @@ type KitButtonLook = {
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   /** `.block`: full width. */
   block?: boolean;
+  /** Grow to keep a long action label or asset name readable. */
+  wrap?: boolean;
   /** `.start`: content to the left, for a wide row-like button. */
   start?: boolean;
   /** A leading icon from `kit/icons.tsx`. Give it `className="k-ico"` when the button can be busy or done, so the ring or check replaces it. */
@@ -36,6 +40,7 @@ function classes(
     danger = false,
     size = "md",
     block = false,
+    wrap = false,
     start = false,
   }: KitButtonLook,
   done: boolean,
@@ -49,6 +54,7 @@ function classes(
     danger && "danger",
     size !== "md" && size,
     block && "block",
+    wrap && styles.wrap,
     start && "start",
     done && "is-ok",
     className,
@@ -60,13 +66,14 @@ export type KitButtonProps = Omit<
   "style" | "children"
 > &
   KitButtonLook & {
-    /**
-     * An action with a pending life: `busy` shows the thin ring and blocks
-     * presses (`aria-busy`), `done` swaps the face for a green check
-     * (`.is-ok`). Leave it out for an instant action.
-     */
-    status?: "idle" | "busy" | "done";
-  };
+    /** Optional explanation, e.g. focus the first incomplete field. Never submits. */
+    onUnavailablePress?: () => void;
+  } & (
+    /** Show a ring while busy and a check on completion. Both block additional presses. */
+    | { status?: "idle" | "busy" | "done"; loading?: never; loadingLabel?: never }
+    /** Label the pending state when it needs a spoken explanation. */
+    | { status?: never; loading: boolean; loadingLabel: string }
+  );
 
 /**
  * The board's labelled action (`.k-btn`). A native button; an unavailable
@@ -78,45 +85,39 @@ export function KitButton({
   danger,
   size,
   block,
+  wrap,
   start,
   icon,
   hotkey,
   status,
+  loading,
+  loadingLabel,
+  onUnavailablePress,
   className,
   children,
   type = "button",
-  onClick,
   ...props
 }: KitButtonProps) {
-  const blocked =
-    status === "busy" ||
-    status === "done" ||
-    props["aria-disabled"] === true ||
-    props["aria-disabled"] === "true";
   return (
-    <button
+    <ActionButton
       {...props}
-      aria-busy={status === undefined ? undefined : status === "busy"}
+      onUnavailablePress={onUnavailablePress}
+      focusableDisabled={!props.disabled && !loading}
+      aria-busy={loading || (status === undefined ? props["aria-busy"] : status === "busy")}
+      aria-disabled={status === "done" || props["aria-disabled"] || undefined}
       className={classes(
-        { variant, danger, size, block, start },
+        { variant, danger, size, block, wrap, start },
         status === "done",
         className,
       )}
-      onClick={(event: MouseEvent<HTMLButtonElement>) => {
-        if (blocked) {
-          event.preventDefault();
-          return;
-        }
-        onClick?.(event);
-      }}
       type={type}
     >
       {status === "busy" ? <Spinner weight="thin" /> : null}
       {status === "done" ? <CheckIcon className={clsx("k-ok", styles.success)} weight="thin" /> : null}
       {icon}
-      {children}
+      {loading ? <LoadingIndicator label={loadingLabel}>{children}</LoadingIndicator> : children}
       {hotkey ? <KeyChip>{hotkey}</KeyChip> : null}
-    </button>
+    </ActionButton>
   );
 }
 
@@ -124,14 +125,16 @@ export type KitButtonLinkProps = Omit<
   ComponentPropsWithRef<typeof Link>,
   "style" | "children"
 > &
-  KitButtonLook;
+  KitButtonLook & { compactOnPhone?: boolean };
 
 /** A place that looks like an action (Launch, Portfolio): the same look, link semantics. */
 export function KitButtonLink({
+  compactOnPhone,
   variant,
   danger,
   size,
   block,
+  wrap,
   start,
   icon,
   hotkey,
@@ -143,9 +146,9 @@ export function KitButtonLink({
     <Link
       {...props}
       className={classes(
-        { variant, danger, size, block, start },
+        { variant, danger, size, block, wrap, start },
         false,
-        className,
+        clsx(className, compactOnPhone && styles.compactOnPhone),
       )}
     >
       {icon}

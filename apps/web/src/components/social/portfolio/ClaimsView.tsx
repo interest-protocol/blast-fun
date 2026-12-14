@@ -1,7 +1,7 @@
 "use client";
 
 import { ClaimsLoadError } from "./ClaimsLoadError";
-import { DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import details from "../profile/Profile.module.css";
 import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ContinueSetup } from "../SignInGate.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -146,8 +146,8 @@ function ClaimsVesting({ data, nowMs, claims, organize }: Readonly<{ data: Claim
 
 function ClaimsSection({ fold, title, count, heading, children }: Readonly<{ fold: boolean; title: string; count?: number; heading?: string; children: ReactNode }>) {
   if (fold) {
-    return <details className={styles.claimsGroup}>
-      <DisclosureSummary>{title}{count == null ? null : <span className={styles.claimsCount}> · {count}</span>}</DisclosureSummary>
+    return <details className={details.breakdown}>
+      <summary>{title}{count == null ? null : <span className={styles.claimsCount}> · {count}</span>}</summary>
       {children}
     </details>;
   }

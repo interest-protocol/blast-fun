@@ -52,7 +52,7 @@ export function FieldInput({
   ...props
 }: FieldInputProps) {
   return (
-    <input
+    <FieldBoxInput
       {...props}
       className={fieldClasses({ size, num, mono, end }, className)}
       type={type}
@@ -67,6 +67,7 @@ export type FieldBoxProps = FieldLook & {
    * which must not sit inside a label.
    */
   element?: "label" | "div";
+  surface?: "default" | "toolbar";
   /** The input with its leading icon, prefix (`<span>$</span>`), trailing key chip, coin or button, in reading order. */
   children: ReactNode;
   /** Layout only (flex basis, width). */
@@ -80,6 +81,7 @@ export type FieldBoxProps = FieldLook & {
  */
 export function FieldBox({
   element = "label",
+  surface,
   size,
   num,
   mono,
@@ -89,7 +91,7 @@ export function FieldBox({
 }: FieldBoxProps) {
   const Element = element;
   return (
-    <Element className={fieldClasses({ size, num, mono, end }, className)}>
+    <Element className={fieldClasses({ size, num, mono, end }, clsx(surface === "toolbar" && styles.toolbar, className))}>
       {children}
     </Element>
   );
@@ -109,8 +111,8 @@ export type FieldBoxInputProps = Omit<ComponentPropsWithRef<"input">, "size" | "
 };
 
 /** The input inside a `FieldBox`; the box gives it its look. Name it with `aria-label` or a `FieldGroup` label. */
-export function FieldBoxInput({ type = "text", ...props }: FieldBoxInputProps) {
-  return <input {...props} type={type} />;
+export function FieldBoxInput(props: FieldBoxInputProps) {
+  return <input {...props} type={props.type ?? "text"} />;
 }
 
 export type FieldGroupProps = {
@@ -202,7 +204,7 @@ export function AmountField({
         {top}
       </div>
       <div className="k-amt-row">
-        <input
+        <FieldBoxInput
           {...props}
           autoComplete={autoComplete}
           id={id}

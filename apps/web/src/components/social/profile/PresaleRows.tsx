@@ -2,7 +2,7 @@
 
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
@@ -23,12 +23,12 @@ export function CallsList({ calls, hidden, onRetry }: Readonly<{ hidden: boolean
   }
   if (calls.status === "error") {
     return (
-      <EmptyState action={onRetry ? <Button onClick={onRetry} size="sm">Try again</Button> : null} role="alert" title="Backed presales could not load">
+      <EmptyState action={onRetry ? <KitButton onClick={onRetry} size="sm">Try again</KitButton> : null} role="alert" title="Backed presales could not load">
         {calls.message ?? diagnosticMessage("Nothing changed. Check your connection and try again.")}
       </EmptyState>
     );
   }
-  if (calls.value.calls.length === 0) return <EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} icon={<HelmetMark />} title="No public presale activity yet" />;
+  if (calls.value.calls.length === 0) return <EmptyState action={<KitButtonLink href="/presale" size="sm">Browse presales</KitButtonLink>} icon={<HelmetMark />} title="No public presale activity yet" />;
   return (
     <div className={styles.rows}>
       {calls.value.calls.map((call) => {
@@ -66,13 +66,13 @@ export function CreatedPresalesList({ presales, onRetry }: Readonly<{ presales: 
   }
   if (presales.status === "error") {
     return (
-      <EmptyState action={onRetry ? <Button onClick={onRetry} size="sm">Try again</Button> : null} role="alert" title="Your created presales could not load">
+      <EmptyState action={onRetry ? <KitButton onClick={onRetry} size="sm">Try again</KitButton> : null} role="alert" title="Your created presales could not load">
         {presales.message ?? diagnosticMessage("Check your connection and try again.")}
       </EmptyState>
     );
   }
   if (presales.value.length === 0) {
-    return <EmptyState action={<ButtonLink href="/create" size="sm">Create a presale</ButtonLink>} icon={<HelmetMark />} title="No created presales yet" />;
+    return <EmptyState action={<KitButtonLink href="/create" size="sm">Create a presale</KitButtonLink>} icon={<HelmetMark />} title="No created presales yet" />;
   }
   return (
     <div className={styles.rows}>

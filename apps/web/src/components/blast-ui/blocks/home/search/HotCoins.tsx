@@ -1,7 +1,8 @@
 "use client";
 
 import clsx from "clsx";
-import { Button } from "@base-ui/react/button";
+import actionStyles from "../../../kit/BoardAction.module.css";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import Link from "next/link";
 import type { MouseEvent, ReactNode } from "react";
 
@@ -130,6 +131,6 @@ function Card({ coin, index, onOpen, onChoose, option, children }: Readonly<{
       }
     : {};
   return href === undefined
-    ? <Button aria-current={coin.current} aria-label={coin.label} className={styles.card} onClick={() => onChoose?.(coin)} {...asOption}>{children}</Button>
-    : <Link aria-label={coin.label} className={styles.card} href={href} onClick={(event) => onOpen?.(coin, event)} {...asOption}>{children}</Link>;
+    ? <BoardAction surface="hotCoin" aria-current={coin.current} aria-label={coin.label} onClick={() => onChoose?.(coin)} {...asOption}>{children}</BoardAction>
+    : <Link aria-label={coin.label} className={actionStyles.card} href={href} onClick={(event) => onOpen?.(coin, event)} {...asOption}>{children}</Link>;
 }

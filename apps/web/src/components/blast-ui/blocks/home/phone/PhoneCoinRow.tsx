@@ -21,6 +21,7 @@ import { missingFigureWords, shownCount, tradeDescription, type TradePop } from 
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
+import tradeStyles from "../../../kit/QuickTrade.module.css";
 import styles from "./PhoneCoinRow.module.css";
 import standout from "../Standout.module.css";
 import { progressLead } from "../RowProgress.tsx";
@@ -81,7 +82,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   return (
     <div className={clsx("m-qbw", styles.wrap)} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
-      <div className={styles.actions} data-long-amount={(quickBuy?.amount.length ?? 0) > 10 || undefined}>
+      <div className={clsx(styles.actions, tradeStyles.phoneActions)} data-long-amount={(quickBuy?.amount.length ?? 0) > 10 || undefined}>
         {sell ? <span className={styles.sell}>{sell}</span> : null}
         {bolt}
       </div>

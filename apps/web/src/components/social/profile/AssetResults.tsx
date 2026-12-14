@@ -4,13 +4,13 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { PnlCardButton } from "./PnlCardButton";
 import { tradeReturn } from "./trade-result";
 import { canCreatePnlCard, pnlFigure } from "./pnl-model";
 import styles from "./Profile.module.css";
 
-const FILTERS = [["all", "All"], ["open", "Open"], ["closed", "Closed"]] as const;
+const FILTERS = [{ value: "all", label: "All" }, { value: "open", label: "Open" }, { value: "closed", label: "Closed" }] as const;
 
 function positionStatus(asset: SocialPnl["assets"][number], complete: boolean) {
   if (!complete || asset.basis_usd === null) return "";
@@ -24,14 +24,14 @@ function resultFigure(label: string, value: string | null) {
 
 /** Keep fully sold assets discoverable even when they no longer have a balance. */
 export function AssetResults({ assets, complete, owner }: Readonly<{ owner?: string; assets: SocialPnl["assets"]; complete: boolean }>) {
-  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>("all");
   const [open, setOpen] = useState(false);
   const rows = assets.filter(asset => filter === "all" || positionStatus(asset, complete).toLowerCase() === filter);
   return <details className={styles.results} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>PnL by coin</summary>
     {open ? <>
       <div className={styles.profilePair}>
-        <Segmented label="PnL positions" options={FILTERS} value={filter} onChange={setFilter} />
+        <Seg aria-label="PnL positions" items={FILTERS} size="lg" fit value={filter} onValueChange={setFilter} />
         <span>Since launch</span>
       </div>
       {!rows.length ? <div className={styles.profilePair}>No matching trades.</div> : null}

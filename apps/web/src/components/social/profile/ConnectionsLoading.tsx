@@ -8,7 +8,7 @@ import { ConnectionTabs } from "./ConnectionTabs";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import styles from "./Connections.module.css";
 
 export function ConnectionRowsLoading({ tab = "connections", count }: Readonly<{ tab?: string; count?: number }>) {

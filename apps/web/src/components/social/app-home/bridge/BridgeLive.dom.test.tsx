@@ -159,7 +159,14 @@ test("signed out, an amount gets Mayan's rate in the board's form: amount, route
     // The worst case sits on the form, above the button, with no press needed to see it.
     // The coin's fallback letter sits between the two, decorative and aria-hidden.
     assert.match(panel.q(".ws-rows")?.textContent ?? "", /At least[^0-9]*24\.42\d* SUI/);
-    await panel.click(panel.q(".ws-dt"));
+    const details = panel.q(".ws-dt");
+    assert.ok(details);
+    assert.equal(details.getAttribute("aria-expanded"), "false");
+    assert.equal(details.querySelectorAll("[data-ui-chevron]").length, 1);
+    assert.ok(details.querySelector(".num")?.textContent);
+    await panel.click(details);
+    assert.equal(details.getAttribute("aria-expanded"), "true");
+    assert.equal(details.getAttribute("aria-controls"), panel.q(".ws-q")?.id);
     // Details keeps what the form does not already show.
     assert.match(panel.q(".ws-q")?.textContent ?? "", /Slippage/);
     assert.equal(asked.quotes.length, 1, "one quote for the settled amount");

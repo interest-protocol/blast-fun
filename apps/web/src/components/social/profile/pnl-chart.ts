@@ -1,3 +1,4 @@
+import { pnlPaint } from "#web/components/blast-ui/artwork-colors.ts";
 import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
 
 type Point = readonly [number, number];
@@ -34,8 +35,8 @@ function smooth(points: Point[]) {
 function marker([x, y]: Point, label: "BUY" | "SELL", color: string) {
   const sale = label === "SELL";
   const ty = y < 425 ? y + 42 : y - 23;
-  return `<circle cx="${x}" cy="${y}" r="9" fill="${sale ? color : "#0A0A0D"}" stroke="${sale ? "#0A0A0D" : "#F5F5F7"}" stroke-width="3.5"/>
-    <text x="${x}" y="${ty}" font-size="24" font-weight="700" letter-spacing="0.1em" text-anchor="middle" fill="${sale ? color : "#D1D1D6"}">${label}</text>`;
+  return `<circle cx="${x}" cy="${y}" r="9" fill="${sale ? color : pnlPaint.canvas}" stroke="${sale ? pnlPaint.canvas : pnlPaint.ink}" stroke-width="3.5"/>
+    <text x="${x}" y="${ty}" font-size="24" font-weight="700" letter-spacing="0.1em" text-anchor="middle" fill="${sale ? color : pnlPaint.label}">${label}</text>`;
 }
 
 export function chart(series: Series | null, color: string, right: number) {
@@ -54,8 +55,8 @@ export function chart(series: Series | null, color: string, right: number) {
   const last = points.at(-1)!;
   const d = smooth(points);
   return `<g mask="url(#cmk)">
-    <line x1="560" x2="1222" y1="${first[1]}" y2="${first[1]}" stroke="#F5F5F7" stroke-opacity=".32" stroke-width="2" stroke-dasharray="7 8"/>
+    <line x1="560" x2="1222" y1="${first[1]}" y2="${first[1]}" stroke="${pnlPaint.ink}" stroke-opacity=".32" stroke-width="2" stroke-dasharray="7 8"/>
     <path d="${d}L${last[0]} 680L${first[0]} 680Z" fill="url(#car)"/>
-    <path d="${d}" fill="none" stroke="#FF4C98" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="${d}" fill="none" stroke="${pnlPaint.pink}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
   </g>${series.buy ? marker(first, "BUY", color) : ""}${series.sell ? marker(last, "SELL", color) : ""}`;
 }

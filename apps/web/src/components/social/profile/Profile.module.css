@@ -26,18 +26,12 @@
 .crewCardPreviewArtwork { flex: 1; min-height: 0; border-radius: var(--r-sm); background: var(--chip); }
 .crewCardPreviewDetails { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; font-size: 0.875rem; line-height: 1.4; }
 /* Follow on a profile: 40 high, ink; "Following" and hover "Unfollow" (§3.3). */
-.follow { min-width: 7.25rem; transition: transform 140ms ease-out, opacity 140ms ease-out; }
-.follow:active:not([aria-disabled="true"]) { transform: scale(.97); }
-.follow[aria-disabled="true"] { opacity: .7; cursor: wait; }
-@media (prefers-reduced-motion: reduce) { .follow { transition: none; } .follow:active:not([aria-disabled="true"]) { transform: none; opacity: .7; } }
-.follow[data-state="following"] { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair-2); }
+.follow { min-width: 7.25rem; }
 .follow .lHover { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  .follow[data-state="following"]:not([aria-disabled="true"]):hover { background: var(--down-soft); color: var(--down); box-shadow: none; opacity: 1; }
   .follow[data-state="following"]:not([aria-disabled="true"]):hover .lOn { display: none; }
   .follow[data-state="following"]:not([aria-disabled="true"]):hover .lHover { display: inline; }
 }
-.followRetry { min-height: max(44px, 2.75rem); background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline; padding: 0.5rem 0 0.5rem 0.5rem; }
 .followError { font-size: 0.75rem; color: var(--down); margin: 0.375rem 0 0; text-align: right; overflow-wrap: anywhere; }
 
 /* The share sheet's quiet line (`PnlCardSheet`). */
@@ -181,7 +175,7 @@ a.prow:active { background: var(--hair); }
 .epPhoto { display: flex; align-items: center; gap: 1.0625rem; }
 .epAv { position: relative; flex: none; border-radius: 62.4375rem; }
 label.epAv { cursor: pointer; }
-.epBadge { position: absolute; right: 1px; bottom: 1px; width: 1.75rem; height: 1.75rem; border-radius: 62.4375rem; background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--hair-2), 0 0.125rem 0.375rem rgba(15, 14, 19, .12); display: grid; place-items: center; transition: transform var(--t2) var(--ease); }
+.epBadge { position: absolute; right: 1px; bottom: 1px; width: 1.75rem; height: 1.75rem; border-radius: 62.4375rem; background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--hair-2), 0 0.125rem 0.375rem var(--shade-12); display: grid; place-items: center; transition: transform var(--t2) var(--ease); }
 .epBadge svg { width: 0.9375rem; height: 0.9375rem; }
 @media (hover: hover) and (pointer: fine) { label.epAv:hover .epBadge { transform: scale(1.08); } }
 .epT { min-width: 0; display: flex; flex-direction: column; gap: 0.1875rem; line-height: 1.35; }
@@ -189,16 +183,8 @@ label.epAv { cursor: pointer; }
 .epT > span { font-size: 0.8125rem; color: var(--muted); text-wrap: pretty; }
 /* OA-13's other two picture choices (OA-44 keeps them): the gate's quiet small buttons, as its Create sheet's "Cover image" row has "Remove". */
 .epActs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.3125rem; }
-/* Saving (the gate's `<span class="spin"></span>Saving`). */
-.spin { width: 1.0625rem; height: 1.0625rem; flex: none; border-radius: 62.4375rem; border: 0.125rem solid currentColor; border-right-color: transparent; opacity: .9; animation: profile-spin .7s linear infinite; }
-@keyframes profile-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 1.4s; } }
 .field { display: flex; flex-direction: column; gap: 0.375rem; }
 .field label { font-size: 0.8125rem; font-weight: 600; }
-.input { height: 3.4375rem; display: flex; align-items: center; gap: 0.375rem; padding: 0 0.9375rem; border-radius: var(--r-sm); background: var(--field); box-shadow: inset 0 0 0 1px var(--hair-2); transition: box-shadow var(--t2) var(--ease-std); }
-.input:focus-within { box-shadow: var(--field-focus); }
-.input input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 1.0625rem; padding: 1px 0.125rem; } /* the gate keeps the browser's 1px 2px */
-[data-blast-ui] .input input:focus-visible { box-shadow: none; }
 .msg { font-size: 0.75rem; min-height: 1.0625rem; color: var(--muted); display: flex; align-items: center; gap: 0.375rem; margin: 0; }
 .msg[data-tone="bad"] { color: var(--down); }
 /* oa43's `.msg { margin-top: 3px }` (OA-44): a field's hint sits 9 px below its input, as the gate's `#epMsg`. */

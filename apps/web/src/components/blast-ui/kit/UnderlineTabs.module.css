@@ -26,14 +26,14 @@
 @media not all and (max-width: 760px) {
   .list .tab {
     font-size: 1.125rem;
-    color: color-mix(in srgb, var(--ink-2) 32%, var(--muted));
+    color: var(--tab-inactive);
   }
 }
 
 .list .tab[aria-selected="true"] { color: var(--ink); }
 .list .tab:focus-visible { outline: var(--blast-border-thin) solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-s); }
 @media (hover: hover) and (pointer: fine) {
-  .list .tab[aria-selected="false"]:hover { color: color-mix(in srgb, var(--ink-2), var(--ink) 65%); }
+  .list .tab[aria-selected="false"]:hover { color: var(--tab-hover); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .list .tab { transition: color 140ms var(--ease-std); }

@@ -26,6 +26,18 @@ test('new screens use the shared tabs, empty state and dropdown trigger', () => 
   assert.equal(lint('const x = <div className="segment emptyRow" />').length, 0);
 });
 
+test('vertical chevrons signal a disclosure, never a correction, retry or price', () => {
+  const alias = 'import { ControlChevron as Mark } from "#web/components/blast-ui/ControlChevron.tsx"; ';
+  assert.equal(lint(alias + 'const x = <Button><span>Add logo<Mark /></span></Button>')[0]?.messageId, 'chevronAction');
+  assert.equal(lint('const x = <Button aria-haspopup={false}>Retry<ControlChevron /></Button>')[0]?.messageId, 'chevronAction');
+  assert.equal(lint('const x = <span>+5%<ChevronUpIcon /></span>')[0]?.messageId, 'chevronAction');
+  assert.equal(lint('const x = <svg><path d="m6 15 6-6 6 6" /></svg>')[0]?.messageId, 'chevron');
+  assert.equal(lint(alias + 'const x = <Button aria-expanded={false}>Advanced<Mark /></Button>').length, 0);
+  assert.equal(lint('const x = <Button aria-haspopup="dialog">More<ControlChevron /></Button>').length, 0);
+  assert.equal(lint('const x = <summary>Details<ControlChevron /></summary>').length, 0);
+  assert.equal(lint('const x = <a href="/profile">Profile<NextIcon /></a>').length, 0);
+});
+
 test('the primitives themselves own the markup', () => {
   const file = 'apps/web/src/components/blast-ui/Segmented.tsx';
   assert.equal(lint('import { SegThumb } from "./SegThumb"; const x = <div className="seg" />', file).length, 0);

@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { PublicError, publicErrorMessage, responseError, responseDiagnostic, diagnosticMessage } from "#web/lib/errors.ts";
 
@@ -92,7 +92,7 @@ export function ProfileCrewCard({ callsign, own, loading = false }: Readonly<{ c
         {image ? <RetryingCardImage alt={`Season Zero ${CARD_EDITION_NAMES[card.edition]} card for @${callsign}, crew ${card.crew}`} className={styles.crewCardImage} height={1500} onGiveUp={() => setStatus(diagnosticMessage("Card preview unavailable. Try again.", { code: "invalid_response" }))} src={image} unoptimized width={2100} /> : null}
         <p aria-live="polite" hidden={!status} role="status">{status}</p>
         {own && image ? <a className="btn btn-ink" download={ownerCardFilename(callsign)} href={image}>Download PNG</a> : null}
-        {!busy && status ? <ButtonBase look="outline" onClick={() => void viewCard()}>Retry card</ButtonBase> : null}
+        {!busy && status ? <KitButton variant="line" onClick={() => void viewCard()}>Retry card</KitButton> : null}
       </Sheet>
     </div>
   );

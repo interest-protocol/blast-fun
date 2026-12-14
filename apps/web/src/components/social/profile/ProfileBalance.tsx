@@ -6,7 +6,7 @@ import { shortAddress } from "@blast/core/web/format.ts";
 import type { PortfolioSummary } from "#web/components/blast-ui/portfolio.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
-import { SelectField } from "#web/components/blast-ui/TextField.tsx";
+import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";

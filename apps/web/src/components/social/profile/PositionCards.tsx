@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
-import { SelectField } from "#web/components/blast-ui/TextField.tsx";
+import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { tradeResults } from "./trade-result";
 import { pnlFigure } from "./pnl-model";

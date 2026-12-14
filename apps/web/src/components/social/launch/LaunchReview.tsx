@@ -1,5 +1,6 @@
 "use client";
 
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLinkStatus } from "next/link";
@@ -13,7 +14,6 @@ import { CreateLaunchScene } from "../create/CreateLaunchScene";
 import { LaunchFlight } from "../create/LaunchFlight";
 import { AddressQrCode } from "../coins/AddressQrCode";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { Sheet, SheetClose, SheetCta } from "#web/components/blast-ui/Sheet.tsx";
 import { NO_VALUE, ppmPct, shortAddress } from "@blast/core/web/format.ts";
 import { LAUNCH_PUBLISH_STEPS } from "@blast/core/web/contracts/launch.ts";
@@ -374,11 +374,11 @@ function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, onR
 }>) {
   return <SheetCta className={clsx(cx(createSlots.launchAction), lcx(launchSlots.sheetCta))}>
     {note && (!onReset || !onLaunch) ? <p className={cx("snote")}>{note}</p> : null}
-    {done ? <ButtonLink className={lcx(launchSlots.block)} href={`/coin/${launchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
-      : error ? <Button className={lcx(launchSlots.block)} disabled={!onLaunch} onClick={onLaunch} size="lg" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</Button> : null}
+    {done ? <KitButtonLink className={lcx(launchSlots.block)} href={`/coin/${launchId}`} size="xl" variant="primary"><ViewCoinLabel /></KitButtonLink>
+      : error ? <KitButton className={lcx(launchSlots.block)} disabled={!onLaunch} onClick={onLaunch} size="xl" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</KitButton> : null}
     {onReset ? <>
       <p className={cx("snote")}>{resetNote}</p>
-      <Button className={lcx(launchSlots.block)} onClick={onReset} size="md" variant="secondary">{resetLabel}</Button>
+      <KitButton className={lcx(launchSlots.block)} onClick={onReset} size="md" variant="default">{resetLabel}</KitButton>
     </> : null}
   </SheetCta>;
 }

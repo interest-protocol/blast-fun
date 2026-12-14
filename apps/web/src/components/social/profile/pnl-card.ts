@@ -1,3 +1,4 @@
+import { pnlPaint } from "#web/components/blast-ui/artwork-colors.ts";
 import type { PnlAsset, PnlFigures } from "@blast/core/web/contracts/pnl.ts";
 import { canCreatePnlCard, pnlFigure } from "./pnl-model.ts";
 
@@ -40,19 +41,19 @@ function identity({ asset, days, period }: PnlCard, icon?: string) {
     : `<text x="70" y="185" font-size="26" font-weight="800" text-anchor="middle">${escapeSvgText([...asset.symbol][0]?.toUpperCase() ?? "?")}</text>`;
   const name = "$" + asset.symbol.replace(/^\$/, "");
   const size = Math.min(36, Math.floor((period ? 360 : 560) / Math.max(1, [...name].length)));
-  return `<rect x="44" y="150" width="52" height="52" rx="13" fill="#18181E"/>${image}
-    <text x="114" y="189" font-size="${size}" font-weight="800" letter-spacing="-.01em">${escapeSvgText(name)}${period ? `<tspan dx="16" font-size="22" font-weight="700" fill="#B5B5BF">${escapeSvgText(period)}</tspan>` : ""}</text>`;
+  return `<rect x="44" y="150" width="52" height="52" rx="13" fill="${pnlPaint.tile}"/>${image}
+    <text x="114" y="189" font-size="${size}" font-weight="800" letter-spacing="-.01em">${escapeSvgText(name)}${period ? `<tspan dx="16" font-size="22" font-weight="700" fill="${pnlPaint.subtle}">${escapeSvgText(period)}</tspan>` : ""}</text>`;
 }
 
 export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; fonts?: readonly string[] } = {}): string {
   if (!canCreatePnlCard(card.figures)) throw new Error("PnL is incomplete. Wait for prices and history to update.");
   const total = pnlFigure(card.figures.total_usd);
-  const color = total.tone === "up" ? "#3FD38B" : total.tone === "down" ? "#FF6B7E" : "#F5F5F7";
+  const color = total.tone === "up" ? pnlPaint.gain : total.tone === "down" ? pnlPaint.loss : pnlPaint.ink;
   const pct = card.returnText ?? "—";
   const size = Math.min(204, Math.floor((total.tone === "up" ? 840 : 490) / width(pct)));
   const dollars = Math.min(52, Math.floor(456 / (width(total.text) + .04 * total.text.length)));
   const line = card.asset ? executionSeries(card.asset, card.period, card.mark) : { portfolio: true, values: card.values ?? [] };
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" fill="#F5F5F7">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" fill="${pnlPaint.ink}">
     <defs>${fontCss(options.fonts)}${CARD_DEFS}${card.asset ? COIN_FADE : PORTFOLIO_FADE}</defs>
     ${FIELD}${chart(line, color, 44 + size * width(pct))}${LOCKUP}
     ${identity(card, options.coinIcon)}

@@ -18,7 +18,7 @@ import { callSocialApi } from "#web/components/social/social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
 
 import { lazy, Suspense, useState } from "react";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { ClaimsLoadError } from "../portfolio/ClaimsLoadError";
@@ -57,7 +57,7 @@ function rangeChange(read: ValueRead | undefined, hidden: boolean): Readonly<{ t
   return { text: `${up ? "+" : "−"}${usd(Math.abs(delta), 2)}${pct === null ? "" : ` (${signPct(pct).replace(/^\+/, "")})`}`, tone: up ? "up" : "down" };
 }
 
-const PERIODS = [["1w", "1W"], ["1m", "1M"], ["all", "All"]] as const;
+const PERIODS = [{ value: "1w", label: "1W" }, { value: "1m", label: "1M" }, { value: "all", label: "All" }] as const;
 const TrendPlot = lazy(() => import("./TrendPlot"));
 
 export default function ValueHistory({ scope, token }: Readonly<{ scope: string; token: AccessTokenSource }>) {
@@ -68,7 +68,7 @@ export default function ValueHistory({ scope, token }: Readonly<{ scope: string;
   return <section aria-label="Portfolio value history">
     <div className={styles.profilePair}>
       <b>Linked wallets · Value history</b>
-      <Segmented label="Value history range" options={PERIODS} value={range} onChange={setRange} />
+      <Seg aria-label="Value history range" items={PERIODS} size="lg" fit value={range} onValueChange={setRange} />
     </div>
     <div className={styles.profilePair}>Daily balances include transfers and rewards.</div>
     {read.status === "loading" ? <PendingPanel label="Reading daily balances" /> : null}

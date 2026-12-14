@@ -18,13 +18,13 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSocialViewer } from "../SignInGate.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { useState } from "react";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { scheduleRows, type ScheduleFilter } from "./received-schedules.ts";
 // The row shape lives with the profile rows these mirror; the Claims section wrapper with the portfolio.
 import rowStyles from "../profile/Profile.module.css";
 import styles from "./Claims.module.css";
 
-const FILTERS = [["receiving", "Receiving"], ["created", "Created"], ["history", "History"]] as const;
+const FILTERS = [{ value: "receiving", label: "Receiving" }, { value: "created", label: "Created" }, { value: "history", label: "History" }] as const;
 const TITLE = { receiving: "Schedules paying you", created: "Schedules you created", history: "Closed and canceled schedules" };
 
 /** Read the signer's existing schedules only when the portfolio found one. Actions stay on the schedule detail. */
@@ -53,7 +53,7 @@ export function ReceivedSchedules({ nowMs, hasSchedule, hidden, scope }: Readonl
   const schedules = !read.isError && read.data ? scheduleRows(read.data, filter) : undefined;
   return <section aria-labelledby="pf-received" className={styles.claimsPart}>
     <h3 className={styles.claimsH} id="pf-received">{TITLE[filter]}</h3>
-    <Segmented label="Vesting schedules" options={FILTERS} value={filter} onChange={setFilter} />
+    <Seg aria-label="Vesting schedules" items={FILTERS} size="lg" fit value={filter} onValueChange={setFilter} />
     {read.isError ? <ClaimsLoadError compact message={publicErrorMessage(read.error)} retry={() => void read.refetch()} title="Your schedules could not load" /> : null}
     {read.isError || schedules !== undefined ? null : <PendingPanel label="Loading your schedules" />}
     {schedules?.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="No matching schedules">Schedules for the active wallet appear here.</EmptyState> : null}

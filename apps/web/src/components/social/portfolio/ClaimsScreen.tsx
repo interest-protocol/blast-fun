@@ -5,7 +5,7 @@ import { publicErrorMessage } from "#web/lib/errors.ts";
 import { ClaimsLoadError } from "./ClaimsLoadError";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useQuery } from "@tanstack/react-query";
-import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useHomeWalletPortfolio } from "../app-home/use-trading-portfolio";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useAmountsHidden, useHydrated, useMePresales } from "../profile/use-profile-data";
@@ -105,7 +105,7 @@ function claimsMode(ready: boolean, signedIn: boolean, status: UseSocialAccount[
 function SignIn() {
   const gate = useSignInGate();
   if (gate.signedIn || gate.sessionPending) return null;
-  return <ButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="primary">Sign in</ButtonLink>;
+  return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="primary">Sign in</KitButtonLink>;
 }
 
 type Read<Data> = Readonly<{ data: Data | undefined; isError: boolean; refetch: () => Promise<unknown> }>;

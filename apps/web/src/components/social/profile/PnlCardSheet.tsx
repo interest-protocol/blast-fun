@@ -1,6 +1,6 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PendingStatus, SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import Image from "next/image";
@@ -20,10 +20,10 @@ function CardActions({ image, filename, sharing, status, share, shareOnX, retry 
 }>) {
   return <SheetCta className={styles.pnlCardActions}>
     {image ? <>
-      <ButtonBase look="ink" disabled={sharing} onClick={shareOnX}>{sharing ? <LoadingIndicator label="Preparing your card link">Share on X</LoadingIndicator> : "Share on X"}</ButtonBase>
+      <KitButton variant="primary" disabled={sharing} onClick={shareOnX}>{sharing ? <LoadingIndicator label="Preparing your card link">Share on X</LoadingIndicator> : "Share on X"}</KitButton>
       <a className="btn btn-line" download={filename} href={image.url}>Download PNG</a>
-      {typeof navigator !== "undefined" && navigator.canShare?.({ files: [image.file] }) ? <ButtonBase look="outline" disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share card</LoadingIndicator> : "Share card"}</ButtonBase> : null}
-    </> : status === "Card could not render. Try again." ? <ButtonBase look="outline" onClick={retry}>Retry card</ButtonBase> : null}
+      {typeof navigator !== "undefined" && navigator.canShare?.({ files: [image.file] }) ? <KitButton variant="line" disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share card</LoadingIndicator> : "Share card"}</KitButton> : null}
+    </> : status === "Card could not render. Try again." ? <KitButton variant="line" onClick={retry}>Retry card</KitButton> : null}
   </SheetCta>;
 }
 

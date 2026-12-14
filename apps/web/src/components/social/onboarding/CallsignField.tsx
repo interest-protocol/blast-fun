@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import clsx from "clsx";
 
 import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -18,7 +19,7 @@ export function CallsignField({ value, check, disabled = false, onChange }: Read
       <label htmlFor="blast-callsign">Call sign</label>
       <div className={styles.input}>
         <span aria-hidden="true" className={styles.pre}>@</span>
-        <input aria-describedby="blast-callsign-message" aria-invalid={message.tone === "bad" || undefined}
+        <FieldBoxInput aria-describedby="blast-callsign-message" aria-invalid={message.tone === "bad" || undefined}
           autoCapitalize="off" autoComplete="off" id="blast-callsign" maxLength={CALLSIGN_MAX_LENGTH}
           onChange={(event) => onChange(event.target.value)} readOnly={disabled} spellCheck={false} value={value} />
         <span className={styles.status}>{check.status === "checking" ? <span aria-hidden="true" className={styles.spin} /> : null}</span>

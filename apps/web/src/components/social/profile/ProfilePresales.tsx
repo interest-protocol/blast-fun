@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { BackedPresales } from "#web/components/presale-pages/BackedPresales.tsx";
-import { SelectField } from "#web/components/blast-ui/TextField.tsx";
+import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { PositionsList } from "../portfolio/HoldingsLists";
 import { useSocialAccount } from "../use-social-account";
 import { ClaimsLoadError } from "../portfolio/ClaimsLoadError";
@@ -15,7 +15,7 @@ import { backedTogether, inRightNowOf, ownInRightNow, trackTiles } from "./profi
 import { useAmountsHidden, useMePresales, useProfileCalls } from "./use-profile-data";
 import styles from "./Profile.module.css";
 
-const VIEWS = [["backed", "Backed"], ["created", "Created"], ["record", "Record"], ["saved", "Saved"]] as const;
+const VIEWS = [{ value: "backed", label: "Backed" }, { value: "created", label: "Created" }, { value: "record", label: "Record" }, { value: "saved", label: "Saved" }] as const;
 
 function AllBackings({ nowMs }: Readonly<{ nowMs: number }>) {
   const me = useMePresales(true, true);
@@ -64,11 +64,11 @@ function RecordList({ callsign, nowMs, own }: Readonly<{ callsign: string; nowMs
 }
 
 export default function ProfilePresales({ callsign, nowMs, own }: Readonly<{ callsign: string; nowMs: number; own: boolean }>) {
-  const [view, setView] = useState<(typeof VIEWS)[number][0]>("backed");
+  const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("backed");
   if (!own) return <RecordList callsign={callsign} nowMs={nowMs} own={own} />;
   return <>
     <div className={styles.profilePair}>
-      <Segmented label="Your presales" options={VIEWS} value={view} onChange={setView} />
+      <Seg aria-label="Your presales" items={VIEWS} size="lg" fit value={view} onValueChange={setView} />
     </div>
     {view === "created" ? <Created /> : null}
     {view === "record" ? <RecordList callsign={callsign} nowMs={nowMs} own={own} /> : null}

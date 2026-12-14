@@ -100,40 +100,6 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
 
 .note { margin: 0.125rem 0.25rem 0; font-size: 0.75rem; line-height: 1.45; color: var(--muted); }
 
-/* The switch: a 46×28 track, a 22px knob 3px in; on is ink with the ground-coloured knob. */
-.switch {
-  position: relative;
-  width: 2.875rem;
-  height: 1.75rem;
-  flex: none;
-  padding: 0;
-  border: 0;
-  border-radius: 62.4375rem;
-  background: var(--hair-2);
-  cursor: pointer;
-  transition: background var(--t3) var(--ease-std);
-}
-
-.switch::after {
-  content: "";
-  position: absolute;
-  top: 0.1875rem;
-  left: 0.1875rem;
-  width: 1.375rem;
-  height: 1.375rem;
-  border-radius: 50%;
-  transform-origin: left;
-  /* White in both themes (the board's #f5f5f7 on dark). */
-  background: var(--on-action);
-  transition: transform var(--t3) var(--ease), background var(--t3) var(--ease-std);
-}
-
-.switch:active:not([disabled])::after { transform: scaleX(1.136364); }
-.switch[aria-checked="true"] { background: var(--ink); }
-.switch[aria-checked="true"]::after { background: var(--bg); transform: translateX(1.125rem); }
-.switch[aria-checked="true"]:active:not([disabled])::after { transform: translateX(0.8125rem) scaleX(1.136364); }
-.switch[disabled] { cursor: not-allowed; opacity: .5; }
-[data-blast-ui] .switch:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: 0.125rem; box-shadow: none; }
 
 /* The explorer: the shared select, 180px. */
 .explorer { flex: none; width: 11.25rem; }
@@ -149,7 +115,7 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
   animation: settings-pulse 1.2s var(--ease-std) infinite alternate;
 }
 
-.skeleton.switchSize { width: 2.875rem; height: 1.75rem; }
+.skeleton.switchSize { width: 3.5rem; height: 2rem; }
 .skeleton.fieldSize { width: 11.25rem; height: 2.5rem; border-radius: var(--r-button); }
 .skeleton.line { width: 8.75rem; height: 0.75rem; border-radius: var(--r-inner); }
 
@@ -157,9 +123,6 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
 
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; }
-  .switch, .switch::after { transition: none; }
-  .switch:active:not([disabled])::after { transform: none; opacity: .7; }
-  .switch[aria-checked="true"]:active:not([disabled])::after { transform: translateX(1.125rem); opacity: .7; }
 }
 
 @media (max-width: 760px) {
@@ -175,17 +138,6 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
   .row :global(.seg) button { flex: 1; }
 }
 
-/*
- * The switch keeps a touch target of at least 44 × 44px however small the rem
- * scale draws it (about 25px tall at 320px): the hit area grows from the
- * switch's own box to 44px each way, and never shrinks below the 8px / 2px
- * reach it had.
- */
 @media (pointer: coarse) {
-  .switch::before {
-    content: "";
-    position: absolute;
-    inset: min(-8px, calc((100% - 44px) / 2)) min(-2px, calc((100% - 44px) / 2));
-  }
   .back { min-height: 44px; }
 }

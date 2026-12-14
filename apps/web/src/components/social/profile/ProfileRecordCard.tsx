@@ -4,7 +4,7 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { AssetResults } from "./AssetResults";
@@ -36,7 +36,7 @@ function canShare(value: SocialPnl | null): value is SocialPnl {
 }
 
 type Period = ReturnType<typeof usePeriodPnl>;
-const ranges = [["1w", "1W"], ["1m", "1M"], ["all", "All"]] as const;
+const ranges = [{ value: "1w", label: "1W" }, { value: "1m", label: "1M" }, { value: "all", label: "All" }] as const;
 
 function readFailure(read: Loadable<unknown>) {
   return read.status === "error" ? read.message ?? diagnosticMessage("Trading record unavailable.") : null;
@@ -94,7 +94,7 @@ function headline({ waiting, total }: ReturnType<typeof recordState>) {
 function periodControls(period: Period | undefined, share: ReturnType<typeof cardAction>) {
   if (!period) return null;
   return <div className={styles.range}>
-    <Segmented label="Trading PnL period" options={ranges} size="touch" value={period.range} onChange={period.setRange} />
+    <Seg aria-label="Trading PnL period" items={ranges} size="lg" fit value={period.range} onValueChange={period.setRange} />
     {share}
   </div>;
 }
