@@ -8,7 +8,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
 import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
-import { blankLaunchDraft, launchAmountDecimals, parseLaunchDraft, launchAmountsForTarget, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
+import { blankLaunchDraft, launchAmountDecimals, parseLaunchDraft, launchAmountsForTarget, launchDefaultAmounts, launchIssues, launchMaxAmount, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -85,6 +85,7 @@ export type LaunchState = Readonly<{
   saveConflict: boolean;
   logoUrl: string | null;
   logoPreview: string | null;
+  logoFailed: boolean;
   cover: SocialSaleCover | null;
   coverPreview: string | null;
   coverRemoving: boolean;
@@ -119,6 +120,9 @@ export type LaunchState = Readonly<{
   publishCancelled: boolean;
   deposit: LaunchFundingError["deposit"] | null;
   publishedLaunchId: string | null;
+  receiptError?: string | null;
+  /** Undefined while restoring progress, null if no paid step was found. */
+  receipt?: Readonly<{ launchId: string | null; coinPublished?: boolean; unconfirmed?: boolean }> | null;
   /** Advanced's state, here rather than in the card because pressing Launch opens the row holding the first error. */
   advancedOpen: boolean;
   recipientOpen: boolean;
@@ -178,6 +182,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     saveConflict: false,
     logoUrl: null,
     logoPreview: null,
+    logoFailed: false,
     cover: null,
     coverPreview: null,
     coverRemoving: false,
@@ -243,8 +248,12 @@ const emit = () => listeners.forEach((listener) => listener());
 export const launchStore = Object.freeze({
   get: (): LaunchState => state,
   set(change: Partial<LaunchState>): void {
+    const previous = state;
     // A new message is an alert unless its writer says it is a no in the wallet.
     state = { ...state, ...("publishError" in change ? { publishCancelled: false } : {}), ...change };
+    if (previous.selfAddress !== state.selfAddress || previous.draftEpoch !== state.draftEpoch || previous.draftId !== state.draftId) {
+      state = { ...state, receipt: undefined, receiptError: null };
+    }
     if (state.deposit && state.deposit.address !== state.selfAddress) {
       state = { ...state, deposit: null, publishError: null, publishCancelled: false, publishStep: null, sheetOpen: false };
     }
@@ -413,7 +422,11 @@ export function waitingOnPausedCetus(state: Pick<LaunchState, "draft" | "publish
 
 export const isCreatorRecipientIssue = (issue: LaunchIssue) => issue.path === "creator_fee_recipient" || issue.path === "creator_x_handle";
 
-export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raiseMinimum }: Pick<LaunchState, "draft" | "rules" | "logoUrl" | "logoPreview" | "publishing" | "raiseMinimum">): LaunchIssue[] {
+export function validFirstBuy({ first_buy: buy, quote_type: type }: LaunchState["draft"]) {
+  return buy >= 0 && buy <= launchMaxAmount(type) && Number(buy.toFixed(launchAmountDecimals(type))) === buy;
+}
+
+export function issuesOf({ draft, rules, logoUrl, logoPreview, logoFailed, publishing, raiseMinimum }: Pick<LaunchState, "draft" | "rules" | "logoUrl" | "logoPreview" | "publishing" | "raiseMinimum"> & { logoFailed?: boolean }): LaunchIssue[] {
   if (!rules) return [];
   const issues = launchIssues(draft, { rules, logoUrl: logoUrl ?? logoPreview }).map((issue) => {
     if (isCreatorRecipientIssue(issue) && draft.creator_fee_recipient?.trim().startsWith("@")) {
@@ -421,6 +434,12 @@ export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raise
     }
     return pausedCetusIssue(issue, draft, publishing);
   });
+  if (logoFailed && !issues.some(issue => issue.path === "logo")) {
+    issues.unshift({ section: "coin", path: "logo", message: "Upload the logo again." });
+  }
+  if (!validFirstBuy(draft) && !issues.some(issue => issue.path === "first_buy")) {
+    issues.push({ section: "buy", path: "first_buy", message: "Enter a valid first buy." });
+  }
   if (publishing) return issues;
   issues.push(...coinTextIssues(draft).map((issue): LaunchIssue => ({
     ...issue,
@@ -550,6 +569,7 @@ export function goToLaunchStep(step: LaunchStep): void {
 export type LaunchDraftBefore = Readonly<{
   draft: LaunchDraft;
   images: LaunchDraftImages;
+  logoFailed: boolean;
   draftId: string | null;
   accountId: string | null;
   draftEpoch: number;
@@ -710,7 +730,7 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   if (!canRestartLaunchDraft(state) || !launchDraftStarted(state)) return null;
   const before: LaunchDraftBefore = {
     draft: state.draft, draftId: state.draftId, accountId: state.accountId, draftEpoch: state.draftEpoch,
-    images: { logoUrl: state.logoUrl, cover: state.cover },
+    images: { logoUrl: state.logoUrl, cover: state.cover }, logoFailed: state.logoFailed,
     amountsFor: state.amountsFor, amountsTyped: state.amountsTyped,
     touched: state.touched, reviewed: state.reviewed, step: state.step,
   };
@@ -724,7 +744,7 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   if (!sameLaunchDraft(state.draft, next)) return null;
   if (before.images.logoUrl || before.images.cover) stageLaunchImages({ logoUrl: null, cover: null });
   launchStore.set({
-    amountsFor: next.quote_type, amountsTyped: false, suggestedQuote: null, touched: new Set(), reviewed: false,
+    logoFailed: false, amountsFor: next.quote_type, amountsTyped: false, suggestedQuote: null, touched: new Set(), reviewed: false,
     pendingReset: state.dirty ? crypto.randomUUID() : null,
   });
   setLaunchStep("coin");
@@ -753,7 +773,7 @@ export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
   if (!sameLaunchDraft(state.draft, before.draft)) return false;
   if (before.images.logoUrl || before.images.cover) stageLaunchImages(before.images);
   launchStore.set({
-    amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, suggestedQuote: null, touched: before.touched, reviewed: before.reviewed,
+    logoFailed: before.logoFailed, amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, suggestedQuote: null, touched: before.touched, reviewed: before.reviewed,
     pendingReset: null,
   });
   setLaunchStep(before.step);

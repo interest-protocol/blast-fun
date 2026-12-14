@@ -668,6 +668,12 @@ hand-rolls them.
   same frame, so focus and errors never detach from the edge. `FieldGroup size`:
   `md` 40 with 12px sides (search) or `lg` 44 with 12px corners and 14px sides
   (forms); without a size the frame follows its input.
+- **Chevron meaning.** Up/down opens or closes content, including menus
+  and pickers. Left/right navigates to another destination or steps through
+  items. A focus jump, scroll, retry or reset needs only its action label.
+  For missing fields, lead with an amber `AlertCircleIcon` and name the fix
+  (“Add logo”). Tapping it focuses the first problem. Keep read-only status
+  free of chevrons and show price movement with signed values.
 - **Dropdown triggers.** Menus, selects, coin pickers and disclosures use
   `DisclosureButton` or `SelectField`. The 16px chevron is built in and turns
   when open; features never draw their own arrow.

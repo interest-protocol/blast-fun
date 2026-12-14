@@ -79,7 +79,7 @@ for (const step of ["publish_coin", "post_quantum"]) {
   });
 }
 
-test("the launch refusal gives the signer an exact deposit before any signature", async () => {
+test("the launch refusal rounds the deposit up before any signature", async () => {
   const funding = { kind: "gas", balance_mist: "20000000", gas_mist: "2000000001", launch_mist: "1000000000" };
   await assert.rejects(publishLaunch({
     api: { getAccessToken: async () => "token", fetch: async () => Response.json({ error: { code: "insufficient_gas", funding } }, { status: 409 }) },
@@ -88,8 +88,8 @@ test("the launch refusal gives the signer an exact deposit before any signature"
     draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
     sign: () => assert.fail("unexpected signing"),
   }), {
-    deposit: { address, title: "Deposit 2.980000001 SUI", quoted: true },
-    message: "You have 0.02 SUI. You need 3.000000001 SUI in total. That includes a 2.000000001 SUI gas reserve and 1 SUI in launch costs. Code: insufficient_gas.",
+    deposit: { address, title: "Deposit 2.99 SUI", quoted: true },
+    message: "Unused gas stays in your wallet. Code: insufficient_gas.",
   });
 });
 
@@ -104,8 +104,8 @@ test("an older launch refusal reads the signer balance and uses the initial gas 
     draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
     sign: () => assert.fail("unexpected signing"),
   }), {
-    deposit: { address, title: "Deposit 1.999999999 SUI", quoted: true },
-    message: "You have 0.000000001 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas.",
+    deposit: { address, title: "Deposit 2 SUI", quoted: true },
+    message: "Unused gas stays in your wallet. Code: insufficient_gas.",
   });
 });
 

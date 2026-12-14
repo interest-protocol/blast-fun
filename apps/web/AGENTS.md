@@ -44,6 +44,18 @@ calmer wording here. Use the
 [design system](../../docs/design-system/BLAST-DESIGN-SYSTEM.md) for layout and
 other design decisions.
 
+Design meme coin flows for people who skim. Make the next tap obvious and
+show its effect immediately. Keep the interaction fast and playful. If a
+sentence only explains what a control does, cut it or show the result in the
+control. Keep blockers and real costs visible. Use compact amounts by default
+and reveal precision on demand when it matters. Always calculate and validate
+in exact base units. Show UI changes with a visual before and after.
+
+Use up/down chevrons only when a tap reveals or hides content or opens a
+picker. Reserve left/right chevrons for navigation. For missing fields,
+use an amber `AlertCircleIcon` and a short action that focuses the field.
+Skip chevrons on retries, resets, scroll actions, status and price changes.
+
 Follow [Grouping and dividers](../../docs/design-system/BLAST-DESIGN-SYSTEM.md#grouping-and-dividers)
 on every route. Use space for hierarchy and let short screens scroll. Run
 `composition.test.ts` and check open and closed states in the browser. Explain

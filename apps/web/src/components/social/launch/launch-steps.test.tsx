@@ -282,10 +282,10 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   // the creator learns they pay before Launch.
   const paid = launchCard({ ...done, networkFees: "wallet" });
   assert.match(text(paid), /Gas reserve 2 SUI/);
-  assert.match(paid, /Unused SUI stays in your wallet/);
-  assert.match(text(paid), /Verify your selected wallet to check your SUI balance/);
+  assert.match(paid, /Unused gas stays in your wallet/);
+  assert.match(text(paid), /Verify your selected wallet/);
   const blast = launchCard({ ...done, networkFees: "blast" });
-  assert.doesNotMatch(text(blast), /Gas reserve/);
+  assert.match(blast, /data-launch=""[^>]*disabled=""/, "an unsupported gas payer cannot submit");
   assert.doesNotMatch(text(aside), /Three signatures/);
   // No estimate repeats the money sentence.
   assert.doesNotMatch(aside, /≈/);
@@ -303,8 +303,8 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   assert.deepEqual(signs, [`Create \$${done.draft.symbol}`, `Register \$${done.draft.symbol}`, "Start trading"]);
   // The card names the coin on its own action, as presale Publish does.
   assert.match(aside, /<button[^>]*>Launch \$PIP<\/button>/);
-  assert.doesNotMatch(launchCard({ ...done, logoUrl: null }), /data-launch=""[^>]*disabled=""/, "a missing logo is the creator's to fix, so Launch stays pressable and answers");
-  assert.match(text(launchCard({ ...done, logoUrl: null })), /Add a logo to launch/);
+  assert.match(launchCard({ ...done, logoUrl: null }), /data-launch=""[^>]*disabled=""/, "a missing logo blocks launch");
+  assert.match(text(launchCard({ ...done, logoUrl: null })), /Add logo/);
 });
 
 test("Launch is one action with one reason line, and the right column never draws a second", () => {
@@ -313,7 +313,7 @@ test("Launch is one action with one reason line, and the right column never draw
   const card = launchCard(blocked);
   assert.equal(card.match(/data-launch=""/g)?.length, 1);
   assert.equal(primary(card), 1);
-  assert.equal(text(card).match(/to launch\./g)?.length, 1);
+  assert.equal(text(card).match(/Add logo/g)?.length, 1);
   const preview = renderToStaticMarkup(<LaunchPreview state={blocked} />);
   assert.doesNotMatch(preview, /data-launch|How it appears|Bonding/);
   assert.equal(primary(preview), 0);
@@ -406,10 +406,10 @@ test("a step is checked only once it is finished, and Launch says only what is m
   const issues = issuesOf(state);
   const open = (step: LaunchStep) => issues.some((issue) => stepOfIssue(issue) === step);
   assert.deepEqual(LAUNCH_STEPS.filter((step) => stepDone(LAUNCH_STEPS, step, state.step, open)), ["curve", "details"]);
-  assert.equal(launchBlockedReason(state, issues), "Add a name and a logo to launch.");
+  assert.equal(launchBlockedReason(state, issues), "Add name and logo");
   const badSite = { ...done, step: "review" as const, draft: { ...done.draft, site: "not a website" } };
   assert.equal(launchBlockedReason(badSite, issuesOf(badSite)), "Fix the links to launch.");
-  assert.match(text(launchCard(state)), /Add a name and a logo to launch\./);
+  assert.match(text(launchCard(state)), /Add name and logo/);
 });
 
 

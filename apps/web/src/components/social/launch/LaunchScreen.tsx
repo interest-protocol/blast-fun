@@ -31,7 +31,7 @@ import { LaunchPreview } from "./LaunchPreview";
 import { LaunchSheet } from "./LaunchReview";
 import { amountsOpen, canRequestLaunchEdit, canRestartLaunchDraft, canStartAnotherLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchCannotProceed, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
 import { lcx, launchSlots } from "./lcx";
-import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
+import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchReceipt, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -51,7 +51,7 @@ export function StepBody({ state, onLogo, reset }: Readonly<{ reset?: ReactNode;
     );
   }
   if (state.phase === "loading") return <LaunchLoadingFields />;
-  if (!state.rules) return null;
+  if (!state.rules) return <LaunchLoadingFields />;
   return <LaunchCard reset={reset} form={{ state, issues, rules: state.rules }} onLogo={onLogo} />;
 }
 
@@ -328,6 +328,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
   useLaunchLoad({ context, signedIn: viewer.signedIn, sessionPending: viewer.sessionPending === true, ready: status === "ready", accountId: viewer.signedIn ? account?.account_id ?? null : null, api });
   const save = useLaunchSave(api, state);
   const images = useLaunchImages(api, save);
+  useLaunchReceipt(state);
   const launch = useLaunchPublish(api, save, privy);
   const edit = useLaunchDraftEdit(api);
   const resetFresh = useFreshLaunchReset(api);
@@ -340,9 +341,10 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
 
   const identity = useActiveWallet(status === "ready" && context.publish.available);
   const selfAddress = identity.wallet?.address ?? null;
+  const verified = !!selfAddress && !identity.isPending && !identity.isError && !!viewer.getAccessToken;
   useLayoutEffect(() => {
-    launchStore.set({ selfAddress, networkFees: selfAddress === null ? null : "wallet" });
-  }, [selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
+    launchStore.set({ selfAddress, networkFees: verified ? "wallet" : null });
+  }, [verified, selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
 
   // Neither draws anything: one reads the wallet, the other the price the page waits for.
   const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
