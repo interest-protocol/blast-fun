@@ -38,7 +38,7 @@ function eventUsd(event: HistoryEvent) {
     return quantityOf(event);
   }
   const amount = exactDecimal(event.usd_value);
-  if (!amount) return "USD unavailable";
+  if (!amount) return null;
   const value = fixedExact(amount, 2);
   return value === "0.00" && amount.n > 0n ? "<$0.01" : "$" + groupDigits(value);
 }
