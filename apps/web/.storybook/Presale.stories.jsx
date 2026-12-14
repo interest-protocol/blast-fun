@@ -5,7 +5,8 @@ import { QuotePicker } from '#web/components/social/create/QuoteSheet.tsx';
 import { createStore, issuesOf, useCreateState } from '#web/components/social/create/create-store.ts';
 import { cx } from '#web/components/social/create/cx.ts';
 
-export default { title: 'Presale/Raise' };
+const meta = { title: 'Presale/Raise' };
+export default meta;
 
 const quotes = CREATE_QUOTES.filter((coin) => coin.quote_type !== CREATE_TEST_SUI_QUOTE_TYPE);
 
