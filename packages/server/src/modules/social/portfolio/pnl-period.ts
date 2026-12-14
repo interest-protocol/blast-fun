@@ -123,7 +123,8 @@ export async function periodResult(db: ReadableDatabase, ledger: CostBasisLedger
     return mark == null || initial === null || point.realized === null ? null : usd(mark - point.basis - initial + point.realized);
   });
   const net = closingGain(values, samples, days, book, wallet, end);
-  const delta = known && net !== null && initial !== null && current.totals.unrealized_usd !== null ? net - initial : null;
+  const priced = ledger.observation !== undefined || current.totals.unrealized_usd !== null;
+  const delta = known && priced && net !== null && initial !== null ? net - initial : null;
   const change = delta === null ? null : usd(delta);
   const booked = realized === null ? null : usd(realized);
   const total = realized === null || delta === null ? null : usd(realized + delta);

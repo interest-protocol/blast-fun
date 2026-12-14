@@ -290,6 +290,10 @@ test("weekly PnL ends at the receipt timestamp and excludes a newer wallet price
   const result = await periodResult(prices, { rows, truncated: false, observation }, wallet("1", "200"), metadata, NOW, "1w");
   assert.deepEqual([result.start_ms, result.end_ms, result.total_usd], [end - week, end, "20.00"]);
   assert.equal(result.daily_usd.length, 8);
+  const unpriced = await periodResult(prices, { rows, truncated: false, observation }, wallet("1", null), metadata, NOW, "1w");
+  assert.deepEqual(unpriced, result);
+  const noClose = await periodResult(historical(), { rows, truncated: false, observation }, wallet("1", "200"), metadata, NOW, "1w");
+  assert.equal(noClose.total_usd, null);
 });
 
 test("weekly realized gains include original cost while the total counts only in-period gains", async () => {
