@@ -636,6 +636,41 @@ test("Create keeps typed fields through sign-in, creates a new draft, and ignore
   }
 });
 
+test("Presale resume uses the settled Privy session for both list and detail when a wallet cookie is present", async () => {
+  const previousFetch = globalThis.fetch;
+  const walletId = "00000000-0000-4000-8000-000000000001";
+  const privyId = "00000000-0000-4000-8000-000000000002";
+  const requests: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    const path = String(input);
+    const id = new Headers(init?.headers).get("authorization") === "Bearer token" ? privyId : walletId;
+    requests.push(`${init?.method} ${path}`);
+    if (path === `${SOCIAL_CREATE_DRAFTS_PATH}?catalog_quotes=1&limit=1&resume=true`) {
+      return Response.json({ next_cursor: null, items: [{ ...draftSummaryFields, draft_id: id }] });
+    }
+    if (draftIdFrom(input) !== id) return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    return Response.json(savedRecoveryDraft(id));
+  };
+  createStore.reset();
+  dom.window.sessionStorage.clear();
+  const screen = recoveryScreenHarness();
+  try {
+    await screen.render(false, null, "loading", true);
+    assert.deepEqual(requests, []);
+    await screen.render(true);
+    assert.deepEqual(requests, [
+      `GET ${SOCIAL_CREATE_DRAFTS_PATH}?catalog_quotes=1&limit=1&resume=true`,
+      `GET ${SOCIAL_CREATE_DRAFTS_PATH}/${privyId}?catalog_quotes=1`,
+    ]);
+    assert.equal(createStore.get().phase, "ready");
+    assert.equal(createStore.get().draftId, privyId);
+    assert.equal(createStore.get().dirty, false);
+  } finally {
+    await screen.close();
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("Try again reloads the same saved draft after a refused read, without autosaving a replacement", async () => {
   const originalFetch = globalThis.fetch;
   const draftId = "00000000-0000-4000-8000-000000000001";
