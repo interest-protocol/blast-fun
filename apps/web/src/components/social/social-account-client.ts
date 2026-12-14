@@ -69,7 +69,7 @@ export type SocialPrivySession = Readonly<{
  * well-formed 200 is `ready`; anything else (including a network failure) is
  * `error`. An aborted read rethrows the abort so the caller can drop it.
  */
-async function readSocialAccount(input: AccountRequest): Promise<SocialAccountState> {
+export async function readSocialAccount(input: AccountRequest): Promise<SocialAccountState> {
   const request = input.fetch ?? gatedFetch;
   const auth = await socialRequestAuth(input.getAccessToken);
   if (!auth) return { ...SOCIAL_ACCOUNT_ERROR, code: "authentication_unavailable", message: diagnosticMessage("Sign in again to read your account.", { code: "authentication_unavailable" }) };

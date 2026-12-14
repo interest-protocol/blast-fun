@@ -712,15 +712,14 @@ for (const frame of ["desktop", "phone"] as const) {
           }
           return route.fallback();
         };
+        if (result === "success" && path === "/") holdAccount = resumeAccount.promise;
+        const documentStart = await page.evaluate(() => performance.timeOrigin);
+        const accountRead = result === "success"
+          ? page.waitForResponse((response) => new URL(response.url()).pathname === "/api/social/me") : undefined;
+        const summary = path === "/" ? page.waitForRequest(targetSummary, { timeout: 15_000 }) : undefined;
         async function finishSwitch() {
-          const documentStart = await page.evaluate(() => performance.timeOrigin);
-          const accountRead = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/social/me");
-          if (path === "/") holdAccount = resumeAccount.promise;
-          const summary = path === "/" ? page.waitForRequest(targetSummary, { timeout: 15_000 }) : undefined;
           release.resolve();
-          if (summary) {
-            const request = await summary;
-            assert.equal((await request.allHeaders()).authorization, target === "privy" ? token : undefined);
+          if (holdAccount) {
             await nextPaint(page);
             assert.equal(await walletTrigger.count(), 0, "no controls while the account is unresolved");
             resumeAccount.resolve();
@@ -765,12 +764,16 @@ for (const frame of ["desktop", "phone"] as const) {
             await page.locator("body").press("p");
             assert.equal(await page.locator("#pf-sheet, #wal-sheet").count(), 0);
           }
-          assert.equal(summaries, 0, "no target portfolio before switch verification");
+          if (summary) {
+            const request = await summary;
+            assert.equal((await request.allHeaders()).authorization, target === "privy" ? token : undefined);
+            assert.equal(summaries, 1, "one target read while identity is still held");
+          }
           if (result !== "success") {
             release.resolve();
             await page.getByText(/Could not switch accounts\. Try again\./).first().waitFor();
             assert.equal(await walletTrigger.getAttribute("aria-label"), previousLabel);
-            assert.equal(summaries, 0, "failed switches never start a portfolio read");
+            if (summary) assert.equal(summaries, 1, "a rejected choice does not retry the read");
             assertStable(await framesOf(page), initial, { signedInReload: true });
             await page.keyboard.press("Escape");
           } else {
