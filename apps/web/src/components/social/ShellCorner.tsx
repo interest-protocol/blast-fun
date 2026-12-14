@@ -16,10 +16,8 @@ import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web
 
 import { DesktopCorner } from "#web/components/blast-ui/blocks/home/desktop/DesktopCorner.tsx";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
-import { useSoundEnabled } from "#web/components/blast-feel/feel-sound-pref.ts";
 
 import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
-import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useOnPhone } from "./app-home/use-home-board.ts";
 
 
@@ -30,12 +28,9 @@ export function ShellCorner() {
 
 function CornerDock() {
   const extras = useHeaderExtras();
-  const soundOn = useSoundEnabled();
-  const setSound = useSoundSwitch();
   return (
     <DesktopCorner
       links={{ docs: SITE_DOCS_URL, map: SITE_MAP_URL, telegram: SITE_TELEGRAM_URL, x: SITE_X_URL }}
-      sound={{ on: soundOn, onChange: (on) => setSound(on) }}
       soundKey={extras.soundKey}
       status={<ServiceStatus corner prices={extras.prices} />}
     />

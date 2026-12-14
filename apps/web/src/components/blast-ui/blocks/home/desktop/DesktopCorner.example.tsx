@@ -8,14 +8,14 @@ const examples: KitExample[] = [
     title: "Corner with Sound, X, Telegram, Docs, How Blast works and service status",
     frame: "desktop",
     height: 260,
-    render: () => <HomeFrameExample cornerSound={{ on: true }} />,
+    render: () => <HomeFrameExample corner="home" />,
   },
   {
     id: "desktop-corner-sound-off",
     title: "Corner, sound off",
     frame: "desktop",
     height: 260,
-    render: () => <HomeFrameExample cornerSound={{ on: false }} />,
+    render: () => <HomeFrameExample corner="page" />,
   },
 ];
 

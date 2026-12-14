@@ -500,25 +500,12 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   });
 
   t.mock.method(HTMLElement.prototype, "getBoundingClientRect", () => ({ top: 4, bottom: 26, left: 4, right: 80 }));
-  const monotonicNow = performance.now.bind(performance);
-  let audioTime = 0;
-  t.mock.method(performance, "now", () => monotonicNow() + audioTime);
-  let notes = 0;
-  const frequencies: number[] = [];
-  const param = () => ({
-    value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {},
+  let contexts = 0;
+  Object.defineProperty(window, "AudioContext", {
+    configurable: true,
+    value: class { constructor() { contexts++; } },
   });
-  const node = () => ({ connect() {}, disconnect() {} });
-  const audioContext = () => ({
-    currentTime: 0, state: "running", destination: node(),
-    createGain: () => ({ ...node(), gain: param() }),
-    createOscillator: () => ({
-      ...node(), type: "sine" as const,
-      frequency: { ...param(), setValueAtTime(hz: number) { frequencies.push(hz); } },
-      start() { notes++; }, stop() {},
-    }),
-    resume() {}, close() {},
-  });
+  t.after(() => { Reflect.deleteProperty(window, "AudioContext"); });
   const provenance = (checkpoint: number) => ({
     network: "mainnet", deployment_fingerprint: null, checkpoint, timestamp_ms: Date.now(), observed_ms: Date.now(), lag_ms: 0,
   });
@@ -566,12 +553,11 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
     return Response.json({ trades: rows, provenance: provenance(history.checkpoint) });
   });
   await act(async () => root.render(withQueryClient(client,
-    <FeelProvider audioContext={audioContext}>
+    <FeelProvider>
       <LiveScreen enabled><LegacyCoinScreen {...wal} poolKeys={[primary, secondary]} chart={<ChartTrades />} trade={null} legacy={false} /></LiveScreen>
     </FeelProvider>,
   )));
-  // A saved opt-in loads the synth asynchronously. Send the first gesture once it is ready.
-  await act(async () => { await import("#web/components/blast-feel/feel-mount.ts"); });
+  // Even a saved opt-in and a user gesture must leave market updates silent.
   document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Shift" }));
   const socket = await waitFor(() => live.sockets[0], "WAL socket", 5_000);
   await act(async () => {
@@ -597,7 +583,6 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await waitFor(() => rows().length === 1, "the older pinned trade survives an empty shared window", 2_000);
   assert.match(pill()?.textContent ?? "", /Buy 2\.5\sSUI/);
   const startedReads = poolReads.length;
-  const before = notes;
 
   const older = Array.from({ length: 17 }, (_, index) => ({
     ...shared(41, "1250000"), cursor: [41, 17 - index, 0, 0].join(":"),
@@ -605,11 +590,9 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await snapshot(42, [shared(42, "2500000"), ...older]);
   assert.equal(rows().length, 4);
   assert.match(pill()?.textContent ?? "", /Sell 2\.5\sDEEP/);
-  assert.equal(notes, before);
   assert.equal(flashes().length, 0);
   const delayed = shared(43, "2750000", 1);
   await emit({ kind: "swap", swap: delayed });
-  assert.equal(notes, before);
   assert.equal(flashes().length, 0);
 
   const fresh = shared(44, "3250000");
@@ -617,10 +600,8 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   assert.match(pill()?.textContent ?? "", /Sell 3\.25\sDEEP/);
   assert.equal(rows().length, 4);
   assert.equal(flashes().length, 1);
-  assert.equal(notes, before + 1);
   await emit({ kind: "swap", swap: fresh });
   assert.equal(flashes().length, 1);
-  assert.equal(notes, before + 1);
   assert.equal(poolReads.length, startedReads, "live fills issue no per-trade HTTP read");
   history = { checkpoint: 46, rows: [gap, alternate, earlier] };
   const queryKey = poolTradesKey(primary);
@@ -652,15 +633,12 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
     "only the unresolved pool retries, including the manual retry");
   assert.equal(pinnedReads.filter((path) => path.endsWith("/" + secondary.split(":")[1] + "/trades")).length, 1);
   assert.equal(flashes().length, 1);
-  assert.equal(notes, before + 1);
 
-  audioTime += 1_200;
   const resumed = shared(47, "3500000");
   await emit({ kind: "swap", swap: resumed });
   await emit({ kind: "swap", swap: resumed });
   assert.match(pill()?.textContent ?? "", /Sell 3\.5\sDEEP/);
   assert.equal(flashes().length, 2, "the next genuine fill flashes once");
-  assert.equal(notes, before + 2, "the next genuine fill plays once");
   assert.equal(poolReads.length, startedReads + pinnedReads.length);
 
   const unfinished = { ...earlier, cursor: "47:1:2:0", quote_amount: "4400000000" };
@@ -679,7 +657,6 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   assert.match(recent(), /4\.4\sSUI/, "the distinct missed fill is recovered");
   assert.doesNotMatch(recent(), /9\.75\sSUI/, "the alternate in the partial checkpoint is excluded by its writer marker");
   assert.equal(flashes().length, 2);
-  assert.equal(notes, before + 2);
 
   const pinned = { ...earlier, cursor: "48:1:0:0", timestamp_ms: Date.now(), quote_amount: "4500000000" };
   await act(async () => {
@@ -691,7 +668,6 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   assert.match(pill()?.textContent ?? "", /Buy 4\.5\sSUI/);
   assert.match(rows().map((row) => row.textContent).join(" "), /3\.5\sDEEP/);
   assert.equal(flashes().length, 3, "a genuinely new live pinned fill can flash during fallback");
-  assert.equal(notes, before + 2);
 
   const matchMedia = window.matchMedia.bind(window);
   t.mock.method(window, "matchMedia", (query: string) => ({
@@ -699,7 +675,6 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   }));
   container.setAttribute("data-blast-ui", "");
   container.setAttribute("data-amounts", "hidden");
-  audioTime += 1_200;
   const secondaryWindow = Array.from({ length: 20 }, (_, index) => ({
     ...shared(48, "4000000"), cursor: [48, 21 - index, 0, 0].join(":"),
   }));
@@ -707,16 +682,11 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   assert.match(container.querySelector('[aria-label="Chart trades"]')?.textContent ?? "", /48:1:0:0/,
     "a full secondary-pool window leaves the primary pool's latest chart marker visible");
   assert.equal(flashes().length, 3);
-  assert.equal(notes, before + 2);
   await emit({ kind: "swap", swap: { ...shared(49, "4000000"), side: "buy", usd_value: "1200" } });
-  assert.equal(notes, before + 3);
-  assert.equal(frequencies.at(-1), 590, "a masked large buy uses the regular buy tone");
   assert.equal(pill()?.hasAttribute("data-large"), false);
   container.setAttribute("data-amounts", "shown");
-  audioTime += 1_200;
   await emit({ kind: "swap", swap: { ...shared(50, "4000000"), side: "buy", usd_value: "1200" } });
-  assert.equal(notes, before + 4);
-  assert.equal(frequencies.at(-1), 660, "the same large buy uses the distinct tone when amounts are shown");
+  assert.equal(contexts, 0, "live fills never initialize Web Audio, even with a saved opt-in");
   assert.equal(pill()?.hasAttribute("data-large"), true);
 
   const sharedPrimary = {

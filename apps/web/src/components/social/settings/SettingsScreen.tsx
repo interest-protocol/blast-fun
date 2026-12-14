@@ -27,7 +27,6 @@ import { TOASTS } from "./settings-model";
 import { SettingsView, type SettingsMode } from "./SettingsView";
 import { loadLinkWalletDappKit, useLinkWallets } from "./use-link-wallets";
 import { useSettingsRecord, type SettingsRecord } from "./use-settings-record.ts";
-import { useSoundSwitch } from "./use-sound-switch";
 import { useSettingsSaver } from "./use-settings-saver";
 
 const zeroAtoms = 0n;
@@ -58,7 +57,6 @@ export function SettingsScreen() {
   const viewer = useSocialViewer();
   const { status, account: liveAccount, refresh } = useSocialAccount();
   const device = useDevicePrefs();
-  const toggleSound = useSoundSwitch();
   const toast = useToast();
   const run = useShellActions();
   const router = useRouter();
@@ -122,7 +120,6 @@ export function SettingsScreen() {
     <>
       <SettingsView
         accountReady={account !== null}
-        onSoundToggle={toggleSound}
         errorMessage={current?.status === "error" ? current.message : undefined}
         callsign={account?.callsign ?? null}
         celebrate={device.celebrate}

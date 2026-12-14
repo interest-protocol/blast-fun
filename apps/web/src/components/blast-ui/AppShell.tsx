@@ -85,7 +85,6 @@ export type AppShellProps = Readonly<{
   viewerError?: boolean;
   onRetryAccount?: () => void;
   onRetryPortfolio?: () => void;
-  onSoundToggle?: (enabled: boolean) => void;
   /** The cross-chain bridge is on: the wallet offers Bridge beside Deposit and Withdraw. */
   bridge?: boolean;
   /** Where "Sign in" goes without a sign-in sheet: `/sign-in?next=…`. */
@@ -255,18 +254,17 @@ function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
 }
 
 /** Desktop has its own dock. Guests on the phone need a profile trigger beside Sign in. */
-function PhoneHeaderSound({ home, guest, handle, onToggle, open, onOpenChange, profileRef }: Readonly<{
+function PhoneHeaderSound({ home, guest, handle, open, onOpenChange, profileRef }: Readonly<{
   home: boolean;
   guest: boolean;
   handle: MenuHandle<undefined>;
-  onToggle: AppShellProps["onSoundToggle"];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   profileRef: RefObject<HTMLButtonElement | null>;
 }>) {
   if (home) return null;
   return <>
-    <AudioMenu onToggle={onToggle} profile={{ open, onOpenChange, trigger: profileRef }} />
+    <AudioMenu profile={{ open, onOpenChange, trigger: profileRef }} />
     {guest ? (
       <BlastMenuTrigger
         aria-label="Profile menu"
@@ -506,7 +504,6 @@ function ShellFrame({
   viewerError = false,
   onRetryAccount,
   onRetryPortfolio,
-  onSoundToggle,
   bridge = false,
   signInHref,
   onSignOut,
@@ -621,7 +618,6 @@ function ShellFrame({
                 home={home}
                 guest={guest}
                 handle={accountMenu}
-                onToggle={onSoundToggle}
                 open={soundOpen}
                 onOpenChange={setSoundOpen}
                 profileRef={profileRef}

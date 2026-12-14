@@ -37,7 +37,6 @@ import { TapeNames } from "./buy-alerts/TapeNames";
 import { ShellPortfolioProvider } from "./shell-portfolio-context";
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import { WalletUnlinkHost } from "./settings/WalletUnlinkHost";
-import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
@@ -163,7 +162,6 @@ function SocialShellContent({
     pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
   });
   const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
-  const setSound = useSoundSwitch();
   const portfolio = useShellPortfolio({
     enabled: viewer.signedIn && !isHomePath(pathname) && !isLaunchOrProfile(pathname),
     accountId,
@@ -222,7 +220,6 @@ function SocialShellContent({
       onAccountMenuOpen={warmSettings}
       onRetryAccount={refreshAccount}
       onRetryPortfolio={portfolio.refresh}
-      onSoundToggle={setSound}
       overlays={
         <>
           <SignInSheet />

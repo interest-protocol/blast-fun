@@ -33,7 +33,6 @@ export type PhoneProfileMenuProps = Readonly<{
   switchingWallet?: boolean;
   onSignIn?: () => void;
   onQuickBuySettings?: () => void;
-  onSoundToggle?: (on: boolean) => void;
   onOpenChange?: (open: boolean) => void;
   /**
    * The phone frame the menu floats in (kit.css places it from the frame's bottom right).
@@ -43,7 +42,7 @@ export type PhoneProfileMenuProps = Readonly<{
 }>;
 
 /** Keep sound available to guests without exposing private profile links. */
-export function PhoneProfileMenu({ profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSoundToggle, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
+export function PhoneProfileMenu({ profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
   const root = usePortalContainer();
   const trigger = useRef<HTMLButtonElement>(null);
   const [soundOpen, setSoundOpen] = useState(false);
@@ -78,7 +77,7 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
-    <AudioMenu onToggle={onSoundToggle} profile={{ open: soundOpen, onOpenChange: setSoundOpen, trigger }} />
+    <AudioMenu profile={{ open: soundOpen, onOpenChange: setSoundOpen, trigger }} />
   </>;
 }
 
