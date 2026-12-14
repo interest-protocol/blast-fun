@@ -97,6 +97,7 @@ type Fixture = Readonly<{
   activity: readonly ChainActivityRow[];
   market(query: string, trades?: boolean): Promise<Response>;
   holders(query: string, trades?: boolean): Promise<Response>;
+  setNow(ms: number): void;
   cachedMarket(query: string): Promise<Response>;
   cachedHolders(query: string): Promise<Response>;
   holdersSql(query: string): Promise<readonly { sql: string; params: readonly unknown[] }[]>;
@@ -105,10 +106,10 @@ type Fixture = Readonly<{
   mine(callsign: string | null, query: string): Promise<Response>;
 }>;
 
-async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource: PresaleTermsReader = terms): Promise<void> {
+async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource: PresaleTermsReader = terms, now = Date.now()): Promise<void> {
   const database = await freshTestDatabase();
   const admin = createPool(database.url, { max: 4 });
-  const now = Date.now();
+  let routeNow = now;
   checkpoint = 60_000;
   const rows: ChainActivityRow[] = [
     // Maya's own history: a commit and its claim (1,000 tokens for $40), then trades on both wallets.
@@ -188,7 +189,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
       accounts,
       primary: () => webPool,
     });
-    const common = { database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: () => now, terms: termsSource };
+    const common = { database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: () => routeNow, terms: termsSource };
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     /* The production runtime gives HOLDERS a 10 s in-process cache. Without one here the cache key
@@ -223,6 +224,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
+      setNow(ms) { routeNow = ms; },
       now,
       admin,
       activity: rows,
@@ -309,6 +311,9 @@ async function graduateCurve(admin: Fixture["admin"]): Promise<void> {
     VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,42000,0)`, [hex("fa01"), CURVE, `${hex("f")}::cetus::Venue`, QUOTE]);
 }
 
+/** Drop the trades past the market watermark: the replica's commits after a read took its bounds. */
+const settle = (admin: Fixture["admin"]) =>
+  admin.query("DELETE FROM blast_infra_fixture.activity WHERE checkpoint > (SELECT checkpoint_hi_inclusive FROM watermarks WHERE pipeline = 'market')");
 /** A trade on CURVE's own curve: no sale, at its event's slot. */
 const onCurve = (at: number, side: "buy" | "sell", actor: string, dollars: number, checkpoint: number, extra: Partial<ChainActivityRow> = {}): ChainActivityRow =>
   ({ ...trade(side, actor, dollars, at), checkpoint, coin_type: CURVE, presale_id: null, venue: "blast_curve", ...extra });
@@ -363,7 +368,8 @@ test("chart returns are opt-in, use the cutoff price and leave daily pressure un
     assert.equal((await (await market(returns)).json()).change_7d_bps, null);
     const cutoff = now - 7 * DAY;
     const bucket = Math.floor(cutoff / (5 * MINUTE)) * 5 * MINUTE;
-    await seedChainRead(admin, { price_history: [
+    const first = bucket - DAY + MINUTE;
+    await seedChainRead(admin, { activity: [{ ...trade("buy", W.mayaA, 10, first), checkpoint: 40_010 }], price_history: [
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - DAY, usd_price: "0.02", as_of_ms: bucket - DAY + MINUTE, source: "pool" },
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket + 7 * DAY - 6 * HOUR - 5 * MINUTE, usd_price: "0.025", as_of_ms: bucket + 7 * DAY - 6 * HOUR - MINUTE, source: "pool" },
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - 5 * MINUTE, usd_price: "0.04", as_of_ms: bucket - MINUTE, source: "pool" },
@@ -380,6 +386,39 @@ test("chart returns are opt-in, use the cutoff price and leave daily pressure un
     assert.equal(change_launch_bps, 15000);
     assert.deepEqual(rest.windows, normal.windows);
     assert.equal("change_7d_bps" in await (await cachedMarket(coin)).json(), false);
+  }));
+
+test("old curve returns use stamped trades before the cutoff even after short-lived closes expire", { skip }, () =>
+  withFixture(async ({ admin, now, market }) => {
+    const returns = `${coin}&returns=1`;
+    const first = now - 23 * DAY;
+    const prior = now - 9 * DAY;
+    const after = now - 7 * DAY + 1;
+    const stamps = [first - DAY, first, prior, after];
+    await seedChainRead(admin, { activity: stamps.map((at, i) => ({
+      ...trade("buy", W.mayaA, 10, at), checkpoint: i === 0 ? 80_000 : 40_010 + i,
+    })) });
+    await seedChainRead(admin, { activity: [
+      { ...trade("buy", W.mayaA, 10, first - HOUR, null), checkpoint: 40_004 },
+      { ...trade("sell", W.mayaA, 10, prior + HOUR, null), checkpoint: 40_019 },
+    ] });
+    const empty = await (await market(returns)).json();
+    assert.deepEqual([empty.launch_usd, empty.open_7d_usd], [null, null]);
+    for (const [i, stamp] of stamps.entries()) {
+      await admin.query("INSERT INTO blast_infra_fixture.native_coin_prices VALUES ($1, $2, $3, $2)", [ORBIT, stamp, ["0.9", "0.01", "0.025", "0.7"][i]]);
+    }
+    const answer = await (await market(returns)).json();
+    assert.deepEqual([answer.launch_usd, answer.open_7d_usd], ["0.01", "0.025"]);
+    assert.deepEqual([answer.change_launch_bps, answer.change_7d_bps], [40000, 10000]);
+    await seedChainRead(admin, { activity: [
+      { ...trade("buy", W.mayaB, 10, first), checkpoint: 40_014 },
+      { ...trade("buy", W.mayaB, 10, prior), checkpoint: 80_001 },
+    ] });
+    await seedChainRead(admin, { price_history: [{
+      coin_type: ORBIT, resolution: "5m", bucket_ms: Math.floor(first / 300_000) * 300_000, usd_price: "0.02", as_of_ms: first, source: "pool",
+    }] });
+    const ambiguous = await (await market(returns)).json();
+    assert.deepEqual([ambiguous.launch_usd, ambiguous.open_7d_usd], [null, null]);
   }));
 
 test("gaps 1, 2, 8, 10: each window's opening price and move, per-side pressure, FDV, market cap and liquidity", { skip }, () =>
@@ -431,7 +470,11 @@ test("burnable presale FDV uses the indexed supply after a burn", { skip }, asyn
 });
 
 test("gap 3: holders carry their basis by the portfolio's rule; a named account only when it shares its portfolio", { skip }, () =>
-  withFixture(async ({ holders }) => {
+  withFixture(async ({ admin, holders }) => {
+    // The whale traded past the watermark: committed after the read took its bounds, so its balance and ledger may disagree.
+    const racing = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
+    assert.deepEqual(racing.holders.filter((holder) => holder.actor.type === "address").map((holder) => [holder.basis_usd, holder.basis_complete]), [[null, false]]);
+    await settle(admin);
     const page = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
     const byKey = new Map(page.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, holder]));
     assert.deepEqual([...byKey.keys()], [W.anon, "maya", "leo"], "largest first, maya's two wallets one holder, the pool left out");
@@ -443,10 +486,143 @@ test("gap 3: holders carry their basis by the portfolio's rule; a named account 
     const leo = byKey.get("leo")!;
     assert.deepEqual([leo.basis_usd, leo.basis_complete, leo.pnl_usd, leo.average_entry_usd], [null, false, null, null]);
     assert.equal(leo.value_usd, "12.50", "his balance's value is public");
-    // The anonymous wallet: chain data, answered. It holds exactly what it bought; the trades past the watermark do not count.
+    // The anonymous wallet: chain data, answered. It holds exactly what it bought.
     const anon = byKey.get(W.anon)!;
     assert.deepEqual([anon.basis_usd, anon.basis_complete, anon.value_usd, anon.pnl_usd, anon.pnl_multiple], ["1500.00", true, "1875.00", "375.00", "1.2500"]);
     assert.equal(anon.share_bps, 0);
+  }));
+
+test("exits=1 adds what each holder sold; unknown proceeds, a private portfolio and a reader that did not ask stay without", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    const exits = async () => {
+      const page = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&exits=1`), "home-holders-page", "public, s-maxage=10");
+      return Object.fromEntries(page.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, [holder.sold_atoms, holder.proceeds_usd]]));
+    };
+    await settle(admin);
+    // Maya sold 250 for $10 from her second wallet; the whale 50,000 for $2,000, before any buy the ledger saw. Leo is private.
+    assert.deepEqual(await exits(), { [W.anon]: ["50000000000000", "2000.00"], maya: ["250000000000", "10.00"], leo: [null, null] });
+    // A claim past the presale bound may be in a balance but never in the ledger: Maya is unknown until the next read.
+    await seedChainRead(admin, { activity: [row("presale_claim", W.mayaA, Date.now() + HOUR, { checkpoint: 9_000_000, coin_amount: "1000000000" })] });
+    assert.deepEqual((await exits()).maya, [null, null]);
+    await settle(admin);
+    // The presale pipeline ahead of the market at rest: a claim between the bounds is in her ledger, not yet her balance.
+    await admin.query(advanceWatermark(9_000_005, 0, "presale"));
+    await seedChainRead(admin, { activity: [row("presale_claim", W.mayaA, Date.now() + HOUR, { checkpoint: 9_000_001, coin_amount: "1000000000" })] });
+    assert.deepEqual((await exits()).maya, [null, null]);
+    await settle(admin);
+    // A newcomer that bought and never sold: a known zero.
+    const newcomer = hex("bb02");
+    await seedChainRead(admin, {
+      activity: [{ ...trade("buy", newcomer, 1, now - HOUR), checkpoint: 59_000 }],
+      coin_balances: [{ coin_type: ORBIT, owner: newcomer, balance: "25000000000", updated_checkpoint: 50_000 }],
+    });
+    assert.deepEqual((await exits())[newcomer], ["0", "0.00"]);
+    // One more sale by the whale, unpriced: its exits are unknown, not $2,000 over fewer tokens.
+    await seedChainRead(admin, { activity: [{ ...trade("sell", W.anon, 5, now - HOUR, null), checkpoint: 59_001 }] });
+    assert.deepEqual((await exits())[W.anon], [null, null]);
+    // Open tabs from before the fields refuse a holder that carries them.
+    const plain = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
+    assert.ok(plain.holders.every((holder) => !("sold_atoms" in holder) && !("proceeds_usd" in holder)));
+  }));
+
+test("presale exits respect the wallet snapshot and the pool accounting cutoff", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    await settle(admin);
+    const read = async () => (await cachedOk(await holders(`${coin}&limit=10&exits=1`))).holders
+      .find(holder => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
+    const lateWallet = hex("bf17");
+    await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, $3)",
+      [lateWallet, A.maya, new Date(now + HOUR).toISOString()]);
+    await seedChainRead(admin, { activity: [{ ...trade("sell", lateWallet, 1, now - HOUR), checkpoint: 57_010 }] });
+    assert.equal((await read()).proceeds_usd, "10.00");
+    await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 57012");
+    await seedChainRead(admin, { activity: [{ ...trade("sell", W.mayaA, 1, now - HOUR), checkpoint: 57_011, event_slot: 4_294_967_295 }] });
+    const guarded = await read();
+    assert.deepEqual([guarded.basis_usd, guarded.sold_atoms, guarded.proceeds_usd], [null, null, null]);
+  }));
+
+test("a curve coin's holders have their entry and exits, filling and graduated, by the portfolio's rule", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    const [trader, keeper, gifted] = [hex("cc01"), hex("cc02"), hex("cc03")];
+    const tokens = (count: number) => String(count * 1_000_000_000);
+    const balance = (owner: string, count: number) => ({ coin_type: CURVE, owner, balance: tokens(count), updated_checkpoint: 50_000 });
+    const setBalance = (owner: string, count: number) => admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = $3 WHERE coin_type = $1 AND owner = $2", [CURVE, owner, tokens(count)]);
+    const figures = async () => {
+      const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1`), "home-holders-page", "public, s-maxage=10");
+      return Object.fromEntries(page.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address,
+        [holder.basis_usd, holder.basis_complete, holder.average_entry_usd, holder.sold_atoms, holder.proceeds_usd]]));
+    };
+    const unknown = [null, false, null, null, null];
+    await launchCurve(admin, now, hex("de02"));
+    await seedChainRead(admin, {
+      activity: [
+        // $10 for 250 tokens, then 100 of them for $8: 150 left at $0.04.
+        onCurve(now - 9 * HOUR, "buy", trader, 10, 57_000),
+        onCurve(now - 8 * HOUR, "sell", trader, 8, 57_001, { coin_amount: tokens(100) }),
+        onCurve(now - 8 * HOUR, "buy", keeper, 4, 57_002),
+        // Maya's two wallets are one holder: bought on one, sold from the other.
+        onCurve(now - 8 * HOUR, "buy", W.mayaA, 2, 57_003),
+        onCurve(now - 7 * HOUR, "sell", W.mayaB, 1, 57_004),
+        onCurve(now - 7 * HOUR, "buy", W.leo, 1, 57_005),
+        // Another coin's trades by the same wallet are not this one's.
+        { ...trade("sell", trader, 500, now - 7 * HOUR), checkpoint: 57_006 },
+      ],
+      coin_balances: [balance(trader, 150), balance(keeper, 100), balance(W.mayaA, 25), balance(W.leo, 24), balance(gifted, 10)],
+    });
+    const filling = {
+      [trader]: ["6.00", true, "0.04", tokens(100), "8.00"],
+      [keeper]: ["4.00", true, "0.04", "0", "0.00"],
+      maya: ["1.00", true, "0.04", tokens(25), "1.00"],
+      leo: unknown, // keeps his portfolio private
+      [gifted]: [null, false, null, "0", "0.00"], // a transfer in: no known cost, and nothing sold
+    };
+    assert.deepEqual(await figures(), filling);
+    const tradesHidden = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1`, false), "home-holders-page", "public, s-maxage=10");
+    assert.ok(tradesHidden.holders.every((holder) => holder.sold_atoms === null && holder.proceeds_usd === null), "trading hidden: no exits");
+    // A trade committed after the read took its bounds may be in a balance but not in the ledger: that holder is
+    // unknown, the others stand. Maya's B wallet holds nothing, so only the trade can show her sale.
+    const pastBound = [onCurve(Date.now() + HOUR, "sell", keeper, 1, 9_000_000), onCurve(Date.now() + HOUR, "sell", W.mayaB, 1, 9_000_001)];
+    await seedChainRead(admin, { activity: pastBound });
+    const ahead = await figures();
+    assert.deepEqual([ahead[keeper], ahead.maya, ahead[trader]], [unknown, unknown, filling[trader]]);
+    await admin.query("DELETE FROM blast_infra_fixture.activity WHERE checkpoint >= 9000000");
+    assert.deepEqual(await figures(), filling);
+
+    await graduateCurve(admin);
+    assert.deepEqual(await figures(), filling, "graduating changes nobody's history");
+    // After it: 50 more sold on a pool for $10, one position with the curve's trades.
+    await seedChainRead(admin, { activity: [offCurve(now - 6 * HOUR, "sell", trader, 10, 57_010, { coin_amount: tokens(50) })] });
+    await setBalance(trader, 100);
+    assert.deepEqual((await figures())[trader], ["4.00", true, "0.04", tokens(150), "18.00"]);
+
+    // A pool trade from before the P&L period is unclassified, so its holder is unknown; curve trades need no classification.
+    const periodFrom = (checkpoint: number) => admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = $1", [checkpoint]);
+    await periodFrom(57_011);
+    const unclassified = await figures();
+    assert.deepEqual([unclassified[trader], unclassified[keeper]], [unknown, filling[keeper]]);
+    await periodFrom(1);
+
+    // One unpriced sale: the entry stands, the exits are unknown.
+    await seedChainRead(admin, { activity: [offCurve(now - 5 * HOUR, "sell", trader, 1, 57_011, { usd_value: null })] });
+    await setBalance(trader, 75);
+    assert.deepEqual((await figures())[trader], ["3.00", true, "0.04", null, null]);
+    // A pool buy in one transaction with a curve sell: the net amounts cannot say what was paid, so nothing is claimed.
+    await seedChainRead(admin, { activity: [onCurve(now - 4 * HOUR, "sell", keeper, 1, 57_012), offCurve(now - 4 * HOUR, "buy", keeper, 1, 57_012)] });
+    assert.deepEqual((await figures())[keeper], unknown);
+    // A trade the indexer could not resolve.
+    await seedChainRead(admin, { activity: [offCurve(now - 3 * HOUR, "buy", W.mayaB, 0, 57_013, { kind: "trade_unresolved", coin_amount: null, usd_value: null })] });
+    assert.deepEqual((await figures()).maya, unknown);
+  }));
+
+test("a tracked pool's coin, launched on no curve, claims no entry or exits from its partial trades", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    const { coinType } = INDEXED_POOL_COINS[0]!;
+    await seedChainRead(admin, {
+      activity: [{ ...trade("buy", W.anon, 10, now - HOUR), checkpoint: 57_000, coin_type: coinType, presale_id: null }, { ...trade("sell", W.anon, 4, now - HOUR), checkpoint: 57_001, coin_type: coinType, presale_id: null }],
+      coin_balances: [{ coin_type: coinType, owner: W.anon, balance: "150000000000", updated_checkpoint: 50_000 }],
+    });
+    const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(coinType)}&limit=10&exits=1`), "home-holders-page", "public, s-maxage=10");
+    assert.deepEqual(page.holders.map((holder) => [holder.basis_usd, holder.average_entry_usd, holder.sold_atoms, holder.proceeds_usd]), [[null, null, null, null]]);
   }));
 
 test("parity: a named holder's why is its latest active why on its own post about the coin, whatever its portfolio setting", { skip }, () =>
@@ -674,3 +850,67 @@ test("a holder's rockets are its newest thesis's, not an older post's", { skip }
     assert.equal(maya.why_entry_id, entry(mayaBuy!));
     assert.equal(maya.why_rockets, 1, "the count must be the newest thesis's own, not summed across posts");
   }));
+
+test("coin insights count distinct first-day buyers and rank public accounts even after a complete exit", { skip }, () =>
+  withFixture(async ({ admin, now, setNow, cachedHolders, holders }) => {
+    const start = Math.floor(now / DAY) * DAY;
+    const fresh = hex("f001");
+    const path = `?coin=${encodeURIComponent(CURVE)}&limit=1`;
+    const query = path + "&insights=1";
+    const read = async () => (await cachedOk(await holders(query))).insights;
+    await launchCurve(admin, now, hex("de02"));
+    await seedChainRead(admin, {
+      activity: [
+        { ...trade("sell", W.mayaA, 4, start - 1), checkpoint: 56_999 },
+        onCurve(start, "buy", W.mayaA, 4, 57_000),
+        onCurve(start, "sell", W.mayaB, 8, 57_001, { coin_amount: "100000000000" }),
+        { ...trade("buy", fresh, 7, start - 1), checkpoint: 56_998, presale_id: null, coin_type: QUOTE },
+        onCurve(start, "buy", fresh, 3, 57_002),
+        onCurve(start, "buy", fresh, 2, 57_003),
+        onCurve(start - 2, "buy", W.leo, 1, 57_004),
+        onCurve(start, "sell", W.leo, 30, 57_005, { coin_amount: "25000000000" }),
+      ],
+    });
+    assert.equal((await cachedOk(await cachedHolders(path))).insights, undefined);
+    const page = await cachedOk(await cachedHolders(query));
+    assert.deepEqual(page.insights?.buyers_today, { since_ms: start, wallets: 2, new_to_blast: 1 });
+    assert.deepEqual(page.insights?.public_traders?.map(t => [t.actor.callsign, t.bought_usd, t.sold_usd, t.holding_usd, t.pnl_usd]),
+      [["maya", "4.00", "8.00", "0.00", "4.00"]]);
+    assert.equal((await cachedOk(await holders(query, false))).insights, null);
+    assert.equal((await holders(query + "&insights=1")).status, 400);
+    assert.equal((await holders(path + "&insights=0")).status, 400);
+    await graduateCurve(admin);
+    assert.deepEqual((await read())?.public_traders, page.insights?.public_traders);
+    await seedChainRead(admin, { coin_balances: [{ coin_type: CURVE, owner: W.mayaA, balance: "1", updated_checkpoint: 57_006 }] });
+    assert.deepEqual((await read())?.public_traders, []);
+    setNow(start + DAY - 1);
+    assert.equal((await cachedHolders(query)).headers.get("cache-control"), "no-store");
+    setNow(start + DAY);
+    const next = await cachedOk(await cachedHolders(query));
+    assert.deepEqual(next.insights?.buyers_today, { since_ms: start + DAY, wallets: 0, new_to_blast: 0 });
+  }, terms, Date.UTC(2026, 0, 15, 12)));
+
+test("public trader totals include live holdings and omit missing costs, unclassified fills and hidden portfolios", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    await launchCurve(admin, now, hex("de02"));
+    const path = `?coin=${encodeURIComponent(CURVE)}&insights=1`;
+    const read = async () => (await cachedOk(await holders(path))).insights?.public_traders;
+    await seedChainRead(admin, {
+      prices: [{ coin_type: CURVE, usd_price: "0.02", as_of_ms: now, source: "pool" }],
+      activity: [onCurve(now - 100, "buy", W.mayaA, 10, 57_000)],
+      coin_balances: [{ coin_type: CURVE, owner: W.mayaB, balance: "250000000000", updated_checkpoint: 57_000 }],
+    });
+    assert.deepEqual((await read())?.map(t => [t.actor.callsign, t.holding_usd, t.pnl_usd]), [["maya", "5.00", "-5.00"]]);
+    await graduateCurve(admin);
+    await seedChainRead(admin, { activity: [offCurve(now - 50, "sell", W.mayaB, 18, 57_001, { coin_amount: "250000000000" })] });
+    await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type = $1", [CURVE]);
+    assert.deepEqual((await read())?.map(t => [t.holding_usd, t.sold_usd, t.pnl_usd]), [["0.00", "18.00", "8.00"]]);
+    await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [A.maya]);
+    assert.deepEqual(await read(), []);
+    await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [A.maya]);
+    await admin.query("UPDATE blast_infra_fixture.activity SET usd_value = NULL WHERE checkpoint = 57000");
+    assert.deepEqual(await read(), []);
+    await admin.query("UPDATE blast_infra_fixture.activity SET usd_value = 10, event_slot = 4294967295, venue = 'cetus' WHERE checkpoint = 57000");
+    await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 57001");
+    assert.deepEqual(await read(), []);
+  }, terms, Date.UTC(2026, 0, 15, 12)));
