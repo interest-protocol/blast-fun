@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { MIGRATOR_VENUES, type MigratorVenue as CreateVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { SUI_COIN_TYPE, SUI_USDT_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { CATALOG_QUOTE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { SALE_TAGLINE_MAX, socialSaleCoverSourceSchema, type SocialSaleCover } from "@blast/core/modules/social/contracts/sales.ts";
 import { socialUuidSchema } from "./primitives.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
@@ -143,9 +144,13 @@ export const CREATE_DEEP_QUOTE_TYPE = "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e
 /** Canonical mainnet hashiBTC, with eight decimal places. */
 export const CREATE_HASHI_BTC_QUOTE_TYPE = "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC";
 
-export type CreateQuote = Readonly<{ quote_type: string; symbol: "SUI" | "USDC" | "USDsui" | "WAL" | "DEEP" | "hashiBTC" | "TEST_SUI"; decimals: number; name: string; note: string }>;
+/**
+ * A quote coin's row. `symbol` is plain text, not a union: a new coin is one
+ * row here and one row in `CORE_COINS`, and nothing switches on the ticker.
+ */
+export type CreateQuote = Readonly<{ quote_type: string; symbol: string; decimals: number; name: string; note: string }>;
 
-export const CREATE_QUOTES: readonly CreateQuote[] = Object.freeze([
+export const PRESALE_QUOTES: readonly CreateQuote[] = Object.freeze([
   { quote_type: CREATE_SUI_QUOTE_TYPE, symbol: "SUI", decimals: 9, name: "Sui", note: "Target and prices in SUI" },
   { quote_type: CREATE_QUOTE_TYPE, symbol: "USDC", decimals: 6, name: "USD Coin", note: "Target and prices in dollars" },
   { quote_type: CREATE_USDSUI_QUOTE_TYPE, symbol: "USDsui", decimals: 6, name: "USDsui", note: "Target and prices in USDsui" },
@@ -153,6 +158,18 @@ export const CREATE_QUOTES: readonly CreateQuote[] = Object.freeze([
   { quote_type: CREATE_DEEP_QUOTE_TYPE, symbol: "DEEP", decimals: 6, name: "DeepBook", note: "Target and prices in DEEP" },
   { quote_type: CREATE_HASHI_BTC_QUOTE_TYPE, symbol: "hashiBTC", decimals: 8, name: "Hashi BTC", note: "Target and prices in hashiBTC" },
   { quote_type: CREATE_TEST_SUI_QUOTE_TYPE, symbol: "TEST_SUI", decimals: 9, name: "Test Sui", note: "Fake coins for testing" },
+]);
+
+/** Bonding launches can also use the pool-priced coins. Keep presale admission unchanged. */
+export const CREATE_QUOTES: readonly CreateQuote[] = Object.freeze([
+  ...PRESALE_QUOTES,
+  ...CATALOG_QUOTE_COINS.map((coin) => ({
+    quote_type: coin.coinType,
+    symbol: coin.symbol,
+    decimals: coin.decimals,
+    name: coin.name,
+    note: `Target and prices in ${coin.symbol}`,
+  })),
 ]);
 
 /** Create's quote coin types, normalized: the few coins every coin page prices its dollar rate from. */

@@ -24,7 +24,7 @@ import {
   CREATE_MAX_WALLETS,
   CREATE_NAME_MAX,
   CREATE_QUOTE_TYPE,
-  CREATE_QUOTES,
+  PRESALE_QUOTES,
   CREATE_USDSUI_QUOTE_TYPE,
   CREATE_SALE_DAYS,
   CREATE_START_MAX_AHEAD_MS,
@@ -166,7 +166,7 @@ export const sumBps = (shares: readonly { bps: number }[]): number => shares.red
 
 /** The draft's quote coin: its own `quote_type`, USDC for anything Create does not raise. */
 export function draftQuote(draft: Pick<CreateDraft, "quote_type">): CreateQuote {
-  return CREATE_QUOTES.find((quote) => quote.quote_type === draft.quote_type) ?? CREATE_QUOTES.find((quote) => quote.symbol === "USDC")!;
+  return PRESALE_QUOTES.find((quote) => quote.quote_type === draft.quote_type) ?? PRESALE_QUOTES.find((quote) => quote.symbol === "USDC")!;
 }
 
 /**
@@ -244,7 +244,7 @@ export function allowlistFitsQuote(listQuote: string, saleQuote: string): boolea
  */
 export function switchDraftQuote(draft: CreateDraft, to: string, price: CreateQuotePrice | null): CreateDraft | null {
   const from = draftQuote(draft);
-  const target = CREATE_QUOTES.find((quote) => quote.quote_type === to);
+  const target = PRESALE_QUOTES.find((quote) => quote.quote_type === to);
   if (!target || target.quote_type === from.quote_type) return null;
   // Only SUI/USDC have a conversion price. Keep other coin amounts explicit.
   if (![from.symbol, target.symbol].every((symbol) => symbol === "SUI" || symbol === "USDC")) {
@@ -564,7 +564,7 @@ export function parseDraft(value: unknown): CreateDraft {
   draftField(z.string().regex(/^[A-Z0-9]*$/), symbol, "symbol");
   const allowlistId = raw.allowlist_id;
   const parsedAllowlistId = draftField(z.string().regex(UUID).nullable(), allowlistId, "allowlist_id");
-  const quoteType = optionalOf(raw, "quote_type", CREATE_QUOTE_TYPE, (quote) => oneOf(quote, CREATE_QUOTES.map((one) => one.quote_type), "quote_type"));
+  const quoteType = optionalOf(raw, "quote_type", CREATE_QUOTE_TYPE, (quote) => oneOf(quote, PRESALE_QUOTES.map((one) => one.quote_type), "quote_type"));
   const target = draftField(draftAmountSchema.refine((value) => Number(value.toFixed(presaleTargetDecimals(quoteType))) === value), raw.target, "target");
   return {
     name: text(raw.name, CREATE_NAME_MAX, "name"),

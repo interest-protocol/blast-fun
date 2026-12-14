@@ -9,6 +9,7 @@ import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { nameSuiError, withNamedSuiErrors } from "@blast/core/lib/sui/errors.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
+import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
 import { launchPostQuantumDeliverySchema, type LaunchPageContext } from "@blast/core/modules/social/contracts/launch.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
@@ -26,7 +27,7 @@ import { creatorCommitmentOf, readCreatorCommitment } from "@blast/server/module
 import { readPublishedLaunch, walletPlanFailed, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { launchMemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutes } from "@blast/server/modules/social/launch/route.ts";
-import { launchDeployment, readLaunchRules } from "@blast/server/modules/social/launch/rules.ts";
+import { launchDeployment, launchRulesForClient, readLaunchRules } from "@blast/server/modules/social/launch/rules.ts";
 import type { LaunchStepPlan } from "@blast/server/modules/social/launch/store.ts";
 import { createPostQuantumPublisher, readWorkerHandoff, readWorkerPublication } from "./post-quantum.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
@@ -44,7 +45,7 @@ export function launchRules(): Promise<LaunchRules> {
   const client = createNode();
   const deployment = launchDeployment();
   if (!client || !deployment) return Promise.reject(new LaunchStepError("launch_launchpad_unreachable"));
-  cache.pending = readLaunchRules({ client, deployment, cetusTiers: createCetusTiers, bluefinOptions: createBluefinOptions })
+  cache.pending = readLaunchRules({ client, deployment, cetusTiers: () => createCetusTiers(CREATE_QUOTES), bluefinOptions: createBluefinOptions })
     .then((rules) => {
       cache.rules = rules;
       cache.at = Date.now();
@@ -67,10 +68,10 @@ const postQuantumPublisher = () => processSingleton("social.launch.post-quantum"
 }).worker;
 
 /** What `/launch` renders with before a draft loads: the rules, or why launching is off. */
-export async function launchPageContext(): Promise<LaunchPageContext> {
+export async function launchPageContext(params: URLSearchParams): Promise<LaunchPageContext> {
   if (!launchDeployment() || !createNode()) return { rules: null, publish: { available: false, reasons: ["launchpad_not_deployed"] } };
   try {
-    const rules = await launchRules();
+    const rules = launchRulesForClient(await launchRules(), params);
     if (rules.quotes.length === 0) return { rules, publish: { available: false, reasons: ["quote_not_admitted"] } };
     const config = runtimeConfig();
     const terms = postQuantumPublisher()?.terms;
