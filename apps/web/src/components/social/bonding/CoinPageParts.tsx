@@ -280,12 +280,21 @@ export function CoinChartHeader({ identity, price, stats, pressure, metadata, sh
 }>) {
   return <div className={styles.terminalHeader} data-coin-chart-header="" data-unit-shown="">
     <div className={styles.headerIdentity}>{identity}</div>
-    <div className={styles.headerMetadata}>{metadata}<span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span></div>
+    {metadata && <CoinMetadataRow metadata={metadata} stats={stats} showCurrency={showCurrency} />}
     <div className={styles.headerPrice}>{price}</div>
     {showCurrency && <div className={styles.headerCurrency}><PriceCurrencySelect /></div>}
     {/* The facts and the bar under them share the one area, so the board's reading order holds at
         every width and a coin with no facts row still gets its pressure. */}
     {(stats || pressure) && <div className={styles.headerStats}>{stats}{pressure}</div>}
+  </div>;
+}
+
+export function CoinMetadataRow({ metadata, stats, showCurrency = false }: Readonly<{
+  metadata: ReactNode; stats?: ReactNode; showCurrency?: boolean;
+}>) {
+  return <div className={styles.headerMetadata} data-coin-actions="">
+    {metadata}
+    <span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span>
   </div>;
 }
 

@@ -4,25 +4,27 @@ import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
 import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
 import dynamic from "next/dynamic";
-import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
+import { KitSheet, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { FullscreenPanel, useFullscreenPanel } from "#web/components/blast-ui/kit/FullscreenPanel.tsx";
 import { PriceCurrencySelect } from "./CoinPriceCurrency.tsx";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
-import { DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { CheckboxInput } from "#web/components/blast-ui/kit/Checkbox.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { CoinReturnStrip } from "./CoinReturnStrip.tsx";
 import { ChartCandlesIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useLaunchWallet, useWalletTrades } from "../activity/wallet-trades";
 import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
-import { useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference } from "./chart-preferences";
@@ -395,7 +397,6 @@ function ChartControlsPanel({ view }: Readonly<{ view: ReturnType<typeof useChar
 }
 
 function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls; portal: HTMLElement | null }>) {
-  const title = useId();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const { controls, unitChoice } = view;
@@ -405,9 +406,9 @@ function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls;
       aria-label={`Chart range and interval: ${RANGE_WORDS[range]} · ${interval} candles`} onClick={() => setOpen(true)}>
       {range === "live" || range === "30d" ? `${RANGE_LABEL[range]} · ` : ""}{interval}
     </DisclosureButton>
-    <Sheet labelledBy={title} open={open} portal={portal} onRequestClose={close} hasCta>
-      <SheetClose onClick={close} />
-      <SheetHeading id={title} title="Chart settings" />
+    <KitSheet open={open} onOpenChange={setOpen}>
+      <KitSheetPopup container={portal}>
+      <KitSheetHeader title="Chart settings" />
       <div className={styles.chartSettings}>
         <fieldset>
           <legend>Time range</legend>
@@ -429,13 +430,14 @@ function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls;
         </fieldset>
         {unitChoice && <fieldset>
           <legend>Show</legend>
-          <Segmented label="Chart unit" size="touch" stretch options={[["market-cap", "Market cap"], ["price", "Price"]] as const}
-            value={unitChoice.value} onChange={unitChoice.onChange} />
+          <Seg aria-label="Chart unit" size="lg" items={[{ value: "market-cap", label: "Market cap" }, { value: "price", label: "Price" }]}
+            value={unitChoice.value} onValueChange={unitChoice.onChange} />
         </fieldset>}
         <ChartLegend view={view} inFilters />
       </div>
-      <SheetCta><KitButton size="lg" variant="primary" onClick={close}>Done</KitButton></SheetCta>
-    </Sheet>
+      <KitButton block size="lg" variant="primary" onClick={close}>Done</KitButton>
+      </KitSheetPopup>
+    </KitSheet>
   </>;
 }
 
@@ -460,9 +462,9 @@ function ChartFilters({ view, ranges, portal }: Readonly<{ view: ChartViewContro
       >
         <Popover.Title className={primitives.srOnly}>Chart filters</Popover.Title>
         <ChartRangeFields view={view} compact />
-        {ranges && view.unitChoice && <Segmented label="Chart unit" className={styles.filterUnit} size="touch"
-          options={[["market-cap", "MCap"], ["price", "Price"]] as const}
-          value={view.unitChoice.value} onChange={view.unitChoice.onChange} />}
+        {ranges && view.unitChoice && <Seg aria-label="Chart unit" className={styles.filterUnit} size="lg"
+          items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]}
+          value={view.unitChoice.value} onValueChange={view.unitChoice.onChange} />}
         <ChartLegend view={view} inFilters />
         <Popover.Close render={<KitButton size="sm" variant="text" className={styles.filterClose}>Close</KitButton>} />
       </PopoverSurface>
@@ -622,40 +624,10 @@ function useTradersShown() {
   }] as const;
 }
 
-function useChartExpansion() {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [expanded, setExpanded] = useState<HTMLDialogElement | null>(null);
-  // A new portal target remounts the live canvas and discards the trader's zoom.
-  // Move the existing frame into the top layer and restore it before React unmounts.
-  useLayoutEffect(() => {
-    const button = trigger.current;
-    const frame = button?.closest<HTMLElement>("[data-compact-chart]");
-    const parent = frame?.parentElement;
-    if (!expanded || !button || !frame || !parent) return;
-    expanded.showModal();
-    expanded.append(frame);
-    button.focus({ preventScroll: true });
-    return () => {
-      parent.insertBefore(frame, expanded);
-      expanded.close();
-    };
-  }, [expanded]);
-  const toggle = () => setExpanded(expanded ? null : dialog.current);
-  const closed = () => {
-    // The trigger travels with the toolbar. On Escape the browser tries to
-    // restore focus before the toolbar is back in the page.
-    if (dialog.current?.open) return;
-    setExpanded(null);
-    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
-  };
-  return { dialog, trigger, expanded, toggle, closed };
-}
-
 function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
   expanded: boolean; trigger: RefObject<HTMLButtonElement | null>; toggle: () => void; phone: boolean;
 }>) {
-  return <IconButton ref={trigger} size={phone ? "touch" : "md"} className={styles.expand}
+  return <IconButton ref={trigger} size={phone ? "lg" : "sm"} className={styles.expand}
     aria-label={expanded ? "Exit full screen" : "Full screen"} aria-haspopup="dialog"
     onClick={toggle}>
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -676,7 +648,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const [traders, setTraders] = useTradersShown();
   const { source, quoteUsd, marketCap, geometry } = view;
   const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
-  const { expanded, trigger, toggle, dialog, closed } = useChartExpansion();
+  const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   return <><CompactChartFrame head={<>
       <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
@@ -690,8 +662,8 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
     <CompactChartBody view={view} traders={traders} />
     <CompactStatus view={view} />
   </CompactChartFrame>
-    {pageRanges && <dialog ref={dialog} className={styles.fullChart}
-      aria-label={source.symbol + " chart"} onClose={closed} />}
+    {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
+      label={source.symbol + " chart"} onClose={closed} />}
   </>;
 }
 
@@ -704,13 +676,13 @@ function CompactFilters({ view, ranges, phone, portal }: Readonly<{
   return <>
     {!ranges && view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
     <ChartFilters view={view} ranges={ranges} portal={portal} />
-    {!ranges && unitChoice && <Segmented
-      label="Chart unit"
+    {!ranges && unitChoice && <Seg
+      aria-label="Chart unit"
       className={styles.unitChoice}
-      size="touch"
-      options={[["market-cap", "MCap"], ["price", "Price"]] as const}
+      size="lg"
+      items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]}
       value={unitChoice.value}
-      onChange={unitChoice.onChange}
+      onValueChange={unitChoice.onChange}
     />}
   </>;
 }
@@ -719,12 +691,12 @@ function ChartTradersToggle({ iconOnly, traders, setTraders }: Readonly<{
   iconOnly: boolean; traders: boolean; setTraders: (shown: boolean) => void;
 }>) {
   const allVenues = useContext(ChartPeopleTrades) !== null;
-  if (iconOnly) return <KitButton variant="ghost" size="lg" className={styles.phoneTraders}
-    aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders} onClick={() => setTraders(!traders)}><PeopleIcon /></KitButton>;
+  if (iconOnly) return <IconButton size="lg" className={styles.phoneTraders}
+    aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders} onClick={() => setTraders(!traders)}><PeopleIcon /></IconButton>;
   return <label className={styles.tradersToggle} data-all-venues={allVenues || undefined}>
     <span className={styles.tradersIcon} aria-hidden="true"><PeopleIcon /></span>
     <span className={styles.tradersLabel}>Traders{allVenues ? <small>{" "}All venues</small> : null}</span>
-    <Switch checked={traders} onCheckedChange={setTraders} />
+    <Switch size="sm" aria-label={allVenues ? "Traders All venues" : "Traders"} checked={traders} onCheckedChange={setTraders} />
   </label>;
 }
 
@@ -832,7 +804,7 @@ function CompactPlotLoading() {
 /** On a chart wider than about 640 px, the range's intervals as one row of buttons: one tap changes the candles. Narrower charts keep them in the range picker. */
 function IntervalButtons({ controls, onControls }: Readonly<{ controls: ChartControls; onControls?: (next: ChartControls) => void }>) {
   return <span className={styles.intervalPicker}>
-    <Segmented label="Candle interval" size="touch" variant="outline" options={rangeIntervals(controls.range).map((interval) => [interval, interval] as const)} value={controls.interval} onChange={(interval) => onControls?.({ ...controls, interval })} disabled={!onControls} />
+    <Seg aria-label="Candle interval" size="lg" items={rangeIntervals(controls.range).map(value => ({ value, label: value }))} value={controls.interval} onValueChange={(interval) => onControls?.({ ...controls, interval })} disabled={!onControls} />
   </span>;
 }
 

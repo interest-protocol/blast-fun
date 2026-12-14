@@ -1,5 +1,6 @@
 "use client";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { useTradeSideRequest } from "./coin-trade-visibility.ts";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { AmountPresets } from "./AmountPresets.tsx";
@@ -439,6 +440,15 @@ export function useSwapFormControls({
     trading, inCoin, outCoin, atoms, enabled: balanceKnown && active, locked, waiting, surface: draftSurface,
   });
 
+  useTradeSideRequest(side => {
+    const { direction } = swapDirection(inCoin, outCoin, focus, persistent);
+    if (direction && direction !== side && !locked) {
+      setFailure(null);
+      setFee(null);
+      onFlip(flippedField(null, outCoin.decimals));
+    }
+  });
+
   const flip = () => {
     const out = quote !== null && quote.out_coin === outCoin.coinType && quote.amount_out !== null ? BigInt(quote.amount_out) : null;
     setFailure(null);
@@ -564,9 +574,9 @@ export function SwapForm(props: Parameters<typeof useSwapFormControls>[0]) {
   const swapAction = <SwapAction describedBy={describedBy} waiting={waiting} sessionPending={props.trading.sessionPending && !balancePending} cta={pending ? { ...cta, enabled: false, busy: false, label: `${verb}…` } : cta} pending={pending} successful={successful} onPress={press} />;
   return (
     <div className={styles.tradeBody} ref={scope} data-inline-direction={direction ?? undefined}>
-      {direction && <Segmented label="Trade direction" stretch disabled={locked}
-        options={[["buy", "Buy"], ["sell", "Sell"]] as const} value={direction}
-        onChange={next => { if (next !== direction) flip(); }} />}
+      {direction && <Seg aria-label="Trade direction" size="lg" disabled={locked}
+        items={[{ value: "buy", label: "Buy" }, { value: "sell", label: "Sell" }]} value={direction}
+        onValueChange={next => { if (next !== direction) flip(); }} />}
       <SwapPair directional={direction !== null} balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} receiveLabel={props.persistent ? "You get" : "Receive"} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
         presets={<AmountPresets selected={selectedSellPreset(field, inCoin)} disabled={locked || !balanceKnown} onPick={pickPreset} />} />
       <TradeLine cancelled={cancelled} cost={cost} costId={`${id}-cost`} message={quoteError} noticeId={`${id}-notice`} review={review} symbols={[inCoin.symbol, outCoin.symbol]} warning={warning} />

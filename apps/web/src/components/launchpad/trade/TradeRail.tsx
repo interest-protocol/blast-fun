@@ -1,5 +1,6 @@
 "use client";
 
+import { useTradeSideRequest } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { TradeDirectionTabs } from "./TradeDirectionTabs.tsx";
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -13,7 +14,7 @@ import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { compactTradeText, tradePresetAmount } from "./trade-display.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -330,6 +331,9 @@ export function TradeRail<Input extends TradeInput>({
   const state = { buy, sell }[direction];
   const controller = session.controllers[direction];
   const unresolved = unresolvedTrade({ buy, sell });
+  useTradeSideRequest(side => {
+    if (!unresolved && direction !== side) session.setDirection(side);
+  });
   const blockedByOther =
     unresolved !== null && unresolved.direction !== direction;
   const amountAsset = direction === "buy" ? payAsset ?? asset : asset;

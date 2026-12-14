@@ -9,12 +9,12 @@ import { isValidTransactionDigest, normalizeSuiAddress } from "@mysten/sui/utils
 import { useQuery } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { TextField } from "#web/components/blast-ui/TextField.tsx";
+import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { formatDuration } from "#web/components/launchpad/coin/coin-format.ts";
 import { feeRouteLabel } from "#web/components/launchpad/coin/coin-view.ts";
@@ -240,7 +240,7 @@ function PoolFeeSplit(props: Props) {
   const status = <FeeUpdateStatus wallet={wallet} busy={busy} message={message} receipt={receipt} deployment={deployment} checkAgain={checkAgain} />;
   const error = query.isError && <p className={styles.note} role="status">
     <DiagnosticText message={publicErrorMessage(query.error, vault ? "Couldn’t refresh pool fees." : "Couldn’t load the current fee split.", "pool_fee_read_failed")} />{" "}
-    <Button size="lg" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</Button>
+    <KitButton size="lg" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</KitButton>
   </p>;
   if (!vault) return <div className={styles.feeSplit}>
     {error || <PoolFeeSkeleton />}
@@ -295,11 +295,11 @@ function ScheduledSplit({ pending, updatedAt, owner, locked, wallet, submit }: R
     <p className={styles.note}>{ready ? "Ready to apply" : <>Ready to apply <DateStamp at={readyAt} clock plain /> UTC</>}</p>
     <div className={styles.feeActions}>
       {ready && (wallet?.address
-        ? <Button size="lg" variant="primary" disabled={locked} onClick={() => void submit({ kind: "apply", pending })}>Apply split</Button>
+        ? <KitButton size="lg" variant="primary" disabled={locked} onClick={() => void submit({ kind: "apply", pending })}>Apply split</KitButton>
         : !wallet?.pending && !gate.signedIn && (
-          <ButtonLink size="lg" variant="primary" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in to apply</ButtonLink>
+          <KitButtonLink size="lg" variant="primary" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in to apply</KitButtonLink>
         ))}
-      {owner && <Button size="lg" disabled={locked} onClick={() => void submit({ kind: "cancel", pending })}>Cancel change</Button>}
+      {owner && <KitButton size="lg" disabled={locked} onClick={() => void submit({ kind: "cancel", pending })}>Cancel change</KitButton>}
     </div>
   </div>;
 }
@@ -309,11 +309,11 @@ function FeeUpdateStatus({ wallet, busy, message, receipt, deployment, checkAgai
 >) {
   const explorer = receipt ? explorerTransactionUrl(deployment, receipt.digest) : null;
   return <>
-    {wallet?.problem && <p className={styles.note} role="status"><DiagnosticText message={wallet.problem} /> <Button size="lg" onClick={wallet.retry}>Retry wallet</Button></p>}
+    {wallet?.problem && <p className={styles.note} role="status"><DiagnosticText message={wallet.problem} /> <KitButton size="lg" onClick={wallet.retry}>Retry wallet</KitButton></p>}
     {busy && <LoadingIndicator label={busy} />}
     {message && <p className={styles.note} role="status"><DiagnosticText message={message} /></p>}
     {receipt && <div className={styles.feeActions}>
-      <Button size="lg" disabled={Boolean(busy)} onClick={() => void checkAgain(receipt)}>Check transaction</Button>
+      <KitButton size="lg" disabled={Boolean(busy)} onClick={() => void checkAgain(receipt)}>Check transaction</KitButton>
       {explorer && <TransactionLink href={explorer} />}
     </div>}
   </>;
@@ -331,7 +331,7 @@ function FeeSplitEditor({ draft, current, editable, delay, locked, busy, onDraft
 }>) {
   const id = useId();
   if (!draft) return <div className={styles.feeActions}>
-    <Button size="lg" disabled={locked} onClick={() => onDraft({ current, value: bpsPercent(splitShare(current, "HolderRewards")).slice(0, -1) })}>Edit split</Button>
+    <KitButton size="lg" disabled={locked} onClick={() => onDraft({ current, value: bpsPercent(splitShare(current, "HolderRewards")).slice(0, -1) })}>Edit split</KitButton>
   </div>;
 
   const next = editHolderShare(draft.current, draft.value);
@@ -349,8 +349,8 @@ function FeeSplitEditor({ draft, current, editable, delay, locked, busy, onDraft
       {nextCreatorBps > ZERO_BPS && <dl className={styles.facts}><Fact label="New creator share">{bpsPercent(nextCreatorBps)}</Fact></dl>}
       <p className={styles.note}>{formatDuration(delay)} notice before the new split can be applied. Your wallet pays the Sui network fee.</p>
       <div className={styles.feeActions}>
-        <Button size="lg" variant="primary" type="submit" disabled={!canSchedule} aria-describedby={`${id}-fee-range`}>Schedule split</Button>
-        <Button size="lg" type="button" disabled={busy} onClick={() => onDraft(null)}>Close editor</Button>
+        <KitButton size="lg" variant="primary" type="submit" disabled={!canSchedule} aria-describedby={`${id}-fee-range`}>Schedule split</KitButton>
+        <KitButton size="lg" type="button" disabled={busy} onClick={() => onDraft(null)}>Close editor</KitButton>
       </div>
     </form>
   );

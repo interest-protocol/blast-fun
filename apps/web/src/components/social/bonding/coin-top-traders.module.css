@@ -4,7 +4,7 @@
 .loading, .retry { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 3.75rem; }
 .retry { flex-wrap: wrap; }
 .row, .columns { display: grid; align-items: center; gap: .75rem; grid-template-columns: 1.625rem minmax(0, 1fr) 5.5rem 5.5rem 5.75rem 6rem; padding-inline: .625rem; }
-.row { min-block-size: 3.25rem; color: inherit; border-radius: var(--r-inner); }
+.row { min-block-size: 3.25rem; color: inherit; border-radius: var(--rd-m); }
 @media (hover: hover) { .row:hover { background: var(--raised); } }
 .columns, .rank, .summary, .multiple, .coverage { font-size: .8125rem; line-height: 1.125rem; color: var(--muted); }
 .columns { min-block-size: 2.5rem; }

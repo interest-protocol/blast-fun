@@ -58,7 +58,7 @@ export type LiveCoinStats = Readonly<{
   progressBps: number | null;
   health: LiveHealth;
   /** The windows the app reads. The frame also carries 1m and 6h; nothing here asks for them yet. */
-  windows: Readonly<{ "5m": LiveWindow; "1h": LiveWindow; "24h": LiveWindow }>;
+  windows: Readonly<{ "5m": LiveWindow; "1h": LiveWindow; "6h": LiveWindow; "24h": LiveWindow }>;
   /**
    * The frame's `volume_24h`: the one 24h volume Home shows too (curve tape trades plus DEX swaps,
    * whole minutes). Null when the frame has none; `window_24h` is the tape alone and never stands in.
@@ -112,7 +112,7 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
       bundledBps: health?.bundled_bps ?? null,
       curveBps: health?.reserves?.find((reserve) => reserve.label === "curve")?.bps ?? null,
     },
-    windows: { "5m": windowOf(windows?.["5m"]), "1h": windowOf(windows?.["1h"]), "24h": windowOf(windows?.["24h"]) },
+    windows: { "5m": windowOf(windows?.["5m"]), "1h": windowOf(windows?.["1h"]), "6h": windowOf(windows?.["6h"]), "24h": windowOf(windows?.["24h"]) },
     volumeUsd: frame.volume_24h?.usd ?? null,
     volumeComplete: frame.volume_24h?.usd_complete !== false,
     changeBps: bpsOrNull(frame.market?.change_24h_bps),

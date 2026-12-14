@@ -494,7 +494,7 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
   padding: .625rem .875rem;
   gap: .125rem;
   background: var(--card);
-  border-radius: var(--r-sm);
+  border-radius: var(--rd-l);
 }
 :is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .amtOut .amtVal {
   font-size: min(var(--amount-font-size, 1.25rem), 1.25rem);
@@ -563,7 +563,6 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 @media (max-width: 24rem) {
   [data-coin-execution] [data-coin-trade] .swapPair .amtOut:not(:has([data-ui-button])) {
     gap: .375rem;
-    padding-inline: .625rem;
   }
   [data-coin-execution] [data-coin-trade] .amtOut .amtRow { gap: .375rem; }
   [data-coin-execution] [data-coin-trade] .amtOut .amtUnit { flex-shrink: 0; padding-inline: 0; }

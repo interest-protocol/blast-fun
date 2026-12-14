@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -76,7 +76,7 @@ export function CoinTopTraders({ coinType }: Readonly<{ coinType: string }>) {
   if (read.isSuccess && read.data.public_traders) return <TraderResults data={read.data} hidden={amountsHidden} />;
   return <div className={styles.retry} role="status">
     <DiagnosticText message={publicErrorMessage(read.error, "Traders unavailable.", "coin_insights_unavailable")} />
-    <Button size="lg" disabled={read.isFetching} onClick={() => void read.refetch()}>Retry</Button>
+    <KitButton size="lg" disabled={read.isFetching} onClick={() => void read.refetch()}>Retry</KitButton>
   </div>;
 }
 
@@ -92,7 +92,7 @@ export function TraderResults({ data, hidden }: Readonly<{ data: Insights; hidde
       <ol aria-label="Ranked by total profit">
         {traders.slice(0, count).map((trader, i) => <TraderRow key={trader.actor.callsign} trader={trader} rank={i + 1} hidden={hidden} />)}
       </ol>
-      {traders.length > count && <Button variant="ghost" size="lg" onClick={() => setCount(n => n + 8)}>Show more</Button>}
+      {traders.length > count && <KitButton variant="text" size="lg" onClick={() => setCount(n => n + 8)}>Show more</KitButton>}
     </>}
     <p className={styles.coverage}>Public traders · Fully tracked · $1+ bought</p>
   </div>;

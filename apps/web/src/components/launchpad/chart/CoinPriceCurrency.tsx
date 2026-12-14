@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { SelectField } from "#web/components/blast-ui/TextField.tsx";
+import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import styles from "./Chart.module.css";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 
@@ -50,7 +50,7 @@ export function CoinPriceCurrencyProvider({ quoteType, quoteSymbol, children }: 
 export function PriceCurrencySelect() {
   const display = useCoinPriceCurrency();
   if (!display?.quoteType) return null;
-  return <SelectField aria-label="Price currency" className={styles.priceCurrency} size="sm"
+  return <SelectField aria-label="Price currency" className={styles.priceCurrency} size="sm" variant="inline"
     value={display.currency} onChange={event => display.setCurrency(event.currentTarget.value === "quote" ? "quote" : "usd")}>
     <option value="usd" disabled={display.rate === null && !display.reading}>USD</option>
     <option value="quote">{display.quoteSymbol}</option>

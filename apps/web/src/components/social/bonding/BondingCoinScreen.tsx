@@ -10,6 +10,7 @@ import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
+import { changeBps as priceChangeBps } from "@blast/core/modules/social/prices/change.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
@@ -22,20 +23,22 @@ import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-l
 import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
 import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
 import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
-import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-visibility.ts";
+import { CoinTradeRequest, CoinTradeVisibility, type TradeSideRequest } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { listOriginHistoryState, useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useCopy } from "#web/components/blast-ui/CopyButton.tsx";
 import { ShareIcon, SharedIcon } from "#web/components/blast-ui/blocks/home/posts/post-icons.tsx";
 import { traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { loadTraderProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { PostFollow } from "#web/components/social/post/PostFollow.tsx";
-import { Button, ButtonLink, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { IconButton, IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
@@ -94,7 +97,7 @@ import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/pan
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
 import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
-import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PoolFeeSkeleton, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinMetadataRow, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PoolFeeSkeleton, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, CoinPageRanges, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -233,7 +236,9 @@ function useCapFigure(units: PriceUnits | null, price: string | null | undefined
 }
 
 /** Request the weekly comparison with the existing market read. Keep the legacy response cache separate. */
-function useCoinReturns(coinType: string | null, day: number | null | undefined, chart: ReactNode): CoinReturns {
+function useCoinReturns(coinType: string | null, day: number | null | undefined, chart: ReactNode, stats: LiveCoinStats | null,
+  price: ChartPriceRead | null, units: PriceUnits | null): CoinReturns {
+  const rate = useCoinPriceCurrency()?.rate;
   const { data, isError } = useQuery({
     queryKey: [...queryKeys.home.all, "market", coinType, "returns"],
     queryFn: ({ signal }) => fetchCoinMarket(coinType ?? "", signal, true),
@@ -242,12 +247,19 @@ function useCoinReturns(coinType: string | null, day: number | null | undefined,
     refetchInterval: moveChipPoll(),
   }, useAppQueryClient());
   const market = !isError && coinType !== null && data?.coin_type === coinType ? data : null;
+  // The reader publishes short windows. For longer windows keep the indexed
+  // open, and reprice it on each newer close without fetching per trade.
+  const asOf = price?.provenance.timestampMs;
+  const prices = units && rate ? poolPrices(units.memeDecimals, units.quoteDecimals, rate) : null;
+  const close = prices?.usd && price?.price != null && !price.behindFence && asOf != null && market
+    && asOf >= (market.price_as_of_ms ?? market.clock_ms) ? prices.price(price.price) : null;
+  const move = (open?: string | null) => priceChangeBps(close, open ?? null);
   return {
-    "1h": market?.windows["1h"].change_bps ?? null,
-    "6h": market?.change_6h_bps ?? null,
-    "24h": day ?? market?.windows["24h"].change_bps ?? null,
-    "7d": market?.change_7d_bps ?? null,
-    all: market?.change_launch_bps ?? null,
+    "1h": stats?.windows["1h"].changeBps ?? move(market?.windows["1h"].open_usd) ?? market?.windows["1h"].change_bps ?? null,
+    "6h": stats?.windows["6h"].changeBps ?? move(market?.open_6h_usd) ?? market?.change_6h_bps ?? null,
+    "24h": day ?? stats?.windows["24h"].changeBps ?? move(market?.windows["24h"].open_usd) ?? market?.windows["24h"].change_bps ?? null,
+    "7d": move(market?.open_7d_usd) ?? market?.change_7d_bps ?? null,
+    all: move(market?.launch_usd) ?? market?.change_launch_bps ?? null,
   };
 }
 
@@ -411,11 +423,12 @@ function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<
     about: <AboutCard details={details} view={view} />,
   };
   return <section className={styles.card} aria-label="Coin details">
-    <Segmented label="Coin details" options={tabs} tabs stretch wrap value={tab} onChange={(next) => {
+    <SegTabs aria-label="Coin details" size="lg" items={tabs.map(([value, label]) => ({
+      value, label, id: id + value, "aria-controls": id + value + "-panel",
+    }))} value={tab} onValueChange={(next) => {
         if (next === "fees") setFeesOpened(true);
         select(next);
-      }}
-      tabId={key => id + key} panelId={key => id + key + "-panel"} />
+      }} />
     {tabs.map(([key]) => <div key={key} className={styles.detailPanel} data-kind={key} role="tabpanel" hidden={key !== tab}
       id={id + key + "-panel"} aria-labelledby={id + key}>{panels[key]}</div>)}
   </section>;
@@ -692,7 +705,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
   const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} showAge={chart != null} />;
-  const returns = useCoinReturns(view.identity.coinType, changeBps, chart);
+  const returns = useCoinReturns(view.identity.coinType, changeBps, chart, stats, priceRead, units);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
@@ -740,7 +753,7 @@ function CoinActions({ links, callsign }: Readonly<{ links: LaunchPageDetails["l
     </IconButtonLink>)}
     <span className={styles.coinActions}>
       {callsign && <PostFollow key={callsign} callsign={callsign} iconOnly={phone} />}
-      <IconButton aria-label={label} title={label} onClick={copy} size="chip" variant="secondary">
+      <IconButton aria-label={label} title={label} onClick={copy} size={phone ? "lg" : "sm"}>
         {copied ? <SharedIcon /> : <ShareIcon form="desktop" />}
       </IconButton>
       <span className="sr" role="status">{copied && label}</span>
@@ -821,9 +834,10 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
         <div className={styles.progressCard}><RaiseProgress view={view} tradeId={tradeId} /></div>
       </section> : pressure;
   return <>
-    {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false} metadata={metadata} />} foot={foot}>
+    {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false} metadata={phone ? null : metadata} />} foot={foot}>
       <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
       {overview}
+      {phone && <CoinMetadataRow metadata={metadata} />}
     </ChartCard> : <>{price}{overview}</>}
     {activity}
   </>;
@@ -1179,6 +1193,7 @@ function CoinTradePlacement({ execution, checks, symbol, markets = false }: Read
   const run = useShellActions();
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
+  const [request, setRequest] = useState<TradeSideRequest | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   // The portal stays mounted when its destination changes or the sheet closes.
   const placeExecution = useCallback((destination: HTMLElement | null) => {
@@ -1188,15 +1203,22 @@ function CoinTradePlacement({ execution, checks, symbol, markets = false }: Read
     if (!host) setHost(panel);
   }, [host]);
 
+  const action = (side?: TradeSideRequest["side"]) => <KitButton aria-haspopup="dialog" onClick={event => {
+    event.currentTarget.focus({ preventScroll: true });
+    setRequest(side ? { side } : null);
+    setOpen(true);
+  }} size="lg" variant={side === "sell" ? "default" : "primary"}>
+    {side === "buy" ? "Buy" : side === "sell" ? "Sell" : "Trade"}
+  </KitButton>;
   return <>
     {phone ? (
       <>
         <div className={styles.tradeDock} data-coin-trade-dock="">
-          <Button aria-haspopup="dialog" onClick={(event) => {
-            event.currentTarget.focus({ preventScroll: true });
-            setOpen(true);
-          }} size="md" variant="primary">Trade</Button>
-          {markets && <IconButton className={styles.dockDetails} aria-label="Browse markets" aria-haspopup="dialog" onClick={() => run("openSearch", "markets")} variant="ghost" size="touch"><GridIcon /></IconButton>}
+          {markets ? <>
+            {action("buy")}
+            <IconButton aria-label="Browse markets" aria-haspopup="dialog" onClick={() => run("openSearch", "markets")} tone="raised" square size="lg"><GridIcon /></IconButton>
+            {action("sell")}
+          </> : action()}
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => setOpen(false)}>
           <div ref={placeExecution} data-coin-execution="" />
@@ -1214,7 +1236,9 @@ function CoinTradePlacement({ execution, checks, symbol, markets = false }: Read
         </div>
       </aside>
     )}
-    {host ? createPortal(<CoinTradeVisibility value={!phone || open}>{execution}</CoinTradeVisibility>, host) : null}
+    {host ? createPortal(<CoinTradeVisibility value={!phone || open}>
+      <CoinTradeRequest value={phone && open ? request : null}>{execution}</CoinTradeRequest>
+    </CoinTradeVisibility>, host) : null}
   </>;
 }
 

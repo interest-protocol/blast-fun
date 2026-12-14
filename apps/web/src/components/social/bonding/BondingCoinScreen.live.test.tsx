@@ -1,3 +1,4 @@
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { CoinReturnStrip } from "../../launchpad/chart/CoinReturnStrip.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -41,7 +42,7 @@ const { noteOwnTrade, publishChartPrice, useChartPrice } = await import("#web/co
 const { BondingCoinScreen } = await import("./BondingCoinScreen.tsx");
 const { CoinPriceFigure } = await import("./CoinPageParts.tsx");
 const { coinsByIdsQuery } = await import("#web/components/social/coin-home/home-client.ts");
-const { fixtureMarket } = await import("../../../../test/fixtures/presale-pages/market-fixtures.ts");
+const { fixtureCoinMarket, fixtureMarket } = await import("../../../../test/fixtures/presale-pages/market-fixtures.ts");
 
 test("a new trade flashes a price change below display precision", async (t) => {
   const container = document.createElement("div");
@@ -222,8 +223,8 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const tradeTitle = tradeIso.slice(0, 19).replace("T", " ") + " UTC";
   const summary = curvePoolSummary("live");
   const after = { ...summary, price: "1", market_cap: "5000000000000", inputs: { ...summary.inputs as object, quote_reserve: "1500000000000" } };
-  const send = (position: number, data: unknown, poolKey = CURVE_POOL_KEY, quoteAmount = 1_000_000_000n) => act(async () => listener.trade({
-    checkpoint, poolKey, summary: data, trade: { cursor: `${checkpoint}:0:${position}:0`, timestampMs: tradeTime, side: "buy", kind: "buy", price: "0.8", quoteAmount } as MarketTrade["trade"],
+  const send = (position: number, data: unknown, poolKey = CURVE_POOL_KEY, quoteAmount = 1_000_000_000n, side: "buy" | "sell" = "buy") => act(async () => listener.trade({
+    checkpoint, poolKey, summary: data, trade: { cursor: `${checkpoint}:0:${position}:0`, timestampMs: tradeTime, side, kind: side, price: "0.8", quoteAmount } as MarketTrade["trade"],
   }));
   const price = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("strong")?.textContent;
   const figures = () => {
@@ -331,6 +332,15 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
   assert.equal(tradeAge()?.getAttribute("title"), tradeTitle, "hiding amounts keeps the exact trade time inspectable");
   await act(async () => setShellPref("amountsHidden", false));
+  // Same page, same checkpoint. The sell is newer even when the buy is delivered again.
+  await send(19, after);
+  await waitFor(() => figures()[2] === "50", "a buy advances the bonding bar", 1500);
+  const sold = { ...after, inputs: { ...after.inputs, quote_reserve: "1200000000000" } };
+  await send(20, sold, CURVE_POOL_KEY, 300_000_000_000n, "sell");
+  await send(19, after);
+  await waitFor(() => figures()[2] === "40", "a sell lowers bonding without a page read", 1500);
+  assert.deepEqual(figures().slice(0, 3), ["1,800SUI left", "40%", "40"]);
+  assert.equal(tradeCue()?.getAttribute("data-solid-activity"), "sell");
   const graduated = coinScreenFixture("migrated");
   const venueCheckpoint = graduated.venue?.provenance?.checkpoint;
   assert.ok(venueCheckpoint != null);
@@ -425,6 +435,11 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
     else Reflect.deleteProperty(globalThis, "WebSocket");
     client.clear();
   });
+  const coin = read.data.launch.coinType;
+  client.setQueryData([...queryKeys.home.all, "market", coin, "returns"], {
+    ...fixtureCoinMarket({ coin_type: coin }), price_as_of_ms: 1, open_7d_usd: "0.001", launch_usd: "0.0005",
+  });
+  t.after(() => publishChartPrice(CURVE_POOL_KEY, null));
   const unknown = { ...page, coin: { ...page.coin, data: { ...page.coin.data, stats: { ...page.coin.data.stats, holders: null } } } };
   const slots = { activity: null, chart: <><ChartCurrencyProbe /><CoinReturnStrip controls={{ range: "all", interval: "5m" }} onControls={() => {}} /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(
@@ -454,14 +469,30 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
   const checkpoint = read.provenance.checkpoint! + 5;
   const quoteKey = coinKey(quote);
   assert.ok(quoteKey);
+  const close = (price: string, offset: number) => act(async () => publishChartPrice(CURVE_POOL_KEY, {
+    provenance: { ...read.provenance, timestampMs: Date.now(), checkpoint: checkpoint + offset },
+    poolKey: CURVE_POOL_KEY, price, cursor: null,
+  }));
+  const move = (range: string) => container.querySelector(`[data-return-window="${range}"]`)?.getAttribute("aria-label") ?? "";
+  await close("1", 0);
+  assert.match(move("7d"), /\+100(\.0+)?%/);
+  assert.match(move("all"), /\+300(\.0+)?%/);
+  await close("0.5", 1);
+  assert.match(move("all"), /\+100(\.0+)?%/);
   await act(async () => {
     for (const listener of listeners) {
-      listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, holders: 1_204 });
+      listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, holders: 1_204,
+        windows: { "1h": { change_bps: "310" }, "6h": { change_bps: "-720" } },
+        volume_24h: { usd: "42000", usd_complete: true },
+      });
       listener.state("live");
       listener.prices?.({ checkpoint, prices: [{ coin_type: quoteKey, usd_price: "3.42", as_of_ms: Date.now() }] });
     }
   });
   await waitFor(() => /Holders1,204/.test(progress()), "the stream's holder count", 5_000);
+  assert.match(container.querySelector('[data-return-window="1h"]')?.textContent ?? "", /\+3\.10%/);
+  assert.match(container.querySelector('[data-return-window="6h"]')?.textContent ?? "", /[−-]7\.20%/);
+  assert.match(progress(), /24h volume\$42K/);
   await waitFor(() => rate() === "USD 3.42", "the stream's quote price", 5_000);
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   await act(async () => {

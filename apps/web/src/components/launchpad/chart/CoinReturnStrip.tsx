@@ -1,6 +1,6 @@
 import { useContext } from "react";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/lib/format.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { MetricButton } from "#web/components/blast-ui/kit/MetricButton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CoinPageRanges, RETURN_WINDOWS } from "#web/components/charts/kline/chart-coin.ts";
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
@@ -29,14 +29,13 @@ export function CoinReturnStrip({ controls, onControls }: Readonly<{
       const selected = controls.range === range;
       const name = range === "all" ? "since first indexed price" : labels[range];
       const label = bps == null ? (amountsHidden ? "hidden" : "unavailable") : full;
-      return <Button key={range} variant="ghost" size="lg" data-return-window={range}
+      return <MetricButton key={range} label={labels[range]} data-return-window={range}
         aria-label={`Show ${name} · price change ${label}`} aria-pressed={selected}
         title={`${name} · ${label}`} onClick={() => {
           if (!selected) onControls({ range, interval: rangeInterval(range) });
         }}>
-        <span className={styles.returnLabel}>{labels[range]}</span>
         <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>
-      </Button>;
+      </MetricButton>;
     })}
   </div>;
 }

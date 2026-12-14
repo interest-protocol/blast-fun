@@ -390,7 +390,7 @@
 .chart[data-compact-chart]:has([data-phone-tools]) { grid-template-columns: minmax(0, 1fr); }
 .chart:has([data-phone-tools]) .alertCard { box-sizing: border-box; inline-size: 100%; justify-content: space-between; }
 .chart:has([data-phone-tools]) .alertCard button { min-block-size: 44px; }
-.compactTools[data-phone-tools] .phoneTraders[data-ui-button] { padding-inline: 0; inline-size: 44px; }
+.compactTools[data-phone-tools] .phoneTraders { inline-size: 44px; }
 .compactTools[data-phone-tools] .phoneTraders {
   --control-pad-start: 0;
   --control-pad-end: 0;
@@ -423,9 +423,9 @@
   .compactTools[data-range-tools] .tradersToggle { gap: .25rem; }
 }
 
-.compactTools[data-range-tools] .phoneTraders[data-ui-button] { padding-inline: 0; inline-size: 2.25rem; }
-.compactTools[data-phone-tools] .phoneTraders[data-ui-button],
-.compactTools[data-phone-tools] .expand[data-ui-button] { inline-size: 44px; min-block-size: 44px; }
+.compactTools[data-range-tools] .phoneTraders { inline-size: 2.25rem; }
+.compactTools[data-phone-tools] .phoneTraders,
+.compactTools[data-phone-tools] .expand { inline-size: 44px; min-block-size: 44px; }
 
 @container (width < 23rem) {
   .compactHead .compactTools[data-phone-tools] { gap: 0; }
@@ -469,21 +469,13 @@
 .choices { display: grid; gap: .5rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .choices:has(> :last-child:nth-child(6)), .choices:has(> :last-child:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .choices:has(> :last-child:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.choices button[data-ui-button] {
-  min-inline-size: 0;
-  min-block-size: 44px;
-  padding-inline: .125rem;
-  font-size: .875rem;
-  font-variant-numeric: tabular-nums;
-}
+.choices > button { min-inline-size: 0; }
 .choices:first-of-type > :last-child:nth-child(7) { grid-column: span 2; }
 .chartSettings .choices [aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); font-weight: 650; }
 
 @media (max-height: 41rem) {
   .chartSettings { margin-block-start: 0; }
   .chartSettings legend { margin-block-end: .375rem; }
-  .chartSettings .choices button[data-ui-button] { --control-height: max(44px, 2.75rem); }
-  [role="dialog"]:has(> .chartSettings) { gap: .875rem; }
 }
 
 .interval { display: inline-flex; gap: .375rem; align-items: center; }
@@ -491,40 +483,15 @@
 .compactTools[data-phone-tools] .priceCurrency,
 .compactTools[data-phone-tools] .expand { margin-inline-start: auto; }
 .compactTools[data-phone-tools] .priceCurrency + .expand { margin-inline-start: 0; }
-.priceCurrency[data-ui-select] > select[data-ui-input][data-ui-size] {
-  background: transparent;
-  box-shadow: none;
-  border-color: transparent;
-  color: var(--ink-2);
-  font-weight: 600;
-  --control-height: 2.75rem;
-  cursor: pointer;
-}
-.priceCurrency[data-ui-select] option { background: var(--card); color: var(--ink); }
-.priceCurrency[data-ui-select] > select:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .returns {
   display: grid;
+  padding-inline: .5rem;
+  column-gap: .125rem;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   border-block-start: 1px solid var(--hair);
   padding-block-start: .375rem;
   container-type: inline-size;
 }
-.returns button[data-ui-button] {
-  --control-pad-start: 0;
-  --control-pad-end: 0;
-  min-inline-size: 0;
-  min-block-size: max(48px, 3.25rem);
-  font-variant-numeric: tabular-nums;
-  font-size: clamp(.75rem, 3.6cqi, .875rem);
-  font-weight: 600;
-  display: flex;
-  flex-direction: column;
-  gap: .125rem;
-  line-height: 1.35;
-}
-.returns button[aria-pressed="true"] { background: var(--raised); }
-.returnLabel { color: var(--ink-2); font-size: .75rem; font-weight: 500; }
-.returns [aria-pressed="true"] .returnLabel { color: var(--ink); }
 .returns [data-direction="up"] { color: var(--up); }
 .returns [data-direction="down"] { color: var(--down); }
 .fullChart .chart:has(.returns) { --full-chart-chrome: 11rem; }

@@ -41,6 +41,4 @@
     min-inline-size: 0;
     white-space: nowrap;
   }
-  .sheet:has([data-coin-execution]) [aria-label="Trade direction"] { border-radius: var(--r-sm); overflow: hidden; }
-  .sheet:has([data-coin-execution]) [aria-label="Trade direction"] button { --control-radius: var(--r-sm); border-radius: var(--r-sm); }
 }
