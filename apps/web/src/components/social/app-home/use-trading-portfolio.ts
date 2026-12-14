@@ -20,6 +20,10 @@ import { viewerSession } from "../viewer-session";
 const noToken = async () => null;
 
 export function useHomeWalletIdentity(enabled = true) {
+  return useWalletResolution(enabled).identity;
+}
+
+function useWalletResolution(enabled: boolean) {
   const viewer = useSocialViewer();
   const { account, status, refresh } = useSocialAccount();
   const client = useAppQueryClient();
@@ -42,7 +46,7 @@ export function useHomeWalletIdentity(enabled = true) {
     client, scope, refresh, address, identity, lookUpSigner,
     fixedBySignIn: { active, ready: status === "ready", walletCount, verified },
   });
-  return {
+  const resolved = {
     address,
     pending,
     ...homeWalletReadiness({
@@ -62,6 +66,7 @@ export function useHomeWalletIdentity(enabled = true) {
     walletCount,
     accountId: active ? account?.account_id : undefined,
   };
+  return { identity: resolved, wallets };
 }
 
 /**
@@ -158,18 +163,29 @@ export function homeWallet(address: string | null | undefined, name: string | nu
   return address ? { address, label: name ?? shortAddress(address) } : undefined;
 }
 
-/** Every Home snapshot is scoped at the API boundary to the verified signer. */
+/** Only overlap reads when the loaded account lists a single candidate for this session. */
+function summaryCandidate(wallets: ReturnType<typeof useWalletResolution>["wallets"], session: ReturnType<typeof viewerSession>) {
+  if (!session) return undefined;
+  const candidates = wallets?.filter(({ kind }) => session === "privy" ? kind === "embedded" : kind !== "embedded");
+  return candidates?.length === 1 ? candidates[0]?.address : undefined;
+}
+
+/** Start the wallet-scoped read alongside identity, but publish only the verified signer's query. */
 export function useHomeWalletPortfolio(enabled = true) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const { refresh } = useShellPortfolioContext();
   const token = viewer.getAccessToken ?? noToken;
-  const { address, unavailable, walletCount, accountId } = useHomeWalletIdentity(enabled);
+  const { identity, wallets } = useWalletResolution(enabled);
+  const { address, unavailable, walletCount, accountId, pending } = identity;
+  // A different signer selects a different Query key. Never use the candidate as an active address.
+  const summaryWallet = address ?? (pending ? summaryCandidate(wallets, viewerSession(viewer)) : undefined);
   const scoped = useQuery({
-    ...portfolioQuery(token, undefined, true, address),
-    enabled: Boolean(address),
-    refetchOnWindowFocus: true,
+    ...portfolioQuery(token, undefined, true, summaryWallet),
+    enabled: Boolean(summaryWallet),
+    refetchOnWindowFocus: Boolean(address),
     refetchInterval: (query) => {
+      if (!address) return false;
       if (query.state.status === "error") return recheckFailed(query);
       const status = query.state.data?.wallet_sync?.status;
       if (status === "syncing") return 5_000;
@@ -184,7 +200,7 @@ export function useHomeWalletPortfolio(enabled = true) {
     walletCount,
     portfolio: address ? scoped.data ?? null : null,
     shellState: failed ? PORTFOLIO_UNAVAILABLE : null,
-    summaryUpdatedAt: scoped.dataUpdatedAt,
+    summaryUpdatedAt: address ? scoped.dataUpdatedAt : 0,
     refresh,
   };
 }

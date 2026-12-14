@@ -183,3 +183,77 @@ test("wallet readiness: what waits and what cannot trade", () => {
     assert.deepEqual(homeWalletReadiness({ ...base, ...input }), expected, name);
   }
 });
+
+const embedded = `0x${"a".repeat(64)}`;
+const external = `0x${"b".repeat(64)}`;
+const second = `0x${"c".repeat(64)}`;
+
+for (const [scenario, session, candidate, signer] of [
+  ["Privy with a linked wallet", "did:privy:test", embedded, embedded],
+  ["direct wallet", "wallet", external, external],
+  ["a different listed signer", "wallet", external, embedded],
+  ["an unlisted signer", "wallet", external, second],
+  ["two external wallets", "wallet", undefined, second],
+] as const) {
+  test(`summary during signer verification: ${scenario}`, async (t) => {
+    const { fixtureWallet } = await import("../../../../test/fixtures/social/trade/trade-fixtures.ts");
+    const { useHomeWalletPortfolio } = await import("./use-trading-portfolio");
+    const { portfolioQuery } = await import("../queries");
+    const client = createTestQueryClient();
+    const gate = Promise.withResolvers<void>();
+    const reads: (string | null)[] = [];
+    let verifying = false;
+    const wallets = [
+      { kind: "embedded", address: embedded }, { kind: "external", address: external },
+      ...(candidate ? [] : [{ kind: "slush", address: second }]),
+    ];
+    t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "https://blast.test");
+      if (url.pathname === "/api/social/me/wallet") {
+        verifying = true;
+        await gate.promise;
+        return Response.json({ ...fixtureWallet("sponsored"), address: signer, coins: null });
+      }
+      if (url.pathname !== "/api/social/me/portfolio") return Response.json({});
+      const wallet = url.searchParams.get("wallet");
+      reads.push(wallet);
+      return Response.json({
+        balances: { sui: { atoms: wallet === external ? "1" : "2", usd: null }, usdc: { atoms: "0", usd: null } },
+        positions: [], commitments: null, coins: [], vesting: null, totals: null, trend: null, prices_as_of_ms: null,
+        unavailable: [], wallet_sync: { checkpoint: "10", as_of_ms: 100, status: "ready" },
+      });
+    });
+    const output = new Set<string>();
+    function Probe() {
+      const { address, portfolio, summaryUpdatedAt } = useHomeWalletPortfolio();
+      const value = JSON.stringify([address, portfolio?.balances?.sui.atoms, summaryUpdatedAt > 0]);
+      useEffect(() => { output.add(value); }, [value]);
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    t.after(async () => { gate.resolve(); await act(async () => root.unmount()); client.clear(); });
+    const token = async () => session === "wallet" ? null : "token";
+    const account = { account_id: "acct", wallets };
+    await act(async () => root.render(withQueryClient(client,
+      <SocialViewerProvider signedIn sessionIdentity={session} callsign="kai" getAccessToken={token}>
+        <SocialAccountContext value={{ status: "ready", account: account as never, refresh() {} }}>
+          <Probe /><Probe />
+        </SocialAccountContext>
+      </SocialViewerProvider>)));
+    const key = portfolioQuery(token, undefined, true, candidate).queryKey;
+    await waitFor(() => verifying && (!candidate || client.getQueryState(key)?.status === "success"), "overlapping reads", 5000);
+    const expected = candidate ? [candidate] : [];
+    assert.deepEqual(reads, expected);
+    const hidden = JSON.stringify([null, null, false]);
+    assert.deepEqual([...output], [hidden]);
+    gate.resolve();
+    await act(async () => settleQueries(client));
+    const listed = wallets.some(({ address }) => address === signer);
+    if (listed && signer !== candidate) expected.push(signer);
+    assert.deepEqual(reads, expected);
+    const ready = JSON.stringify([signer, signer === external ? "1" : "2", true]);
+    // When the verified signer differs, its own summary may still be loading.
+    if (listed && signer !== candidate) output.delete(JSON.stringify([signer, null, false]));
+    assert.deepEqual([...output], listed ? [hidden, ready] : [hidden]);
+  });
+}

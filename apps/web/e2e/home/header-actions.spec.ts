@@ -641,10 +641,20 @@ for (const frame of ["desktop", "phone"] as const) {
         const before = await settledFrame(page);
         const waiting = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
+        const holdSigner = target === "wallet" && frame === "desktop" && path === "/";
+        const signer = Promise.withResolvers<void>();
+        const resumeSigner = Promise.withResolvers<void>();
         let held = false;
         const pause = async (route: Route) => {
           const bearer = (await route.request().allHeaders()).authorization;
-          if (held || (bearer === token) !== (target === "privy")) return route.fallback();
+          if ((bearer === token) !== (target === "privy")) return route.fallback();
+          if (held) {
+            if (holdSigner) {
+              signer.resolve();
+              await resumeSigner.promise;
+            }
+            return route.fallback();
+          }
           held = true;
           waiting.resolve();
           await release.promise;
@@ -689,12 +699,26 @@ for (const frame of ["desktop", "phone"] as const) {
             const reload = page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame() });
             release.resolve();
             await reload;
+            if (holdSigner) {
+              const summary = page.waitForRequest((read) => {
+                const request = new URL(read.url());
+                return request.pathname === "/api/social/me/portfolio" && request.searchParams.get("view") === "summary"
+                  && request.searchParams.get("wallet") === directAddress;
+              }, { timeout: 30_000 });
+              await Promise.all([assertRequest(signer.promise, "GET", "signer after reload"), summary]);
+              await nextPaint(page);
+              const money = page.locator("[data-header-money]:visible");
+              assert.equal(await money.locator('[data-header-wallet="loading"], [data-header-preset="loading"], [data-header-balance="loading"]').count(), 3);
+              assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
+              resumeSigner.resolve();
+            }
             await settledFrame(page);
             assertStable(await framesOf(page), initial, { signedInReload: true });
             await verifySelection(target);
           }
         } finally {
           release.resolve();
+          resumeSigner.resolve();
           await page.unroute(identity, pause);
         }
       }
