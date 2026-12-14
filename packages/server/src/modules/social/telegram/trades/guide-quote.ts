@@ -78,12 +78,12 @@ export function preview(
   return { amount, output, minimum, slippageBps, coinType, symbol, launchId };
 }
 
-export function isPaper(
+export function isPaper<S extends "open" | "reviewed" | "simulating">(
   order: Order | null,
   link: TelegramLink,
   id: string,
-  status: "open" | "reviewed" | "simulating",
-): order is PaperOrder {
+  status: S,
+): order is PaperOrder & { status: S } {
   return (
     !!order &&
     order.id === id &&
