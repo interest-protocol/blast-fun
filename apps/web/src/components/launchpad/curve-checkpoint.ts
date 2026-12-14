@@ -9,7 +9,12 @@ type Reader = "flow" | "figures";
 
 // The two recovery timers jitter independently over one second. Keep just the last public
 // snapshot for the other reader, never for a retry by the same reader or a manual refresh.
-let recent: { key: string; reader: Reader; received: number; lifetime: number; response: Response } | undefined;
+type Handoff = {
+  key: string;
+  reader: Reader;
+  snapshot?: { received: number; lifetime: Promise<number>; response: Response };
+};
+let recent: Handoff | undefined;
 
 async function lifetime(response: Response, launch: string, expected: ExpectedDeployment, at: number) {
   try {
@@ -36,16 +41,25 @@ export function curveAtCheckpoint(dependencies: MarketDataDependencies, at: numb
     const previous = recent;
     recent = undefined;
     if (previous?.key === key && previous.reader !== reader) {
-      const age = now() - previous.received;
-      if (age >= 0 && age < previous.lifetime) return previous.response;
+      // A simultaneous pair already shares the network read through atCheckpoint.
+      // Consume the slot now so neither caller can leave a copy for a later retry.
+      if (!previous.snapshot) return hinted.fetch(input, init);
+      const snapshot = previous.snapshot;
+      const ms = await snapshot.lifetime;
+      const age = now() - snapshot.received;
+      if (age >= 0 && age < ms) return snapshot.response;
     }
-    const response = await hinted.fetch(input, init);
-    const received = now();
-    if (response.status === 200) {
-      const ms = await lifetime(response, launch, expected, at);
-      if (ms > 0) recent = { key, reader, received, lifetime: ms, response: response.clone() };
+    const slot: Handoff = { key, reader };
+    recent = slot;
+    try {
+      const response = await hinted.fetch(input, init);
+      if (slot === recent && response.status === 200) {
+        slot.snapshot = { received: now(), lifetime: lifetime(response, launch, expected, at), response: response.clone() };
+      }
+      return response;
+    } finally {
+      if (slot === recent && !slot.snapshot) recent = undefined;
     }
-    return response;
   };
   return { ...hinted, fetch: fetchCurve as typeof fetch };
 }

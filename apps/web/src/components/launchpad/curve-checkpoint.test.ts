@@ -82,3 +82,14 @@ test("an unsuccessful retry cannot leave a previous snapshot for the other reade
   assert.equal((await read("figures")).status, 503);
   assert.equal(calls.length, 3);
 });
+
+test("concurrent consumers exhaust the shared read before either reader retries", async () => {
+  for (const retry of ["figures", "flow"] as const) {
+    const { calls, read } = setup(retry === "figures" ? 96 : 97);
+    const [a, b] = await Promise.all([read("flow"), read("figures")]);
+    assert.deepEqual(await a.json(), await b.json());
+    assert.equal(calls.length, 1);
+    await read(retry);
+    assert.equal(calls.length, 2);
+  }
+});
