@@ -24,6 +24,7 @@ import {
 } from "@blast/server/modules/social/telegram/trial-store.ts";
 import { provider } from "./stream-fixture.mjs";
 import { runtime } from "./runtime.mjs";
+import "./paper-journey.mjs";
 
 test("linked Telegram chat to agent, token cap, prepaid choice, actual usage and disconnect", async (t) => {
   const {
