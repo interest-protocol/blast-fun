@@ -48,5 +48,14 @@
 }
 
 [data-blast-ui] .row:global(.lr2) { min-height: 4.5rem; padding-block: .25rem; }
-[data-blast-ui] .row .line > b.ticker,
-[data-blast-ui] .row :global(.lr-mc) { font-size: 1rem; font-weight: 720; }
+[data-blast-ui] .row .line > b.ticker {
+  font-size: 1rem;
+  font-weight: var(--market-symbol-weight);
+  letter-spacing: -.012em;
+}
+[data-blast-ui] .row :global(.lr-end)[data-cap]::before,
+[data-blast-ui] .row :global(.lr-mc) {
+  font-size: 1.125rem;
+  font-weight: 550;
+  letter-spacing: -.035em;
+}

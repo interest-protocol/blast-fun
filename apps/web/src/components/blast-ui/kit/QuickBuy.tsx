@@ -40,6 +40,8 @@ export type QuickBuyProps = Readonly<{
    * tip says the label, so a desktop ⚡ never falls back to the browser's title.
    */
   tip?: QuickBuyTip;
+  /** Keep the tooltip clear of a quote directly above the action. */
+  belowQuote?: boolean;
   onIntent?: () => void;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 }>;
@@ -55,7 +57,7 @@ const AMOUNT_BUTTON_VARIANTS = {
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
  * `:active` scale. Phone cards keep their size while LoadingIndicator covers the amount.
  */
-export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, onClick, onIntent }: QuickBuyProps) {
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, belowQuote, onClick, onIntent }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
   const warm = wait || disabled || busy ? undefined : onIntent;
   const { shown, title, description, hint } = useQuickBuyTip(form, label, tip, wait);
@@ -76,7 +78,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
       </>}
     </ActionButton>
   );
-  return shown ? <><HoverTip {...shown}>{button}</HoverTip>{hint}</> : button;
+  return shown ? <><HoverTip {...shown} belowQuote={belowQuote}>{button}</HoverTip>{hint}</> : button;
 }
 
 function quickBuyClass(form: QuickBuyProps["form"], amount: string | undefined) {

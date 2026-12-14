@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { gitEnv } from './git-env.mjs';
 import { newIssues, themeProperties, themeFiles } from './ui-kit-rules.mjs';
+
+import { storyIssues } from './story-coverage.mjs';
 
 const git = (...args) => execFileSync('git', args, { env: gitEnv, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 const files = (...args) => git(...args, '--', 'apps/web/src').split('\0').filter(Boolean);
@@ -18,17 +20,29 @@ function comparisonBase() {
 }
 
 const base = comparisonBase();
+// A release includes historical dev work. Check its merge-specific UI changes
+// against the already tested dev tip. The kit rules still compare to main.
+const storyBase = process.env.BLAST_STORY_BASE || base;
 const changed = new Set([
-  ...files('diff', '--name-only', '--no-renames', '--diff-filter=AMT', '-z', base),
+  ...(storyBase === base ? [] : files('diff', '--name-only', '--no-renames', '--diff-filter=AMTD', '-z', storyBase)),
+  ...files('diff', '--name-only', '--no-renames', '--diff-filter=AMTD', '-z', base),
   ...files('ls-files', '--others', '--exclude-standard', '-z'),
 ]);
 const existing = new Set(files('ls-tree', '-r', '--name-only', '-z', base));
+const storyExisting = storyBase === base ? existing : new Set(files('ls-tree', '-r', '--name-only', '-z', storyBase));
 const tokens = themeProperties(themeFiles.map(read));
 let failures = 0;
 for (const file of changed) {
   if (!/\.(css|[cm]?[jt]sx?)$/.test(file) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
   const before = existing.has(file) ? git('show', base + ':' + file) : '';
-  for (const { line, message, value } of newIssues(file, before, read(file), tokens)) {
+  const current = existsSync(file) ? read(file) : '';
+  const storyBefore = storyBase === base ? before : storyExisting.has(file) ? git('show', storyBase + ':' + file) : '';
+  for (const message of storyIssues(file, storyBefore, current, path => existsSync(path) ? read(path) : '')) {
+    console.error(file + '  ' + message);
+    failures++;
+  }
+  if (!current) continue;
+  for (const { line, message, value } of newIssues(file, before, current, tokens)) {
     console.error(file + ':' + line + '  ' + message + '  ' + value);
     failures++;
   }

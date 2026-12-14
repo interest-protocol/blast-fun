@@ -19,7 +19,36 @@ The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `account-menu` | Account menu: press the avatar (a phone docks it over a dimmed page) | both |
+| `account-menu` | Open | both |
+| `account-menu-closed` | Closed | both |
+| `account-menu-long` | Long display name | both |
+| `account-menu-switching` | Switching wallets | both |
+| `account-menu-guest` | Signed out with sound controls | both |
+| `account-menu-phone` | Phone sheet | phone |
+
+### AmountFit
+
+[AmountFit.tsx](AmountFit.tsx) · examples [AmountFit.example.tsx](AmountFit.example.tsx) · `/dev/ui#AmountFit`
+
+Give the amount the actual space left beside its coin and keep the native input intact.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `amount-normal` | Normal | both |
+| `amount-large` | Large | both |
+
+### EmptyState
+
+[EmptyState.tsx](EmptyState.tsx) · examples [EmptyState.example.tsx](EmptyState.example.tsx) · `/dev/ui#EmptyState`
+
+The one empty, not-found and read-failure message (System board): a short title, an optional sentence and the next useful action, centred in a quiet tonal box.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `empty-list` | List | both |
+| `empty-framed` | Framed | both |
+| `empty-compact` | Compact | both |
+| `empty-failure` | Failure | both |
 
 ### NotFoundPanel
 
@@ -30,6 +59,54 @@ The one Blast 404, for every route that can miss: the root layout's catch-all, t
 | Example | Title | Frame |
 | --- | --- | --- |
 | `not-found-panel` | 404: the one not-found page, on every route that can miss | both |
+
+### PageHeader
+
+[PageHeader.tsx](PageHeader.tsx) · examples [PageHeader.example.tsx](PageHeader.example.tsx) · `/dev/ui#PageHeader`
+
+A page's header (`.phead`): the title on the left and the page's actions on the right.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `page-title` | Title | both |
+| `page-actions` | With actions | both |
+
+### PendingPanel
+
+[PendingPanel.tsx](PendingPanel.tsx) · examples [PendingPanel.example.tsx](PendingPanel.example.tsx) · `/dev/ui#PendingPanel`
+
+Unknown list cardinality: reserve the empty/error panel, then grow for real rows.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `pending-plain` | Plain | both |
+| `pending-framed` | Framed | both |
+
+### ProgressBar
+
+[ProgressBar.tsx](ProgressBar.tsx) · examples [ProgressBar.example.tsx](ProgressBar.example.tsx) · `/dev/ui#ProgressBar`
+
+The optional sale key gives the Blast Feel animation its landing target.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `progress-0` | 0 percent | both |
+| `progress-5` | 5 percent | both |
+| `progress-50` | 50 percent | both |
+| `progress-99` | 99 percent | both |
+| `progress-100` | 100 percent | both |
+
+### Ticker
+
+[Ticker.tsx](Ticker.tsx) · examples [Ticker.example.tsx](Ticker.example.tsx) · `/dev/ui#Ticker`
+
+A ticker in the one shared class (`.ticker` in blast-ui.css): whole when it fits its line, broken anywhere only when it cannot, so it is never clipped, cut or pushed past its card.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `ticker-short` | Short | both |
+| `ticker-bare` | Bare | both |
+| `ticker-long` | Long | both |
 
 ### WalletMenuFrame
 
@@ -58,6 +135,37 @@ The board's person ball (`k-av`): their picture filling the circle, or else thei
 | `avatar-ticker-desktop` | Desktop ticker buyer (buyer tint) | desktop |
 | `avatar-sizes` | Sizes, tints, picture, empty, a picture that fails | both |
 
+### BoardAction
+
+[kit/BoardAction.tsx](kit/BoardAction.tsx) · examples [kit/BoardAction.example.tsx](kit/BoardAction.example.tsx) · `/dev/ui#kit/BoardAction`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `board-post-open` | Post open | both |
+| `board-post-reply` | Post reply | both |
+| `board-post-share` | Post share | both |
+| `board-phone-post-open` | Phone post open | both |
+| `board-phone-post-action` | Phone post action | both |
+| `board-phone-post-rocket` | Phone post rocket | both |
+| `board-call` | Call | both |
+| `board-new-posts` | New posts | both |
+| `board-wallet-chain` | Wallet chain | both |
+| `board-wallet-choice` | Wallet choice | both |
+| `board-wallet-link` | Wallet link | both |
+| `board-wallet-details` | Wallet details | both |
+| `board-wallet-recent` | Wallet recent | both |
+| `board-swap-pick` | Swap pick | both |
+| `board-swap-row` | Swap row | both |
+| `board-search-shortcut` | Search shortcut | both |
+| `board-navigation` | Navigation | both |
+| `board-tab` | Tab | both |
+| `board-profile-tab` | Profile tab | both |
+| `board-open-tab` | Open tab | both |
+| `board-account` | Account | both |
+| `board-balance` | Balance | both |
+| `board-hot-coin` | Hot coin | both |
+| `board-first-buy` | First buy | both |
+
 ### Checkbox
 
 [kit/Checkbox.tsx](kit/Checkbox.tsx) · examples [kit/Checkbox.example.tsx](kit/Checkbox.example.tsx) · `/dev/ui#kit/Checkbox`
@@ -69,6 +177,19 @@ The board's tick-to-include filter (Known dev).
 | `checkbox-known-phone` | Off, phone filter sheet | phone |
 | `checkbox-known-phone-on` | On, phone filter sheet | phone |
 | `checkbox-known-desktop` | Off, desktop lane popover | desktop |
+
+### CheckboxInput
+
+[kit/CheckboxInput.tsx](kit/CheckboxInput.tsx) · examples [kit/CheckboxInput.example.tsx](kit/CheckboxInput.example.tsx) · `/dev/ui#kit/CheckboxInput`
+
+Keep native inputs usable without loading the interactive Base UI checkbox.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `input-check-off` | Off | both |
+| `input-check-on` | On | both |
+| `input-check-native` | Native | both |
+| `input-check-disabled` | Disabled | both |
 
 ### Chip
 
@@ -105,6 +226,17 @@ The board's coloured change figure (`k-delta`): green up, red down, muted flat, 
 | `delta-row-desktop` | Down, desktop rich row (flash ready) | desktop |
 | `delta-states` | Flat, too young, spoken, money, an update rolling in | both |
 
+### DisclosureButton
+
+[kit/DisclosureButton.tsx](kit/DisclosureButton.tsx) · examples [kit/DisclosureButton.example.tsx](kit/DisclosureButton.example.tsx) · `/dev/ui#kit/DisclosureButton`
+
+The shared trigger owns the chevron for menus, panels and quote details.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `disclosure-expanded` | Expanded | both |
+| `disclosure-collapsed` | Collapsed | both |
+
 ### Field
 
 [kit/Field.tsx](kit/Field.tsx) · examples [kit/Field.example.tsx](kit/Field.example.tsx) · `/dev/ui#kit/Field`
@@ -115,6 +247,31 @@ The board's coloured change figure (`k-delta`): green up, red down, muted flat, 
 | `field-search-desktop` | Field with icon and hotkey (search) | desktop |
 | `field-amount-send` | Amount with presets (send) | phone |
 | `field-amount-quote` | Quoted amount that fits (a short and a 17-digit quote) | phone |
+
+### Figures
+
+[kit/Figures.tsx](kit/Figures.tsx) · examples [kit/Figures.example.tsx](kit/Figures.example.tsx) · `/dev/ui#kit/Figures`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `figure-pending` | Pending | both |
+| `figure-unavailable` | Unavailable | both |
+| `figure-explain` | With explanation | both |
+
+### FormFields
+
+[kit/FormFields.tsx](kit/FormFields.tsx) · examples [kit/FormFields.example.tsx](kit/FormFields.example.tsx) · `/dev/ui#kit/FormFields`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `fields-text` | Search | both |
+| `fields-amount` | Amount | both |
+| `fields-disabled` | Disabled | both |
+| `fields-invalid` | Invalid | both |
+| `fields-textarea` | Description | both |
+| `fields-select` | Currency | both |
+| `fields-file` | Upload | both |
+| `fields-radio` | Select one | both |
 
 ### Glass
 
@@ -127,6 +284,16 @@ The board's glass material.
 | `glass-dock-phone` | Thin dock, phone header | phone |
 | `glass-thick` | Thick layer | both |
 | `glass-thick-solid` | Thick layer, solid (over busy content) | both |
+
+### HoverTip
+
+[kit/HoverTip.tsx](kit/HoverTip.tsx) · examples [kit/HoverTip.example.tsx](kit/HoverTip.example.tsx) · `/dev/ui#kit/HoverTip`
+
+Desktop Home's hover and focus tip, above its trigger, on the board's `.k-tip` face.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `button-hover-tip` | Hover or focus | both |
 
 ### IconButton
 
@@ -230,6 +397,17 @@ The board's `.k-tip`: a small label to the right of a rail button, shown on hove
 | --- | --- | --- |
 | `tooltip-swap` | Rail tip with hotkey | desktop |
 | `tooltip-home` | Rail tip | desktop |
+
+### LiveRollText
+
+[kit/LiveRollText.tsx](kit/LiveRollText.tsx) · examples [kit/LiveRollText.example.tsx](kit/LiveRollText.example.tsx) · `/dev/ui#kit/LiveRollText`
+
+Mounts and coverage gaps have no preceding figure to animate from; a missing figure draws nothing, never a dash.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `roll-figure` | Market cap | both |
+| `roll-price` | Tiny price | both |
 
 ### MoreButton
 
