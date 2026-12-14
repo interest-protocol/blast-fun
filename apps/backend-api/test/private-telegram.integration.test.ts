@@ -6,7 +6,6 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { SignJWT, generateKeyPair, exportSPKI } from "jose";
 import { Pool } from "pg";
 
 import { migrateDatabase } from "@blast/core/modules/database/migrations.ts";
@@ -14,6 +13,7 @@ import { createTelegramHandler } from "@blast/server/modules/social/telegram/bot
 import { createTelegramStore } from "@blast/server/modules/social/telegram/store.ts";
 import { privateBackendRelay } from "@blast/server/private/relay.ts";
 import { parseRelayConfig } from "@blast/server/private/relay-config.ts";
+import { privyTokenFixture } from "../../../packages/core/test/fixtures/lib/privy-adapter/token.ts";
 import { RUNTIME_TEST_ENVIRONMENT } from "../../../packages/server/test/fixtures/config/runtime-config.ts";
 import { capacityFixture } from "./capacity-fixture.ts";
 import { freePort, waitForHealth } from "./kit.ts";
@@ -50,7 +50,7 @@ test(
       [did, address, otherDid, otherAddress],
     );
 
-    const privy = await generateKeyPair("ES256");
+    const privy = await privyTokenFixture();
     const cwd = await mkdtemp(join(tmpdir(), "blast-telegram-"));
     t.after(() => rm(cwd, { recursive: true, force: true }));
 
@@ -107,7 +107,7 @@ test(
       BLAST_BACKEND_INGRESS_MODE: "direct",
       BLAST_BACKEND_LISTEN_HOST: "127.0.0.1",
       NEXT_PUBLIC_SITE_URL: site,
-      PRIVY_JWT_VERIFICATION_KEY: await exportSPKI(privy.publicKey),
+      PRIVY_JWT_VERIFICATION_KEY: privy.verificationKey,
       BLAST_DEPLOYMENT_TARGET: "preview",
       BLAST_DEPLOYMENT_BRANCH: "private-local-fixture",
       BLAST_TELEGRAM_BOT_USERNAME: botUsername,
@@ -175,15 +175,7 @@ test(
       };
     }
 
-    const accessToken = (subject: string) =>
-      new SignJWT({ sid: randomUUID() })
-        .setProtectedHeader({ alg: "ES256" })
-        .setIssuer("privy.io")
-        .setAudience(env.PRIVY_APP_ID)
-        .setSubject(subject)
-        .setIssuedAt()
-        .setExpirationTime("5m")
-        .sign(privy.privateKey);
+    const accessToken = (subject: string) => privy.sign(subject, env.PRIVY_APP_ID);
     const owner = await accessToken(did);
     const other = await accessToken(otherDid);
     const disabled = await start(false);

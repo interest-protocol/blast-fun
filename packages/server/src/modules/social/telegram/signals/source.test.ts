@@ -15,7 +15,7 @@ import {
   TRADE_MEME_TYPE,
 } from "../../../../../../core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 import { createSignalEngine } from "./engine.ts";
-import { mainnet, popular, pump } from "./source-codec.ts";
+import { mainnet, observe, popular, pump } from "./source-codec.ts";
 import { createMarketSource, type MarketBatch } from "./source.ts";
 import type { SavedRule } from "./types.ts";
 
@@ -215,6 +215,21 @@ const popularTrade = event(
     amounts(10, 20, 30),
   ]).toString("base64"),
 );
+
+test("venue registry checks the original mainnet package and exact Move event", () => {
+  // Types from blast-sniper test/fixtures/market-trades.json, independent of the registry.
+  const native =
+    "0x96a8523e464fdb6c1bb267404621cf47fcd3234d168b724b660995a420b439e3::curve::TokensPurchased";
+  const quote =
+    "0x12cef1403b5eaf1d03b8c34e8902dc0abe4b5496ed7727e0f05b3e244e056fc3::curve::TokensPurchased";
+  const traded =
+    "0x918d32f8a0b349584e96113ec425708374161d4798f8c28d63362602831b33ef::curve::Traded";
+  assert.equal(observe({ ...purchased, type: native })?.kind, "buy");
+  assert.equal(observe({ ...popularTrade, type: traded })?.kind, "sell");
+  assert.equal(observe({ ...purchased, type: quote }), undefined);
+  assert.equal(observe({ ...purchased, venue: "popular", type: native }), undefined);
+  assert.equal(observe({ ...popularTrade, type: traded + "<" + coinType + ">" }), undefined);
+});
 
 test("native SuiPump creation metadata survives across checkpoints but never aliases a Popular curve", async () => {
   const { receive, batches } = fixture();

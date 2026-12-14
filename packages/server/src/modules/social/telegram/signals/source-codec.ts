@@ -4,14 +4,22 @@ import { bcs, type BcsType } from "@mysten/sui/bcs";
 import { normalizeStructTag, parseStructTag } from "@mysten/sui/utils";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
+import { COIN_TYPE, isSuiAddress } from "@blast/core/lib/sui/ids.ts";
 
+import external from "./external-venues.mainnet.json" with { type: "json" };
 import type { MarketEvent, Venue } from "./types.ts";
 
 export const mainnet = getBlastDeployment("mainnet");
 const blast = mainnet.packages.launchpad.originalPackageId;
-export const pump = "0x96a8523e464fdb6c1bb267404621cf47fcd3234d168b724b660995a420b439e3";
-export const popular = "0x918d32f8a0b349584e96113ec425708374161d4798f8c28d63362602831b33ef";
+export const pump = external.nativeSui.suipump.originalPackageId;
+export const popular = external.nativeSui.popular.originalPackageId;
+const origins = [blast, pump, popular];
+if (
+  external.chainIdentifier !== mainnet.chainIdentifier ||
+  !origins.every(isSuiAddress) ||
+  new Set(origins).size !== origins.length
+)
+  throw new Error("Invalid mainnet market deployment");
 
 // Mainnet native-SUI layouts in blast-infra/src/external_launchpads.rs.
 // Quote curves, bundle summaries and pool swaps are deliberately outside this feed's coverage.
@@ -198,16 +206,24 @@ function readBlast({ type, bcs: bytes, sender }: WireEvent): Observation | undef
   }
 }
 
+// Bind each venue to its defining package before decoding any Move event.
+// The signed venue label alone does not establish a type's origin.
+const externalVenues = new Map([
+  ["suipump", { prefix: pump + "::", decode: readPump }],
+  ["popular", { prefix: popular + "::", decode: readPopular }],
+]);
+
 export function observe(event: WireEvent): Observation | undefined {
   const { venue, type, bcs: bytes } = event;
   if (venue === "blast" && type.startsWith(blast + "::events::")) return readBlast(event);
-  if (venue === "suipump") return readPump(type, bytes);
-  if (venue === "popular") return readPopular(type, bytes);
+  const source = externalVenues.get(venue);
+  if (!source || !type.startsWith(source.prefix)) return;
+  return source.decode(type.slice(source.prefix.length), bytes);
 }
 
 function readPump(type: string, bytes: string): Observation | undefined {
   const venue = "suipump";
-  if (type === pump + "::curve::CurveCreated") {
+  if (type === "curve::CurveCreated") {
     const value = exact(pumpCreated, bytes);
     return {
       venue,
@@ -219,10 +235,10 @@ function readPump(type: string, bytes: string): Observation | undefined {
       },
     };
   }
-  if (type === pump + "::curve::GraduatedToCetus") {
+  if (type === "curve::GraduatedToCetus") {
     return { venue, launchId: exact(pumpMigration, bytes).id, kind: "migrated" };
   }
-  if (type === pump + "::curve::TokensPurchased") {
+  if (type === "curve::TokensPurchased") {
     const value = exact(purchased, bytes);
     return {
       venue,
@@ -234,7 +250,7 @@ function readPump(type: string, bytes: string): Observation | undefined {
       bonded: BigInt(value.threshold) > 0n && BigInt(value.reserve) >= BigInt(value.threshold),
     };
   }
-  if (type === pump + "::curve::TokensSold") {
+  if (type === "curve::TokensSold") {
     const value = exact(sold, bytes);
     return {
       venue,
@@ -249,11 +265,11 @@ function readPump(type: string, bytes: string): Observation | undefined {
 
 function readPopular(type: string, bytes: string): Observation | undefined {
   const venue = "popular";
-  if (type === popular + "::curve::Created") {
+  if (type === "curve::Created") {
     const value = exact(popularCreated, bytes);
     return { venue, launchId: value.id, kind: "created", meta: { creator: value.creator } };
   }
-  if (type === popular + "::curve::Traded") {
+  if (type === "curve::Traded") {
     const value = exact(traded, bytes);
     return {
       venue,
@@ -263,7 +279,7 @@ function readPopular(type: string, bytes: string): Observation | undefined {
       mist: value.quote,
     };
   }
-  if (type === popular + "::graduation::Graduated") {
+  if (type === "graduation::Graduated") {
     return { venue, launchId: exact(popularMigration, bytes).id, kind: "migrated" };
   }
 }

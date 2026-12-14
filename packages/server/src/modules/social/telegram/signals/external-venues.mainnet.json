@@ -1,0 +1,12 @@
+{
+  "chainIdentifier": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+  "source": "https://github.com/interest-protocol/blast-infra/blob/b9924683d055b4c12a869ba0c397e62c11e50360/src/external_launchpads.rs",
+  "nativeSui": {
+    "suipump": {
+      "originalPackageId": "0x96a8523e464fdb6c1bb267404621cf47fcd3234d168b724b660995a420b439e3"
+    },
+    "popular": {
+      "originalPackageId": "0x918d32f8a0b349584e96113ec425708374161d4798f8c28d63362602831b33ef"
+    }
+  }
+}
