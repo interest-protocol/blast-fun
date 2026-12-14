@@ -573,11 +573,10 @@ test("a sparse launch opens at the finer interval with its candles, without over
   delete state.coinPageExpiredInterval;
   fine = "slow";
   try {
-    const pending = entry({});
-    const stalled = await Promise.race([pending, new Promise<null>(resolve => {
-      setTimeout(resolve, 1_500, null).unref();
-    })]);
-    assert.ok(stalled, "slow detail must not block the first usable candles");
+    let ready: Awaited<ReturnType<typeof entry>> | undefined;
+    const pending = entry({}).then(seed => { ready = seed; });
+    const stalled = await waitFor(() => ready, "the usable chart while detail is stalled", 1_500);
+    await pending;
     assert.deepEqual(stalled.controls, linked.controls);
     assert.ok(!stalled.snapshot.densityChecked, "the browser can recover if the server probe times out");
   } finally {

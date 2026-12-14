@@ -100,7 +100,8 @@ async function inspectPendingChart(container: HTMLElement, scenario: typeof case
   }
 }
 
-function agedSnapshot(seed: ChartSnapshot, scenario: string): ChartSnapshot {
+function openingSnapshot(seed: ChartSnapshot, scenario: string): ChartSnapshot {
+  if (scenario === "checked") return { ...seed, densityChecked: true };
   if (scenario === "expiredSeed") {
     seed = { ...seed, pools: seed.pools.map(([pool, read]) => [pool, { ...read, section: read.section.state === "available"
         ? { ...read.section, provenance: { ...read.section.provenance, timestampMs: now - hour } } : read.section }] as const) };
@@ -113,11 +114,12 @@ for (const { title, scenario } of cases) {
   const checked = scenario === "checked";
   const controls = { range: checked ? "all" : "24h", interval: "5m" } as const;
   const candidate = checked ? "1m" : "15m";
+  const resizing = scenario === "resize";
+  const initialWidth = resizing ? 1414 : 320;
   test(title, async (t) => {
     t.mock.method(Date, "now", () => now);
     const tail = scenario === "tail";
-    const resizing = scenario === "resize";
-    let width = resizing ? 1414 : 320;
+    let width = initialWidth;
     const observers = new Map<Element, () => void>();
     const OriginalObserver = globalThis.ResizeObserver;
     if (resizing) globalThis.ResizeObserver = class {
@@ -173,7 +175,7 @@ for (const { title, scenario } of cases) {
     let seed = await readChartSnapshot(source, controls, browserMarketDependencies(null, fetcher), now);
     assert.equal(seed.pools[0]?.[1].section.state, "available");
     refreshing = scenario === "expiredSeed";
-    seed = checked ? { ...seed, densityChecked: true } : agedSnapshot(seed, scenario);
+    seed = openingSnapshot(seed, scenario);
     const container = document.body.appendChild(document.createElement("div"));
     container.setAttribute("data-blast-ui", "");
     const root = createRoot(container);

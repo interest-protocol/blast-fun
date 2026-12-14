@@ -15,14 +15,14 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 
 import { BondingCoinScreen, LegacyCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
-import { allChartInterval, CHART_CONTROLS_COOKIE, linkedInterval, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
+import { type ChartControls, allChartInterval, CHART_CONTROLS_COOKIE, linkedInterval, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { coinIdentity, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinChartOptions, coinTerminalSlots, type CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
-import { canWidenPool, readChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
+import { canWidenPool, readChartSnapshot, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { initialMarketDependencies, initialQuoteRate, wantsInitialMarket, withinMarketTimeout } from "#web/modules/launchpad-coin/initial-market.ts";
 import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigrationSlot.tsx";
 import { openingBidActions } from "#web/components/launchpad/opening/opening-slot.tsx";
@@ -101,6 +101,26 @@ function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, query:
 // Keep the first plot usable if the optional, finer history is slow.
 const DETAIL_BUDGET_MS = 150;
 
+function entryAlternative(
+  controls: ChartControls,
+  snapshot: ChartSnapshot,
+  query: URLSearchParams,
+  chartFor: (query: URLSearchParams) => ReturnType<typeof chartWithAllInterval>,
+): ChartControls | null {
+  const search = query.toString();
+  if (controls.range === "all") {
+    if (linkedInterval(search) || !currentChartSnapshot(snapshot, Date.now())) return null;
+    const interval = burstInterval(snapshotTrades(snapshot), controls.interval);
+    return interval ? { ...controls, interval } : null;
+  }
+  const sections = snapshot.pools.map(([, read]) => read.section);
+  if (linkedRange(search) || !quietRange(controls, sections, snapshot.readAt)) return null;
+  const all = new URLSearchParams(query);
+  all.set("range", "all");
+  const wide = chartFor(all);
+  return typeof wide === "string" ? null : wide.initialControls;
+}
+
 /** Decide the opening interval before streaming the plot. A saved quiet range
  * may widen, or a sparse launch overview may gain detail, never both here. */
 async function readEntryChart(
@@ -113,24 +133,9 @@ async function readEntryChart(
   const { initialControls: controls, source } = chart;
   const snapshot = await readChartSnapshot(source, controls, market, now);
   const first = { controls, snapshot };
-  const sections = snapshot.pools.map(([, read]) => read.section);
-  const search = query.toString();
+  const next = entryAlternative(controls, snapshot, query, chartFor);
+  if (!next) return first;
   const overview = controls.range === "all";
-  let next = controls;
-  if (overview) {
-    if (linkedInterval(search) || !currentChartSnapshot(snapshot, Date.now())) return first;
-    const interval = burstInterval(snapshotTrades(snapshot), controls.interval);
-    if (!interval) return first;
-    next = { ...controls, interval };
-  } else {
-    if (linkedRange(search) || !quietRange(controls, sections, now)) return first;
-    const all = new URLSearchParams(query);
-    all.set("range", "all");
-    const wide = chartFor(all);
-    if (typeof wide === "string") return first;
-    next = wide.initialControls;
-  }
-
   // Include a venue discovered by the first curve read even if the page predates migration.
   const migration = source.migration ?? snapshot.pools.find(([pool]) => pool === source.curvePoolKey)?.[1].page?.migration ?? null;
   const read = readChartSnapshot({ ...source, migration }, next, market, Date.now());
