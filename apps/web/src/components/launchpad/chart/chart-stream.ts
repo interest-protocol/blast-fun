@@ -383,7 +383,8 @@ export class ChartStream {
 
   private retainingHistory(pool: Pool): boolean {
     return !pool.parked && pool.page !== null &&
-      (pool.state === "connecting" || pool.state === "reconnecting" || pool.state === "recovering");
+      (pool.state === "connecting" || pool.state === "reconnecting" || pool.state === "recovering" ||
+        (pool.fence !== null && pool.cutoff === null));
   }
 
   private readFailed(key: string, pool: Pool): void {
@@ -392,7 +393,10 @@ export class ChartStream {
     // Shown history follows the stream, which keeps it current: a failed read changes nothing, and
     // the next tick reads again.
     if (pool.cutoff !== null) return;
-    if (!recovering) {
+    if (recovering && pool.fence !== null) {
+      this.markStale(key);
+      this.options.onStatus?.("recovering");
+    } else if (!recovering) {
       this.options.onSection(key, { state: "unavailable", reason: "stream-history-unavailable" }, null);
       this.options.onStatus?.("unavailable");
       this.invalidatePrice(key);
@@ -421,6 +425,8 @@ export class ChartStream {
       (answer.section.state === "unavailable" && answer.section.reason.startsWith("refused:")))) {
       this.options.onSection(key, answer.section, null);
       this.invalidatePrice(key);
+    } else if (pool.fence !== null) {
+      this.markStale(key);
     }
     this.options.onStatus?.("recovering");
     this.retry(key);

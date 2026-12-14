@@ -130,6 +130,8 @@ export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number |
 }
 
 export type LiveCoin = Readonly<{
+  /** Latest event at a join or recovery boundary. Quiet checkpoints alone never require a curve read. */
+  lastEvent?: number;
   stats: LiveCoinStats | null;
   /** The stream is live on the chart's pool: its lists need no timer. */
   live: boolean;
@@ -173,12 +175,13 @@ export function useLiveCoin(request: Readonly<{
     let since = Date.now();
     let state: MarketStreamState | null = null;
     let stats: LiveCoinStats | null = null;
+    let lastEvent: number | undefined;
     let settled = false;
     // A pool that never settles (a relay that keeps failing its first snapshot, or never answers)
     // stops holding JOIN_HOLD_MS after the tab is shown: a coin opened in a background tab still
     // keeps its place for its first stats.
     let timer: number | undefined;
-    const publish = () => setShown({ key, value: { stats, live: state === "live", joining: !settled } });
+    const publish = () => setShown({ key, value: { stats, lastEvent, live: state === "live", joining: !settled } });
     const arm = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
@@ -204,6 +207,11 @@ export function useLiveCoin(request: Readonly<{
         since = Date.now();
         state = next;
         if (!JOINING_STATES.has(next)) settled = true;
+        publish();
+      },
+      fence: (poolKey, _checkpoint, detail) => {
+        if (poolKey !== watched || detail.lastEvent <= (lastEvent ?? 0)) return;
+        lastEvent = detail.lastEvent;
         publish();
       },
       stats: (frame) => {

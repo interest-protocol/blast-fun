@@ -67,6 +67,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { GlobeIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
+import { useCurveRecovery } from "./use-curve-recovery.ts";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { CoinPositionProvider, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { HolderLine } from "./HolderLine.tsx";
@@ -116,7 +117,7 @@ function curveFeeSplit(protocolBps: string) {
 function Card({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   return <section className={styles.card}><h2>{title}</h2>{children}</section>;
 }
-function coinView(page: CoinPage, tick: ReturnType<typeof useCoinTrade>["tick"] = null) {
+function coinView(page: CoinPage, tick: Pick<NonNullable<ReturnType<typeof useCoinTrade>["tick"]>, "economics" | "progress"> | null = null) {
   const identity = coinIdentity(page);
   const curve = sectionData(page.curve);
   const coin = sectionData(page.coin);
@@ -670,9 +671,9 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
  * Re-reads the page once when the stream reports a new lifecycle for the coin (a curve that migrated):
  * the live screen has no refresh timer to find it.
  */
-function LifecycleRefresh({ lifecycle }: Readonly<{ lifecycle: string | null }>) {
+function LifecycleRefresh({ lifecycle, initial }: Readonly<{ lifecycle: string | null; initial: View["lifecycle"] }>) {
   const router = useRouter();
-  const first = useRef<string | null>(null);
+  const first = useRef<string | null>(initial ?? null);
   useEffect(() => {
     if (lifecycle === null) return;
     if (first.current === null) first.current = lifecycle;
@@ -715,15 +716,29 @@ function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey:
   return { liveOn, live, stats: statsAfterRead(live.stats, checkpoint) };
 }
 
+function useMarketFigures(page: CoinPage, snapshot: View, poolKey: string | null, checkpoint: number | null, expected: ExpectedDeployment | null) {
+  const { tick, missing, lastTrade, receivedAt } = useCoinTrade(snapshot.identity.coinType, poolKey, checkpoint);
+  const { liveOn, live, stats } = useConfirmedCoinStats(snapshot.identity.coinType, page.confirmed, poolKey, checkpoint, expected);
+  const graduated = snapshot.lifecycle === "migrated";
+  const repair = useCurveRecovery({
+    launchId: page.launchId, coin: snapshot.identity.coinType, expected, checkpoint,
+    tick: tick?.checkpoint, progress: tick?.progress ?? snapshot.progress, stats,
+    gap: Math.max(live.lastEvent ?? 0, missing ?? 0),
+    enabled: !graduated && live.live && poolKey === `blast_curve:${page.launchId}`,
+  });
+  const lifecycle = stats?.lifecycle && stats.checkpoint >= (repair?.checkpoint ?? 0) ? stats.lifecycle : repair?.lifecycle ?? null;
+  const figures = repair && repair.lifecycle !== "migrated" ? repair : tick;
+  const view = !graduated && figures ? coinView(page, figures) : snapshot;
+  return { tick, lastTrade, receivedAt, liveOn, live, stats, graduated, lifecycle, view };
+}
+
 function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected, creator }: Readonly<{
   creator: PoolFeeSetup | null;
   snapshot: View; page: CoinPage; details: LaunchPageDetails | null; identity: ReactNode; chart: ReactNode; activity: ReactNode; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
 }>) {
   const phone = usePhoneLayout();
-  const { tick, lastTrade, receivedAt } = useCoinTrade(snapshot.identity.coinType, poolKey, checkpoint);
-  const { liveOn, live, stats } = useConfirmedCoinStats(snapshot.identity.coinType, page.confirmed, poolKey, checkpoint, expected);
-  const graduated = snapshot.lifecycle === "migrated";
-  const view = !graduated && tick ? coinView(page, tick) : snapshot;
+  const { tick, lastTrade, receivedAt, liveOn, live, stats, graduated, lifecycle, view } =
+    useMarketFigures(page, snapshot, poolKey, checkpoint, expected);
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
   // The best known price at once; after the viewer's own trade, only one that includes it.
   const priceRead = useChartPriceRead(poolKey, null, page.launchId);
@@ -737,7 +752,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const returns = useCoinReturns(view.identity.coinType, changeBps, chart, stats, priceRead, units);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
-      {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
+      {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
       <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<>
           {activity}
           {phone && <>
