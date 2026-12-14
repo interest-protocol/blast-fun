@@ -10,7 +10,6 @@ function Line({ children, width = 1.8, className }: Readonly<{ children: ReactNo
 }
 
 type P = Readonly<{ className?: string }>;
-export const ChevIcon = (p: P) => <Line {...p}><path d="m9 6 6 6-6 6" /></Line>;
 /** The list view: three lines. */
 export const RowsIcon = (p: P) => <Line {...p}><path d="M4 7h16M4 12h16M4 17h16" /></Line>;
 export const StarIcon = (p: P) => <Line {...p}><path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z" /></Line>;

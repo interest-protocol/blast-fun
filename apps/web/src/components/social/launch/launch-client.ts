@@ -2,6 +2,7 @@ import {
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
   LAUNCH_DRAFT_RECOVERY_CAPABILITY,
   LAUNCH_COIN_PUBLISHED_CAPABILITY,
+  LAUNCH_PROGRESS_CAPABILITY,
   LAUNCH_POST_QUANTUM_CAPABILITY,
   LAUNCH_RECIPIENT_CAPABILITY,
   launchPostQuantumDeliverySchema,
@@ -57,7 +58,8 @@ export function abandonLaunchDraft(options: LaunchApiOptions, draftId: string, c
 }
 
 export function fetchLaunchDraft(options: LaunchApiOptions, draftId: string): Promise<LaunchApiResult<LaunchDraftResponse>> {
-  return call(options, generationPath(socialLaunchDraftPath(draftId)), { method: "GET" }, launchDraftResponseSchema);
+  const path = generationPath(socialLaunchDraftPath(draftId));
+  return call(options, `${path}&${LAUNCH_PROGRESS_CAPABILITY}=1`, { method: "GET" }, launchDraftResponseSchema);
 }
 
 type DraftSaveOptions = Readonly<{ show_images?: LaunchShowImages; reset_receipt?: string; after_reset?: string; creation_stamp?: string }>;
