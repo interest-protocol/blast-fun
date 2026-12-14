@@ -25,8 +25,9 @@ const holders = trades.slice(0, 3).map(({ name, wallet }, index) => ({
     : { type: 'address', address: wallet, short: '0x2222…2222' },
   holder_wallet: index === 0 ? wallet : undefined,
   balance: '1000', share_bps: [500, 268, 26][index], value_usd: ['60.00', '32.18', '3.14'][index],
-  average_buy_usd: name ? ['0.000003', null, '0.0000482'][index] : null, average_entry_usd: null, why: null,
-  basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null,
+  average_buy_usd: name ? ['0.000003', null, '0.0000482'][index] : null, average_entry_usd: null, why: index === 0 ? 'I like the artwork.' : null,
+  basis_usd: index === 0 ? '40.00' : null, basis_complete: index === 0,
+  pnl_usd: index === 0 ? '20.00' : null, pnl_multiple: index === 0 ? '1.5000' : null,
 }));
 
 function Trades() {
