@@ -14,6 +14,7 @@ type Box = { x: number; y: number; width: number; height: number };
 type Frame = {
   launch: Box | null;
   balance: Box | null;
+  balanceFormat: string;
   preset: Box | null;
   wallet: Box | null;
   profile: Box | null;
@@ -43,6 +44,7 @@ function recordHeader() {
       frames.push({
         launch,
         balance: box("[data-header-balance]"),
+        balanceFormat: visible("[data-header-balance]")?.textContent?.replace(/\d/g, "#") ?? "",
         preset: box("[data-header-preset]"),
         wallet: box("[data-header-wallet]"),
         profile: box("[data-header-profile]"),
@@ -69,14 +71,27 @@ function assertBox(actual: Box | null, expected: Box | null, description: string
   }
 }
 
+// A wider amount grows to the left. The edge beside Preset must stay fixed.
+function assertBalanceAnchor(actual: Box | null, expected: Box | null) {
+  assert.ok(actual && expected);
+  assert.equal(actual.y, expected.y);
+  assert.equal(actual.height, expected.height);
+  assert.equal(actual.x + actual.width, expected.x + expected.width);
+}
+
 function assertStable(frames: Frame[], settled: Frame, { signedInReload = false } = {}) {
   assert.ok(frames.length > 1, "captured intermediate frames");
+  const balances = new Map<string, Box>();
   for (const frame of frames) {
     assertBox(frame.launch, settled.launch, `Launch (${frame.state})`);
     assert.ok(frame.content <= frame.viewport + 1, "the viewport does not overflow");
     if (frame.state === "loading" || frame.state === "signed-in") {
       if (settled.balance && settled.preset) {
-        assertBox(frame.balance, settled.balance, `Balance (${frame.state})`);
+        assertBalanceAnchor(frame.balance, settled.balance);
+        assert.ok(frame.balance);
+        const previous = balances.get(frame.balanceFormat);
+        if (previous) assertBox(frame.balance, previous, "Same balance format");
+        else balances.set(frame.balanceFormat, frame.balance);
         assertBox(frame.preset, settled.preset, `Preset (${frame.state})`);
       }
       assertBox(frame.wallet, settled.wallet, `Wallet (${frame.state})`);
@@ -757,7 +772,7 @@ for (const frame of ["desktop", "phone"] as const) {
           if (frame === "desktop") {
             const money = page.locator("[data-header-money]");
             assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
-            assertBox(await money.locator('[data-header-balance="loading"]').boundingBox(), before.balance, "Balance verifying");
+            assertBalanceAnchor(await money.locator('[data-header-balance="loading"]').boundingBox(), before.balance);
             assertBox(await money.locator('[data-header-preset="loading"]').boundingBox(), before.preset, "Preset verifying");
             assert.match(await money.locator('[data-header-preset="loading"]').innerText(), /SUI|USDC/);
             await page.locator("body").press("p");

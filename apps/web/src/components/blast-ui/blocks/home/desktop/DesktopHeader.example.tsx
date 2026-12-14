@@ -1,3 +1,4 @@
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { HeaderBarExample as HeaderExample, HomeFrameExample } from "./example-bar.tsx";
 
@@ -9,6 +10,41 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 64,
     render: () => <HeaderExample />,
+  },
+  {
+    id: "desktop-header-portfolio-down",
+    title: "Portfolio, small balance and a loss",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample total="$1.52" today={{ dir: "down", amount: "0.42%" }} />,
+  },
+  {
+    id: "desktop-header-portfolio-large",
+    title: "Portfolio, large balance and gain",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample total="$1,234,567,890.12" today={{ dir: "up", amount: "1,234.56%" }} />,
+  },
+  {
+    id: "desktop-header-portfolio-flat",
+    title: "Portfolio, no change over 24 hours",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample total="$125.42" today={{ dir: "flat", amount: "0%" }} />,
+  },
+  {
+    id: "desktop-header-portfolio-unknown",
+    title: "Portfolio, performance unavailable",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample total="$12,345.67" today={null} />,
+  },
+  {
+    id: "desktop-header-portfolio-hidden",
+    title: "Portfolio, hidden balance",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample total={HIDDEN_AMOUNT} today={null} coins={[]} />,
   },
   {
     id: "desktop-header-menu",

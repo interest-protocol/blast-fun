@@ -872,6 +872,11 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-header` | Header: balance and ⚡ Preset, then address and you | desktop |
+| `desktop-header-portfolio-down` | Portfolio, small balance and a loss | desktop |
+| `desktop-header-portfolio-large` | Portfolio, large balance and gain | desktop |
+| `desktop-header-portfolio-flat` | Portfolio, no change over 24 hours | desktop |
+| `desktop-header-portfolio-unknown` | Portfolio, performance unavailable | desktop |
+| `desktop-header-portfolio-hidden` | Portfolio, hidden balance | desktop |
 | `desktop-header-menu` | Header, account menu open | desktop |
 | `desktop-header-empty` | Header, a trader at $0: the balance is a pink Deposit | desktop |
 | `desktop-header-loading` | Header, total still loading (the stand-in holds the pill's width) | desktop |

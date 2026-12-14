@@ -27,6 +27,23 @@ function mountHome() {
   };
 }
 
+test("the balance follows a controlled drawer even when a shortcut opened it", async () => {
+  const { root, container, dispose } = mountHome();
+  try {
+    for (const open of [false, true, false]) {
+      await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
+        total: "$1.52", today: { dir: "down", amount: "0.42%" }, todayUsd: "$0.01", open,
+        coins: [], page: null, onPage: noop, onSell: noop, onBuy: noop,
+      }} />));
+      const button = container.querySelector('[data-header-balance="ready"]');
+      assert.equal(button?.getAttribute("aria-expanded"), String(open));
+      assert.equal(button?.getAttribute("aria-label"), `Portfolio $1.52, down $0.01, 0.42% over 24 hours. ${open ? "Close" : "Open"} portfolio.`);
+    }
+  } finally {
+    await dispose();
+  }
+});
+
 test("the desktop portfolio exposes the displayed quantity and the dollar balance", async () => {
   const { root, dispose } = mountHome();
   try {
