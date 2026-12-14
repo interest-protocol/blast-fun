@@ -1,0 +1,133 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
+import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
+import { DEFAULT_QUICK_AMOUNT, quickAmountOf } from "./app-home-model";
+import { phoneWallet, quickBuySheetView } from "./phone-home-model";
+import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
+import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
+import { useSoundSwitch } from "../settings/use-sound-switch";
+import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
+import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
+import { useViewerAvatar } from "./use-viewer-avatar.ts";
+import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
+import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
+import { isQuickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
+import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
+import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
+import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import { useUnreadNotifications } from "../notifications/use-unread-notifications";
+import { useSocialAccount } from "../use-social-account";
+import { useWarmProfile } from "../use-warm-profile";
+import { useOpenSignIn, useSocialViewer } from "../SignInGate";
+import { shellWallet } from "../use-shell-portfolio";
+import { useAccountSwitchPending, useHeaderAccountState } from "../use-header-account-state";
+import { HomeWalletSwitcher } from "../AccountSwitchItems";
+import { useHomeTradingPortfolio, useHomeHeaderWallet } from "./use-trading-portfolio";
+import { openWallet, useWalletSheetOpen } from "./wallet/index.ts";
+import styles from "./PhoneHome.module.css";
+
+/** Home lends its live figures and lane pill. All pages use the same controls. */
+export function PhoneFrame({ current, priceStatus, onSwap, portfolio, pill, children }: Readonly<{
+  current: "home" | "launch" | null;
+  priceStatus?: PriceStatus;
+  onSwap: () => void;
+  portfolio: PortfolioSummaryState;
+  pill?: ReactNode;
+  children?: ReactNode;
+}>) {
+  const viewer = useSocialViewer();
+  const warmProfile = useWarmProfile();
+  const avatar = useViewerAvatar();
+  const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
+  const accountState = useHeaderAccountState(walletPending || (viewer.signedIn && portfolio.status === "loading"));
+  const switchingWallet = useAccountSwitchPending();
+  const account = useSocialAccount();
+  const retry = viewer.signedIn && !viewer.sessionPending && !viewer.signingOut && account.status === "error";
+  const run = useShellActions();
+  const { amountsHidden } = useShellPrefs();
+  const walletOpen = useWalletSheetOpen();
+  const unread = useUnreadNotifications().count > 0;
+  const [over, setOver] = useState<HTMLDivElement | null>(null);
+  const signIn = useOpenSignIn();
+  const setSound = useSoundSwitch();
+  return <>
+    <PhoneHeader
+      onRetryAccount={retry ? account.refresh : undefined}
+      status={<ServiceStatus corner prices={priceStatus} />}
+      homeHref={HOME_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }}
+      accountState={accountState} switchingWallet={switchingWallet}
+      walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
+      wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
+    />
+    {children}
+    <div className={styles.over} ref={setOver}>
+      {pill}
+      <PhoneTabBar
+        current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
+        profile={<PhoneProfileMenu
+          container={over} notificationsHref={NOTIFICATIONS_PATH} unread={unread}
+          onOpenChange={(open) => { if (open) warmProfile(); }}
+          onQuickBuySettings={() => run("openQuickBuy")} onSoundToggle={setSound}
+          onSignIn={accountState === "guest" ? signIn : undefined}
+          avatar={avatar.src} avatarCard={avatar.card}
+          pending={accountState === "loading" || accountState === "guest-pending" || (viewer.signedIn && !viewer.callsign)} switchingWallet={switchingWallet}
+          profileHref={viewer.callsign ? profilePath(viewer.callsign) : HOME_PATH}
+        />}
+      />
+    </div>
+  </>;
+}
+
+const PAY_OF = { SUI: "sui", USDC: "usdc" } as const;
+
+/**
+ * The footer amount opens the Quick Buy sheet. It sets
+ * the amount and pay coin every ⚡ spends, saved in Home's quick-buy choice the desktop dock also
+ * uses. A good amount saves as it is typed; closing with none keeps the last good one.
+ */
+export function QuickBuySheet() {
+  const [quick, setPreset] = usePresetPrefs();
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(quick.amount);
+  const { amountsHidden } = useShellPrefs();
+  const tradingPortfolio = useHomeTradingPortfolio();
+  const atoms = tradingPortfolio?.balances ? { sui: tradingPortfolio.balances.sui.atoms, usdc: tradingPortfolio.balances.usdc.atoms } : null;
+  const { pay } = quick;
+  useShellAction("openQuickBuy", () => {
+    setDraft(quick.amount);
+    setOpen(true);
+  });
+  const wallet = tradingPortfolio ? shellWallet(tradingPortfolio) ?? null : null;
+  const view = quickBuySheetView(draft, pay, wallet, atoms);
+  const coin = pay === "sui" ? "SUI" : "USDC";
+  const onAmount = (typed: string) => {
+    const amount = quickAmountOf(typed).replace(/[^0-9.]/g, "");
+    setDraft(amount);
+    if (isQuickAmount(amount)) setPreset((now) => withPresetQuick(now, { ...now, amount }));
+  };
+  const onCoin = (next: "SUI" | "USDC") => {
+    const to = PAY_OF[next];
+    if (to === pay) return;
+    setPreset((now) => withPresetPay(now, to));
+    setDraft(quick.amounts?.[to] ?? DEFAULT_QUICK_AMOUNT[to]);
+  };
+  return <PhoneQuickBuySheet
+    {...view}
+    amount={draft}
+    amountsHidden={amountsHidden}
+    balances={amountsHidden ? { SUI: view.balances.SUI && HIDDEN_AMOUNT, USDC: view.balances.USDC && HIDDEN_AMOUNT } : view.balances}
+    coin={coin}
+    onAmount={onAmount}
+    onCoin={onCoin}
+    onOpenChange={(next) => {
+      setOpen(next);
+      if (!next) setDraft(quick.amount);
+    }}
+    open={open}
+    receipt={amountsHidden ? null : view.receipt}
+  />;
+}

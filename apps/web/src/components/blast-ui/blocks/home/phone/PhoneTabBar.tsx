@@ -12,7 +12,7 @@ import styles from "./PhoneTabBar.module.css";
 
 export type PhoneTabBarProps = Readonly<{
   /** The page this bar sits on, drawn raised; null on pages that are not a tab. */
-  current: "home" | "search" | null;
+  current: "home" | "search" | "launch" | null;
   homeHref: string;
   searchHref: string;
   /** Opens search over the page instead of following `searchHref` (the app's search sheet). */
@@ -28,14 +28,14 @@ export type PhoneTabBarProps = Readonly<{
 /** The floating five-icon navigation bar. Each icon has a 48 px tall touch target. */
 export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHref, onSwap, swapOpen = false, profile }: PhoneTabBarProps) {
   return (
-    <Glass aria-label="Main" className={clsx(kitSlots.tabBar, styles.bar)} render={<nav />} weight="thick">
+    <Glass data-shell-tabbar="" aria-label="Main" className={clsx(kitSlots.tabBar, styles.bar)} render={<nav />} weight="thick">
       <Link aria-current={current === "home" ? "page" : undefined} aria-label="Home" className={clsx(kitSlots.tab, styles.tab)} href={homeHref}>
         <TabGlyph current={current === "home"} kind="home" />
       </Link>
       <BoardAction surface="tab" aria-expanded={swapOpen} aria-haspopup="dialog" aria-label="Swap" className={styles.tab} onClick={onSwap}>
         <TabGlyph kind="swap" />
       </BoardAction>
-      <Link aria-label="Launch a coin" className={kitSlots.launchTab} data-header-launch="" href={launchHref} prefetch>
+      <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch a coin" className={kitSlots.launchTab} data-header-launch="" href={launchHref} prefetch>
         <span aria-hidden="true" className="tab-ln-c"><LaunchPlus /></span>
       </Link>
       {onSearch ? (

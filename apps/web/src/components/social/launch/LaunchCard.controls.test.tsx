@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { LaunchCard } = await import("./LaunchCard");
@@ -23,18 +23,22 @@ test("link editing keeps a single field frame and pair search reaches the 50th c
   };
   const state = { ...initialLaunchState({ rules, publish: { available: true, reasons: [] } }), phase: "ready" as const };
   launchStore.reset(state);
-  await act(async () => root.render(<LaunchCard form={{ state, issues: issuesOf(state), rules }} onLogo={() => undefined} />));
+  const render = () => act(async () => {
+    const live = launchStore.get();
+    root.render(<LaunchCard form={{ state: live, issues: issuesOf(live), rules }} onLogo={() => undefined} />);
+  });
+  await render();
+  await act(async () => container.querySelector<HTMLButtonElement>(".description")!.click());
+  await render();
+  assert.ok(launchStore.get().descriptionOpen);
+  for (const label of ["X handle", "Telegram", "Website", "Docs URL", "Audit URL"]) {
+    const field = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    assert.ok(field.closest("[data-ui-field]"));
+  }
   const press = async (label: string) => act(async () => {
     [...document.querySelectorAll("button")].find((button) => button.textContent === label)!.click();
   });
-  for (const label of ["X", "Telegram", "Site"]) {
-    await press(label);
-    const field = document.querySelector<HTMLInputElement>(`input[aria-label="${label} link"]`)!;
-    await waitFor(() => field && document.activeElement === field, "the link editor receives focus", 2000);
-    assert.ok(field.closest("[data-ui-field]"));
-    await press("Done");
-  }
-  await press("More");
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Trading pair, SUI"]')!.click());
   const search = document.querySelector<HTMLInputElement>('[aria-label="Search coins"]')!;
   assert.ok(search.closest('[role="dialog"]'));
   await act(async () => {
@@ -44,6 +48,56 @@ test("link editing keeps a single field frame and pair search reaches the 50th c
   assert.doesNotMatch(search.closest('[role="dialog"]')!.textContent!, /COIN49/);
   await press("COIN50");
   assert.equal(launchStore.get().draft.quote_type, quotes.at(-1));
+  assert.equal(launchStore.get().draft.first_buy, 0);
+  assert.equal(launchStore.get().draft.graduation_target, 0);
+  assert.equal(launchStore.get().amountsFor, quotes.at(-1));
+  // A restored coin may be delisted even when there is only one supported replacement.
+  rules.quotes = [CREATE_SUI_QUOTE_TYPE];
+  await render();
+  const picker = () => container.querySelector<HTMLButtonElement>('[data-f="quote_type"]')!;
+  assert.equal(picker().disabled, false);
+  await act(async () => picker().click());
+  await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-pressed="false"]')!.click());
+  await render();
+  assert.equal(launchStore.get().draft.quote_type, CREATE_SUI_QUOTE_TYPE);
+  assert.equal(picker().disabled, true);
+  rules.quotes = quotes;
+
+  const legacy = { ...state.draft };
+  delete legacy.creator_fee_recipient;
+  launchStore.reset({ ...state, context: { ...state.context, creator_x_available: true }, recipientOpen: true, draft: legacy });
+  await render();
+  await press("X account");
+  await render();
+  assert.equal(launchStore.get().draft.creator_fee_recipient, "@");
+  assert.ok(issuesOf(launchStore.get()).some(issue => issue.path === "creator_fee_recipient"));
+  await press("Wallet");
+  await render();
+  assert.equal(launchStore.get().draft.creator_fee_recipient, undefined, "a legacy Blast account must survive a round trip");
+  assert.equal(launchStore.get().advancedOpen, false);
+
+  const paste = async () => {
+    const field = container.querySelector<HTMLInputElement>('input[aria-label="Creator wallet"]')!;
+    await act(async () => {
+      setInputValue(field, "  @alice");
+      field.dispatchEvent(testEvent("input"));
+    });
+    await render();
+  };
+  const address = "0x" + "b".repeat(64);
+  for (const draft of [legacy, { ...legacy, creator_fee_recipient: address }]) {
+    launchStore.reset({ ...state, context: { ...state.context, creator_x_available: true }, recipientOpen: true, draft });
+    await render();
+    await paste();
+    assert.equal(launchStore.get().draft.creator_fee_recipient, "@alice");
+    await press("Wallet");
+    await render();
+    assert.equal(launchStore.get().draft.creator_fee_recipient, draft.creator_fee_recipient);
+  }
+  launchStore.reset({ ...state, recipientOpen: true, draft: { ...legacy, creator_fee_recipient: address } });
+  await render();
+  await paste();
+  assert.equal(launchStore.get().draft.creator_fee_recipient, address, "pasting cannot bypass a disabled X option");
 });
 
 test("Launch checks the selected wallet, rechecks a top-up and includes only SUI costs", async (t) => {
