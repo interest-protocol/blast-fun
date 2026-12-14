@@ -1,6 +1,6 @@
 import { contextImproves } from "#web/components/launchpad/chart/chart-context.ts";
 import { burstInterval } from "#web/components/launchpad/chart/chart-overview.ts";
-import { openingHistory, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
+import { currentChartSnapshot, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import { Suspense } from "react";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import type { CoinPage as LaunchCoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
@@ -118,9 +118,8 @@ async function readEntryChart(
   const overview = controls.range === "all";
   let next = controls;
   if (overview) {
-    if (linkedInterval(search)) return first;
-    const history = openingHistory(sections);
-    const interval = history?.fresh && burstInterval(history.times, controls.interval);
+    if (linkedInterval(search) || !currentChartSnapshot(snapshot, Date.now())) return first;
+    const interval = burstInterval(snapshotTrades(snapshot), controls.interval);
     if (!interval) return first;
     next = { ...controls, interval };
   } else {
@@ -137,6 +136,8 @@ async function readEntryChart(
   const read = readChartSnapshot({ ...source, migration }, next, market, Date.now());
   const candidate = await (overview ? withinMarketTimeout(read, DETAIL_BUDGET_MS) : read).catch(() => null);
   if (!candidate) return first;
+  const checkedAt = Date.now();
+  if (overview && (!currentChartSnapshot(snapshot, checkedAt) || !currentChartSnapshot(candidate, checkedAt))) return first;
   const previous = new Map(snapshot.pools);
   const returned = new Map(candidate.pools);
   if (snapshot.pools.some(([pool]) => !returned.has(pool))) return first;
