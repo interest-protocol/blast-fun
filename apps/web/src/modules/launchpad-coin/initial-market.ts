@@ -6,7 +6,9 @@ import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { PRICE_DEFAULT_POINTS, socialPricesPath, socialPricesResponseSchema } from "@blast/core/web/contracts/prices.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { ingressHeaders } from "@blast/core/modules/backend-api/frontend-ingress.ts";
-import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
+import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
+import { CANDLE_INTERVALS, parsePoolCandlePage, parsePoolTradesPage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { parseInfraProvenance, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { boundedPageText } from "#web/lib/backend-api/private-page-read.ts";
@@ -104,17 +106,60 @@ function boundedLookup(path: string, lookup: () => Promise<string>): Promise<str
   return read;
 }
 
+// A quiet coin can sit in the server cache past the chart's proof lifetime. Give the
+// refresh Next already started a short head start over a second read from the browser.
+const CHART_REFRESH_BUDGET_MS = 150;
+async function refreshedChart(path: string, cached: string, pending: Promise<string>): Promise<string> {
+  const match = /^\/api\/launchpad\/market\/pools\/([^/]+)\/([^/]+)\/(candles|trades)\?/.exec(path);
+  if (!match) return cached;
+  const maxLag = WORKLOAD_ROUTES.market.maxLagMs;
+  try {
+    const previous = parseInfraProvenance(JSON.parse(cached).provenance);
+    if (previous.timestampMs === null || previous.checkpoint === null ||
+        Date.now() - previous.timestampMs < maxLag) return cached;
+    const updated = await withinMarketTimeout(pending, CHART_REFRESH_BUDGET_MS);
+    const body = JSON.parse(updated);
+    const next = parseInfraProvenance(body.provenance);
+    if (next.network !== previous.network || next.deployment !== previous.deployment ||
+        next.checkpoint === null || next.checkpoint < previous.checkpoint ||
+        next.timestampMs === null || next.lagMs === null || Math.max(Date.now() - next.timestampMs, next.lagMs) >= maxLag) return cached;
+    const pool = `${match[1]}:${match[2]}`;
+    if (match[3] === "candles") {
+      const interval = new URL(path, SITE_ORIGIN).searchParams.get("interval");
+      const requested = CANDLE_INTERVALS.find(value => value === interval);
+      if (!requested) return cached;
+      parsePoolCandlePage(pool, requested, body);
+    } else parsePoolTradesPage(pool, body);
+    return updated;
+  } catch {
+    // Preserve inspectable history. The browser marks it delayed and recovers as usual.
+    return cached;
+  }
+}
+
 /** One public read's body, shared across viewers by path for 5 s. */
 async function sharedRead(path: string, ingress: Headers): Promise<string> {
-  const cached = unstable_cache(async () => {
+  const load = async () => {
     const response = await backendFirstPartyRead(new Request(new URL(path, SITE_ORIGIN), {
       headers: ingress,
       signal: AbortSignal.timeout(INITIAL_MARKET_TIMEOUT_MS),
     }));
     return boundedPageText(response, MAX_MARKET_BYTES, "Initial market read unavailable");
+  };
+  let pending: Promise<string> | undefined;
+  let loaded: string | undefined;
+  const cached = unstable_cache(async () => {
+    pending = load();
+    loaded = await pending;
+    return loaded;
   }, ["coin-initial-market", path], { revalidate: 5 });
+  const lookup = async () => {
+    const body = await cached();
+    // Only join an actual background revalidation. A hit or a cold fill needs no extra work.
+    return pending && body !== loaded ? refreshedChart(path, body, pending) : body;
+  };
   // Bound the cache lookup as well as its loader, so a stuck entry can be retried on a later visit.
-  return share(path, () => withinMarketTimeout(boundedLookup(path, cached), INITIAL_MARKET_TIMEOUT_MS), 0);
+  return share(path, () => withinMarketTimeout(boundedLookup(path, lookup), INITIAL_MARKET_TIMEOUT_MS), 0);
 }
 
 /** The same public reads the tab uses, shared across viewers by market path and query. */

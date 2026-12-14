@@ -6,13 +6,16 @@ import { hydrate, QueryClient } from "@tanstack/react-query";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 const initialMarketPath = import.meta.resolve("./initial-market.ts");
-const cacheHarness = globalThis as typeof globalThis & { readInitialMarketCache?: () => Promise<string> };
+const cacheHarness = globalThis as typeof globalThis & { readInitialMarketCache?: (load: () => Promise<string>) => Promise<string>; marketRefresh?: () => Promise<Response> };
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === "#web/modules/partner-api/v1/relay.ts" && context.parentURL === initialMarketPath) {
+      return { shortCircuit: true, url: "data:text/javascript,export const backendFirstPartyRead = () => globalThis.marketRefresh()" };
+    }
     if (specifier === "next/cache" && context.parentURL === initialMarketPath) {
       return {
         shortCircuit: true,
-        url: "data:text/javascript,export const unstable_cache = () => () => globalThis.readInitialMarketCache()",
+        url: "data:text/javascript,export const unstable_cache = load => () => globalThis.readInitialMarketCache(load)",
       };
     }
     return nextResolve(specifier, context);
@@ -117,4 +120,54 @@ test("a sustained cache stall runs at most two lookups per path and later visits
   t.mock.timers.tick(1_200);
   assert.equal(await retry, null);
   assert.equal(cacheReads, 3);
+});
+
+test("an expired chart joins the cache refresh already in flight and never replaces history with an older or invalid page", async t => {
+  const market = initialMarketDependencies(null, new Headers());
+  const url = new URL("/v1/pools/blast_curve/0x" + "1".repeat(64) + "/candles?interval=1m&limit=100", market.origin);
+  const now = Date.now();
+  const page = (checkpoint: number, age: number) => ({
+    candles: [], interval: "1m", migration: null,
+    provenance: { network: "mainnet", deployment_fingerprint: "a".repeat(64), checkpoint, timestamp_ms: now - age, observed_ms: now - age, lag_ms: 0 },
+  });
+  const expired = page(42, 60_000);
+  const fresh = page(43, 500);
+  let refreshes = 0;
+  let reply: unknown = fresh;
+  cacheHarness.marketRefresh = async () => { refreshes++; return Response.json(reply); };
+  cacheHarness.readInitialMarketCache = async load => {
+    void load().catch(() => undefined);
+    return JSON.stringify(expired);
+  };
+  t.after(() => { delete cacheHarness.readInitialMarketCache; delete cacheHarness.marketRefresh; });
+  const read = async () => (await market.fetch(url)).json();
+  assert.deepEqual(await Promise.all([read(), read()]), [fresh, fresh]);
+  assert.equal(refreshes, 1);
+  for (reply of [page(41, 500), page(43, 60_000), { ...fresh, interval: "1h" }, { ...fresh, candles: null },
+    { ...fresh, provenance: { ...fresh.provenance, deployment_fingerprint: "b".repeat(64) } }]) {
+    assert.deepEqual(await read(), expired);
+  }
+  cacheHarness.marketRefresh = async () => { throw new Error("offline"); };
+  assert.deepEqual(await read(), expired);
+});
+
+test("a slow cache refresh cannot hold up a usable chart and an expired one has a bounded wait", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const market = initialMarketDependencies(null, new Headers());
+  const url = new URL("/v1/pools/blast_curve/0x" + "2".repeat(64) + "/trades?limit=100", market.origin);
+  const now = Date.now();
+  const cached = { trades: [], provenance: { network: "mainnet", deployment_fingerprint: "a".repeat(64),
+    checkpoint: 42, timestamp_ms: now, observed_ms: now, lag_ms: 0 } };
+  cacheHarness.marketRefresh = () => new Promise(() => {});
+  cacheHarness.readInitialMarketCache = async load => {
+    void load();
+    return JSON.stringify(cached);
+  };
+  t.after(() => { delete cacheHarness.readInitialMarketCache; delete cacheHarness.marketRefresh; });
+  assert.deepEqual(await (await market.fetch(url)).json(), cached);
+  cached.provenance.timestamp_ms -= 60_000;
+  const pending = market.fetch(url);
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(150);
+  assert.deepEqual(await (await pending).json(), cached);
 });
