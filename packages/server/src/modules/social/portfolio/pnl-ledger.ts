@@ -150,6 +150,24 @@ function prepare(wallet: WalletHoldings, cut: string, first: string, rows: Ledge
 const empty: CostBasisLedger = { rows: [], truncated: false };
 const unknown: CostBasisLedger = { rows: [], truncated: true };
 
+function settledLedger(
+  { assets, wallets }: Evidence,
+  { activity, heldAssets }: ReturnType<typeof prepare>,
+  rows: readonly (BalanceRow | CoverageRow)[],
+): CostBasisLedger {
+  const uncoveredAssets = new Set(assets.map(asset => asset.asset_id));
+  const changes: BalanceRow[] = [];
+  for (const row of rows) {
+    if (row.owner === null) uncoveredAssets.delete(row.asset_id);
+    else changes.push(row);
+  }
+  if (overLimit(changes.map(row => row.owner))) return unknown;
+  return {
+    rows: mergePnlBalances(activity, changes, uncoveredAssets, new Set(wallets)),
+    truncated: false, uncoveredAssets, heldAssets,
+  };
+}
+
 /** Three bounded reads per group: period, settled activity, then movements. */
 export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<string, readonly string[]>,
   holdings: ReadonlyMap<string, WalletHoldings>, scope: "pnl" | "basis" = "pnl"): Promise<ReadonlyMap<string, CostBasisLedger>> {
@@ -183,18 +201,9 @@ export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<s
     JSON.stringify(inputs), scope === "basis" ? "0" : first, presale ?? "-1", COST_BASIS_ROWS_PER_WALLET + 1,
   ]);
   const balances = groupRows(rows);
-  for (const { owner_key, assets, wallets } of inputs) {
-    const { activity, heldAssets } = prepared.get(owner_key)!;
-    const uncoveredAssets = new Set(assets.map(asset => asset.asset_id));
-    const changes: BalanceRow[] = [];
-    for (const row of balances.get(owner_key) ?? []) {
-      if (row.owner === null) uncoveredAssets.delete(row.asset_id);
-      else changes.push(row);
-    }
-    if (overLimit(changes.map(row => row.owner))) continue;
-    ledgers.set(owner_key, {
-      rows: mergePnlBalances(activity, changes, uncoveredAssets, new Set(wallets)), truncated: false, uncoveredAssets, heldAssets,
-    });
+  for (const input of inputs) {
+    const key = input.owner_key;
+    ledgers.set(key, settledLedger(input, prepared.get(key)!, balances.get(key) ?? []));
   }
   return ledgers;
 }
