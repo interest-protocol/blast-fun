@@ -86,7 +86,7 @@ async function worker() {
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
-      if (launchStates.includes(id)) {
+      if (launchStates.has(id)) {
         await checkLaunchStory(page, id);
         await page.goto(page.url() + '&globals=theme:light', { waitUntil: 'domcontentloaded' });
         await page.locator('.story-root[data-theme="light"]').waitFor();

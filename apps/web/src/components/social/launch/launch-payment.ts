@@ -40,6 +40,13 @@ function shortfallText(atoms: bigint, decimals: number, symbol: string) {
 type Costs = ReturnType<typeof launchCosts>;
 export type LaunchPayment = ReturnType<typeof launchPayment>;
 
+function paymentShortfall(costs: Costs, available: bigint | null, other: bigint | null) {
+  if (!costs) return null;
+  if (available !== null && available < costs.required) return shortfallText(costs.required - available, 9, "SUI");
+  if (other !== null && other < costs.buy) return shortfallText(costs.buy - other, costs.quote.decimals, costs.quote.symbol);
+  return null;
+}
+
 function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs: Costs, sui: WalletCoinBalance, quote: WalletCoinBalance) {
   const balances = costs?.separate ? [sui, quote] : [sui];
   const failed = balances.find((b): b is Extract<WalletCoinBalance, { status: "unavailable" }> => b.status === "unavailable" && !b.retrying);
@@ -47,9 +54,7 @@ function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs
   const loading = restoring || balances.some(b => b.status === "loading" || (b.status === "unavailable" && b.retrying));
   const available = sui.status === "ready" ? sui.atoms : null;
   const other = costs?.separate && quote.status === "ready" ? quote.atoms : null;
-  let shortfall = null;
-  if (!restoring && costs && available !== null && available < costs.required) shortfall = shortfallText(costs.required - available, 9, "SUI");
-  else if (!restoring && costs && other !== null && other < costs.buy) shortfall = shortfallText(costs.buy - other, costs.quote.decimals, costs.quote.symbol);
+  const shortfall = restoring ? null : paymentShortfall(costs, available, other);
   const busy = state.sheetOpen && !state.publishError;
   const wrongWallet = Boolean(state.publishing && state.stored?.launch_progress && state.selfAddress !== state.stored.launch_progress.creator);
   const active = Boolean(!busy && !wrongWallet && !state.receiptError && state.phase === "ready" && state.context.publish.available && state.accountId && state.draftId
