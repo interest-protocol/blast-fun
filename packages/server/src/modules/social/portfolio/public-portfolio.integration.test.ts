@@ -351,6 +351,7 @@ test("a bonding-curve coin has a gain; a trade of a coin Blast never launched se
       ],
       prices: [curve, other].map((coin_type) => ({ coin_type, usd_price: "0.5", as_of_ms: NOW - 10_000, source: "pool" as const })),
     });
+    await seedTradeReceipts(admin);
     const mine = await portfolio(await own(KAI), "private, no-store");
     const coin = (type: string) => {
       const row = mine.coins?.find((held) => held.coin_type === type);
