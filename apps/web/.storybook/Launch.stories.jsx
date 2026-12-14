@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { useLayoutEffect } from 'react';
+import { CREATE_TEST_SUI_QUOTE_TYPE } from '@blast/core/web/contracts/create.ts';
 import { launchRules } from '../e2e/stub/launch.ts';
 import { cx } from '#web/components/social/create/cx.ts';
 import { lcx } from '#web/components/social/launch/lcx.ts';
@@ -9,16 +10,18 @@ import { initialLaunchState, issuesOf, launchStore, useLaunchState } from '#web/
 const meta = { title: 'Launch/Identity' };
 export default meta;
 
-function Example({ reviewed = false, logoUrl = null, logoPreview = null, logoFailed = false }) {
+const realPairs = { ...launchRules, quotes: launchRules.quotes.filter(type => type !== CREATE_TEST_SUI_QUOTE_TYPE) };
+
+function Example({ rules = launchRules, reviewed = false, logoUrl = null, logoPreview = null, logoFailed = false }) {
   const state = useLaunchState();
   useLayoutEffect(() => {
-    const base = initialLaunchState({ rules: launchRules, publish: { available: true, reasons: [] } });
+    const base = initialLaunchState({ rules, publish: { available: true, reasons: [] } });
     launchStore.reset({
       ...base, phase: 'ready', reviewed, logoUrl, logoPreview, logoFailed,
       draft: { ...base.draft, virtual_quote: 268, graduation_target: 759 },
       amountsFor: null,
     });
-  }, [reviewed, logoUrl, logoPreview, logoFailed]);
+  }, [rules, reviewed, logoUrl, logoPreview, logoFailed]);
   if (!state.rules) return null;
   return <div className={clsx(cx('createPage'), lcx('lc-page'))} data-create-page="" data-launch-page="">
     <LaunchCard form={{ state, rules: state.rules, issues: issuesOf(state) }}
@@ -32,3 +35,9 @@ export const MissingFields = () => <Example reviewed />;
 export const Uploading = () => <Example logoPreview={sample} />;
 export const Uploaded = () => <Example logoUrl={sample} />;
 export const UploadFailed = () => <Example logoFailed />;
+
+export const PairGrid = () => <Example rules={realPairs} />;
+PairGrid.play = async ({ canvas }) => {
+  const trigger = await canvas.findByRole('button', { name: /^Trading pair,/ });
+  trigger.click();
+};
