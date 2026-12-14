@@ -13,6 +13,7 @@ type Asset = { asset_id: string; coin_type: string; presale: boolean; first_acti
 
 // A batch carries the wallet set and checkpoint of each owner separately.
 // Neither another account's transfers nor its watermark may change this book.
+type LedgerScope = "pnl" | "basis" | { presales: ReadonlySet<string> };
 type Slice = { owner_key: string; wallets: string[]; cut: string };
 type Evidence = Slice & { assets: Asset[] };
 
@@ -127,14 +128,14 @@ async function readPnlBoundary(db: ReadableDatabase) {
   return period[0]!;
 }
 
-function prepare(wallet: WalletHoldings, cut: string, first: string, rows: LedgerRow[]) {
+function prepare(wallet: WalletHoldings, cut: string, first: string, rows: LedgerRow[], presales?: ReadonlySet<string>) {
   const heldAssets = wallet.holdings.flatMap((holding): Asset[] => {
     const assetId = holding.launch_id ?? holding.presale_id;
-    return assetId === null ? [] : [{ asset_id: assetId, coin_type: holding.coin_type, presale: holding.presale_id !== null, first_activity: cut }];
+    return assetId === null || (presales && !presales.has(assetId)) ? [] : [{ asset_id: assetId, coin_type: holding.coin_type, presale: holding.presale_id !== null, first_activity: cut }];
   });
   const assets = new Map(heldAssets.map((asset) => [asset.asset_id, asset]));
   const activity = rows.flatMap((row): PnlActivity[] => {
-    if (row.asset_id === null || row.coin_type === null) return [];
+    if (row.asset_id === null || row.coin_type === null || (presales && !presales.has(row.asset_id))) return [];
     const asset = assets.get(row.asset_id);
     if (!asset || BigInt(row.checkpoint) < BigInt(asset.first_activity)) {
       assets.set(row.asset_id, {
@@ -170,7 +171,7 @@ function settledLedger(
 
 /** Three bounded reads per group: period, settled activity, then movements. */
 export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<string, readonly string[]>,
-  holdings: ReadonlyMap<string, WalletHoldings>, scope: "pnl" | "basis" = "pnl"): Promise<ReadonlyMap<string, CostBasisLedger>> {
+  holdings: ReadonlyMap<string, WalletHoldings>, scope: LedgerScope = "pnl"): Promise<ReadonlyMap<string, CostBasisLedger>> {
   const { first_checkpoint: first, market_checkpoint: market, presale_checkpoint: presale } = await readPnlBoundary(db);
   const ledgers = new Map<string, CostBasisLedger>();
   const slices: Slice[] = [];
@@ -181,14 +182,16 @@ export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<s
     slices.push({ owner_key, wallets: [...new Set(addresses)], cut });
   }
   if (!slices.length) return ledgers;
-  const activities = await readActivities(db, slices, scope === "basis" ? first : undefined);
+  const activities = await readActivities(db, slices, scope !== "pnl" ? first : undefined);
   const prepared = new Map<string, ReturnType<typeof prepare>>();
   const inputs: Evidence[] = [];
   for (const slice of slices) {
     const key = slice.owner_key;
     const rows = activities.get(key) ?? [];
     if (rows.some(row => row.missing_curve) || overLimit(rows.map(row => row.actor))) continue;
-    const book = prepare(holdings.get(key)!, slice.cut, first, rows);
+    // Bound the complete wallet first, then fetch movements only for the summary's
+    // presales. The launch ID includes post-graduation trades without a presale_id.
+    const book = prepare(holdings.get(key)!, slice.cut, first, rows, typeof scope === "object" ? scope.presales : undefined);
     if (!book.assets.length) {
       ledgers.set(key, empty);
       continue;
@@ -198,7 +201,7 @@ export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<s
   }
   if (!inputs.length) return ledgers;
   const { rows } = await db.read<(BalanceRow | CoverageRow) & { owner_key: string }>(BALANCE_SQL, [
-    JSON.stringify(inputs), scope === "basis" ? "0" : first, presale ?? "-1", COST_BASIS_ROWS_PER_WALLET + 1,
+    JSON.stringify(inputs), scope !== "pnl" ? "0" : first, presale ?? "-1", COST_BASIS_ROWS_PER_WALLET + 1,
   ]);
   const balances = groupRows(rows);
   for (const input of inputs) {
@@ -209,18 +212,18 @@ export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<s
 }
 
 export async function readPnlLedger(db: ReadableDatabase, wallets: readonly string[], wallet?: WalletHoldings,
-  scope: "pnl" | "basis" = "pnl"): Promise<CostBasisLedger> {
+  scope: LedgerScope = "pnl"): Promise<CostBasisLedger> {
   const holdings = new Map<string, WalletHoldings>();
   if (wallet) holdings.set("", wallet);
   return (await readPnlLedgers(db, new Map([["", wallets]]), holdings, scope)).get("")!;
 }
 
 /** Portfolio and presales use token types for the same launch-keyed book. */
-export async function readSettledBasis(db: ReadableDatabase, addresses: readonly string[], snapshot?: WalletHoldings): Promise<CostBasisLedger | null> {
+export async function readSettledBasis(db: ReadableDatabase, addresses: readonly string[], snapshot?: WalletHoldings, presaleIds?: readonly string[]): Promise<CostBasisLedger | null> {
   try {
     const wallet = snapshot ?? await readWalletHoldings(db, addresses);
     if (wallet.sync.status !== "ready") return null;
-    const settled = await readPnlLedger(db, addresses, wallet, "basis");
+    const settled = await readPnlLedger(db, addresses, wallet, presaleIds ? { presales: new Set(presaleIds) } : "basis");
     const ids = new Map(wallet.holdings.map(h => [h.launch_id ?? h.presale_id, h.coin_type]));
     const key = (id: string) => ids.get(id) ?? id;
     return { ...settled, rows: settled.rows.map(row => ({ ...row, asset_id: key(row.asset_id) })),

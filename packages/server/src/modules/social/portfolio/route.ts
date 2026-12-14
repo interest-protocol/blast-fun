@@ -83,8 +83,9 @@ export async function assemblePortfolio(
   const snapshot = step("snapshot", () => readPortfolioSnapshot(db, accountId, addresses, nowMs));
   const walletRead = step("coins", () => optionalPart("coins", () => readWalletHoldings(db, addresses, input.view)));
   const ledgerRead = walletRead.then(wallet => step("cost_basis", async () => {
-    if (input.view === "summary" && !(await snapshot).positions.length) return { rows: [], truncated: false };
-    return wallet ? readSettledBasis(db, addresses, wallet) : null;
+    const positions = input.view === "summary" ? (await snapshot).positions : undefined;
+    if (positions?.length === 0) return { rows: [], truncated: false };
+    return wallet ? readSettledBasis(db, addresses, wallet, positions?.map(position => position.presale_id)) : null;
   }));
   const [wallet, { prices, positions, totals }, vesting, ledger, trend] = await step("parts", () => Promise.all([
     walletRead,

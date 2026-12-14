@@ -4,7 +4,7 @@ import type { QueryResultRow } from "pg";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import { readPnlLedger, readPnlLedgers } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
+import { readPnlLedger, readPnlLedgers, readSettledBasis } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
 
 const snapshot = { holdings: [], sync: { status: "ready" as const, checkpoint: "150", as_of_ms: 1 } };
 function snapshots(owners: ReadonlyMap<string, readonly string[]>) {
@@ -98,4 +98,20 @@ test("a repeated wallet is read once for an account and the period guard still r
   assert.equal(read.get("nova")!.rows.length, 1, "a duplicate address is not read twice");
   const inactive = { async read() { return { rows: [] }; } } as unknown as ReadableDatabase;
   await assert.rejects(readPnlLedgers(inactive, new Map(), new Map()), { code: "service_unavailable" });
+});
+
+test("a summary follows its presales through graduation and bounds unrelated activity before filtering", async () => {
+  const other = { asset_id: "other", presale_id: null };
+  const history = indexedActivity([
+    activity("wallet", 1), activity("wallet", 2, other),
+    activity("wallet", 3, { presale_id: null }),
+  ]);
+  const book = await readSettledBasis(history.db, ["wallet"], snapshot, [SALE]);
+  assert.deepEqual(book?.rows.map(row => row.asset_id), [SALE, SALE]);
+  assert.deepEqual(book?.uncoveredAssets, new Set([SALE]));
+  const unrelated = indexedActivity([activity("wallet", 1, other)]);
+  assert.deepEqual((await readSettledBasis(unrelated.db, ["wallet"], snapshot, [SALE]))?.rows, []);
+  assert.equal(unrelated.counts().receipts, 0);
+  const large = indexedActivity(Array.from({ length: COST_BASIS_ROWS_PER_WALLET + 1 }, (_, i) => activity("wallet", i, other)));
+  assert.equal((await readSettledBasis(large.db, ["wallet"], snapshot, [SALE]))?.truncated, true);
 });
