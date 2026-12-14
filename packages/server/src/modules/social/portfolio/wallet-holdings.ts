@@ -25,16 +25,22 @@ export type WalletHoldings = Readonly<{ holdings: readonly WalletHolding[]; sync
 
 type Row = {
   owner: string; status: WalletSync["status"] | null; checkpoint: string | null; timestamp_ms: string | null;
-  coin_type: string | null; balance: string | null; name: string | null; symbol: string | null;
-  decimals: number | null; icon_url: string | null; presale_id: string | null; usd_price: string | null; as_of_ms: string | null;
-  price_unavailable: boolean | null; launch_id: string | null; verified_team: boolean | null; post_quantum?: string | null;
+  coin_type: string | null; balance: string | null; name?: string | null; symbol?: string | null;
+  decimals: number | null; icon_url?: string | null; presale_id: string | null; usd_price: string | null; as_of_ms: string | null;
+  price_unavailable: boolean | null; launch_id?: string | null; verified_team?: boolean | null; post_quantum?: string | null;
 };
 
-const WALLET_HOLDINGS_SQL = `SELECT w.owner, s.status, s.checkpoint::text, s.timestamp_ms::text,
-    b.coin_type, b.balance::text, coalesce(m.name,c.name) AS name, coalesce(m.symbol,c.symbol) AS symbol,
-    coalesce(m.decimals,c.decimals)::int AS decimals, coalesce(m.icon_url,c.icon_url) AS icon_url, c.presale_id, c.launch_id,
+// The summary needs decimals and the presale id for valuation and basis, but
+// never returns artwork, display labels or badges.
+const DISPLAY_FIELDS = `coalesce(m.name,c.name) AS name, coalesce(m.symbol,c.symbol) AS symbol,
+    coalesce(m.icon_url,c.icon_url) AS icon_url, c.launch_id,
     ${verifiedTeamSql("c.presale_id", "b.coin_type")} AS verified_team,
-    ${postQuantumCoinSql("b.coin_type")} AS post_quantum,
+    ${postQuantumCoinSql("b.coin_type")} AS post_quantum,`;
+
+function walletHoldingsSql(displayFields: string): string {
+  return `SELECT w.owner, s.status, s.checkpoint::text, s.timestamp_ms::text,
+    b.coin_type, b.balance::text, coalesce(m.decimals,c.decimals)::int AS decimals, c.presale_id,
+    ${displayFields}
     pr.usd_price::text, pr.as_of_ms::text,
     EXISTS (SELECT 1 FROM chain_read_v1.coin_unavailable WHERE coin_type = b.coin_type)
       OR (pr.coin_type IS NULL AND (b.coin_type = ANY($2::text[])
@@ -45,15 +51,18 @@ const WALLET_HOLDINGS_SQL = `SELECT w.owner, s.status, s.checkpoint::text, s.tim
     LEFT JOIN LATERAL (SELECT * FROM chain_read_v1.coin_metadata WHERE coin_type = b.coin_type OFFSET 0) m ON TRUE
     LEFT JOIN ${chainPriceOf("b.coin_type")} pr ON TRUE
     LEFT JOIN LATERAL (SELECT * FROM ${BLAST_LAUNCH_COINS} c WHERE c.coin_type = b.coin_type LIMIT 1) c ON TRUE`;
+}
+const WALLET_HOLDINGS_SQL = walletHoldingsSql(DISPLAY_FIELDS);
+const SUMMARY_HOLDINGS_SQL = walletHoldingsSql("");
 
 const DISPLAY_QUOTE_TYPES = [...Object.values(PORTFOLIO_COIN_TYPES), CREATE_TEST_SUI_QUOTE_TYPE];
 
 /** One database snapshot, including empty and not-yet-synchronized wallets. Prices never filter holdings. */
-export async function readWalletHoldings(db: ReadableDatabase, wallets: readonly string[]): Promise<WalletHoldings> {
+export async function readWalletHoldings(db: ReadableDatabase, wallets: readonly string[], view: "full" | "summary" = "full"): Promise<WalletHoldings> {
   if (wallets.length === 0) return { holdings: [], sync: { status: "ready", checkpoint: null, as_of_ms: null } };
   // The InitPlan keeps wallet-array estimates stable so prepared reads reuse the indexed plan.
   // Keep metadata lookups per held coin; flattening this view scans the whole coin catalog.
-  const { rows } = await db.read<Row>(WALLET_HOLDINGS_SQL, [[...wallets], DISPLAY_QUOTE_TYPES]);
+  const { rows } = await db.read<Row>(view === "summary" ? SUMMARY_HOLDINGS_SQL : WALLET_HOLDINGS_SQL, [[...wallets], DISPLAY_QUOTE_TYPES]);
   return holdingsOf(rows);
 }
 
@@ -64,8 +73,8 @@ function holdingsOf(rows: readonly Row[]): WalletHoldings {
     const balance = (BigInt(holdings.get(row.coin_type)?.balance ?? "0") + BigInt(row.balance)).toString();
     const testSui = TEST_SUI_COIN_TYPES.includes(row.coin_type);
     holdings.set(row.coin_type, {
-      coin_type: row.coin_type, balance, name: row.name, symbol: row.symbol ?? row.coin_type.split("<", 1)[0]?.split("::").at(-1) ?? row.coin_type,
-      decimals: row.decimals ?? createQuoteOf(row.coin_type)?.decimals ?? null, icon_url: row.icon_url, presale_id: row.presale_id, ...(row.launch_id ? { launch_id: row.launch_id } : {}), ...(row.verified_team === true ? { verified_team: true } : {}), ...(row.post_quantum ? { post_quantum: row.post_quantum } : {}),
+      coin_type: row.coin_type, balance, name: row.name ?? null, symbol: row.symbol ?? row.coin_type.split("<", 1)[0]?.split("::").at(-1) ?? row.coin_type,
+      decimals: row.decimals ?? createQuoteOf(row.coin_type)?.decimals ?? null, icon_url: row.icon_url ?? null, presale_id: row.presale_id, ...(row.launch_id ? { launch_id: row.launch_id } : {}), ...(row.verified_team === true ? { verified_team: true } : {}), ...(row.post_quantum ? { post_quantum: row.post_quantum } : {}),
       price: testSui || row.usd_price === null || row.as_of_ms === null ? null : { usd_price: row.usd_price, as_of_ms: Number(row.as_of_ms) },
       priceUnavailable: !testSui && row.price_unavailable === true,
     });

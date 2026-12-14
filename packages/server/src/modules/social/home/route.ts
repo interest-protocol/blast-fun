@@ -61,7 +61,7 @@ import {
   type HomeHoldersPage,
 } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { parseChartTradesQuery, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
-import { parseHoldersLimit, parseHoldersWhy, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
+import { parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { parseMarketCoin, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
 import type { PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
 import type { HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
@@ -315,19 +315,24 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       return ctx.json(await readHomeDiscussion(database(), query, { config: await config(), nowMs: now(), hiddenKinds: ctx.hiddenKinds }));
     }),
     MARKET: kit.route({ name: SOCIAL_HOME_MARKET_ROUTE, ...publicRead }, async (ctx) => {
-      const coin = parseMarketCoin(new URL(ctx.request.url).searchParams);
-      const ctxRead = context(ctx);
-      return cachedResponse(ctx, dependencies.caches?.market, JSON.stringify([coin, ctxRead.hiddenKinds]), () => readHomeMarket(database(), coin, ctxRead));
+      const params = new URL(ctx.request.url).searchParams;
+      const coin = parseMarketCoin(params);
+      const returns = params.get("returns") === "1";
+      const ctxRead = { ...context(ctx), returns };
+      return cachedResponse(ctx, dependencies.caches?.market, JSON.stringify([coin, ctxRead.hiddenKinds, returns]), () => readHomeMarket(database(), coin, ctxRead));
     }),
     // A holder's P&L shows only while its owner shares the portfolio: never served stale, as Home's traders are not.
     HOLDERS: kit.route({ name: SOCIAL_HOME_HOLDERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
       const coin = parseMarketCoin(params);
       const limit = parseHoldersLimit(params);
-      const ctxRead = { ...context(ctx), trackedPoolMarket, why: parseHoldersWhy(params) };
-      /* `why` is in the key: two requests differing only in it must not share an entry, or an older
-         tab is handed fields it refuses, or the asking caller is answered without them. */
-      return cachedResponse(ctx, dependencies.caches?.holders, JSON.stringify([coin, limit, ctxRead.hiddenKinds, ctxRead.why]), () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });
+      const ctxRead = { ...context(ctx), trackedPoolMarket, exits: parseHoldersExits(params), why: parseHoldersWhy(params), insights: parseCoinInsights(params), boundedRead: dependencies.boundedRead };
+      const day = ctxRead.insights ? Math.floor(ctxRead.nowMs / 86_400_000) : null;
+      const key = JSON.stringify([coin, limit, ctxRead.hiddenKinds, ctxRead.exits, ctxRead.why, day]);
+      const response = await cachedResponse(ctx, dependencies.caches?.holders, key, () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });
+      // Do not cache yesterday’s cohort at the edge across midnight UTC.
+      if (day !== null && now() >= (day + 1) * 86_400_000 - 10_000) response.headers.set("cache-control", "no-store");
+      return response;
     }),
     TRADES: kit.route({ name: SOCIAL_HOME_TRADES_ROUTE, ...publicRead }, async (ctx) => {
       const query = parseChartTradesQuery(new URL(ctx.request.url).searchParams);

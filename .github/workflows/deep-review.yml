@@ -1,33 +1,16 @@
-# A pull request that asks for a CodeRabbit review has to actually get one.
-#
-# CodeRabbit is opt-in here (see `.coderabbit.yaml`): it reviews a pull request that carries
-# the `deep-review` label. Its check is not proof that it did — the check reads skipped, and
-# still passes, when auto review is off, when the request was rate-limited, and when it paused
-# itself after five reviewed commits. So on a labelled pull request this job fails until the
-# reviews API shows a real CodeRabbit review naming the head commit.
-#
-# It re-runs when the label is added and when a review is submitted, so the usual order —
-# push, ask, review lands — turns it green without another push.
+# The shared allowance is for stable, major changes. Never dispatch a bot
+# request here. A review event refreshes the result without another push.
 name: Deep review
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review]
+    types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review, converted_to_draft, edited]
   pull_request_review:
     types: [submitted, dismissed]
-  # `main` is a required check inside the merge queue too, and a required check that never
-  # reports there holds the queue forever. There is no pull request to read in a merge group,
-  # and the label was already enforced before the pull request could be queued, so this run
-  # exists only to report.
   merge_group:
 
 permissions:
-  contents: read
   pull-requests: read
-
-defaults:
-  run:
-    shell: bash
 
 concurrency:
   group: deep-review-${{ github.event.pull_request.number || github.ref }}
@@ -36,51 +19,58 @@ concurrency:
 jobs:
   deep-review:
     name: Deep review
+    # Ignore stale labels from feature branches. Check major infrastructure
+    # work explicitly marked on a release or with the dedicated infra label.
+    if: >-
+      github.event_name != 'merge_group' &&
+      !github.event.pull_request.draft &&
+      (github.event.pull_request.base.ref == 'main' ||
+       contains(github.event.pull_request.labels.*.name, 'major-infra'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Pass the merge group
-        if: github.event_name == 'merge_group'
-        run: echo "Checked on the pull request before it entered the queue."
-      - name: Check CodeRabbit read the head commit
-        if: github.event_name != 'merge_group'
+      - name: Verify the final review on major changes
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        shell: bash
         run: |
           set -euo pipefail
-
-          if ! jq -e 'index("deep-review")' <<<"$LABELS" >/dev/null; then
-            echo "No deep-review label: this pull request does not ask for a CodeRabbit review."
+          # Review events can carry a smaller PR payload. Fetch the current
+          # classification so that an old event cannot approve a newer head.
+          pr="$(gh api "repos/$REPO/pulls/$PR")"
+          jq -e --arg sha "$HEAD_SHA" '.head.sha == $sha' <<<"$pr" >/dev/null
+          required="$(jq -r '
+            (.labels | any(.name == "major-infra")) or
+            (.base.ref == "main" and
+              ((.labels | any(.name == "deep-review")) or
+               (.head.ref == "dev" and .changed_files > 500)))
+          ' <<<"$pr")"
+          if [[ "$required" == false ]]; then
+            echo "Routine change. No CodeRabbit request needed."
             exit 0
           fi
 
-          # Match the bot's exact login: anyone with read access can file a review, and a
-          # substring match would accept a look-alike account such as coderabbit-reviewer.
-          # A near-empty review record is CodeRabbit answering a thread, not a review, so
-          # require a body of real size. --paginate because the API returns 30 a page.
-          reviews="$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
-            --jq '.[] | select(.user.login == "coderabbitai[bot]") | select((.body | length) > 800) | "\(.submitted_at) \(.commit_id)"')"
-
-          if grep -q "$HEAD_SHA" <<<"$reviews"; then
-            echo "CodeRabbit reviewed $HEAD_SHA."
+          # Preserve the order across pages. A later change request on this
+          # commit supersedes an approval. Ignore short conversational replies.
+          reviews="$(gh api --paginate "repos/$REPO/pulls/$PR/reviews?per_page=100" \
+            --jq '.[] | select(.user.login == "coderabbitai[bot]" and
+              (.state == "APPROVED" or .state == "CHANGES_REQUESTED" or
+               (.state == "COMMENTED" and (.body | length) > 800)))
+              | [.commit_id, .state] | @tsv')"
+          latest="$(awk -v sha="$HEAD_SHA" '$1 == sha {state=$2} END {print state}' <<<"$reviews")"
+          if [[ "$latest" == APPROVED || "$latest" == COMMENTED ]]; then
+            echo "Review found for $HEAD_SHA. Resolve findings before merge."
             exit 0
           fi
 
-          echo "This pull request carries the deep-review label, but CodeRabbit has not"
-          echo "reviewed its head commit $HEAD_SHA."
-          echo
-          if [ -n "$reviews" ]; then
-            echo "Reviews it has filed:"
-            echo "$reviews"
+          if [[ "$latest" == CHANGES_REQUESTED ]]; then
+            echo "::error::Address the outstanding CodeRabbit findings before merge."
+          elif jq -e '.changed_files > 500' <<<"$pr" >/dev/null; then
+            echo "::error::Check file selection first. Over 500 selected files requires splitting the release, not retrying."
           else
-            echo "It has filed no review on this pull request."
+            echo "::error::No substantive CodeRabbit review on $HEAD_SHA. Check existing requests and limits before requesting once."
           fi
-          echo
-          echo "Comment '@coderabbitai full review' once you are done pushing — a push while"
-          echo "the review runs cancels it — and this check turns green when the review lands."
-          echo "Remove the label instead if the pull request does not need a deep review."
           exit 1

@@ -145,6 +145,50 @@
               },
               "vault_id": {
                 "$ref": "#/$defs/object_id"
+              },
+              "current_usd": {
+                "type": "object",
+                "properties": {
+                  "received": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+(?:\\.[0-9]+)?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "next": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+(?:\\.[0-9]+)?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "unpayable": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+(?:\\.[0-9]+)?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "received",
+                  "next",
+                  "unpayable"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -292,6 +336,9 @@
           "maxLength": 200
         }
       ]
+    },
+    "waiting_complete": {
+      "type": "boolean"
     }
   },
   "required": [

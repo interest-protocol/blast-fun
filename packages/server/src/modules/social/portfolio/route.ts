@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -25,7 +24,7 @@ import { readPortfolioVesting } from "@blast/server/modules/social/portfolio/hol
 import { readWalletHoldings, walletCash, walletHoldingExactValue, walletHoldingValue } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { valueCommitments } from "@blast/server/modules/social/portfolio/position-value.ts";
-import { pricedBalances, readPortfolioPositions, readPortfolioPrices, readPortfolioTotals } from "@blast/core/modules/social/portfolio/read.ts";
+import { pricedBalances, readPortfolioSnapshot } from "@blast/core/modules/social/portfolio/read.ts";
 import { portfolioHistoryRange, readPortfolioHistory, readPortfolioTrend } from "@blast/server/modules/social/portfolio/trend.ts";
 import { SOCIAL_PORTFOLIO_HISTORY_ROUTE } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { readStep, readSteps } from "@blast/server/modules/social/read-steps.ts";
@@ -39,7 +38,7 @@ export type SocialPortfolioRouteDependencies = Readonly<{
   database: () => ReadableDatabase;
   now?: () => number;
   /** The same active-wallet read as /me/vesting; omitted for legacy fixture adapters. */
-  walletVestings?: (address: string) => Promise<readonly PublicVesting[]>;
+  includeUtilityVestings?: boolean;
 }>;
 
 /**
@@ -73,7 +72,7 @@ export async function assemblePortfolio(
     includeBasisReason?: boolean;
     includeRollingMove?: boolean;
     /** Owner-only utility schedule visibility; the public read has no active caller. */
-    utilityVestings?: () => Promise<readonly PublicVesting[]>;
+    ownerWallet?: () => Promise<string | null>;
   }>,
 ): Promise<SocialPortfolio> {
   const { db, accountId, addresses, now } = input;
@@ -81,16 +80,14 @@ export async function assemblePortfolio(
   const read = input.view === "summary" ? "portfolio_summary" : "portfolio";
   // The public portfolio shares this read; its owner's view is the one that waits on the private reads.
   const step = readSteps(read, { public: input.trendPublicSinceMs !== undefined });
-  const positionsRead = step("positions", () => readPortfolioPositions(db, addresses, nowMs));
+  const snapshot = step("snapshot", () => readPortfolioSnapshot(db, accountId, addresses, nowMs));
   const ledgerRead = input.view === "summary"
-    ? positionsRead.then((positions) => step("cost_basis", () => readCostBasisLedgerOrNull(db, addresses, positions.map((position) => position.presale_id))))
+    ? snapshot.then(({ positions }) => step("cost_basis", () => readCostBasisLedgerOrNull(db, addresses, positions.map((position) => position.presale_id))))
     : step("cost_basis", () => readCostBasisLedgerOrNull(db, addresses));
-  const [wallet, prices, positions, totals, vesting, ledger, trend] = await step("parts", () => Promise.all([
-    step("coins", () => optionalPart("coins", () => readWalletHoldings(db, addresses))),
-    step("prices", () => readPortfolioPrices(db)),
-    positionsRead,
-    step("totals", () => readPortfolioTotals(db, accountId)),
-    step("vesting", () => optionalPart("vesting", () => readPortfolioVesting(db, addresses, input.utilityVestings))),
+  const [wallet, { prices, positions, totals }, vesting, ledger, trend] = await step("parts", () => Promise.all([
+    step("coins", () => optionalPart("coins", () => readWalletHoldings(db, addresses, input.view))),
+    snapshot,
+    step("vesting", () => optionalPart("vesting", async () => readPortfolioVesting(db, addresses, await input.ownerWallet?.()))),
     ledgerRead,
     input.includeAccountHistory === false ? null : step("trend", () => optionalPart("trend", () => readPortfolioTrend(db, accountId, nowMs, input.trendPublicSinceMs ?? null))),
   ]));
@@ -150,7 +147,7 @@ export async function assemblePortfolio(
 
 /** Verified account wallets only; the primary supplies all portfolio data. */
 export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDependencies) {
-  const { kit, wallets, database, walletVestings } = dependencies;
+  const { kit, wallets, database, includeUtilityVestings } = dependencies;
   const now = dependencies.now ?? Date.now;
   const addressesOf = async (accountId: string, caller: SocialCaller, params: URLSearchParams) => {
     const selected = params.get("wallet");
@@ -210,16 +207,15 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
         const view = params.get("view") === "summary" ? "summary" : "full";
         const { addresses, includeAccountHistory } = await readStep(view === "summary" ? "portfolio_summary" : "portfolio", "wallets", () => addressesOf(account.account_id, context.caller!, params), { public: false });
         const db = database();
-        async function scopedVestings() {
-          const address = params.has("wallet") ? addresses[0] : await dependencies.activeWallet(context.caller!);
-          return address && walletVestings ? walletVestings(address) : [];
+        async function ownerWallet() {
+          return params.has("wallet") ? addresses[0] ?? null : dependencies.activeWallet(context.caller!);
         }
         const body: SocialPortfolio = await assemblePortfolio({
           db,
           accountId: account.account_id,
           addresses,
           now,
-          utilityVestings: walletVestings ? scopedVestings : undefined,
+          ownerWallet: includeUtilityVestings ? ownerWallet : undefined,
           includeAccountHistory,
           view,
           includeBasisReason: params.get(PORTFOLIO_BASIS_REASON_PARAM) === "1",

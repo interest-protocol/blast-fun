@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageEntryUsd, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageEntryUsd, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin, usdOfSides } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -71,6 +71,10 @@ test("gap 7: a chart page is one span of at most 30 days, at least $1,000 for bi
   // The viewer's own trades keep every trade: a `min_usd` there is refused, never silently ignored.
   assert.equal(parseChartTradesQuery(params(""), true).minUsd, HOME_BIG_TRADE_USD);
   assert.throws(() => parseChartTradesQuery(params("&min_usd=5000"), true), invalid("min_usd"));
+  assert.equal(parseChartTradesQuery(params("&creator=1")).creator, true);
+  assert.throws(() => parseChartTradesQuery(params("&creator=1&min_usd=5000")), invalid("min_usd"));
+  assert.throws(() => parseChartTradesQuery(params("&creator=1"), true), invalid("creator"));
+  for (const bad of ["&creator=0", "&creator=", "&creator=1&creator=1"]) assert.throws(() => parseChartTradesQuery(params(bad)), invalid("creator"), bad);
 });
 
 test("gap 3: the average entry is the basis over the tokens held, twelve significant digits", () => {
@@ -117,6 +121,18 @@ test("the holders read answers a thesis post, its age and its rockets only when 
   assert.equal(HOLDER_WHYS_PLAIN_SQL.includes("created_at_ms"), false);
   assert.equal(HOLDER_WHYS_SQL.includes("social_reactions"), true);
   for (const sql of [HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL]) assert.equal(sql.includes("w.text"), true);
+});
+
+test("exits and insights are independent opt-ins and reject invalid or repeated flags", () => {
+  for (const [name, parse] of [["exits", parseHoldersExits], ["insights", parseCoinInsights]] as const) {
+    assert.equal(parse(new URLSearchParams()), false);
+    assert.equal(parse(new URLSearchParams(name + "=1")), true);
+    for (const value of ["0", "", "true", "1&" + name + "=1"]) {
+      assert.throws(() => parse(new URLSearchParams(name + "=" + value)), invalid(name));
+    }
+  }
+  const both = new URLSearchParams(socialHomeHoldersPath(COIN, 10, { exits: true, insights: true }).split("?")[1]);
+  assert.ok(parseHoldersExits(both) && parseCoinInsights(both) && !parseHoldersWhy(both));
 });
 
 test("the holders path asks for the why fields only when told to", () => {

@@ -52,7 +52,17 @@ test("portfolio discovers the active wallet's covered receiving and created sche
   const linked = address(2003);
   const other = address(2004);
   const terms = { action: "create", start_ms: "1", cliff_ms: "0", period_ms: "1000", periods: "10" };
-  const summary = () => readPortfolioVesting(db, [active, linked], () => reads.walletVestings(active));
+  const summary = async () => {
+    let count = 0;
+    const result = await readPortfolioVesting({
+      read(sql, values) {
+        count++;
+        return db.read(sql, values);
+      },
+    }, [active, linked], active);
+    assert.equal(count, 1);
+    return result;
+  };
   const seed = (id: number, beneficiary: string, creator: string, checkpoint = 100) => client.query(`
     INSERT INTO chain_read_v1.utility_vesting_schedules VALUES
     ($1,'0x2::aftest::AFTEST',$2,$3,81297878320681999,0,0,NULL,NULL,$4,'linear','active',1,'fixture','AFTEST','AFTEST',9,NULL,$5,1)`,
@@ -62,7 +72,7 @@ test("portfolio discovers the active wallet's covered receiving and created sche
     assert.deepEqual(await summary(), { has_schedule: true, href: "/portfolio/vestings" });
     assert.equal((await reads.walletVestings(active)).length, 1);
     const response = await assemblePortfolio({ db, accountId: "00000000-0000-0000-0000-000000002002",
-      addresses: [active, linked], now: () => 10_001, view: "summary", utilityVestings: () => reads.walletVestings(active) });
+      addresses: [active, linked], now: () => 10_001, view: "summary", ownerWallet: async () => active });
     assert.deepEqual(response.vesting, { has_schedule: true, href: "/portfolio/vestings" });
     assert.deepEqual(createSocialValidator().validate("portfolio-response", response).errors, []);
     assert.equal(isSocialPortfolio(response), true);
@@ -87,6 +97,9 @@ test("portfolio discovers the active wallet's covered receiving and created sche
     assert.deepEqual(await summary(), { has_schedule: false, href: null });
   });
   await t.test("unavailable coverage remains an error rather than a false empty summary", async () => {
+    await client.query("UPDATE chain_read_v1.audit_vesting_coverage SET fault_checkpoint = 99");
+    await assert.rejects(summary(), { reason: "index_unavailable" });
+    assert.deepEqual(await readPortfolioVesting(db, [active, linked], null), { has_schedule: false, href: null });
     await client.query("DELETE FROM chain_read_v1.audit_vesting_coverage");
     await assert.rejects(summary(), { reason: "index_unavailable" });
   });

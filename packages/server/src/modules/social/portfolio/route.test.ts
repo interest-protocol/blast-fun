@@ -13,7 +13,11 @@ function summaryRoute() {
   const origin = "https://blast.fun";
   const accountId = "00000000-0000-4000-8000-000000000002";
   const address = `0x${"3c".repeat(32)}`;
-  const db = { read: async () => ({ rows: [] }) } as unknown as ReadableDatabase;
+  const statements: string[] = [];
+  const db = { read: async (sql: string) => {
+    statements.push(sql);
+    return { rows: [] };
+  } } as unknown as ReadableDatabase;
   const routes = createSocialPortfolioRoute({
     kit: createSocialRouteKit({
       expectedOrigin: origin,
@@ -36,10 +40,18 @@ function summaryRoute() {
     wallets: { wallets: async () => [{ address, kind: "embedded", linked_at_ms: 0 }] },
     activeWallet: async () => address,
     database: () => db,
+    includeUtilityVestings: true,
     now: () => { readings += 1; return 1_700_000_000_000 + readings; },
   });
-  return { origin, routes, clock: () => readings };
+  return { origin, routes, clock: () => readings, address, statements };
 }
+
+test("a selected empty wallet needs just the snapshot, holdings and vesting reads", async () => {
+  const { origin, routes, address, statements } = summaryRoute();
+  const request = new Request(`${origin}/api/social/me/portfolio?view=summary&wallet=${address}`, { headers: { Authorization: "Bearer test" } });
+  assert.equal((await routes.GET(request, testClient())).status, 200);
+  assert.equal(statements.length, 3);
+});
 
 test("the rolling move reaches the response only when the query asks for it", async () => {
   // Nothing else pins route.ts's reading of the parameter: deleting that line failed no test.
