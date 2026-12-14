@@ -81,6 +81,40 @@ async function visibleAboveBar(control: Locator) {
 }
 
 for (const frame of ["phone", "desktop"] as const) {
+  test(`${frame}: launch pair grid, filtering and selection`, async t => {
+    const { page } = await openHome(t, { frame, path: "/launch", signedIn: true, theme: frame === "phone" ? "dark" : "light" });
+    await page.setViewportSize(frame === "phone" ? { width: 390, height: 844 } : { width: 1221, height: 656 });
+    const trigger = field(page, "quote_type");
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "Choose a pair" });
+    const search = dialog.getByRole("searchbox");
+    await search.waitFor();
+    await settled(dialog);
+    const tiles = dialog.locator("button[aria-pressed]");
+    const boxes = await tiles.evaluateAll(nodes => nodes.map(node => {
+      const { width, height, top } = node.getBoundingClientRect();
+      return { width, height, top, fits: node.scrollWidth <= node.clientWidth };
+    }));
+    assert.equal(boxes.filter(box => box.top === boxes[0]!.top).length, frame === "phone" ? 3 : 5);
+    assert.ok(boxes.every(box => Math.abs(box.width - box.height) < 1 && box.width >= 44 && box.fits));
+    const symbols = await tiles.allInnerTexts();
+    for (const symbol of ["LOFI", "BLUB", "MANIFEST", "ONE"]) assert.ok(symbols.includes(symbol));
+    assert.equal(await dialog.getByRole("button", { pressed: true }).innerText(), "SUI");
+    const start = await search.boundingBox();
+    await search.fill("JustOneSui");
+    assert.equal(await tiles.count(), 1);
+    assert.deepEqual(await search.boundingBox(), start);
+    await search.fill("no-such-pair");
+    await dialog.getByRole("button", { name: "Clear search" }).click();
+    assert.equal(await tiles.count(), boxes.length);
+    await search.fill("$one");
+    await dialog.getByRole("button", { name: "ONE JustOneSui" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await trigger.getAttribute("aria-label"), "Trading pair, ONE");
+    await trigger.click();
+    await dialog.getByRole("button", { name: "ONE JustOneSui", pressed: true }).waitFor();
+  });
+
   test(`${frame}: independent launch settings, validation, and no preview rail`, async t => {
     const { page, wallet } = await openHome(t, { frame, path: "/launch", signedIn: true, theme: frame === "phone" ? "dark" : "light" });
     await page.setViewportSize(frame === "phone" ? { width: 390, height: 844 } : { width: 1221, height: 656 });

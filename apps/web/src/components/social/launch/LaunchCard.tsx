@@ -61,7 +61,13 @@ function QuotePicker({ form, open, onClose }: Readonly<{ form: Form; open: boole
   const title = useId();
   const search = useRef<HTMLInputElement>(null);
   return (
-    <Sheet className={kitSlots.thickGlass} initialFocus={() => search.current} labelledBy={title} onRequestClose={onClose} open={open}>
+    <Sheet
+      className={clsx(kitSlots.thickGlass, styles.pairSheet)}
+      initialFocus={() => window.matchMedia("(pointer: coarse)").matches ? null : search.current}
+      labelledBy={title}
+      onRequestClose={onClose}
+      open={open}
+    >
       <SheetClose onClick={onClose} />
       <SheetHeading id={title} title="Choose a pair" />
       <PairSearch form={form} onClose={onClose} search={search} />
@@ -77,34 +83,47 @@ function PairSearch({ form, onClose, search }: Readonly<{ form: Form; onClose: (
     return needle === "" ? quotes : quotes.filter((quote) => [quoteLabel(quote), createQuoteOf(quote)?.name, quote].some(term => term?.toLowerCase().includes(needle)));
   }, [quotes, query]);
   return (
-    <div className={styles.picker} data-large={quotes.length > 6 || undefined}>
+    <div className={styles.picker}>
       <FieldGroup className={styles.search} size="md">
         <SearchIcon aria-hidden="true" />
         <TextField aria-label="Search coins" ref={search} type="search" onChange={(event) => setQuery(event.currentTarget.value)} placeholder="Search coins" value={query} />
       </FieldGroup>
+      {/* Reserve the unfiltered grid height so typing never moves the search field. */}
+      {matches.length < quotes.length && (
+        <div className={styles.pickerList} aria-hidden="true">
+          {quotes.map(quote => <span className={styles.pairSpace} key={quote} />)}
+        </div>
+      )}
       <div className={styles.pickerList}>
-        {matches.length === 0 ? (
-          <EmptyState className={styles.pickerNone} compact icon={<SearchIcon />} role="status" title="No matching coins"
-            action={query.trim() && <Button onClick={() => { setQuery(""); search.current?.focus(); }}>Clear search</Button>}>
-            {query.trim() ? null : "Available pairs will appear here."}
-          </EmptyState>
-        ) : matches.map((quote) => (
+        {matches.map((quote) => {
+          const symbol = quoteLabel(quote);
+          const name = createQuoteOf(quote)?.name;
+          const selected = quote === form.state.draft.quote_type;
+          return (
             <Button
-              aria-pressed={quote === form.state.draft.quote_type}
+              aria-label={name && name !== symbol ? `${symbol} ${name}` : symbol}
+              aria-pressed={selected}
               className={styles.coin}
               key={quote}
               onClick={() => {
                 switchLaunchQuote(quote, form.rules);
                 onClose();
               }}
+              title={name}
               variant="picker"
             >
-              <QuoteMark size={24} symbol={quoteLabel(quote)} />
-              <span className={styles.coinTicker}>{quoteLabel(quote)}</span>
-              {createQuoteOf(quote)?.name !== quoteLabel(quote) && <span className={styles.hint}>{createQuoteOf(quote)?.name}</span>}
-              {quote === form.state.draft.quote_type ? <CheckIcon aria-hidden="true" /> : null}
+              <QuoteMark size={34} symbol={symbol} />
+              <span className={styles.coinTicker}>{symbol}</span>
+              {selected && <span className={styles.pairCheck} aria-hidden="true"><CheckIcon strong /></span>}
             </Button>
-          ))}
+          );
+        })}
+        {matches.length === 0 && (
+          <EmptyState className={styles.pickerNone} compact icon={<SearchIcon />} role="status" title="No matching coins"
+            action={query.trim() && <Button onClick={() => { setQuery(""); search.current?.focus(); }}>Clear search</Button>}>
+            {query.trim() ? null : "Available pairs will appear here."}
+          </EmptyState>
+        )}
       </div>
     </div>
   );
