@@ -1086,10 +1086,10 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 [data-blast-ui] .k-sw.settings[aria-checked="false"]::before {
   box-shadow: inset 0 0 0 1px var(--muted);
 }
-[data-blast-ui] .k-sw.settings .k-th {
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
+[data-blast-ui] button.k-sw.settings .k-th {
+  /* Center with layout so CSS minification can't fold it into the state transform. */
+  inset: 0;
+  margin: auto;
   transform: translateX(-.5rem);
   width: 1.375rem;
   height: 1.375rem;
@@ -1097,7 +1097,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   box-shadow: none;
 }
 [data-blast-ui] .k-sw.settings[aria-checked="true"]::before { background: var(--ink); }
-[data-blast-ui] .k-sw.settings[aria-checked="true"] .k-th { background: var(--bg); transform: translateX(.5rem); }
+[data-blast-ui] button.k-sw.settings[aria-checked="true"] .k-th { background: var(--bg); transform: translateX(.5rem); }
 @media (hover: hover) and (pointer: fine) and (forced-colors: none) {
   [data-blast-ui] .k-sw.settings:not(:disabled):hover::before { background: color-mix(in srgb, var(--hair-2) 85%, var(--ink)); }
   [data-blast-ui] .k-sw.settings[aria-checked="true"]:not(:disabled):hover::before { background: var(--ink-2); }
@@ -1111,12 +1111,12 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
     background: ButtonFace;
   }
   [data-blast-ui] .k-sw[role="switch"]::before { background: Highlight; }
-  [data-blast-ui] .k-sw[role="switch"] .k-th { background: ButtonText; }
-  [data-blast-ui] .k-sw[aria-checked="true"] .k-th { background: HighlightText; }
+  [data-blast-ui] button.k-sw[role="switch"] .k-th { background: ButtonText; }
+  [data-blast-ui] button.k-sw[aria-checked="true"] .k-th { background: HighlightText; }
   [data-blast-ui] .k-sw[role="switch"]:focus-visible { outline: 0.125rem solid Highlight; outline-offset: 0.1875rem; }
   [data-blast-ui] .k-sw.settings[role="switch"]::before { background: ButtonFace; outline: 1px solid ButtonText; }
   [data-blast-ui] .k-sw.settings[aria-checked="true"]::before { background: Highlight; }
-  [data-blast-ui] .k-sw.settings[aria-checked="true"] .k-th { background: HighlightText; }
+  [data-blast-ui] button.k-sw.settings[aria-checked="true"] .k-th { background: HighlightText; }
   [data-blast-ui] .k-btn[aria-pressed="true"] { outline: 0.125rem solid Highlight; outline-offset: -0.125rem; }
 }
 

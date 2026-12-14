@@ -5,8 +5,8 @@
  * remembered for the viewer, so a trade reaches a real wallet-standard signing request.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, type TestContext } from "node:test";
 
@@ -17,6 +17,7 @@ import { HOME_LANE_EVENT, homeLaneFrameSchema } from "@blast/core/modules/social
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 
 import { COINS, CURVE_COIN, ONE_OF_EACH_KIND, PRESALE, PRESALE_COIN, VIEWER } from "../stub/board.ts";
+import { chromePath } from "./chrome.ts";
 import { BASE_URL, STUB_URL, stub, type StubMode } from "./stub.ts";
 import { installStubWallet, rememberedWalletStorage, type SignRequest, type StubWallet } from "./wallet.ts";
 
@@ -115,19 +116,6 @@ const APP_ORIGIN = new URL(BASE_URL).origin;
  * fullnode (stub/fullnode.ts: SuiNS names, the viewer's balances and coins); the real node is never reached.
  */
 const FULLNODE_HOST = "fullnode.mainnet.sui.io";
-
-/** CHROME_PATH, else the newest Chrome agent-browser installed, else playwright's own. */
-export function chromePath(): string | undefined {
-  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
-  const root = join(homedir(), ".agent-browser", "browsers");
-  if (!existsSync(root)) return undefined;
-  const found = readdirSync(root).filter((name) => name.startsWith("chrome-")).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).reverse();
-  for (const name of found) {
-    const path = join(root, name, "chrome");
-    if (existsSync(path)) return path;
-  }
-  return undefined;
-}
 
 let browser: Promise<Browser> | null = null;
 const getBrowser = () => (browser ??= chromium.launch({ executablePath: chromePath(), headless: process.env.E2E_HEADED !== "1", args: ["--no-first-run", "--disable-features=Translate"] }));

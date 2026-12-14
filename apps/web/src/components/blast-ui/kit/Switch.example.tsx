@@ -37,9 +37,13 @@ const examples: KitExample[] = [
     id: "switch-settings",
     title: "Settings row (Sound mixer)",
     frame: "both",
-    height: 116,
+    height: 192,
     render: () => (
       <Glass className={styles.panel} solid weight="thick">
+        <div className={styles.row}>
+          <span id="switch-music-l">Background music</span>
+          <Switch aria-labelledby="switch-music-l" variant="settings" />
+        </div>
         <div className={styles.row}>
           <span id="switch-settings-l">Sound effects</span>
           <Switch aria-labelledby="switch-settings-l" defaultChecked variant="settings" />
