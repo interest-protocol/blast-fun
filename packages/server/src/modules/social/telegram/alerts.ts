@@ -5,10 +5,12 @@ import type { BotReply } from "./bot.ts";
 import type { LaunchRef } from "./catalog.ts";
 import type { ManualStore } from "./manual-store.ts";
 import type { TelegramLink } from "./store.ts";
+import type { TrialStore } from "./trial-store.ts";
 
 type Alerts = {
   catalog: { latest(): Promise<readonly LaunchRef[]> };
   store: Pick<ManualStore, "subscribers" | "alerts">;
+  access: Pick<TrialStore, "deliveryAccess">;
   send(telegramId: string, text: string, buttons?: BotReply["buttons"]): Promise<void>;
   signal: AbortSignal;
   claimLaunch?(grantId: string, launchId: string): Promise<boolean>;
@@ -27,23 +29,29 @@ function notice(launch: LaunchRef, count: number): BotReply {
 }
 
 async function broadcast(
-  { store, send, signal, claimLaunch }: Alerts, page: TelegramLink[], message: BotReply, expires: number, launchId: string,
+  { store, access, send, signal, claimLaunch }: Alerts,
+  page: TelegramLink[],
+  message: BotReply,
+  expires: number,
+  launchId: string,
 ) {
   const stale = () => signal.aborted || Date.now() >= expires;
   const attempted = new Set<string>();
   let cursor: string | undefined;
   let nextSend = 0;
+  async function subscribed(link: TelegramLink) {
+    return (await access.deliveryAccess(link)) !== "denied" && (await store.alerts(link));
+  }
   async function deliver(link: TelegramLink) {
     if (attempted.has(link.telegramId)) return;
     // Leave headroom for interactive replies under Telegram's free broadcast limit.
     const wait = nextSend - Date.now();
     if (wait > 0) await timers.setTimeout(wait, undefined, { signal });
     if (stale()) return;
-    const subscribed = await store.alerts(link);
-    if (!subscribed || stale()) return;
+    if (!(await subscribed(link)) || stale()) return;
     if (claimLaunch) {
-      if (!await claimLaunch(link.grantId, launchId) || stale()) return;
-      if (!await store.alerts(link) || stale()) return;
+      if (!(await claimLaunch(link.grantId, launchId)) || stale()) return;
+      if (!(await subscribed(link)) || stale()) return;
     }
     attempted.add(link.telegramId);
     nextSend = Date.now() + 50;
@@ -89,7 +97,13 @@ export function startLaunchAlerts(options: Alerts): () => void {
       seen.set(entry.launchId, true);
     }
     if (!continuous || !fresh.length) return;
-    await broadcast({ ...options, signal }, page, notice(fresh[0], fresh.length), now + freshnessMs, fresh[0].launchId);
+    await broadcast(
+      { ...options, signal },
+      page,
+      notice(fresh[0], fresh.length),
+      now + freshnessMs,
+      fresh[0].launchId,
+    );
   }
 
   async function run() {
@@ -99,7 +113,8 @@ export function startLaunchAlerts(options: Alerts): () => void {
       } catch {
         previous = undefined;
       }
-      if (!signal.aborted) await timers.setTimeout(intervalMs, undefined, { signal }).catch(() => undefined);
+      if (!signal.aborted)
+        await timers.setTimeout(intervalMs, undefined, { signal }).catch(() => undefined);
     }
   }
 

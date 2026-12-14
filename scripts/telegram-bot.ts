@@ -107,10 +107,8 @@ export async function runTelegram(signal: AbortSignal, agent = createAgentClient
       signal,
       send: bot.send,
       claimLaunch: agent?.launch,
-      store: {
-        subscribers: subscriptions.subscribers,
-        alerts: async (link) => (await access.canUse(link)) && (await subscriptions.alerts(link)),
-      },
+      access: { deliveryAccess: access.deliveryAccess },
+      store: { subscribers: subscriptions.subscribers, alerts: subscriptions.alerts },
     });
     const stopRoutines = routines.start(signal);
     try {
@@ -136,10 +134,11 @@ const secrets = [
   process.env.BLAST_TELEGRAM_MARKET_SIGNING_KEY,
   process.env.OPENROUTER_API_KEY,
 ].filter((value): value is string => !!value);
-if (import.meta.main) await runWorkerProcess("social.worker", secrets, async (signal) => {
-  try {
-    await runTelegram(signal);
-  } catch {
-    if (!signal.aborted) throw new Error("telegram_polling_failed");
-  }
-});
+if (import.meta.main)
+  await runWorkerProcess("social.worker", secrets, async (signal) => {
+    try {
+      await runTelegram(signal);
+    } catch {
+      if (!signal.aborted) throw new Error("telegram_polling_failed");
+    }
+  });

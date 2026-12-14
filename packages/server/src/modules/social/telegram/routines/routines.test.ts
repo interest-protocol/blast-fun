@@ -33,6 +33,7 @@ function fixture() {
   const state = {
     live: true,
     entitled: true,
+    held: false,
     ambiguous: false,
     output: "50",
     sent: [] as BotReply[],
@@ -80,7 +81,10 @@ function fixture() {
     },
   };
   const tools: RoutineDependencies = {
-    access: { canUse: async () => state.entitled },
+    access: {
+      canUse: async () => state.entitled && !state.held,
+      deliveryAccess: async () => !state.entitled ? "denied" : state.held ? "held" : "ready",
+    },
     catalog: { find: async () => Array(state.ambiguous ? 2 : 1).fill({ ...coin, coinType }) },
     market: {
       read: async () => market,
@@ -181,6 +185,30 @@ test("explicit approval starts DCA reminders, each tick and preview obtains a ne
   const list = await ask("review alerts");
   await ask(list!.buttons![0][0].data, true);
   assert.equal(state.active.length, 0);
+});
+
+test("pending chat holds preserve due reminders and one-shot alerts without bypassing revocation", async () => {
+  const { ask, tick, state } = fixture();
+  for (const prompt of [
+    "buy 1 SUI of CAT every day",
+    "alert me when $CAT drops below 0.00051 SUI",
+  ]) {
+    const draft = await ask(prompt);
+    await ask(draft!.buttons![0][0].data, true);
+  }
+  state.held = true;
+  await tick();
+  assert.equal(state.sent.length, 2);
+  assert.match(state.sent[0].text, /Estimated 50 CAT/);
+  assert.match(state.sent[1].text, /0.0005 SUI per token/);
+  assert.equal(state.active.length, 1);
+  state.live = false;
+  await tick();
+  assert.equal(state.sent.length, 2);
+  state.live = true;
+  state.entitled = false;
+  await tick();
+  assert.equal(state.sent.length, 2);
 });
 
 test("price thresholds compare whole units exactly, equality is excluded and a triggered alert sends once", async () => {

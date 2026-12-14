@@ -6,7 +6,7 @@ import { details, notice, triggered } from "./cards.ts";
 import type { Coin, RoutineClaim, RoutineStore } from "./types.ts";
 
 export type Delivery = {
-  access: Pick<TrialStore, "canUse">;
+  access: Pick<TrialStore, "canUse" | "deliveryAccess">;
   market: ReturnType<typeof createBlastMarket>;
   send(sender: string, text: string, buttons?: BotReply["buttons"]): Promise<void>;
 };
@@ -27,7 +27,9 @@ async function deliver(
   signal: AbortSignal,
 ) {
   const { link, routine } = item;
-  if (!(await tools.access.canUse(link)) || signal.aborted) return;
+  // This reminder makes no model request. A pending hold for a chat turn
+  // must not discard an already claimed reminder.
+  if ((await tools.access.deliveryAccess(link)) === "denied" || signal.aborted) return;
   const market = await tools.market.read(routine.launchId);
   if (!live(routine, market)) return;
   if (routine.kind === "price" && !triggered(market, routine)) return;
@@ -35,7 +37,12 @@ async function deliver(
     routine.kind === "dca" ? tools.market.quote(market, "buy", routine.amount) : undefined;
   const reply = notice(routine, details(market, quote));
   if (signal.aborted || !(await store.current(link, routine.id))) return;
-  if (!(await tools.access.canUse(link)) || !live(routine, market) || signal.aborted) return;
+  if (
+    (await tools.access.deliveryAccess(link)) === "denied" ||
+    !live(routine, market) ||
+    signal.aborted
+  )
+    return;
   // Consume a one-shot alert exactly once before I/O, even if delivery is ambiguous.
   if (routine.kind === "price" && !(await store.cancel(link, routine.id))) return;
   if (signal.aborted) return;
