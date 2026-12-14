@@ -61,6 +61,22 @@ export function bondingPaint(percent: number, form: "ring" | "post") {
   return `hsl(332 ${saturation}% ${lightness}%)`;
 }
 
+/** Fixed paints supplied with the Blast V2 coin and portfolio share cards. */
+export const pnlPaint = {
+  canvas: "#0A0A0D",
+  washMiddle: "#140D14",
+  tile: "#18181E",
+  washEnd: "#22151F",
+  subtle: "#B5B5BF",
+  label: "#D1D1D6",
+  ink: "#F5F5F7",
+  paper: "#F8F5F7",
+  pink: artworkColors.blastPink,
+  gain: artworkColors.gain,
+  loss: artworkColors.loss,
+  white: artworkColors.white,
+} as const;
+
 /** Podium medals and the same paints baked into exported trade cards. */
 export const podiumPaint = {
   silver: "#D1D9E8",

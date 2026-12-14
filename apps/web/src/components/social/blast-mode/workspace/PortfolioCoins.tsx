@@ -229,7 +229,7 @@ function tradeReason(quickTrade: boolean, balance: string, supported: boolean, p
 
 function PortfolioCoinValue({ coin, hidden }: Readonly<{ coin: Holding; hidden: boolean }>) {
   if (hidden) return HIDDEN_AMOUNT;
-  if (coin.value_usd === null) return <span className={portfolioStyles.unpriced}>No price</span>;
+  if (coin.value_usd === null) return null;
   const exact = coin.value_usd_exact ?? coin.value_usd;
   const display = holdingValueLabel(exact);
   return <InspectValue label={`${coin.symbol} USD value`} value={`$${exact}`}>{display}</InspectValue>;

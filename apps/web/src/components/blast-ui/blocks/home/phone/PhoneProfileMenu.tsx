@@ -11,7 +11,7 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { AudioMenu } from "../../../AudioMenu.tsx";
 import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
-import { LEADERBOARD_PATH, SETTINGS_PATH } from "../../../nav.ts";
+import { LEADERBOARD_PATH, profileCallsignOf, SETTINGS_PATH, showProfileSection } from "../../../nav.ts";
 import { LeaderboardIcon, SoundIcon } from "../../../kit/icons.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
@@ -20,7 +20,7 @@ import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import styles from "./PhoneProfileMenu.module.css";
 
 export type PhoneProfileMenuProps = Readonly<{
-  profileHref: string;
+  profileHref?: string;
   /** The notifications page; the menu carries its row, which the phone header's bell left to it. */
   notificationsHref?: string;
   /** Unread notifications: a pink dot on the row and on the ball, which is visible with the menu shut. */
@@ -67,18 +67,9 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
                 <PersonGlyph size={20} />
                 <span className="t">Sign in</span>
               </Menu.Item>
-            ) : <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch />}
+            ) : profileHref ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
             <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
-            {!onSignIn && <>
-              {notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Notifications" unread={unread} /> : null}
-              {onQuickBuySettings ? (
-                <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
-                  <MenuBolt />
-                  <span className="t">Quick Buy settings</span>
-                </Menu.Item>
-              ) : null}
-              <MenuLink href={SETTINGS_PATH} icon={<SettingsIcon size={20} />} label="Settings" />
-            </>}
+            {!onSignIn && <AccountLinks profileHref={profileHref} notificationsHref={notificationsHref} unread={unread} onQuickBuySettings={onQuickBuySettings} />}
             <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={() => setSoundOpen(true)}>
               <SoundIcon size={20} />
               <span className="t">Sound</span>
@@ -88,6 +79,19 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
       </Menu.Portal>
     </Menu.Root>
     <AudioMenu onToggle={onSoundToggle} profile={{ open: soundOpen, onOpenChange: setSoundOpen, trigger }} />
+  </>;
+}
+
+function AccountLinks({ profileHref, notificationsHref, unread, onQuickBuySettings }: Pick<PhoneProfileMenuProps, "profileHref" | "notificationsHref" | "unread" | "onQuickBuySettings">) {
+  return <>
+    {notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Notifications" unread={unread} /> : null}
+    {onQuickBuySettings ? (
+      <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
+        <MenuBolt />
+        <span className="t">Quick Buy settings</span>
+      </Menu.Item>
+    ) : null}
+    <MenuLink href={profileHref && profileCallsignOf(profileHref) ? profileHref + "#settings" : SETTINGS_PATH} icon={<SettingsIcon size={20} />} label="Settings" />
   </>;
 }
 
@@ -115,8 +119,18 @@ function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
   prefetch?: boolean;
   unread?: boolean;
 }>) {
+  // Same-page Next navigation can replace the fragment without a hashchange.
+  function navigate(event: { preventDefault: () => void }) {
+    const current = window.location;
+    const target = new URL(href, current.href);
+    if (!profileCallsignOf(current.pathname) || current.origin !== target.origin || current.pathname !== target.pathname) return;
+    if (current.hash === target.hash) return;
+    event.preventDefault();
+    showProfileSection(target.hash);
+  }
+
   return (
-    <Menu.LinkItem aria-label={unread ? label + ", unread" : label} className="m-pm-i press" closeOnClick render={<Link href={href} prefetch={prefetch} />}>
+    <Menu.LinkItem aria-label={unread ? label + ", unread" : label} className="m-pm-i press" closeOnClick render={<Link href={href} onNavigate={navigate} prefetch={prefetch} />}>
       {icon}
       <span className="t">{label}</span>
       {unread ? <span aria-hidden="true" className="tdot" /> : null}

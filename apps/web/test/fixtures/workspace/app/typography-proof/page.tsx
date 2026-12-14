@@ -14,7 +14,7 @@ export default function Page() {
   return (
     <BlastUiRoot nonce={null}>
       <AppShell
-        currentItem="portfolio"
+        currentItem="profile"
         portfolio={PORTFOLIO_UNAVAILABLE}
         signedIn={false}
         signInHref="/sign-in"

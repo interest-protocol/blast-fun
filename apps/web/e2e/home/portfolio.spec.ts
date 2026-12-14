@@ -812,19 +812,6 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
   assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
 });
 
-test("phone: the active wallet links to all wallets when another wallet is linked", async (t) => {
-  const { page } = await openHome(t, { frame: "phone", signedIn: true });
-  await page.route("**/api/social/me", async (route) => {
-    const response = await route.fetch();
-    const data = await response.json();
-    data.account.wallets.push({ address: `0x${"ab".repeat(32)}`, kind: "external", linked_at_ms: Date.now() });
-    await route.fulfill({ response, json: data });
-  });
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator("header .mp").click({ timeout: 30_000 });
-  assert.equal(await page.locator("#wl-sheet").getByRole("link", { name: "All wallets" }).getAttribute("href"), "/portfolio");
-});
-
 test("phone: the wallet sheet shows balances and 24-hour performance without a profile link", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.page.setViewportSize({ width: 320, height: 844 });

@@ -2,7 +2,7 @@ import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
 
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import styles from "../profile/Profile.module.css";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { ChevIcon } from "../profile/ProfileIcons";
 
 export function WatchlistRowsSkeleton() {

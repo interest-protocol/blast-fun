@@ -8,7 +8,7 @@ import { summarizePortfolio } from "@blast/server/modules/social/portfolio/summa
 import { valueCommitments } from "@blast/server/modules/social/portfolio/position-value.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { isSocialPortfolio } from "#web/components/social/portfolio-client.ts";
-import { portfolioCoverage, portfolioFigures } from "#web/components/social/portfolio/portfolio-model.ts";
+import { pricedFigures, portfolioFigures } from "#web/components/social/portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "#web/components/social/use-shell-portfolio.ts";
 
 const portfolio: SocialPortfolio = {
@@ -118,7 +118,7 @@ test("mixed position subtotals survive full and summary validation and reach sha
     assert.deepEqual(createSocialValidator().validate("portfolio-response", body).errors, []);
     assert.equal(isSocialPortfolio(body), true);
     assert.equal(portfolioFigures(body).total, null);
-    assert.deepEqual(portfolioCoverage(body), { knownUsd: 105 });
+    assert.deepEqual(pricedFigures(body)?.total, 105);
     const header = shellPortfolioSummary(body, new Map());
     assert.equal(header.total_usd, null);
     assert.equal(header.known_value_usd, 105);
@@ -129,11 +129,11 @@ test("mixed position subtotals survive full and summary validation and reach sha
 
 test("owner schedule links survive full and summary validation without USD valuation", async () => {
   const db = { read: () => { throw new Error("Unpriced amounts need no history read"); } } as unknown as ReadableDatabase;
-  const full = { ...portfolio, vesting: { has_schedule: true, href: "/portfolio/vestings" },
+  const full = { ...portfolio, vesting: { has_schedule: true, href: "/claims" },
     coins: [{ ...portfolio.coins![0]!, coin_type: "0x2::aftest::AFTEST", value_usd: null }], unavailable: ["totals", "trend"] as const };
   for (const response of [full, await summarizePortfolio(db, full, 1000)]) {
     assert.deepEqual(createSocialValidator().validate("portfolio-response", response).errors, []);
     assert.equal(isSocialPortfolio(response), true);
-    assert.equal(response.vesting?.href, "/portfolio/vestings");
+    assert.equal(response.vesting?.href, "/claims");
   }
 });

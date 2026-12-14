@@ -38,7 +38,7 @@ const UNPRICED = { ...COIN, coin_type: "0xdef::fog::FOG", symbol: "FOG", value_u
 const PORTFOLIO = { coin_summary: { move_24h: { usd: 50, pct: 50 / 980 * 100 } }, coins: [COIN, UNPRICED], balances: { sui: { atoms: "10000000000", usd: "30.00" } } } as unknown as SocialPortfolio;
 const READY: PortfolioSummaryState = {
   status: "ready",
-  summary: { total_usd: 1030, today: { usd: 50, pct: 5 }, wallet: { sui: { units: 10, usd: 30 }, usdc: { units: 0, usd: 0 } } },
+  summary: { total_usd: 1030, breakdown: { coins: 1030, committed: 0, claimable: 0 }, today: { usd: 50, pct: 5 }, wallet: { sui: { units: 10, usd: 30 }, usdc: { units: 0, usd: 0 } } },
 };
 
 test("a live price moves the coin, its gain, the total and today's move by the same dollars", () => {
@@ -53,16 +53,18 @@ test("a live price moves the coin, its gain, the total and today's move by the s
   if (live.status !== "ready") return;
   // FOG had no value in the read, so it stays out of the total.
   assert.equal(live.summary.total_usd, 1135);
+  assert.equal(live.summary.breakdown?.coins, 1135);
   assert.deepEqual(live.summary.today, { usd: 155, pct: 155 / 980 * 100 });
   assert.deepEqual(live.summary.wallet?.sui, { units: 10, usd: 35 });
   // No price: the read's figures, untouched.
   assert.equal(liveCoin(COIN, undefined), COIN);
   assert.deepEqual(liveSummary(READY, PORTFOLIO, new Map(), key), { ...READY, summary: { ...READY.summary, today: PORTFOLIO.coin_summary?.move_24h } });
-  const partial = { ...READY, summary: { ...READY.summary, total_usd: null, known_value_usd: 1030 } };
+  const partial = { ...READY, summary: { ...READY.summary, total_usd: null, known_value_usd: 1030, known_breakdown: { coins: 1030, committed: 0, claimable: 0 } } };
   const partialLive = liveSummary(partial, PORTFOLIO, prices, key);
   assert.equal(partialLive.status, "ready");
   if (partialLive.status !== "ready") return;
   assert.equal(partialLive.summary.known_value_usd, 1135);
+  assert.equal(partialLive.summary.known_breakdown?.coins, 1135);
   assert.deepEqual(partialLive.summary.today, live.summary.today);
 });
 
@@ -73,6 +75,10 @@ test("live totals use one wallet snapshot and keep the compact 24-hour calculati
     ...PORTFOLIO, balances: cash, positions: [], commitments: { committed_usd: "0.00", claimable_usd: "0.00" },
     coins: [COIN], coin_summary: undefined, unavailable: [], wallet_sync: wallet, prices_as_of_ms: 101,
   };
+  const missing = { ...full, coins: [{ ...COIN, value_usd: null }] };
+  const marked = liveSummary({ status: "ready", summary: { total_usd: null, today: null } }, missing, new Map([[STONE, 1.1]]), key);
+  assert.equal(marked.status === "ready" && marked.summary.total_usd, 1130);
+  assert.equal(marked.status === "ready" && marked.summary.breakdown?.coins, 1130);
   const rolling = { usd: 45, pct: 4.5 };
   const snapshot: SocialPortfolio = {
     ...full, coins: [], prices_as_of_ms: 100,
@@ -168,6 +174,10 @@ test("the holdings list explains presale funds included in the headline, preserv
   assert.match(presaleFundsNote(state, false) ?? "", /850.00 committed and \$250.00 claimable/);
   assert.equal(presaleFundsNote(state, true), "Total includes presale funds not listed as coins.");
   assert.equal(presaleFundsNote(READY, false), undefined);
+  const unpriced = { ...state, summary: { ...state.summary, total_usd: null, breakdown: { coins: null, committed: 850, claimable: null },
+    known_breakdown: { coins: 10, committed: 850, claimable: 30 } } };
+  assert.equal(presaleFundsNote(unpriced, false), "Presales · $850.00 committed");
+  assert.equal(presaleFundsNote(unpriced, true), undefined);
   const unknown = { ...COIN, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null };
   const priced = liveCoin(unknown, 1.1);
   assert.deepEqual([priced.value_usd, priced.pnl_usd, priced.pnl_multiple], ["1100.00", null, null]);

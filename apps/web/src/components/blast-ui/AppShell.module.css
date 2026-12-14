@@ -128,7 +128,7 @@
 }
 
 /*
- * The Portfolio and Notifications boards: the title row spans the right column
+ * The Notifications board: the title row spans the right column
  * too, so its actions end at the page's right edge; the column's first card
  * starts under it (AppShell places it). A sale page's column starts beside its title.
  */
@@ -523,9 +523,7 @@
 /*
  * 64px with no divider: the helmet at the page's left edge, then the wallet
  * pill, Launch and the account ball at its right edge, 8px apart. The material
- * fades out where the page meets it, so content scrolls beneath it. Portfolio
- * and Settings carry their own wallet actions, so there the bar has no pill
- * (the shell leaves it out).
+ * fades out where the page meets it, so content scrolls beneath it.
  */
 .topbar {
   grid-column: 2 / -1;
@@ -594,13 +592,11 @@
 .topbarTool { flex: none; }
 .accountBalance { width: 14rem; flex: 0 0 14rem; justify-content: space-between; }
 .balanceCompact { display: none; }
-/* Narrower screens show the short amount, and Partial when it is a priced subtotal, on one line; the pill grows rather than cut either. */
 @media (max-width: 1200px) {
   .accountBalance { width: auto; min-width: 10.5rem; flex: none; }
   .balanceExact { display: none; }
   .balanceCompact { display: inline; }
 }
-/* Only the long exact amount gives way, with an ellipsis; the short amount and Partial stay whole. */
 .accountBalance b { display: flex; gap: 0.25em; min-width: 0; font-weight: 600; white-space: nowrap; }
 .accountBalance b > span { flex: none; }
 .accountBalance b > .balanceExact { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -662,7 +658,6 @@
 .walletMove svg { width: 1.25rem; height: 1.25rem; color: var(--pink); }
 .walletMove:active { transform: scale(.96); }
 @media (hover: hover) and (pointer: fine) { .walletMove:hover { background: var(--track); } }
-.walletPortfolio { width: 100%; margin-top: 0.5rem; min-height: max(44px, 2.75rem); color: var(--pink); }
 .balanceAction { width: 100%; min-height: max(44px, 2.75rem); }
 .balanceDescription + .balanceAction { margin-top: 1rem; }
 /* On a phone the popover spans the screen with even 16px sides instead of hanging off the chip's right edge. */
@@ -990,17 +985,6 @@
 
 .headerAccount > span { display: grid; }
 
-.headerWalletFeedback {
-  block-size: var(--header-action-height);
-  min-inline-size: 0;
-  align-content: center;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 0.6875rem;
-  line-height: 1;
-  white-space: nowrap;
-}
-.headerWalletFeedback > span { overflow: hidden; text-overflow: ellipsis; }
 .topbar .headerAccount .headerRetry {
   font: inherit;
   font-size: 0.625rem;
@@ -1069,16 +1053,7 @@
   .shell.shell[data-home-header] .main { padding: 0; }
   /* The Launch form caps its own width. Center it in the full workspace beside the rail. */
   .shell[data-launch-route] { --page-max: var(--home-measure); }
-  .shell[data-portfolio] {
-    grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, 1fr) var(--aside) calc(var(--home-gutter-right) + var(--lead));
-  }
   .shell > .deskHeader > :global(.bar) {
     margin-inline-start: calc(-1 * var(--lead));
   }
-}
-@media (min-width: 761px) and (max-width: 1219px) {
-  .shell[data-portfolio] {
-    grid-template-columns: var(--rail) minmax(0, 1fr) var(--home-gutter-right);
-  }
-  .shell[data-portfolio] .main { padding-inline-end: 0; }
 }

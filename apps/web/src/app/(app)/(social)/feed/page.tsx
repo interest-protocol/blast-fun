@@ -30,7 +30,7 @@ const requestNow = cache((): number => Date.now());
  * own query cache (`useHomeSeeds`). A read that fails or outlasts
  * `SEED_BUDGET_MS` paints the tab's own loading and retry.
  */
-export default async function SocialHomePage({ searchParams }: Readonly<{ searchParams?: ReferralSearchParams }> = {}) {
+export default async function SocialHomePage({ searchParams }: Readonly<{ searchParams?: ReferralSearchParams }>) {
   await connection();
   const saved = parseAppHomePrefs((await cookies()).get(APP_HOME_PREFS_COOKIE)?.value);
   // An old Following link opens Trending with the Following chip on, for this visit: a link never

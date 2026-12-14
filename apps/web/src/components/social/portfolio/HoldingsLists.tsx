@@ -20,9 +20,10 @@ import { useHoldingSearch } from "./holding-search";
 import { projectClaimPosition } from "../claim/claim-projection";
 import { NO_CLAIMS } from "../claim/claim-runner";
 import type { Claims } from "../claim/use-claims";
-import styles from "../profile/Profile.module.css";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import vestingStyles from "./VestingRow.module.css";
-import { CompactStepper, PresaleMark } from "../profile/parts";
+import { PresaleMark } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
+import { CompactStepper } from "../profile/parts";
 import { positionView, vestingView, type HoldingRight } from "../profile/profile-model";
 
 /**

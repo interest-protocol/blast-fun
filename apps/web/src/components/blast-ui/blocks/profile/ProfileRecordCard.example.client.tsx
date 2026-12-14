@@ -1,0 +1,20 @@
+"use client";
+
+import { useState } from "react";
+import { SampleDialog } from "./PnlCardButton.example.client.tsx";
+import { ProfileRecordCard } from "./ProfileRecordCard.tsx";
+import { pnl } from "./example-pnl.ts";
+
+export function ExampleRecord() {
+  const [range, setRange] = useState<"1w" | "1m" | "all">("all");
+  const period = range === "1w" ? "1w" as const : "1m" as const;
+  const days = period === "1w" ? 7 : 30;
+  const end = 1789448400000;
+  const result = { status: "ready" as const, value: {
+    period, start_ms: end - days * 86_400_000, end_ms: end,
+    total_usd: "12.00", realized_usd: "0.00", unrealized_change_usd: "12.00",
+    capital_usd: "40.00", daily_usd: Array.from({ length: days + 1 }, (_, day) => (12 * day / days).toFixed(2)),
+  } };
+  return <SampleDialog><ProfileRecordCard ownerCallsign="kai" claimable="32.00" own hidden={false}
+    period={{ range, setRange, result, retry: () => setRange("all") }} pnl={{ status: "ready", value: pnl }} /></SampleDialog>;
+}

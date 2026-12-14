@@ -505,10 +505,9 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the rail
   await hotkeys.waitFor();
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Blast home", "Launch", "Home", "Swap", "Portfolio", "Leaderboard", "Search", "Hotkeys", "Send feedback", "Dark theme", "Notifications",
+    "Blast home", "Launch", "Home", "Swap", "Leaderboard", "Search", "Hotkeys", "Send feedback", "Dark theme", "Notifications",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
-  assert.equal(await rail.getByRole("link", { name: "Portfolio" }).getAttribute("href"), "/portfolio");
   assert.equal(await rail.getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
 
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
@@ -1054,8 +1053,8 @@ test("desktop: the account menu only holds account actions and feedback opens fr
   await home.page.getByRole("button", { name: "Account" }).click();
   const menu = home.page.getByRole("menu", { name: "Account" });
   await menu.waitFor();
-  assert.equal(await menu.getByRole("menuitem", { name: "Settings" }).getAttribute("href"), "/settings");
-  assert.deepEqual(await menu.getByRole("menuitem").allInnerTexts(), ["Profile", "Invites", "Settings", "Log out"]);
+  assert.match(await menu.getByRole("menuitem", { name: "Profile" }).getAttribute("href") ?? "", /^\/@/);
+  assert.deepEqual(await menu.getByRole("menuitem").allInnerTexts(), ["Profile", "Log out"]);
   assert.equal(await menu.getByRole("menuitem", { name: "Vesting" }).count(), 0);
   assert.equal(await home.page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Your profile" }).count(), 0);
   await home.page.keyboard.press("Escape");

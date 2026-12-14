@@ -35,7 +35,7 @@ test("primary navigation marks a pending link without a loading overlay; prevent
       bfcacheId: "test", back() {}, forward() {}, refresh() {}, prefetch() {}, replace() {},
       push(href: string) { requests.push(href); setRead(destination); },
     } satisfies AppRouterInstance;
-    return <AppRouterContext value={router}><RouterContext value={linkRouter}><PrimaryLink href="/portfolio" prefetch={false}>Portfolio</PrimaryLink><PrimaryLink href="/sign-in" onClick={(event) => event.preventDefault()} prefetch={false}>Sign in</PrimaryLink><Suspense fallback={<p>Loading destination</p>}>{read ? <Destination read={read} /> : <p>Home</p>}</Suspense></RouterContext></AppRouterContext>;
+    return <AppRouterContext value={router}><RouterContext value={linkRouter}><PrimaryLink href="/presale" prefetch={false}>Portfolio</PrimaryLink><PrimaryLink href="/sign-in" onClick={(event) => event.preventDefault()} prefetch={false}>Sign in</PrimaryLink><Suspense fallback={<p>Loading destination</p>}>{read ? <Destination read={read} /> : <p>Home</p>}</Suspense></RouterContext></AppRouterContext>;
   }
   const host = dom.document.createElement("div");
   host.setAttribute("data-blast-ui", "");
@@ -45,9 +45,9 @@ test("primary navigation marks a pending link without a loading overlay; prevent
     await act(async () => root.render(<App />));
     await act(async () => host.querySelector<HTMLAnchorElement>('a[href="/sign-in"]')!.click());
     assert.deepEqual(requests, []);
-    await act(async () => host.querySelector<HTMLAnchorElement>('a[href="/portfolio"]')!.click());
-    assert.deepEqual(requests, ["/portfolio"]);
-    assert.ok(host.querySelector('a[href="/portfolio"] [data-pending]'));
+    await act(async () => host.querySelector<HTMLAnchorElement>('a[href="/presale"]')!.click());
+    assert.deepEqual(requests, ["/presale"]);
+    assert.ok(host.querySelector('a[href="/presale"] [data-pending]'));
     assert.doesNotMatch(dom.document.body.textContent, /Loading page/);
     assert.equal(dom.document.querySelector('[role="status"]'), null);
     assert.match(host.textContent, /Home/);

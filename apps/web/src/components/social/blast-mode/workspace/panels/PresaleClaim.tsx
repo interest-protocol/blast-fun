@@ -9,7 +9,7 @@ import type {
 } from "@blast/core/web/contracts/presales.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { groupedExact, exactAtoms } from "@blast/core/web/exact-amount.ts";
-import { ClaimButton, useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
+import { ClaimButton, usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { saleClaimTarget } from "../../../claim/claims";
 import type { Claims } from "../../../claim/use-claims";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -33,7 +33,7 @@ export function PresaleClaim({
   actions: PresalePanelProps["actions"];
   visible: boolean;
 }>) {
-  const claims = useToastedClaims(visible ? actions.claimPath : undefined);
+  const claims = usePresaleClaims(visible ? actions.claimPath : undefined);
   const sale = detail.presale;
   if (status === "error")
     return <PresaleReadProblem name="Your position" retry={retry} />;

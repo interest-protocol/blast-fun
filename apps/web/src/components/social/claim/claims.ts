@@ -46,6 +46,7 @@ export type ClaimKind =
 type ClaimTargetBase = Readonly<{
   /** One per claimable thing: `refund:<sale>`, `tokens:<sale>`, `vesting:<schedule>`, `launch-fees:<launch>`. */
   key: string;
+  expectedWallet?: string;
   /** Indexed cumulative fee receipt, so a confirmed collection can be repeated after refresh. */
   collection?: Readonly<{ received: string }>;
   /** The private schedule snapshot at the press; whole-token decimals, never floats. */
@@ -154,7 +155,7 @@ export type ClaimOutcome =
  * kinds it can claim, and a button of any other kind is not drawn either.
  */
 export type ClaimPath = ((target: ClaimTarget, signal: AbortSignal) => Promise<ClaimOutcome>) &
-  Readonly<{ kinds?: readonly ClaimKind[] }>;
+  Readonly<{ kinds?: readonly ClaimKind[]; requiresWallet?: boolean }>;
 
 /** Whether `path` can claim `kind` (a path that names no kinds claims every one). */
 export function claimPathSupports(path: ClaimPath | undefined, kind: ClaimKind): boolean {

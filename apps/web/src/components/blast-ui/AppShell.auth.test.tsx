@@ -58,7 +58,7 @@ for (const signedIn of [false, true]) {
     assert.doesNotMatch(header.textContent ?? "", /\$0\.00/);
 
     // The shared layout keeps the session and header through client navigation.
-    await act(async () => root.render(tree(resolved, "/portfolio")));
+    await act(async () => root.render(tree(resolved, "/presale")));
     assert.equal(container.querySelector("header"), header);
     assert.equal(header.querySelector(".accountPlaceholder"), null);
     assert.equal(Boolean(header.querySelector('[aria-label="Account menu"]')), signedIn);

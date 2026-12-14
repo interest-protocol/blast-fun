@@ -259,9 +259,9 @@ test("a loaded profile with its photo removed overrides the page's old avatar", 
   assert.equal(sheet().querySelector(".av.s89 img"), null);
 });
 
-test("OA-44: the sheet is the gate's `.sheet.trade` (460px, 17px gaps) and draws no counter", () => {
-  const css = readFileSync(new URL("./Profile.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.match(css, /\.epSheet\.epSheet \{ width: min\(460px, 100%\); gap: 17px; \}/);
+test("OA-44: the edit sheet keeps its 460px cap, uses Home V2 spacing and draws no counter", () => {
+  const css = readFileSync(new URL("../../blast-ui/blocks/profile/Profile.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(css, /\.epSheet\.epSheet \{ width: min\(460px, 100%\); gap: 16px; \}/);
   assert.match(css, /\.epBadge \{ position: absolute; right: 1px; bottom: 1px; width: 28px; height: 28px;/);
   assert.match(css, /\.epBadge svg \{ width: 15px; height: 15px; \}/);
   assert.doesNotMatch(css, /\.count \{/);

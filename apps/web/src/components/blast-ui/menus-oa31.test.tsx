@@ -151,7 +151,7 @@ for (const [name, id] of [
   });
 }
 
-test("the account menu shows Profile, Invites, Settings, Appearance, Send feedback and Log out; Appearance keeps it open", async (t) => {
+test("the account menu shows Profile, Appearance, Send feedback and Log out; Appearance keeps it open", async (t) => {
   let signedOut = 0;
   await mount(t, { onSignOut: async () => void (signedOut += 1) });
   await press(button(ACCOUNT_MENU_ID));
@@ -162,7 +162,7 @@ test("the account menu shows Profile, Invites, Settings, Appearance, Send feedba
   assert.equal(button(ACCOUNT_MENU_ID).getAttribute("aria-controls"), ACCOUNT_MENU_ID);
   assert.equal(button(ACCOUNT_MENU_ID).getAttribute("aria-label"), "Account menu");
   const items = rows(ACCOUNT_MENU_ID);
-  assert.equal(items.length, 6);
+  assert.equal(items.length, 4);
   // Send feedback is a plain menu row: the native-button ledger only shrinks.
   const pressable = items.filter((item) => item.textContent !== "Send feedback");
   assert.ok(pressable.every((item) => item.localName === "button" && item.getAttribute("type") === "button"), "rows are buttons (the gate's button.mitem presses)");
@@ -171,8 +171,6 @@ test("the account menu shows Profile, Invites, Settings, Appearance, Send feedba
   const order = [...menu.children].map((child) => (child.getAttribute("role") === "separator" ? "—" : child.textContent));
   assert.deepEqual(order.map((text) => text.replace(/(System|Light|Dark)$/, "")), [
     "Kai Moreno@kaimoreno",
-    "Invites",
-    "Settings",
     "Appearance",
     "Send feedback",
     "Log out",
@@ -183,13 +181,13 @@ test("the account menu shows Profile, Invites, Settings, Appearance, Send feedba
   assert.equal([...items[0]!.children].at(-1)!.querySelector("path")!.getAttribute("d"), "m9 6 6 6-6 6");
   assert.equal(menu.querySelector(".wico"), null, "no item icons");
   assert.equal(document.activeElement, items[0], "the first item takes focus");
-  assert.match(items[3]!.textContent, /^Appearance(System|Light|Dark)$/);
-  const before = items[3]!.textContent;
-  await press(items[3]!);
+  assert.match(items[1]!.textContent, /^Appearance(System|Light|Dark)$/);
+  const before = items[1]!.textContent;
+  await press(items[1]!);
   assert.ok(menuOf(ACCOUNT_MENU_ID), "Appearance keeps the menu open, as the gate's theme-cycle does");
-  assert.notEqual(rows(ACCOUNT_MENU_ID)[3]!.textContent, before, "and shows the next theme");
-  assert.equal(items[5]!.textContent, "Log out");
-  await press(rows(ACCOUNT_MENU_ID)[5]!);
+  assert.notEqual(rows(ACCOUNT_MENU_ID)[1]!.textContent, before, "and shows the next theme");
+  assert.equal(items[3]!.textContent, "Log out");
+  await press(rows(ACCOUNT_MENU_ID)[3]!);
   assert.equal(signedOut, 1);
   assert.equal(button(ACCOUNT_MENU_ID).getAttribute("aria-expanded"), "false", "a choice closes the menu");
 });
@@ -204,7 +202,7 @@ test("UI-01 (§1.4): the viewer's row goes to their profile and closes the menu"
   assert.equal(menuOf(ACCOUNT_MENU_ID), null);
 });
 
-test("opening the account menu starts Settings warming before navigation, and pressing Settings closes it", async (t) => {
+test("opening the account menu warms the account's settings, and the menu itself offers neither Settings nor Invites", async (t) => {
   const warm = t.mock.fn();
   await mount(t, { onAccountMenuOpen: warm });
   assert.equal(warm.mock.calls.length, 0);
@@ -212,11 +210,10 @@ test("opening the account menu starts Settings warming before navigation, and pr
   await settle();
   assert.equal(warm.mock.calls.length, 1);
   assert.deepEqual(pushed, []);
-  await press(rows(ACCOUNT_MENU_ID).find((item) => item.textContent === "Settings")!);
-  assert.deepEqual(pushed, ["/settings"]);
-  await settle();
-  assert.equal(warm.mock.calls.length, 1);
-  assert.equal(menuOf(ACCOUNT_MENU_ID), null);
+  // Settings, Invites and Claims are doors on the profile itself (the 2026-12-11 board), so the
+  // menu is not a second way in: its own rows reach the profile and nothing behind it.
+  const labels = rows(ACCOUNT_MENU_ID).map((item) => item.textContent);
+  assert.equal(labels.filter((text) => /Settings|Invites|Claims/.test(text)).length, 0, labels.join(" · "));
 });
 
 test("background music keeps playing across navigation and tab switches until turned off", async (t) => {
@@ -247,7 +244,7 @@ test("background music keeps playing across navigation and tab switches until tu
   assert.equal(audio.loop, true);
   assert.equal(audio.paused, false, "the listener starts the music");
   assert.equal(window.sessionStorage.getItem("blast.backgroundMusic"), "true", "a reload can recover the on choice");
-  await navigate("/portfolio");
+  await navigate("/presale");
   assert.equal(audio.paused, false, "the route change keeps the same track playing");
   Object.defineProperty(document, "hidden", { value: true, configurable: true });
   try {

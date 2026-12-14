@@ -28,26 +28,17 @@ test("unknown balances use a skeleton with an accessible status, never an estima
   assert.doesNotMatch(unavailable, /\$0\.00|balancePlaceholder/);
 });
 
-test("a ready portfolio with unpriced assets is not presented as a failed read", () => {
-  const portfolio={status:"ready",summary:{total_usd:null,known_value_usd:123.45,today:null,unpriced_assets:true}} as const;
-  const html=renderToStaticMarkup(<AccountBalance hidden={false} portfolio={portfolio}/>);
-  assert.match(html,/aria-label="Portfolio value, \$123\.45\. Open wallet\. Some assets have no price/);
-  assert.doesNotMatch(html,/Unavailable|\$0\.00/);
-  const hidden=renderToStaticMarkup(<AccountBalance hidden portfolio={portfolio}/>);
-  assert.doesNotMatch(hidden,/\$123\.45|Unpriced assets/);
-});
-
-
-test("a portfolio with only unpriced holdings never presents a zero-dollar total", () => {
-  const html = renderToStaticMarkup(<AccountBalance hidden={false} portfolio={{ status: "ready", summary: { total_usd: null, unpriced_assets: true, today: null } }} />);
-  assert.match(html, /aria-label="Open wallet\. Your coins have no USD price yet/);
-  assert.match(html, />Portfolio<\/span>/);
-  assert.doesNotMatch(html, /\$0/);
-});
-
-test("a known zero subtotal is distinct from missing prices", () => {
-  const html = renderToStaticMarkup(<AccountBalance hidden={false} portfolio={{ status: "ready", summary: { total_usd: null, known_value_usd: 0, unpriced_assets: true, today: null } }} />);
-  assert.match(html, /aria-label="Portfolio value, \$0\.00\. Open wallet\. Some assets have no price/);
+test("unpriced holdings keep the wallet accessible without quoting a subtotal", () => {
+  for (const known of [undefined, 0, 123.45, 6925984.19]) {
+    const portfolio = { status: "ready", summary: { total_usd: null, ...(known === undefined ? {} : { known_value_usd: known }), today: null, unpriced_assets: true } } as const;
+    const html = renderToStaticMarkup(<AccountBalance hidden={false} portfolio={portfolio} />);
+    assert.match(html, /aria-label="Open wallet"/);
+    assert.match(html, />Portfolio<\/span>/);
+    assert.doesNotMatch(html, /Unavailable|\$/);
+    assert.doesNotMatch(balanceAmount(portfolio, true), /\d/);
+    assert.equal(balanceNote(portfolio, false), null);
+  }
+  assert.equal(balanceAmount({ status: "ready", summary: { total_usd: 0, today: null } }, false), "$0.00");
 });
 
 test("the wallet lists SUI then USDC in coins and dollars; hidden masks both and a missing price shows coins only", () => {
@@ -78,25 +69,10 @@ test("a five-figure balance carries its short form beside the exact one, for the
   assert.match(html, /<span class="balanceExact">\$12,345\.67<\/span><span class="balanceCompact">\$12\.35K<\/span>/);
 });
 
-test("the balance shows a short partial-value marker", () => {
-  const portfolio = { status: "ready", summary: { total_usd: null, known_value_usd: 4550.34, unpriced_assets: true, today: null } } as const;
-  assert.match(renderToStaticMarkup(<AccountBalance hidden={false} portfolio={portfolio} />), />\$4,550\.34<\/span>.*> · Partial<\/span><\/b>/);
-});
-
-test("the popover's large total is the amount alone on one line; its description names the subtotal", () => {
-  const portfolio = { status: "ready", summary: { total_usd: null, known_value_usd: 6925984.19, unpriced_assets: true, today: null } } as const;
-  assert.equal(balanceAmount(portfolio, false), "$6,925,984.19");
-  assert.doesNotMatch(balanceAmount(portfolio, true), /\d/, "hidden stays hidden");
-  assert.equal(balanceAmount({ status: "ready", summary: { total_usd: 12.5, today: null } }, false), "$12.50");
-});
-
 test("WS-4: the popover says why there is no full total, and offers Try again only when trying again can help", () => {
   assert.deepEqual(balanceNote({ status: "unavailable" }, false), { title: "Your balance didn’t load", text: "Your coins are safe.", retry: true });
   const unread = { status: "ready", summary: { total_usd: null, today: null } } as const;
   assert.equal(balanceNote(unread, false)?.retry, true);
-  // Missing prices are not a failure: nothing to retry.
-  assert.deepEqual(balanceNote({ status: "ready", summary: { total_usd: null, known_value_usd: 0, unpriced_assets: true, today: null } }, false), { text: "Some assets have no price and aren’t included in these values.", retry: false });
-  assert.equal(balanceNote({ status: "ready", summary: { total_usd: null, unpriced_assets: true, today: null } }, false)?.retry, false);
   assert.equal(balanceNote({ status: "ready", summary: { total_usd: 12, today: null } }, false), null);
   assert.equal(balanceNote({ status: "loading" }, false), null);
   assert.equal(balanceNote({ status: "unavailable" }, true), null);

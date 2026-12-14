@@ -15,7 +15,7 @@ import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.
 
 /**
  * R3-76-AC-2 (oa41 `viewFor`'s Settings branch and `backbar`): Settings carries
- * a back bar above its title naming the page you came from — Portfolio when you
+ * a back bar above its title naming the page you came from — Claims when you
  * came from it — and "‹ Profile" on a direct load.
  */
 
@@ -64,11 +64,11 @@ test("R3-76-AC-2: a direct load (and the server's HTML) reads ‹ Profile, to on
   assert.equal(link(container).getAttribute("href"), "/@kaimoreno");
 });
 
-test("R3-76-AC-2: from Portfolio the bar reads ‹ Portfolio and steps back to it; Settings' own entries are skipped", async (t) => {
-  history(["/", "/portfolio", "/settings", "/settings?sheet=link"]);
+test("R3-76-AC-2: from Claims the bar reads ‹ Claims and steps back to it; Settings' own entries are skipped", async (t) => {
+  history(["/", "/claims", "/settings", "/settings?sheet=link"]);
   const container = await mount(t);
-  assert.equal(link(container).textContent, "Portfolio");
-  assert.equal(link(container).getAttribute("href"), "/portfolio");
+  assert.equal(link(container).textContent, "Claims");
+  assert.equal(link(container).getAttribute("href"), "/claims");
   steps.length = 0;
   await act(async () => link(container).click());
   assert.deepEqual(steps, [-2]);
@@ -82,8 +82,8 @@ test("R3-76-AC-2: the page before is named as the gate's routeTitle does; one it
   history(["https://example.com/", "/settings"]);
   assert.equal(link(await mount(t)).getAttribute("href"), "/@kaimoreno");
   assert.deepEqual(
-    ["/", "/feed", "/presale", "/notifications", "/portfolio", "/@kaimoreno", "/crew/kaimoreno", "/@luca", "/presale/0x1", "/create"].map((path) => backLabelOf(path, "kaimoreno")),
-    ["Home", "Home", "Presales", "Notifications", "Portfolio", "Profile", "Profile", null, null, null],
+    ["/", "/feed", "/presale", "/notifications", "/claims", "/@kaimoreno", "/crew/kaimoreno", "/@luca", "/presale/0x1", "/create"].map((path) => backLabelOf(path, "kaimoreno")),
+    ["Home", "Home", "Presales", "Notifications", "Claims", "Profile", "Profile", null, null, null],
   );
   assert.equal(backLabelOf("/@kaimoreno", null), null);
 });
@@ -93,7 +93,6 @@ test("every page path names the same back label, browser path or rewrite target"
     ["/", "Home"], ["/feed", "Home"], ["/feed/", null],
     ["/presale", "Presales"], ["/presale/", null],
     ["/notifications", "Notifications"], ["/notifications/x", null],
-    ["/portfolio", "Portfolio"], ["/portfolio/vestings", null],
     ["/settings/x", null], ["/invites", null],
     ["/@kai", "Profile"], ["/@kai/", "Profile"], ["/crew/kai", "Profile"], ["/crew/kai/", "Profile"],
     ["/crew/kai/followers", null], ["/@nova", null], ["/coin/x", null], ["/x", null],

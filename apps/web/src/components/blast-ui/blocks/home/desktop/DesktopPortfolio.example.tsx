@@ -18,7 +18,7 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-portfolio-unpriced",
-    title: "Portfolio sheet with a coin no price reaches (the mark beside the total, No price in the row)",
+    title: "Portfolio sheet with an unpriced holding",
     frame: "desktop",
     height: 900,
     render: () => <PortfolioSheetExample unpriced />,

@@ -10,7 +10,7 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, InfoIcon, PanelRightIcon, PieIcon } from "../../../Icons.tsx";
+import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PanelRightIcon, PieIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
@@ -25,7 +25,6 @@ import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import { T3 } from "../../../motion-tokens.ts";
 import { blastUiRoot } from "../../../use-shell-prefs.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
-import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import type { WalletTab } from "../wallet/wallet-icons.tsx";
 import { WALLET_TAB_LABEL } from "../wallet/WalletDialog.tsx";
@@ -81,8 +80,7 @@ export type DesktopPortfolioCoin = Readonly<{
 
 export type DesktopPortfolioProps = Readonly<{
   /** The whole portfolio in dollars ("$14,251.95"): the cents show small and grey. */
-  total: string;
-  pricedSubtotal?: boolean;
+  total: string | null;
   sellSlippagePct?: number;
   /** The 24-hour move as a percent ("2.1%"); null while unknown (the figure stays out). */
   today: DesktopMove | null;
@@ -138,7 +136,7 @@ function todaySaid(today: DesktopMove | null, usd?: string | null): string {
 }
 
 export type DesktopBalanceProps = Readonly<{
-  /** Signed in with a known total. Null: still loading (`loading`), or no total to show (Wallet). */
+  /** Signed in with holdings available. Null: still loading (`loading`), or no total to show (Wallet). */
   portfolio: DesktopPortfolioProps | null;
   loading?: boolean;
   /** Opens the wallet dialog: the fallback when there is no total to show. */
@@ -237,19 +235,18 @@ function usePageReset(open: boolean, page: WalletTab | null, onPage: ((next: Wal
 }
 
 function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
-  // No `title`: the browser's own tooltip put the unpriced-assets warning under the cursor on every
-  // hover of a button pressed many times a session. The warning lives on the total inside (Jose, 2026-12-11).
-  const { total, today, todayUsd, hotkey, pricedSubtotal } = portfolio;
+  const { total, today, todayUsd, hotkey } = portfolio;
+  const value = total === null ? "" : ` ${total}${todaySaid(today, todayUsd)}`;
   return {
     "aria-keyshortcuts": hotkey ? keyShortcuts(hotkey) : undefined,
-    "aria-label": `Portfolio ${total}${todaySaid(today, todayUsd)}. ${shown ? "Close" : "Open"} portfolio. ${pricedSubtotal ? PARTIAL_BALANCE_NOTE : ""}`.trimEnd(),
+    "aria-label": `Portfolio${value}. ${shown ? "Close" : "Open"} portfolio.`,
   };
 }
 
 /** The full balance stays visible when the header drops the 24-hour move. */
 function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { total, today } = portfolio;
-  const [whole, cents] = splitCents(total);
+  const [whole, cents] = splitCents(total ?? "Portfolio");
   const amount = useRef<HTMLSpanElement>(null);
   useFeedbackReveal(whole, amount);
   return (
@@ -268,37 +265,18 @@ function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps 
 /** The drawer's headline: the total, big, and the 24-hour move in dollars and percent. */
 function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { total, today, todayUsd } = portfolio;
+  if (total === null) return <span aria-hidden="true" className={styles.big}>Portfolio</span>;
   const [whole, cents] = splitCents(total);
   return (
     <div className={styles.hero}>
-      <span className={styles.bigRow}>
-        <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small></span>
-        {portfolio.pricedSubtotal ? <PartialMark /> : null}
-      </span>
+      <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small></span>
       {today ? (
         <span aria-hidden="true" className={clsx("k-delta num", styles.today)} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {todayUsd ? `${SIGN[today.dir]}${todayUsd} · ` : ""}{today.amount} 24h
         </span>
       ) : null}
-      <span className="vh">{`Worth ${total}${todaySaid(today, todayUsd)}.${portfolio.pricedSubtotal ? ` ${PARTIAL_BALANCE_NOTE}` : ""}`}</span>
+      <span className="vh">{`Worth ${total}${todaySaid(today, todayUsd)}.`}</span>
     </div>
-  );
-}
-
-/**
- * The total's warning, as a mark beside it: some coins have no price, so they are not in the figure.
- * It was a sentence under the total, which read as part of the headline and stayed there for good; a
- * mark says the same thing to anyone who wonders, and the rows it is about say "No price" themselves
- * (Jose, 2026-12-11). A button, so the words are a keyboard stop and a press holds them open: the
- * tip's own answer to a press is to close, which on a touch screen is the whole of the interaction.
- * The hero already says the sentence to a screen reader, so the button's name is the short one.
- */
-function PartialMark() {
-  const [open, setOpen] = useState(false);
-  return (
-    <HoverTip onOpenChange={(next, why) => setOpen(why.reason === "trigger-press" ? !open : next)} open={open} say={PARTIAL_BALANCE_NOTE}>
-      <IconButton aria-label="What this total leaves out" className={styles.mark} size="xs"><InfoIcon /></IconButton>
-    </HoverTip>
   );
 }
 
@@ -474,8 +452,9 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
 /** Everything the row says about one coin: what it is, what it is worth, and its gain or why there is none. */
 function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
   const { gain } = coin;
+  if (!coin.value) return coin.amount ? `${coin.name}, ${coin.amount}.` : coin.name;
   const amount = !coin.cost && coin.amount ? `${coin.amount}, ` : "";
-  const holding = coin.value ? `${coin.name}, ${amount}worth ${coin.value}` : `${coin.name}${amount ? `, ${amount.slice(0, -2)}` : ""}, value not known yet`;
+  const holding = `${coin.name}, ${amount}worth ${coin.value}`;
   if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount} (${gain.pct}).`;
   return `${holding}.${missing.note ? ` ${missing.note}` : ""}`;
 }
@@ -501,28 +480,20 @@ function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: s
   return <span className="pf-c">{face}<span className="vh">{said}</span></span>;
 }
 
-/**
- * What it is worth, over what it cost you, or over how much of it you hold when the cost is unknown.
- * A coin with no price says so in place of the figure, so the warning on the total points at the
- * rows it is about instead of leaving the trader to find them.
- */
+/** Keep the quantity visible when the dollar value is unknown. */
 function ValueCell({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
-  const under = coin.cost ? `Cost ${coin.cost}` : coin.amount;
+  const under = coin.value && coin.cost ? `Cost ${coin.cost}` : coin.amount;
   return (
     <span aria-hidden="true" className="pf-val num">
-      {coin.value ? <b>{coin.value}</b> : <b className={styles.none}>No price</b>}
+      {coin.value ? <b>{coin.value}</b> : null}
       {under ? <span>{under}</span> : null}
     </span>
   );
 }
 
-/**
- * Your gain; with none, a dash and, under the cursor, the one line that says why. Every row without
- * a gain shows the dash, cash included: a blank cell on SUI beside a dash on a meme coin read as two
- * different states when both mean the same thing (Jose, 2026-12-11). The row already speaks the
- * reason, so the tip is for the eyes.
- */
+/** Priced holdings can explain a missing gain, for example when cost is unknown. */
 function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; missing: GainMissing }>) {
+  if (!coin.value) return <span />;
   const { gain } = coin;
   if (!gain) {
     const cell = (

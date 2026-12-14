@@ -6,42 +6,16 @@ import type { CSSProperties } from "react";
 import { CheckIcon, CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { STEPS, stepIndex, stepLabel, stepProgress } from "@blast/core/modules/presale/presentation.ts";
 import { AccountAvatar } from "#web/components/social/AccountAvatar.tsx";
-import type { ProfilePresale, ProfilePresaleStatus } from "@blast/core/web/contracts/profile-page.ts";
+import type { ProfilePresale } from "@blast/core/web/contracts/profile-page.ts";
 
-import styles from "./Profile.module.css";
-import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
-import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { STATUS_LABELS } from "./profile-model";
-
-/**
- * A presale's logo (`.mk`, 34): its https (or inline raster/SVG) icon, else a
- * tile in the presale's first letter. R3-07: the mark carries its own key as
- * `mk-<key>`, so one coin's mark can be styled on its own.
- */
-export function PresaleMark({ presale }: Readonly<{ presale: Pick<ProfilePresale, "icon_url" | "symbol"> & Readonly<{ presale_id?: string; coin_type?: string }> }>) {
-  const brand = coinBrand(presale.coin_type);
-  return <span aria-hidden="true" className={styles.mk} data-brand-shape={brand?.shape}><CoinArtwork src={presale.icon_url} coinType={presale.coin_type} fallbackId={presale.presale_id ?? "unknown"} size={34} /></span>;
-}
 
 /** A round account avatar at one of the design's sizes, decorative. The seed keeps a generated avatar stable. */
 export function Avatar({ seed, url, size }: Readonly<{ seed: string; url: string | null; size: 18 | 34 | 40 | 89 }>) {
   return (
     <span aria-hidden="true" className={clsx("av", `s${size}`)}>
       <AccountAvatar accountId={seed} avatarUrl={url} size={size} />
-    </span>
-  );
-}
-
-/**
- * A status chip. `status` is the app-wide class, defined once in
- * `blast-ui.css` (R3-04: Open is pink, Trading neutral), so it is not
- * re-declared here — a module class would be hashed and miss that definition.
- */
-export function StatusChip({ status }: Readonly<{ status: ProfilePresaleStatus }>) {
-  return (
-    <span className="status" data-tone={status}>
-      {STATUS_LABELS[status]}
     </span>
   );
 }

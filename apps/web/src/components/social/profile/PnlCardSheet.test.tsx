@@ -45,7 +45,7 @@ test("closing a card finishes the sheet exit and restores the opener, including 
 });
 
 
-test("sharing, cancellation and style edits always use the current card", async (t) => {
+test("sharing and cancellation always use the current card", async (t) => {
   const canvas = Object.getPrototypeOf(document.createElement("canvas"));
   const getContext = Object.getOwnPropertyDescriptor(canvas, "getContext")!;
   const toBlob = Object.getOwnPropertyDescriptor(canvas, "toBlob")!;
@@ -82,7 +82,6 @@ test("sharing, cancellation and style edits always use the current card", async 
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); motion.all.length = 0; });
   await act(async () => root.render(<PnlCardSheet card={card} onClose={() => {}} />));
-  assert.equal(decoded[0], "/social/pnl-loss-meme.webp", "loss cards prepare the supplied crying sticker");
   const share = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Share card")!;
   const status = container.querySelector('[role="status"]')!;
   await act(async () => share.click());
@@ -99,57 +98,13 @@ test("sharing, cancellation and style edits always use the current card", async 
   await act(async () => complete());
   assert.equal(calls, 3);
   assert.equal(status.textContent, "Card shared.");
-  const download = container.querySelector<HTMLAnchorElement>("a[download]")!;
-  const original = download.href;
-  const caption = container.querySelector<HTMLSelectElement>("select")!;
-  await act(async () => { caption.value = "diamond"; caption.dispatchEvent(new window.Event("change", { bubbles: true })); });
-  assert.notEqual(container.querySelector<HTMLAnchorElement>("a[download]")!.href, original);
-  assert.equal(status.textContent, "", "editing must clear a previous share result");
-  const beforeDeath = container.querySelector<HTMLAnchorElement>("a[download]")!.href;
-  await act(async () => { caption.value = "last"; caption.dispatchEvent(new window.Event("change", { bubbles: true })); });
-  assert.notEqual(container.querySelector<HTMLAnchorElement>("a[download]")!.href, beforeDeath);
-  assert.equal(decoded.at(-2), "/social/pnl-death-meme.webp");
-  assert.ok(decodeURIComponent(decoded.at(-1)!).includes("sayin it since $MELANIA"));
-  await act(async () => container.querySelector<HTMLInputElement>('input[type="radio"][value="this-is-fine"]')!.click());
-  await act(async () => { caption.value = "diamond"; caption.dispatchEvent(new window.Event("change", { bubbles: true })); });
-  assert.equal(container.querySelector('input[type="file"]'), null, "Custom image uploads are unavailable");
-  assert.doesNotMatch(container.textContent!, /Upload image|Change image|Remove image|10 MB|edges may crop/);
-  for (const name of ["Flight report", "Afterburner", "Full blast", "Launch pad", "Helmet grid", "Soft landing"]) {
-    assert.ok([...container.querySelectorAll("label")].some((label) => label.textContent?.includes(name)), name);
-  }
-  const flight = container.querySelector<HTMLInputElement>('input[type="radio"][value="flight-report"]')!;
-  const beforeStyle = container.querySelector<HTMLAnchorElement>("a[download]")!.href;
-  await act(async () => flight.click());
-  assert.equal(flight.checked, true);
-  assert.notEqual(container.querySelector<HTMLAnchorElement>("a[download]")!.href, beforeStyle);
-  assert.equal(decoded.at(-2), "/social/pnl-flight-report.svg");
-  assert.ok(decodeURIComponent(decoded.at(-1)!).includes('fill="#FF8DA6">−$170.00'));
-  assert.equal(container.querySelectorAll('input[type="radio"]').length, 8);
-  assert.equal(container.querySelector('input[value="money-printer"]'), null);
-  const death = container.querySelector<HTMLInputElement>('input[value="death"]')!;
-  await act(async () => death.click());
-  assert.equal(decoded.at(-2), "/social/pnl-death-meme.webp");
-  assert.ok(decodeURIComponent(decoded.at(-1)!).includes("−$170.00"));
-
   const gain = { ...card, figures: { realized_usd: "1000.00", unrealized_usd: "284.00", total_usd: "1284.00" } };
   await act(async () => root.render(<PnlCardSheet card={gain} onClose={() => {}} />));
-  assert.equal(container.querySelectorAll('input[type="radio"]').length, 7);
-  assert.equal(container.querySelector('input[value="death"]'), null);
-  assert.equal(container.querySelector('input[value="this-is-fine"]'), null);
-  assert.equal(container.querySelector<HTMLInputElement>('input[value="money-printer"]')!.checked, true, "an ineligible selection falls back to a gain design");
-  assert.equal(decoded.at(-2), "/social/pnl-gain-meme.webp");
   assert.ok(decodeURIComponent(decoded.at(-1)!).includes("+$1,284.00"));
-
-  for (const option of container.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
-    await act(async () => option.click());
-    const svg = decodeURIComponent(decoded.at(-1)!);
-    assert.ok(svg.includes("+$1,284.00"));
-    assert.ok(svg.includes("@nova"));
-    assert.ok(container.querySelector<HTMLAnchorElement>('a[download]')!.href);
-  }
+  assert.ok(decodeURIComponent(decoded.at(-1)!).includes("@nova"));
+  assert.ok(container.querySelector<HTMLAnchorElement>("a[download]")!.href);
   const zero = { ...card, figures: { realized_usd: "0.00", unrealized_usd: "0.00", total_usd: "0.00" } };
   await act(async () => root.render(<PnlCardSheet card={zero} onClose={() => {}} />));
-  assert.equal(container.querySelectorAll('input[type="radio"]').length, 6);
   assert.ok(decodeURIComponent(decoded.at(-1)!).includes("$0.00"));
 
   const openWindow = Object.getOwnPropertyDescriptor(window, "open")!;

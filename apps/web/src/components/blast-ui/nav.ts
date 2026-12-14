@@ -9,7 +9,7 @@ import { SOCIAL_CALLSIGN_PATTERN } from "@blast/core/modules/social/contracts/ac
  * HTML and the browser's render agree.
  */
 
-export type ShellNavKey = "home" | "launch" | "portfolio" | "leaderboard" | "alerts" | "profile";
+export type ShellNavKey = "home" | "launch" | "leaderboard" | "alerts" | "profile";
 
 export const SHELL_PHONE_QUERY = "(max-width: 760px)";
 
@@ -41,12 +41,11 @@ export function shellNavKeyFor(pathname: string | null, ownCallsign: string | nu
   if (!pathname) return null;
   if (isHomePath(pathname)) return "home";
   if (pathname === LAUNCH_PATH) return "launch";
+  if (pathname === LEADERBOARD_PATH) return "leaderboard";
   // Coins belong to Home: V2 has no separate launch lists.
   if (pathname.startsWith(`${SOCIAL_PAGE_PATHS.coin}/`)) return "home";
   if (pathname === NOTIFICATIONS_PATH || pathname.startsWith(`${NOTIFICATIONS_PATH}/`)) return "alerts";
-  if (pathname === PORTFOLIO_PATH || pathname.startsWith(`${PORTFOLIO_PATH}/`)) return "portfolio";
-  if (pathname === LEADERBOARD_PATH) return "leaderboard";
-  if (pathname === INVITES_PATH) return "profile";
+  if (pathname === INVITES_PATH || pathname === CLAIMS_PATH) return "profile";
   if (pathname === SETTINGS_PATH || pathname.startsWith(`${SETTINGS_PATH}/`)) return "profile";
   const callsign = profileCallsignOf(pathname);
   if (callsign !== null && ownCallsign !== null && callsign.toLowerCase() === ownCallsign.toLowerCase()) return "profile";
@@ -64,9 +63,8 @@ export const {
   feed: FEED_PATH,
   presales: PRESALES_PATH,
   notifications: NOTIFICATIONS_PATH,
-  portfolio: PORTFOLIO_PATH,
   leaderboard: LEADERBOARD_PATH,
-  portfolioClaims: CLAIMS_PATH,
+  claims: CLAIMS_PATH,
   invites: INVITES_PATH,
   settings: SETTINGS_PATH,
   create: CREATE_PATH,
@@ -76,8 +74,8 @@ const PAGE_LABELS: ReadonlyMap<string, string> = new Map([
   [HOME_PATH, "Home"],
   [PRESALES_PATH, "Presales"],
   [NOTIFICATIONS_PATH, "Notifications"],
-  [PORTFOLIO_PATH, "Portfolio"],
   [LEADERBOARD_PATH, "Leaderboard"],
+  [CLAIMS_PATH, "Claims"],
   [SETTINGS_PATH, "Settings"],
 ]);
 
@@ -139,4 +137,27 @@ export function shortcutFor(
   if (dialogOpen || !isSearchShortcut(event)) return null;
   if (target && (/^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable)) return null;
   return "openSearch";
+}
+
+export function currentProfileTool() {
+  const section = window.location.hash;
+  return section === "#settings" || section === "#invites" || section === "#claims" ? section : null;
+}
+
+// Keep one history entry when switching tools, including from the phone menu.
+export function showProfileSection(hash: string, profileReturn = "profile-link-settings") {
+  const { history, location } = window;
+  if (location.hash === hash) return;
+  if (!hash) {
+    if (history.state?.profileReturn) {
+      history.back();
+      return;
+    }
+    history.replaceState(history.state, "", location.pathname + location.search);
+  } else if (currentProfileTool()) {
+    history.replaceState(history.state, "", hash);
+  } else {
+    history.pushState({ profileReturn }, "", hash);
+  }
+  window.dispatchEvent(new window.Event("hashchange"));
 }

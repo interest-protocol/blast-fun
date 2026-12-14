@@ -17,7 +17,7 @@ import { profileEditQuery } from "../queries";
 import { CallsignField } from "../onboarding/CallsignField";
 import { useCallsignInput } from "../onboarding/use-callsign-input";
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
-import styles from "./Profile.module.css";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { UploadIcon } from "./ProfileIcons";
 import { Avatar } from "./parts";
 import { editRefusalMessage, nameCheck, preparePicture, type PictureChange } from "./edit-profile";

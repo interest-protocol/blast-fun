@@ -109,7 +109,21 @@ function Group({ id, title, children, note, busy }: Readonly<{ id: string; title
   return (
     <section aria-busy={busy || undefined} aria-labelledby={phone ? undefined : id} className={styles.group}>
       {phone ? (
-        <details className={styles.disclosure} id={id} ref={disclosure}>
+        <details
+          className={styles.disclosure}
+          id={id}
+          ref={disclosure}
+          onToggle={({ currentTarget }) => {
+            if (!currentTarget.open) return;
+            const { bottom, height } = currentTarget.getBoundingClientRect();
+            const style = getComputedStyle(currentTarget);
+            const limit = window.innerHeight - parseFloat(style.scrollMarginBlockEnd);
+            if (bottom > limit) {
+              const fits = height + parseFloat(style.scrollMarginBlockStart) <= limit;
+              currentTarget.scrollIntoView({ block: fits ? "end" : "start" });
+            }
+          }}
+        >
           <DisclosureSummary>{title}</DisclosureSummary>
           {content}
         </details>

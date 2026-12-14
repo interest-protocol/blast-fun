@@ -38,7 +38,6 @@ function PhoneControls({ current, trading }: Readonly<{ current: "launch" | null
     <PhoneFrame current={current} onSwap={() => run("openTrade")} portfolio={portfolio.state} />
     <QuickBuySheet />
     <WalletHost frame="phone" portfolio={portfolio.phone} />
-    {portfolio.runner}
     {runner}
   </>;
 }
