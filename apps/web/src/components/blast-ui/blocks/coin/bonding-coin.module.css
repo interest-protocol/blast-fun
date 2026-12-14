@@ -363,14 +363,6 @@
     border-start-start-radius: var(--rd-l); border-start-end-radius: var(--rd-l);
   }
   .page:has(.tradeDock) { padding-bottom: 6rem; }
-  .tradeDock {
-    position: fixed;
-    z-index: 39; /* Below the profile menu and its backdrop. */
-    inset-inline: 0;
-    bottom: var(--shell-phone-nav-height, 5.25rem);
-    padding: 1.3125rem max(var(--page-gutter), env(safe-area-inset-right, 0px)) 0.5rem max(var(--page-gutter), env(safe-area-inset-left, 0px));
-    background: linear-gradient(to bottom, transparent, var(--bg) 1.3125rem);
-  }
   .tradeDock button { width: 100%; }
 }
 @media (max-width: 360px) {
@@ -878,16 +870,14 @@
 @media (max-width: 760px) {
   .page[data-bonding-coin]:has(.tradeDock) .back { display: none; }
   .page[data-bonding-coin] .tradeDock {
+    position: fixed;
+    z-index: 39; /* Below the profile menu and its backdrop. */
     display: grid;
     grid-template-columns: minmax(0, 1fr) 2.75rem minmax(0, 1fr);
     align-items: center;
     gap: .5rem;
     inset-inline: max(.75rem, env(safe-area-inset-left, 0px)) max(.75rem, env(safe-area-inset-right, 0px));
     bottom: calc(var(--shell-phone-nav-height, 4.5rem) + .5rem);
-    padding: .5rem;
-    border-radius: var(--rd-l);
-    background: var(--card);
-    box-shadow: var(--sh-pop);
   }
   .dockDetails {
     display: inline-flex;
@@ -1093,11 +1083,6 @@
   .page[data-bonding-coin] .marketChart .marketStats .stats > div { padding: 0; grid-column: auto; }
   .page[data-bonding-coin] .marketChart .marketStats .stats { margin: 0; gap: 1rem .25rem; }
   .page[data-bonding-coin] .marketChart .progressCard { margin-block-start: 1rem; padding: .75rem; }
-  .page[data-bonding-coin] .tradeDock {
-    padding: 0;
-    background: transparent;
-    box-shadow: none;
-  }
   .page[data-bonding-coin] .tradeDock::before {
     content: "";
     position: absolute;
