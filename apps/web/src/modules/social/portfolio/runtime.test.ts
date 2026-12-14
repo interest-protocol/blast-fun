@@ -91,9 +91,11 @@ test("T-019-AC-1 (AC-110, amended by OA-10): portfolio and PnL routes are owner-
   await assertApiAllow("/api/social/me/portfolio", "GET, HEAD, OPTIONS");
   // The wallet parameter narrows the caller's portfolio to a wallet they own.
   const handler = await readFile(new URL(import.meta.resolve("@blast/server/modules/social/portfolio/route.ts")), "utf8");
-  const ownHandler = handler.slice(handler.indexOf("export function createSocialPortfolioRoute"));
+  const membership = await readFile(new URL(import.meta.resolve("@blast/server/modules/social/portfolio/portfolio-wallets.ts")), "utf8");
+  const ownHandler = handler.slice(handler.indexOf("export function createSocialPortfolioRoute")) + "\n" + membership;
   const queryKeys = [...ownHandler.matchAll(/(?:params|searchParams)\.get\("([^"]+)"\)/g)].map((match) => match[1]);
   assert.deepEqual(queryKeys.sort(), ["hide_small", "page", "q", "view", "wallet"]);
+  assert.match(ownHandler, /portfolioWallets\(wallets, accountId, params\)/);
   assert.match(ownHandler, /auth: "account", account: "required"/);
   assert.match(ownHandler, /wallets\.wallets\(accountId\)/);
   assert.equal([...ownHandler.matchAll(/addressesOf\((?:context\.)?account\.account_id, params\)/g)].length, 3);

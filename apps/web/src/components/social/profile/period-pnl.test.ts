@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { fetchPeriodPnl } from "./pnl-client.ts";
+
+test("account results stay with the requested linked wallets and interval", async () => {
+  const key = queryKeys.me.periodPnl("a,b", "1w");
+  assert.notDeepEqual(key, queryKeys.me.periodPnl("a", "1w"));
+  assert.notDeepEqual(key, queryKeys.me.periodPnl("a,b", "1m"));
+  assert.notDeepEqual(key, queryKeys.me.portfolioPnl("a,b"));
+  const read = (period: string) => fetchPeriodPnl({
+    getAccessToken: async () => null,
+    fetch: async (url, init) => {
+      assert.equal(url, "/api/social/me/pnl?period=1w");
+      assert.equal(init?.cache, "no-store");
+      return Response.json({
+        period, start_ms: 0, end_ms: 604800000, realized_usd: "100.00", unrealized_change_usd: "-50.00",
+        total_usd: "50.00", capital_usd: "150.00", daily_usd: ["0.00", null, null, null, null, null, null, "50.00"],
+      });
+    },
+  }, "1w");
+  const valid = await read("1w");
+  assert.equal(valid.status, "ok");
+  assert.equal(valid.body.daily_usd[1], null);
+  assert.equal(valid.body.total_usd, "50.00");
+  assert.equal((await read("1m")).status, "error");
+});
