@@ -67,16 +67,16 @@ async function checkHome(page) {
 async function checkPhoneWidth(page, width) {
   const row = page.locator('.m-qbw').first();
   await page.setViewportSize({ width, height: 844 });
-  const [bounds, action, fits] = await Promise.all([
+  const [bounds, action, fits, rem, cap] = await Promise.all([
     row.boundingBox(), row.locator('.m-qb').boundingBox(),
     page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)),
+    row.locator('.lr-mc').evaluate(node => parseFloat(getComputedStyle(node).fontSize)),
   ]);
-  const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
   assert.ok(Math.abs(rem - Math.max(16, 16 * width / 390)) < 0.01, 'Phone root scale');
   assert.ok(Math.abs(bounds.height - rem * 4) < 0.1, 'Phone row height');
   assert.ok(action.height >= 44);
   assert.ok(fits, 'Phone overflow');
-  const cap = await row.locator('.lr-mc').evaluate(node => parseFloat(getComputedStyle(node).fontSize));
   assert.ok(Math.abs(cap - (width < 360 ? 12 : 15) * rem / 16) < 0.01, 'Phone cap scale');
 }
 
