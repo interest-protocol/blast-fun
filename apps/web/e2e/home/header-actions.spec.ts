@@ -4,6 +4,7 @@ import test from "node:test";
 import { socialMeResponseSchema } from "@blast/core/modules/social/contracts/me.ts";
 import type { Locator, Page, Route } from "playwright-core";
 
+import { PROFILE_PNL } from "../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { openHome, VIEWER } from "../lib/home.ts";
 import { viewerAccount } from "../stub/social.ts";
 import { ALTERNATE_ADDRESS, ALTERNATE_COOKIE, ALTERNATE_NAME, ALTERNATE_TOKEN, HEADER_AVATAR } from "../stub/header-account.ts";
@@ -410,6 +411,27 @@ test("Home: keyboard menus restore focus and a long wallet label stays in its sl
   assert.ok(await label.evaluate((node) => node.scrollWidth > node.clientWidth));
 });
 
+function combinedSummary(url: URL) {
+  return url.pathname === "/api/social/me/portfolio" && url.searchParams.get("view") === "summary" && !url.searchParams.has("wallet");
+}
+
+test("Launch loads the combined portfolio only when the phone header becomes visible", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  let summaries = 0;
+  page.on("request", (request) => {
+    if (combinedSummary(new URL(request.url()))) summaries += 1;
+  });
+  await page.goto("/launch", { waitUntil: "domcontentloaded", timeout: 30_000 });
+  await page.locator("button[data-header-wallet]:visible").waitFor({ timeout: 30_000 });
+  assert.equal(summaries, 0);
+  const [response] = await Promise.all([
+    page.waitForResponse((response) => combinedSummary(new URL(response.url())), { timeout: 30_000 }),
+    page.setViewportSize({ width: 390, height: 844 }),
+  ]);
+  assert.equal(response.status(), 200);
+  assert.equal(summaries, 1);
+});
+
 for (const frame of ["desktop", "phone"] as const) {
   test(frame + ": Home: the account menu opens the verified profile and returns without a reload", async (t) => {
     const home = await openHome(t, { frame, signedIn: true });
@@ -422,23 +444,42 @@ for (const frame of ["desktop", "phone"] as const) {
       await page.evaluate(() => window.scrollTo({ top: 48, behavior: "instant" }));
       assert.ok(await page.evaluate(() => window.scrollY > 0), "the board starts scrolled");
     }
-    const documents: string[] = [];
-    page.on("request", (request) => {
-      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents.push(request.url());
-    });
     await page.locator(account + ":enabled").waitFor({ timeout: 30_000 });
     const tile = page.locator("[data-header-launch]:visible > span.tab-ln-c");
     const launchBox = frame === "phone" ? await tile.boundingBox() : null;
     const faceBox = frame === "phone" ? await page.locator(account + " > span:first-child").boundingBox() : null;
+    const documents: string[] = [];
+    let combinedSummaries = 0;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents.push(request.url());
+      if (combinedSummary(new URL(request.url()))) combinedSummaries += 1;
+    });
+    let pnlReads = 0;
+    await page.route("**/api/social/me/pnl", async (route) => {
+      pnlReads += 1;
+      await route.fulfill({ json: PROFILE_PNL });
+    });
     const positions = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === "/api/social/me/presales" && url.searchParams.get("view") === "positions";
+    }, { timeout: 30_000 });
+    const [response] = await Promise.all([positions, page.locator(account).click({ timeout: 30_000 })]);
+    assert.equal(response.status(), 200, "the menu starts the owner's profile read before navigation");
+    assert.equal(pnlReads, 0, "opening a menu alone does not fetch private PnL");
+    // Hold the destination so a request started only on profile mount cannot pass.
+    const release = Promise.withResolvers<void>();
+    await page.route((url) => url.pathname === `/@${VIEWER.callsign}`, async (route) => {
+      await release.promise;
+      await route.continue();
     });
-    await page.locator(account).click();
-    assert.equal((await positions).status(), 200, "the menu starts the owner's profile read before navigation");
-    await link.click();
+    try {
+      await Promise.all([page.waitForRequest("**/api/social/me/pnl"), link.click()]);
+    } finally {
+      release.resolve();
+    }
     await page.getByRole("button", { name: "Edit profile" }).waitFor({ timeout: 30_000 });
     assert.equal(new URL(page.url()).pathname, `/@${VIEWER.callsign}`);
+    assert.equal(pnlReads, 1, "the destination reuses the owner's navigation read");
     if (frame === "phone") {
       const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
       const title = await page.getByRole("heading", { level: 1, name: VIEWER.displayName }).boundingBox();
@@ -450,6 +491,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await home.row("MOON").waitFor();
     assert.equal(new URL(page.url()).pathname, "/");
     assert.deepEqual(documents, [], "neither journey requests a new document");
+    assert.equal(combinedSummaries, frame === "phone" ? 1 : 0, "only the visible phone header reads the combined portfolio");
   });
 }
 
@@ -636,7 +678,7 @@ for (const frame of ["desktop", "phone"] as const) {
         await page.locator(`a[href="/@${callsign}"]:visible`).first().waitFor();
         await page.keyboard.press("Escape");
       }
-      async function switchWallet(target: "privy" | "wallet", result: "fail" | "success") {
+      async function switchWallet(target: "privy" | "wallet", result: "fail" | "mismatch" | "success") {
         await openChoices();
         const previousLabel = await walletTrigger.getAttribute("aria-label");
         const before = await settledFrame(page);
@@ -659,6 +701,7 @@ for (const frame of ["desktop", "phone"] as const) {
           held = true;
           waiting.resolve();
           await release.promise;
+          if (result === "mismatch") return route.fulfill({ json: { ...OK, address: directAddress } });
           if (result === "fail") {
             return route.fulfill({ status: 503, json: { error: { code: "service_unavailable" } } });
           }
@@ -689,7 +732,7 @@ for (const frame of ["desktop", "phone"] as const) {
             await page.locator("body").press("p");
             assert.equal(await page.locator("#pf-sheet, #wal-sheet").count(), 0);
           }
-          if (result === "fail") {
+          if (result !== "success") {
             release.resolve();
             await page.getByText(/Could not switch accounts\. Try again\./).first().waitFor();
             assert.equal(await walletTrigger.getAttribute("aria-label"), previousLabel);
@@ -697,16 +740,17 @@ for (const frame of ["desktop", "phone"] as const) {
             await page.keyboard.press("Escape");
             if (inAccountMenu) await page.keyboard.press("Escape");
           } else {
-            const reload = page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame() });
+            const documentStart = await page.evaluate(() => performance.timeOrigin);
+            const accountRead = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/social/me");
+            const summary = holdSigner ? page.waitForRequest((read) => {
+              const request = new URL(read.url());
+              return request.pathname === "/api/social/me/portfolio" && request.searchParams.get("view") === "summary"
+                && request.searchParams.get("wallet") === directAddress;
+            }, { timeout: 30_000 }) : undefined;
             release.resolve();
-            await reload;
+            await accountRead;
             if (holdSigner) {
-              const summary = page.waitForRequest((read) => {
-                const request = new URL(read.url());
-                return request.pathname === "/api/social/me/portfolio" && request.searchParams.get("view") === "summary"
-                  && request.searchParams.get("wallet") === directAddress;
-              }, { timeout: 30_000 });
-              await Promise.all([assertRequest(signer.promise, "GET", "signer after reload"), summary]);
+              await Promise.all([assertRequest(signer.promise, "GET", "signer after switch"), summary]);
               await nextPaint(page);
               const money = page.locator("[data-header-money]:visible");
               assert.equal(await money.locator('[data-header-wallet="loading"], [data-header-preset="loading"], [data-header-balance="loading"]').count(), 3);
@@ -716,6 +760,7 @@ for (const frame of ["desktop", "phone"] as const) {
             await settledFrame(page);
             assertStable(await framesOf(page), initial, { signedInReload: true });
             await verifySelection(target);
+            assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart, "switch kept the same document");
           }
         } finally {
           release.resolve();
@@ -724,6 +769,7 @@ for (const frame of ["desktop", "phone"] as const) {
         }
       }
       await switchWallet("privy", "fail");
+      if (frame === "desktop" && path === "/") await switchWallet("privy", "mismatch");
       await switchWallet("privy", "success");
       await switchWallet("wallet", "success");
     });

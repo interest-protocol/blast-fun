@@ -1,5 +1,6 @@
 "use client";
 
+import { accountSwitchSignal } from "../account-selection.ts";
 import dynamic from "next/dynamic";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
@@ -226,7 +227,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const confirmed = useRef(new Set<string>());
   const dialogSaleId = dialog.kind === "none" ? null : dialog.presaleId;
   const getAccessToken = viewer.getAccessToken;
-  const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null) }), [getAccessToken]);
+  const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null), signal: accountSwitchSignal }), [getAccessToken]);
   const queries = useAppQueryClient();
   const walletScope = walletIdentityScope(viewer);
   const captureViewer = useCaptureViewerScope();

@@ -19,7 +19,7 @@ import { socialParameter } from "@blast/server/modules/social/route-kit/validati
 import { actorOf } from "@blast/server/modules/social/home/aggregate.ts";
 import { readPeople } from "@blast/server/modules/social/home/coins.ts";
 import { parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
-import { HOME_COIN_SOURCES, HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
+import { HOME_MARKET_COIN_SOURCES, HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readHomeBounds, visibleKinds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 
@@ -103,7 +103,7 @@ export const WALLET_TRADES_SQL = chartTradesSql("a.actor = ANY($6::text[])");
 assertChainReadThroughViews(BIG_TRADES_SQL);
 assertChainReadThroughViews(WALLET_TRADES_SQL);
 
-const KNOWN_COIN_SQL = `SELECT 1 FROM ${HOME_COIN_SOURCES} c WHERE c.sale_token = $1 LIMIT 1`;
+const KNOWN_COIN_SQL = `SELECT 1 FROM ${HOME_MARKET_COIN_SOURCES} c WHERE c.sale_token = $1 LIMIT 1`;
 assertChainReadThroughViews(KNOWN_COIN_SQL);
 
 /**
@@ -141,8 +141,8 @@ export type ChartTradesContext = Readonly<{ nowMs: number; hiddenKinds: readonly
 /**
  * The span's trades of the coin: every trade of `viewerWallets` (the viewer's
  * own) or of the coin's creator (`query.creator`), else the big trades (at
- * least `minUsd`). `not_found` when no shown sale or standalone vault trades
- * the coin; the creator's trades are also answered for a curve still filling.
+ * least `minUsd`). `not_found` when no shown sale, launch vault or public
+ * curve trades the coin. The creator lookup also knows tracked pools without a launcher.
  */
 export async function readChartTrades(
   db: ReadableDatabase,

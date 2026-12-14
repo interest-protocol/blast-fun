@@ -1,10 +1,10 @@
 import { withdrawalSwitchBlock } from "./coins/withdraw-attempt.ts";
 
 const PREFERENCE = "blast_active_account";
-const accountSwitch = new AbortController();
+let accountSwitch = new AbortController();
 
-/** Cancels work from the old account while the browser reloads. */
-export const accountSwitchSignal = accountSwitch.signal;
+/** Capture the signal once per operation. A new session gets a new controller. */
+export let accountSwitchSignal = accountSwitch.signal;
 
 export type AccountSession = "privy" | "wallet";
 
@@ -18,7 +18,7 @@ export function subscribeAccountSwitch(listener: () => void): () => void {
 }
 
 export function accountSwitchPending(): boolean {
-  return verifyingSwitch || accountSwitchSignal.aborted;
+  return verifyingSwitch || accountSwitch.signal.aborted;
 }
 
 export function setAccountSwitchVerifying(verifying: boolean): void {
@@ -57,14 +57,23 @@ export function rememberAccountSession(session: AccountSession | null): boolean 
   }
 }
 
-/** Reloads this tab into `session`; null drops the choice, so the browser's live sessions decide (none: signed out). */
-export function switchAccountSession(session: AccountSession | null): boolean {
+/** Only switches between already verified sessions can reuse the document. */
+export function switchAccountSession(
+  session: AccountSession | null,
+  activate?: (session: AccountSession) => void,
+): boolean {
   if (withdrawalSwitchBlock() || !rememberAccountSession(session)) {
     return false;
   }
   accountSwitch.abort();
-  setAccountSwitchVerifying(false);
-  // Start the selected account with a fresh server render, query cache, and transaction forms.
-  window.location.reload();
+  if (session && activate) {
+    accountSwitch = new AbortController();
+    accountSwitchSignal = accountSwitch.signal;
+    // The provider releases the verification lock after committing the new scope.
+    activate(session);
+  } else {
+    setAccountSwitchVerifying(false);
+    window.location.reload();
+  }
   return true;
 }

@@ -251,6 +251,26 @@ test("switching accounts while the wallet signs stops a sale before dispatch", a
   assert.deepEqual(h.played, []);
 });
 
+test("a retired wallet returns its confirmed result without updating the new session", async () => {
+  const quote = sellQuote();
+  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: built(quote, "blast", bytesFor(ADDRESS, SPONSOR)) }) });
+  const retired = new AbortController();
+  const result = await sendTrade({
+    ...h.deps,
+    api: { ...h.deps.api, signal: retired.signal },
+    flow: async () => ({
+      async runTrade(deps, request) {
+        const flow = await h.deps.flow();
+        const receipt = await flow.runTrade(deps, request);
+        retired.abort();
+        return receipt;
+      },
+    }),
+  }, { quote, coins: COINS_SELL });
+  assert.equal(result.status, "traded");
+  assert.deepEqual([h.played, h.toasts, h.moved()], [[], [], 0]);
+});
+
 test("replaying an expired sale with a built digest preserves the reservation", async () => {
   const quote = sellQuote();
   const trade = { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), status: "failed", failure_code: "expired", transaction_bytes: null };

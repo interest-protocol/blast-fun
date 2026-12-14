@@ -146,3 +146,18 @@ test("unlink finds the linked app among the installed wallets the way sign-in do
   assert.equal(matchLinkedWallet([extension, web], "Phantom"), undefined);
   assert.equal(matchLinkedWallet([SUIET], "Slush"), undefined);
 });
+
+test("a link signature returned after switching accounts cannot link the wallet", async () => {
+  const api = server({ status: 201, body: CHALLENGE });
+  const account = new AbortController();
+  const signing = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<string>();
+  const wallet = adapter({ sign: () => { signing.resolve(); return release.promise; } });
+  const outcome = linkWallet({ choice: SLUSH, adapter: wallet.value, getAccessToken: token, fetch: api.fetch, signal: account.signal });
+  await signing.promise;
+  account.abort();
+  release.resolve("late signature");
+  assert.equal((await outcome).status, "cancelled");
+  assert.deepEqual(api.sent.map((call) => call.url), ["/api/social/me/wallets/challenge"]);
+  assert.equal(wallet.calls.released, 1);
+});

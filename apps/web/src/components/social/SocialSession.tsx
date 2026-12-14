@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { usePrivySession, type PrivySession } from "#web/components/auth/privy-session.ts";
 import { useRestorePrivyWallet } from "#web/components/auth/privy-wallet-picker.ts";
@@ -8,7 +8,8 @@ import type { ActivitySession } from "#web/components/analytics/account-activity
 import { AccountActivity } from "#web/components/analytics/AccountActivity.tsx";
 import { isAccountActivityEnabled } from "#web/components/analytics/activity-enabled.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { makeQueryClient } from "#web/lib/query/client.ts";
+import { QueryProvider, useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import {
   refreshSocialXHandle,
@@ -22,8 +23,9 @@ import {
   type PrivyAccountSeed,
 } from "./use-social-account";
 import { useWalletSession, WalletSessionProvider } from "./WalletSession";
-import { switchAccountSession, type AccountSession } from "./account-selection";
+import { setAccountSwitchVerifying, switchAccountSession, type AccountSession } from "./account-selection";
 import { useActivePrivySession } from "./use-active-privy-session";
+import { showWallet } from "./app-home/wallet/wallet-store";
 import { viewerSession } from "./viewer-session";
 
 type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccountSeed }>;
@@ -39,10 +41,27 @@ type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccount
  * during that load; the sign-in sheet lives in the app shell (`SocialShell`).
  */
 export function SocialSession({ children, initialSelection = null, accountSeed }: SessionContent & Readonly<{ initialSelection?: AccountSession | null }>) {
+  const inherited = useAppQueryClient();
+  const [scope, setScope] = useState({ client: inherited, selection: initialSelection, generation: 0 });
+  const activeClient = useRef(inherited);
+  const activateVerified = useCallback((selection: AccountSession) => {
+    showWallet(null);
+    const client = makeQueryClient();
+    setScope((previous) => ({ client, selection, generation: previous.generation + 1 }));
+  }, []);
+  // Unlock only after the new tree commits and the old forms and signer callbacks have detached.
+  useLayoutEffect(() => {
+    if (activeClient.current === scope.client) return;
+    activeClient.current.clear();
+    activeClient.current = scope.client;
+    setAccountSwitchVerifying(false);
+  }, [scope.client]);
   return (
-    <WalletSessionProvider initialSelection={initialSelection}>
-      <SocialSessionViewer accountSeed={accountSeed}>{children}</SocialSessionViewer>
-    </WalletSessionProvider>
+    <QueryProvider client={scope.client}>
+      <WalletSessionProvider key={scope.generation} initialSelection={scope.selection} activateVerified={activateVerified}>
+        <SocialSessionViewer accountSeed={scope.generation === 0 ? accountSeed : undefined}>{children}</SocialSessionViewer>
+      </WalletSessionProvider>
+    </QueryProvider>
   );
 }
 

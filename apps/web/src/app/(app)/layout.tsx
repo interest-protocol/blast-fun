@@ -4,7 +4,6 @@ import { cookies, headers } from "next/headers";
 import type { ReactNode } from "react";
 
 import { FeelProvider } from "#web/components/blast-feel/index.ts";
-import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { BlastUiRoot } from "#web/components/blast-ui/BlastUiRoot.tsx";
 import { APP_HOME_PREFS_COOKIE } from "#web/components/social/app-home/app-home-model.ts";
 import { parsePresetPrefs, PRESET_PREFS_COOKIE } from "#web/components/blast-ui/preset-prefs.ts";
@@ -13,7 +12,7 @@ import { PresaleProviders } from "#web/components/presale/providers/PresaleProvi
 import { selectedAccountSession } from "#web/components/social/account-selection.ts";
 import { BridgeProvider } from "#web/components/social/bridge/bridge-context.tsx";
 import { SocialSession } from "#web/components/social/SocialSession.tsx";
-import { SocialShell } from "#web/components/social/SocialShell.tsx";
+import { SocialRouteFeedback, SocialShell } from "#web/components/social/SocialShell.tsx";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
@@ -71,7 +70,7 @@ export default async function AppLayout({
             accountSeed={initialAccount?.accountSeed}
           >
             <BridgeProvider enabled={bridge} reverseEnabled={bridgeOut}>
-              <RouteFeedback>{shell}</RouteFeedback>
+              <SocialRouteFeedback>{shell}</SocialRouteFeedback>
             </BridgeProvider>
           </SocialSession>
         </PresaleProviders>

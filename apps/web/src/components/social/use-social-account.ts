@@ -8,7 +8,7 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   fetchSocialAccount,
@@ -106,6 +106,8 @@ export function useSocialAccountRead(enabled = true, accountSeed?: PrivyAccountS
       // One answer per ask: a failed read clears through the client's outage recheck (`recheckFailed`), not a retry ladder.
       retry: false,
       enabled: enabledRead,
+      // A context consumer already receives updates from SocialSession.
+      subscribed: enabled,
       // The account changes only by this viewer's own actions, which call `refresh`.
       staleTime: Number.POSITIVE_INFINITY,
     },
@@ -128,7 +130,17 @@ export function useSocialAccountRead(enabled = true, accountSeed?: PrivyAccountS
 
   // A refresh keeps the same user's last answer until the new one arrives, so
   // the shell and the page do not fall back to loading in between.
-  return { status: state.status, account: state.account, sessionStatus, sessionIdentity: identity, ...(state.status === "error" ? { message: fetched?.message ?? publicErrorMessage(query.error, "Your account could not load. Try again.") } : {}), refresh };
+  const message = state.status === "error"
+    ? fetched?.message ?? publicErrorMessage(query.error, "Your account could not load. Try again.")
+    : undefined;
+  return useMemo(() => ({
+    status: state.status,
+    account: state.account,
+    sessionStatus,
+    sessionIdentity: identity,
+    ...(message === undefined ? {} : { message }),
+    refresh,
+  }), [state, sessionStatus, identity, message, refresh]);
 }
 
 /**
