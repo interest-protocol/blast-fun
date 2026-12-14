@@ -71,6 +71,10 @@ test("gap 7: a chart page is one span of at most 30 days, at least $1,000 for bi
   // The viewer's own trades keep every trade: a `min_usd` there is refused, never silently ignored.
   assert.equal(parseChartTradesQuery(params(""), true).minUsd, HOME_BIG_TRADE_USD);
   assert.throws(() => parseChartTradesQuery(params("&min_usd=5000"), true), invalid("min_usd"));
+  assert.equal(parseChartTradesQuery(params("&creator=1")).creator, true);
+  assert.throws(() => parseChartTradesQuery(params("&creator=1&min_usd=5000")), invalid("min_usd"));
+  assert.throws(() => parseChartTradesQuery(params("&creator=1"), true), invalid("creator"));
+  for (const bad of ["&creator=0", "&creator=", "&creator=1&creator=1"]) assert.throws(() => parseChartTradesQuery(params(bad)), invalid("creator"), bad);
 });
 
 test("gap 3: the average entry is the basis over the tokens held, twelve significant digits", () => {
