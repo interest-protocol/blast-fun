@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 
 import type { EmbeddedSuiWalletCache } from "@blast/server/lib/privy-adapter/adapter.ts";
 import { autocommitRead, autocommitWrite } from "@blast/core/modules/database/transaction.ts";
@@ -27,7 +28,7 @@ export class PostgresEmbeddedWalletCache implements EmbeddedSuiWalletCache {
   }
 
   async put(privyDid: string, address: string): Promise<void> {
-    await autocommitWrite(
+    const result = await autocommitWrite(
       this.#pool,
       "presale-embedded-wallets",
       "presale_embedded_wallets",
@@ -35,5 +36,10 @@ export class PostgresEmbeddedWalletCache implements EmbeddedSuiWalletCache {
        ON CONFLICT (privy_did) DO NOTHING`,
       [privyDid, address],
     );
+    // ON CONFLICT may have waited for a concurrent first login. Only the
+    // persisted address may leave the resolver, even on the losing request.
+    if (result.rowCount !== 1 && (await this.get(privyDid)) !== address) {
+      throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
+    }
   }
 }
