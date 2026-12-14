@@ -651,6 +651,16 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | `coin-edit-check` | Previous transaction | both |
 | `coin-edit-failed` | Retry changes | both |
 
+### CoinLoading
+
+[blocks/coin/CoinLoading.tsx](blocks/coin/CoinLoading.tsx) · examples [blocks/coin/CoinLoading.example.tsx](blocks/coin/CoinLoading.example.tsx) · `/dev/ui#blocks/coin/CoinLoading`
+
+Reserve the market and execution columns without a quote, account or action.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-opening` | Opening coin | both |
+
 ### CoinMetadataRow
 
 [blocks/coin/CoinMetadataRow.tsx](blocks/coin/CoinMetadataRow.tsx) · examples [blocks/coin/CoinMetadataRow.example.tsx](blocks/coin/CoinMetadataRow.example.tsx) · `/dev/ui#blocks/coin/CoinMetadataRow`

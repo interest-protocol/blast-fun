@@ -6,8 +6,9 @@ import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social
 import type { HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { tabMarketStream, type MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { laneMotion } from "./lane-motion.ts";
-import { extendTrail, laneHealth, laneStat, statKey, type Arrival, type LaneViews, type StreamHealth, type Trail } from "./app-home-live";
+import { extendTrail, laneHealth, laneStat, returningTrails, statKey, type Arrival, type LaneViews, type StreamHealth, type Trail } from "./app-home-live";
 
 export type { Arrival, StreamHealth } from "./app-home-live";
 
@@ -33,6 +34,10 @@ const FLUSH_MS = 50;
 type Flush = Pick<HomeLive, "views" | "trails" | "arrivals" | "legacyMetrics">;
 const EMPTY_FLUSH: Flush = { views: {}, trails: new Map(), arrivals: { items: [], seq: 0 }, legacyMetrics: false };
 
+// Only public sparkline points survive a quick trip to another page. The new
+// subscription must establish its own membership, readiness, prices and events.
+const recentTrails = new WeakMap<object, ReadonlyMap<string, Trail>>();
+
 /**
  * The app Home's live layer: the shared lane feed for `lanes` (one topic per lane on the tab's market
  * stream; the relay sends each lane whole, then one delta per change at most every `HOME_LANE_FLUSH_MS`). It reports
@@ -49,23 +54,26 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
   // Lane readiness belongs to the selected set. Discovery support belongs to
   // the relay and survives a resubscription until the relay tells us otherwise.
   const [laneless, setLaneless] = useState(false);
-  const [flush, setFlush] = useState<Flush>(EMPTY_FLUSH);
+  const client = useAppQueryClient();
+  const [flush, setFlush] = useState<Flush>(() => ({
+    ...EMPTY_FLUSH, trails: returningTrails(recentTrails.get(client), Date.now()),
+  }));
   const [wasLaneless, setWasLaneless] = useState(laneless);
   if (wasLaneless !== laneless) {
     setWasLaneless(laneless);
     if (laneless && flush.arrivals.items.length) setFlush({ ...flush, arrivals: { items: [], seq: flush.arrivals.seq } });
   }
-  const trailsRef = useRef(new Map<string, Trail>());
+  const trailsRef = useRef(flush.trails);
   useEffect(() => {
     const hub = laneKey ? tabMarketStream() : null;
     if (!hub) return;
     const followed = laneKey.split(",") as AppHomeColumn[];
     const views = new Map<AppHomeColumn, HomeLaneView>();
+    const trails = new Map(trailsRef.current);
     const collect = laneMotion();
     let since = Date.now();
     let generation = new AbortController();
     let pending: Arrival[] = [];
-    const trails = trailsRef.current;
     let trailed = false;
     let legacyMetrics = false;
     let connected = false;
@@ -147,10 +155,21 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
     return () => {
       generation.abort();
       document.removeEventListener("visibilitychange", reset);
+      // Keep at most the last subscribed lanes, even after long-running rank churn.
+      const last = new Map<string, Trail>();
+      for (const view of views.values()) {
+        for (const coin of view.coins.values()) {
+          const key = statKey(coin.coin);
+          const trail = trails.get(key);
+          if (trail) last.set(key, trail);
+        }
+      }
+      trailsRef.current = last;
+      if (last.size) recentTrails.set(client, last);
       listener.stop();
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [laneKey]);
+  }, [client, laneKey]);
   return { ...flush, health: laneHealth(laneState), laneReady: laneState === "live", laneless };
 }
 

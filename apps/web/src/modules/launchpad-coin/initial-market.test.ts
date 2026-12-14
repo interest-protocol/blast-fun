@@ -71,13 +71,15 @@ test("a hung shared cache read releases the quote fallback and later visits can 
   const concurrent = initialQuoteRate(SUI_COIN_TYPE, new Headers());
   await called.promise;
   assert.equal(cacheReads, 1);
-  t.mock.timers.tick(1_200);
+  t.mock.timers.tick(150);
   const timedOut = await Promise.race([
     Promise.all([result, concurrent]),
     new Promise((resolve) => setImmediate(resolve, "pending")),
   ]);
   assert.deepEqual(timedOut, [null, null]);
 
+  t.mock.timers.tick(1_050);
+  await new Promise((resolve) => setImmediate(resolve));
   cacheHarness.readInitialMarketCache = async () => {
     cacheReads += 1;
     return "{}";
@@ -102,6 +104,8 @@ test("a sustained cache stall runs at most two lookups per path and later visits
     await new Promise((resolve) => setImmediate(resolve));
     t.mock.timers.tick(1_200);
     assert.equal(await read, null);
+    // Let the longer shared lookup release its in-flight slot before the next visit.
+    await new Promise((resolve) => setImmediate(resolve));
   }
   assert.equal(cacheReads, 2);
   assert.equal(await initialQuoteRate(coinType, new Headers()), null);

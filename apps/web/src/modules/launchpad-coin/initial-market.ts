@@ -15,6 +15,9 @@ import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { backendFirstPartyRead } from "#web/modules/partner-api/v1/relay.ts";
 
 const INITIAL_MARKET_TIMEOUT_MS = 1_200;
+// Only the optional USD seed blocks the page. A late shared read can still warm
+// the cache for other visitors while this browser follows its usual price query.
+const QUOTE_SEED_BUDGET_MS = 150;
 const MAX_MARKET_BYTES = 1024 * 1024;
 const share = processSingleton("web.coin-initial-market", () => createPublicPresaleReader());
 
@@ -148,7 +151,8 @@ export async function initialQuoteRate(quoteType: string | null, requestHeaders:
   if (!quoteType) return null;
   const path = socialPricesPath({ coins: [quotePriceType(quoteType)], window: "1h", points: PRICE_DEFAULT_POINTS });
   try {
-    return quoteRateSeed(quoteType, JSON.parse(await sharedRead(path, ingressHeaders(requestHeaders))), Date.now());
+    const body = await withinMarketTimeout(sharedRead(path, ingressHeaders(requestHeaders)), QUOTE_SEED_BUDGET_MS);
+    return quoteRateSeed(quoteType, JSON.parse(body), Date.now());
   } catch {
     return null;
   }

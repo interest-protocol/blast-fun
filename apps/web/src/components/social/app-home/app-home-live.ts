@@ -924,3 +924,14 @@ export function laneArrivals(lane: AppHomeColumn, before: HomeLaneView, after: H
   return out;
 }
 
+
+const RETURN_WINDOW_MS = 30_000;
+
+export function returningTrails(last: ReadonlyMap<string, Trail> | undefined, now: number) {
+  const trails = new Map<string, Trail>();
+  last?.forEach((trail, key) => {
+    const at = trail.at(-1)?.[0];
+    if (at !== undefined && at <= now && now - at <= RETURN_WINDOW_MS) trails.set(key, trail);
+  });
+  return trails;
+}

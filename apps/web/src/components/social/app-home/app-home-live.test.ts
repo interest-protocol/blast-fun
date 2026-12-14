@@ -9,9 +9,9 @@ import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView
 
 import {
   advanceLifecycle, GRADUATED_ARRIVAL_MS, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
-  rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
+  returningTrails, rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
 } from "./app-home-live.ts";
-import { liveFigures } from "./app-home-model.ts";
+import { liveFigures, memoizeFigures } from "./app-home-model.ts";
 import { rowBuy } from "./phone-home-model.ts";
 
 const NOW = 1_800_000_000_000;
@@ -805,4 +805,29 @@ test("motion accepts only fresh live changes after a baseline and consumes hidde
   assert.deepEqual(send(stage(5, 8800, 4), stage(6, 9400, 5)), []);
   assert.deepEqual(send(stage(6, 9400, 5), stage(7, 10000, 6, "migration_ready")), [["milestone", 10000]]);
   assert.deepEqual(send(stage(7, 10000, 6, "migration_ready"), stage(8, 10000, 6, "migrated")), [["graduation", undefined]]);
+});
+
+test("a fast Home return keeps recent public lines and drops expired or future observations", () => {
+  const last = new Map([
+    ["recent", [[NOW - 30_000, 42] as const]],
+    ["old", [[NOW - 30_001, 12] as const]],
+    ["future", [[NOW + 1, 21] as const]],
+  ]);
+  assert.deepEqual([...returningTrails(last, NOW)], [["recent", [[NOW - 30_000, 42]]]]);
+  assert.equal(returningTrails(undefined, NOW).size, 0);
+});
+
+test("figures are shared only for the same coin object and market snapshot", () => {
+  const row = coin(1);
+  let calls = 0;
+  const project = (item: AppHomeCoin) => {
+    calls += 1;
+    return liveFigures(item, { window: "24h", nowMs: NOW });
+  };
+  const figures = memoizeFigures(project);
+  assert.equal(figures(row), figures(row));
+  assert.equal(calls, 1);
+  figures({ ...row });
+  memoizeFigures(project)(row);
+  assert.equal(calls, 3);
 });

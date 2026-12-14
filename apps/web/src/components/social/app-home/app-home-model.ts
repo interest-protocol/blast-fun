@@ -707,3 +707,16 @@ export function ringOf(progressBps: number | null, column: AppHomeColumn): Reado
   const fill = Math.max(0, Math.min(100, (progressBps ?? 0) / 100));
   return { fill, gold: fill >= 90 };
 }
+
+/** Search, portfolio, filters and rows read the same immutable coins. Scope
+ * reuse to one set of prices, source health and clock, never just a symbol. */
+export function memoizeFigures(project: (coin: AppHomeCoin) => LiveFigures) {
+  const cache = new WeakMap<AppHomeCoin, LiveFigures>();
+  return (coin: AppHomeCoin): LiveFigures => {
+    const known = cache.get(coin);
+    if (known) return known;
+    const figures = project(coin);
+    cache.set(coin, figures);
+    return figures;
+  };
+}
