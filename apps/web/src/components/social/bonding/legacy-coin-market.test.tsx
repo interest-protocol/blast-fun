@@ -9,7 +9,7 @@ import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-mo
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { installNoopCanvas, installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installNoopCanvas, installTestDom, recordAnimations, recordClipboardWrites, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
@@ -280,11 +280,17 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.match(row?.textContent ?? "", /Sell/);
   const summary = row?.querySelector<HTMLButtonElement>('button[aria-expanded]');
   assert.ok(summary);
+  const writes = recordClipboardWrites(t);
+  const copy = row?.querySelector<HTMLButtonElement>('button[aria-label$=". Copy wallet address"]');
+  assert.ok(copy);
+  await act(async () => copy.click());
+  assert.deepEqual(writes, [trader]);
+  assert.equal(summary.getAttribute("aria-expanded"), "false");
+  assert.equal(document.querySelector('[role="dialog"]'), null);
   await act(async () => summary.click());
   assert.equal(summary.getAttribute("aria-expanded"), "true");
   assert.ok(row?.querySelector('[aria-label="Inspect full ONE amount: 1.234567 ONE"]'));
   assert.ok(row?.querySelector('[aria-label="Inspect full SUI amount: 2.5 SUI"]'));
-  assert.ok(row?.querySelector(`[aria-label="Inspect full trader address: ${trader}"]`));
   // The trader's face opens the wallet on the explorer; the trade opens its transaction.
   assert.ok(row?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${trader}"]`));
   const link = row?.querySelector<HTMLAnchorElement>(`a[href="https://suiscan.xyz/mainnet/tx/${digest}"]`);

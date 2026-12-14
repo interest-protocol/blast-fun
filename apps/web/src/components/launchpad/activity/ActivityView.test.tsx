@@ -15,7 +15,7 @@ import { shortAddress } from "@blast/core/lib/format.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
 
 import { NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordClipboardWrites } from "../../../../test/fixtures/social/test-dom.ts";
 import {
   activityKey,
   afterFlow,
@@ -409,15 +409,7 @@ test("recent trades hide sub-dollar trades until the switch is turned off", asyn
   assert.deepEqual(requests.map((traders) => traders.map((trader) => trader.timestampMs)), [rows.slice(1).map((row) => row.timestampMs)]);
   assert.ok(container.querySelector('[aria-label="Recent trades"] a[href="/@alice"]'));
 
-  const writes: string[] = [];
-  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true, value: { writeText: async (value: string) => { writes.push(value); } },
-  });
-  t.after(() => {
-    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
-    else Reflect.deleteProperty(navigator, "clipboard");
-  });
+  const writes = recordClipboardWrites(t);
   for (const [index, name] of [[3, "@alice"], [0, shortAddress(rows[1]!.actor!)]] as const) {
     const item = container.querySelectorAll('ol[aria-label="Recent trades"] li')[index]!;
     const copy = item.querySelector<HTMLButtonElement>(`button[aria-label="${name}. Copy wallet address"]`)!;
