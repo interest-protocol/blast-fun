@@ -12,6 +12,12 @@ const launch = "0x" + "a".repeat(64);
 const config: Config = { feed: "dry-run", binding: "test", fingerprint: FIXTURE_FINGERPRINT, launchpad: "0xabc" };
 const skip = !process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 
+// The fixture is stamped by PostgreSQL, whose clock can lead the host's.
+async function marketTime(admin: Pool) {
+  const { rows } = await admin.query("SELECT timestamp_ms FROM chain_read_v1.projection_coverage WHERE pipeline='market'");
+  return Number(rows[0].timestamp_ms);
+}
+
 test("restricted reader, atomic replay, milestones, overlapping claims and crash recovery", { skip }, async () => {
   const db = await freshTestDatabase();
   const admin = new Pool({ connectionString: db.url });
@@ -27,7 +33,7 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     await admin.query(await readFile(new URL("../../../scripts/telegram-reader.sql", import.meta.url), "utf8"));
     await assert.rejects(reader.query("SELECT * FROM social_accounts"), { code: "42501" });
     await assert.rejects(reader.query("SELECT * FROM launch_rows"), { code: "42501" });
-    const now = Date.now();
+    const now = await marketTime(admin);
     const step = (ms: number) => prepare(reader, config, now + ms);
     assert.equal((await step(0)).claim, undefined);
     await assert.rejects(prepare(reader, { ...config, binding: "wrong-chat" }, now), /invalid_cursor/);
@@ -184,7 +190,7 @@ test("presale graduation and subsequent buys use the sale identity even on other
   try {
     const sale = "0x" + "b".repeat(64);
     const testSale = "0x" + "c".repeat(64);
-    const now = Date.now();
+    const now = await marketTime(admin);
     const cp = FIXTURE_CHECKPOINT + 1;
     await admin.query(`CREATE VIEW chain_read_v1.launch_activity AS
       SELECT 0::bigint checkpoint, 0 tx_slot, 0 event_slot, 0 part, 0::bigint timestamp_ms,
@@ -218,11 +224,12 @@ test("presale graduation and subsequent buys use the sale identity even on other
     await activity(9, "trade_sell", 3);
     await activity(10, "trade_buy", 1);
     async function advance(checkpoint: number) {
+      const ms = now + (checkpoint === cp ? 10 : 11);
       await admin.query(`INSERT INTO checkpoint_journal
         (checkpoint, network, digest, previous_digest, epoch, timestamp_ms, total_transactions, format_version, payload, payload_hash)
         VALUES ($1,'mainnet',$2, NULL, 900,$3, 0, 1,''::bytea, decode(repeat('00', 32),'hex'))`,
-        [checkpoint, String(checkpoint).padStart(32, "2"), now]);
-      await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive=$1, timestamp_ms_hi_inclusive=$2 WHERE pipeline IN ('market','intake')", [checkpoint, now]);
+        [checkpoint, String(checkpoint).padStart(32, "2"), ms]);
+      await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive=$1, timestamp_ms_hi_inclusive=$2 WHERE pipeline IN ('market','intake')", [checkpoint, ms]);
     }
     await advance(cp);
     const first = await prepare(reader, config, now + 100);
@@ -244,7 +251,7 @@ test("presale graduation and subsequent buys use the sale identity even on other
     assert.equal((await prepare(reader, late, now)).queued, 0);
     await activity(11, "trade_buy", 5.78, sale, "MOON", cp + 1);
     await advance(cp + 1);
-    const next = await prepare(reader, late, now + 12000);
+    const next = await prepare(reader, late, now + 150000);
     assert.equal(next.queued, 1);
     assert.deepEqual(next.claim!.posts[0].trade?.day, { volume: "10.77", buys: 2, repeat: true });
     assert.equal(message(next.claim!.posts, now + 150000).reply_markup.inline_keyboard[0][0].url, link);
