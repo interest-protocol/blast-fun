@@ -19,8 +19,8 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   // slow this read to 60 s, which is how a page ends up showing numbers nobody is updating.
   const listening = useLiveListening();
   const { data, isPending, isError } = useQuery({
-    queryKey: [...queryKeys.home.all, "coin-holders", coinType, HOLDERS_SHOWN],
-    queryFn: ({ signal }) => fetchCoinHolders(coinType, signal, { limit: HOLDERS_SHOWN, why: true }),
+    queryKey: [...queryKeys.home.all, "coin-holders", coinType, HOLDERS_SHOWN, "avg_buy"],
+    queryFn: ({ signal }) => fetchCoinHolders(coinType, signal, { limit: HOLDERS_SHOWN, why: true, averageBuy: true }),
     staleTime: PUBLIC_STALE_MS,
     refetchInterval: marketPoll(listening),
   }, client);

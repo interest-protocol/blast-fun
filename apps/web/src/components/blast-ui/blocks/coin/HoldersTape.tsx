@@ -68,7 +68,7 @@ export function HoldersTape({ holders, nowMs, emptyNote, stale = false }: Readon
         <th className={styles.cWho} scope="col">Holder</th>
         <th className={styles.cShare} scope="col">Share</th>
         <th className={clsx(styles.cValue, styles.toEnd)} scope="col">Value</th>
-        {columns.entry ? <th className={clsx(styles.cEntry, styles.toEnd)} scope="col" title="Average cost per token in USD">Avg buy</th> : null}
+        {columns.entry ? <th className={clsx(styles.cEntry, styles.toEnd)} scope="col" title="USD paid per token across verified buys">Avg buy</th> : null}
         {columns.profit ? <th className={clsx(styles.cProfit, styles.toEnd)} scope="col">Profit</th> : null}
         {columns.thesis ? <th className={styles.cThesis} scope="col">Thesis</th> : null}
       </tr>

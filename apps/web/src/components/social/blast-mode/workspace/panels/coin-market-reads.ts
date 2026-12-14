@@ -46,8 +46,8 @@ export function fetchCoinMarket(coinType: string, signal: AbortSignal, returns =
  * `socialHomeHoldersPath` whose third argument is an options object, so a positional `true` there
  * means something else entirely with no type error. Named options here, positional only at the call.
  */
-export function fetchCoinHolders(coinType: string, signal: AbortSignal, options: Readonly<{ limit?: number; why?: boolean; insights?: boolean }> = {}): Promise<HomeHoldersPage> {
-  const path = socialHomeHoldersPath(coinType, options.limit ?? HOME_HOLDERS_DEFAULT, false, options.why === true, options.insights === true);
+export function fetchCoinHolders(coinType: string, signal: AbortSignal, options: Readonly<{ limit?: number; why?: boolean; insights?: boolean; averageBuy?: boolean }> = {}): Promise<HomeHoldersPage> {
+  const path = socialHomeHoldersPath(coinType, options.limit ?? HOME_HOLDERS_DEFAULT, false, options.why === true, options.insights === true, options.averageBuy === true);
   return readMarketJson<HomeHoldersPage>(path, "The holders", homeHoldersPageSchema, signal);
 }
 

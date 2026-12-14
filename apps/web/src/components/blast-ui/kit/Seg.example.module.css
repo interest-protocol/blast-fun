@@ -30,12 +30,6 @@
   min-width: 0;
 }
 
-/* The view switch's icons, as Home sizes them. */
-.view > button > svg {
-  width: 14px;
-  height: 14px;
-}
-
 /*
  * Phone Trending's bar: timeframe and coin scope share one row. On the board it scrolls inside the
  * page's scroller, so its text paints on a layer (greyscale smoothing); the hint matches.

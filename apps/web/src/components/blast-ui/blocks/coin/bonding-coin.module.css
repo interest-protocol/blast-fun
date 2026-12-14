@@ -1093,9 +1093,6 @@
   }
 }
 
-.page[data-bonding-coin] :global(.seg) { border-radius: var(--rd-m); }
-.page[data-bonding-coin] :global(.seg-ind),
-.page[data-bonding-coin] :global(.seg) button { border-radius: var(--rd-s); }
 @media (max-width: 760px) {
   .page[data-bonding-coin] .card:has(> .activityPanel) {
     background: transparent;

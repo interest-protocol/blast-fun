@@ -26,7 +26,7 @@ export type HolderRow = Readonly<{
   shareFraction: number | null;
   share: string | null;
   value: string | null;
-  /** What they paid per whole token on average; null when the basis is incomplete, never a guess. */
+  /** USD paid per token across verified buys. Transfers can leave open profit unknown. */
   averageEntry: string | null;
   profit: Profit | null;
   thesis: Thesis | null;
@@ -134,8 +134,7 @@ function holderWho(actor: HomeHolderPosition["actor"]) {
 /**
  * The tape's rows from the holders read, in the read's own order (largest first).
  *
- * `basis_complete` is honoured rather than ignored: an average buy worked out from a partial trade
- * history is a number the page would be stating as fact, and a trader sizes a buy against it.
+ * Only complete remaining basis can support profit. The server verifies buys independently.
  */
 /**
  * A holder's share, where zero does not mean none.
@@ -161,7 +160,7 @@ export function holderRows(holders: readonly HomeHolderPosition[], nowMs: number
     shareFraction: holder.share_bps === null ? null : Math.min(1, holder.share_bps / 10_000),
     share: holderShare(holder),
     value: holder.value_usd === null ? null : servedText(holder.value_usd, holder.balance, readableUsd(holder.value_usd)),
-    averageEntry: holder.basis_complete && holder.average_entry_usd !== null ? readableUsdPrice(holder.average_entry_usd) : null,
+    averageEntry: holder.average_buy_usd == null ? null : readableUsdPrice(holder.average_buy_usd),
     profit: holder.basis_complete ? holderProfit(holder.pnl_multiple, holder.pnl_usd, holder.basis_usd) : null,
     thesis: holderThesis(holder, nowMs),
   }));

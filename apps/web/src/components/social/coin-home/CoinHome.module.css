@@ -448,8 +448,6 @@ a.name:active { opacity: .6; }
   .coinHead > .sources:global(.seg) :global([role="tab"]) { min-height: 44px; padding-inline: 0.5rem; }
   /* Keep each tab word inside a touch target at least 44px wide. */
   .coinTabs:global(.seg[data-stretch]) :global([role="tab"]) { min-width: 44px; padding-inline: 0; }
-  /* The thumb reaches into the gaps, so the picked word keeps its breathing room. */
-  .coinTabs :global(.seg-ind) { box-sizing: content-box; margin-inline-start: -0.1875rem; padding-inline: 0.1875rem; }
   .coinHead > .coinSearch { max-width: none; }
   .coinHead .coinSearch:global([data-ui-size]) { --control-height: max(44px, 2.75rem); }
   .coinControls { display: contents; }

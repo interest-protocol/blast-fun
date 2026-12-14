@@ -12,7 +12,8 @@ function holder(over: Partial<HomeHolderPosition> = {}): HomeHolderPosition {
     balance: "1000",
     share_bps: 500,
     value_usd: "1200.00",
-    average_entry_usd: "0.0000482",
+    average_entry_usd: "0.000001",
+    average_buy_usd: "0.0000482",
     why: null,
     basis_usd: "400.00",
     basis_complete: true,
@@ -66,11 +67,9 @@ test("no profit without a figure", () => {
   assert.equal(holderProfit(null, "3.0000", null), null);
 });
 
-test("an incomplete basis states no average buy and no profit", () => {
-  // Part of the balance arrived unpriced (a transfer, an airdrop, a vesting claim), so an average
-  // buy would be a number the page states as fact while a trader sizes a buy against it.
+test("a transfer leaves verified buys intact while open profit stays unknown", () => {
   const [row] = holderRows([holder({ basis_complete: false })], NOW);
-  assert.equal(row.averageEntry, null);
+  assert.equal(row.averageEntry, "$0.0₄482");
   assert.equal(row.profit, null);
   // The rest of the row is unaffected: what it holds and what it is worth are still known.
   assert.equal(row.value, "$1.2K");
@@ -139,8 +138,8 @@ test("a read with no share draws no bar rather than an empty one", () => {
  */
 test("a column nobody on the page can answer is dropped, not filled with dashes", () => {
   const unanswered = holderRows([
-    holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_entry_usd: null }),
-    holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_entry_usd: null }),
+    holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_buy_usd: null }),
+    holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_buy_usd: null }),
   ], NOW);
   assert.deepEqual(tapeColumns(unanswered), { entry: false, profit: false, thesis: false });
 });
@@ -148,7 +147,7 @@ test("a column nobody on the page can answer is dropped, not filled with dashes"
 test("one holder short of a figure keeps the column, because the others answer it", () => {
   const mixed = holderRows([
     holder(),
-    holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_entry_usd: null }),
+    holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_buy_usd: null }),
   ], NOW);
   assert.equal(tapeColumns(mixed).entry, true, "a dash belongs in a row, not over a whole column");
   assert.equal(mixed[1]?.averageEntry, null);
@@ -156,8 +155,8 @@ test("one holder short of a figure keeps the column, because the others answer i
 });
 
 test("each cost-basis column answers for itself, now that they need different things", () => {
-  // The basis is complete and the P&L is answered, but this read carries no average entry.
-  const half = holderRows([holder({ average_entry_usd: null })], NOW);
+  // The basis is complete and the P&L is answered, but this read carries no verified buy price.
+  const half = holderRows([holder({ average_buy_usd: null })], NOW);
   assert.equal(half[0]?.averageEntry, null);
   assert.deepEqual(tapeColumns(half), { entry: false, profit: true, thesis: false });
   const priced = holderRows([holder({ pnl_multiple: null, pnl_usd: null })], NOW);
@@ -168,14 +167,14 @@ test("each cost-basis column answers for itself, now that they need different th
 
 test("the thesis column is independent of the figures", () => {
   const spoken = holderRows([
-    holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_entry_usd: null, why: "Still early." }),
+    holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_buy_usd: null, why: "Still early." }),
   ], NOW);
   assert.deepEqual(tapeColumns(spoken), { entry: false, profit: false, thesis: true });
 });
 
 test("average buy shows the reported dollar price per token", () => {
   assert.equal(holderRows([holder()], NOW)[0]?.averageEntry, "$0.0₄482");
-  assert.equal(holderRows([holder({ average_entry_usd: "0.000000019" })], NOW)[0]?.averageEntry, "$0.0₇19");
+  assert.equal(holderRows([holder({ average_buy_usd: "0.000000019" })], NOW)[0]?.averageEntry, "$0.0₇19");
 });
 
 /*

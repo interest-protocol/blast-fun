@@ -74,7 +74,7 @@
    */
   --ink-tint-1: #48484d; --ink-tint-2: #9a9aa0; --ink-tint-3: #c2c2c8;
   --on-pink: #ffffff; --field: #ffffff; --chip: #f0f0f3;
-  --thumb: #ffffff; --thumb-sh: 0 1px 0.1875rem rgba(15, 14, 19, .12), 0 0 0 .5px rgba(15, 14, 19, .16);
+  --seg-track: #ebebef; --seg-edge: #dadae1; --thumb: #ffffff;
   --scrim: rgba(15, 14, 19, .34); --glass: rgba(244, 243, 247, .8); --glass-card: rgba(255, 255, 255, .82);
   /* The account ball. */
   --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #ffffff, #e3e3e8 70%);
@@ -146,7 +146,7 @@
     --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063;
     --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
     --field: #16161b; --chip: #1d1d23;
-    --thumb: #36363e; --thumb-sh: 0 1px 0.125rem rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .18);
+    --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
     --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
     --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
     --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
@@ -190,7 +190,7 @@
   --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063;
   --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
   --field: #16161b; --chip: #1d1d23;
-  --thumb: #36363e; --thumb-sh: 0 1px 0.125rem rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .18);
+  --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
   --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
   --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
   --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
@@ -550,13 +550,8 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .wico { width: 2.5rem; height: 2.5rem; border-radius: var(--rd-l); background: var(--chip); display: grid; place-items: center; color: var(--ink-2); flex: none; }
 [data-blast-ui] .wico svg { width: 1.1875rem; height: 1.1875rem; }
 
-/*
- * Segmented control (System board), rendered by `Segmented`/`SegmentedLinks`: a 3px
- * track with 10px corners and a hairline, 32px segments sized to their labels with
- * 16px sides and 13/600 text, and one neutral thumb with 7px corners. `stretch`
- * shares the width equally instead. Sizes: `sm` 28px segments, `chip` 30px (36 total).
- */
-[data-blast-ui] .seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; padding: 0.25rem; border-radius: var(--rd-m); background: var(--track); box-shadow: inset 0 0 0 1px var(--hair); }
+/* Segmented and SegmentedLinks keep the kit finish with content-sized columns. */
+[data-blast-ui] .seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; padding: 0.25rem; border-radius: var(--rd-m); background: var(--seg-track); box-shadow: inset 0 0 0 1px var(--seg-edge); }
 [data-blast-ui] .seg :is(button, a) { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-height: 0; height: 2rem; padding: 0 1rem; border-radius: var(--rd-xs); font-size: 0.8125rem; font-weight: 600; color: var(--muted); white-space: nowrap; transition: color var(--t2) var(--ease-std), opacity var(--t1) ease-out, transform var(--t1) var(--ease-std); }
 [data-blast-ui] .seg :is(button[aria-pressed="true"], button[role="tab"][aria-selected="true"], a[aria-current="page"]) { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) { [data-blast-ui] .seg :is(button, a):hover { color: var(--ink); } }
@@ -590,17 +585,23 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
   [data-blast-ui] .seg :is(button, a) { min-height: 44px; height: auto; }
   [data-blast-ui] .seg[data-stretch][data-wrap] button { min-width: 44px; }
 }
-[data-blast-ui] .seg-ind { position: absolute; top: 0.25rem; bottom: 0.25rem; left: 0; border-radius: var(--rd-xs); background: var(--thumb); box-shadow: var(--thumb-sh); transition: transform 180ms var(--ease-std); }
+[data-blast-ui] .seg-ind { position: absolute; top: 0.25rem; bottom: 0.25rem; left: 0; border-radius: var(--rd-xs); background: var(--thumb); transition: transform var(--t2) var(--ease-std); }
 /* Unplaced (server render, before the first layout pass) the thumb is hidden rather than a sliver at the left edge. */
 [data-blast-ui] .seg-ind:not([style]) { visibility: hidden; }
 [data-blast-ui] .seg[data-variant="outline"] { background: transparent; box-shadow: none; }
 /* Float: its own solid bar over the page, 24px corners around 40px pill segments. */
-[data-blast-ui] .seg[data-variant="float"] { padding: .25rem; border-radius: 62.4375rem; background: var(--raised); box-shadow: var(--sh-pop), inset 0 0 0 1px var(--hair); }
+[data-blast-ui] .seg[data-variant="float"] { padding: .25rem; border-radius: 62.4375rem; }
 [data-blast-ui] .seg[data-variant="float"] :is(button, a) { height: 2.5rem; border-radius: 62.4375rem; font-size: .875rem; }
 [data-blast-ui] .seg[data-variant="float"] .seg-ind { top: .25rem; bottom: .25rem; border-radius: 62.4375rem; }
-[data-blast-ui] .seg[data-variant="outline"] .seg-ind { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .seg-ind { transition: none; }
+}
+@media (prefers-contrast: more) {
+  [data-blast-ui] .seg { box-shadow: inset 0 0 0 1px var(--muted); }
+  [data-blast-ui] .seg-ind { outline: 1px solid var(--ink); outline-offset: -1px; }
+}
 @media (forced-colors: active) {
-  [data-blast-ui] .seg[data-variant="outline"] .seg-ind { outline: 1px solid ButtonText; outline-offset: -1px; }
+  [data-blast-ui] .seg-ind { outline: 1px solid Highlight; outline-offset: -1px; }
 }
 
 /*
