@@ -32,7 +32,12 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.activity",
   "chain_read_v1.curve_sell_returns",
   "chain_read_v1.blast_pnl_activity",
+  "chain_read_v1.blast_pnl_inventory",
   "chain_read_v1.blast_pnl_period",
+  "chain_read_v1.blast_pnl_receipt_coverage",
+  "chain_read_v1.blast_pnl_receipt_movements",
+  "chain_read_v1.blast_pnl_receipt_settlements",
+  "chain_read_v1.blast_pnl_receipt_wallets",
   "chain_read_v1.checkpoint_headers",
   "chain_read_v1.coin_balances",
   "chain_read_v1.wallet_balances",
@@ -561,6 +566,49 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER VIEW chain_read_v1.blast_pnl_activity OWNER TO blast_indexer;
   REVOKE ALL ON chain_read_v1.blast_pnl_activity FROM PUBLIC;
   GRANT SELECT ON chain_read_v1.blast_pnl_activity TO blast_web, blast_watcher, blast_social, blast_replica;
+  CREATE TABLE blast_infra_fixture.balance_integrals (
+    coin_type text, owner text, checkpoint bigint, tx_slot bigint, balance numeric,
+    PRIMARY KEY (coin_type,owner,checkpoint,tx_slot)
+  );
+  CREATE TABLE blast_infra_fixture.balance_history_faults (coin_type text PRIMARY KEY);
+  CREATE TABLE blast_infra_fixture.balance_history_coverage (first_checkpoint bigint, checkpoint bigint);
+  INSERT INTO blast_infra_fixture.balance_history_coverage VALUES (1,9223372036854775807);
+  ALTER TABLE blast_infra_fixture.balance_integrals OWNER TO blast_indexer;
+  ALTER TABLE blast_infra_fixture.balance_history_faults OWNER TO blast_indexer;
+  ALTER TABLE blast_infra_fixture.balance_history_coverage OWNER TO blast_indexer;
+  CREATE TABLE blast_infra_fixture.sale_coins (coin_type text PRIMARY KEY, created_checkpoint bigint NOT NULL, presale_id text UNIQUE);
+  ALTER TABLE blast_infra_fixture.sale_coins OWNER TO blast_indexer;
+  CREATE VIEW chain_read_v1.blast_pnl_inventory AS
+  SELECT a.*, prior.checkpoint AS previous_change,
+         coalesce(current_point.balance, prior.balance, 0)::numeric AS balance_after,
+         coalesce(c.first_checkpoint <= p.first_checkpoint AND c.checkpoint >= a.checkpoint
+           -- Native deltas start at zero. Require a known issuance inside coverage,
+           -- including presales from before the unified coin registry.
+           AND least(launch.created_checkpoint, sale.created_checkpoint)
+               BETWEEN c.first_checkpoint AND a.checkpoint
+           AND NOT EXISTS (SELECT FROM blast_infra_fixture.balance_history_faults f WHERE f.coin_type = asset.coin_type), false)
+           AS inventory_covered
+  FROM chain_read_v1.blast_pnl_activity a
+  CROSS JOIN chain_read_v1.blast_pnl_period p
+  LEFT JOIN blast_infra_fixture.balance_history_coverage c ON true
+  -- Synthetic opening commitments name the sale but have no coin_type.
+  LEFT JOIN blast_infra_fixture.sale_coins opening ON a.coin_type IS NULL AND opening.presale_id = a.presale_id
+  CROSS JOIN LATERAL (SELECT coalesce(a.coin_type, opening.coin_type) AS coin_type) asset
+  LEFT JOIN public.coins launch ON launch.coin_type = asset.coin_type
+  LEFT JOIN blast_infra_fixture.sale_coins sale ON sale.coin_type = asset.coin_type
+  LEFT JOIN LATERAL (
+      SELECT b.checkpoint, b.balance FROM blast_infra_fixture.balance_integrals b
+      WHERE b.coin_type = asset.coin_type AND b.owner = a.actor AND b.checkpoint < a.checkpoint
+      ORDER BY b.checkpoint DESC, b.tx_slot DESC LIMIT 1
+  ) prior ON true
+  LEFT JOIN LATERAL (
+      SELECT b.balance FROM blast_infra_fixture.balance_integrals b
+      WHERE b.coin_type = asset.coin_type AND b.owner = a.actor AND b.checkpoint = a.checkpoint
+      ORDER BY b.tx_slot DESC LIMIT 1
+  ) current_point ON true;
+  ALTER VIEW chain_read_v1.blast_pnl_inventory OWNER TO blast_indexer;
+  REVOKE ALL ON chain_read_v1.blast_pnl_inventory FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.blast_pnl_inventory TO blast_watcher;
   CREATE VIEW chain_read_v1.presale_lifecycle AS
   SELECT presale_id, state, digest, timestamp_ms, checkpoint FROM blast_infra_fixture.presale_lifecycle;
   CREATE VIEW chain_read_v1.presales AS
@@ -611,6 +659,40 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER VIEW chain_read_v1.wallet_balances OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.wallet_sync OWNER TO blast_indexer;
   GRANT SELECT ON chain_read_v1.wallet_balances, chain_read_v1.wallet_sync TO blast_web, blast_watcher, blast_social, blast_replica;
+  CREATE TABLE blast_infra_fixture.pnl_receipt_movements (
+    owner TEXT NOT NULL, coin_type TEXT NOT NULL, checkpoint BIGINT NOT NULL, tx_slot BIGINT NOT NULL,
+    timestamp_ms BIGINT NOT NULL, digest TEXT NOT NULL, counterparty TEXT, received NUMERIC NOT NULL, sent NUMERIC NOT NULL, custody_ambiguous BOOLEAN NOT NULL
+  );
+  CREATE TABLE blast_infra_fixture.pnl_receipt_coverage (
+    coin_type TEXT PRIMARY KEY, first_checkpoint BIGINT NOT NULL, through_checkpoint BIGINT NOT NULL
+  );
+  CREATE TABLE blast_infra_fixture.pnl_receipt_wallets (
+    owner TEXT PRIMARY KEY, through_checkpoint BIGINT NOT NULL, timestamp_ms BIGINT NOT NULL
+  );
+  ALTER TABLE blast_infra_fixture.pnl_receipt_wallets OWNER TO blast_indexer;
+  CREATE VIEW chain_read_v1.blast_pnl_receipt_wallets AS SELECT * FROM blast_infra_fixture.pnl_receipt_wallets;
+  ALTER VIEW chain_read_v1.blast_pnl_receipt_wallets OWNER TO blast_indexer;
+  GRANT SELECT ON chain_read_v1.blast_pnl_receipt_wallets TO blast_web, blast_watcher, blast_social, blast_replica;
+  CREATE TABLE blast_infra_fixture.pnl_receipt_settlements (
+    checkpoint BIGINT NOT NULL, tx_slot BIGINT NOT NULL, event_slot BIGINT NOT NULL, part BIGINT NOT NULL,
+    quote_type TEXT NOT NULL, quote_amount NUMERIC NOT NULL, usd_value NUMERIC,
+    PRIMARY KEY (checkpoint, tx_slot, event_slot, part)
+  );
+  ALTER TABLE blast_infra_fixture.pnl_receipt_movements OWNER TO blast_indexer;
+  ALTER TABLE blast_infra_fixture.pnl_receipt_coverage OWNER TO blast_indexer;
+  CREATE VIEW chain_read_v1.blast_pnl_receipt_coverage AS
+    SELECT * FROM blast_infra_fixture.pnl_receipt_coverage;
+  CREATE VIEW chain_read_v1.blast_pnl_receipt_movements AS
+    SELECT * FROM blast_infra_fixture.pnl_receipt_movements;
+  CREATE VIEW chain_read_v1.blast_pnl_receipt_settlements AS
+    SELECT * FROM blast_infra_fixture.pnl_receipt_settlements;
+  ALTER VIEW chain_read_v1.blast_pnl_receipt_coverage OWNER TO blast_indexer;
+  ALTER VIEW chain_read_v1.blast_pnl_receipt_movements OWNER TO blast_indexer;
+  ALTER TABLE blast_infra_fixture.pnl_receipt_settlements OWNER TO blast_indexer;
+  ALTER VIEW chain_read_v1.blast_pnl_receipt_settlements OWNER TO blast_indexer;
+  GRANT SELECT ON chain_read_v1.blast_pnl_receipt_coverage,
+    chain_read_v1.blast_pnl_receipt_movements, chain_read_v1.blast_pnl_receipt_settlements
+    TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE VIEW chain_read_v1.coin_balances AS
   SELECT coin_type, owner, balance, updated_checkpoint FROM blast_infra_fixture.coin_balances;
   CREATE VIEW chain_read_v1.coin_holder_history AS
@@ -768,6 +850,27 @@ export function advanceWatermark(
     SET checkpoint_hi_inclusive = ${checkpoint},
         timestamp_ms_hi_inclusive = floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint - ${ageMs}
     WHERE pipeline = '${pipeline}'`;
+}
+
+/** Supply matching finalized receipts for simple one-leg trade fixtures only. */
+export async function seedTradeReceipts(admin: Pool, through = 100000): Promise<void> {
+  await admin.query(advanceWatermark(through));
+  await admin.query(advanceWatermark(through, 0, "presale"));
+  await admin.query("UPDATE blast_infra_fixture.wallet_sync SET checkpoint=$1", [through]);
+  await admin.query(`TRUNCATE blast_infra_fixture.pnl_receipt_wallets, blast_infra_fixture.pnl_receipt_movements, blast_infra_fixture.pnl_receipt_coverage,
+    blast_infra_fixture.pnl_receipt_settlements;
+    INSERT INTO blast_infra_fixture.pnl_receipt_movements
+      SELECT a.actor, coalesce(p.sale_token, a.coin_type), a.checkpoint, a.tx_slot, a.timestamp_ms, a.digest, NULL,
+        CASE WHEN a.kind IN ('trade_buy','presale_claim') THEN a.coin_amount ELSE 0 END,
+        CASE WHEN a.kind='trade_sell' THEN a.coin_amount ELSE 0 END, false
+      FROM chain_read_v1.blast_pnl_activity a LEFT JOIN chain_read_v1.presales p USING (presale_id)
+      WHERE a.kind IN ('trade_buy','trade_sell','presale_claim') AND a.coin_amount > 0 AND coalesce(p.sale_token,a.coin_type) IS NOT NULL;
+    INSERT INTO blast_infra_fixture.pnl_receipt_settlements
+      SELECT checkpoint, tx_slot, event_slot, part, quote_type, quote_amount, usd_value
+      FROM chain_read_v1.blast_pnl_activity WHERE kind IN ('trade_buy','trade_sell')`);
+  await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_coverage
+    SELECT coin_type, 1, $1::bigint FROM blast_infra_fixture.pnl_receipt_movements
+    UNION SELECT sale_token, 1, $1::bigint FROM chain_read_v1.presales WHERE sale_token IS NOT NULL`, [through]);
 }
 
 export async function resetSharedDatabase(admin: Pool): Promise<void> {

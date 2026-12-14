@@ -448,3 +448,82 @@ and verifying its real membership/grants. Example files contain placeholders.
 A distinct URL alone does not prove least privilege. The same Bun process
 intentionally retains control credentials; this is connection authority separation,
 not process isolation.
+
+## Smart Money
+
+Use `GET /api/social/home/smart-money` through the same-origin relay. The
+[shared TypeScript contract](../../packages/core/src/modules/social/contracts/smart-money.ts)
+defines the response. Choose one query per request.
+
+| Surface | Query | Result |
+| --- | --- | --- |
+| Leaderboard | `?leaderboard=1` | Up to 50 wallets ranked by positive net realized USD, highest first. Ties use ascending canonical address. Use the array order for rank. |
+| Trade tags | `?positions=900:1:0:0,900:2:0:0` | Up to 50 distinct activity IDs. Match by `position`, never by digest alone. Show a tag only for `smart: true`. |
+| Chart | `?coin=<encoded coin type>&from_ms=<exclusive>&to_ms=<inclusive>` | Buys and sells by currently qualifying wallets. Use the same range as chart trades, up to 30 days. |
+| Wallet | `?wallet=<canonical 0x address>` | One visible address's score and verified profitable sells, including wins by an overall losing wallet. |
+| Profile | `?callsign=maya` | Separate scores for qualifying public portfolio addresses and their profitable sells. The address fields are null. |
+
+Wallet and profile queries default to `outcome=win`. Set `outcome=loss` for
+losses or `outcome=all` for all verified sales, including break-even sales.
+Each wallet has buy, sell, win and loss counts. Unknown and break-even
+results count as neither wins nor losses. Open a leaderboard row by its
+`wallet` to avoid mixing a user's separate addresses.
+
+For a shared card, keep the exact `position` in the share link and fetch
+`?positions=<position>` when it opens. The fill has the current public
+identity, coin, venue, time, transaction digest, quantities, proceeds,
+average cost allocated to the sale, profit and percentage return. A losing
+trade can be shared as well. If the row disappears or its cost becomes
+unknown, withhold the result. A saved screenshot cannot be revoked.
+
+Read `asOfMs` and `checkpoint` as the score's effective time. Results are
+newest first. Pass the returned `next` as `before` with the same query until
+it is null. A card page holds up to 30 sales. Chart pages examine up to 300
+fills, so a page without markers can still have a continuation. A wallet
+with newer activity waits for the worker. A missing row conveys no tag.
+A 503 means coverage is unavailable or still catching up. Retry later.
+The replica supplies history. On every uncached read the primary checks
+sharing, profile membership and identity for the returned wallets.
+Visibility changes can take up to ten seconds to leave the read cache.
+
+The worker scores each address separately over the indexed PnL period.
+A positive sum of realized USD gains and losses earns the tag. Chart
+markers reflect that score at read time. Live and migrating Blast curves,
+their graduated coins and migrated Blast presales qualify across indexed
+venues. Test quotes and unrelated launches are excluded. Claims inherit
+the unrefunded share of priced commitments. Buys add to weighted cost.
+Each sale removes the average cost of its quantity. Open positions have
+no unrealized contribution. The ledger supplies execution values. Network
+gas and transfers have no assumed USD value.
+
+`amount` and `quoteAmount` are integer atom strings. A missing fill
+quantity has null `amount`, cost and profit. `usd`, `costUsd`,
+`profitUsd`, `realizedUsd` and `returnPct` are decimal strings or null.
+A return of `12.5000` means 12.5%. Keep unknown values separate from zero.
+Unknown sale results withhold the aggregate tag. An independently priced
+later sale can still produce a card. Unexplained inventory changes and
+unavailable balances suppress gains for that coin. Native history nets
+movements per checkpoint and cannot distinguish offsetting transfers
+within a single checkpoint. Linked wallets require public sharing since
+the first included activity and a public portfolio. Conflicting claims
+suppress the address.
+
+### Activation and recovery
+
+1. Deploy the additive blast-infra `blast_pnl_inventory` view first. Verify
+   `blast_watcher` can read it and the market and presale projections cover
+   the same cut. Apply `0189_social_smart_money` before restarting the social
+   worker and serving the API. Confirm replica SELECT on the three new
+   relations and the backup role's ordinary public-schema coverage.
+2. The existing fenced social worker backfills automatically, at most
+   1,000 PnL rows per pass. The cursor and positions commit with the fills.
+   Restarting resumes from the last commit. Check
+   `SELECT value FROM social_smart_progress` for `ready`, `after` and `asOfMs`.
+   Confirm advancing checkpoints, chart markers and a priced sale for
+   each launch path before enabling consumers.
+3. On a changed PnL start or deployment fingerprint the worker refuses to
+   combine histories. For an approved rebuild, stop the worker and clear
+   only `social_smart_positions`, `social_smart_trades` and the
+   `smart-money` row of `social_worker_state` in one transaction. Restart
+   and verify coverage again. To roll back, remove API consumers and stop
+   the new worker before reverting the app migration and then the view.

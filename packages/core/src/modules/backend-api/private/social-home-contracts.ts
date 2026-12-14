@@ -6,6 +6,7 @@ export const SOCIAL_PROFILE_PORTFOLIO_HISTORY_PATH = "/api/social/profiles/:call
 export const SOCIAL_PROFILE_PNL_PATH = "/api/social/profiles/:callsign/pnl" satisfies RoutePath;
 
 const METHODS: readonly PrivateRouteContract[] = [
+  { id: "social.home.smart-money", method: "GET", path: "/api/social/home/smart-money", maxBodyBytes: 0 },
   { id: "social.home.trader-profiles", method: "GET", path: "/api/social/home/trader-profiles", maxBodyBytes: 0 },
   { id: "social.home.trade-trader", method: "GET", path: "/api/social/home/trade/:activity_id/trader", maxBodyBytes: 0 },
   { id: "social.home", method: "GET", path: "/api/social/home", maxBodyBytes: 0, ssrRead: true },
@@ -22,6 +23,7 @@ const METHODS: readonly PrivateRouteContract[] = [
   { id: "social.home.my_trades", method: "GET", path: "/api/social/me/home/trades", maxBodyBytes: 0 },
   { id: "social.portfolio", method: "GET", path: "/api/social/me/portfolio", maxBodyBytes: 0 },
   { id: "social.portfolio.coins", method: "GET", path: "/api/social/me/portfolio/coins", maxBodyBytes: 0 },
+  { id: "social.account.history", method: "GET", path: "/api/social/me/history", maxBodyBytes: 0 },
   { id: "social.portfolio.history", method: "GET", path: "/api/social/me/portfolio/history", maxBodyBytes: 0 },
   { id: "social.pnl", method: "GET", path: "/api/social/me/pnl", maxBodyBytes: 0 },
   { id: "social.portfolio.public", method: "GET", path: SOCIAL_PROFILE_PORTFOLIO_PATH, maxBodyBytes: 0 },
