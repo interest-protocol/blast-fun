@@ -144,6 +144,7 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
     <div className={cx("backbar")} data-page-head="">
       <Link
         href={back.href}
+        aria-label={back.label}
         onClick={(event) => {
           if (!back.history || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
           event.preventDefault();
@@ -152,7 +153,7 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
 
       >
         <PreviousIcon />
-        {back.label}
+        <span>{back.label}</span>
       </Link>
     </div>
   );

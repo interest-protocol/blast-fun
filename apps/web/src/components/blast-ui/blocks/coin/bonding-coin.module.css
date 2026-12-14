@@ -317,7 +317,13 @@
   .identity[data-compact] .identityActions { flex: none; align-self: center; }
   .identity[data-compact] .heroMark { padding: .125rem; }
   .identity[data-compact] .heroMark > span { width: 2.5rem; height: 2.5rem; }
-  .identity[data-compact] h1 { font-size: 1.5rem; }
+  .identity[data-compact] h1 { font-size: 1.0625rem; line-height: 1.5rem; }
+  .identity[data-compact] .coinName { flex-wrap: nowrap; align-items: center; column-gap: .25rem; }
+  .identity[data-compact] .coinName > [data-inspect-value],
+  .identity[data-compact] .coinName > :global(.ticker) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .identity[data-compact] .coinName[data-has-symbol] .coinNameText,
+  .identity[data-compact] .secondaryCoinSymbol { display: none; }
+  .identity[data-compact] .mobileCoinSymbol { display: inline; }
   .identity[data-compact] .byline { padding-block-start: .125rem; }
   .identity[data-compact] .byline > :not(:global(.status)) { display: none; }
   /* The price explains itself on a phone; the label stays for screen readers, and the currency switch keeps the price's line. */
@@ -532,7 +538,6 @@
   .layout { grid-template-columns: minmax(0, 1fr); }
   .market, .details { gap: .5rem; }
   .card { padding: .5rem; }
-  .identity[data-compact] h1 { font-size: 1.5625rem; }
   .marketPrice strong { font-size: 1.6875rem; }
   .marketPrice > span:first-child {
     position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal;

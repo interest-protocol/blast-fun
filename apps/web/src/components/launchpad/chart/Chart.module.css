@@ -345,6 +345,12 @@
     --kline-grow: var(--coin-chart-dock-grow, calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px));
   }
 }
+@media (760px < width < 1220px) {
+  /* A sale keeps its dock up to 1220px. Other coins switch to the side ticket earlier. */
+  :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
+    --kline-grow: calc(clamp(180px, 100svh - var(--coin-chart-dock-chrome, 26rem) - .5rem, 428px) - 428px);
+  }
+}
 @media (max-width: 760px) {
   /* On short phones keep the two-line return tiles above the fixed Trade dock. */
   .chart[data-compact-chart]:has([data-coin-returns]) { --coin-plot-min: 128px; }
