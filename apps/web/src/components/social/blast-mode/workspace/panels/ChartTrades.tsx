@@ -245,7 +245,7 @@ function OverlaysControl({ enabled, setEnabled, filters, setFilters, signedIn, p
   const { people, theses, on } = overlaySelection(signedIn, enabled, filters, postsAvailable, mine, big);
   const [top, setTop] = useState(EDGE);
   return <Popover.Root onOpenChange={open => { if (open) setTop(topBarClearance()); }}>
-    <Popover.Trigger render={<DisclosureButton variant="secondary" size="sm">Overlays{on > 0 && <span className={styles.count} aria-hidden="true">{on}</span>}</DisclosureButton>} className={styles.trigger} aria-label={on > 0 ? `Chart overlays, ${on} on` : "Chart overlays"} data-active={on > 0} />
+    <Popover.Trigger render={<DisclosureButton variant={on > 0 ? "segment" : "secondary"} size="sm">Overlays{on > 0 && <span className={styles.count} aria-hidden="true">{on}</span>}</DisclosureButton>} className={styles.trigger} aria-label={on > 0 ? `Chart overlays, ${on} on` : "Chart overlays"} data-active={on > 0} />
     <PopoverSurface
       // Under its trigger, flipping above only when more room is there, and never over the top bar and its Exit (audit F38). The popup scrolls in the room it gets.
       positioner={{ side: "bottom", align: "end", sideOffset: 8, collisionPadding: { top, right: EDGE, bottom: EDGE, left: EDGE }, collisionAvoidance: { side: "flip", align: "shift", fallbackAxisSide: "none" }, className: styles.layer }}

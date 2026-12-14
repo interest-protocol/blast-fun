@@ -1,5 +1,5 @@
 .trigger { display:inline-flex; flex:none; align-items:center; gap:0.3125rem; height:1.75rem; padding:0 0.5rem; border-radius:var(--r-inner); color:var(--muted); font:500 0.75rem/1.4 var(--font); white-space:nowrap; }
-.trigger[data-ui-button][data-active="true"] { --control-hover:var(--thumb); background:var(--thumb); box-shadow:var(--thumb-sh); color:var(--ink); }
+.trigger[data-ui-button][data-active="true"] { --control-hover:var(--thumb); background:var(--thumb); color:var(--ink); }
 .trigger:focus-visible,.marker:focus-visible { outline:0.125rem solid var(--focus-color,var(--ink)); outline-offset:0; }
 :global([data-blast-ui]) .popup :is(button,a,input,[tabindex]):focus-visible { outline:0.125rem solid var(--focus-color,var(--ink)); outline-offset:0; box-shadow:none; }
 .layer { z-index:1100; max-width:calc(100vw - 1.5rem); }

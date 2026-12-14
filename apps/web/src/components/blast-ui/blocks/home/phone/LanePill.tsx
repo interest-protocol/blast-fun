@@ -6,7 +6,6 @@ import { RadioGroup } from "@base-ui/react/radio-group";
 import { useLayoutEffect, useRef } from "react";
 
 import { Chip } from "../../../kit/Chip.tsx";
-import { Glass } from "../../../kit/Glass.tsx";
 import type { PhoneLane } from "./coin.ts";
 import { touchPress } from "./touch-press.ts";
 import styles from "./LanePill.module.css";
@@ -47,7 +46,7 @@ export function LanePill({ lane, onLane, position = null, fresh = false, arrival
   }, [position]);
 
   return (
-    <Glass className="m-sub">
+    <div className="m-sub">
       <RadioGroup
         aria-label="Launch stage"
         className={clsx("mn-lanes", styles.lanes)}
@@ -74,6 +73,6 @@ export function LanePill({ lane, onLane, position = null, fresh = false, arrival
           );
         })}
       </RadioGroup>
-    </Glass>
+    </div>
   );
 }

@@ -514,7 +514,9 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | --- | --- | --- |
 | `seg-tabs-home` | Tabs with hotkeys (Home lists) | desktop |
 | `seg-tabs-dot` | Tabs, one with something new | desktop |
-| `seg-view` | Small, fit, with icons (View) | desktop |
+| `seg-view` | List and Grid, icons with accessible names | desktop |
+| `seg-launch-stage` | Launch stage | desktop |
+| `seg-disabled` | Timeframe with an unavailable choice | phone |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
 
 ### SortButton
