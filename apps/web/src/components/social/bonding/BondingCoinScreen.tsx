@@ -496,18 +496,19 @@ function FeesCard({ view, liveSplit }: Readonly<{ view: View; liveSplit: ReactNo
   const curvePolicy = graduated ? null : policy?.curve;
   if (!curve && !liveSplit) return null;
   const poolFeeRate = curve?.launch.launch.poolFeeRate ?? null;
+  const poolShares = !liveSplit && policy?.lp ? [
+    { unit: "quote", symbol: identity.quoteSymbol, bps: BigInt(policy.lp.quote_bps) },
+    { unit: "meme", symbol: identity.symbol, bps: BigInt(policy.lp.meme_bps) },
+  ] : [];
   return (
     <Card title={graduated ? "Pool fees" : "Fee breakdown"}>
       <dl className={styles.facts}>
         {graduated && poolFeeRate !== null ? <Fact label="Pool trading fee">{Number(poolFeeRate) / 10_000}%</Fact> : null}
         {!graduated && curve ? <Fact label="At graduation">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact> : null}
         {curvePolicy ? <Fact label="Curve fees">{curveFeeSplit(curvePolicy.protocol_bps)}</Fact> : null}
-        {!liveSplit && policy?.lp ? [
-          { unit: "quote", symbol: identity.quoteSymbol, bps: BigInt(policy.lp.quote_bps) },
-          { unit: "meme", symbol: identity.symbol, bps: BigInt(policy.lp.meme_bps) },
-        ].filter(({ bps }) => bps > ZERO).map(({ unit, symbol, bps }) => (
+        {poolShares.filter(({ bps }) => bps > ZERO).map(({ unit, symbol, bps }) => (
           <Fact key={unit} label={`Blast’s share of pool fees (${symbol})`}>{bpsPercent(bps)}</Fact>
-        )) : null}
+        ))}
       </dl>
       {!liveSplit && !policy?.lp && <p className={styles.note}>Blast’s share of pool fees is unavailable.</p>}
       {liveSplit ?? <LaunchFeeRoutes view={view} />}

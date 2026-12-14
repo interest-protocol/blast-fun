@@ -334,6 +334,14 @@ export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUr
   const magnitude = amount < ZERO_ATOMS ? -amount : amount;
   const millions = compact && magnitude >= DECIMAL_BASE ** BigInt(decimals + 6);
   const display = millions ? `${formatAmountShort(magnitude, decimals + 6)}M` : formatAmountShort(magnitude, decimals);
+  const formatted = iconOnly ? (
+        <CoinAmount amount={sign + display} symbol={symbol} coinType={coinType} iconUrl={iconUrl} />
+      ) : (
+        <span className={mark ? styles.markedAmount : undefined}>
+          {mark}
+          <span>{sign}{display}{"\u00a0"}<Ticker symbol={symbol} bare /></span>
+        </span>
+      );
   return (
     <InspectValue
       value={`${sign}${atomsGrouped(magnitude, decimals)} ${symbol}`}
@@ -342,14 +350,7 @@ export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUr
       openOnHover={fee !== undefined}
       onOpenChange={onInspect}
     >
-      {numeric ? sign + display : iconOnly ? (
-        <CoinAmount amount={sign + display} symbol={symbol} coinType={coinType} iconUrl={iconUrl} />
-      ) : (
-        <span className={mark ? styles.markedAmount : undefined}>
-          {mark}
-          <span>{sign}{display}{"\u00a0"}<Ticker symbol={symbol} bare /></span>
-        </span>
-      )}
+      {numeric ? sign + display : formatted}
     </InspectValue>
   );
 }

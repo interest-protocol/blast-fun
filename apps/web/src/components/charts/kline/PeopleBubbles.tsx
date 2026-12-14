@@ -260,11 +260,25 @@ function visibleSpans(chart: Chart): BarSpan[] {
   return barSpans(chart, chart.getDataList().slice(Math.max(0, realFrom - 1), Math.max(0, realTo + 1))).filter((span) => span !== null);
 }
 
+function PersonMark({ person, who, size }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity>; size: number }>) {
+  if (person.labels.includes("deployer")) {
+    const arrow = person.buys && person.sells ? "↕" : person.buys ? "↑" : "↓";
+    return <span aria-hidden="true" className={styles.creatorMark}>Dev<span>{arrow}</span></span>;
+  }
+  const count = person.buys + person.sells;
+  const badge = person.labels[0];
+  return <>
+    {who.anonymous ? <span className={styles.anonymous}><UserIcon /></span>
+      : <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={size} />}
+    {count > 1 && <span className={styles.count} aria-hidden="true">{count > 9 ? "9+" : count}</span>}
+    {badge && <span className={styles.badge}><WalletLabelIcon label={badge} /></span>}
+  </>;
+}
+
 const PersonBubble = memo(function PersonBubble({ person, x, y, size, profile, allVenues }: Readonly<{ person: Person; x: number; y: number; size: number; profile: TraderProfile | null; allVenues: boolean }>) {
   const who = personIdentity(person.address, profile);
   const explorer = useWalletExplorer(who.anonymous ? person.address : null);
   const creator = person.labels.includes("deployer");
-  const badge = creator ? "deployer" : person.labels[0];
   const direction = person.buys && person.sells ? "Buy and sell" : person.buys ? "Buy" : "Sell";
   const count = person.buys + person.sells;
   const page = useBubblePage(who.anonymous ? explorer?.url : profilePagePath(who.callsign), who.anonymous);
@@ -278,17 +292,13 @@ const PersonBubble = memo(function PersonBubble({ person, x, y, size, profile, a
       className={styles.bubble}
       data-side={person.side}
       data-own={person.own || undefined}
-      data-launcher={badge === "deployer" || undefined}
+      data-launcher={creator || undefined}
       data-anonymous={who.anonymous || undefined}
       aria-label={creator ? `Dev · ${direction} · ${tradeTime(person.lastMs)} · ${who.name}` : count > 1 ? `${who.name}, ${tradeCount(count)}` : who.name}
       title={explorer?.label}
       {...dyn({ left: x - size / 2, top: y - size / 2, width: size, height: size })}
     >
-      {creator ? <span aria-hidden="true" className={styles.creatorMark}>Dev<span>{person.buys && person.sells ? "↕" : person.buys ? "↑" : "↓"}</span></span> : who.anonymous
-        ? <span className={styles.anonymous}><UserIcon /></span>
-        : <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={size} />}
-      {!creator && count > 1 && <span className={styles.count} aria-hidden="true">{count > 9 ? "9+" : count}</span>}
-      {!creator && badge && <span className={styles.badge}><WalletLabelIcon label={badge} /></span>}
+      <PersonMark person={person} who={who} size={size} />
     </Popover.Trigger>
     <PopoverSurface positioner={positioner} popup={{ className: styles.card }}>
       <PersonCard person={person} who={who} />

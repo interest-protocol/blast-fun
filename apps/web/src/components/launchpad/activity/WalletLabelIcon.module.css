@@ -2,7 +2,7 @@
 .icon svg { inline-size: 1.25em; block-size: 1.25em; }
 .icon[data-wallet-label="deployer"] {
   padding: .125em .375em;
-  border-radius: .375em;
+  border-radius: var(--rd-xs);
   font-size: .875em;
   font-weight: 650;
   line-height: 1.25;

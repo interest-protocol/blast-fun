@@ -440,15 +440,10 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
   const [small, setSmall] = props.smallTradeFilter ?? filter;
   const display = listDisplay(props.activity);
   const tape = props.tape;
-  const page = display.kind === "rows" ? display : null;
   if (!tape?.recent.rows.length) {
     if (display.kind === "loading") return <SkeletonText>Reading trades</SkeletonText>;
     if (display.kind === "unavailable") return <EmptyState title="Trades couldn’t load" role="alert" action={<KitButton size="sm" onClick={props.onRefresh}>Try again</KitButton>} />;
   }
-  const available = page?.view.rows.filter(isActivityTrade);
-  const recent = tape?.recent.rows ?? recentTrades(page?.view.rows ?? []);
-  const rows = expanded && available ? available : recent;
-  const profileSource = props.confirmedActivity ? { launchId: props.launchId, activity: props.confirmedActivity } : undefined;
   return <>
     <div className={styles.tradeTools}>
       <div role="group" aria-label="Trade view">
@@ -463,18 +458,33 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
     {mode === "Events" ? <LaunchActivity props={props} eventsOnly /> : mode === "Flow" ?
       <DataState state={sectionOf(flowDisplay(props.flow))} subject="flow" loading="Loading trade flow…" recovery="Refresh to try again.">
         {view => <FlowSummary view={view} window={props.window} units={props.units} onWindow={props.onWindow} />}
-      </DataState> : <>
+      </DataState> : <SwapRows props={props} expanded={expanded} expand={() => setExpanded(true)}
+        filterSwitch={filterSwitch} filter={[small, setSmall]} />}
+    {mode !== "Trades" && <KitButton variant="text" size="sm" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Refresh</KitButton>}
+  </>;
+}
+
+function SwapRows({ props, expanded, expand, filterSwitch, filter }: Readonly<{
+  props: ActivityViewProps; expanded: boolean; expand: () => void;
+  filterSwitch: RefObject<HTMLButtonElement | null>; filter: SmallTradeFilter;
+}>) {
+  const display = listDisplay(props.activity);
+  const page = display.kind === "rows" ? display : null;
+  const tape = props.tape;
+  const available = page?.view.rows.filter(isActivityTrade);
+  const recent = tape?.recent.rows ?? recentTrades(page?.view.rows ?? []);
+  const rows = expanded && available ? available : recent;
+  const profileSource = props.confirmedActivity ? { launchId: props.launchId, activity: props.confirmedActivity } : undefined;
+  return <>
     {page?.stale ? <p className={styles.note} role="status">Trade updates delayed.</p> : null}
     {props.activity.newer ? <Newer subject="trades" onShow={props.onShowNewerActivity} /> : null}
     <TradeList key={props.launchId} rows={rows} availableRows={available} externalFilter={filterSwitch}
       units={props.units} explorer={props.explorer} profileSource={profileSource} next={page?.view.next ?? null}
-      entering={tape?.recent.entering} leaving={tape?.recent.leaving} slide={!expanded && tape?.recent.slide} hold={tape?.hold} filter={[small, setSmall]} />
+      entering={tape?.recent.entering} leaving={tape?.recent.leaving} slide={!expanded && tape?.recent.slide} hold={tape?.hold} filter={filter} />
     {page && !expanded && (available?.length ?? 0) > recent.length ?
-      <KitButton variant="text" size="sm" onClick={() => { setExpanded(true); props.onHistoryOpen?.(true); }}>Show more trades</KitButton> :
+      <KitButton variant="text" size="sm" onClick={() => { expand(); props.onHistoryOpen?.(true); }}>Show more trades</KitButton> :
       page && <More view={page.view} failed={props.activity.moreFailed} pending={props.pending === "more-activity"} subject="trades"
-        onMore={() => { setExpanded(true); props.onHistoryOpen?.(true); props.onMoreActivity(); }} />}
-    </>}
-    {mode !== "Trades" && <KitButton variant="text" size="sm" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Refresh</KitButton>}
+        onMore={() => { expand(); props.onHistoryOpen?.(true); props.onMoreActivity(); }} />}
   </>;
 }
 

@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -27,10 +27,10 @@ export function ThesisComposer(props: Props) {
     enabled: active,
   }, useAppQueryClient());
   if (gate.sessionPending || viewer.signingOut || (active && query.isPending)) return <span role="status">Checking wallet…</span>;
-  if (!active) return <ButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in to post a thesis</ButtonLink>;
+  if (!active) return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in to post a thesis</KitButtonLink>;
   const wallet = query.data;
   if (query.isError || !wallet?.address || !wallet.signer || !signers.kinds.includes(wallet.signer)) {
-    return <Button onClick={() => void query.refetch()} disabled={query.isFetching}>Retry wallet check</Button>;
+    return <KitButton onClick={() => void query.refetch()} disabled={query.isFetching}>Retry wallet check</KitButton>;
   }
   const creator = wallet.address === launcher;
   return <ActiveComposer key={[props.launchId, viewer.sessionIdentity, wallet.address, wallet.signer, creator].join(":")}
