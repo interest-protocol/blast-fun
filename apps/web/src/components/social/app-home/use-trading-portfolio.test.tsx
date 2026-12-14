@@ -191,6 +191,7 @@ const second = `0x${"c".repeat(64)}`;
 for (const [scenario, session, candidate, signer] of [
   ["Privy with a linked wallet", "did:privy:test", embedded, embedded],
   ["direct wallet", "wallet", external, external],
+  ["expired summary", "wallet", external, external],
   ["a different listed signer", "wallet", external, embedded],
   ["an unlisted signer", "wallet", external, second],
   ["two external wallets", "wallet", undefined, second],
@@ -198,7 +199,7 @@ for (const [scenario, session, candidate, signer] of [
   test(`summary during signer verification: ${scenario}`, async (t) => {
     const { fixtureWallet } = await import("../../../../test/fixtures/social/trade/trade-fixtures.ts");
     const { useHomeWalletPortfolio } = await import("./use-trading-portfolio");
-    const { portfolioQuery } = await import("../queries");
+    const { portfolioQuery, PORTFOLIO_STALE_MS } = await import("../queries");
     const client = createTestQueryClient();
     const gate = Promise.withResolvers<void>();
     const reads: (string | null)[] = [];
@@ -246,6 +247,10 @@ for (const [scenario, session, candidate, signer] of [
     assert.deepEqual(reads, expected);
     const hidden = JSON.stringify([null, null, false]);
     assert.deepEqual([...output], [hidden]);
+    if (scenario === "expired summary") {
+      client.setQueryData(key, (data) => data, { updatedAt: Date.now() - PORTFOLIO_STALE_MS - 1 });
+      expected.push(signer);
+    }
     gate.resolve();
     await act(async () => settleQueries(client));
     const listed = wallets.some(({ address }) => address === signer);

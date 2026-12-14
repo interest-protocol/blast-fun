@@ -178,14 +178,17 @@ export function useHomeWalletPortfolio(enabled = true) {
   const token = viewer.getAccessToken ?? noToken;
   const { identity, wallets } = useWalletResolution(enabled);
   const { address, unavailable, walletCount, accountId, pending } = identity;
-  // A different signer selects a different Query key. Never use the candidate as an active address.
-  const summaryWallet = address ?? (pending ? summaryCandidate(wallets, viewerSession(viewer)) : undefined);
+  const candidate = pending ? summaryCandidate(wallets, viewerSession(viewer)) : undefined;
+  useEffect(() => {
+    if (candidate) void client.prefetchQuery({ ...portfolioQuery(token, undefined, true, candidate), retry: false });
+  }, [candidate, client, token]);
+  // Enabling only at verification rechecks freshness after a slow signer read. A different
+  // signer switches keys, so a candidate's balance never becomes another wallet's balance.
   const scoped = useQuery({
-    ...portfolioQuery(token, undefined, true, summaryWallet),
-    enabled: Boolean(summaryWallet),
-    refetchOnWindowFocus: Boolean(address),
+    ...portfolioQuery(token, undefined, true, address ?? candidate),
+    enabled: Boolean(address),
+    refetchOnWindowFocus: true,
     refetchInterval: (query) => {
-      if (!address) return false;
       if (query.state.status === "error") return recheckFailed(query);
       const status = query.state.data?.wallet_sync?.status;
       if (status === "syncing") return 5_000;
