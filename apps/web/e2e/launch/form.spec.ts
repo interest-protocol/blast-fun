@@ -462,18 +462,30 @@ for (const frame of ["phone", "desktop"] as const) {
   });
 }
 
-test("phone Launch: both guest controls open sign-in without leaving the draft", async t => {
+test("phone Launch: both guest controls open sign-in with a return to Launch", async t => {
   const { page, wallet } = await openHome(t, { frame: "phone", path: "/launch", reducedMotion: true });
   const launch = page.url();
   const sheet = page.getByRole("dialog", { name: "Join Blast" });
+  async function checkSignIn() {
+    if (process.env.E2E_HEADER_SIGN_IN === "1") {
+      await sheet.waitFor();
+      assert.equal(page.url(), launch);
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "hidden" });
+    } else {
+      await page.getByRole("region", { name: "Join Blast" }).waitFor();
+      const url = new URL(page.url());
+      assert.equal(url.pathname, "/sign-in");
+      assert.equal(url.searchParams.get("next"), "/launch");
+      await page.goBack();
+    }
+    assert.equal(page.url(), launch);
+  }
   await page.locator("[data-shell-topbar] [data-header-sign-in]:visible").click();
-  await sheet.waitFor();
-  await page.keyboard.press("Escape");
-  await sheet.waitFor({ state: "hidden" });
+  await checkSignIn();
   await page.getByRole("navigation", { name: "Main", exact: true })
     .getByRole("button", { name: "Profile menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Sign in", exact: true }).click();
-  await sheet.waitFor();
-  assert.equal(page.url(), launch);
+  await checkSignIn();
   assert.deepEqual(wallet.requests(), []);
 });
