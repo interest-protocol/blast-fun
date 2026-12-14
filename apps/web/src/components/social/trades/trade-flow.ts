@@ -144,13 +144,18 @@ function sendBuiltTrade(deps: TradeDependencies, trade: SocialTrade, bytes: Uint
     : executeOnFullnode(deps.client, bytes, signature);
 }
 
+function canSend(deps: TradeDependencies): boolean {
+  // A direct wallet executes on the fullnode, outside the API's request cancellation.
+  return !deps.api.signal?.aborted && deps.canSubmit?.() !== false;
+}
+
 function changedAccount(trade: SocialTrade | null): TradeResult {
   const code = "wallet_changed";
   return { status: "failed", code, trade, message: diagnosticMessage("Your account changed. Nothing was sent.", { code }) };
 }
 
 export async function runTrade(deps: TradeDependencies, request: TradeRequest): Promise<TradeResult> {
-  if (deps.canSubmit?.() === false) return changedAccount(null);
+  if (!canSend(deps)) return changedAccount(null);
   deps.onPhase?.("preparing");
   const created = await createTrade(deps.api, {
     quote_id: request.quoteId,
@@ -173,7 +178,7 @@ async function executeBuiltTrade(deps: TradeDependencies, request: TradeRequest,
   const bytes = readBuiltBytes(transactionBytes, trade, deps.signer.address);
   if (bytes === null) return { status: "failed", message: diagnosticMessage(TRADE_BYTES_UNEXPECTED, { code: "invalid_response" }), code: null, trade };
 
-  if (deps.canSubmit?.() === false) return changedAccount(trade);
+  if (!canSend(deps)) return changedAccount(trade);
   deps.onPhase?.("signing");
   const signed = await signExactly(deps.signer, bytes);
   if (signed.status === "unsigned") return unsignedFailure(signed, trade);
@@ -182,7 +187,7 @@ async function executeBuiltTrade(deps: TradeDependencies, request: TradeRequest,
   if (request.trackPending && fresh && trade.expires_at_ms !== null && Date.now() >= trade.expires_at_ms) {
     return failure("expired", request.inSymbol, trade);
   }
-  if (deps.canSubmit?.() === false) return changedAccount(trade);
+  if (!canSend(deps)) return changedAccount(trade);
   deps.onPhase?.("trading");
   const sent = await sendBuiltTrade(deps, trade, bytes, signed.signature);
   // A refused execute sent nothing; anything else may have: settle by the digest, which the chain decides.

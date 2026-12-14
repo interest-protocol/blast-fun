@@ -28,6 +28,8 @@ test("quick buy: signed out signs in; one buy per coin in flight; success counts
 
   const busy = quickBuyReducer(NO_QUICK_BUYS, { type: "start", key: "a" });
   assert.equal(quickBuyReducer(busy, { type: "start", key: "a" }), busy, "a second tap while busy changes nothing");
+  const submitted = quickBuyReducer(busy, { type: "submitted", key: "a" });
+  assert.equal(submitted.bought.has("a"), false, "submission is not a confirmed buy");
   const both = quickBuyReducer(busy, { type: "start", key: "b" });
   const landed = quickBuyReducer(both, { type: "success", key: "a" });
   assert.deepEqual([...landed.busy], ["b"]);

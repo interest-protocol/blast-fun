@@ -11,6 +11,8 @@ import {
   shellPrefsFromAttributes,
   syncThemeColor,
 } from "./prefs";
+import { cancelCoinMotion } from "./coin-motion.ts";
+import { installMotionMode, useMotionMode } from "../ui-libraries/motion-mode";
 import { notifyShellPrefs } from "./use-shell-prefs";
 
 const noSubscription = () => () => undefined;
@@ -23,6 +25,18 @@ const noSubscription = () => () => undefined;
  * anyway; a layout effect applies the same preferences before that paint.
  */
 export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
+  useLayoutEffect(installMotionMode, []);
+  const motion = useMotionMode();
+  useLayoutEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    document.addEventListener("visibilitychange", cancelCoinMotion);
+    media.addEventListener("change", cancelCoinMotion);
+    return () => {
+      cancelCoinMotion();
+      document.removeEventListener("visibilitychange", cancelCoinMotion);
+      media.removeEventListener("change", cancelCoinMotion);
+    };
+  }, [motion]);
   // True on the server and while hydrating its HTML; false for a root mounted on the client.
   const fromServer = useSyncExternalStore(noSubscription, () => false, () => true);
   useLayoutEffect(() => {

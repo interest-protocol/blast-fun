@@ -1,5 +1,6 @@
 "use client";
 
+import { accountSwitchSignal } from "../account-selection.ts";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
 import { useQuery, type QueryClient } from "@tanstack/react-query";
@@ -96,8 +97,9 @@ export function SettingsScreen() {
   const pickWallet = async (choice: LinkWalletChoice): Promise<LinkOutcome> => {
     const source = tokens.current;
     if (!source) return { status: "failed", message: diagnosticMessage("Your session ended. Sign in again, then link the wallet.", { code: "unauthorized" }) };
+    const signal = accountSwitchSignal;
     const { dappKitWalletAdapter } = await loadLinkWalletDappKit();
-    return runWalletLink({ choice, adapter: dappKitWalletAdapter, getAccessToken: source });
+    return runWalletLink({ choice, adapter: dappKitWalletAdapter, getAccessToken: source, signal });
   };
 
   const logOut = () => {

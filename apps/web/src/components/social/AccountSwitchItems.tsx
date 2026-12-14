@@ -279,8 +279,8 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     setAccountSwitchVerifying(false);
   }
 
-  function switchTo(session: AccountSession): boolean {
-    if (switchAccountSession(session)) return true;
+  function switchTo(session: AccountSession, activate?: (session: AccountSession) => void): boolean {
+    if (switchAccountSession(session, activate)) return true;
     settle();
     if (!reportWithdrawalBlock()) {
       reportSwitchFailure();
@@ -305,22 +305,32 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
       return;
     }
     if (value === "privy" || value === liveValue) {
-      verifyAndSwitch(value, value === "privy" ? "privy" : "wallet");
+      verifyAndSwitch(value, value === "privy" ? "privy" : "wallet", address);
     } else if (address && privy.authenticated) {
       void openLinked(value, address);
     }
   }
 
-  /** A session this browser already holds: check it still answers, then reload into it. */
-  function verifyAndSwitch(value: RowValue, session: AccountSession) {
+  /** A session this browser already holds: verify it before replacing the account scope. */
+  function verifyAndSwitch(value: RowValue, session: AccountSession, expected?: string) {
     setPendingValue(value);
     setAccountSwitchVerifying(true);
     const getAccessToken = session === "wallet" ? walletCookie : () => requirePrivyAccessToken(privy.getAccessToken);
+    const sameViewer = captureViewer();
     const verified = verifyAccountSwitch(async (signal) => {
-      unwrapApiResult(await fetchWalletIdentity({ getAccessToken, signal }));
+      const identity = unwrapApiResult(await fetchWalletIdentity({ getAccessToken, signal }));
+      if (expected && identity.address !== expected) {
+        // Another tab may have replaced the session cookie since the menu opened.
+        if (session === "wallet" && sameViewer()) void walletRead.refetch();
+        throw new Error("Wallet changed");
+      }
     });
-    void verified.then(() => switchTo(session)).catch((cause: unknown) => {
+    void verified.then(() => {
+      if (!sameViewer()) return settle();
+      switchTo(session, wallet.activateVerified);
+    }).catch((cause: unknown) => {
       settle();
+      if (!sameViewer()) return;
       if (session === "wallet" && cause instanceof PublicError && cause.httpStatus === 401) {
         wallet.refresh();
         signIn("wallet");

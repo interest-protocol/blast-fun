@@ -1,9 +1,11 @@
 "use client";
 
+import { accountSwitchSignal } from "../account-selection.ts";
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { pausedCetusRules } from "#web/lib/cetus-paused.ts";
+import { SOCIAL_ERROR_MESSAGES } from "@blast/core/web/contracts/errors.ts";
 import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 import { publishStopped } from "#web/components/social/publish-transaction.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -671,7 +673,7 @@ function adoptMediaResponse(body: LaunchDraftResponse): void {
 
 function reportImageFailure(answer: Exclude<Awaited<ReturnType<typeof uploadLaunchLogo>>, { status: "ok" }>, kind: "logo" | "cover", toast: ReturnType<typeof useToast>): void {
   const invalid = answer.status === "refused" && (answer.code === "invalid_logo" || answer.code === "invalid_cover");
-  const sub = diagnosticMessage(invalid ? "Use a still PNG, JPEG or WebP image." : "Try again in a moment.", answer);
+  const sub = diagnosticMessage(invalid ? (kind === "logo" ? SOCIAL_ERROR_MESSAGES.invalid_logo : "Use a still PNG, JPEG or WebP image.") : "Try again in a moment.", answer);
   toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub });
 }
 
@@ -859,7 +861,7 @@ async function runLaunch(
     import("../sponsored-transaction.ts"),
   ]);
   requireSameDraft();
-  const options = api();
+  const options = api(accountSwitchSignal);
   // The creator pays launch gas (owner ruling 2026-12-05); Create's presale steps stay sponsored.
   const signer = await loadPublishSigner(options, creator, privy, "wallet");
   return publishWithDraftLock("launch", draftId, signer.address, async () => {

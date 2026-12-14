@@ -100,7 +100,7 @@ function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickS
   };
   return view === "grid"
     ? <DesktopCoinCard arrival={arrival} inactive={inactive} pinned={pinned} key={coin.key} pop={pop} variant={inLane && column === "graduating" ? "graduating" : "trending"}
-      watch={observe && !inactive ? { key: statKey(row.coin_type), ref: observe } : undefined} {...shared} />
+      watch={(inLane || observe) && !inactive ? { key: statKey(row.coin_type), ref: observe, lane: inLane ? column : undefined } : undefined} {...shared} />
     : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared} />;
 }
 
@@ -196,7 +196,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
   const lanes = personal.filter(filtered.lanes);
   const limit = shownRows("launches", presses);
   const { shown, ranks } = useLaneHold(lanes, view + lane, filtered.rankKey);
-  const glow = useVisibleArrivals(live.arrivals, shown);
+  useVisibleArrivals(live.arrivals, shown);
   const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
   const hasMore = (column: AppHomeColumn) => (shown[column]?.length ?? 0) > limit;
   const hasLane = (column: AppHomeColumn) => visible(column).length > 0 || hasCurrentHomeLane(read, live, column);
@@ -215,7 +215,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
       const stat = statKey(row.coin_type);
       return coinNode(row, as, {
         ...ctx, column, figures: figures[index]!, hot: row.hot ?? false, trail: live.trails.get(stat),
-        pop: pops.get(key) ?? null, arrival: glow.rows.get(column)?.has(stat) ? glow.seq : undefined, inactive: ranks[column].inactive.has(key), pinned: ranks[column].anchor?.key === key, observe,
+        pop: pops.get(key) ?? null, inactive: ranks[column].inactive.has(key), pinned: ranks[column].anchor?.key === key, observe,
         standout: standout[index], inLane: true,
       });
     });
@@ -259,7 +259,6 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
         return (
           <div className={styles.lane} data-current={column === lane} key={column}>
             <DesktopLane
-              arrival={glow.rows.has(column) ? glow.seq : undefined}
               loading={personal.waiting || (!rows.length && !status.current && !status.failed)}
               empty={<LaneEmpty column={column} home={home} lane personal={personal} shared={boardEmpty} status={status} />}
               filter={laneFilterOf(column, home.choice(column))}
