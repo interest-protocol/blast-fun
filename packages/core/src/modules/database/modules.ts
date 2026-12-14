@@ -134,7 +134,6 @@ export const TABLE_OWNERSHIP = {
   "launchpad-discovery": ["mission_control_bonding_feature"],
   "launchpad-promoted": ["mission_control_promoted_coin"],
   "chain-read": [],
-  telegram: ["telegram_feeds", "telegram_launches", "telegram_posts"],
   "worker-runtime": [
     "mission_control_worker_leases",
     "mission_control_worker_jobs",
@@ -142,6 +141,7 @@ export const TABLE_OWNERSHIP = {
     "blast_worker_alerts",
     "blast_worker_release_gate_checks",
   ],
+  telegram: ["telegram_feeds", "telegram_launches", "telegram_posts"],
   "presale-outbox": ["presale_outbox_actions", "presale_outbox_attempts", "presale_outbox_prepared_inputs", "presale_outbox_input_objects", "presale_outbox_input_reservations", "presale_daily_deliveries", "presale_daily_gas_effects", "presale_daily_round_status"],
   "presale-planner": ["presale_daily_vaults", "presale_daily_periods", "presale_daily_plans", "presale_daily_allocations", "presale_daily_hashes", "presale_quote_reservations", "presale_daily_executions", "presale_daily_gas_prices"],
   "coin-registration": ["mission_control_coin_registrations"],
