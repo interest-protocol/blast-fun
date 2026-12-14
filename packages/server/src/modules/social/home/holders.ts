@@ -1,3 +1,4 @@
+import { addExact, exactDecimal, ZERO_EXACT } from "@blast/core/lib/exact-amount.ts";
 import { z } from "zod";
 
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
@@ -5,6 +6,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import {
   HOME_COIN_INSIGHTS_PARAM,
+  HOME_HOLDER_AVERAGE_BUY_PARAM,
   HOME_HOLDER_EXITS_PARAM,
   HOME_HOLDER_WHY_PARAM,
   HOME_HOLDERS_DEFAULT,
@@ -98,6 +100,11 @@ export function parseHoldersWhy(params: URLSearchParams): boolean {
   return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_HOLDER_WHY_PARAM), HOME_HOLDER_WHY_PARAM) !== null;
 }
 
+export function parseHoldersAverageBuy(params: URLSearchParams): boolean {
+  const name = HOME_HOLDER_AVERAGE_BUY_PARAM;
+  return socialParameter(z.literal("1").nullable(), socialSingle(params, name), name) !== null;
+}
+
 /** `limit`, at most once, 1 to `HOME_HOLDERS_MAX` (default `HOME_HOLDERS_DEFAULT`). */
 export function parseHoldersLimit(params: URLSearchParams): number {
   const values = params.getAll("limit");
@@ -133,7 +140,7 @@ const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_account
   WHERE a.account_id = ANY($1::uuid[]) AND a.portfolio_public AND a.privacy <> 'private'`;
 
 /** $1 account ids: every wallet the naming rule's owners view gives each (`social_wallet_owners`, by key). */
-const ACCOUNT_WALLETS_SQL = `SELECT n.account_id::text AS account_id, n.address
+const ACCOUNT_WALLETS_SQL = `SELECT n.account_id::text AS account_id, n.address, ceil(n.named_from_ms)::bigint::text AS named_from_ms
   FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql("$1::uuid[]")}) w)`)}) n
   WHERE n.named_from_ms <= $2::bigint AND n.account_id = ANY($1::uuid[])`;
 
@@ -181,7 +188,7 @@ assertChainReadThroughViews(HOLDER_WHYS_PLAIN_SQL);
  * with no coin on it still pairs with the claim it paid for.
  */
 export const HOLDER_LEDGER_SQL = `
-  SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value,
+  SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value, r.timestamp_ms::text AS timestamp_ms,
     ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
@@ -204,7 +211,7 @@ assertChainReadThroughViews(HOLDER_LEDGER_SQL);
  * trades outside the curve are read from balance changes, so each row carries the portfolio's completeness flag.
  */
 export const CURVE_HOLDER_LEDGER_SQL = `
-  SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value,
+  SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value, r.timestamp_ms::text AS timestamp_ms,
     ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
@@ -236,6 +243,21 @@ export const MOVED_PAST_BOUND_SQL = `
 assertChainReadThroughViews(MOVED_PAST_BOUND_SQL);
 const BALANCE_TRADE_KINDS = ["trade_buy", "trade_sell", "trade_unresolved"];
 
+/** Total dollars paid per whole token bought. Transfers and sales never enter either sum. */
+export function averageBuyUsd(rows: readonly Pick<CostBasisRow, "kind" | "coin_amount" | "usd_value">[], decimals: number): string | null {
+  let total = ZERO_EXACT;
+  let atoms = 0n;
+  for (const row of rows) {
+    if (row.kind === "trade_unresolved") return null;
+    if (row.kind !== "trade_buy") continue;
+    const usd = exactDecimal(row.usd_value);
+    if (!usd?.n || !row.coin_amount || !/^[1-9][0-9]*$/.test(row.coin_amount)) return null;
+    total = addExact(total, usd);
+    atoms += BigInt(row.coin_amount);
+  }
+  return quotePerToken(total.n, total.scale, atoms.toString(), decimals);
+}
+
 /** Basis per whole token: cents over tokens, twelve significant digits; null for an empty side. */
 export function averageEntryUsd(basisUsd: string, heldAtoms: string, decimals: number): string | null {
   const cents = /^(0|[1-9][0-9]*)\.([0-9]{2})$/.exec(basisUsd);
@@ -263,6 +285,7 @@ export type HoldersReadContext = Readonly<{
   exits?: boolean;
   /** Add the why's post, time and rockets (`HOME_HOLDER_WHY_PARAM`). */
   why?: boolean;
+  averageBuy?: boolean;
   insights?: boolean;
   boundedRead?: BoundedRead;
 }>;
@@ -289,9 +312,24 @@ function walletsOfHolders(
 }
 
 /** `unknown`: the holders a wallet of which went past the cap or traded or claimed past the bounds, or with a trade that cannot establish a basis. */
-type HolderLedgers = Readonly<{ rows: ReadonlyMap<string, readonly CostBasisRow[]>; unknown: ReadonlySet<string> }>;
+type HolderFill = CostBasisRow & Readonly<{ timestamp_ms: string }>;
+type HolderLedgers = Readonly<{ rows: ReadonlyMap<string, readonly HolderFill[]>; unknown: ReadonlySet<string> }>;
 /** What the ledger is read and keyed by: the sale, else the coin of a curve launch. */
 type LedgerKey = Readonly<{ presaleId: string } | { curveCoin: string }>;
+
+function buyPriceOf(holder: HolderRow, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, decimals: number) {
+  // A public position today does not grant attribution of a buy made before linking or sharing.
+  if (holder.account_id !== null && fills.some(fill =>
+    fill.kind === "trade_buy" && !(Number(fill.timestamp_ms) >= (namedFrom.get(fill.actor) ?? Infinity)))) return null;
+  return averageBuyUsd(fills, decimals);
+}
+
+function buyFields(context: HoldersReadContext, row: HolderRow, ledgers: HolderLedgers | null, namedFrom: ReadonlyMap<string, number>, decimals: number) {
+  if (!context.averageBuy) return {};
+  const fills = ledgers?.rows.get(row.who);
+  if (!fills || context.hiddenKinds.includes("trade_buy") || ledgers?.unknown.has(row.who)) return { average_buy_usd: null };
+  return { average_buy_usd: buyPriceOf(row, fills, namedFrom, decimals) };
+}
 
 function ledgerKeyOf(coin: CoinRow): LedgerKey | null {
   if (coin.presale_id !== null) return { presaleId: coin.presale_id };
@@ -309,7 +347,7 @@ async function readHolderLedgers(
   const holderOfWallet = new Map<string, string>();
   for (const [who, wallets] of walletsOf) for (const wallet of wallets) holderOfWallet.set(wallet, who);
   if (holderOfWallet.size === 0) return { rows: new Map(), unknown: new Set() };
-  let ledger: readonly CostBasisRow[];
+  let ledger: readonly HolderFill[];
   let moved: readonly Readonly<{ actor: string }>[];
   try {
     const wallets = [...holderOfWallet.keys()];
@@ -318,8 +356,8 @@ async function readHolderLedgers(
     const since = "presaleId" in key ? Math.min(marketTime, bounds.presaleClockMs ?? 0) : marketTime;
     [{ rows: ledger }, { rows: moved }] = await Promise.all([
       "presaleId" in key
-        ? db.read<CostBasisRow>(HOLDER_LEDGER_SQL, [wallets, key.presaleId, [...COST_BASIS_KINDS], cap, bounds.presaleCheckpoint, bounds.marketCheckpoint])
-        : db.read<CostBasisRow>(CURVE_HOLDER_LEDGER_SQL, [wallets, key.curveCoin, [...COST_BASIS_KINDS], cap, bounds.marketCheckpoint]),
+        ? db.read<HolderFill>(HOLDER_LEDGER_SQL, [wallets, key.presaleId, [...COST_BASIS_KINDS], cap, bounds.presaleCheckpoint, bounds.marketCheckpoint])
+        : db.read<HolderFill>(CURVE_HOLDER_LEDGER_SQL, [wallets, key.curveCoin, [...COST_BASIS_KINDS], cap, bounds.marketCheckpoint]),
       db.read<{ actor: string }>(MOVED_PAST_BOUND_SQL, [
         wallets, coinType, bounds.marketCheckpoint, since, BALANCE_TRADE_KINDS,
         "presaleId" in key ? key.presaleId : null, bounds.presaleCheckpoint,
@@ -333,11 +371,11 @@ async function readHolderLedgers(
 
 /** The ledger rows by holder, and the holders whose figures are unknown: a wallet past the cap, an unaccounted trade, or a wallet that traded or claimed past the bounds. */
 function holderLedgersOf(
-  ledger: readonly CostBasisRow[],
+  ledger: readonly HolderFill[],
   moved: readonly Readonly<{ actor: string }>[],
   holderOfWallet: ReadonlyMap<string, string>,
 ): HolderLedgers {
-  const rows = new Map<string, CostBasisRow[]>();
+  const rows = new Map<string, HolderFill[]>();
   const perWallet = new Map<string, number>();
   const unknown = new Set<string>();
   for (const row of ledger) {
@@ -388,7 +426,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const [people, sharing, accountWallets, whys] = await Promise.all([
     readPeople(db, accountIds),
     accountIds.length ? db.read<{ account_id: string }>(SHARING_SQL, [accountIds]) : null,
-    accountIds.length && ledgerKey !== null ? db.read<{ account_id: string; address: string }>(ACCOUNT_WALLETS_SQL, [accountIds, bounds.clockMs]) : null,
+    accountIds.length && ledgerKey !== null ? db.read<{ account_id: string; address: string; named_from_ms: string }>(ACCOUNT_WALLETS_SQL, [accountIds, bounds.clockMs]) : null,
     accountIds.length ? db.read<WhyRow>(context.why ? HOLDER_WHYS_SQL : HOLDER_WHYS_PLAIN_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
   ]);
   const whyOf = new Map((whys?.rows ?? []).map((row) => [row.account_id, row]));
@@ -405,6 +443,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     : costBasisBook({ rows: ledgers.rows.get(row.who) ?? [], truncated: false }));
   // The book's key, as each ledger statement names `asset_id`.
   const key = presaleId ?? coin.coin_type;
+  const namedFrom = new Map((accountWallets?.rows ?? []).map(wallet => [wallet.address, Number(wallet.named_from_ms)]));
   const sellsShown = !context.hiddenKinds.includes("trade_sell");
   const positions = rows.map((row): HomeHolderPosition => {
     const book = bookOf(row);
@@ -418,6 +457,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
       average_entry_usd: figures.basis_complete && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, row.balance, coin.sale_decimals) : null,
       why: why === null ? null : why.text,
       ...(context.why ? whyFields(why) : {}),
+      ...buyFields(context, row, book ? ledgers : null, namedFrom, coin.sale_decimals),
       ...figures,
       ...(context.exits ? coinExitFigures(sellsShown ? book : null, key) : {}),
     };

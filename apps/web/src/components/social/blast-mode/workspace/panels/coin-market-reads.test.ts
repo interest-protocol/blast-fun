@@ -45,6 +45,13 @@ test("market boundaries retain indexed venues and reject incomplete nested reads
     as_of,
   };
   assert.deepEqual(await fetchCoinHolders(coinType, signal), body);
+  const original = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    assert.equal(new URL(String(input), "https://example.test").searchParams.get("avg_buy"), "1");
+    return Response.json(body);
+  };
+  assert.deepEqual(await fetchCoinHolders(coinType, signal, { averageBuy: true }), body);
+  globalThis.fetch = original;
   body = { ...(body as object), holders: [{}] };
   await assert.rejects(
     fetchCoinHolders(coinType, signal),
