@@ -73,6 +73,44 @@ function facts(state: Awaited<ReturnType<typeof review>>) {
   return state.phase === "review" ? Object.fromEntries(state.review.facts.map((fact) => [fact.key, fact.value])) : {};
 }
 
+test("quick trades read both balances while the fresh launch is still in flight", async () => {
+  const fixture = createTradeFixtureChain();
+  const { core } = fixture.client;
+  const getObject = core.getObject.bind(core);
+  const getBalance = core.getBalance.bind(core);
+  const called: string[] = [];
+  let readingLaunch = false;
+  Object.assign(core, {
+    async getObject(input: Parameters<typeof getObject>[0]) {
+      if (input.objectId !== TRADE_LAUNCH_ID) return getObject(input);
+      readingLaunch = true;
+      await new Promise((resolve) => setImmediate(resolve));
+      readingLaunch = false;
+      return getObject(input);
+    },
+    getBalance(input: Parameters<typeof getBalance>[0]) {
+      if (readingLaunch && input.coinType) called.push(input.coinType);
+      return getBalance(input);
+    },
+  });
+  const balanceTypes = { quoteType: fixture.state.quoteType, memeType: TRADE_MEME_TYPE };
+  const h = harness({ balanceTypes }, { fixture });
+  const state = await review(h);
+  assert.equal(state.phase, "review", state.phase === "blocked" ? state.block.message : "");
+  assert.deepEqual(called, [balanceTypes.quoteType, balanceTypes.memeType]);
+  assert.equal(h.counts.signatures, 0);
+});
+
+test("a different coin on the fresh launch blocks a quick trade before signing", async () => {
+  const fixture = createTradeFixtureChain();
+  const h = harness({ balanceTypes: { quoteType: fixture.state.quoteType, memeType: SOCIAL_TRADE_BASE_COINS.usdc } }, { fixture, kind: "privy" });
+  const state = await review(h);
+  assert.equal(state.phase, "blocked");
+  assert.equal(state.block.code, "fresh-read-unavailable");
+  assert.equal(fixture.calls.simulate, 0);
+  assert.equal(h.counts.signatures, 0);
+});
+
 test("a buy review shows the SDK's exact fresh consequences, signs once, and completes on the Bought event", async () => {
   const h = harness({ amount: "10", slippageBps: 100n });
   const state = await review(h);

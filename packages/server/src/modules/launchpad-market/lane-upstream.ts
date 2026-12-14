@@ -26,13 +26,13 @@ const STABLE_MS = 60_000;
  * The Home lanes' own upstream connection (ours): one socket per hints process, holding every pool the
  * lanes list, apart from the relay's connection that coin pages share. So every lane row streams however
  * many coin pages a process serves, and no coin page waits on a lane topic. Lanes need only each pool's
- * `coin_stats` (and a curve's `lifecycle`), which are state: a reconnect resubscribes and the next frame
+ * live curve snapshot counts, `coin_stats` and `lifecycle`, which are state: a reconnect resubscribes and the next frame
  * carries the numbers, with no resume or fence. The socket is open only while a tab follows a lane.
  */
 export class LaneUpstream {
   readonly #connect: () => RelaySocket;
   readonly #expected: ExpectedDeployment;
-  readonly #lanes: Pick<HomeLanes, "stats" | "lifecycle">;
+  readonly #lanes: Pick<HomeLanes, "stats" | "lifecycle" | "curveSnapshot">;
   #wanted: readonly string[] = [];
   /** Pools subscribed on the current socket. */
   readonly #held = new Set<string>();
@@ -50,7 +50,7 @@ export class LaneUpstream {
   constructor(
     connect: () => RelaySocket,
     expected: ExpectedDeployment,
-    lanes: Pick<HomeLanes, "stats" | "lifecycle">,
+    lanes: Pick<HomeLanes, "stats" | "lifecycle" | "curveSnapshot">,
   ) {
     this.#connect = connect;
     this.#expected = expected;
@@ -153,6 +153,12 @@ export class LaneUpstream {
         if (this.#ready && Date.now() - this.#readyAt >= STABLE_MS)
           this.#attempt = 0;
         return;
+      case "snapshot": {
+        if (!this.#ready || typeof frame.topic !== "string" || !frame.topic.startsWith("pool:blast_curve:")) return;
+        const pool = frame.topic.slice("pool:".length);
+        if (this.#ours(frame, pool)) this.#lanes.curveSnapshot(pool, frame.summary, frame.checkpoint as number, frame.timestamp_ms as number);
+        return;
+      }
       case "coin_stats":
         if (this.#ready && this.#ours(frame)) this.#lanes.stats(frame);
         return;
@@ -167,7 +173,7 @@ export class LaneUpstream {
       case "reconnect":
         return this.#lose();
       default:
-        // Trades, candles, snapshots and the rest are the coin pages' (on the relay's own connection).
+        // Trades, candles and the rest are the coin pages' (on the relay's own connection).
         return;
     }
   }
@@ -209,8 +215,7 @@ export class LaneUpstream {
   }
 
   /** A well-formed frame on a pool held now; another deployment's ends the socket. */
-  #ours(frame: Frame): boolean {
-    const pool = frame.pool_key;
+  #ours(frame: Frame, pool = frame.pool_key): boolean {
     if (
       typeof pool !== "string" ||
       !POOL_KEY.test(pool) ||

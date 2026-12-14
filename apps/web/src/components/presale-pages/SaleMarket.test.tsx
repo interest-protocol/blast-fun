@@ -465,7 +465,7 @@ test("a pending market holds the compact chart and waits to request history unti
 });
 
 /** A graduated sale's market on a pool of `venue`, with every read answering not found. */
-async function mountGraduatedSale(t: test.TestContext, venue: string) {
+async function mountGraduatedSale(t: test.TestContext, venue: string, expectedMessage: string) {
   // A market socket that stays quiet.
   const live = installLiveSocket();
   const client = createTestQueryClient();
@@ -489,7 +489,7 @@ async function mountGraduatedSale(t: test.TestContext, venue: string) {
     live.restore();
   });
   await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
-  await waitFor(() => document.body.textContent!.includes(UNCHARTED), "the empty state", 5_000);
+  await waitFor(() => document.body.textContent!.includes(expectedMessage), "the empty state", 5_000);
   return {
     asked, shared: `/api/launchpad/market/pools/${venue}/${pool.id}/candles`,
     priceTiming: container.querySelector("[data-cap-price]")?.closest("[data-timing-state]")?.getAttribute("data-timing-state"),
@@ -497,7 +497,7 @@ async function mountGraduatedSale(t: test.TestContext, venue: string) {
 }
 
 test("a graduated sale charts its verified pool on the shared market read, and shows the empty state when that read does not know the pool", async (t) => {
-  const { asked, shared, priceTiming } = await mountGraduatedSale(t, "bluefin");
+  const { asked, shared, priceTiming } = await mountGraduatedSale(t, "bluefin", UNCHARTED);
   assert.ok(asked.includes(shared), "the verified venue and pool id select the candles");
   assert.equal(asked.filter((path) => path === shared).length, 1);
   assert.ok(!asked.includes(SWAP_CHART), "never the database swap candles");
@@ -505,7 +505,8 @@ test("a graduated sale charts its verified pool on the shared market read, and s
 });
 
 test("a graduated sale on a venue the shared market feed does not index shows the empty state", async (t) => {
-  const { asked, shared } = await mountGraduatedSale(t, "aftermath");
+  const { asked, shared } = await mountGraduatedSale(t, "aftermath", "Price history isn’t tracked for this pool");
+  assert.doesNotMatch(document.body.textContent!, /first recorded swap/);
   assert.ok(!asked.includes(shared), "the shared read is never asked for a pool it cannot key");
   assert.ok(!asked.includes(SWAP_CHART), "never the database swap candles");
 });

@@ -79,7 +79,7 @@ function storage(): Storage | null {
   }
 }
 
-type Read = Readonly<{ term: string; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] | null; failed: boolean; error?: unknown }>;
+type Read = Readonly<{ term: string; peopleOnly: boolean; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] | null; failed: boolean; error?: unknown }>;
 
 /**
  * The answer for `raw` and its sale coins (OA-41), landing together so the
@@ -87,17 +87,17 @@ type Read = Readonly<{ term: string; answer: SocialSearchResponse | null; coins:
  * screen while the next one is read (no flicker as one types), a remembered
  * answer shows at once, and a failed read is reported for Try again.
  */
-function useSearch(client: SearchClient, raw: string, active: boolean) {
-  const coinType = exactCoinSearchTerm(raw);
+function useSearch(client: SearchClient, raw: string, active: boolean, peopleOnly: boolean) {
+  const coinType = peopleOnly ? null : exactCoinSearchTerm(raw);
   const coinOnly = coinType !== null;
   const term = coinType ?? normalizeSearchQuery(raw) ?? raw;
-  const [read, setRead] = useState<Read>(() => ({ term, answer: client.remembered(term), coins: client.rememberedCoins(term), failed: false }));
+  const [read, setRead] = useState<Read>(() => ({ term, peopleOnly, answer: client.remembered(term), coins: peopleOnly ? [] : client.rememberedCoins(term), failed: false }));
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
     const rememberedAnswer = coinOnly ? null : client.remembered(term);
-    const rememberedCoins = client.rememberedCoins(term);
+    const rememberedCoins = peopleOnly ? [] : client.rememberedCoins(term);
     const remembered = (coinOnly || rememberedAnswer !== null) && rememberedCoins !== null;
     const run = async () => {
       const [answer, coins] = await Promise.all([
@@ -105,8 +105,8 @@ function useSearch(client: SearchClient, raw: string, active: boolean) {
         rememberedCoins ?? client.coins(term, controller.signal),
       ]);
       if (controller.signal.aborted) return;
-      const error = client.failure(term);
-      setRead({ term, answer, coins, failed: (!coinOnly && answer === null) || Boolean(error), error });
+      const error = client.failure(term, peopleOnly ? "people" : "all");
+      setRead({ term, peopleOnly, answer, coins, failed: (!coinOnly && answer === null) || Boolean(error), error });
     };
     const cancelRead = remembered ? null : scheduleDelay(() => void run(), term === "" ? 0 : DEBOUNCE_MS);
     if (remembered) void run();
@@ -114,8 +114,8 @@ function useSearch(client: SearchClient, raw: string, active: boolean) {
       controller.abort();
       cancelRead?.();
     };
-  }, [client, term, coinOnly, active, attempt]);
-  const settled = read.term === term;
+  }, [client, term, coinOnly, active, attempt, peopleOnly]);
+  const settled = read.term === term && read.peopleOnly === peopleOnly;
   const loading = !settled || (!read.failed && (read.coins === null || (!coinOnly && read.answer === null)));
   const failed = settled && read.failed;
   const ready = active && !loading;
@@ -190,10 +190,28 @@ function SearchPendingStatus({ loading, hasResults, openingCoin }: Readonly<{ lo
   return <>{loading ? hasResults ? <div className={styles.status}><LoadingIndicator label={message} /></div> : <SearchResultsLoading /> : null}</>;
 }
 
-function SearchHeading({ home, id, close }: Readonly<{ home: boolean; id: string; close: () => void }>) {
-  if (!home) return <span hidden id={id}>Search</span>;
+function SearchFeedback({ answer, groups, raw, peopleOnly, coinOnly, clear }: Readonly<{
+  answer: SocialSearchResponse | null;
+  groups: readonly SearchGroup[];
+  raw: string;
+  peopleOnly: boolean;
+  coinOnly: boolean;
+  clear: () => void;
+}>) {
+  if (groups.length === 0 && !raw.trim()) return <EmptyState compact icon={<SearchIcon />} title={peopleOnly ? "Find a trader" : "What are you looking for?"}>
+    {peopleOnly ? "Enter a name or @handle to open a profile." : "Search by ticker, coin type or @handle."}
+  </EmptyState>;
+  const title = peopleOnly ? groups.length === 0 && "No matching traders" : searchEmptyTitle(raw, answer, groups, coinOnly);
+  if (!title) return null;
+  return <EmptyState icon={<SearchIcon />} role="status" title={title} action={<Button onClick={clear}>Start over</Button>}>
+    {peopleOnly ? "Try a name or @handle." : coinOnly ? "Check the coin type or try its ticker." : "Try a shorter name or a ticker."}
+  </EmptyState>;
+}
+
+function SearchHeading({ home, id, close, title }: Readonly<{ title: string; home: boolean; id: string; close: () => void }>) {
+  if (!home) return <span hidden id={id}>{title}</span>;
   return <div className={styles.head}>
-    <h2 id={id}>Search</h2>
+    <h2 id={id}>{title}</h2>
     <SheetClose onClick={close} />
   </div>;
 }
@@ -231,27 +249,31 @@ export function SearchSheet() {
   const results = useRef<HTMLDivElement>(null);
   const ids = useId();
 
-  useShellAction("openSearch", () => {
+  const [peopleOnly, setPeopleOnly] = useState(false);
+  useShellAction("openSearch", (topic) => {
+    setPeopleOnly(topic === "people");
     setRaw("");
     setComposing(false);
     setHighlight(0);
     setRecents(readRecents(storage()));
     setOpen(true);
   });
-  const { read, loading, failed, ready, answered, coinOnly, retry } = useSearch(client, raw, open && !composing);
+  const { read, loading, failed, ready, answered, coinOnly, retry } = useSearch(client, raw, open && !composing, peopleOnly);
   const busy = loading || openingCoin;
   // The answer on screen is for the text typed, or the last one while the next is read.
   const answer = read.answer;
   // The coins listed for the term the read was for (the last ones stay while the next are read).
   const listed = useMemo(() => listedCoins(read.term, read.coins), [read.term, read.coins]);
-  const coins = useCoinPrices(listed, ready);
-  const groups = useMemo(() => searchGroups(read.term, answer, recents, viewer.callsign, coins), [read.term, answer, recents, viewer.callsign, coins]);
+  const coins = useCoinPrices(listed, ready && !peopleOnly);
+  const groups = useMemo(() => {
+    const matches = searchGroups(read.term, answer, recents, viewer.callsign, coins);
+    return peopleOnly ? matches.filter(group => group.id === "people") : matches;
+  }, [read.term, answer, recents, viewer.callsign, coins, peopleOnly]);
   const rows = useMemo(
     () => groups.flatMap((group) => group.rows).filter((row) => row.kind !== "coin" || row.href !== null),
     [groups],
   );
   const current = Math.min(highlight, Math.max(rows.length - 1, 0));
-  const empty = answered && searchEmptyTitle(raw, answer, groups, coinOnly);
   const noCoins = noCoinMatches(read.term, answered, groups);
   useFeedbackReveal(`${read.term}:${loading}`, results);
 
@@ -402,7 +424,7 @@ export function SearchSheet() {
       onRequestClose={close}
       open={open}
     >
-      <SearchHeading close={close} home={home} id={`${ids}-title`} />
+      <SearchHeading title={peopleOnly ? "Find traders" : "Search"} close={close} home={home} id={`${ids}-title`} />
       <FieldGroup className={styles.box}>
         <span aria-hidden="true" className={styles.icon}><SearchIcon /></span>
         <TextField
@@ -422,7 +444,7 @@ export function SearchSheet() {
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => setComposing(false)}
           onKeyDown={onKeyDown}
-          placeholder="Coins, presales, people"
+          placeholder={peopleOnly ? "Search by name or @handle" : "Coins, presales, people"}
           ref={input}
           role="combobox"
           size="lg"
@@ -434,21 +456,19 @@ export function SearchSheet() {
         <SearchClear clear={() => fill("")} empty={!raw} home={home} />
         <PasteChip target={input} value={raw} />
       </FieldGroup>
-      {home || groups.length || empty || failed || loading ? (
-        <div className={styles.res} ref={results}>
-          {noCoins ? <p className={styles.noCoins} role="status">{noCoinMatchText(read.term)}</p> : null}
-          <div aria-busy={busy} aria-label="Results" className={styles.results} id={`${ids}-results`} inert={busy} role="listbox">
-            {groups.map(groupOf)}
-          </div>
-          <SearchPendingStatus hasResults={groups.length > 0} loading={loading} openingCoin={openingCoin} />
-          {empty ? <EmptyState role="status" title={empty} /> : null}
-          {failed ? (
-            <EmptyState action={<Button onClick={retry} size="sm">Try again</Button>} role="alert" title="Search isn’t available right now">
-              {publicErrorMessage(read.error, "Try again shortly.", "service_unavailable")}
-            </EmptyState>
-          ) : null}
+      <div className={clsx(styles.res, peopleOnly && styles.people)} ref={results}>
+        {noCoins && !peopleOnly ? <p className={styles.noCoins} role="status">{noCoinMatchText(read.term)}</p> : null}
+        <div aria-busy={busy} aria-label="Results" className={styles.results} id={`${ids}-results`} inert={busy} role="listbox">
+          {groups.map(groupOf)}
         </div>
-      ) : null}
+        <SearchPendingStatus hasResults={groups.length > 0} loading={loading} openingCoin={openingCoin} />
+        {answered ? <SearchFeedback answer={answer} groups={groups} raw={raw} peopleOnly={peopleOnly} coinOnly={coinOnly} clear={() => fill("")} /> : null}
+        {failed ? (
+          <EmptyState action={<Button onClick={retry} size="sm">Try again</Button>} role="alert" title="Search isn’t available right now">
+            {publicErrorMessage(read.error, "Try again shortly.", "service_unavailable")}
+          </EmptyState>
+        ) : null}
+      </div>
     </Sheet>
   );
 }

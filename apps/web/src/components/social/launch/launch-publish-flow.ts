@@ -7,7 +7,7 @@ import { match } from "ts-pattern";
 import { z } from "zod";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { launchFundingSchema, launchGasReserve, launchSigningPublishPlanSchema, type LaunchPostQuantumTerms, type LaunchPublishCoin, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
+import { launchFundingSchema, launchGasReserve, launchSigningPublishPlanSchema, type LaunchDraftResponse, type LaunchPostQuantumTerms, type LaunchPublishCoin, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
 import { PublicError, publicErrorCopy } from "#web/lib/errors.ts";
 
 import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
@@ -93,6 +93,51 @@ export async function publishLaunch(input: LaunchPublishInput): Promise<string> 
   });
   const launchId = readLaunchCreation(created, launchpad).launch.objectId;
 
+  return recordConfirmedLaunch(input, launchId);
+}
+
+type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage">;
+
+/** A saved plan alone cannot prove the wallet paid for a step. */
+export async function launchReceipt(
+  input: Pick<LaunchPublishInput, "client" | "creator" | "draftId" | "storage" | "version">,
+  progress?: LaunchDraftResponse["launch_progress"],
+) {
+  // A new device can recover the same digests from the account-owned draft.
+  if (progress && progress.creator !== input.creator) throw new PublicError("Use the original launching wallet.");
+  // The draft read can precede this wallet saving a later step in another tab.
+  // Prefer the server's creation digest, then the validated local checkpoint.
+  const local = progress?.create_launch ? undefined : loadProgress(input).transactions;
+  const creationStep = progress?.create_launch ?? local?.create_launch;
+  let unconfirmed = false;
+  const confirmed = async (step?: Pick<Saved, "digest">) => {
+    if (!step) return null;
+    let result = await findTransaction(input.client, step.digest);
+    if (!result) {
+      // A submitted transaction may take a moment to appear on another node.
+      await new Promise(resolve => setTimeout(resolve, 1_000));
+      result = await findTransaction(input.client, step.digest);
+      if (!result) unconfirmed = true;
+    }
+    return result?.$kind === "Transaction" && result.Transaction.digest === step.digest ? result.Transaction : null;
+  };
+  const creation = await confirmed(creationStep);
+  if (creation && creationStep) {
+    return { launchId: readLaunchCreation(creation, creationStep.package).launch.objectId };
+  }
+  const publication = progress?.publish_coin ?? local?.publish_coin;
+  if (publication?.corePackage) {
+    const transaction = await confirmed(publication);
+    if (transaction) {
+      const coin = readMemePublication(transaction, { originalPackageId: publication.package, core: { originalPackageId: publication.corePackage } });
+      if (coin.ticket.owner === input.creator) return { launchId: null, coinPublished: true, unconfirmed };
+    }
+  }
+  return unconfirmed ? { launchId: null, coinPublished: false, unconfirmed } : null;
+}
+
+/** A paid launch may only be missing its server record. Never prepare or sign a step here. */
+export async function recordConfirmedLaunch(input: RecoveryInput, launchId: string): Promise<string> {
   input.api.signal?.throwIfAborted();
   const recorded = await recordLaunchPublished(input.api, input.draftId, launchId);
   if (recorded.status !== "ok") {
@@ -282,7 +327,7 @@ async function prepare(input: LaunchPublishInput, step: LaunchPublishStepKind, c
   return { bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), reservationId: planned.sponsorship.reservation_id, ...packages };
 }
 
-function loadProgress(input: LaunchPublishInput): Checkpoint {
+function loadProgress(input: Pick<LaunchPublishInput, "storage" | "creator" | "draftId" | "version">): Checkpoint {
   const raw = input.storage.getItem(launchProgressKey(input.draftId, input.creator));
   if (!raw) return { version: input.version, transactions: {} };
   return readPublishProgress(raw, checkpointSchema, input.version, {

@@ -7,6 +7,7 @@
   flex-wrap: wrap;
   align-items: center;
   min-inline-size: 0;
+  border-radius: var(--rd-m);
 }
 
 [data-blast-ui] .enter[data-enter="1"] {
@@ -36,63 +37,118 @@
 [data-blast-ui] .row {
   position: relative;
   isolation: isolate;
-  flex: 1 1 11.5rem;
+  flex: 1 1 0;
   min-inline-size: 0;
 }
 
-[data-blast-ui] .wrap[data-details-pending] > .row { padding-inline-end: .75rem; }
-
 [data-blast-ui] .wrap[data-details-pending] .figures { display: none; }
 
-/* If the full preset leaves too little room for the coin, actions flow below the figures. */
-[data-blast-ui] .wrap .actions {
-  display: flex;
-  flex-direction: column-reverse;
-  margin-inline-start: auto;
-  max-inline-size: 100%;
-  align-items: stretch;
-  justify-content: center;
-  gap: 1rem;
-  padding: .5rem .25rem .5rem 0;
+/* Override the kit's 88px absolute Buy inset in either CSS order.
+   Sell and Buy share the original rich row height, including when both appear. */
+[data-blast-ui] .wrap > .row:global(.k-row) {
+  min-height: 4rem;
+  padding-block: .25rem;
+  padding-inline: .5rem;
+  column-gap: .5rem;
 }
 
-/* Relative, not static: the pill still anchors its own busy spinner. */
-[data-blast-ui] .actions > :global(.k-qbuy.m-qb) {
+/* Reserve Sell's slot even when it's absent. A balance update must never
+   move the market cap or put Buy where the trader just tapped Sell. */
+[data-blast-ui] .wrap .actions {
+  display: grid;
+  grid-template-columns: max(44px, 2.75rem) minmax(0, auto);
+  margin-inline-start: auto;
+  max-inline-size: 54%;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .25rem;
+  padding-inline-end: .25rem;
+}
+
+/* Keep the visible controls compact inside separate, full-size touch targets.
+   Positioning Buy also anchors the kit's pending spinner. */
+[data-blast-ui] .sell { display: inline-flex; }
+[data-blast-ui] .wrap .sell :global(.k-btn) { inline-size: 100%; }
+
+[data-blast-ui] .wrap .actions :is(:global(.k-btn[data-card]), :global(.k-qbuy.m-qb)) {
   position: relative;
+  isolation: isolate;
   inset: auto;
   margin: 0;
-}
-
-[data-blast-ui] .sell { display: inline-flex; }
-
-[data-blast-ui] .wrap .sell :global(.k-btn) {
-  height: 1.75rem;
-  min-block-size: 1.75rem;
-  min-inline-size: max(44px, 2.75rem);
-  inline-size: 100%;
-}
-
-[data-blast-ui] .wrap > .row { padding-inline-end: .25rem; min-height: 4.5rem; padding-block: .25rem; }
-[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) {
   height: auto;
-  min-height: 2rem;
-  max-inline-size: 100%;
-  font-size: .8125rem;
-  padding-inline: .5rem;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding-inline: .25rem;
+  font-size: .75rem;
+  font-weight: 620;
+  background: none;
+  box-shadow: none;
 }
+
+[data-blast-ui] .wrap .actions :is(:global(.k-btn[data-card]), :global(.k-qbuy.m-qb))::before {
+  content: "";
+  position: absolute;
+  inset: .375rem 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--ink) 10%, var(--card));
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+  border-radius: var(--rd-m);
+  opacity: 1;
+}
+
+[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) {
+  grid-column: 2;
+  min-inline-size: 3.75rem;
+  max-inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb)::before { background: var(--chip); }
+[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb)::after { content: none; }
 [data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true]) {
   color: var(--pink-text);
+}
+[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true])::before {
   background: color-mix(in srgb, var(--pink-text) 12%, var(--card));
   box-shadow: inset 0 0 0 1px var(--pink-line);
 }
-[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb)::after { inset: -6px 0; }
-[data-blast-ui] .row :global(.lr-tk),
-[data-blast-ui] .row :global(.k-row-title),
-[data-blast-ui] .row :global(.lr-mc) { font-weight: 720; }
-@media (max-width: 360px) {
-  [data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) { font-size: .75rem; padding-inline: .25rem; }
-  [data-blast-ui] .wrap .actions { padding-inline-end: .125rem; }
+
+/* An exact preset can need three lines including “Buy”. Keep all the digits
+   inside the same action column without taking space from Sell. */
+[data-blast-ui] .wrap .actions[data-long-amount] { max-inline-size: min(54%, 9.75rem); }
+[data-blast-ui] .actions[data-long-amount] :global(.m-qb [data-row]) {
+  font-size: .75rem;
+  padding-block: .25rem;
+  word-break: break-all;
+  text-wrap: balance;
 }
+
+[data-blast-ui] .wrap .actions[data-long-amount] > :global(.k-qbuy.m-qb)::before { inset-block: 0; }
+
+/* Reserve both second lines even when metadata or the percentage is missing.
+   Title and cap have the same center, with 1.25rem below each for details. */
+[data-blast-ui] .row :global(.k-row-main) { min-block-size: 2.75rem; }
+[data-blast-ui] .row .figures {
+  min-inline-size: 0;
+  min-block-size: 2.5rem;
+}
+[data-blast-ui] .row .figures > :global(.lr-mc) {
+  font-size: .875rem;
+  line-height: 1.25rem;
+  font-weight: 660;
+  letter-spacing: -.025em;
+}
+[data-blast-ui] .row .figures > :global(.k-delta) {
+  font-size: .75rem;
+  line-height: 1.25rem;
+}
+[data-blast-ui] .row :global(.k-row-sub) { font-size: .75rem; }
+[data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title)) {
+  font-size: .875rem;
+  font-weight: 690;
+  letter-spacing: -.02em;
+}
+
 @media (hover: none) and (pointer: coarse) {
   [data-blast-ui] .sell:has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
 }
@@ -104,61 +160,83 @@
   border-radius: inherit;
 }
 
-/* Give the symbol first use of the line, including on Graduated. Icons and HOT wrap as units. */
+/* The full symbol remains in the link name and on the coin page. Only the
+   ticker can shrink, so the publication link never occupies a line of its own. */
 [data-blast-ui] .row :is(:global(.lr-l1), :global(.k-row-title)) {
-  flex-wrap: wrap;
-  row-gap: .125rem;
-  white-space: normal;
+  gap: .25rem;
+  min-block-size: 1.5rem;
   overflow: visible;
 }
 
 [data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title > span)) {
-  flex: none;
-  max-inline-size: 100%;
-  overflow: visible;
-  white-space: normal;
+  flex: 0 1 auto;
+  min-inline-size: 0;
 }
 
-/* Let long symbols and exact presets use the width of the card. Text zoom also
-   narrows the available measure in rem, even when the viewport has not changed. */
-@container phone-coin (width < 25rem) {
-  [data-blast-ui] .wrap[data-wide] .actions {
-    flex-basis: 100%;
-    flex-direction: row-reverse;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    align-items: center;
-    gap: .5rem;
-    padding-block-start: .5rem;
-  }
+[data-blast-ui] .row :global(.ticker) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+
+[data-blast-ui] .row :global(.coinPostQuantumLink) {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  margin-inline: -.25rem;
+}
+
+/* At large text zoom give the controls the full width, across the entire list. */
 @container phone-coin (width < 17rem) {
-  [data-blast-ui] .wrap .actions {
+  [data-blast-ui] .wrap > .row { flex-basis: 100%; }
+  [data-blast-ui] .wrap .actions,
+  [data-blast-ui] .wrap .actions[data-long-amount] {
+    max-inline-size: 100%;
     flex-basis: 100%;
-    flex-direction: row-reverse;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    align-items: center;
-    gap: .5rem;
+    min-inline-size: 0;
+    min-block-size: 3.5rem;
   }
 }
 @container phone-coin (width < 11rem) {
-  [data-blast-ui] .wrap > .row { flex-wrap: wrap; }
-  [data-blast-ui] .row .figures { margin-inline-start: auto; }
-  [data-blast-ui] .row :global(.k-row-main) { flex-basis: 5rem; }
+  [data-blast-ui] .wrap > .row:global(.k-row) { padding-inline: .25rem; column-gap: .25rem; }
+  [data-blast-ui] .wrap .row .figures { min-inline-size: 0; }
+  [data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) { min-inline-size: 0; }
+  [data-blast-ui] .row :global(.lr-hot) { display: none; }
 }
 
-/*
- * Touched, the atom widens to 44px. It does not grow taller: the gray meta line sits right
- * under this one, within reach, and the atom paints over it, so a tall box or a tall overlay
- * takes presses meant for the line below. Sideways is free, as nothing on this line but the
- * atom is a control.
- */
+/* Keep the glyph close to the ticker. Center its hit area inside the row. */
 @media (pointer: coarse) {
-  [data-blast-ui] .row :global(.coinPostQuantumLink) { min-inline-size: 44px; }
+  [data-blast-ui] .row :global(.coinPostQuantumLink)::after {
+    inset-block: 50% auto;
+    transform: translateY(-50%);
+    inset-inline: 0 auto;
+    width: 44px;
+    height: 44px;
+  }
 }
 
-[data-blast-ui] .tile {
+/* The duplicate First buy shortcut sits directly below the title. Its hit
+   area must never intercept a tap on the ticker or publication link. */
+[data-blast-ui] .row [data-press] button {
+  line-height: 1rem;
+}
+
+[data-blast-ui] .row [data-press] button::after { inset: 0 0 -.75rem; }
+[data-blast-ui] .row :global(.k-row-main):has([data-press]) :global(.coinPostQuantumLink)::after {
+  inset-block: auto 0;
+  transform: none;
+  height: 2rem;
+}
+
+/* An age without its unit is ambiguous. If space is tight, give the
+   shortcut the whole line and keep the age in the coin link's name. */
+@container phone-coin (width < 24rem) {
+  [data-blast-ui] .row [data-press] [data-part="age"],
+  [data-blast-ui] .row [data-press] [data-part="first"]::before { display: none; }
+}
+
+[data-blast-ui] .row .tile {
+  zoom: .88;
   position: relative;
   display: inline-flex;
   flex: none;
@@ -181,49 +259,32 @@
   outline-offset: -0.125rem;
 }
 
+/* Paint behind the entire row without moving targets or linking the trade
+   buttons. The publication link and First buy have their own feedback too. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-blast-ui] .wrap {
+    transition: background-color var(--t1) var(--ease-std);
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
-  [data-blast-ui] .row:has(> .rowLink:hover) {
+  [data-blast-ui] .wrap:has(> .row > .rowLink:hover) {
     background-color: var(--c-fill, #1D1D23);
   }
 }
 
-[data-blast-ui] .row:has(> .rowLink:active) {
+[data-blast-ui] .wrap:has(> .row > .rowLink:active) {
   background-color: var(--c-fill, #1D1D23);
+  transition: none;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  [data-blast-ui] .row:has(> .rowLink:active) {
-    transform: scale(0.99);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-blast-ui] .row:has(> .rowLink:active) {
-    transform: none;
-    opacity: .7;
-  }
-}
-
-@media (max-width: 24rem) {
-  [data-blast-ui] .row:global(.m) {
-    column-gap: .5rem;
-    padding-inline-start: .25rem;
-  }
-
-  [data-blast-ui] .row .figures {
-    min-inline-size: 3rem;
-  }
-}
-
-/* Last, so it beats the 24rem gap above. Up to 344px the row's two gaps halve and every ticker steps to 12px, so an eight-letter ticker such
-   as MERIDIAN still fits whole between the avatar and the figures. */
-@media (max-width: 21.5rem) {
-  [data-blast-ui] .row:global(.m) { column-gap: .25rem; }
-  [data-blast-ui] .row :global(.lr-l1 > .lr-tk),
-  [data-blast-ui] .wrap[data-sell] :global(.lr-l1 > .lr-tk) { font-size: 12px; }
-}
-
-/* Keep the kit’s wider figures column from squeezing the ticker above 400px. */
-@media (min-width: 25rem) {
-  [data-blast-ui] .row .figures { min-inline-size: 3.5rem; }
+/* Keep AUTOBOTS and its publication link together on 320px screens. */
+@media (width < 22.5rem) {
+  [data-blast-ui] .wrap > .row:global(.k-row) { padding-inline: .25rem; }
+  [data-blast-ui] .row .tile { zoom: .8; }
+  [data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title)),
+  [data-blast-ui] .row .figures > :global(.lr-mc) { font-size: .75rem; }
+  [data-blast-ui] .wrap .actions { padding-inline-end: .125rem; }
+  [data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) { min-inline-size: 3.25rem; padding-inline: .125rem; }
+  [data-blast-ui] .actions :global(.m-qb [data-row]) { gap: .125rem; }
 }

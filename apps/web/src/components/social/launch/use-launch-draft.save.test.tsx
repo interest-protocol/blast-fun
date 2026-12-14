@@ -1,3 +1,5 @@
+import { getQueryClient } from "#web/lib/query/client.ts";
+import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
@@ -29,6 +31,14 @@ function launching(change: Partial<LaunchState> = {}): LaunchState {
   return { ...base, selfAddress: "0x" + "1".repeat(64), phase: "ready", accountId: "a1", draftId: DRAFT_ID, version: 3, publishing: true, dirty: true,
     draft: { ...base.draft, name: "Pip", symbol: "PIP", first_buy: 1 }, ...change };
 }
+
+const funded = (change: Partial<LaunchState> = {}) => {
+  const base = launching(change);
+  const key = walletCoinBalanceQuery(base.selfAddress!, CREATE_SUI_QUOTE_TYPE, async () => null).queryKey;
+  getQueryClient().setQueryData(key, { atoms: 200_000_000_000n, asOfMs: 1 });
+  return { ...base, networkFees: "wallet" as const, logoUrl: "https://example.com/pip.png",
+    draft: { ...base.draft, graduation_target: 759, virtual_quote: 268 } };
+};
 
 /** The draft the server holds: the first buy this page tried to move. */
 const stored = (): LaunchDraftResponse => ({
@@ -225,7 +235,7 @@ test("a published save refusal holds Reset draft while the stored draft is still
 });
 
 test("a failed publish holds Reset draft until the saved draft can be reconciled", async (t) => {
-  const initial = launching({ publishing: false });
+  const initial = funded({ publishing: false });
   launchStore.reset({ ...initial, stored: { ...stored(), draft: initial.draft, version: initial.version, publishing: false } });
   let canRead = false;
   let removal: Promise<void> | undefined;
@@ -270,7 +280,7 @@ test("a failed publish holds Reset draft until the saved draft can be reconciled
   assert.equal(launchStore.get().draft.first_buy, 1);
 
   await act(async () => {
-    coverReply.resolve(new Response(JSON.stringify({ ...stored(), version: 4, draft: launching().draft, publishing: false }), {
+    coverReply.resolve(new Response(JSON.stringify({ ...stored(), version: 4, draft: initial.draft, publishing: false }), {
       status: 200, headers: { "content-type": "application/json" },
     }));
     await removal;
@@ -280,7 +290,9 @@ test("a failed publish holds Reset draft until the saved draft can be reconciled
   assert.equal(startLaunchAgain(), null);
 
   canRead = true;
-  await attempt();
+  await act(async () => host.querySelector("button")?.click());
+  assert.equal(launchStore.get().staleDraft, true, "a stale draft cannot submit");
+  adoptLaunchDraft({ ...stored(), publishing: false }, "read");
   assert.equal(launchStore.get().staleDraft, false);
   assert.equal(launchStore.get().draft.first_buy, 100);
   assert.ok(startLaunchAgain(), "the server confirmed this draft is still editable");
@@ -353,7 +365,7 @@ test("Launch preserves unconfirmed local fields when its pre-publish save times 
     if (descriptor) Object.defineProperty(navigator, "locks", descriptor);
     else Reflect.deleteProperty(navigator, "locks");
   });
-  const initial = launching({ publishing: false });
+  const initial = funded({ publishing: false });
   launchStore.reset(initial);
   const started = Promise.withResolvers<void>();
   const calls: string[] = [];
@@ -411,20 +423,20 @@ for (const replacement of ["account", "same draft", "stored draft changed"] as c
     const host = document.createElement("div");
     const root = createRoot(host);
     t.after(async () => {
-      launchStore.reset(launching());
+      launchStore.reset(funded());
       nextSave.resolve();
       await act(async () => root.unmount());
     });
 
-    launchStore.reset(launching());
+    launchStore.reset(funded());
     await act(async () => root.render(<Probe />));
     const launch = () => host.querySelector("button")?.click();
     await act(async () => { launch(); });
     assert.equal(saves, 1, "the first attempt is waiting for its draft save");
     if (replacement === "stored draft changed") {
-      adoptLaunchDraft({ ...stored(), draft: { ...stored().draft, name: "Other tab" }, publishing: false }, "conflict");
+      adoptLaunchDraft({ ...stored(), logo_url: "https://example.com/pip.png", draft: { ...funded().draft, name: "Other tab" }, publishing: false }, "conflict");
     } else {
-      launchStore.reset(launching(replacement === "account" ? { accountId: "a2", draftId: "00000000-0000-4000-8000-000000000302", dirty: false } : { dirty: false }));
+      launchStore.reset(funded(replacement === "account" ? { accountId: "a2", draftId: "00000000-0000-4000-8000-000000000302", dirty: false } : { dirty: false }));
     }
     firstSave.resolve();
     if (replacement === "stored draft changed") {
@@ -441,3 +453,33 @@ for (const replacement of ["account", "same draft", "stored draft changed"] as c
     assert.equal(requests, 0, "the first press made neither a wallet request nor a draft refetch for the replacement account");
   });
 }
+
+test("a confirmed coin with an empty wallet can finish saving without another launch", async (t) => {
+  const confirmedLaunchId = "0x" + "b".repeat(64);
+  const initial = funded({ receipt: { launchId: confirmedLaunchId }, dirty: false });
+  launchStore.reset(initial);
+  const key = walletCoinBalanceQuery(initial.selfAddress!, CREATE_SUI_QUOTE_TYPE, async () => null).queryKey;
+  getQueryClient().setQueryData(key, { atoms: 0n, asOfMs: 2 });
+  const calls: unknown[] = [];
+  const api = () => ({
+    getAccessToken: async () => "token",
+    fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push([init?.method, JSON.parse(String(init?.body))]);
+      return Response.json({ ...stored(), published_launch_id: confirmedLaunchId });
+    },
+  });
+  function Probe() {
+    const launch = useLaunchPublish(api, async () => assert.fail("must not edit a paid draft"), { current: null });
+    return <ButtonBase onClick={launch}>Finish saving</ButtonBase>;
+  }
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  await act(async () => root.render(<Probe />));
+  await act(async () => host.querySelector("button")?.click());
+  await waitFor(() => launchStore.get().publishedLaunchId || launchStore.get().publishError, "record confirmed coin");
+  assert.deepEqual(calls, [["POST", { launch_id: confirmedLaunchId }]]);
+  assert.equal(launchStore.get().publishedLaunchId, confirmedLaunchId);
+  launchStore.set({ selfAddress: "0x" + "c".repeat(64) });
+  assert.equal(launchStore.get().receipt, undefined);
+});

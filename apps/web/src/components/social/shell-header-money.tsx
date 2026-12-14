@@ -2,6 +2,7 @@
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
+import { DesktopMoneySkeleton } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopBalance } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import { DesktopPreset } from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
@@ -10,7 +11,8 @@ import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 
-
+import { HomeWalletSwitcher } from "./AccountSwitchItems";
+import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
 import { SLIPPAGE_CHOICES, type QuickPay } from "./app-home/app-home-model";
 import { presetHandlers } from "./preset-handlers.ts";
 import { quickPercentPresets } from "./app-home/phone-home-model";
@@ -48,21 +50,25 @@ function usePayBalanceText(signedIn: boolean, balances: Readonly<Record<QuickPay
  * This is the shell's, not Home's. It reads the preset from shell state, so the figures it shows and the
  * figures ⚡ spends are the same ones on every page, and switching page cannot quietly change them.
  */
-export function ShellHeaderMoney({ keys, balances, desktop, loading, signedIn, walletReady, onCashSwap, preset }: Readonly<{
+export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset }: Readonly<{
   /** Home's hotkey letters while Home is mounted; elsewhere the pills carry no letter. */
   keys?: Readonly<{ pay?: string; portfolio?: string }>;
   balances: Readonly<Record<QuickPay, string>> | null;
-  desktop: ReturnType<typeof usePortfolio>["desktop"];
-  loading: boolean;
-  signedIn: boolean;
-  walletReady: boolean;
+  portfolio: Pick<ReturnType<typeof usePortfolio>, "activeWallet" | "desktop" | "state">;
   onCashSwap: (key: string) => void;
   preset: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void }>;
 }>) {
   const { amountsHidden } = useShellPrefs();
-  const payBalances = usePayBalanceText(walletReady, balances);
-  const pages = useDrawerPages(walletReady && desktop?.open === true);
+  const accountState = useHeaderAccountState();
+  const signedIn = accountState === "signed-in";
+  // Read the lock here too. Home publishes this node in an effect, one paint after a switch.
+  const switching = useAccountSwitchPending();
+  const { desktop, state, activeWallet } = portfolio;
+  const loading = switching || accountState === "loading" || accountState === "guest-pending" || (signedIn && state.status === "loading");
+  const payBalances = usePayBalanceText(signedIn, balances);
+  const pages = useDrawerPages(!loading && desktop?.open === true);
   const [quick, setQuick] = usePresetPrefs();
+  if (loading) return <DesktopMoneySkeleton guest={accountState === "guest-pending"} switching={switching} />;
   const change = presetHandlers(setQuick);
   const presetPop = (
     <DesktopPreset
@@ -74,9 +80,10 @@ export function ShellHeaderMoney({ keys, balances, desktop, loading, signedIn, w
     />
   );
   if (!signedIn) return presetPop;
-  const portfolio = walletReady && desktop ? { ...desktop, hotkey: keys?.portfolio, onSwap: onCashSwap, ...pages } : null;
+  const drawer = desktop ? { ...desktop, hotkey: keys?.portfolio, onSwap: onCashSwap, ...pages } : null;
   return <>
-    <DesktopBalance loading={!walletReady || loading} onWallet={() => openWallet("deposit")} portfolio={portfolio} />
+    <DesktopBalance onWallet={() => openWallet("deposit")} portfolio={drawer} />
     {presetPop}
+    <HomeWalletSwitcher activeWallet={activeWallet} />
   </>;
 }

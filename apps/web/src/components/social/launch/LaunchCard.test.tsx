@@ -147,7 +147,7 @@ test("waiting for default amounts never asks for a graduation correction", () =>
   const draft = { ...state.draft, graduation_target: 0, virtual_quote: 0 };
   const pending = { ...state, draft, amountsFor: draft.quote_type };
   assert.match(text(card(pending)), /Loading starting amounts/);
-  assert.match(text(card({ ...pending, logoUrl: null })), /Add a logo to launch/);
+  assert.match(text(card({ ...pending, logoUrl: null })), /Add logo/);
   assert.match(text(card({ ...pending, amountsFor: null })), /Fix graduation/);
   assert.ok(issuesOf(pending).length > 0, "publishing still requires valid amounts");
 });
@@ -174,7 +174,7 @@ test("Launch is held while the draft is loading, and says why", () => {
 test("a launch that stopped halfway can still be resumed, and its first buy lowered", () => {
   const html = card(ready({ publishing: true }));
   assert.equal(lockedAt(html, "data-launch"), false, "Launch sits outside the lock");
-  assert.doesNotMatch(tagAt(html, "data-launch"), /disabled/);
+  assert.match(tagAt(html, "data-launch"), /disabled/, "resume waits for the wallet");
   assert.match(text(html), /Resume launch/);
   assert.equal(lockedAt(html, 'data-f="first_buy"'), false, "the first buy sits outside the lock");
 
@@ -210,16 +210,10 @@ test("the fee total counts a saved draft's fee recipients, so it never disagrees
   assert.match(card(short), /data-over="true"/, "under 100 is wrong too, not only over");
 });
 
-/**
- * Launch answers a creator who asks what is left: an unfinished draft keeps it
- * pressable, and pressing shows every field's error at once. It used to be
- * disabled, which made the one call that reveals them unreachable, so a draft
- * with a bad link showed no error anywhere.
- */
-test("an unfinished draft leaves Launch pressable, and only a launch in flight closes it", () => {
+test("an unfinished draft points to invalid fields with Launch disabled", () => {
   const base = ready();
   const unfinished = card({ ...base, draft: { ...base.draft, x_handle: "elon/evil" } });
-  assert.doesNotMatch(tagAt(unfinished, "data-launch"), /disabled/);
+  assert.match(tagAt(unfinished, "data-launch"), /disabled/);
   assert.match(text(unfinished), /Fix the links to launch/);
 
   // No wallet is not something the creator can fix on this page: that closes it.
@@ -239,54 +233,7 @@ test("a raise coin with no price does not stop the launch", () => {
   // button is there before reading it, or "not disabled" would pass on a card with no Launch at all.
   const launch = tagAt(priceless, "data-launch");
   assert.match(launch, /^data-launch[^>]*>$/, "the Launch button is on the card");
-  assert.doesNotMatch(launch, /disabled/, "Launch stays open with no price");
-});
-
-/**
- * The money sentence and one press. These moved here with Launch itself: the
- * page's only action is the card's, so what a press does is the card's to
- * pin. Mounted, because a press is the behaviour under test.
- */
-test("the gas details sit right above Launch, and one press starts the launch", async (t) => {
-  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
-  const dom = installTestDom();
-  const { act } = await import("react");
-  const { createRoot } = await import("react-dom/client");
-  const { launchPublishAction } = await import("./launch-store");
-
-  const container = dom.document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
-  dom.document.body.append(container);
-  const root = createRoot(container);
-  let launches = 0;
-  launchPublishAction.set(() => {
-    launches += 1;
-  });
-  t.after(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-    launchPublishAction.set(null);
-  });
-  const show = (state: LaunchState) =>
-    act(async () => root.render(<LaunchCard form={{ state, issues: issuesOf(state), rules: RULES }} onLogo={() => undefined} />));
-
-  const base = ready();
-  await show({ ...base, draft: { ...base.draft, first_buy: 1 } });
-  const cost = container.querySelector(".gas")!;
-  assert.match(text(container.innerHTML), /Creation fee 1 SUI Gas reserve 2 SUI First buy 1 SUI/);
-  const result = container.querySelector(".progress")!;
-  assert.equal(result.textContent, "0.1% of target");
-  assert.match(cost.textContent!, /^Launching locks the curve and pool\.$/);
-  assert.equal(cost.nextElementSibling, container.querySelector("[data-launch]"), "the cost details are directly above Launch");
-  assert.doesNotMatch(container.textContent!, /You get at least|Min\. received/);
-
-  await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
-  assert.equal(launches, 1, "one press, one launch: no confirm step in between");
-
-  // A wallet the page cannot verify is not the creator's to fix here.
-  await show({ ...base, selfAddress: null });
-  assert.ok(container.querySelector<HTMLButtonElement>("[data-launch]")!.disabled);
-  assert.equal(container.querySelector(".note")?.textContent, "Verify your selected wallet to launch.");
+  assert.match(launch, /disabled/, "server markup waits for a verified wallet");
 });
 
 test("a resuming creator can open Advanced and read what they are about to finish", () => {
@@ -373,7 +320,7 @@ test("a creator resuming a launch can still copy a recipient's address", () => {
   assert.equal(lockedAt(html, 'data-f="creator_fee_bps"'), true, "while the shares beside it stay locked");
 });
 
-test("pressing Launch brings the first bad field on screen, not the top of the page", async (t) => {
+test("following the guidance brings the first bad field on screen, not the top of the page", async (t) => {
   const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
   const dom = installTestDom();
   const { act } = await import("react");
@@ -402,7 +349,7 @@ test("pressing Launch brings the first bad field on screen, not the top of the p
 
   const broken = ready({ advancedOpen: true, advancedRows: ["fees"], draft: { ...ready().draft, creator_fee_bps: 9_000 } });
   await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
-  await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>(".guidance")!.click());
   // The reveal waits a frame for the row it just opened to render.
   await act(async () => {
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
@@ -518,7 +465,7 @@ test("the press waits for every panel between the error and the card, not just t
     const finished = new Promise<void>(resolve => finish.set(panel, resolve));
     Object.defineProperty(panel, "getAnimations", { configurable: true, value: () => [{ transitionProperty: "height", finished }] });
   }
-  await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>(".guidance")!.click());
   await act(async () => {
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));

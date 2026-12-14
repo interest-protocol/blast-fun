@@ -46,15 +46,24 @@ export function LaunchLoadingFields() {
         </div>
         <div className={styles.quantum}>
           <div className={styles.quantumName}><span><SkeletonText>Post-quantum</SkeletonText><span className={styles.detail}> <SkeletonText>publishing</SkeletonText></span></span></div>
-          <span className={styles.quantumFee}><SkeletonText>+0 SUI</SkeletonText></span>
+          <span className={styles.quantumFee}><SkeletonText>—</SkeletonText></span>
           <SkeletonBox className={styles.waitSwitch} />
         </div>
       </div>
       <div className={styles.advanced}><SkeletonBox className={styles.waitRow} /></div>
       <div className={styles.finish}>
-        <div className={styles.charge}><SkeletonText>Creation fee</SkeletonText><b><SkeletonText>0 SUI</SkeletonText></b></div>
-        <p className={styles.note}><SkeletonText>Add a name, a ticker and a logo to launch.</SkeletonText></p>
+        <div>
+          <dl className={styles.charges}>
+            {["Creation fee", "Gas reserve", "Required balance", "Available balance"].map(label => (
+              <div className={styles.charge} data-total={label === "Required balance" || undefined} key={label}>
+                <dt><SkeletonText>{label}</SkeletonText></dt><dd><SkeletonText>— SUI</SkeletonText></dd>
+              </div>
+            ))}
+          </dl>
+          <p className={styles.gas}><SkeletonText>Unused gas stays in your wallet.</SkeletonText></p>
+        </div>
         <SkeletonBox className={styles.waitAction} />
+        <p className={styles.note}><SkeletonText>Add name, ticker and logo</SkeletonText></p>
       </div>
     </SkeletonRegion>
   );

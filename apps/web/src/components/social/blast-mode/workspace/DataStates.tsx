@@ -1,3 +1,4 @@
+import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import type { ReactNode } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -15,7 +16,7 @@ export function RefreshFailed({ title, onRetry, retryLabel = "Retry", children =
 
 /** A read that confirmed nothing is there: the title and at most one sentence. */
 export function NothingHere({ title, children, action }: Readonly<{ title: ReactNode; children?: ReactNode; action?: ReactNode }>) {
-  return <EmptyState action={action} compact role="status" title={title}>{children}</EmptyState>;
+  return <EmptyState action={action} compact icon={<HelmetMark />} role="status" title={title}>{children}</EmptyState>;
 }
 
 /** The read is more than a minute behind the chain: one quiet line, no action. */

@@ -21,7 +21,6 @@ import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
-import { useHomeHeaderWallet } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { LaneFiltersPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
@@ -34,7 +33,7 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
-import { useOpenSignIn, useSocialViewer } from "../../SignInGate";
+import { useOpenSignIn } from "../../SignInGate";
 import { ShellHeaderMoney } from "../../shell-header-money.tsx";
 import { followingWindow, LANE_WORD, NO_TAB_FILTER, type FilterTab, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
@@ -93,8 +92,7 @@ function keysQuiet(target: EventTarget | null): boolean {
 }
 
 function useWalletSheet() {
-  const { pending: walletPending } = useHomeHeaderWallet();
-  const accountState = useHeaderAccountState(walletPending);
+  const accountState = useHeaderAccountState();
   const switchingWallet = useAccountSwitchPending();
   const walletReady = accountState === "signed-in" && !switchingWallet;
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -103,13 +101,12 @@ function useWalletSheet() {
     if (walletReady) return () => closeWallet("drawer");
   }, [walletReady]);
 
-  return { walletReady, sheetOpen, setSheetOpen };
+  return { walletReady, guest: accountState === "guest", sheetOpen, setSheetOpen };
 }
 
 export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
-  const viewer = useSocialViewer();
-  const { walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
+  const { walletReady, guest, sheetOpen, setSheetOpen } = useWalletSheet();
   const { keys, tabs } = useDesktopPrefs();
   const balances = usePayBalances();
   const swap = useSwap();
@@ -145,17 +142,17 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const onFollowing = () => signedOut ? signIn() : setFollowing(!home.following);
   const switches = useLaunchSwitches(launches);
   const portfolio = usePortfolio({
-    quick: home.quick, quickBuys: home, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
+    quick: home.quick, quickBuys: home.quickBuys, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
     rowTrades: (trading && tab !== "posts"),
     filterPositions: switches.onlyHeld,
   });
   const personal = useLaunchFilters(switches, portfolio, signIn);
-  const signedIn = viewer.signedIn && !viewer.sessionPending;
+  const moneyPending = !guest && (!walletReady || portfolio.state.status === "loading");
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const openHotkeys = () => setHeaderOpen("hotkeys");
   const announce = useHomeKeys({
-    keys, home, sheet: walletReady && portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
+    keys, home, moneyPending, sheet: !moneyPending && walletReady && portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
     onHelp: () => setHeaderOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
   });
 
@@ -175,9 +172,9 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
    * board teaches.
    */
   const money = (
-    <ShellHeaderMoney balances={walletReady ? balances : null} desktop={portfolio.desktop}
-      keys={{ pay: keys.actions.pay, portfolio: keys.actions.portfolio }} loading={portfolio.state.status === "loading"}
-      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={popover("preset")} signedIn={signedIn} walletReady={walletReady} />
+    <ShellHeaderMoney balances={balances} portfolio={portfolio}
+      keys={{ pay: keys.actions.pay, portfolio: keys.actions.portfolio }}
+      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={popover("preset")} />
   );
   usePublishHeaderExtras({
     prices: priceStatus,
@@ -253,7 +250,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             <span className="vh" ref={announcement} role="status" />
             {tab === "posts"
               // Posts draws its own tab panel inside the kit's resets.
-              ? <HomePosts balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={tap} trading={trading} view={home.view} />
+              ? <HomePosts balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={ctx.tap} trading={trading} view={home.view} />
               : <div className={styles.kit} data-kit="">
                 {/*
                   * The board's list surface (`k-card list`). A grid of cards sits bare on the page, and so
@@ -292,6 +289,7 @@ type HomeKeysInput = Readonly<{
   home: HomeController;
   /** Signed in with a portfolio: its key opens the sheet. */
   sheet: boolean;
+  moneyPending: boolean;
   onPortfolio: () => void;
   onSwap: () => void;
   onHelp: () => void;
@@ -312,7 +310,7 @@ function useSlotOpen(slot: string): readonly [boolean, (open: boolean) => void] 
  * takes its own) and Blast mode (no host yet). Quiet while typing, in a dialog or with a modifier.
  * Returns what the last key did, for the page to read out.
  */
-function useHomeKeys({ keys, home, sheet, onPortfolio, onSwap, onHelp }: HomeKeysInput): string {
+function useHomeKeys({ keys, home, moneyPending, sheet, onPortfolio, onSwap, onHelp }: HomeKeysInput): string {
   const pushRoute = useRoutePush();
   const soundOn = useSoundEnabled();
   const setSound = useSoundSwitch();
@@ -327,6 +325,7 @@ function useHomeKeys({ keys, home, sheet, onPortfolio, onSwap, onHelp }: HomeKey
         return "Portfolio";
       case "sound": setSound(!soundOn); return soundOn ? "Effects off" : "Effects on";
       case "pay": {
+        if (moneyPending) return null;
         const next = home.quick.pay === "sui" ? "usdc" : "sui";
         home.setPay(next);
         return `Pay with ${PAY_COIN[next]}`;

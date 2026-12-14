@@ -1,16 +1,57 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
 import { launchGasReserve } from "@blast/core/web/contracts/launch.ts";
 
 import { LaunchFundingError } from "./launch-funding.ts";
-import { assertGasCovered, refusalMessage } from "./launch-publish-flow.ts";
+import { assertGasCovered, launchReceipt, refusalMessage } from "./launch-publish-flow.ts";
 
 const CREATOR = `0x${"c1".repeat(32)}`;
+
+test("a new device verifies the owning draft’s creation digest without preparing another transaction", async () => {
+  const pkg = `0x${"a1".repeat(32)}`;
+  const launchId = `0x${"b1".repeat(32)}`;
+  const bytes = Uint8Array.of(1, 2, 3);
+  const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
+  const progress = { creator: CREATOR, create_launch: { digest, package: pkg } };
+  const transaction = {
+    digest,
+    effects: { status: { success: true }, changedObjects: [{
+      idOperation: "Created", objectId: launchId, outputOwner: { $kind: "Shared", Shared: { initialSharedVersion: "21" } },
+    }] },
+    objectTypes: { [launchId]: `${pkg}::launch::Launch<${pkg}::coin::COIN,0x2::sui::SUI>` },
+  };
+  let online = false;
+  let indexed = false;
+  const client = { core: { async getTransaction({ digest }: { digest: string }) {
+    assert.equal(digest, progress.create_launch.digest);
+    if (!online) throw new Error("offline");
+    if (!indexed) throw new TransactionError("notFound", digest);
+    return { $kind: "Transaction", Transaction: transaction };
+  } } } as unknown as ClientWithCoreApi;
+  const storage = { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() };
+  const input = { creator: CREATOR, draftId: "draft", version: 1, storage, client };
+  await assert.rejects(launchReceipt(input, progress), /offline/);
+  online = true;
+  await assert.rejects(launchReceipt({ ...input, creator: pkg }, progress), /original launching wallet/);
+  assert.deepEqual(await launchReceipt(input, progress), { launchId: null, coinPublished: false, unconfirmed: true });
+  indexed = true;
+  assert.deepEqual(await launchReceipt(input, progress), { launchId });
+
+  // Another tab saved creation after the server read. Only a matching local digest counts.
+  const partial = { creator: CREATOR };
+  const saved = { ...progress.create_launch, bytes: toBase64(bytes) };
+  const checkpoint = (step: typeof saved) => ({
+    ...input, storage: { ...storage, getItem: () => JSON.stringify({ version: 1, transactions: { create_launch: step } }) },
+  });
+  assert.deepEqual(await launchReceipt(checkpoint(saved), partial), { launchId });
+  await assert.rejects(launchReceipt(checkpoint({ ...saved, digest: "invalid" }), partial), /invalid/);
+  assert.deepEqual(await launchReceipt(checkpoint({ ...saved, digest: "invalid" }), progress), { launchId });
+});
 
 /** A transaction already resolved by the server: only its gas budget matters here. */
 function planned(budget: bigint | null): Transaction {
@@ -38,11 +79,11 @@ test("a wallet short of the launch's network fee is told the amount before anyth
 
   await assert.rejects(
     assertGasCovered(wallet(0n), CREATOR, planned(budget), "publish_coin"),
-    { deposit: { address: CREATOR, title: "Deposit 2 SUI", quoted: true }, message: "You have 0 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas." },
+    { deposit: { address: CREATOR, title: "Deposit 2 SUI", quoted: true }, message: "Unused gas stays in your wallet. Code: insufficient_gas." },
   );
   await assert.rejects(
     assertGasCovered(wallet(1_000_000_000n), CREATOR, planned(budget), "publish_coin"),
-    { deposit: { address: CREATOR, title: "Deposit 1 SUI", quoted: true }, message: "You have 1 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas." },
+    { deposit: { address: CREATOR, title: "Deposit 1 SUI", quoted: true }, message: "Unused gas stays in your wallet. Code: insufficient_gas." },
   );
 
   // Enough, exactly enough, no budget to check, and a balance that cannot be

@@ -52,6 +52,9 @@ temporary outage can say:
 > Blast is temporarily unavailable. Try again soon. Code: service_unavailable.
 > Reference: 94ecbfea-df02-4b14-ae2f-7775b3914dc3.
 
+In toasts, show only the actionable message and any recovery action. Keep
+diagnostic codes and references out of both the visible and spoken text.
+
 On a trading screen (a coin page's trade panel), the trader reads only the
 sentence and its retry (trader-arcade TRUE-6: what happened and what to do, in
 at most two sentences). The code and reference stay on the alert element as

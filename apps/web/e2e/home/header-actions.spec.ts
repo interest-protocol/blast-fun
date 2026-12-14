@@ -11,6 +11,8 @@ import { ALTERNATE_ADDRESS, ALTERNATE_COOKIE, ALTERNATE_NAME, ALTERNATE_TOKEN, H
 type Box = { x: number; y: number; width: number; height: number };
 type Frame = {
   launch: Box | null;
+  balance: Box | null;
+  preset: Box | null;
   wallet: Box | null;
   profile: Box | null;
   photo: string | null;
@@ -38,6 +40,8 @@ function recordHeader() {
     if (launch || signIn || frames.length > 0) {
       frames.push({
         launch,
+        balance: box("[data-header-balance]"),
+        preset: box("[data-header-preset]"),
         wallet: box("[data-header-wallet]"),
         profile: box("[data-header-profile]"),
         photo: visible("[data-header-profile] img")?.getAttribute("src") ?? null,
@@ -69,6 +73,10 @@ function assertStable(frames: Frame[], settled: Frame, { signedInReload = false 
     assertBox(frame.launch, settled.launch, `Launch (${frame.state})`);
     assert.ok(frame.content <= frame.viewport + 1, "the viewport does not overflow");
     if (frame.state === "loading" || frame.state === "signed-in") {
+      if (settled.balance && settled.preset) {
+        assertBox(frame.balance, settled.balance, `Balance (${frame.state})`);
+        assertBox(frame.preset, settled.preset, `Preset (${frame.state})`);
+      }
       assertBox(frame.wallet, settled.wallet, `Wallet (${frame.state})`);
       assertBox(frame.profile, settled.profile, `Profile (${frame.state})`);
     }
@@ -165,7 +173,14 @@ function assertSignedInSlots(frame: "desktop" | "phone", settled: Frame) {
   // Launch is the rail's pink 48 x 40 tile under the helmet; the header row holds the wallet and the account.
   assert.equal(launch.height, 40);
   assert.equal(launch.width, 48);
-  assert.equal(wallet.height, 36);
+  const { balance, preset } = settled;
+  assert.ok(balance && preset);
+  for (const control of [balance, preset, wallet]) {
+    assert.equal(control.height, 36);
+    assert.equal(control.y, wallet.y);
+  }
+  assert.equal(wallet.x - preset.x - preset.width, 8);
+  assert.equal(preset.x - balance.x - balance.width, 8);
   assert.equal(profile.height, 36);
   assert.equal(profile.width, 36);
   assert.equal(wallet.y, profile.y);
@@ -389,10 +404,53 @@ test("Home: keyboard menus restore focus and a long wallet label stays in its sl
   await escapeTo(page, profile);
 
   const label = wallet.locator("[data-ui-label] > span").first();
+  assert.ok(await label.evaluate((node) => node.scrollWidth <= node.clientWidth), "the shortened wallet address fits");
   await label.evaluate((node) => { node.textContent = "longwalletlabel".repeat(12) + ".sui"; });
   assertBox(await wallet.boundingBox(), settled.wallet, "Wallet with an unbroken label");
   assert.ok(await label.evaluate((node) => node.scrollWidth > node.clientWidth));
 });
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(frame + ": Home: the account menu opens the verified profile and returns without a reload", async (t) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    const { page } = home;
+    const link = page.locator(`a[href="/@${VIEWER.callsign}"]:visible`).filter({ hasText: "Profile" });
+    assert.equal(await link.count(), 0, "the closed menu keeps the profile link off the board");
+    await home.row("MOON").waitFor();
+    if (frame === "phone") {
+      // A small scroll keeps the destination in the viewport, but under the sticky bar.
+      await page.evaluate(() => window.scrollTo({ top: 48, behavior: "instant" }));
+      assert.ok(await page.evaluate(() => window.scrollY > 0), "the board starts scrolled");
+    }
+    const documents: string[] = [];
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents.push(request.url());
+    });
+    const tile = page.locator("[data-header-launch]:visible > span.tab-ln-c");
+    const launchBox = frame === "phone" ? await tile.boundingBox() : null;
+    const faceBox = frame === "phone" ? await page.locator(account + " > span:first-child").boundingBox() : null;
+    const positions = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/social/me/presales" && url.searchParams.get("view") === "positions";
+    });
+    await page.locator(account).click();
+    assert.equal((await positions).status(), 200, "the menu starts the owner's profile read before navigation");
+    await link.click();
+    await page.getByRole("button", { name: "Edit profile" }).waitFor({ timeout: 30_000 });
+    assert.equal(new URL(page.url()).pathname, `/@${VIEWER.callsign}`);
+    if (frame === "phone") {
+      const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
+      const title = await page.getByRole("heading", { name: "Profile", exact: true }).boundingBox();
+      assert.ok(header && title && title.y >= header.y + header.height, "Profile title clears the sticky header");
+      assertBox(await tile.boundingBox(), launchBox, "Launch tile on Profile");
+      assertBox(await page.locator('[data-shell-tabbar] a[aria-label="Your profile"] > span:first-child').boundingBox(), faceBox, "Account face on Profile");
+    }
+    await page.getByRole("link", { name: "Home", exact: true }).click();
+    await home.row("MOON").waitFor();
+    assert.equal(new URL(page.url()).pathname, "/");
+    assert.deepEqual(documents, [], "neither journey requests a new document");
+  });
+}
 
 async function signOutFromPhoneSettings(page: Page) {
   await page.goto("/settings", { waitUntil: "domcontentloaded" });
@@ -474,14 +532,15 @@ for (const { path, frame } of [
   });
 }
 
-test("phone Home: the profile icon opens wallet sign-in after signing out", {
+test("phone Home: the profile menu opens wallet sign-in after signing out", {
   skip: process.env.E2E_HEADER_SIGN_IN !== "1",
 }, async (t) => {
   const { page } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
   await signOutFromPhoneSettings(page);
   const homeUrl = page.url();
   await page.getByRole("navigation", { name: "Main", exact: true })
-    .getByRole("button", { name: "Sign in to your profile", exact: true }).tap();
+    .getByRole("button", { name: "Profile menu", exact: true }).tap();
+  await page.getByRole("menuitem", { name: "Sign in", exact: true }).tap();
   const sheet = page.getByRole("dialog", { name: "Join Blast" });
   await sheet.getByRole("button", { name: /Sign in with E2E Wallet/i }).waitFor();
   assert.equal(await page.getByRole("menu", { name: "Profile menu" }).count(), 0);
@@ -550,14 +609,16 @@ for (const frame of ["desktop", "phone"] as const) {
       const initial = await settledFrame(page);
       const walletTrigger = page.locator("button[data-header-wallet]:visible");
       const profile = page.locator(account);
-      const chooser = path === "/" ? walletTrigger : profile;
+      const inAccountMenu = frame === "phone" && path === "/launch";
+      const chooser = inAccountMenu ? profile : walletTrigger;
       async function openChoices() {
+        await chooser.waitFor({ timeout: 30_000 });
         await chooser.click();
-        if (path === "/launch") await page.getByRole("menuitem", { name: "Accounts", exact: true }).click();
+        if (inAccountMenu) await page.getByRole("menuitem", { name: "Accounts", exact: true }).click();
       }
       async function verifySelection(target: "privy" | "wallet") {
         const callsign = target === "privy" ? alternateCallsign : VIEWER.callsign;
-        if (path === "/launch") {
+        if (inAccountMenu) {
           await profile.click();
           await page.getByRole("menuitem", { name: `View @${callsign} profile` }).waitFor();
           await page.keyboard.press("Escape");
@@ -594,18 +655,26 @@ for (const frame of ["desktop", "phone"] as const) {
         };
         await page.route(identity, pause);
         try {
+          if (frame === "phone" && !inAccountMenu) {
+            assertBox(await walletTrigger.boundingBox(), initial.wallet, "Wallet with picker open");
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+          }
           const row = page.getByRole("menuitemradio").and(page.locator(`[title="${target === "privy" ? ALTERNATE_ADDRESS : directAddress}"]`));
           await row.click();
           await assertRequest(waiting.promise, "GET", target);
           await nextPaint(page);
-          assertBox(await walletTrigger.boundingBox(), before.wallet, "Wallet verifying");
+          const pendingWallet = inAccountMenu ? walletTrigger : page.locator('[data-header-wallet="loading"]:visible');
+          assertBox(await pendingWallet.boundingBox(), before.wallet, "Wallet verifying");
+          if (!inAccountMenu) assert.equal(await walletTrigger.count(), 0, "the previous wallet cannot be opened");
           assertBox(await profile.boundingBox(), before.profile, "Profile verifying");
-          assert.equal(await walletTrigger.getAttribute("aria-label"), previousLabel);
           assert.equal(await page.locator(signIn).count(), 0);
           await page.getByLabel("Switching wallets", { exact: true }).or(page.getByText("Switching wallets", { exact: true })).first().waitFor({ state: "attached" });
           assertStable(await framesOf(page), initial, { signedInReload: true });
-          if (frame === "desktop" && path === "/") {
-            await page.locator('[data-header-balance="loading"]').waitFor();
+          if (frame === "desktop") {
+            const money = page.locator("[data-header-money]");
+            assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
+            assertBox(await money.locator('[data-header-balance="loading"]').boundingBox(), before.balance, "Balance verifying");
+            assertBox(await money.locator('[data-header-preset="loading"]').boundingBox(), before.preset, "Preset verifying");
             await page.locator("body").press("p");
             assert.equal(await page.locator("#pf-sheet, #wal-sheet").count(), 0);
           }
@@ -615,7 +684,7 @@ for (const frame of ["desktop", "phone"] as const) {
             assert.equal(await walletTrigger.getAttribute("aria-label"), previousLabel);
             assertStable(await framesOf(page), initial, { signedInReload: true });
             await page.keyboard.press("Escape");
-            if (path === "/launch") await page.keyboard.press("Escape");
+            if (inAccountMenu) await page.keyboard.press("Escape");
           } else {
             const reload = page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame() });
             release.resolve();

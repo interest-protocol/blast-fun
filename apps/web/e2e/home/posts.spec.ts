@@ -91,6 +91,15 @@ for (const frame of FRAMES) {
     if (!posts) return;
     await eventually(async () => (await posts.ids()).length === 3, "three posts");
     assert.deepEqual(await posts.ids(), [MOON_POST, AUG_POST, SNOW_POST]);
+    const signals = posts.panel.getByRole("article", { name: /bonding curve/ });
+    const first = signals.first();
+    await first.waitFor();
+    assert.match(await first.innerText(), /Trading picked up in 5m|Near graduation/);
+    await signals.filter({ hasText: "Near graduation" }).first().waitFor();
+    assert.match((await first.getByRole("link").getAttribute("href")) ?? "", /^\/coin\//);
+    await first.getByRole("button", { name: /^Quick buy/ }).waitFor();
+    await posts.page.getByRole("tab", { name: "Latest", exact: true }).click();
+    assert.equal(await signals.count(), 0);
     // The phone card draws the post's words in place of the desktop's headline (Mobile.dc.html `.hp`).
     assert.match((await posts.post(AUG_POST).innerText()).replace(/\s+/g, " "), frame === "phone" ? /August graduated clean/ : /Called/);
   });
@@ -156,6 +165,10 @@ for (const frame of FRAMES) {
     const post = posts.post(AUG_POST);
     await point(post);
     const pill = post.getByRole("button", { name: /^Quick buy/ });
+    const amount = (await pill.getAttribute("aria-label"))?.split(" ")[2];
+    assert.ok(amount);
+    assert.equal(await pill.innerText(), frame === "phone" ? `Buy ${amount}` : amount);
+    assert.equal(await pill.locator("img").getAttribute("src"), "/blast-ui/coins/sui.svg");
     await pill.click();
     const request = await posts.wallet.next(15_000);
     assert.equal(request.kind, "signTransaction");
@@ -216,12 +229,57 @@ test("desktop: Top puts the most rocketed posts first, Latest puts them back", a
   await eventually(async () => (await posts.ids())[0] === MOON_POST, "MOON first again");
 });
 
-test("desktop: the rail lists a coin talked about twice, with its market cap", async (t) => {
+test("desktop: the rail aligns with the first post and lists two trades, with its market cap", async (t) => {
   const posts = await openPosts(t, "desktop", { waitForLive: false }, (page) => ({ ...page, items: [...page.items, ...older(page.items.slice(0, 1), 950)] }));
   assert.ok(posts, "Posts must be mounted");
   const rail = posts.page.getByRole("complementary", { name: "Post highlights" });
-  await rail.getByRole("heading", { name: "Talked about" }).waitFor();
-  const moon = rail.getByRole("link", { name: /^MOON, 2 posts/ });
+  await rail.getByRole("heading", { name: "Trade activity" }).waitFor();
+  const moon = rail.getByRole("link", { name: /^MOON, 2 trades/ });
   await moon.waitFor();
+  const top = (locator: Locator) => locator.evaluate((node) => node.getBoundingClientRect().top);
+  assert.equal(await top(rail.locator("section").first()), await top(posts.panel.getByRole("article").first()));
+  const backgrounds = await posts.panel.locator(".hp-feed, .hp-grid").evaluateAll((layers) => layers.map((layer) => {
+    const style = getComputedStyle(layer);
+    return [style.backgroundImage, style.backgroundColor];
+  }));
+  assert.deepEqual(backgrounds, Array(2).fill(["none", "rgba(0, 0, 0, 0)"]), "the page shows through every gap between desktop posts");
   assert.match((await moon.getAttribute("aria-label")) ?? "", /market cap \$/);
 });
+
+test("desktop: Shift-click on a post opens the amount picker without signing", async (t) => {
+  const posts = await openPosts(t, "desktop", { signedIn: true, waitForLive: false });
+  assert.ok(posts);
+  const pill = posts.post(AUG_POST).getByRole("button", { name: /^Quick buy/ });
+  await pill.hover();
+  await posts.page.getByText("Shift-click to set the amount", { exact: true }).filter({ visible: true }).waitFor();
+  await pill.click({ modifiers: ["Shift"] });
+  await posts.page.getByRole("dialog", { name: /Buy AUG/ }).waitFor();
+  assert.equal(posts.wallet.requests().length, 0);
+});
+
+for (const frame of FRAMES) {
+  test(`${frame}: consecutive trades fold across pages and expand in place`, async (t) => {
+    const cursors: string[] = [];
+    const posts = await openPosts(t, frame, { waitForLive: false }, (page, cursor) => {
+      if (cursor) cursors.push(cursor);
+      const first = page.items.slice(0, 1);
+      if (!cursor) return { ...page, items: first, next_cursor: "more-trades" };
+      if (cursor === "more-trades") return { ...page, items: older(first, 950), next_cursor: "more-posts" };
+      return { ...page, items: older(page.items.slice(1), 900), next_cursor: null };
+    });
+    assert.ok(posts);
+    await posts.page.getByRole("tab", { name: "Latest", exact: true }).click();
+    const olderPosts = posts.page.getByRole("button", { name: "Load older posts" });
+    await olderPosts.waitFor();
+    assert.deepEqual(cursors, ["more-trades"]);
+    assert.deepEqual(await posts.ids(), [MOON_POST]);
+    await olderPosts.click();
+    const toggle = posts.page.getByRole("button", { name: "Show 1 more trade for $MOON" });
+    await toggle.click();
+    await eventually(async () => (await posts.ids()).length === 4, "all trades");
+    assert.deepEqual(await posts.ids(), [MOON_POST, "a:950:1:0:0", "a:900:1:0:0", "a:899:1:0:0"]);
+    await posts.page.getByRole("button", { name: "Show fewer trades for $MOON" }).click();
+    assert.deepEqual(await posts.ids(), [MOON_POST, "a:900:1:0:0", "a:899:1:0:0"]);
+    assert.deepEqual(cursors, ["more-trades", "more-posts"]);
+  });
+}

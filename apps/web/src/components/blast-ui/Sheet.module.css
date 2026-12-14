@@ -88,10 +88,11 @@
  * under it. The shadow is a background fixed to the sheet's edge; a
  * card-coloured cover at the end of the content scrolls over it, so it is gone
  * once the end is reached and never shows on a sheet that fits. A CTA or dock
- * already holds that edge.
+ * already holds that edge. Glass has its own sheen, which would otherwise
+ * be squeezed into the bottom strip by the shadow sizing.
  */
 /* Longhands only: a browser without color-mix drops the cue and keeps the card colour. */
-.sheet:not(.hasCta, .hasDock) {
+.sheet:not(.hasCta, .hasDock, :global(.k-glass-thick)) {
   background-image:
     linear-gradient(transparent, var(--card) 70%),
     radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--ink) 22%, transparent), transparent);
@@ -101,7 +102,8 @@
   background-attachment: local, scroll;
 }
 
-.close {
+/* Keep the icon button out of flow even when Controls loads after Sheet. */
+.sheet .close {
   position: absolute;
   top: 1rem;
   right: 1rem;

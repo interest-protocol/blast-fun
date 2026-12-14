@@ -14,6 +14,32 @@ async function settled(control: Locator) {
   });
 }
 
+async function checkComposition(card: Locator) {
+  const layout = await card.evaluate(node => {
+    const action = node.querySelector("[data-launch]")!;
+    const finish = action.parentElement!;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const gap = (el: Element) => parseFloat(getComputedStyle(el).rowGap) / rem;
+    const dividers = [...node.querySelectorAll("div, dl, fieldset, hr")].filter(el => {
+      if (el.clientWidth < node.clientWidth * 0.75 || el.matches("[data-ui-field], [data-ui-select]")) return false;
+      const style = getComputedStyle(el);
+      return parseFloat(style.borderTopWidth) || parseFloat(style.borderBottomWidth);
+    });
+    const first = finish.firstElementChild!.getBoundingClientRect();
+    const last = action.previousElementSibling!.getBoundingClientRect();
+    return {
+      oneRule: dividers.length === 1 && dividers[0] === finish && getComputedStyle(finish).borderTopWidth === "1px",
+      cardGap: gap(node),
+      optionsGap: gap(node.querySelector('[data-f="first_buy"]')!.closest("fieldset")!.parentElement!),
+      beforeCosts: (first.top - finish.getBoundingClientRect().top - 1) / rem,
+      beforeAction: (action.getBoundingClientRect().top - last.bottom) / rem,
+    };
+  });
+  assert.ok(layout.oneRule, "only the cost review has a structural hairline");
+  assert.ok(layout.cardGap >= 0.99 && layout.optionsGap >= 0.99, JSON.stringify(layout));
+  assert.ok(layout.beforeCosts >= 1.49 && layout.beforeAction >= 0.99, JSON.stringify(layout));
+}
+
 async function visibleAboveBar(control: Locator) {
   await control.evaluate(node => new Promise<void>((resolve, reject) => {
     const until = performance.now() + 3000;
@@ -50,7 +76,7 @@ for (const frame of ["phone", "desktop"] as const) {
       assert.equal(await pair.locator(":scope > svg").count(), selected ? 1 : 0, "the current pair also has a checkmark");
       assert.equal(await pair.locator(".sr-only").textContent(), symbol);
     }
-    const units = settings.locator('dd [title="SUI"]');
+    const units = settings.locator('dl:not([aria-label]) dd [title="SUI"]');
     await units.nth(1).waitFor();
     assert.equal(await units.locator("svg").count(), 2);
     assert.deepEqual(await units.locator(".sr-only").allTextContents(), ["SUI", "SUI"]);
@@ -85,6 +111,7 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.ok(before.height >= 52 && before.height <= 56);
     await fees.click();
     await settled(settings);
+    await checkComposition(settings.locator(".k-card").filter({ has: page.locator("[data-launch]") }));
     assert.equal(await graduation.getAttribute("aria-expanded"), "true");
     assert.ok(Math.abs((await fees.boundingBox())!.y - before.y) < 2, "opening Fees keeps the tapped row still");
     await visibleAboveBar(field(page, "creator_fee_bps"));
@@ -112,8 +139,8 @@ for (const frame of ["phone", "desktop"] as const) {
     await settled(settings);
     assert.match(await button(page, /^Advanced/).innerText(), /110% total/);
     // Only press on a verified invalid draft. This must reopen both nested panels.
-    await settings.getByText("Fix the fees to launch.").waitFor();
-    await settings.locator("[data-launch]").click();
+    assert.ok(await settings.locator("[data-launch]").isDisabled());
+    await settings.getByText("Fix the fees to launch.").click();
     await visibleAboveBar(settings.locator('[data-err="fee_total"]'));
     assert.deepEqual(wallet.requests(), []);
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -265,8 +292,8 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
   const upload = page.waitForResponse(response => response.url().includes("/logo?") && response.request().method() === "PUT");
   await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
   assert.ok((await upload).ok());
-  await settings.getByText("Publishing gas", { exact: true }).waitFor();
-  await settings.getByText("Registration & launch gas", { exact: true }).waitFor();
+  await settings.getByText("Network gas", { exact: true }).waitFor();
+  await settings.getByText("At signing", { exact: true }).waitFor();
   assert.doesNotMatch(await settings.innerText(), /Blast covers publishing gas|Your wallet pays registration/);
   await button(page, /^Preview/).click();
   const preview = page.getByRole("dialog");
@@ -284,7 +311,17 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
   await button(page, /^Upload logo/).waitFor();
   await reset.waitFor({ state: "hidden" });
   assert.equal(await name.inputValue(), "");
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  const toast = page.locator("[data-sonner-toast]").filter({ has: undo });
+  await settled(toast);
+  const title = await toast.getByText("Draft reset", { exact: true }).boundingBox();
+  const action = await undo.boundingBox();
+  const dismiss = await toast.getByRole("button", { name: "Dismiss" }).boundingBox();
+  assert.ok(title && action && dismiss);
+  assert.ok(title.x + title.width <= action.x && action.x + action.width <= dismiss.x);
+  assert.ok(Math.abs(title.y + title.height / 2 - action.y - action.height / 2) < 1);
+  assert.ok(Math.min(action.width, action.height, dismiss.width, dismiss.height) >= 44);
+  await undo.click();
   await button(page, /^Replace logo/).waitFor();
   assert.equal(await name.inputValue(), "Northern Lights");
   await page.getByText("Restored draft saved").waitFor();
@@ -309,8 +346,9 @@ test("failed logo upload leaves the draft editable and the requirement visible",
   const action = page.locator("[data-launch]");
   await field(page, "name").fill("Northern Lights");
   await field(page, "symbol").fill("GLOW");
-  await page.getByText("Add a logo to launch.").waitFor();
-  await action.click();
+  await page.getByText("Add logo").waitFor();
+  assert.ok(await action.isDisabled());
+  await page.getByText("Add logo").click();
   await field(page, "logo").and(page.locator(":focus")).waitFor();
   assert.equal(await field(page, "logo").getAttribute("aria-describedby"), "cr-error-logo");
   assert.equal(await field(page, "logo").getAttribute("aria-invalid"), "true");
@@ -327,7 +365,8 @@ test("failed logo upload leaves the draft editable and the requirement visible",
     hold.resolve();
   }
   await button(page, /^Upload logo/).waitFor();
-  await page.getByText("Add a logo to launch.").waitFor();
+  await page.getByRole("button", { name: "Upload the logo again." }).waitFor();
+  assert.ok(await action.isDisabled());
   assert.equal(await field(page, "symbol").inputValue(), "GLOW");
   assert.deepEqual(wallet.requests(), []);
 });
@@ -337,7 +376,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const { page } = await openHome(t, { frame, path: "/launch", signedIn: true, reducedMotion: true });
     const form = page.locator("[data-launch-page]");
     const action = form.locator("[data-launch]");
-    const sizes = frame === "phone" ? [[390, 844], [320, 680], [407, 850]] : [[1440, 900], [1280, 800], [1221, 656], [1014, 572], [768, 1024]];
+    const sizes = frame === "phone" ? [[390, 844], [320, 680], [407, 850]] : [[1440, 900], [1280, 800], [1221, 656], [1049, 610], [1014, 572], [768, 1024]];
     const card = form.locator(".k-card:visible").filter({ has: page.locator("[data-launch]") });
     await card.getByTitle("Wallet balance").waitFor();
     const hold = Promise.withResolvers<void>();
@@ -364,7 +403,7 @@ for (const frame of ["phone", "desktop"] as const) {
         heights.set(width, await loading.evaluate(node => node.getBoundingClientRect().height));
       }
       hold.resolve();
-      await card.getByText("Checking SUI balance…").waitFor();
+      await action.getByRole("status", { name: "Checking SUI balance…" }).waitFor();
       assert.ok(await action.isDisabled());
       assert.equal(await button(page, /^Check draft/).count(), 0);
       for (const [width, height] of sizes) {
@@ -376,7 +415,7 @@ for (const frame of ["phone", "desktop"] as const) {
       hold.resolve();
       balance.resolve();
     }
-    await card.getByText("Add a name, a ticker and a logo to launch.").waitFor();
+    await card.getByText("Add name, ticker and logo").waitFor();
     await page.evaluate(() => document.fonts.ready);
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
@@ -384,18 +423,19 @@ for (const frame of ["phone", "desktop"] as const) {
       const bounds = await card.evaluate(node => {
         const { width, height, x, y } = node.getBoundingClientRect();
         const rail = document.querySelector("[data-shell-rail]")!.getBoundingClientRect().right;
-        const offset = x + width / 2 - (document.documentElement.clientWidth + rail) / 2;
+        // The shell reserves a stable scrollbar gutter even when the form fits.
+        const offset = x + width / 2 - (document.body.getBoundingClientRect().right + rail) / 2;
         return { width, height, y, offset };
       });
       assert.ok(Math.abs(heights.get(width)! - bounds.height) < 4, `${width}: loading ${heights.get(width)}, ready ${bounds.height}`);
       assert.ok(bounds.width <= 720 && bounds.y > 0);
       assert.ok(Math.abs(bounds.offset) <= 1, `${width}: form is off center by ${bounds.offset}px`);
       assert.ok(await form.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      if (width === 320 || width === 1014) await action.scrollIntoViewIfNeeded();
-      if (width === 320) await action.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
+      await checkComposition(card);
+      await action.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
       const nav = await page.locator("[data-shell-tabbar]").boundingBox();
       const rect = (await action.boundingBox())!;
-      assert.ok(rect.y + rect.height <= (nav?.y ?? height), `${width}: Launch must clear the navigation`);
+      assert.ok(rect.y >= 0 && rect.y + rect.height <= (nav?.y ?? height), `${width}: Launch must clear the navigation`);
     }
   });
 }

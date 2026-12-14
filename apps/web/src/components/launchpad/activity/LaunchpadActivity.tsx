@@ -10,7 +10,7 @@ import type { Exact } from "@blast/core/web/exact-amount.ts";
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
 import { tabMarketStream } from "../market-stream-hub";
 import { useMarketPoll } from "../use-market-poll";
-import { readActivityPage, readFlow } from "./activity-client";
+import { createActivityReader, readFlow } from "./activity-client";
 import { browserAnchorPorts, keepAnchorInView } from "./anchor-keeper";
 import { createActivityFeed, linkTarget, listStart, shownActivity } from "./activity-feed";
 import { followLiveTrades } from "./activity-live";
@@ -83,11 +83,12 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const deployment = source.expected?.deployment ?? null;
   const [feed] = useState(() => {
     const dependencies = browserMarketDependencies(network && deployment ? { network, deployment } : null);
+    const readPage = createActivityReader(launchId);
     return createActivityFeed({
       start,
       initialActivity,
       reads: {
-        activity: (cursor, at) => readActivityPage(launchId, cursor, atCheckpoint(dependencies, at)),
+        activity: (cursor, at) => readPage(cursor, atCheckpoint(dependencies, at)),
         flow: (at) => readFlow(launchId, atCheckpoint(dependencies, at)),
       },
     });

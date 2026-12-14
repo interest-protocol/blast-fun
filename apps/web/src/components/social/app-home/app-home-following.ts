@@ -3,7 +3,8 @@ import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/
 
 import { servedUsd } from "@blast/core/lib/format.ts";
 
-import { APP_HOME_LIVE_POOLS, rowPool, statKey } from "./app-home-live";
+import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { rowPool, statKey } from "./app-home-live";
 
 const FOLLOWING_PROGRESS_CUT_BPS = 4_000;
 const NO_LINKS = Object.freeze({ x: null, telegram: null, website: null });
@@ -180,7 +181,7 @@ export function followingHasMore(read: readonly FollowingPageNumber[]): boolean 
   return last !== undefined && last.page < last.pages && read.length < FOLLOWING_PAGE_CAP;
 }
 
-/** The pools to stream for the Following rows in view, capped as the board's are. */
+/** The pools to stream for the Following rows in view, up to the full Home page. */
 export function followingPools(rows: readonly AppHomeCoin[], inView: ReadonlySet<string>): readonly string[] {
   const pools = new Set<string>();
   for (const row of rows) {
@@ -188,7 +189,7 @@ export function followingPools(rows: readonly AppHomeCoin[], inView: ReadonlySet
     const pool = rowPool(row);
     if (pool) pools.add(pool);
   }
-  return [...pools].slice(0, APP_HOME_LIVE_POOLS).toSorted();
+  return [...pools].slice(0, MARKET_STREAM_BUDGET.maxSetPools).toSorted();
 }
 
 /** Top traders: named accounts with a public, positive PnL, best first as the read ranks them. */

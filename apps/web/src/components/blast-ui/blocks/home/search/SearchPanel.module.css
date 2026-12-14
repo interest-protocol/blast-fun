@@ -10,6 +10,9 @@
 
 .short { width: 32%; }
 
+[data-blast-ui] .panel .results:empty { flex: none; padding: 0; }
+.feedback { flex: 1; display: grid; overflow: auto; }
+
 .panel {
   display: flex;
   flex: 1;

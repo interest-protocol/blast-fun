@@ -8,6 +8,7 @@ import { QueryClient, useQuery } from "@tanstack/react-query";
 import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
 import { APP_HOME_DEFAULT_PREFS, type AppHomePrefs } from "../app-home-model.ts";
 import { hasCurrentHomeLane } from "../use-home-board.ts";
@@ -25,7 +26,7 @@ function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT
     initialData: pending ? undefined : { window: "24h", clock_ms: 0, columns: emptyBoard, as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } },
   }, new QueryClient());
   return <LaunchesPanel
-    personal={{ controls: <></>, key: "", notice: failed ? <>Positions unavailable</> : null, waiting: false, failed, active: failed, filter: (lanes) => lanes }}
+    personal={{ held: false, followed: false, reason: null, clear: noop, controls: <></>, key: "", notice: failed ? <>Positions unavailable</> : null, waiting: false, failed, active: failed, filter: (lanes) => lanes }}
     balances={null}
     board={pending ? null : emptyBoard}
     figuresOf={() => { throw new Error("The fixture has no coins"); }}
@@ -85,17 +86,18 @@ test("a remembered lane is the server's first frame: the desktop grid and the ph
   assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard heading="Launches" page={0} pages={pages} view="grid" />), /data-start/, "the first lane needs no shift");
 });
 
-test("the settled phone grid shows the mascot inside its swipeable lane", () => {
+test("the settled phone list and grid show the mascot inside its swipeable lane", () => {
   const pages = [
     { key: "new", label: "New", rows: null },
-    { key: "graduating", label: "Bonding", rows: null, emptyGridTitle: "Curves with bonding progress appear here" },
+    { key: "graduating", label: "Bonding", rows: null, empty: <HomeEmpty title="Curves with bonding progress appear here" /> },
   ];
   const props = { heading: "Launches", pages, page: 1 };
   const html = renderToStaticMarkup(<PhoneListCard {...props} view="grid" />);
   assert.match(html, mascot);
   assert.match(html, /Curves with bonding progress appear here/);
   assert.match(html, /class="ln-pg nosb[^"]*".*aria-label="Bonding"[^>]+role="tabpanel"><div[^>]+role="status"><picture/);
-  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} view="list" />), mascot);
+  assert.match(renderToStaticMarkup(<PhoneListCard {...props} view="list" />), mascot);
+  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} page={0} view="list" />), mascot);
   assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} loading view="grid" />), mascot);
 });
 

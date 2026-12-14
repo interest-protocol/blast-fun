@@ -5,7 +5,6 @@ import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
-import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
@@ -532,7 +531,7 @@ function LatestButton({ away, priceRange, onLatest }: Readonly<{ away: Signal<nu
   if (axis === null) return null;
   return <div className={styles.latest} {...dyn({ insetInlineEnd: axis + 8 })}>
     <Button variant="ink" size="sm" onClick={onLatest} aria-label={priceAxis === null ? "Back to the newest bar" : "Reset chart view"}>
-      {priceAxis === null ? "Latest" : "Reset"} <NextIcon />
+      {priceAxis === null ? "Latest" : "Reset"}
     </Button>
   </div>;
 }

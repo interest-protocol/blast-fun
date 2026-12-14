@@ -1,6 +1,6 @@
 "use client";
 
-import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profilePath } from "#web/components/blast-ui/nav.ts";
+import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profilePath } from "#web/components/blast-ui/nav.ts";
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
@@ -33,6 +33,7 @@ import { LiveQueries } from "./LiveQueries";
 import { TapeNames } from "./buy-alerts/TapeNames";
 import { ShellPortfolioProvider } from "./shell-portfolio-context";
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
+import { WalletUnlinkHost } from "./settings/WalletUnlinkHost";
 import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
@@ -90,7 +91,7 @@ function useSocialHeader({
   message?: string;
   sessionIdentity: ReturnType<typeof useSocialAccount>["sessionIdentity"];
 }>) {
-  const stable = pathname === LAUNCH_PATH;
+  const stable = pathname === LAUNCH_PATH || (pathname !== null && profileCallsignOf(pathname) !== null);
   const state = useHeaderAccountState();
   const switchingWallet = useAccountSwitchPending();
   const headerSession = useHeaderSession(stable ? null : initialSession, {
@@ -104,8 +105,14 @@ function useSocialHeader({
     signingOut: viewer.signingOut,
     sessionIdentity,
   });
+  // Home can paint the verified photo from the server. Keep the menu inert until
+  // the browser resolves its account, so it never opens without a Profile link.
+  const desktopSeed = isHomePath(pathname) && headerSession.signedIn && status === "loading"
+    ? { ...headerSession, viewerLoading: true }
+    : headerSession;
   return {
     headerSession,
+    desktopSession: shellHeaderSession(desktopSeed, { state, switchingWallet }),
     headerActions: stable ? { state, switchingWallet, accountError: message } : undefined,
     previewAvatar: viewer.signingOut ? null : shellViewer?.avatarUrl ?? initialAvatar,
   };
@@ -127,11 +134,13 @@ function SocialShellContent({
   const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
   const watchlistViewerKey = viewerStoreKey(viewer.signedIn, shellViewer?.accountId ?? viewer.callsign, viewer.sessionIdentity);
-  const { headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message });
+  const { desktopSession, headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message });
   const warmSettings = useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
   const setSound = useSoundSwitch();
+  // Home has its own verified-wallet summary. Keep the shared invalidation
+  // callback, but wait for a route that displays the all-wallet total to read it.
   const portfolio = useShellPortfolio({
-    enabled: viewer.signedIn,
+    enabled: viewer.signedIn && !isHomePath(pathname),
     accountId: shellViewer?.accountId ?? null,
     getAccessToken: viewer.getAccessToken,
   });
@@ -167,7 +176,7 @@ function SocialShellContent({
       desktopHeader={
         <ShellDesktopHeader
           home={isHomePath(pathname)}
-          session={shellHeaderSession(headerSession, headerActions)}
+          session={desktopSession}
           onAccountMenuOpen={warmSettings}
           signInHref={signInHref(pathname)}
           profileHref={shellViewer?.callsign ? profilePath(shellViewer.callsign) : null}
@@ -190,6 +199,7 @@ function SocialShellContent({
       overlays={
         <>
           <SignInSheet />
+          <WalletUnlinkHost key={watchlistViewerKey} />
           <SearchSheet />
           <CoinsOverlay />
           <CelebrationHost />

@@ -1,5 +1,7 @@
 "use client";
 
+import { PieIcon } from "#web/components/blast-ui/Icons.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import clsx from "clsx";
 import { Dialog } from "@base-ui/react/dialog";
 
@@ -434,7 +436,9 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
 function CoinList({ coins, firstHeld, onSwap, portfolio }: Readonly<{ coins: DesktopPortfolioProps["coins"]; firstHeld: number; onSwap?: (key: string) => void; portfolio: DesktopPortfolioProps }>) {
   let body: ReactNode;
   if (coins === null) body = <SkeletonCoins />;
-  else if (coins.length === 0) body = <li className={clsx("pf-r k-row-sub", styles.state)}>Your first buy lands here.</li>;
+  else if (coins.length === 0) body = <li><EmptyState compact icon={<PieIcon />} title="No coins in this wallet">
+    Your first buy lands here.
+  </EmptyState></li>;
   else body = coins.map((coin, index) => <Row coin={coin} gap={index > 0 && index === firstHeld} key={coin.key} onSwap={onSwap} portfolio={portfolio} />);
   return (
     <ul aria-busy={coins === null || undefined} aria-label="Your coins" className={clsx("pf-list", styles.list, coins === null ? "k-sk-list" : "")}>

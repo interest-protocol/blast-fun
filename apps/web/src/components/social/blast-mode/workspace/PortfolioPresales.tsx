@@ -1,4 +1,5 @@
 "use client";
+import { SearchIcon, HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -69,8 +70,8 @@ export function PortfolioPresales({ scope, getAccessToken }: Readonly<{ scope: s
     {read.isError && <RefreshFailed title="Positions could not refresh" />}
     {assets.isError && <RefreshFailed onRetry={() => void assets.refetch()} retryLabel="Retry presale references" title="Presale references could not load">Positions are still shown.</RefreshFailed>}
     {rows.length === 0 ? term
-      ? <EmptyState action={<Button onClick={() => change({ search: "", page: 1 })} size="sm">Clear search</Button>} compact role="status" title="No matching positions" />
-      : <EmptyState compact role="status" title="No presale positions yet" /> : (
+      ? <EmptyState icon={<SearchIcon />} action={<Button onClick={() => change({ search: "", page: 1 })} size="sm">Clear search</Button>} compact role="status" title="No matching positions" />
+      : <EmptyState compact icon={<HelmetMark />} role="status" title="No presale positions yet">Open Presales to see what’s live.</EmptyState> : (
       <PortfolioRows label="Portfolio positions">
         {rows.map(row => <PortfolioPresaleRow key={row.presale.presale_id} row={row} hidden={hidden}
           now={assets.data?.clock_ms ?? read.dataUpdatedAt} coins={assets.data?.coins} referencesPending={assets.isPending} />)}
