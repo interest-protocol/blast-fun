@@ -217,3 +217,17 @@ test("the server reads and validates its configuration once", async (t) => {
   assert.equal(webConfig(), first);
   assert.equal(webConfig().boostsUrl, "https://boosts.blast.test/");
 });
+
+test("Telegram pairing requires explicit enablement", () => {
+  assert.equal(parseWebConfig(production).telegramEnabled, false);
+  assert.equal(parseWebConfig({ ...production, BLAST_TELEGRAM_ENABLED: "true" }).telegramEnabled, true);
+});
+
+test("the Telegram deposit address has an independent non-production kill switch", () => {
+  const pilot = { ...preview, BLAST_TELEGRAM_ENABLED: "true" };
+  assert.equal(parseWebConfig(pilot).telegramDepositsEnabled, false);
+  assert.equal(parseWebConfig({ ...pilot, BLAST_TELEGRAM_AI_DEPOSITS_ENABLED: "true" }).telegramDepositsEnabled, true);
+  assert.equal(parseWebConfig({
+    ...production, BLAST_TELEGRAM_ENABLED: "true", BLAST_TELEGRAM_AI_DEPOSITS_ENABLED: "true",
+  }).telegramDepositsEnabled, false);
+});

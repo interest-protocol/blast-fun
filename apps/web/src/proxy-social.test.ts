@@ -24,10 +24,10 @@ const validator = createPresaleValidator();
 const ROOT_WITH_QUERY = "/?ref=abc&utm_source=x";
 // UI-02/03: `/p/<post id>` is a post permalink, let through like `/crew/*`.
 const SOCIAL_PAGES = ["/crew/kai", "/feed", "/p/a-1200-0-0-0"];
-const SOCIAL_APIS = ["/api/social/me", "/api/social"];
+const SOCIAL_APIS = ["/api/social/me", "/api/social/me/wallet?identity=1", "/api/social"];
 /** OA-4: profiles live at `/@<callsign>`; `|marked` sends the rewrite's own marker header. */
 const PROFILE_PATHS = ["/@kai", "/@kai?tab=calls", "/crew/kai?tab=calls", "/crew/kai|marked"];
-const PATHS = ["/", ROOT_WITH_QUERY, ...SOCIAL_PAGES, ...SOCIAL_APIS, ...PROFILE_PATHS, "/presale", "/sign-in", "/privacy"];
+const PATHS = ["/", ROOT_WITH_QUERY, ...SOCIAL_PAGES, ...SOCIAL_APIS, ...PROFILE_PATHS, "/telegram", "/api/social/telegram", "/presale", "/sign-in", "/privacy"];
 
 type Answer = Readonly<{
   status: number;
@@ -79,7 +79,7 @@ for (const path of ${JSON.stringify(PATHS)}) {
 process.stdout.write(JSON.stringify(answers));
 `;
 
-type Flags = Readonly<{ social?: string; experience?: string }>;
+type Flags = Readonly<{ social?: string; experience?: string; telegram?: string }>;
 
 async function throughProxy(flags: Flags): Promise<Record<string, Answer>> {
   const environment: NodeJS.ProcessEnv = {
@@ -90,6 +90,7 @@ async function throughProxy(flags: Flags): Promise<Record<string, Answer>> {
     BLAST_INFRA_ORIGIN: INFRA_ORIGIN,
     NEXT_PUBLIC_BLAST_INFRA_ORIGIN: INFRA_ORIGIN,
   };
+  if (flags.telegram !== undefined) environment.BLAST_TELEGRAM_ENABLED = flags.telegram;
   if (flags.social !== undefined) environment.BLAST_SOCIAL_ENABLED = flags.social;
   if (flags.experience !== undefined) environment.BLAST_EXPERIENCE_ENABLED = flags.experience;
   const { stdout } = await promisify(execFile)(
@@ -228,4 +229,16 @@ test("T-006-AC-2: with the social feed off, /api/social/* answers the published 
     }
   }
 
+});
+
+test("Telegram page and relay are opt-in and use the standard browser policy", async () => {
+  const off = outcome({ social: "true" });
+  assert.equal(off["/telegram"]!.status, 404);
+  assertJsonNotFound(off["/api/social/telegram"]!, "disabled relay");
+  const on = await throughProxy({ social: "true", telegram: "true" });
+  const pairing = on["/telegram"]!;
+  assert.ok(pairing.next);
+  assert.ok(on["/api/social/telegram"]!.next);
+  assert.equal(pairing.csp, pairing.forwardedCsp);
+  assert.deepEqual(connectSources(pairing.csp), connectSources(on["/sign-in"]!.csp));
 });

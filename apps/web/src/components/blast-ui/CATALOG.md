@@ -198,6 +198,40 @@ The optional sale key gives the Blast Feel animation its landing target.
 | --- | --- | --- |
 | `sheet-stack` | Open filters over a phone sheet | phone |
 
+### TelegramPanel
+
+[TelegramPanel.tsx](TelegramPanel.tsx) · examples [TelegramPanel.example.tsx](TelegramPanel.example.tsx) · `/dev/ui#TelegramPanel`
+
+Private Telegram pairing, with optional read-only access to a separate AI wallet.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `telegram-start` | Existing account | both |
+| `telegram-busy` | Signing in | both |
+| `telegram-loading` | Loading | both |
+| `telegram-consent` | Alerts, credit usage and read-only access | both |
+| `telegram-pending` | Enter bot code | both |
+| `telegram-verifying` | Connecting | both |
+| `telegram-invalid` | Code refused | both |
+| `telegram-unconfirmed` | Unknown outcome | both |
+| `telegram-cancelling` | Cancelling | both |
+| `telegram-cancel-retry` | Retry cancellation | both |
+| `telegram-linked` | Connected | both |
+| `telegram-ai-eligible` | AI wallet setup | both |
+| `telegram-ai-active` | AI wallet balance | both |
+| `telegram-ai-deposit` | Verified deposit address | both |
+| `telegram-ai-disabled` | Deposits off | both |
+| `telegram-ai-creating` | Creating the separate AI wallet | both |
+| `telegram-ai-refresh` | Refreshing balance | both |
+| `telegram-ai-recovery` | Review owner recovery | both |
+| `telegram-ai-opening` | Verifying owner | both |
+| `telegram-ai-closed` | Privy closed | both |
+| `telegram-ai-recovery-failed` | Recovery unavailable | both |
+| `telegram-disconnected` | Disconnected, recovery available | both |
+| `telegram-disconnect-retry` | Still connected | both |
+| `telegram-retry` | Unavailable | both |
+| `telegram-missing` | Wallet missing | both |
+
 ### Ticker
 
 [Ticker.tsx](Ticker.tsx) · examples [Ticker.example.tsx](Ticker.example.tsx) · `/dev/ui#Ticker`

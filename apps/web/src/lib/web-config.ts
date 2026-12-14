@@ -44,6 +44,8 @@ export type WebConfig = Readonly<{
   coinShareImageConcurrency: number;
   /** `PRIVY_APP_ID`, trimmed; null turns Privy sign-in off. */
   privyAppId: string | null;
+  telegramEnabled: boolean;
+  telegramDepositsEnabled: boolean;
   /** `BLAST_BOOSTS_URL`: a public HTTPS link, or null for no link. */
   boostsUrl: string | null;
   /** `BLAST_NETWORK` with `BLAST_DEPLOYMENT_FINGERPRINT`: both or neither. */
@@ -105,6 +107,9 @@ export function parseWebConfig(environment: Environment): WebConfig {
     devSitePassword: optionalSecret(environment, "BLAST_DEV_SITE_PASSWORD"),
     coinShareImageConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SHARE_IMAGE_CONCURRENCY", 2, 8),
     privyAppId: environment.PRIVY_APP_ID?.trim() || null,
+    telegramEnabled: environment.BLAST_TELEGRAM_ENABLED === "true",
+    telegramDepositsEnabled: !production && environment.BLAST_TELEGRAM_ENABLED === "true" &&
+      environment.BLAST_TELEGRAM_AI_DEPOSITS_ENABLED === "true",
     boostsUrl: boostsLinkUrl(environment.BLAST_BOOSTS_URL),
     expectedDeployment: expectedDeployment(environment),
     signingChain: configuredSigningChain(environment),

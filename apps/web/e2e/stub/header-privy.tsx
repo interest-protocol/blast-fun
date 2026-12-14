@@ -11,7 +11,7 @@ const unavailable = async () => { throw new Error("Outside the local header fixt
 const signedOut: PrivyRuntime = {
   authenticated: false, user: null, getAccessToken: async () => null, logout: async () => {},
   login: () => { throw new Error("Outside the local header fixture"); },
-  initOAuth: unavailable, createWallet: unavailable, signRawHash: unavailable, enableWallets() {},
+  initOAuth: unavailable, createWallet: unavailable, openSuiRecovery: unavailable, signRawHash: unavailable, enableWallets() {},
 };
 
 /** Replaces the third-party SDK only in the opt-in loopback header tests. */

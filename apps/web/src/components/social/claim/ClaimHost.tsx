@@ -74,7 +74,7 @@ export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostVa
         // The shared `/me/wallet` read (OA-38): the address and the signer kind, fresh enough to sign with.
         const wallet = await readViewerWallet(sameViewer, () => queries.fetchQuery(walletQuery(api.getAccessToken)), signal);
         if (target.expectedWallet && wallet?.address !== target.expectedWallet) return null;
-        return blastWalletSigner(wallet, () => privy.current?.signer() ?? null);
+        return blastWalletSigner(wallet, (address) => privy.current?.signer(address) ?? null);
       };
       try {
         const deps = { api, signer };

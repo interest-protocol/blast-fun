@@ -72,7 +72,9 @@ test("an embedded withdrawal drops its signature when the account deactivates du
         <PrivyCoinSignerBridge onChange={(next) => (bridge = next)} />
       </PrivySessionContext>,
     ));
-    const signing = bridge!.signer()!.signTransaction(new Uint8Array([1, 2, 3]));
+    assert.equal(bridge!.signer(null), null);
+    assert.equal(bridge!.signer("0x" + "1".repeat(64)), null);
+    const signing = bridge!.signer(publicKey.toSuiAddress())!.signTransaction(new Uint8Array([1, 2, 3]));
     await started.promise;
     await act(async () => root.render(null));
     const rejected = assert.rejects(signing, { message: "The active account changed." });

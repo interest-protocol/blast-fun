@@ -96,7 +96,6 @@ export function useVestingWallet() {
   async function signTransaction(bytes: Uint8Array): Promise<string> {
     const address = wallet.data?.address;
     if (!address) throw new Error("Your Blast wallet is not ready yet.");
-    const embedded = privy.current?.signer();
     let signature: string;
     // A wallet session signs in its wallet, on Blast's gas (owner ruling
     // 2026-11-20); execute-reviewed sends only a sponsored review.
@@ -109,6 +108,7 @@ export function useVestingWallet() {
         throw new Error("The wallet changed the reviewed transaction.");
       signature = signed.signature;
     } else {
+      const embedded = privy.current?.signer(address);
       if (!embedded || embedded.address !== address)
         throw new Error("Your wallet is not ready. Please retry.");
       signature = await embedded.signTransaction(bytes);

@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 
 import { startPrivy, usePrivySession } from "#web/components/auth/privy-session.ts";
 
-import { findEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
+import { findEmbeddedSuiWallet, hasEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 
 import { accountSwitchSignal } from "../account-selection";
 import { useSocialViewer } from "../SignInGate";
@@ -15,12 +15,10 @@ import { loadPrivyKey } from "./load-privy-key";
 
 /** What the coins sheet needs from Privy: the embedded Sui wallet, creating it on demand, and signing with it. */
 export type PrivyCoinSigner = Readonly<{
-  /** The signed-in user's embedded Sui address, or null without one. */
-  address(): string | null;
   /** Creates the embedded Sui wallet (Sui is an extended chain: Privy never creates it at login). */
   createWallet(): Promise<void>;
   /** The sponsored-withdraw signer for the embedded wallet. */
-  signer(): WithdrawSigner | null;
+  signer(verifiedAddress: string | null): WithdrawSigner | null;
 }>;
 
 /**
@@ -47,22 +45,25 @@ export function PrivyCoinSignerBridge({ onChange }: Readonly<{ onChange: (signer
     let registered = true;
     const signal = accountSwitchSignal;
     const isActive = () => registered && !signal.aborted;
-    const embedded = () => (isActive() && latest.current?.authenticated ? findEmbeddedSuiWallet(latest.current.user) : null);
+    const embedded = (address: string | null) =>
+      address && isActive() && latest.current?.authenticated ? findEmbeddedSuiWallet(latest.current.user, address) : null;
     function signingRuntime(address: string) {
       const current = latest.current;
-      if (!current || embedded()?.address !== address) throw new Error("The active account changed.");
+      if (!current || embedded(address)?.address !== address) throw new Error("The active account changed.");
       return current;
     }
     onChange({
-      address: () => embedded()?.address ?? null,
       async createWallet() {
         if (!isActive()) throw new Error("The active account changed.");
         const current = latest.current ?? await startPrivy(load);
         if (!isActive()) throw new Error("The active account changed.");
+        if (hasEmbeddedSuiWallet(current.user)) {
+          throw new Error("Check your existing Blast wallet before creating another.");
+        }
         await current.createWallet({ chainType: "sui" });
       },
-      signer() {
-        const wallet = embedded();
+      signer(verifiedAddress) {
+        const wallet = embedded(verifiedAddress);
         if (!wallet) return null;
         return {
           fee: "sponsored",

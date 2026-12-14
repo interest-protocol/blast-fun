@@ -7,6 +7,7 @@ import { socialFollowRoutes } from "../modules/social/follows/runtime.ts";
 import { socialWatchlistRoutes } from "../modules/social/watchlist/runtime.ts";
 import { socialNotificationRoutes } from "../modules/social/notifications/runtime.ts";
 import { socialOnboardingRoutes } from "../modules/social/onboarding/runtime.ts";
+import { socialTelegramRoute } from "../modules/social/telegram/runtime.ts";
 import { socialViewerStateRoute } from "../modules/social/viewer-state/runtime.ts";
 import type { PrivateHandlers } from "./handler.ts";
 
@@ -34,5 +35,7 @@ export const SOCIAL_HANDLERS = {
   "social.notifications.read-all": (request, { client }) => socialNotificationRoutes().readAll.POST(request, client),
   "social.onboarding.shown": (request, { client }) => socialOnboardingRoutes().shown.POST(request, client),
   "social.onboarding.complete": (request, { client }) => socialOnboardingRoutes().complete.POST(request, client),
+  "social.telegram.status": (request, { client }) => socialTelegramRoute().GET(request, client),
+  "social.telegram.action": (request, { client }) => socialTelegramRoute().POST(request, client),
   "social.viewer-state": (request, { client }) => socialViewerStateRoute().POST(request, client),
 } satisfies PrivateHandlers;

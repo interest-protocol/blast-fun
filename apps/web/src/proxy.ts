@@ -223,6 +223,9 @@ function sharedPageAnswer(request: NextRequest): NextResponse | "render-not-foun
 }
 
 function routeRequest(request: NextRequest, nonce: string): NextResponse {
+  if ((request.nextUrl.pathname === "/telegram" || request.nextUrl.pathname === "/api/social/telegram") && !webConfig().telegramEnabled) {
+    return applyBrowserSecurity(notFound(request.nextUrl.pathname), nonce);
+  }
   const shared = sharedPageAnswer(request);
   if (shared instanceof NextResponse) return shared;
   const requestHeaders = new Headers(request.headers);

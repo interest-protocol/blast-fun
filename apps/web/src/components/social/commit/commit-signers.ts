@@ -47,13 +47,13 @@ export function bytesOf(base64: string): Uint8Array {
  */
 export function blastWalletSigner(
   wallet: Pick<SocialWallet, "address" | "signer"> | null,
-  embedded: () => CommitSigner | null,
+  embedded: (address: string) => CommitSigner | null,
   own: (address: string) => CommitSigner = walletCommitSigner,
 ): SponsoredSigner | null {
   const address = wallet?.address ?? null;
   if (wallet === null || address === null) return null;
   if (wallet.signer === "privy") {
-    const signer = embedded();
+    const signer = embedded(address);
     return signer?.fee === "sponsored" && normalizeSuiAddress(signer.address) === normalizeSuiAddress(address) ? signer : null;
   }
   const signer = own(address);

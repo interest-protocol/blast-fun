@@ -5,6 +5,7 @@ import type { useCreateWallet, useSignRawHash } from "@privy-io/react-auth/exten
 import type { useSignMessage, useSignTransaction, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from "react";
 
+import type { SuiRecoveryTarget } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import type { WalletMode } from "./privy-wallet-picker.ts";
 
 /**
@@ -20,6 +21,7 @@ export type PrivyRuntime = Readonly<{
   login: ReturnType<typeof useLogin>["login"];
   initOAuth: ReturnType<typeof useLoginWithOAuth>["initOAuth"];
   createWallet: ReturnType<typeof useCreateWallet>["createWallet"];
+  openSuiRecovery: (target: SuiRecoveryTarget, signal: AbortSignal) => Promise<void>;
   signRawHash: ReturnType<typeof useSignRawHash>["signRawHash"];
   enableWallets: (mode: WalletMode | null) => void;
 }>;

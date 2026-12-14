@@ -147,8 +147,8 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
             },
             suiBalance: (address) => queries.fetchQuery({ ...walletCoinBalanceQuery(address, SUI_COIN_TYPE, api.getAccessToken), staleTime: 0 }).then((balance) => balance.atoms, () => null),
             // The withdraw sheet's embedded signer signs bytes and executes nothing: the sponsored arm.
-            embedded: () => {
-              const embedded = privy.current?.signer() ?? null;
+            embedded: (address) => {
+              const embedded = privy.current?.signer(address) ?? null;
               return embedded?.fee === "sponsored" ? embedded : null;
             },
             walletSigner: walletCommitSigner,

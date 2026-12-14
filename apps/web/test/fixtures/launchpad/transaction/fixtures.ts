@@ -423,6 +423,7 @@ export function fixtureDirectWallet(
 }
 
 const PRIVY_USER = {
+  id: "did:privy:fixture-user",
   linkedAccounts: [
     {
       type: "wallet",
@@ -444,6 +445,7 @@ export function fixturePrivySession(behavior: FixtureSignerBehavior, network: st
     network,
     ready: async () => ({ authenticated: true, user: PRIVY_USER }),
     login: async () => PRIVY_USER,
+    verifyPrimary: async (userId) => userId === PRIVY_USER.id ? PRIVY_KEY.toSuiAddress() : null,
     createWallet: async () => ({ user: PRIVY_USER }),
     async signRawHash({ hash }) {
       behavior.onRequest?.();

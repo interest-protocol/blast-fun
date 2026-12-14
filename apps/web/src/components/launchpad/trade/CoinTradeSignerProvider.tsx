@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import {
   createContext,
@@ -10,13 +9,12 @@ import {
   type ReactNode,
 } from "react";
 
-import { usePrivySession } from "#web/components/auth/privy-session.ts";
+import { usePrivySession, type PrivyRuntime } from "#web/components/auth/privy-session.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useWalletSession } from "#web/components/social/WalletSession.tsx";
-import { walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
+import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import type { SocialWallet } from "@blast/core/modules/social/contracts/coins.ts";
 import { walletCommitSigner } from "#web/components/social/commit/commit-signers.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { currentPrivySigner } from "../transaction/bridge-signers";
 import { LaunchpadSignerSourceProvider } from "../transaction/LaunchpadSignerProvider";
@@ -52,52 +50,13 @@ export function CoinTradeSignerProvider(props: Props) {
 
 function PrivyTradeSignerProvider({ network, children }: Props) {
   const privy = usePrivySession();
-  const walletSession = viewerSession(useSocialViewer()) === "wallet";
-  const runtime = walletSession ? null : privy.runtime;
-  let embedded: LaunchpadSigner | null = null;
-  if (runtime?.authenticated) {
-    try {
-      embedded = currentPrivySigner(
-        { network, signRawHash: runtime.signRawHash, accessToken: runtime.getAccessToken },
-        runtime.user,
-      );
-    } catch {
-      // An incomplete embedded wallet must show recovery without crashing the coin page.
-    }
-  }
-  return (
-    <SharedTradeSignerProvider
-      embedded={embedded}
-      embeddedPending={!walletSession && !privy.ready}
-      network={network}
-    >
-      {children}
-    </SharedTradeSignerProvider>
-  );
-}
-
-function SharedTradeSignerProvider({
-  embedded,
-  embeddedPending = false,
-  network,
-  children,
-}: Readonly<{
-  embedded: LaunchpadSigner | null;
-  embeddedPending?: boolean;
-  network: string;
-  children: ReactNode;
-}>) {
   const viewer = useSocialViewer();
-  const active = viewer.signedIn && !viewer.sessionPending;
-  const query = useQuery(
-    {
-      ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? (async () => null)),
-      enabled: active,
-    },
-    useAppQueryClient(),
-  );
-  const wallet = active && !query.isError ? query.data : null;
-  const signer = canonicalSigner(wallet ?? null, embedded);
+  const walletSession = viewerSession(viewer) === "wallet";
+  const runtime = walletSession ? null : privy.runtime;
+  const query = useActiveWallet();
+  const wallet = query.isError ? null : query.wallet;
+  const embeddedPending = !walletSession && !privy.ready;
+  const signer = canonicalSigner(wallet, embeddedTradeSigner(network, runtime, wallet));
   const [session] = useState(createSessionSignerSource);
   useLayoutEffect(() => {
     session.update(signer);
@@ -132,6 +91,26 @@ function SharedTradeSignerProvider({
       </WalletContext>
     </LaunchpadSignerSourceProvider>
   );
+}
+
+function embeddedTradeSigner(
+  network: string,
+  runtime: PrivyRuntime | null,
+  wallet: SocialWallet | null,
+): LaunchpadSigner | null {
+  if (!runtime?.authenticated || wallet?.signer !== "privy" || !wallet.address) {
+    return null;
+  }
+  try {
+    return currentPrivySigner(
+      { network, signRawHash: runtime.signRawHash, accessToken: runtime.getAccessToken },
+      runtime.user,
+      wallet.address,
+    );
+  } catch {
+    // An incomplete embedded wallet must show recovery without crashing the coin page.
+    return null;
+  }
 }
 
 function canonicalSigner(
