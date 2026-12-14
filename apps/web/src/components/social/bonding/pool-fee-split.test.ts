@@ -6,7 +6,7 @@ import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 
 import { runFreshPreflight } from "#web/components/launchpad/transaction/preflight.ts";
 import { createFixtureChain, fixtureBuyAdapter, fixtureWalletSigner, FIXTURE_LAUNCH_ID, NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
-import { editHolderShare, isCurrentFeeAction, reconcileFeeSplit, sameFeeSplit, signFeeUpdate, splitShare, type FeeSplit } from "./pool-fee-split.ts";
+import { controlsPoolFees, editHolderShare, isCurrentFeeAction, reconcileFeeSplit, sameFeeSplit, signFeeUpdate, splitShare, type FeeSplit } from "./pool-fee-split.ts";
 
 const launchSplit: FeeSplit = {
   routes: [
@@ -37,6 +37,15 @@ test("fee changes preserve custom routes and accept exact decimals within the ed
   assert.equal(editHolderShare(current, "0.001"), null);
   assert.equal(editHolderShare(current, "-1"), null);
   assert.equal(editHolderShare(current, ""), null);
+});
+
+test("pool fee controls require the current cap owner even for a ready split", () => {
+  const owner = "0x" + "2".padStart(64, "0");
+  assert.equal(controlsPoolFees(owner, "0x2"), true);
+  assert.equal(controlsPoolFees(owner, "0x3"), false);
+  assert.equal(controlsPoolFees(owner, null), false);
+  assert.equal(controlsPoolFees(null, "0x2"), false);
+  assert.equal(controlsPoolFees(undefined, undefined), false);
 });
 
 test("approval is stale once the split or scheduled proposal changes", () => {
@@ -92,15 +101,17 @@ test("an active wallet switch or failed session read during approval records no 
     });
     assert.ok(outcome.status === "ready");
     let recorded = false;
+    let authorityChecked = false;
     let checked = false;
     const result = await signFeeUpdate({
       client: fixture.client, signer, review: outcome.review, canSubmit: () => true,
+      async recheckAuthority() { authorityChecked = approved; },
       async readActive() {
-        checked = approved;
+        checked = authorityChecked;
         if (change === "offline") throw new Error("offline");
         return { signer: change === "signer" ? null : signer.kind, address: change === "address" ? "0x1234" : signer.address };
       },
-      async onSigned() { recorded = true; },
+      onSigned() { recorded = true; },
     });
     assert.equal(checked, true);
     assert.equal(result.status, "signature-failed");

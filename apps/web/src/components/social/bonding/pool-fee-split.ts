@@ -15,19 +15,21 @@ type FeeSubmission = Parameters<typeof signAndSubmitOnce>[0];
 
 /** Re-read the server session after the wallet prompt. A different tab can
  * switch wallets without changing this tab's connected signer or fee cap. */
-export function signFeeUpdate({ readActive, onSigned, ...submission }: FeeSubmission & {
+export function signFeeUpdate({ recheckAuthority, readActive, onSigned, ...submission }: FeeSubmission & {
+  recheckAuthority: () => Promise<void>;
   readActive: () => Promise<{ address: string | null; signer: string | null }>;
-  onSigned: (digest: string) => Promise<void>;
+  onSigned: (digest: string) => void;
 }) {
   return signAndSubmitOnce({
     ...submission,
     async onSigned(digest) {
+      await recheckAuthority();
       const active = await readActive();
       if (!active.address || normalizeSuiAddress(active.address) !== submission.signer.address ||
         active.signer !== submission.signer.kind || submission.canSubmit?.() === false) {
         throw new Error("Active fee wallet changed");
       }
-      await onSigned(digest);
+      onSigned(digest);
     },
   });
 }
@@ -117,6 +119,12 @@ export async function readPoolFeeSplit(client: ClientWithCoreApi, deployment: Bl
 
 type FeeState = Awaited<ReturnType<typeof readPoolFeeSplit>>;
 
+// The chain permits executing an already approved split. On Coin, only the
+// current fee cap holder sees or submits any fee management action.
+export function controlsPoolFees(owner: string | null | undefined, address: string | null | undefined): boolean {
+  return Boolean(address && owner && owner === normalizeSuiAddress(address));
+}
+
 export function isCurrentFeeAction(vault: Pick<VaultState, "feeSplit" | "pendingFeeSplit">, action: FeeSplitAction): boolean {
   const pending = vault.pendingFeeSplit;
   if (action.kind === "schedule") return pending === null && sameFeeSplit(vault.feeSplit, action.current);
@@ -193,7 +201,7 @@ export function poolFeeSplitAdapter(launchId: string): LaunchpadActionAdapter<Fe
       return { value: { ...state, apply }, objects: [] };
     },
     eligibility({ vault, owner, apply }, { input, signer }) {
-      if (input.kind !== "apply" && owner !== normalizeSuiAddress(signer.address)) {
+      if (!controlsPoolFees(owner, signer.address)) {
         return { eligible: false, code: "ineligible", message: "Switch to the wallet that controls this coin’s fees." };
       }
       if (!isCurrentFeeAction(vault, input)) {

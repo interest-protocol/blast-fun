@@ -60,10 +60,13 @@ export async function submitCoinEdit({ chain, target, signer, input, reviewId, c
   const { client } = chain;
   const result = await signFeeUpdate({
     client, signer, review: prepared.outcome.review, canSubmit: current, readActive,
-    async onSigned(digest) {
+    async recheckAuthority() {
       status("Checking ownership");
       const unchanged = await checkEdit({ client, deployment }, target, input.before, signer.address);
       if (!current() || !unchanged || Date.now() >= expires) throw new Error("Coin edit expired");
+    },
+    onSigned(digest) {
+      if (Date.now() >= expires) throw new Error("Coin edit expired");
       remember(digest);
     },
   });
