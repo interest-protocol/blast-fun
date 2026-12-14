@@ -83,13 +83,17 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
   return <ToastProvider><CurveTradeSetupContext value={curveTrade}><PresetPrefsProvider initial={initialPreset}><SocialShellContent {...props} /></PresetPrefsProvider></CurveTradeSetupContext></ToastProvider>;
 }
 
+function warmCoinChart() {
+  // Overlap chart code with the route and history. Only a committed navigation pays for it.
+  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  void import("#web/components/charts/kline/KLineCoinChart.tsx").catch(() => undefined);
+}
+
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
   return <RouteFeedback onBegin={pathname => {
     if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
-    // Overlap chart code with the route and history. Only a committed navigation pays for it.
-    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
-    void import("#web/components/charts/kline/KLineCoinChart.tsx").catch(() => undefined);
+    warmCoinChart();
   }}>{children}</RouteFeedback>;
 }
 

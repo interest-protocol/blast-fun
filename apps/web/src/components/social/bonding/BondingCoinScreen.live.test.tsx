@@ -749,6 +749,7 @@ test("a missed curve trade repairs reserves once without replaying a cue or refr
   ));
   const progress = () => container.querySelector('[aria-label="Launch progress"]')?.textContent ?? "";
   const event = checkpoint + 2;
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   const fence = (at: number) => listeners.forEach(listener => listener.fence?.(CURVE_POOL_KEY, event + 100, { lastEvent: at }));
   await act(async () => fence(checkpoint));
   const baseline = progress();
@@ -768,19 +769,25 @@ test("a missed curve trade repairs reserves once without replaying a cue or refr
     else Reflect.deleteProperty(document, "hidden");
   });
   await act(async () => show(false));
-  await new Promise(resolve => setTimeout(resolve, 800));
+  await act(async () => { t.mock.timers.tick(1_000); });
   assert.equal(requests.length, 0, "no pool read while hidden");
   await act(async () => show(true));
-  await waitFor(() => requests.length > 0, "one pool read after a short hide", 3_000);
+  await act(async () => { t.mock.timers.tick(1_000); });
   assert.deepEqual(requests, [`/api/launchpad/market/pools/blast_curve/${launch.launchId}?at=${event}`]);
   assert.equal(progress(), baseline, "a hint cannot invent figures");
   const summary = curvePoolSummary("live");
   const pool = { ...summary, inputs: { ...summary.inputs as object, quote_reserve: "1500000000000" } };
   await act(async () => response.resolve(Response.json({ pool, provenance: { ...wireProvenance(Date.now()), checkpoint: event } })));
-  await waitFor(() => progress().includes("50%"), "reserve and progress catch up", 3_000);
+  assert.match(progress(), /50%/);
   assert.match(progress(), /1,500SUI left/);
   assert.equal(container.querySelector("[data-solid-activity]"), null);
   assert.equal(refresh.mock.callCount(), 0);
+  await act(async () => {
+    for (const listener of listeners) listener.stats?.({ type: "coin_stats", coin: launch.coinType, pool_key: CURVE_POOL_KEY,
+      checkpoint: event + 1, timestamp_ms: Date.now(), cursor: `${event + 1}:0:0:0`, provenance: {}, progress_bps: 5000 });
+  });
+  await act(async () => { t.mock.timers.tick(10_000); });
+  assert.equal(requests.length, 1, "matching stats after the repair do not trigger another pool read");
   await act(async () => {
     for (const listener of listeners) listener.stats?.({ type: "coin_stats", coin: launch.coinType, pool_key: CURVE_POOL_KEY,
       checkpoint: event + 1, timestamp_ms: Date.now(), cursor: `${event + 1}:0:0:0`, provenance: {}, lifecycle: "migrated" });

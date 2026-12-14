@@ -716,11 +716,7 @@ function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey:
   return { liveOn, live, stats: statsAfterRead(live.stats, checkpoint) };
 }
 
-function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected, creator }: Readonly<{
-  creator: PoolFeeSetup | null;
-  snapshot: View; page: CoinPage; details: LaunchPageDetails | null; identity: ReactNode; chart: ReactNode; activity: ReactNode; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
-}>) {
-  const phone = usePhoneLayout();
+function useMarketFigures(page: CoinPage, snapshot: View, poolKey: string | null, checkpoint: number | null, expected: ExpectedDeployment | null) {
   const { tick, missing, lastTrade, receivedAt } = useCoinTrade(snapshot.identity.coinType, poolKey, checkpoint);
   const { liveOn, live, stats } = useConfirmedCoinStats(snapshot.identity.coinType, page.confirmed, poolKey, checkpoint, expected);
   const graduated = snapshot.lifecycle === "migrated";
@@ -733,6 +729,16 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const lifecycle = stats?.lifecycle && stats.checkpoint >= (repair?.checkpoint ?? 0) ? stats.lifecycle : repair?.lifecycle ?? null;
   const figures = repair && repair.lifecycle !== "migrated" ? repair : tick;
   const view = !graduated && figures ? coinView(page, figures) : snapshot;
+  return { tick, lastTrade, receivedAt, liveOn, live, stats, graduated, lifecycle, view };
+}
+
+function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected, creator }: Readonly<{
+  creator: PoolFeeSetup | null;
+  snapshot: View; page: CoinPage; details: LaunchPageDetails | null; identity: ReactNode; chart: ReactNode; activity: ReactNode; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
+}>) {
+  const phone = usePhoneLayout();
+  const { tick, lastTrade, receivedAt, liveOn, live, stats, graduated, lifecycle, view } =
+    useMarketFigures(page, snapshot, poolKey, checkpoint, expected);
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
   // The best known price at once; after the viewer's own trade, only one that includes it.
   const priceRead = useChartPriceRead(poolKey, null, page.launchId);

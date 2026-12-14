@@ -142,6 +142,7 @@ type Observer = { coin: string; listener: CoinTradeListener; seen: string | null
 type Pool = {
   /** Pending activity cursors for this coin page only. Each is cancelled by its trade or the next fence. */
   hinted?: Set<string>;
+  hintOverflow?: number;
   cancelHint?: () => void;
   fence: number | null; seen: number; lastEvent: number; cursor: string | null; tradeCursor: string | null; resumeTrade?: string; replayThrough?: string; tapeResumed?: true; summary: unknown; coin: string | null; priceMissing?: boolean; stats?: CoinStatsFrame; relay: "waiting" | "recovering" | "unavailable"; awaiting: boolean; refences: number; cancelRefence: (() => void) | null; cancelCalm: (() => void) | null };
 /** The topics one socket streams, as the relay names them. */
@@ -474,7 +475,7 @@ function fresh(pool: Pool, frame: ChartFrame, summary: unknown): boolean {
   if (frame.type !== "trade") return true;
   if (pool.tradeCursor && compareEventCursors(frame.trade.cursor, pool.tradeCursor) <= 0) return false;
   pool.tradeCursor = frame.trade.cursor;
-  if (pool.hinted?.delete(frame.trade.cursor) && !pool.hinted.size) clearTradeHints(pool);
+  if (pool.hinted?.delete(frame.trade.cursor) && !pool.hinted.size && !pool.hintOverflow) clearTradeHints(pool);
   pool.summary = summary ?? null;
   if (frame.trade.kind !== "opening_round_fill") pool.priceMissing = frame.trade.price === null;
   return true;
@@ -483,6 +484,7 @@ function fresh(pool: Pool, frame: ChartFrame, summary: unknown): boolean {
 function clearTradeHints(pool: Pool): void {
   pool.cancelHint?.();
   pool.cancelHint = undefined;
+  pool.hintOverflow = undefined;
   pool.hinted?.clear();
 }
 
@@ -608,8 +610,9 @@ export class MarketStreamHub {
     }
     if (pool.tradeCursor && compareEventCursors(cursor, pool.tradeCursor) <= 0) return;
     const pending = pool.hinted ??= new Set();
+    if (pending.has(cursor)) return;
     if (pending.size < 64) pending.add(cursor);
-    else pool.seen = Math.max(pool.seen, at);
+    else pool.hintOverflow = Math.max(pool.hintOverflow ?? 0, at);
     if (pool.cancelHint) return;
     pool.cancelHint = this.deps.schedule(() => {
       pool.cancelHint = undefined;
@@ -618,7 +621,7 @@ export class MarketStreamHub {
   }
 
   private repairHints(connection: Connection, key: string, pool: Pool): void {
-    if (!pool.hinted?.size || this.connection !== connection || connection.pools.get(key) !== pool ||
+    if ((!pool.hinted?.size && !pool.hintOverflow) || this.connection !== connection || connection.pools.get(key) !== pool ||
       pool.fence === null || !this.subscribers.some(subscriber => subscriber.pools.has(key) && this.serves(subscriber, key))) return;
     this.refenceLocally(connection, key, pool, null);
   }
@@ -1155,14 +1158,17 @@ export class MarketStreamHub {
     }
   }
 
+  private resumeTradeHints(): void {
+    const current = this.connection;
+    if (!current?.source) return;
+    for (const [key, pool] of current.pools) if (!pool.cancelHint) this.repairHints(current, key, pool);
+  }
+
   private visibility(): void {
     if (this.deps.visible()) {
       this.cancelHidden?.();
       this.cancelHidden = null;
-      const current = this.connection;
-      if (current?.source) {
-        for (const [key, pool] of current.pools) if (!pool.cancelHint) this.repairHints(current, key, pool);
-      }
+      this.resumeTradeHints();
       if (this.connection?.source && this.connection.rankSnapshot) this.publishRank(this.connection, this.connection.rankSnapshot, true);
       if (this.connection && !this.connection.source) {
         this.hints ??= beginMarketHints(() => this.hintDemandEnded());
@@ -1643,6 +1649,7 @@ export class MarketStreamHub {
    * the stream reached, so its screens read history through it. The socket and other pools go on.
    */
   private refenceLocally(connection: Connection, key: string, pool: Pool, checkpoint: number | null): void {
+    pool.seen = Math.max(pool.seen, pool.hintOverflow ?? 0);
     for (const cursor of pool.hinted ?? []) pool.seen = Math.max(pool.seen, cursorCheckpoint(cursor) ?? 0);
     clearTradeHints(pool);
     pool.seen = Math.max(pool.fence ?? 0, pool.seen, checkpoint ?? 0);

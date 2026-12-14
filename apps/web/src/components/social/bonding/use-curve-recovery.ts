@@ -39,40 +39,50 @@ export function useCurveRecovery({ launchId, coin, expected, checkpoint, tick, p
   const deployment = expected?.deployment;
   useEffect(() => {
     if (!pending || !coin || !network || !deployment) return;
-    let stopped = false;
-    let reading = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let delay = 5_000;
-    // Keep a single timer through a burst. New gaps raise the target without postponing it.
-    const schedule = () => {
-      const wait = Math.max(250, nextRead.current - Date.now()) + Math.round(Math.random() * 500);
-      if (document.hidden || reading || stopped) return;
-      timer = setTimeout(async () => {
-        const at = target();
-        if (stopped || document.hidden) return;
-        reading = true;
-        nextRead.current = Date.now() + delay;
-        const result = await recoverCurve(launchId, coin, { network, deployment }, at).catch(() => null);
-        reading = false;
-        if (stopped) return;
-        if (result) setSnapshot(result);
-        if (!result || result.checkpoint < target()) {
-          delay = Math.min(delay * 2, 30_000);
-          schedule();
-        }
-      }, wait);
-    };
-    const visibility = () => {
-      clearTimeout(timer);
-      schedule();
-    };
-    schedule();
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", visibility);
-    };
+    return scheduleRecovery(nextRead, () => target(),
+      at => recoverCurve(launchId, coin, { network, deployment }, at), setSnapshot);
   }, [pending, launchId, coin, network, deployment]);
   return repair;
+}
+
+function scheduleRecovery(
+  nextRead: { current: number },
+  target: () => number,
+  read: (at: number) => ReturnType<typeof recoverCurve>,
+  publish: (result: NonNullable<Awaited<ReturnType<typeof recoverCurve>>>) => void,
+) {
+  let stopped = false;
+  let reading = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let delay = 5_000;
+  // Keep a single timer through a burst. New gaps raise the target without postponing it.
+  const schedule = () => {
+    const wait = Math.max(250, nextRead.current - Date.now()) + Math.round(Math.random() * 500);
+    if (document.hidden || reading || stopped) return;
+    timer = setTimeout(async () => {
+      const at = target();
+      if (stopped || document.hidden) return;
+      reading = true;
+      nextRead.current = Date.now() + delay;
+      const result = await read(at).catch(() => null);
+      reading = false;
+      if (stopped) return;
+      if (result) publish(result);
+      if (!result || result.checkpoint < target()) {
+        delay = Math.min(delay * 2, 30_000);
+        schedule();
+      }
+    }, wait);
+  };
+  const visibility = () => {
+    clearTimeout(timer);
+    schedule();
+  };
+  schedule();
+  document.addEventListener("visibilitychange", visibility);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", visibility);
+  };
 }

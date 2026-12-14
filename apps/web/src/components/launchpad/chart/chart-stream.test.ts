@@ -1049,3 +1049,19 @@ test("a short hide retains every missing hint and backoff advances to the newest
   assert.deepEqual(s.loads.map(load => load.at), [14]);
   assert.equal(s.sources.length, 1);
 });
+
+test("filling the first 64 hints cannot cancel recovery for a larger burst", async t => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.source().ready(10);
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  for (let at = 11; at <= 75; at++) s.hub.checkTradeHint(COIN, "blast_curve", trade(at).trade.cursor);
+  for (let at = 11; at <= 74; at++) s.source().emit("market", trade(at));
+  const grace = s.timers.filter(timer => timer.ms === 750);
+  assert.equal(grace.length, 1);
+  grace[0]!.run();
+  assert.deepEqual(s.loads.map(load => load.at), [75]);
+});
