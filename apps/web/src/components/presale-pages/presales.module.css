@@ -716,7 +716,7 @@
 /* The Coin board's column cards are 18px inside. */
 :global(#aside) .sale-card { padding: 1.125rem; }
 /* The phone and tablet trade bar: Sell beside Buy, 1:2. */
-@media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar.trading-entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 0.625rem; padding: 0.625rem; } }
+@media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar.trading-entry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding: .5rem; } }
 
 @media (max-width: 760px) {
   :global([data-blast-ui]) .sale-head { padding-top: 0.375rem; }

@@ -1169,15 +1169,15 @@ function tradeCoinOf(sale: SocialPresaleDetail["presale"]) {
   };
 }
 
-/** The narrow-screen trade bar (the Mobile board): Sell beside Buy, each opening the shared trading sheet on its side. */
+/** The narrow-screen trade bar (the Mobile board): Buy beside Sell, each opening the shared trading sheet on its side. */
 function TradingBar({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const run = useShellActions();
   const sale = detail.presale;
   if (!tradesInApp(sale.venue)) return null;
   const open = (side: "buy" | "sell") => run("openTrade", encodeTradeAction({ side, coin: tradeCoinOf(sale) }));
   return <div className={cx("m-commitbar onSale trading-entry")} data-coin-trade-dock="">
+    <Button onClick={() => open("buy")} size="lg" variant="primary">Buy</Button>
     <Button onClick={() => open("sell")} size="lg">Sell</Button>
-    <Button onClick={() => open("buy")} size="lg" variant="primary">Buy {sale.symbol.replace(/^\$/, "")}</Button>
   </div>;
 }
 

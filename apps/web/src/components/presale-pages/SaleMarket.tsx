@@ -52,6 +52,7 @@ import { ChartCard, CoinCapFigure, CoinPriceFigure, MarketOverview, MarketPriceR
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
+import { CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { statsAfterRead, useLiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
@@ -522,7 +523,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity }: Readonly<{
   const frame = (chart: ReactNode) => (
     <div className={coinStyles.market} data-sale-market="">
       <ChartCard head={<PresaleMarketPrice market={market} move={extras.move} activity={activity} />}
-        foot={<PresaleMarketMove market={market} move={extras.move} />}>{chart}</ChartCard>
+        foot={<PresaleMarketMove market={market} move={extras.move} />}><CoinPageRanges value={{}}>{chart}</CoinPageRanges></ChartCard>
     </div>
   );
   return <CoinPriceCurrencyProvider quoteType={market.quote.type} quoteSymbol={market.quote.symbol}>
@@ -605,7 +606,7 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
   // While the rate is read on a page with a supply, the market cap leads as a dash.
   const tradeId = shown?.quiet ? null : shown?.cursor ?? null;
   const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId);
-  return <MarketPriceRow showCurrency={currency != null} priceNamesUnit={shown != null}
+  return <MarketPriceRow showCurrency={chartedPoolKey(market.pool) === null} priceNamesUnit={shown != null}
     activity={activity}
     timing={timing}
     price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={tradeId} /> : NO_VALUE}

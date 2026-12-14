@@ -20,7 +20,7 @@ import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
@@ -30,6 +30,7 @@ import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/soci
 import { CoinTradeRequest, CoinTradeVisibility, type TradeSideRequest } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { listOriginHistoryState, useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
 
+import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
@@ -1211,8 +1212,13 @@ function CoinChecks({ view, page, poolKey, expected }: Readonly<{
 }
 
 
-function CoinTradePlacement({ execution, checks, symbol, splitSides = false }: Readonly<{ splitSides?: boolean; execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
+// The 52rem two-column terminal plus the shell rail and the two chart gutters.
+const stackedTerminal = mediaStore("(width < 61.25rem)");
+
+function CoinTradePlacement({ execution, checks, symbol }: Readonly<{ execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
   const phone = usePhoneLayout();
+  const stacked = useSyncExternalStore(stackedTerminal.subscribe, stackedTerminal.snapshot, () => false);
+  const docked = phone || stacked;
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState<TradeSideRequest | null>(null);
@@ -1225,37 +1231,37 @@ function CoinTradePlacement({ execution, checks, symbol, splitSides = false }: R
     if (!host) setHost(panel);
   }, [host]);
 
-  const action = (side?: TradeSideRequest["side"]) => <KitButton aria-haspopup="dialog" onClick={event => {
+  const action = (side: TradeSideRequest["side"]) => <KitButton aria-haspopup="dialog" onClick={event => {
     event.currentTarget.focus({ preventScroll: true });
-    setRequest(side ? { side } : null);
+    setRequest({ side });
     setOpen(true);
   }} size="lg" variant={side === "sell" ? "default" : "primary"}>
-    {side === "buy" ? "Buy" : side === "sell" ? "Sell" : "Trade"}
+    {side === "buy" ? "Buy" : "Sell"}
   </KitButton>;
   return <>
-    {phone ? (
+    {docked && (
       <>
         <div className={styles.tradeDock} data-coin-trade-dock="">
-          {splitSides ? <>{action("buy")}{action("sell")}</> : action()}
+          {action("buy")}{action("sell")}
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => setOpen(false)}>
           <div ref={placeExecution} data-coin-execution="" />
         </TradeSheet>
       </>
-    ) : (
+    )}
+    {!phone && (
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
         <div className={styles.pinZone}>
-          {/* `tradeCard` is gone with the rule that pinned it: the block around it holds the pin now. */}
-          <section aria-label="Trade" data-coin-surface="" className={styles.card} ref={hydrated ? placeExecution : undefined}>
+          {!docked && <section aria-label="Trade" data-coin-surface="" className={styles.card} ref={hydrated ? placeExecution : undefined}>
             {hydrated ? null : execution}
-          </section>
+          </section>}
           <CoinPositionSlot />
           {checks}
         </div>
       </aside>
     )}
-    {host ? createPortal(<CoinTradeVisibility value={!phone || open}>
-      <CoinTradeRequest value={phone && open ? request : null}>{execution}</CoinTradeRequest>
+    {host ? createPortal(<CoinTradeVisibility value={!docked || open}>
+      <CoinTradeRequest value={docked && open ? request : null}>{execution}</CoinTradeRequest>
     </CoinTradeVisibility>, host) : null}
   </>;
 }
@@ -1312,6 +1318,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean;
 }>) {
   const origin = useListOrigin(coinType);
+  const phone = usePhoneLayout();
   const graduated = isGraduatedPoolCoin(legacy, major);
   const quoteKey = quote.coinType === SUI_COIN_TYPE ? "sui" : quote.coinType === USDC_COIN_TYPE ? "usdc" : quote.coinType;
   const units = {
@@ -1323,6 +1330,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
+  const metadata = <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
   const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
   return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <CoinBackLink origin={origin} tradeJump={trade != null} place={poolCoinBackPlace(legacy, major)} />
@@ -1334,15 +1342,20 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
               <ChartCard head={<CoinChartHeader
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
                 price={<PoolMarketPrice coinType={major ? null : coinType} streamed={live.stats} streamJoining={live.joining} units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<TradeHeadline activity={cue} />} />}
-                stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
-                  volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
-                metadata={<PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />} showCurrency={!major} />}
-                foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
+                metadata={phone ? null : metadata} showCurrency={false} />}
+                foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}>
+                <SectionBoundary subject="chart">
+                  <CoinPageRanges value={{}}><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></CoinPageRanges>
+                </SectionBoundary>
+                <MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
+                  volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />
+              </ChartCard>
               <Card title="Trades">
                 <SectionBoundary subject="trades" key={poolKeys.join()}>
                   <IndexedPoolTrades trades={trades} units={units} />
                 </SectionBoundary>
               </Card>
+              {phone && <CoinMetadataRow metadata={metadata} />}
             </ChartMarketCapSupply>
           </div>
         </CoinPriceCurrencyProvider>
@@ -1436,7 +1449,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
             />
           </CoinPriceCurrencyProvider>
         ) : null}
-        <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol} splitSides
+        <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol}
           checks={<>
             <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
             {showMarket && fees}

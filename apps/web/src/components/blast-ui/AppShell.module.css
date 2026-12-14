@@ -121,9 +121,9 @@
   .shell:has(:global([data-sale-page])) .asideFull :global(.sale-transition-content) > :global(.card):first-child { margin-top: 0; }
 }
 
-/* Centre only beyond the trading workspace limit. */
+/* Center each page beside the rail once it reaches its own width limit. */
 @media not all and (max-width: 760px) {
-  .shell { --lead: max(0px, (100vw - var(--rail) - var(--home-measure)) / 2); }
+  .shell { --lead: max(0px, (100vw - var(--rail) - var(--page-max)) / 2); }
   .topbar { margin-left: calc(-1 * var(--lead)); }
 }
 
@@ -951,9 +951,16 @@
 
 /* Coin terminals use the whole space beside the rail for the price chart. */
 @media not all and (max-width: 760px) {
-  .shell[data-no-aside]:has(:global([data-coin-page])) {
+  .shell:has(:global([data-coin-page])) {
     --lead: 0rem;
     grid-template-columns: var(--rail) minmax(0, 1fr) 0rem;
+  }
+  /* Graduated sales keep their ticket in the shell's aside. */
+  @media (min-width: 1220px) {
+    .shell:has(:global([data-sale-page][data-coin-page])) {
+      grid-template-columns: var(--rail) minmax(0, 1fr) 21.5rem var(--home-gutter-right);
+    }
+    .shell:has(:global([data-sale-page][data-coin-page])) .main { padding-inline-end: var(--gap); }
   }
   /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
   .shell:has(:global([data-coin-page])) { --shell-page-inline: var(--home-gutter-left); }
