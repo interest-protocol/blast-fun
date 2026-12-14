@@ -688,7 +688,8 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-field:is([readonly],:has(> input[readonly])):focus-within{box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,245,245,247),0.3)}
 .k-field[aria-invalid="true"],.k-field:has(> [aria-invalid="true"]){box-shadow:inset 0 1px 1px rgba(0,0,0,calc(0.35*var(--c-sh,1))),inset 0 0 0 1px var(--c-down,#FF6B7E)}
 .k-field:is(:disabled,:has(> :disabled)),.k-field[aria-disabled="true"]{cursor:not-allowed;color:var(--c-muted,#98989F);background:transparent;box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.06)}
-.k-field:is(:disabled,:has(> :disabled)) > *{cursor:not-allowed}
+/* Keep the disabled cursor on the control and both sides of it without a :has() ancestor targeting every child. */
+.k-field:disabled>*,.k-field>:disabled,.k-field>:disabled~*,.k-field>:has(~ :disabled){cursor:not-allowed}
 @media (pointer:coarse){
 .k-field,.k-field.mono,.k-field .mono{font-size:17px}
 }
@@ -1171,17 +1172,18 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 #ws-sheet .ws-ic:has(>.ws-bdg)>.k-tile{--k-s:32px;--k-r:999px;font-size:14px}
 #ws-sheet .ws-tk .ws-ic:has(>.ws-bdg)>.k-tile{--k-s:28px;font-size:13px}
 #ws-sheet .ws-ic>.ws-bdg{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px}
-#ws-sheet .ws-cl:has(.ws-bdg){margin:0;padding:0;list-style:none}
-#ws-sheet .ws-cl:has(.ws-bdg) .ws-cr{width:100%;min-height:56px;padding:8px;display:flex;align-items:center;gap:12px;border:0;border-radius:var(--rd-s);background:transparent;text-align:left;color:inherit}
-#ws-sheet .ws-cl:has(.ws-bdg) .ws-cr[aria-current="true"]{background:rgba(var(--c-fg-rgb,255,255,255),.06)}
-#ws-sheet .ws-cl:has(.ws-bdg) .ws-cr:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:-2px}
-#ws-sheet .ws-cl:has(.ws-bdg) .ws-crn{flex:1;min-width:0;display:flex;flex-direction:column}
-#ws-sheet .ws-cl:has(.ws-bdg) .ws-crn>b{overflow-wrap:anywhere;font-size:15px;line-height:20px}
-#ws-sheet .ws-cl:has(.ws-bdg) :is(.ws-crn,.ws-crv)>span{font-size:13px;line-height:20px;color:var(--c-muted,#98989F)}
-#ws-sheet .ws-cl:has(.ws-bdg) .ws-crn>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#ws-sheet .ws-cl:has(.ws-bdg) .ws-crv{flex:0 0 auto;max-width:42%;min-width:0;display:flex;flex-direction:column;text-align:right}
-#ws-sheet .ws-cl:has(.ws-bdg) .ws-crv>*{overflow-wrap:anywhere}
-#ws-sheet .ws-cl:has(.ws-bdg) .ws-crv>b{font-size:15px;line-height:20px}
+/* Scope coin rows to the picker step. Relational selectors ending in a universal child can restyle the whole Home list on menu changes. */
+#ws-sheet [data-ws-step="pick"] .ws-cl:where(:not(:empty)){margin:0;padding:0;list-style:none}
+#ws-sheet [data-ws-step="pick"] .ws-cl .ws-cr{width:100%;min-height:56px;padding:8px;display:flex;align-items:center;gap:12px;border:0;border-radius:var(--rd-s);background:transparent;text-align:left;color:inherit}
+#ws-sheet [data-ws-step="pick"] .ws-cl .ws-cr[aria-current="true"]{background:rgba(var(--c-fg-rgb,255,255,255),.06)}
+#ws-sheet [data-ws-step="pick"] .ws-cl .ws-cr:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:-2px}
+#ws-sheet [data-ws-step="pick"] .ws-cl .ws-crn{flex:1;min-width:0;display:flex;flex-direction:column}
+#ws-sheet [data-ws-step="pick"] .ws-cl .ws-crn>b{overflow-wrap:anywhere;font-size:15px;line-height:20px}
+#ws-sheet [data-ws-step="pick"] .ws-cl :is(.ws-crn,.ws-crv)>span{font-size:13px;line-height:20px;color:var(--c-muted,#98989F)}
+#ws-sheet [data-ws-step="pick"] .ws-cl .ws-crn>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ws-sheet [data-ws-step="pick"] .ws-cl .ws-crv{flex:0 0 auto;max-width:42%;min-width:0;display:flex;flex-direction:column;text-align:right}
+#ws-sheet [data-ws-step="pick"] .ws-cl .ws-crv>*{overflow-wrap:anywhere}
+#ws-sheet [data-ws-step="pick"] .ws-cl .ws-crv>b{font-size:15px;line-height:20px}
 </style>
 </helmet>
 <div data-theme="{{theme}}" data-snap="{{themeSnap}}" style="position: relative; isolation: isolate; width: 390px; height: 844px; overflow: hidden; background: var(--c-bg,#0A0A0D); color: var(--c-ink,#F5F5F7); font-family: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.47; -webkit-font-smoothing: antialiased">

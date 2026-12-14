@@ -114,7 +114,7 @@
 }
 
 .card:focus-within > .actions > *,
-.actions:has([aria-busy="true"], [aria-expanded="true"]) > * {
+.actions:has([aria-busy="true"], [aria-expanded="true"]) > :where(:global(.lg-qb), .sell) {
   pointer-events: auto;
 }
 
