@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { gitEnv } from './git-env.mjs';
 import { newIssues, themeProperties, themeFiles } from './ui-kit-rules.mjs';
 
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+const git = (...args) => execFileSync('git', args, { env: gitEnv, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 const files = (...args) => git(...args, '--', 'apps/web/src').split('\0').filter(Boolean);
 const read = file => readFileSync(file, 'utf8');
 
