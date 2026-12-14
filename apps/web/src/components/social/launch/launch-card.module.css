@@ -60,25 +60,6 @@
 .card .about { width: 100%; }
 .metadata { display: grid; gap: 1rem; margin: 0; min-width: 0; border: 0; padding: 1rem 0; }
 .metadata :global(.cr-field), .group :global(.cr-field) { row-gap: .5rem; min-width: 0; }
-.summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: .5rem;
-  margin: 0;
-  color: var(--muted);
-  font-size: .8125rem;
-  font-weight: 500;
-}
-.summary > div { display: grid; align-content: space-between; gap: .25rem; }
-.summary > div:last-child { text-align: end; }
-.summary dd {
-  margin: 0;
-  font-size: 1rem;
-  color: var(--ink);
-  font-weight: 700;
-  letter-spacing: -.02em;
-  font-variant-numeric: tabular-nums;
-}
 .unit { display: inline-flex; gap: .25rem; align-items: center; vertical-align: middle; font-size: .8125rem; }
 /* Centre Home’s 1rem drop on the numerals. Its wider base sits below the visual centre. */
 .sui { display: inline-flex; vertical-align: calc(.4em - .5rem); }
@@ -282,11 +263,7 @@
 .fact b { color: var(--ink); font-size: .9375rem; }
 .poolFields > :first-child { grid-column: 1 / -1; }
 .allocationFields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
-.summary { padding-block-end: 1rem; border-bottom: 1px solid var(--hair); }
-.summary > div { min-width: 0; overflow-wrap: anywhere; }
-.summary > div:nth-child(2) { text-align: center; }
-.summary > div:last-child dd { color: var(--ink); }
-.summary dd > span[title], .charge dd > span[title] { display: inline-flex; align-items: center; gap: .25rem; }
+.charge dd > span[title] { display: inline-flex; align-items: center; gap: .25rem; }
 @media (hover: hover) and (pointer: fine) {
   .logo:enabled:hover { box-shadow: 0 0 0 .125rem var(--hair-2); }
   .pickerList .coin:enabled:hover, .pair .pairTrigger:enabled:hover { background: var(--raised); }
@@ -299,17 +276,11 @@
   .names { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .links { grid-column: 1 / -1; justify-content: space-between; gap: 0; }
   .buy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
-  .summary { grid-template-columns: 1fr 1.15fr 1fr; gap: .375rem; font-size: .75rem; }
-  .summary > div:last-child { align-content: space-between; }
-  .summary > div:nth-child(2) { text-align: center; }
-  .summary dd { font-size: .9375rem; }
   .fields, .feeFields { gap: .875rem; }
   .allocationFields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .advBody { margin-inline: 0; }
 }
 @container (max-width: 23rem) {
-  .summary { font-size: .6875rem; grid-template-columns: 1fr 1.1fr 1fr; }
-  .summary dd { font-size: .875rem; }
   .fields { grid-template-columns: minmax(0, 1fr); }
   .quantumName, .advName { font-size: .875rem; }
   .quantumFee { margin-inline-end: 0; }
@@ -317,7 +288,6 @@
   .advanced [data-advanced-panel] { padding-inline: 0; }
 }
 @container (max-width: 18rem) {
-  .summary { grid-template-columns: 1fr 1.3fr .8fr; gap: .25rem; }
   .buy label span { display: none; }
   .disclosures .advanced .advToggle { gap: .5rem; padding-inline: .5rem; min-height: 3.5rem; }
   .disclosures .waitRow { height: 3.5rem; }

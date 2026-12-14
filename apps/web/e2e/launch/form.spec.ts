@@ -23,7 +23,7 @@ async function settled(control: Locator) {
   });
 }
 
-async function checkComposition(card: Locator) {
+async function checkComposition(card: Locator, size: 14 | 15 | 18) {
   const layout = await card.evaluate(node => {
     const action = node.querySelector("[data-launch]")!;
     const finish = action.parentElement!;
@@ -34,9 +34,14 @@ async function checkComposition(card: Locator) {
       const style = getComputedStyle(el);
       return parseFloat(style.borderTopWidth) || parseFloat(style.borderBottomWidth);
     });
+    const overview = node.querySelector('dl[aria-label="Launch overview"]')!;
+    const figure = getComputedStyle(overview.querySelector("dd")!);
     const first = finish.firstElementChild!.getBoundingClientRect();
     const last = action.previousElementSibling!.getBoundingClientRect();
     return {
+      overviewBorder: getComputedStyle(overview).borderBottomWidth,
+      figureSize: parseFloat(figure.fontSize) / rem,
+      figureWeight: figure.fontWeight,
       grouped: dividers.length >= 3 && dividers.includes(finish) && getComputedStyle(finish).borderTopWidth === "1px",
       cardGap: gap(node),
       optionsGap: gap(node.querySelector('[data-f="first_buy"]')!.closest("fieldset")!.parentElement!),
@@ -44,7 +49,10 @@ async function checkComposition(card: Locator) {
       beforeAction: (action.getBoundingClientRect().top - last.bottom) / rem,
     };
   });
-  assert.ok(layout.grouped, "valuation, settings and payment have distinct boundaries");
+  assert.equal(layout.overviewBorder, "0px", "the overview fades into the fields");
+  assert.ok(Math.abs(layout.figureSize - size / 16) < 0.001);
+  assert.equal(layout.figureWeight, size === 18 ? "550" : "565");
+  assert.ok(layout.grouped, "settings rows and payment keep their distinct boundaries");
   assert.ok(layout.cardGap >= 0.99 && layout.optionsGap >= 0.99, JSON.stringify(layout));
   assert.ok(layout.beforeCosts >= 1.49 && layout.beforeAction >= 0.99, JSON.stringify(layout));
 }
@@ -114,7 +122,7 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.ok(before.height >= 52 && before.height <= 56);
     await fees.click();
     await settled(settings);
-    await checkComposition(settings.locator(".k-card").filter({ has: page.locator("[data-launch]") }));
+    await checkComposition(settings.locator(".k-card").filter({ has: page.locator("[data-launch]") }), frame === "phone" ? 15 : 18);
     assert.equal(await settings.getByRole("tab", { name: "Supply" }).getAttribute("aria-selected"), "true");
     assert.ok(Math.abs((await fees.boundingBox())!.y - before.y) < 2, "opening Fees keeps the tapped row still");
     await field(page, "creator_fee_bps").evaluate(el => el.scrollIntoView({ block: "center" }));
@@ -452,7 +460,7 @@ for (const frame of ["phone", "desktop"] as const) {
       assert.ok(bounds.width <= 720 && bounds.y > 0);
       assert.ok(Math.abs(bounds.offset) <= 1, `${width}: form is off center by ${bounds.offset}px`);
       assert.ok(await form.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await checkComposition(card);
+      await checkComposition(card, width < 360 ? 14 : width < 768 ? 15 : 18);
       await action.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
       const nav = await page.locator("[data-shell-tabbar]").evaluateAll(nodes => nodes[0]?.getBoundingClientRect().top);
       if (frame === "phone") assert.ok(nav, "Home navigation is present on mobile");

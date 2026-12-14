@@ -1,6 +1,7 @@
 "use client";
 
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { LaunchOverview } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
@@ -163,11 +164,11 @@ export function LaunchCard({
 
   return (
     <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={submit}>
-      <dl className={styles.summary} aria-label="Launch overview">
-        <div><dt>Opening FDV</dt><dd>{figures ? <>{compact(figures.opening)} <Unit symbol={unit} /></> : "—"}</dd></div>
-        <div><dt>Graduation FDV</dt><dd>{figures ? <>{compact(figures.terminal)} <Unit symbol={unit} /></> : "—"}</dd></div>
-        <div><dt>Required</dt><dd><Required compact payment={payment} /></dd></div>
-      </dl>
+      <LaunchOverview
+        opening={figures ? <>{compact(figures.opening)} <Unit symbol={unit} /></> : "—"}
+        graduation={figures ? <>{compact(figures.terminal)} <Unit symbol={unit} /></> : "—"}
+        required={<Required compact payment={payment} />}
+      />
       <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
       <PairRow form={form} key={"pair-" + state.draftId} />
       <div className={styles.options}>

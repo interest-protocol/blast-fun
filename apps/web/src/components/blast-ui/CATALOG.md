@@ -1137,3 +1137,18 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-withdraw-done` | Wallet, Withdraw: Sent | desktop |
 | `wallet-phone-withdraw` | Phone wallet, Withdraw flow sheet: your coins | phone |
 | `wallet-phone-withdraw-ready` | Phone wallet, Withdraw flow sheet: ready | phone |
+
+### LaunchOverview
+
+[blocks/launch/LaunchOverview.tsx](blocks/launch/LaunchOverview.tsx) · examples [blocks/launch/LaunchOverview.example.tsx](blocks/launch/LaunchOverview.example.tsx) · `/dev/ui#blocks/launch/LaunchOverview`
+
+Launch valuations and required funds.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `launch-overview` | SUI launch | both |
+| `launch-overview-loading` | Loading settings | both |
+| `launch-overview-unavailable` | Waiting for valid figures | both |
+| `launch-overview-paid` | Already paid | both |
+| `launch-overview-minimum` | Minimum plus gas | both |
+| `launch-overview-separate` | Separate first buy and gas | both |

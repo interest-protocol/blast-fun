@@ -1,0 +1,7 @@
+.frame {
+  composes: surface from "../../FadeCard.module.css";
+  container-type: inline-size;
+  max-width: 45rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
