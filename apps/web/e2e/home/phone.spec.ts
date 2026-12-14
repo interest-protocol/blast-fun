@@ -543,7 +543,7 @@ test("phone: Profile opens the public leaderboard and columns stay aligned as th
   const leaderboard = page.getByRole("menuitem", { name: "Leaderboard" });
   // As with Launch, next dev compiles the route on the first visit.
   await Promise.all([page.waitForURL("**/leaderboard", { timeout: 60_000 }), leaderboard.tap()]);
-  for (const width of [390, 320, 360, 420, 480, 760, 768, 1360]) {
+  for (const width of [390, 320, 360, 420, 480, 760, 768, 1360, 1920, 2560, 3440]) {
     await page.setViewportSize({ width, height: 844 });
     await assertLeaderboardLayout(page);
   }

@@ -7,6 +7,18 @@ export async function assertLeaderboardLayout(page: Page) {
   const fourth = page.locator('[data-place="4"]');
   await fourth.waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const gutters = await fourth.evaluate((node) => {
+    const rail = document.querySelector("[data-shell-rail]")!;
+    const row = node.getBoundingClientRect();
+    return {
+      left: row.left - rail.getBoundingClientRect().right,
+      right: document.documentElement.clientWidth - row.right,
+    };
+  });
+  assert.ok(
+    Math.abs(gutters.left - gutters.right) < 2,
+    `Standings centered beside navigation at ${page.viewportSize()?.width}px: ${gutters.left}px left, ${gutters.right}px right`,
+  );
   const header = await title.evaluate((node) => {
     const range = document.createRange();
     range.selectNodeContents(node);
