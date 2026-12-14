@@ -172,6 +172,7 @@ export const TABLE_OWNERSHIP = {
   social: [
     "presale_reward_blacklists",
     "social_telegram_links",
+    "social_telegram_revocations",
     "social_telegram_updates",
     "social_telegram_wallets",
     "social_telegram_alerts",

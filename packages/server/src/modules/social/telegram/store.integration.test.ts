@@ -174,6 +174,66 @@ test("Telegram pairing as blast_web on a disposable migrated database", { skip }
     assert.deepEqual(await store.bySender(sender), link);
   });
 
+  await t.test("only an acknowledged revoke retires cleanup across restarts, concurrent claims and relinks", async () => {
+    const calls: string[] = [];
+    const agent = {
+      async revoke(grant: string) {
+        calls.push(grant);
+        if (calls.length === 1) throw new Error("response lost");
+        return calls.length > 2;
+      },
+    };
+    const store = createTelegramStore(pool, "113", agent);
+    const old = await connect(store);
+    const pending = async () => (await admin.query(
+      "SELECT grant_id FROM social_telegram_revocations WHERE bot_id = '113'",
+    )).rows;
+    const release = () => admin.query("UPDATE social_telegram_revocations SET retry_at = now() WHERE bot_id = '113'");
+    assert.equal(await store.revoke(old.grantId), true);
+    assert.equal(await store.bySender(sender), null);
+    assert.deepEqual(await pending(), [{ grant_id: old.grantId }]);
+    const fresh = await connect(store);
+    const restarted = createTelegramStore(pool, "113", agent);
+    await restarted.retryRevocations(1);
+    await release();
+    await createTelegramStore(pool, "114", agent).retryRevocations(1);
+    assert.deepEqual(calls, [old.grantId]);
+    await Promise.all([store.retryRevocations(1), restarted.retryRevocations(1)]);
+    assert.deepEqual(calls, [old.grantId, old.grantId]);
+    assert.deepEqual(await pending(), [{ grant_id: old.grantId }]);
+    await release();
+    await restarted.retryRevocations(1);
+    assert.deepEqual(calls, [old.grantId, old.grantId, old.grantId]);
+    assert.deepEqual(await pending(), []);
+    assert.deepEqual(await restarted.bySender(sender), fresh);
+  });
+
+  await t.test("a credential-free API queues confirmed cancellations and account deletion, never pending challenges", async () => {
+    const api = createTelegramStore(pool, "115");
+    const first = await api.start(a, x);
+    assert.equal(await api.cancelPending(a, first), true);
+    const active = await prepare(api);
+    assert.equal(await api.confirm(a, x, active.challenge, active.code), true);
+    const old = await api.byAccount(a);
+    assert.ok(old);
+    assert.equal(await api.cancelPending(a, active.challenge), true);
+    const deleted = await connect(api, b, y);
+    await admin.query("DELETE FROM social_accounts WHERE account_id = $1", [b]);
+    await admin.query("UPDATE social_telegram_revocations SET retry_at = now() WHERE bot_id = '115'");
+    const cleared: string[] = [];
+    const poller = createTelegramStore(pool, "115", {
+      async revoke(grant) {
+        cleared.push(grant);
+        return true;
+      },
+    });
+    await poller.retryRevocations(1);
+    assert.equal(cleared.length, 1);
+    await poller.retryRevocations(4);
+    assert.deepEqual(cleared.sort(), [old.grantId, deleted.grantId].sort());
+    assert.equal((await admin.query("SELECT 1 FROM social_telegram_revocations WHERE bot_id = '115'")).rowCount, 0);
+  });
+
   await t.test("lost wallet ownership stops activation and bot reads without preventing owner revocation", async () => {
     const store = createTelegramStore(pool, "107");
     const pending = await prepare(store);
@@ -193,16 +253,18 @@ test("Telegram pairing as blast_web on a disposable migrated database", { skip }
     assert.equal(await active.bySenderForRevocation(sender), null);
   });
 
-  await t.test("migration down and up remove both relations and restore the web-only grant", async () => {
+  await t.test("migration down and up remove pairing and cleanup state and restore web access", async () => {
     const run = async (migration: string, direction: string) => {
       const file = new URL(`../../../../../core/src/modules/database/migrations/${migration}.${direction}.sql`, import.meta.url);
       await admin.query(await readFile(file, "utf8"));
     };
+    await run("0195_social_telegram_revocations", "down");
     await run("0194_social_telegram_wallet_projection", "down");
     await run("0193_social_telegram_signals", "down");
     await run("0192_social_telegram_routines", "down");
     await run("0190_social_telegram_manual", "down");
     await run("0185_social_telegram_links", "down");
+    assert.equal((await admin.query("SELECT to_regclass('social_telegram_revocations') AS queue")).rows[0].queue, null);
     assert.deepEqual((await admin.query("SELECT to_regclass('social_telegram_links') AS links, to_regclass('social_telegram_updates') AS updates")).rows,
       [{ links: null, updates: null }]);
     await run("0185_social_telegram_links", "up");
@@ -210,6 +272,7 @@ test("Telegram pairing as blast_web on a disposable migrated database", { skip }
     await run("0192_social_telegram_routines", "up");
     await run("0193_social_telegram_signals", "up");
     await run("0194_social_telegram_wallet_projection", "up");
+    await run("0195_social_telegram_revocations", "up");
     assert.equal(await createTelegramStore(pool, "105").claim(123), true);
   });
 });

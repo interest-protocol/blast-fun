@@ -49,7 +49,12 @@ test("linked Telegram chat to agent, token cap, prepaid choice, actual usage and
     "INSERT INTO presale_embedded_wallets(privy_did,address) VALUES ('did:privy:test',$1)",
     [wallet],
   );
-  const store = createTelegramStore(pool, "101", agent);
+  const store = createTelegramStore(pool, "101", {
+    async revoke(grant) {
+      await agent.revoke(grant);
+      throw new Error("lost acknowledgement");
+    },
+  });
   const invited = new Set(trialInvites());
   const access = createTrialStore(pool, "101", invited);
   const challenge = await store.start(account, wallet);
@@ -316,7 +321,16 @@ test("linked Telegram chat to agent, token cap, prepaid choice, actual usage and
   assert.equal((await access.status(link)).remaining, 19.99988);
   assert.equal(calls.at(-1).body.stream, true);
   assert.match(await ask("/disconnect"), /Disconnected/);
+  assert.equal(await store.bySender("42"), null);
+  const due = await admin.query(
+    "UPDATE social_telegram_revocations SET retry_at = now() WHERE grant_id = $1",
+    [link.grantId],
+  );
+  assert.equal(due.rowCount, 1);
+  await restart();
+  await createTelegramStore(pool, "101", agent).retryRevocations(1);
   for (const table of [
+    "social_telegram_revocations",
     "social_telegram_routines",
     "social_telegram_watchlist",
     "social_telegram_signal_rules",

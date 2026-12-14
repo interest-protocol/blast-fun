@@ -179,6 +179,12 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
     };
   }
 
+  async function disconnect({ accountId, store }: Owner, grantId: string) {
+    const link = await store.byAccount(accountId);
+    if (link?.grantId !== grantId || !(await store.revoke(link.grantId)))
+      throw new SocialRouteError("invalid_request");
+  }
+
   async function changeWallet(
     current: Owner,
     input: Extract<z.infer<typeof actionSchema>, { action: "enable" | "disable" }>,
@@ -245,9 +251,7 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
           return ctx.json({ ok: true });
         }
         if (input.action === "disconnect") {
-          const link = await store.byAccount(accountId);
-          if (link?.grantId !== input.grantId || !(await store.revoke(link.grantId)))
-            throw new SocialRouteError("invalid_request");
+          await disconnect(current, input.grantId);
           return ctx.json({ ok: true });
         }
         if (input.action !== "disable") await ctx.consume("social_account_update");

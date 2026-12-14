@@ -264,7 +264,12 @@ test(
     assert.equal(await store.bySender(String(sender + 1)), null);
     const link = await store.bySender(String(sender));
     assert.ok(link);
-    assert.deepEqual(await api(owner, 200), { ...initial, grantId: link.grantId, linked: true, telegramId: String(sender) });
+    assert.deepEqual(await api(owner, 200), {
+      ...initial,
+      grantId: link.grantId,
+      linked: true,
+      telegramId: String(sender),
+    });
     assert.deepEqual(await api(other, 200), { ...initial, address: otherAddress });
     const revoke = { action: "disconnect", grantId: link.grantId };
     await api(other, 400, revoke);

@@ -4,6 +4,7 @@ import { DatabaseError, type Pool } from "pg";
 
 import { autocommitRead, autocommitWrite, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
+import type { RevocationClient } from "./agent-client.ts";
 import { telegramWalletMemberSql } from "./membership.ts";
 
 export type TelegramLink = Readonly<{
@@ -27,6 +28,7 @@ export interface TelegramStore {
   revoke(grantId: string): Promise<boolean>;
   claim(updateId: number): Promise<boolean>;
   cleanup(): Promise<void>;
+  retryRevocations(limit: number): Promise<void>;
 }
 
 const hash = (challenge: string) => createHash("sha256").update(challenge).digest("hex");
@@ -42,10 +44,21 @@ const MEMBER = telegramWalletMemberSql("l.account_id", "l.address");
  * never an active link. A late revoke names the old grant and cannot affect a
  * later link, even when both identities are the same.
  */
-export function createTelegramStore(pool: Pool, botId: string, agent?: { revoke(grant: string): Promise<boolean> }): TelegramStore {
+export function createTelegramStore(pool: Pool, botId: string, agent?: RevocationClient): TelegramStore {
   async function clear(grant: string) {
-    // Cleanup is secondary. Local access has already been removed and relinking creates a fresh actor.
-    if (agent) await agent.revoke(grant).catch(() => console.error("telegram_agent_cleanup_failed"));
+    // The link deletion already committed. Only a positive acknowledgement
+    // retires the retry, even if the Worker processed a timed-out request.
+    if (!agent) return;
+    try {
+      if (await agent.revoke(grant)) {
+        await autocommitWrite(pool, "social", "social_telegram_revocations",
+          "DELETE FROM social_telegram_revocations WHERE bot_id = $1 AND grant_id = $2", [botId, grant]);
+        return;
+      }
+    } catch {
+      // Never expose provider errors or turn a committed disconnect into an error.
+    }
+    console.error("telegram_agent_cleanup_pending");
   }
 
   return {
@@ -146,6 +159,20 @@ export function createTelegramStore(pool: Pool, botId: string, agent?: { revoke(
         INSERT INTO social_telegram_updates (bot_id, update_id) VALUES ($1, $2)
         ON CONFLICT DO NOTHING`, [botId, updateId]);
       return result.rowCount === 1;
+    },
+
+    async retryRevocations(limit) {
+      if (!agent) return;
+      // Lease before contacting the Worker. A crashed poller leaves no open
+      // transaction, and no retry can target a later grant for the same user.
+      const due = await autocommitWrite<"social", { grant_id: string }>(pool, "social", "social_telegram_revocations", `
+        UPDATE social_telegram_revocations SET retry_at = statement_timestamp() + interval '1 minute'
+        WHERE bot_id = $1 AND grant_id IN (
+          SELECT grant_id FROM social_telegram_revocations
+          WHERE bot_id = $1 AND retry_at <= statement_timestamp()
+          ORDER BY retry_at, grant_id LIMIT $2 FOR UPDATE SKIP LOCKED
+        ) RETURNING grant_id`, [botId, limit]);
+      await Promise.all(due.rows.map(({ grant_id }) => clear(grant_id)));
     },
 
     // Poller maintenance runs even without incoming commands. The outer

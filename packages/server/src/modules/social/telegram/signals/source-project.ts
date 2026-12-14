@@ -122,17 +122,25 @@ export function createProjection(baseUrl?: string) {
     ? new SuiGrpcClient({ network: "mainnet", baseUrl, format: "text", fetch: boundedFetch(750) })
     : undefined;
   const cache = new Map<string, Metadata>();
-  return async function projectCheckpoint(rows: Row[]) {
+  const key = (row: Row) => row.venue + ":" + row.launchId;
+
+  function startLookups(rows: Row[]) {
     const lookups = new Map<string, Promise<Metadata | undefined>>();
-    const key = (row: Row) => row.venue + ":" + row.launchId;
+    if (!client) return lookups;
     for (const row of rows) {
-      const cached = cache.get(key(row));
-      if (!client || lookups.size >= 8 || lookups.has(key(row)) || resolved(row, cached)) continue;
+      if (lookups.size >= 8) break;
+      const k = key(row);
+      if (lookups.has(k) || resolved(row, cache.get(k))) continue;
       lookups.set(
-        key(row),
+        k,
         hydrate(client, row).catch(() => undefined),
       );
     }
+    return lookups;
+  }
+
+  return async function projectCheckpoint(rows: Row[]) {
+    const lookups = startLookups(rows);
     await Promise.all(lookups.values());
     const events: MarketEvent[] = [];
     let complete = true;

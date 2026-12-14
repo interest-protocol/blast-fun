@@ -77,7 +77,7 @@ test("every hosted call requires a service token and an independently signed bod
   assert.throws(() => createAgentClient({ ...env, BLAST_AGENT_ACCESS_CLIENT_SECRET: secret }));
   const { client, post, events, calls, restart } = await runtime(t);
   assert.equal(await client.ready(), true);
-  const init = events[0];
+  const init = { ...events[0], signal: undefined };
   assert.equal(init.redirect, "error");
   assert.equal(init.headers["cf-access-client-id"], env.BLAST_AGENT_ACCESS_CLIENT_ID);
   assert.equal(init.headers["cf-access-client-secret"], env.BLAST_AGENT_ACCESS_CLIENT_SECRET);
@@ -230,7 +230,7 @@ test("revoke-only signatures cannot reach any other command, even when valid", a
   assert.equal(JSON.parse(revoke.body).actor, actor);
   assert.ok(!JSON.stringify(events).includes(grant));
   await restart();
-  assert.equal(await api.revoke(grant), false);
+  assert.equal(await api.revoke(grant), true);
   await assert.rejects(client.plan(grant, 2, "show latest launches", "haiku"));
   assert.equal(calls.length, 1);
   assert.equal(await client.focus("later-grant", coin), true);
@@ -245,5 +245,45 @@ test("the worker fails closed with missing or reused signing keys", async (t) =>
     await assert.rejects(client.ready(), /AGENT_UNAVAILABLE/);
     await assert.rejects(api.revoke("grant"), /AGENT_UNAVAILABLE/);
   }
+  assert.equal(calls.length, 0);
+});
+
+test("revoking a fresh grant needs no prior receipt and stays terminal after restart", async (t) => {
+  const { client, post, calls, restart } = await runtime(t);
+  const api = createRevocationClient(apiEnv, post);
+  const grant = "unused-grant";
+  assert.equal(await api.revoke(grant), true);
+  assert.equal(await client.revoke(grant), true);
+  await restart();
+  assert.equal(await api.revoke(grant), true);
+  assert.equal(await client.launch(grant, coin), false);
+  assert.equal(await client.focus(grant, coin), false);
+  await assert.rejects(client.plan(grant, 1, "show latest launches", "haiku"));
+  assert.equal(calls.length, 0);
+});
+
+test("a lost revoke response can be retried without restoring context or bypassing auth", async (t) => {
+  const { client, post, events, calls, restart } = await runtime(t);
+  const grant = "lost-response-grant";
+  assert.equal(await client.focus(grant, coin), true);
+  const interrupted = createRevocationClient(apiEnv, async (url, init) => {
+    const response = await post(url, init);
+    assert.deepEqual(await response.json(), { accepted: true });
+    throw new Error("response lost");
+  });
+  await assert.rejects(interrupted.revoke(grant), /response lost/);
+  const original = { ...events.at(-1), signal: undefined };
+  const url = apiEnv.BLAST_AGENT_URL;
+  const forged = { ...original.headers, "x-blast-signature": "0".repeat(64) };
+  assert.equal((await post(url, { ...original, headers: forged })).status, 401);
+  assert.deepEqual(await (await post(url, original)).json(), { accepted: true });
+  await restart();
+  assert.equal(await createRevocationClient(apiEnv, post).revoke(grant), true);
+  assert.equal(await client.focus(grant, null), false);
+  await assert.rejects(client.plan(grant, 2, "buy it", "haiku"));
+  await assert.rejects(
+    client.answer(grant, 3, "Explain slippage", "", async () => {}, "haiku"),
+    /UNKNOWN_AGENT_ANSWER/,
+  );
   assert.equal(calls.length, 0);
 });

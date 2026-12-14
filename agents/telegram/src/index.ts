@@ -214,13 +214,15 @@ export class BlastAssistant extends Agent<Env, Memory> {
       const row = this.ctx.storage.sql.exec("SELECT 1 AS ok").one();
       return { accepted: row.ok === 1 && !!this.env.OPENROUTER_API_KEY?.trim() };
     }
-    if (this.state.revoked || Math.abs(Date.now() - at) > 30_000 || !this.claim(input))
-      return { accepted: false };
+    if (Math.abs(Date.now() - at) > 30_000) return { accepted: false };
     if (command.kind === "revoke") {
-      this.setState({ revoked: true, changed: at, launch: null });
-      this.ctx.storage.sql.exec("DELETE FROM receipts");
+      // The persisted tombstone is the receipt. An authenticated retry can finish
+      // cleanup after a lost response, even if this actor never had any turns.
+      if (!this.state.revoked) this.setState({ revoked: true, changed: at, launch: null });
+      this.ctx.storage.sql.exec("DROP TABLE IF EXISTS receipts");
       return { accepted: true };
     }
+    if (this.state.revoked || !this.claim(input)) return { accepted: false };
     if (command.kind === "launch") return { accepted: true };
     if (command.kind === "focus") return this.updateFocus(command.launch, at);
 

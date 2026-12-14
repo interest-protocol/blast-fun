@@ -111,13 +111,25 @@ export async function runTelegram(signal: AbortSignal, agent = createAgentClient
       store: { subscribers: subscriptions.subscribers, alerts: subscriptions.alerts },
     });
     const stopRoutines = routines.start(signal);
+    let revocations: Promise<void> | undefined;
+    async function maintain() {
+      await store.cleanup();
+      // Slow Worker responses must not stall getUpdates. Drain one bounded
+      // batch per maintenance pass and wait for it on graceful shutdown.
+      revocations ??= store
+        .retryRevocations(Math.min(4, concurrency))
+        .catch(() => console.error("telegram_agent_cleanup_claim_failed"))
+        .finally(() => {
+          revocations = undefined;
+        });
+    }
     try {
       console.info("telegram_polling");
-      await bot.poll(handle, () => store.cleanup(), concurrency);
+      await bot.poll(handle, maintain, concurrency);
     } finally {
       stopRoutines();
       stopAlerts();
-      await stopSignals();
+      await Promise.all([stopSignals(), revocations]);
     }
   } finally {
     await pool.end();

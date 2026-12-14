@@ -153,6 +153,7 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_referral_payments: [],
   social_product_feedback: ["blast_web:SELECT"],
   social_telegram_links: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
+  social_telegram_revocations: ["blast_web:DELETE,INSERT,SELECT"],
   social_telegram_updates: ["blast_web:DELETE,INSERT,SELECT"],
   social_telegram_wallets: ["blast_web:DELETE,SELECT"],
   social_telegram_alerts: ["blast_web:DELETE,INSERT,SELECT"],
@@ -405,6 +406,7 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
         ...["account_id", "month", "amount_atoms", "assets", "digest"].map((column) => `blast_web:social_referral_payments:${column}:SELECT`),
         ...["id", "kind", "message"].map((column) => `blast_web:social_product_feedback:${column}:INSERT`),
         "blast_web:social_product_feedback:reviewed_at:UPDATE",
+        "blast_web:social_telegram_revocations:retry_at:UPDATE",
         ...["bot_id", "account_id", "grant_id", "wallet_id", "address"].map((column) => `blast_web:social_telegram_wallets:${column}:INSERT`),
         ...["bot_id", "account_id", "telegram_id", "grant_id", "request_id", "mode", "wallet_id", "wallet_address", "activation_id",
             "side", "launch_id", "symbol", "coin_type", "slippage_bps", "limit_price", "amount", "minimum", "output"]
