@@ -7,6 +7,7 @@ import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index
 import {
   HOME_COIN_INSIGHTS_PARAM,
   HOME_HOLDER_AVERAGE_BUY_PARAM,
+  HOME_HOLDER_WALLET_PARAM,
   HOME_HOLDER_EXITS_PARAM,
   HOME_HOLDER_WHY_PARAM,
   HOME_HOLDERS_DEFAULT,
@@ -98,6 +99,11 @@ export function parseHoldersExits(params: URLSearchParams): boolean {
 /** `why`, at most once and only `1`: add the why's post, time and rockets. */
 export function parseHoldersWhy(params: URLSearchParams): boolean {
   return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_HOLDER_WHY_PARAM), HOME_HOLDER_WHY_PARAM) !== null;
+}
+
+export function parseHolderWallet(params: URLSearchParams): boolean {
+  const name = HOME_HOLDER_WALLET_PARAM;
+  return socialParameter(z.literal("1").nullable(), socialSingle(params, name), name) !== null;
 }
 
 export function parseHoldersAverageBuy(params: URLSearchParams): boolean {
@@ -296,6 +302,7 @@ export type HoldersReadContext = Readonly<{
   /** Add the why's post, time and rockets (`HOME_HOLDER_WHY_PARAM`). */
   why?: boolean;
   averageBuy?: boolean;
+  holderWallet?: boolean;
   insights?: boolean;
   boundedRead?: BoundedRead;
 }>;
@@ -461,6 +468,12 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     const figures = coinBasisFigures(book, key, { balance: row.balance, decimals: coin.sale_decimals, price }, context.nowMs);
     return {
       actor: actorOf({ account_id: row.account_id, wallet: row.wallet }, people.identities),
+      // A grouped row's MIN(owner) is not an account address. Require a sole holder
+      // wallet, public portfolio sharing and the current named-wallet association.
+      // Tracked pools expose only the largest balances. A second wallet could be missing.
+      ...(context.holderWallet && !coin.tracked_pool_only && row.account_id && row.single_wallet && walletsOf.has(row.who)
+        && accountWallets?.rows.some(w => w.account_id === row.account_id && w.address === row.wallet)
+        ? { holder_wallet: row.wallet } : {}),
       balance: row.balance,
       share_bps: shareBps(row.balance, supply),
       value_usd: fresh ? atomsToUsd(row.balance, coin.sale_decimals, fresh.usd_price) : null,
