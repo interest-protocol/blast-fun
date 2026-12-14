@@ -790,6 +790,13 @@ test("motion accepts only fresh live changes after a baseline and consumes hidde
     movement("new", a, b, since, NOW).map(e => [e.cue, e.threshold]);
   assert.deepEqual(send(stage(1, 0, 0), stage(2, 10, 1)), [["activation", undefined]]);
   assert.deepEqual(send(stage(1, 0, 0), stage(2, 0, 1)), [["activation", undefined]], "a buy below one basis point");
+  const countOnly = (buys: number, nt: number) => view([{ ...seed, s: stat({ k: 1, t: NOW - 400, p: 0, nt, n: { "24h": [buys, 0] } }) }]);
+  const zero = countOnly(0, NOW - 400);
+  const first = countOnly(1, NOW - 20);
+  assert.deepEqual(send(zero, first), [["activation", undefined]], "a fresh count with an unchanged curve");
+  assert.deepEqual(send(first, first), [], "a duplicate count");
+  assert.deepEqual(send(zero, first, null), [], "restored counts");
+  assert.deepEqual(send(zero, countOnly(1, NOW - 200)), [], "a count from before the live session");
   assert.deepEqual(send(view([{ ...seed, s: stat({ k: 1, p: 0 }) }]), stage(2, 10, 1)), [], "unknown counts are not zero");
   assert.deepEqual(send(stage(1, 0, 0), stage(2, 10, 1), null), [], "a restored purchase stays quiet");
   assert.deepEqual(send(stage(2, 10, 1), stage(3, 5100, 2)), [["milestone", 5000]]);

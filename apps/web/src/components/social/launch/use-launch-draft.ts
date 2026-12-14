@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { pausedCetusRules } from "#web/lib/cetus-paused.ts";
+import { SOCIAL_ERROR_MESSAGES } from "@blast/core/web/contracts/errors.ts";
 import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 import { publishStopped } from "#web/components/social/publish-transaction.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -668,7 +669,7 @@ function adoptMediaResponse(body: LaunchDraftResponse): void {
 
 function reportImageFailure(answer: Exclude<Awaited<ReturnType<typeof uploadLaunchLogo>>, { status: "ok" }>, kind: "logo" | "cover", toast: ReturnType<typeof useToast>): void {
   const invalid = answer.status === "refused" && (answer.code === "invalid_logo" || answer.code === "invalid_cover");
-  const sub = diagnosticMessage(invalid ? (kind === "logo" ? "Use PNG, JPEG, GIF or WebP. Loops can be up to 6 seconds and 60 frames." : "Use a still PNG, JPEG or WebP image.") : "Try again in a moment.", answer);
+  const sub = diagnosticMessage(invalid ? (kind === "logo" ? SOCIAL_ERROR_MESSAGES.invalid_logo : "Use a still PNG, JPEG or WebP image.") : "Try again in a moment.", answer);
   toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub });
 }
 

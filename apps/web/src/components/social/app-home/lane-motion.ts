@@ -50,13 +50,16 @@ function cueFor(column: AppHomeColumn | null, was: HomeLaneCoin | undefined, coi
 
 function progressCue(was: HomeLaneCoin, coin: HomeLaneCoin, previous: number, fresh: ReturnType<typeof recent>) {
   const { s, born } = coin;
-  if (s.k <= was.s.k || !fresh(s.t) || s.l === "migrated" || s.p === null || was.s.p === null) return;
-  const threshold = milestones.findLast(point => previous < point && s.p! >= point);
-  if (threshold) return { cue: "milestone" as const, threshold };
+  if (s.k < was.s.k || s.l === "migrated" || s.p === null || was.s.p === null || coin.pool !== was.pool) return;
+  if (s.k > was.s.k && fresh(s.t)) {
+    const threshold = milestones.findLast(point => previous < point && s.p! >= point);
+    if (threshold) return { cue: "milestone" as const, threshold };
+  }
   // Small buys can round down to zero basis points. Require dated counts across the
   // curve's entire life instead of inferring a buy from movement or absent data.
-  if (born != null && born <= was.s.t && s.t - born < 86_400_000 &&
+  // Count-only frames have their own clock and can retain the old curve checkpoint.
+  if (born != null && born <= was.s.t && s.nt != null && fresh(s.nt) && s.nt - born < 86_400_000 &&
     was.s.l === "live" && was.s.p === 0 &&
     was.s.n?.["24h"]?.[0] === 0 && (s.n?.["24h"]?.[0] ?? 0) > 0 &&
-    was.s.nt != null && was.s.nt >= born && fresh(s.nt) && s.nt! > was.s.nt) return { cue: "activation" as const };
+    was.s.nt != null && was.s.nt >= born && s.nt > was.s.nt) return { cue: "activation" as const };
 }

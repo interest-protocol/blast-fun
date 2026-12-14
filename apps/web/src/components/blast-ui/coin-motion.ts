@@ -72,13 +72,13 @@ function reserve(row: HTMLElement, graduation: boolean, limit: number) {
 /** Attach only the lifetime of a live event to the current DOM. No persistent row prop.
  * Return visibility separately from motion intensity so sound follows its own preference. */
 export function playCoinCue(row: HTMLElement, cue: CoinCue, threshold = 0) {
-  if (document.hidden || !row.animate || row.closest("[inert]")) return false;
+  if (document.hidden || row.closest("[inert]")) return false;
   const origin = locate(row);
   if (!origin) return false;
-  if (motionMode() === "Off") return true;
+  if (!row.animate || motionMode() === "Off") return true;
   const graduation = cue === "graduation";
   const small = window.matchMedia("(max-width: 760px), (pointer: coarse)").matches;
-  if (!reserve(row, graduation, small ? 1 : 2)) return false;
+  if (!reserve(row, graduation, small ? 1 : 2)) return true;
   const { logo, x, y } = origin;
   const express = motionMode() === "Full" && !instantFeedback();
   const major = graduation || cue === "spawn";

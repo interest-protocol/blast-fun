@@ -58,7 +58,7 @@ export function CopyControl({ value, "aria-label": label, done = "Address copied
         event.stopPropagation();
         void copy();
       }}
-      title="Copy address"
+      title={copies ? done : "Copy address"}
       type="button"
     >
       <span onAnimationEnd={event => { if (event.target === event.currentTarget.lastElementChild) setCopies(0); }} className={styles.icon} data-copied={copies > 0 || undefined} key={copies}>

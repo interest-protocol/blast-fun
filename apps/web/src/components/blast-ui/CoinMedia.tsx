@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentPropsWithRef } from "react";
 import { useMotionMode } from "../ui-libraries/motion-mode.ts";
 import { useReducedMotion } from "../ui-libraries/browser-prefs.ts";
 import { loopUrl } from "./coin-media-url.ts";
@@ -17,24 +17,28 @@ export function CoinMedia({ src, detail, ...props }: Props) {
   return loop ? <Playable key={src} {...props} src={src} loop={loop} detail={detail} /> : <img {...props} src={src} alt="" />;
 }
 
-function Playable({ src, loop, detail, ...props }: Props & { loop: string }) {
+function Playable({ src, loop, detail, ref, ...props }: Props & { loop: string }) {
   const image = useRef<HTMLImageElement>(null);
   const mode = useMotionMode();
   const reduced = useReducedMotion();
   const [active, setActive] = useState(false);
-  const allowed = mode === "Full" && !reduced;
+  const [broken, setBroken] = useState(false);
+  const allowed = mode === "Full" && !reduced && !broken;
+  useImperativeHandle(ref, () => image.current!, []);
   if (active && !allowed) setActive(false);
   useLayoutEffect(() => {
     const node = image.current;
     const target = detail ? node : node?.closest<HTMLElement>("[data-list-row][data-list-lane]");
-    if (!node || !target || reduced || mode !== "Full" || typeof IntersectionObserver === "undefined") return;
+    if (!node || !target || !allowed || typeof IntersectionObserver === "undefined") return;
     if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const controller = new AbortController();
     let visible = false;
     let hover = false;
     let focus = false;
     let burst: Animation | undefined;
     let arrival: Animation | undefined;
     function sync() {
+      if (controller.signal.aborted) return;
       const play = visible && !document.hidden && (detail || hover || focus || burst || arrival) &&
         (playing.has(node!) || playing.size < 2);
       if (play) playing.add(node!);
@@ -80,7 +84,6 @@ function Playable({ src, loop, detail, ...props }: Props & { loop: string }) {
     const focused = (event: FocusEvent) => { focus = event.target instanceof Element && event.target.matches(":focus-visible"); sync(); };
     const blurred = () => { focus = false; sync(); };
     const visibility = () => { if (document.hidden) stop(); else sync(); };
-    const controller = new AbortController();
     const options = { signal: controller.signal };
     document.addEventListener("visibilitychange", visibility, options);
     target.addEventListener("pointerenter", enter, options);
@@ -97,9 +100,8 @@ function Playable({ src, loop, detail, ...props }: Props & { loop: string }) {
       burst?.cancel();
       playing.delete(node);
     };
-  }, [detail, reduced, mode, src]);
-  const [broken, setBroken] = useState(false);
-  const play = active && !broken && allowed;
+  }, [detail, allowed, src]);
+  const play = active && allowed;
   // eslint-disable-next-line @next/next/no-img-element
   return <img {...props} alt="" ref={node => {
     image.current = node;

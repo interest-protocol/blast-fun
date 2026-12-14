@@ -7,6 +7,7 @@ import { quoteDisplaySymbol } from "./quote-coins";
 import type { BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
 import type { CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 
+import { SOCIAL_ERROR_MESSAGES } from "@blast/core/web/contracts/errors.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
@@ -36,7 +37,7 @@ const RETRY_MS = [2_000, 5_000, 10_000, 30_000] as const;
 type AdoptedGuest = Readonly<{ ownerId: string; draftId: string; source: string }>;
 
 const LOGO_REFUSALS: Readonly<Record<string, string>> = {
-  invalid_logo: "Use PNG, JPEG, GIF or WebP. Loops can be up to 6 seconds and 60 frames",
+  invalid_logo: SOCIAL_ERROR_MESSAGES.invalid_logo,
   logo_upload_unavailable: "Logo uploads aren’t available right now. Try again later",
 };
 
