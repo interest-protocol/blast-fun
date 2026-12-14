@@ -124,6 +124,12 @@ export function createProjection(baseUrl?: string) {
   const cache = new Map<string, Metadata>();
   const key = (row: Row) => row.venue + ":" + row.launchId;
 
+  function remember(k: string, meta: Metadata) {
+    cache.delete(k);
+    cache.set(k, meta);
+    if (cache.size > 4096) cache.delete(cache.keys().next().value!);
+  }
+
   function startLookups(rows: Row[]) {
     const lookups = new Map<string, Promise<Metadata | undefined>>();
     if (!client) return lookups;
@@ -148,9 +154,7 @@ export function createProjection(baseUrl?: string) {
     for (const row of rows) {
       const k = key(row);
       const meta = { ...cache.get(k), ...row.meta, ...(await lookups.get(k)) };
-      cache.delete(k);
-      cache.set(k, meta);
-      if (cache.size > 4096) cache.delete(cache.keys().next().value!);
+      remember(k, meta);
       // Check the merged evidence, including cache hits. A skipped or failed
       // lookup may still leave useful trades, but cannot prove a full window.
       if (!resolved(row, meta)) complete = false;
