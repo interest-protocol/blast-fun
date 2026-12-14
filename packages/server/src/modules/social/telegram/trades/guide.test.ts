@@ -56,6 +56,8 @@ function fixture() {
       } as Market["launch"],
     } satisfies Market,
     allowed: true,
+    walletVerified: true,
+    onMarketRead: () => {},
     onClaim: () => {},
     failedRead: false,
     record: true,
@@ -65,6 +67,7 @@ function fixture() {
   const handle = createTradeGuide({
     market: {
       async read() {
+        state.onMarketRead();
         if (state.failedRead) {
           throw new Error("sensitive provider details");
         }
@@ -95,8 +98,8 @@ function fixture() {
       async get(_, id) {
         return state.order?.id === id ? state.order : null;
       },
-      async reviewPaper(_, id) {
-        if (state.order?.id !== id || state.order.status !== "open") {
+      async reviewPaper(_, id, expected = "open") {
+        if (!state.walletVerified || state.order?.id !== id || state.order.status !== expected) {
           return false;
         }
         state.order = { ...state.order, status: "reviewed" };
@@ -170,6 +173,19 @@ test("verified Blast alert to exact preview, separate wallet confirmation and on
   assert.match(receipt[0]!.text, /0.5 SUI → 99.5 CAT/);
   assert.match(receipt[0]!.text, /No transaction was signed or broadcast/);
   assert.doesNotMatch(receipt[0]!.text, /digest|explorer/i);
+});
+
+test("reopening a reviewed card rechecks its wallet verification after the market read", async () => {
+  const { state, ask } = fixture();
+  const review = button(await ask(quote), "Review AI wallet");
+  assert.ok(button(await ask(review), "Simulate 0.5 SUI"));
+  assert.ok(button(await ask(review), "Simulate 0.5 SUI"));
+  state.onMarketRead = () => {
+    state.walletVerified = false;
+  };
+  const reply = await ask(review);
+  assert.match(reply!.text, /unavailable/);
+  assert.equal(reply!.buttons?.flat().some((b) => b.data.startsWith("t:confirm:")), false);
 });
 
 test("no text, cross-sender, unlinked or malformed callback can open an order", async () => {

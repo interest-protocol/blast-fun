@@ -8,6 +8,7 @@ import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-f
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { createManualStore, type OrderInput } from "./manual-store.ts";
 import { createTelegramStore, type TelegramLink } from "./store.ts";
+import { createWalletProjection } from "./wallet/projection.ts";
 
 const skip = process.env.MISSION_CONTROL_TEST_DATABASE_URL
   ? false
@@ -104,12 +105,15 @@ test(
         "utf8",
       );
 
-    await t.test("empty settlement schema rolls back and reapplies", async () => {
+    const binding = "0199_social_telegram_paper_wallet";
+    await t.test("empty settlement and paper schemas roll back and reapply", async () => {
+      await admin.query(await migration("down", binding));
       await admin.query(await migration("down", "0198_social_telegram_receipts"));
       await admin.query(await migration("down"));
       assert.deepEqual(await store.pending(), []);
       await admin.query(await migration("up"));
       await admin.query(await migration("up", "0198_social_telegram_receipts"));
+      await admin.query(await migration("up", binding));
     });
 
     await t.test(
@@ -322,21 +326,123 @@ test(
       },
     );
 
+    const ai = { walletId: "ai-" + alice.accountId, address: "0x" + "9".repeat(64) };
+    const paper: OrderInput = {
+      ...quote,
+      mode: "paper",
+      walletId: ai.walletId,
+      walletAddress: ai.address,
+      limitPrice: "0.1",
+    };
+    const projection = createWalletProjection(pool, "101");
+    async function verifyWallet() {
+      const publish = await projection.begin(alice);
+      assert.ok(publish);
+      assert.ok(await publish("did:privy:alice", ai.address));
+    }
+
+    await t.test("only a currently verified AI wallet can open a paper quote", async () => {
+      assert.equal(await store.create(alice, paper, randomUUID()), null);
+      assert.ok(await projection.begin(alice));
+      assert.equal(await store.create(alice, paper, randomUUID()), null);
+      await verifyWallet();
+      for (const walletAddress of [second.address, other.address, "0x" + "7".repeat(64)]) {
+        assert.equal(await store.create(alice, { ...paper, walletAddress }, randomUUID()), null);
+      }
+      await admin.query(
+        "UPDATE social_telegram_wallet_projection SET verified_at=now()+interval '1 minute' WHERE grant_id=$1",
+        [alice.grantId],
+      );
+      assert.equal(await store.create(alice, paper, randomUUID()), null);
+    });
+
+    await t.test("old paper quotes cannot inherit a verification on migration", async () => {
+      await verifyWallet();
+      const legacy = await open(alice, paper);
+      await assert.rejects(
+        admin.query(await migration("down", binding)),
+        /Let pending Telegram paper/,
+      );
+      await assert.rejects(
+        pool.query("UPDATE social_telegram_orders SET paper_wallet_generation=NULL WHERE id=$1", [
+          legacy.id,
+        ]),
+        { code: "42501" },
+      );
+      await admin.query(
+        "UPDATE social_telegram_orders SET paper_wallet_generation=NULL WHERE id=$1",
+        [legacy.id],
+      );
+      assert.equal(await store.get(alice, legacy.id), null);
+      assert.equal(await store.reviewPaper(alice, legacy.id), false);
+      assert.ok(await store.cancel(alice, legacy.id));
+    });
+
+    await t.test(
+      "same-address reverification invalidates old buttons, retries and in-flight results",
+      async () => {
+        await verifyWallet();
+        const key = randomUUID();
+        const pending = await store.create(alice, paper, key);
+        assert.ok(pending);
+        const reviewed = await open(alice, paper);
+        const started = await open(alice, paper);
+        assert.ok(await store.reviewPaper(alice, reviewed.id));
+        assert.ok(await store.reviewPaper(alice, started.id));
+        assert.ok(await store.claimPaper(alice, started.id));
+        await verifyWallet();
+        const restarted = createManualStore(pool, "101");
+        assert.equal(await restarted.create(alice, paper, key), null);
+        assert.equal(await restarted.get(alice, reviewed.id), null);
+        assert.equal(await restarted.reviewPaper(alice, reviewed.id, "reviewed"), false);
+        assert.equal(await restarted.reviewPaper(alice, pending.id), false);
+        const fill = { checkpoint: "31234", output: "1.25" };
+        assert.equal(await restarted.finishPaper(alice, started.id, "simulated", fill), false);
+        assert.equal(await restarted.claimPaper(alice, reviewed.id), null);
+        const finished = (await restarted.recent(alice)).find((o) => o.id === started.id);
+        assert.ok(finished);
+        assert.equal(finished.status, "failed");
+        assert.equal(finished.simulation, undefined);
+        const next = await open(alice, paper);
+        assert.ok(await restarted.reviewPaper(alice, next.id));
+        assert.ok(await restarted.claimPaper(alice, next.id));
+        assert.ok(await restarted.finishPaper(alice, next.id, "simulated", fill));
+      },
+    );
+
+    await t.test("expiry at any paper transition fails closed without storing a fill", async () => {
+      await verifyWallet();
+      const pending = await open(alice, paper);
+      const reviewed = await open(alice, paper);
+      const started = await open(alice, paper);
+      assert.ok(await store.reviewPaper(alice, reviewed.id));
+      assert.ok(await store.reviewPaper(alice, started.id));
+      assert.ok(await store.claimPaper(alice, started.id));
+      await admin.query(
+        "UPDATE social_telegram_wallet_projection SET verified_at=now()-interval '5 minutes' WHERE grant_id=$1",
+        [alice.grantId],
+      );
+      assert.equal(await store.create(alice, paper, randomUUID()), null);
+      assert.equal(await store.reviewPaper(alice, pending.id), false);
+      assert.equal(
+        await store.finishPaper(alice, started.id, "simulated", { checkpoint: "51", output: "2" }),
+        false,
+      );
+      assert.equal(await store.claimPaper(alice, reviewed.id), null);
+      const history = await store.recent(alice);
+      for (const id of [started.id, reviewed.id]) {
+        const order = history.find((o) => o.id === id);
+        assert.ok(order);
+        assert.equal(order.status, "failed");
+        assert.equal(order.simulation, undefined);
+      }
+    });
+
     await t.test(
       "paper reviews bind exact quote and grant, never create signer authority",
       async () => {
+        await verifyWallet();
         const worker = createManualStore(pool, "101");
-        const ai = {
-          walletId: "ai-" + alice.accountId,
-          address: "0x" + "9".repeat(64),
-        };
-        const paper: OrderInput = {
-          ...quote,
-          mode: "paper",
-          walletId: ai.walletId,
-          walletAddress: ai.address,
-          limitPrice: "0.1",
-        };
         assert.equal(await store.enable(alice, ai), false);
         assert.equal(await store.create(alice, paper, ""), null);
         for (const bad of [
@@ -373,6 +479,7 @@ test(
           [store, worker].map((s) => s.reviewPaper(alice, order.id)),
         );
         assert.equal(reviews.filter(Boolean).length, 1);
+        assert.ok(await worker.reviewPaper(alice, order.id, "reviewed"));
         assert.deepEqual(await store.get(alice, order.id), {
           ...order,
           status: "reviewed",
