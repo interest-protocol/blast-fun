@@ -11,7 +11,7 @@ import type { Bar } from "./kline-model.ts";
 type TraderIdentity = Readonly<{ address: string; profile?: never } | { address: null; profile: TraderProfile }>;
 
 /** One trade by a wallet or public profile. `id` is the activity row's position, unique per event. */
-export type PersonTrade = TraderIdentity & Readonly<{ id: string; timestampMs: number; side: "buy" | "sell"; usd: number | null; labels: readonly WalletLabel[] }>;
+export type PersonTrade = TraderIdentity & Readonly<{ anonymous?: true; id: string; timestampMs: number; side: "buy" | "sell"; usd: number | null; labels: readonly WalletLabel[] }>;
 
 /** One trader on one bar. `bought`/`sold` are USD, null when a trade's size is unknown. */
 export type Person = TraderIdentity & Readonly<{
@@ -67,7 +67,7 @@ export function includeCreatorTrades(activity: PersonTrade[], history: readonly 
     if (live && !live.labels.includes("deployer")) continue;
     const identity = actor.type === "account"
       ? { address: null, profile: { callsign: actor.callsign, avatarUrl: actor.avatar_url } }
-      : { address: actor.address };
+      : { address: actor.address, anonymous: true as const };
     merged.set(id, { ...identity, id, timestampMs: trade.timestamp_ms, side: trade.side, labels: live?.labels ?? ["deployer"],
       usd: trade.usd === null ? null : servedUsd(trade.usd, trade.quote_atoms) });
   }
@@ -340,6 +340,14 @@ function mergeProfile(known: SeenProfile | undefined, profile: TraderProfile, si
   const same = known?.profile.callsign === profile.callsign;
   if (known && same && known.sinceMs <= sinceMs && known.profile.avatarUrl === profile.avatarUrl) return null;
   return { profile, sinceMs: known && same ? Math.min(known.sinceMs, sinceMs) : sinceMs };
+}
+
+/** Cached profiles must cover every trade on the candle. Public history can explicitly withhold a name. */
+export function bubbleProfile(person: Person, seen: ReadonlyMap<string, SeenProfile>, own: TraderProfile | null): TraderProfile | null {
+  if (person.address === null) return person.profile;
+  const first = person.trades.at(-1);
+  if (!first || person.trades.some(trade => trade.anonymous)) return null;
+  return person.own ? own : profileAt(seen, person.address, first.timestampMs);
 }
 
 /** The profile to show for a wallet's trade at `timestampMs`, if one is known for that time. */

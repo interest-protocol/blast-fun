@@ -25,7 +25,7 @@ import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/com
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { retainCreatorTrades, includeCreatorTrades, barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, profileAt, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { retainCreatorTrades, includeCreatorTrades, barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import styles from "./PeopleBubbles.module.css";
 
@@ -137,9 +137,8 @@ export function PeopleBubbles({ chart, people, allVenues, subscribePriceRange, t
   const { bubbles, size } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange);
 
   const profile = useCallback((person: Person) => {
-    if (person.address === null) return person.profile;
-    if (allVenues) return null;
-    return person.own ? ownProfile : profileAt(seen, person.address, person.lastMs);
+    if (allVenues && person.address !== null) return null;
+    return bubbleProfile(person, seen, ownProfile);
   }, [allVenues, ownProfile, seen]);
   return <div ref={layer} className={styles.layer}>
     {bubbles.map((bubble) => bubble.kind === "person"

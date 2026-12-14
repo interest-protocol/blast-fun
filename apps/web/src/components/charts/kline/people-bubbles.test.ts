@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -255,6 +255,17 @@ test("trades in skipped intervals never attach to an earlier candle", () => {
   assert.deepEqual(new Set(people.map(one => one.address)), new Set([A, C]));
 });
 
+test("a profile linked mid-candle cannot take credit for earlier trades", () => {
+  const pilot = { callsign: "pilot", avatarUrl: null };
+  const seen = rememberProfiles(new Map(), [{ [`${A}:${T0 + 5000}`]: pilot }]);
+  const earlier = trade(A, 0, "buy", 5, ["deployer"]);
+  const later = { ...trade(A, 0, "sell", 3, ["deployer"]), timestampMs: T0 + 9000 };
+  const bubble = (trades: PersonTrade[]) => barPeople(trades, bars, new Set())[0]!;
+  assert.equal(bubbleProfile(bubble([later, earlier]), seen, null), null);
+  assert.equal(bubbleProfile(bubble([earlier, later]), seen, null), null);
+  assert.equal(bubbleProfile(bubble([later]), seen, null)?.callsign, "pilot");
+});
+
 test("creator history respects event parts and public identity and execution dollars on overlap", () => {
   const first = { ...trade(A, 1, "sell", 5, ["deployer"]), id: "123:3:2:0" };
   const entry = {
@@ -282,6 +293,8 @@ test("creator history respects event parts and public identity and execution dol
   assert.equal(ordered.length, 3);
   assert.equal(ordered[1]!.sells, 2);
   assert.equal(ordered[1]!.profile, undefined);
+  const known = rememberProfiles(new Map(), [{ [`${A}:${T0}`]: { callsign: "cat", avatarUrl: null } }]);
+  assert.equal(bubbleProfile(ordered[1]!, known, null), null, "an address-only history event stays anonymous");
   assert.equal(ordered[1]!.labels[0], "deployer");
   assert.equal(ordered.at(-1)!.address, B);
 });
