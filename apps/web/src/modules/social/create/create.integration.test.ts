@@ -36,6 +36,7 @@ import {
   type CreateDraftResponse,
   type CreatePublishPlan,
 } from "@blast/core/modules/social/contracts/create.ts";
+import { CATALOG_QUOTE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
@@ -895,6 +896,7 @@ for (const { quoteType, symbol, decimals } of [
   { quoteType: CREATE_SUI_QUOTE_TYPE, symbol: "SUI", decimals: 9 },
   { quoteType: CREATE_USDSUI_QUOTE_TYPE, symbol: "USDsui", decimals: 6 },
   { quoteType: CREATE_WAL_QUOTE_TYPE, symbol: "WAL", decimals: 9 },
+  ...CATALOG_QUOTE_COINS.map(({ coinType, symbol, decimals }) => ({ quoteType: coinType, symbol, decimals })),
 ]) {
 test(`publishing a ${symbol} draft requires policy approval and uses its quote and decimals`, { skip }, () =>
   withDatabase(async ({ routesWith }) => {
@@ -908,8 +910,9 @@ test(`publishing a ${symbol} draft requires policy approval and uses its quote a
         authorize: async () => MAINNET,
         template: { bytecode: async () => ({ modules: [], dependencies: [] }) },
         creationPolicy: async () => unreadable ? null : { quotes, witnesses },
+        cetusTiers: async () => ({ [quoteType]: [[200, 10_000]] }),
       });
-    const created = await ok<CreateDraftResponse>(await publishing([]).draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201, "create-draft-response");
+    const created = await ok<CreateDraftResponse>(await publishing([]).draft.PUT(request(did, `${path(id)}?catalog_quotes=1`, { method: "PUT", json: { version: 0, draft } }), testClient()), 201, "create-draft-response");
     assert.deepEqual(created.issues, []);
     const step = {
       version: 1,
@@ -917,14 +920,14 @@ test(`publishing a ${symbol} draft requires policy approval and uses its quote a
       creator: ACCOUNTS.kai.wallet,
       coin: { coin_type: `${wallet("c01")}::drft::DRFT`, sealed_treasury_cap: SEALED_TREASURY_CAP, currency: { object_id: wallet("cc"), initial_shared_version: "12" } },
     };
-    const publish = (quotes: readonly string[]) => publishing(quotes).publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: step }), testClient());
+    const publish = (quotes: readonly string[]) => publishing(quotes).publish.POST(request(did, `${path(id)}/publish?catalog_quotes=1`, { method: "POST", json: step }), testClient());
     // A policy that admits USDC only refuses this sale, naming why, and builds nothing.
     const refused = await refusal(await publish([CREATE_QUOTE_TYPE]), 409, "publish_unavailable");
     assert.deepEqual(refused.reasons, ["creation_policy"]);
     assert.equal(refused.contract_error, "EQuoteNotAllowed");
-    const venueRefused = await refusal(await publishing([quoteType], []).publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: step }), testClient()), 409, "publish_unavailable");
+    const venueRefused = await refusal(await publishing([quoteType], []).publish.POST(request(did, `${path(id)}/publish?catalog_quotes=1`, { method: "POST", json: step }), testClient()), 409, "publish_unavailable");
     assert.equal(venueRefused.contract_error, "EMigrationWitnessNotAllowed");
-    const unavailable = await refusal(await publishing([], [], true).publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: step }), testClient()), 409, "publish_unavailable");
+    const unavailable = await refusal(await publishing([], [], true).publish.POST(request(did, `${path(id)}/publish?catalog_quotes=1`, { method: "POST", json: step }), testClient()), 409, "publish_unavailable");
     assert.deepEqual(unavailable.reasons, ["creation_policy"]);
     assert.equal(unavailable.contract_error, undefined, "an RPC outage must not be reported as a delisted coin");
     // An admitted quote types the venue call and determines the atom precision.

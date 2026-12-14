@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 import {
-  CREATE_MAX_USD,
+  presaleMaxTarget,
   CREATE_QUOTE_TYPE,
   type CreateAllowlistSummary,
   type CreateDraft,
@@ -337,7 +337,7 @@ export function allowlistForChecks(current: CreateState): CreateAllowlistSummary
 /** Once signing has begun, price changes don't block resuming a publish. */
 export function presaleRaiseIssue(current: CreateState): CreateIssue | null {
   const { draft, quotes, publish, publishLocked } = current;
-  if (!publish.available || publishLocked || !quotes.includes(draft.quote_type) || draft.target <= 0 || draft.target > CREATE_MAX_USD) return null;
+  if (!publish.available || publishLocked || !quotes.includes(draft.quote_type) || draft.target <= 0 || draft.target > presaleMaxTarget(draft.quote_type)) return null;
   return minimumRaiseIssue(draft, selectedRaiseQuoteUsd(current));
 }
 
