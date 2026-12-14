@@ -1,6 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useLaunchWallet } from "../activity/wallet-trades.tsx";
 
 import type { SignerKind } from "../transaction/action-machine";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
@@ -8,16 +14,38 @@ import { ComposerForm } from "./ComposerForm";
 import { postThesis } from "./post-flow";
 import { EMPTY_DRAFT, type ComposerDraft, type ComposerResult } from "./theses-model";
 
-/**
- * The post form with the page's signers (`LaunchpadSignerProvider`): a Privy
- * session or a direct wallet's Wallet Proof. Nothing initializes Privy or a
- * wallet until the author chooses one.
- *
- * A post shows at once as "Posting…". A failure keeps the text and offers
- * Retry, which sends the same retry key, so a post that did reach the server
- * is answered with, never written twice. Editing the draft starts a new key.
- */
-export function ThesisComposer({ launchId, onPublished }: Readonly<{ launchId: string; onPublished: () => void }>) {
+type Props = Readonly<{ launchId: string; onPublished: () => void }>;
+
+export function ThesisComposer(props: Props) {
+  const viewer = useSocialViewer();
+  const gate = useSignInGate();
+  const signers = useLaunchpadSigners();
+  const launcher = useLaunchWallet();
+  const active = viewer.signedIn && !viewer.sessionPending && !viewer.signingOut;
+  const query = useQuery({
+    ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? (async () => null)),
+    enabled: active,
+  }, useAppQueryClient());
+  if (gate.sessionPending || viewer.signingOut || (active && query.isPending)) return <span role="status">Checking wallet…</span>;
+  if (!active) return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in to post a thesis</KitButtonLink>;
+  const wallet = query.data;
+  if (query.isError || !wallet?.address || !wallet.signer || !signers.kinds.includes(wallet.signer)) {
+    return <KitButton onClick={() => void query.refetch()} disabled={query.isFetching}>Retry wallet check</KitButton>;
+  }
+  const creator = wallet.address === launcher;
+  return <ActiveComposer key={[props.launchId, viewer.sessionIdentity, wallet.address, wallet.signer, creator].join(":")}
+    {...props} address={wallet.address} signer={wallet.signer} creator={creator} />;
+}
+
+function ActiveComposer({ launchId, onPublished, address, signer: activeSigner, creator }: Props & Readonly<{
+  address: string; signer: SignerKind; creator: boolean;
+}>) {
+  const capture = useCaptureViewerScope();
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const signers = useLaunchpadSigners();
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [pending, setPending] = useState<SignerKind | null>(null);
@@ -27,12 +55,14 @@ export function ThesisComposer({ launchId, onPublished }: Readonly<{ launchId: s
   const [attempt, setAttempt] = useState<Readonly<{ key: string; failed: SignerKind | null }> | null>(null);
 
   const post = async (signer: SignerKind) => {
+    const current = capture();
     const key = attempt?.key ?? crypto.randomUUID();
     setAttempt({ key, failed: null });
     setPending(signer);
     setResult(null);
     return await (async () => {
-      const outcome = await postThesis({ draft, launchId, signer, signers, idempotencyKey: key });
+      const outcome = await postThesis({ draft, launchId, signer, signers, idempotencyKey: key,
+        active: { address, current: () => mounted.current && current() }, });
       setProblems(outcome.problems);
       setResult(outcome.result);
       if (outcome.published) {
@@ -58,7 +88,8 @@ export function ThesisComposer({ launchId, onPublished }: Readonly<{ launchId: s
   return (
     <ComposerForm
       draft={draft}
-      signers={signers.kinds}
+      signer={activeSigner}
+      creator={creator}
       pending={pending}
       problems={problems}
       result={result}

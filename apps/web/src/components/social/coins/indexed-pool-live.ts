@@ -25,14 +25,18 @@ export function withLiveRows(rows: readonly ActivityRow[], fresh: readonly Activ
     .slice(0, POOL_TRADES_LOOKBACK);
 }
 
-/** Keep a pool's fee when the coin-wide tape takes over the same physical swap. */
+/** Keep a pool's fees and classifications when the coin-wide tape takes over the same physical swap. */
 export function withConfirmedPoolFees(rows: readonly ActivityRow[], poolRows: readonly ActivityRow[]): readonly ActivityRow[] {
-  const feeRows = new Map(poolRows.filter((row) => row.fees).map((row) => [row.position, row]));
-  if (!feeRows.size) return rows;
+  const confirmed = new Map(poolRows.filter((row) => row.fees || row.labels?.length).map((row) => [row.position, row]));
+  if (!confirmed.size) return rows;
   return rows.map((row) => {
-    const match = feeRows.get(row.position);
-    if (!match?.fees || row.fees || !sameTrade(row, match)) return row;
-    return { ...row, fees: match.fees };
+    const match = confirmed.get(row.position);
+    if (!match || !sameTrade(row, match)) return row;
+    return {
+      ...row,
+      ...(!row.fees && match.fees ? { fees: match.fees } : {}),
+      ...(match.labels?.length ? { labels: [...new Set([...(row.labels ?? []), ...match.labels])] } : {}),
+    };
   });
 }
 

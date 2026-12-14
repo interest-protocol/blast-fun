@@ -126,6 +126,16 @@ export function shownActivity(state: ActivityFeedState): ListState<ActivityRow> 
   return live.length ? { ...state.activity, view: { ...view, rows: [...live, ...view.rows] } } : state.activity;
 }
 
+/** A reader may stay on older trades while the chart follows the latest page and fills. */
+export function chartActivityRows(state: ActivityFeedState): readonly ActivityRow[] {
+  const { view, newer } = state.activity;
+  if (!view) return state.live;
+  if (!newer) return shownActivity(state).view?.rows ?? state.live;
+  const rows = new Map<string, ActivityRow>();
+  for (const row of [...state.live, ...newer.rows, ...view.rows]) rows.set(row.position, row);
+  return [...rows.values()].sort((a, b) => compareEventCursors(b.position, a.position));
+}
+
 /**
  * The Activity destination's list and flow, outside React. Every first-page
  * read starts where `start` says (a durable link keeps its cut through every

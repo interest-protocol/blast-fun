@@ -1,5 +1,5 @@
 /** Tests use jsdom's DOM, selectors and event dispatch; layout and Web Animations stay deterministic. */
-import { after } from "node:test";
+import { after, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { JSDOM, type DOMWindow } from "jsdom";
 
@@ -268,4 +268,17 @@ export function installTestDom(): TestDom {
   // No live socket unless a test installs a fake one (`installLiveSocket`): Node's WebSocket would reach the network.
   if (!Reflect.deleteProperty(globalThis, "WebSocket")) throw new Error("the global WebSocket could not be removed");
   return { window, document: window.document } as TestDom;
+}
+
+export function recordClipboardWrites(t: TestContext) {
+  const writes: string[] = [];
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true, value: { writeText: async (value: string) => { writes.push(value); } },
+  });
+  t.after(() => {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
+  return writes;
 }

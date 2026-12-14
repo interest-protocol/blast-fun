@@ -46,6 +46,15 @@ Give the amount the actual space left beside its coin and keep the native input 
 | `shell-home-guest` | Guest utilities with Home hotkeys | desktop |
 | `shell-account` | Account and utilities away from Home | desktop |
 
+### Disclosure
+
+[Disclosure.tsx](Disclosure.tsx) · examples [Disclosure.example.tsx](Disclosure.example.tsx) · `/dev/ui#Disclosure`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `disclosure-summary` | Load on open | both |
+| `disclosure-mounted` | Keep content mounted | both |
+
 ### EmptyState
 
 [EmptyState.tsx](EmptyState.tsx) · examples [EmptyState.example.tsx](EmptyState.example.tsx) · `/dev/ui#EmptyState`
@@ -685,7 +694,7 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-fees-curve` | Public history | both |
-| `coin-fees-pool` | Curve and pool | both |
+| `coin-fees-pool` | Two reward tokens | both |
 | `coin-fees-claimed` | Fully claimed | both |
 
 ### HolderResults

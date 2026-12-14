@@ -1,7 +1,11 @@
 import { ago, servedText, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
 import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
-import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
+import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
+
+import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
+
+export type MarketCapSupply = Readonly<{ atoms: bigint | string; decimals: number }>;
 
 /**
  * One row of the board's Holders tape: who holds it, how much of the supply, what it is worth, what
@@ -16,16 +20,15 @@ export type HolderRow = Readonly<{
   key: string;
   rank: number;
   name: string;
-  /** The full value to copy, where the name on screen is a shortened address; null for an account. */
+  avatar: string | null;
+  /** Only the public wallet known to hold this position. Never infer one from a callsign. */
   address: string | null;
   /** `/@callsign`, or null for a wallet with no account. */
   path: string | null;
   verified: boolean;
-  /** The share of supply as a fraction of 1, for the bar; null when the read has no share. */
-  shareFraction: number | null;
   share: string | null;
   value: string | null;
-  /** USD paid per token across verified buys. Transfers can leave open profit unknown. */
+  /** Verified average fill price × the circulating supply used on the chart. */
   averageEntry: string | null;
   profit: Profit | null;
   thesis: Thesis | null;
@@ -108,12 +111,14 @@ export function holderThesis(holder: HomeHolderPosition, nowMs: number): Thesis 
 }
 
 /** The holder's name on screen, and the full address to copy when the name is a shortened one. */
-function holderWho(actor: HomeHolderPosition["actor"]) {
+function holderWho({ actor, holder_wallet }: HomeHolderPosition, names?: ReadonlyMap<string, string>, stale?: boolean) {
   if (actor.type === "account") {
+    const address = stale ? null : holder_wallet ?? null;
     return {
       key: actor.callsign,
-      name: actor.display_name ?? `@${actor.callsign}`,
-      address: null,
+      avatar: actor.avatar_url,
+      name: (address && names?.get(address)) ?? actor.display_name ?? `@${actor.callsign}`,
+      address,
       path: actor.path,
       verified: actor.verified,
     };
@@ -121,7 +126,8 @@ function holderWho(actor: HomeHolderPosition["actor"]) {
   // `short` is the read's own shortening; `shortAddress` only covers a row that arrives without one.
   return {
     key: actor.address,
-    name: actor.short || shortAddress(actor.address),
+    avatar: null,
+    name: names?.get(actor.address) ?? (actor.short || shortAddress(actor.address)),
     address: actor.address,
     path: null,
     verified: false,
@@ -150,14 +156,17 @@ function holderShare(holder: HomeHolderPosition): string | null {
   return holder.share_bps === 0 ? "<0.01%" : shareText(holder.share_bps);
 }
 
-export function holderRows(holders: readonly HomeHolderPosition[], nowMs: number): readonly HolderRow[] {
+export function holderRows(holders: readonly HomeHolderPosition[], nowMs: number, supply: MarketCapSupply | null | undefined, names?: ReadonlyMap<string, string>, stale = false): readonly HolderRow[] {
+  function entryCap(price: string | null | undefined) {
+    const cap = marketCapRate(price, supply?.atoms, supply?.decimals);
+    return cap ? readableUsd(cap) : null;
+  }
   return holders.map((holder, index) => ({
-    ...holderWho(holder.actor),
+    ...holderWho(holder, names, stale),
     rank: index + 1,
-    shareFraction: holder.share_bps === null ? null : Math.min(1, holder.share_bps / 10_000),
     share: holderShare(holder),
     value: holder.value_usd === null ? null : servedText(holder.value_usd, holder.balance, readableUsd(holder.value_usd)),
-    averageEntry: holder.average_buy_usd == null ? null : readableUsdPrice(holder.average_buy_usd),
+    averageEntry: entryCap(holder.average_buy_usd),
     profit: holder.basis_complete ? holderProfit(holder.pnl_multiple, holder.pnl_usd, holder.basis_usd) : null,
     thesis: holderThesis(holder, nowMs),
   }));

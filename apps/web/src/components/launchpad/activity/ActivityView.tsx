@@ -7,19 +7,21 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { ActivityAmount, CompactTradeList, CompactTradeRow, Transaction, useTradeInspector, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
 import { WalletAddress } from "./WalletAddress";
 import { recentTrades } from "./recent-trades";
-import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
+import { dustQuoteUsd, isTradeUnderDollar, tradeFloor, type SmallTradeFilter } from "./small-trades";
 import { recordedTradeUsd } from "../chart/last-trade-usd";
 import { usePublishWalletSellReturns } from "./wallet-trades";
 import { useTraderProfiles } from "./trader-profiles";
-import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
+import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { memo, useState, type ReactNode } from "react";
+import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
+import { memo, useContext, useState, type ReactNode } from "react";
 
 import { Fact, Facts } from "../coin/Facts";
 import { useCoinPriceCurrency } from "../chart/CoinPriceCurrency";
@@ -339,7 +341,7 @@ function LinkNote({ id, launchId, anchor, shown, unavailable }: Readonly<{ id: s
   );
 }
 
-function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
+function LaunchActivity({ props, eventsOnly = false }: Readonly<{ props: ActivityViewProps; eventsOnly?: boolean }>) {
   const { launchId, activity, units, explorer, anchor, pending } = props;
   const link = (position: string) => `/coin/${launchId}?activity=${position}`;
   const columns: DataTableColumn<ActivityRow>[] = [
@@ -355,7 +357,7 @@ function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
   ];
   return (
     <section className={styles.section} aria-labelledby={`${launchId}-launch-activity`}>
-      <h3 className={styles.heading} id={`${launchId}-launch-activity`}>Launch activity</h3>
+      <h3 className={styles.heading} id={`${launchId}-launch-activity`}>{eventsOnly ? "Events" : "Launch activity"}</h3>
       {anchor ? (
         <LinkNote
           id={`${launchId}-activity-link`}
@@ -380,13 +382,13 @@ function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
           ) : (
             <div className={styles.body}>
 
-              <DataTable
-                caption="Launch activity, newest first"
+              {eventsOnly && view.rows.every(isActivityTrade) ? <EmptyState compact title="No events in this period" /> : <DataTable
+                caption={eventsOnly ? "Events, newest first" : "Launch activity, newest first"}
                 columns={columns}
-                rows={view.rows}
+                rows={eventsOnly ? view.rows.filter(row => !isActivityTrade(row)) : view.rows}
                 rowKey={(row) => row.position}
                 rowAnchor={(row) => ({ id: `activity-${row.position}`, current: row.position === anchor })}
-              />
+              />}
               <More view={view} failed={activity.moreFailed} pending={pending === "more-activity"} subject="activity" onMore={props.onMoreActivity} />
             </div>
           )
@@ -431,26 +433,88 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
 
 /** Trades use the same paged feed; lifecycle records remain in the detailed ledger. */
 function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
+  const [expanded, setExpanded] = useState(false);
+  const filter = useState(true);
   const display = listDisplay(props.activity);
   const tape = props.tape;
-  const page = display.kind === "rows" ? display : null;
   if (!tape?.recent.rows.length) {
     if (display.kind === "loading") return <SkeletonText>Reading trades</SkeletonText>;
     if (display.kind === "unavailable") return <EmptyState title="Trades couldn’t load" role="alert" action={<KitButton size="sm" onClick={props.onRefresh}>Try again</KitButton>} />;
   }
-  const rows = tape?.recent.rows ?? recentTrades(page?.view.rows ?? []);
-  const profileSource = props.confirmedActivity ? { launchId: props.launchId, activity: props.confirmedActivity } : undefined;
   return <>
-    {page?.stale ? <p className={styles.note} role="status">Trade updates delayed.</p> : null}
-    {props.activity.newer ? <Newer subject="trades" onShow={props.onShowNewerActivity} /> : null}
-    <TradeList key={props.launchId} rows={rows} availableRows={page?.view.rows.filter(isActivityTrade)}
-      units={props.units} explorer={props.explorer} profileSource={profileSource} next={page?.view.next ?? null}
-      entering={tape?.recent.entering} leaving={tape?.recent.leaving} slide={tape?.recent.slide} hold={tape?.hold} filter={props.smallTradeFilter} />
-    <Disclosure title="Launch activity" onOpenChange={props.onHistoryOpen}><ActivityView {...props} compact={false} /></Disclosure>
+    <TradeRows props={props} expanded={expanded} expand={() => setExpanded(true)} filter={props.smallTradeFilter ?? filter} />
   </>;
 }
 
+function TradeExtras({ props, expanded, children }: Readonly<{ props: ActivityViewProps; expanded: boolean; children: ReactNode }>) {
+  const [mode, setMode] = useState<"Events" | "Flow" | null>(null);
+  return <>
+    <div className={styles.tradeExtras}>
+      {children}
+      {(["Events", "Flow"] as const).map(item =>
+        <KitButton key={item} size="sm" variant="text" aria-expanded={mode === item} onClick={() => {
+          const next = item === mode ? null : item;
+          setMode(next);
+          props.onHistoryOpen?.(next !== null || expanded);
+        }}>{item}</KitButton>)}
+      {mode && <KitButton variant="text" size="sm" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Refresh</KitButton>}
+    </div>
+    {mode === "Events" && <LaunchActivity props={props} eventsOnly />}
+    {mode === "Flow" && <DataState state={sectionOf(flowDisplay(props.flow))} subject="flow" loading="Loading trade flow…" recovery="Refresh to try again.">
+      {view => <FlowSummary view={view} window={props.window} units={props.units} onWindow={props.onWindow} />}
+    </DataState>}
+  </>;
+}
+
+function TradeRows({ props, expanded, expand, filter }: Readonly<{
+  props: ActivityViewProps; expanded: boolean; expand: () => void; filter: SmallTradeFilter;
+}>) {
+  const [revision, resetList] = useState(0);
+  const display = listDisplay(props.activity);
+  const page = display.kind === "rows" ? display : null;
+  const tape = props.tape;
+  const available = page?.view.rows.filter(isActivityTrade);
+  const recent = tape?.recent.rows ?? recentTrades(page?.view.rows ?? []);
+  const rows = expanded && available ? available : recent;
+  const profileSource = props.confirmedActivity ? { launchId: props.launchId, activity: props.confirmedActivity } : undefined;
+  function showOlder() {
+    resetList(n => n + 1);
+    expand();
+    props.onHistoryOpen?.(true);
+  }
+  return <>
+    {page?.stale ? <p className={styles.note} role="status">Trade updates delayed.</p> : null}
+    {props.activity.newer ? <Newer subject="trades" onShow={() => {
+      resetList(n => n + 1);
+      props.onShowNewerActivity();
+    }} /> : null}
+    <TradeList key={`${props.launchId}-${revision}`} launchId={props.launchId} rows={rows} availableRows={available}
+      units={props.units} explorer={props.explorer} profileSource={profileSource} next={page?.view.next ?? null}
+      entering={tape?.recent.entering} leaving={tape?.recent.leaving} slide={!expanded && tape?.recent.slide} hold={tape?.hold} filter={filter} />
+    <TradeExtras props={props} expanded={expanded}>
+      {page && <TradePages props={props} view={page.view} expanded={expanded} expand={showOlder} filtered={filter[0]} recent={recent.length} />}
+    </TradeExtras>
+  </>;
+}
+
+function TradePages({ props, view, expanded, expand, filtered, recent }: Readonly<{
+  props: ActivityViewProps; view: ListView<ActivityRow>; expanded: boolean; expand: () => void; filtered: boolean; recent: number;
+}>) {
+  const currency = useCoinPriceCurrency();
+  const floor = tradeFloor(filtered);
+  const quoteUsd = dustQuoteUsd(props.units.quoteType, currency, props.units.quoteUsd);
+  const eligible = view.rows.filter(row => isActivityTrade(row) && !isTradeUnderDollar({
+    usd: recordedTradeUsd(row.volumeUsd), quote: row.amounts.quote, decimals: props.units.quoteDecimals, quoteUsd,
+  }, floor));
+  if (!expanded && eligible.length > recent) {
+    return <KitButton variant="text" size="sm" onClick={expand}>Show more</KitButton>;
+  }
+  return <More view={view} failed={props.activity.moreFailed} pending={props.pending === "more-activity"} subject="trades"
+    onMore={() => { expand(); props.onMoreActivity(); }} />;
+}
+
 type TradeListProps = Readonly<{
+  launchId?: string;
   units: ActivityUnits;
   explorer: TradeExplorer;
   profileSource?: Readonly<{ launchId: string; activity: ListState<ActivityRow> }>;
@@ -464,7 +528,7 @@ function tradeUnits(units: ActivityUnits, quote?: TradeQuoteUnits): ActivityUnit
   return { ...units, ...quote, quoteUsd: null };
 }
 
-export const TradeList = memo(function TradeList({ rows, availableRows, units, explorer, profileSource, next, entering, leaving, slide, hold, filter, quotes }: TradeListProps & Readonly<{
+export const TradeList = memo(function TradeList({ launchId, rows, availableRows, units, explorer, profileSource, next, entering, leaving, slide, hold, filter, quotes }: TradeListProps & Readonly<{
   rows: readonly ActivityRow[];
   availableRows?: readonly ActivityRow[];
   entering?: string | null;
@@ -484,18 +548,38 @@ export const TradeList = memo(function TradeList({ rows, availableRows, units, e
     },
     filter ?? ownFilter,
   );
-  const { profiles, sellReturns } = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, visibility.rows, leaving);
+  const { profiles, sellReturns } = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, visibility.rows.slice(0, RECENT_TRADES_LIMIT), leaving);
   usePublishWalletSellReturns(sellReturns);
   if (!rows.length) return <EmptyState icon={<SwapIcon />} title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} />;
-  return <CompactTradeList visibility={visibility} entering={entering} leaving={leaving} slide={slide} hold={hold}>
-    {(row, state) => <LaunchTradeRow key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
+  return <CompactTradeList visibility={visibility} marketSide={tradeSide} entering={entering} leaving={leaving} slide={slide} hold={hold}>
+    {(row, state) => <LaunchTradeRow launchId={launchId} key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
       sellReturn={row.kind === "curve_sell" ? sellReturns[row.position] : undefined}
       profile={row.actor ? profiles[traderProfileKey({ address: row.actor, timestampMs: row.timestampMs })] ?? null : null}
     />}
   </CompactTradeList>;
 });
 
-const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, profile, sellReturn, ...state }: TradeRowState & Readonly<{
+function tradeSide(row: ActivityRow) {
+  return row.kind === "curve_sell" || row.kind === "venue_sell" ? "sell" : "buy";
+}
+
+function executionFigures(row: ActivityRow, units: ActivityUnits, supply: MarketCapSupply | null | undefined) {
+  const paid = exactAtoms(row.amounts.quote, units.quoteDecimals);
+  const quote = dustQuoteUsd(units.quoteType, null) === "1" ? paid : null;
+  const usd = recordedTradeUsd(row.volumeUsd) ?? (quote?.n ? exactText(quote) : null);
+  const amount = exactAtoms(row.amounts.meme, units.memeDecimals);
+  // Same circulating supply as the chart. The feed has the fill, not a historical supply snapshot.
+  const circulating = supply && exactAtoms(supply.atoms, supply.decimals);
+  const cap = usd && amount?.n && circulating?.n
+    ? divideExact(multiplyExact(exactDecimal(usd)!, circulating), amount) : null;
+  return {
+    value: usd ? readableUsd(usd) : paid ? `${exactText(paid)} ${units.quoteSymbol}` : "—",
+    cap: cap ? readableUsd(exactText(cap)) : null,
+  };
+}
+
+const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, explorer, profile, sellReturn, ...state }: TradeRowState & Readonly<{
+  launchId?: string;
   row: ActivityRow;
   units: ActivityUnits;
   explorer: TradeExplorer;
@@ -503,10 +587,16 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, prof
   sellReturn?: SellReturn;
 }>) {
   const onInspect = useTradeInspector();
+  const supply = useContext(ChartMarketCapSupply);
   return <CompactTradeRow
+    figures={{
+      href: launchId ? `/coin/${launchId}?activity=${row.position}` : undefined,
+      ...executionFigures(row, units, supply),
+    }}
     {...state}
-    side={row.kind === "curve_sell" || row.kind === "venue_sell" ? "sell" : "buy"}
-    trader={row.actor ? <WalletAddress address={row.actor} row={row} label="trader address" onInspect={onInspect} /> : <span>Unknown trader</span>}
+    side={tradeSide(row)}
+    trader={row.actor ? <WalletAddress address={row.actor} row={row} label="trader address"
+      copyName={profile ? `@${profile.callsign}` : shortId(row.actor)} /> : <span className={styles.tradeWallet}>Unknown trader</span>}
     profile={profile}
     sellReturn={sellReturn}
     wallet={row.actor}

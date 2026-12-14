@@ -45,6 +45,6 @@ test("Checks reports the buyer share independently of the ranking", () => {
   assert.match(share({ ...buyers, new_to_blast: 0 }), />0%/);
   assert.match(share(null), /Unavailable/);
   assert.match(share({ ...buyers, wallets: 0, new_to_blast: 0 }), /No buyers today/);
-  assert.match(paint({ public_traders: [] }).body.textContent, /No qualifying traders/);
+  assert.match(paint({ public_traders: [] }).body.textContent, /No ranked traders yet/);
   assert.ok(paint({ buyers_today: null }).querySelector("li"));
 });

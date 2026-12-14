@@ -521,6 +521,14 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     };
     assert.equal("average_buy_usd" in await cached(), false);
     assert.equal((await cached("&avg_buy=1")).average_buy_usd, "0.04");
+    assert.equal((await cached("&holder_wallet=1")).holder_wallet, W.mayaA);
+    assert.equal("holder_wallet" in await cached(), false);
+    const named = await cachedOk(await cachedHolders(plain + "&holder_wallet=1"));
+    assert.deepEqual(named.holders.flatMap(row => row.holder_wallet ?? []), [W.mayaA]);
+    const grouped = await cachedOk(await cachedHolders(coin + "&holder_wallet=1"));
+    const maya = grouped.holders.find(row => row.actor.type === "account" && row.actor.callsign === "maya");
+    assert.ok(maya);
+    assert.equal("holder_wallet" in maya, false, "two holding wallets have no single address to copy");
     assert.equal("average_buy_usd" in await cached(), false);
     const before = await prices();
     assert.deepEqual([before[trader], before.maya, before.leo, before[gifted]], ["0.04", "0.04", null, null]);
@@ -572,10 +580,12 @@ test("a tracked pool's coin, launched on no curve, claims no entry or exits from
   withFixture(async ({ admin, now, holders }) => {
     const { coinType } = INDEXED_POOL_COINS[0]!;
     await seedChainRead(admin, {
-      activity: [{ ...trade("buy", W.anon, 10, now - HOUR), checkpoint: 57_000, coin_type: coinType, presale_id: null }, { ...trade("sell", W.anon, 4, now - HOUR), checkpoint: 57_001, coin_type: coinType, presale_id: null }],
-      coin_balances: [{ coin_type: coinType, owner: W.anon, balance: "150000000000", updated_checkpoint: 50_000 }],
+      activity: [{ ...trade("buy", W.mayaA, 10, now - HOUR), checkpoint: 57_000, coin_type: coinType, presale_id: null }, { ...trade("sell", W.mayaA, 4, now - HOUR), checkpoint: 57_001, coin_type: coinType, presale_id: null }],
+      coin_balances: [{ coin_type: coinType, owner: W.mayaA, balance: "150000000000", updated_checkpoint: 50_000 }],
     });
-    const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(coinType)}&limit=10&exits=1`), "home-holders-page", "public, s-maxage=10");
+    const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(coinType)}&limit=10&exits=1&holder_wallet=1`), "home-holders-page", "public, s-maxage=10");
+    assert.equal(page.holders[0]?.actor.type, "account");
+    assert.equal("holder_wallet" in page.holders[0]!, false);
     assert.deepEqual(page.holders.map((holder) => [holder.basis_usd, holder.average_entry_usd, holder.sold_atoms, holder.proceeds_usd]), [[null, null, null, null]]);
   }));
 
