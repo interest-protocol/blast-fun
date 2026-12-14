@@ -9,9 +9,9 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
+import { useBoundaryClock } from "../../use-boundary-clock.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
-import styles from "#web/components/social/bonding/coin-top-traders.module.css";
+import styles from "./coin-top-traders.module.css";
 
 type Insights = NonNullable<HomeHoldersPage["insights"]>;
 type Trader = NonNullable<Insights["public_traders"]>[number];

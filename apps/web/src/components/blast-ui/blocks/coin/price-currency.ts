@@ -1,0 +1,24 @@
+"use client";
+
+import { createContext, useContext } from "react";
+
+export type Currency = "usd" | "quote";
+export type CoinPriceCurrency = Readonly<{
+  currency: Currency;
+  setCurrency: (currency: Currency) => void;
+  unit: string;
+  quoteType: string | null;
+  quoteSymbol: string;
+  rate: string | null;
+  quoteUsd: string | null;
+  /** The dollar view is chosen and its rate is still being read: show no quote-coin figure meanwhile. */
+  pending: boolean;
+  /** The rate is still being read, whichever view is chosen: USD stays pickable meanwhile. */
+  reading: boolean;
+}>;
+
+export const CurrencyContext = createContext<CoinPriceCurrency | null>(null);
+
+export function useCoinPriceCurrency() {
+  return useContext(CurrencyContext);
+}

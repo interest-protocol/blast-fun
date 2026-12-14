@@ -15,12 +15,13 @@ import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
-import { PriceCurrencySelect, useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
+import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
+import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
 import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
-import styles from "./bonding-coin.module.css";
+import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
 export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; width: number; height: number }> }>) {
   const [failed, setFailed] = useState<string | null>(null);

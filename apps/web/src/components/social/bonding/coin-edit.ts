@@ -1,3 +1,4 @@
+import type { CoinFields } from "#web/components/blast-ui/blocks/coin/coin-fields.ts";
 import { launchpadDeployment, type BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { decodeLaunchpadEvent, getLaunch, LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
@@ -8,7 +9,7 @@ import { findCurrencyRegistration } from "#web/components/launchpad/launch/chain
 import type { CompletionExpectation, LaunchpadActionAdapter } from "#web/components/launchpad/transaction/preflight.ts";
 
 export type EditTarget = Readonly<{ launchId: string; capId: string; coinType: string }>;
-export type CoinFields = Readonly<{ name: string; description: string; iconUrl: string }>;
+export type { CoinFields } from "#web/components/blast-ui/blocks/coin/coin-fields.ts";
 export type CoinEdit = Readonly<{ before: CoinFields; after: CoinFields }>;
 type Chain = Readonly<{ client: ClientWithCoreApi; deployment: BlastDeployment }>;
 

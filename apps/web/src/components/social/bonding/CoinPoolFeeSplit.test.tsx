@@ -11,7 +11,8 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 // lifecycle, split formatting and editor without opening a wallet prompt.
 const fees = new URL("./pool-fee-split.ts", import.meta.url).href;
 const mocks = new Map([
-  ["CoinTradeSignerProvider.tsx", "export const withCoinSigner = Component => Component; export const useCoinTradeWallet = () => globalThis.feeViewer;"],
+  ["with-coin-signer.tsx", "export const withCoinSigner = Component => Component;"],
+  ["CoinTradeSignerProvider.tsx", "export const useCoinTradeWallet = () => globalThis.feeViewer;"],
   ["LaunchpadSignerProvider.tsx", "export const useLaunchpadSigners = () => ({current: () => globalThis.feeViewer});"],
   ["SignInGate.tsx", "export const useSocialViewer = () => ({});"],
   ["coins-client.ts", 'export const fetchWalletIdentity = async () => ({status:"ok", body:{address:globalThis.activeFeeAddress,signer:"external"}});'],

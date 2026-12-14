@@ -1,0 +1,11 @@
+.returns {
+  display: grid;
+  padding-inline: .5rem;
+  column-gap: .125rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-block-start: 1px solid var(--hair);
+  padding-block-start: .375rem;
+  container-type: inline-size;
+}
+.returns [data-direction="up"] { color: var(--up); }
+.returns [data-direction="down"] { color: var(--down); }

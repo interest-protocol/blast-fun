@@ -1,5 +1,5 @@
 import { SkeletonRegion, SkeletonText } from "../../Skeleton.tsx";
-import styles from "#web/components/social/bonding/bonding-coin.module.css";
+import styles from "./bonding-coin.module.css";
 
 export function PoolFeeSkeleton() {
   return <SkeletonRegion label="Loading pool fee split" className={styles.feeSplit}>

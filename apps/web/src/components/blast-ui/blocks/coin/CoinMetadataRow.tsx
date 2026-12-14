@@ -5,7 +5,7 @@ import { InfoIcon } from "../../Icons.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
 import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
-import styles from "#web/components/social/bonding/bonding-coin.module.css";
+import styles from "./bonding-coin.module.css";
 
 export function CoinMetadataRow({ metadata, stats, showCurrency = false }: Readonly<{
   metadata: ReactNode; stats?: ReactNode; showCurrency?: boolean;

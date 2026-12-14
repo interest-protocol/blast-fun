@@ -1,6 +1,6 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
 import { FeeSummary } from "./FeeSummary.tsx";
-import styles from "#web/components/social/bonding/bonding-coin.module.css";
+import styles from "./bonding-coin.module.css";
 
 const units = { symbol: "JOEY", memeDecimals: 6, quoteSymbol: "SUI", quoteDecimals: 9 };
 const zero = { accrued: 0n, outstanding: 0n, claimed: 0n };

@@ -46,7 +46,7 @@ import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { ChartCoin, CoinPageRanges, CreatorMarks } from "#web/components/charts/kline/chart-coin.ts";
-import { CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
+import { CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
@@ -682,7 +682,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         {/* Held while the bars load, so the row never shifts when they arrive. */}
         {(geometry || loadingBars(view)) && <ChartTradersToggle iconOnly={ranges} traders={traders} setTraders={setTraders} />}
       </div>
-    </>} footer={<CoinReturnStrip controls={view.controls} onControls={view.onControls} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
+    </>} footer={<CoinReturnStrip active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <LaunchMarks><CompactChartBody view={view} traders={traders} /></LaunchMarks>
     <CompactStatus view={view} />
   </CompactChartFrame></PortalHost>

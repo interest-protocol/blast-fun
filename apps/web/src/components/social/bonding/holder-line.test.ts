@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { holderLine } from "./holder-line.ts";
+import { holderLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 
 // 1,000,000 coins in circulation, 6 decimals; the holder has 10,000 of them (1%).
 const SUPPLY = 1_000_000_000_000n;

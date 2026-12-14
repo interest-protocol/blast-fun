@@ -441,7 +441,7 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
   });
   t.after(() => publishChartPrice(CURVE_POOL_KEY, null));
   const unknown = { ...page, coin: { ...page.coin, data: { ...page.coin.data, stats: { ...page.coin.data.stats, holders: null } } } };
-  const slots = { activity: null, chart: <><ChartCurrencyProbe /><CoinReturnStrip controls={{ range: "all", interval: "5m" }} onControls={() => {}} /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <><ChartCurrencyProbe /><CoinReturnStrip active="all" onRange={() => {}} /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(
     <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
       <QueryProvider client={client}>
@@ -658,7 +658,7 @@ test("a bonding page keeps one day tile across pending, missing and streaming pr
     publishChartPrice(CURVE_POOL_KEY, null);
     client.clear();
   });
-  const slots = { activity: null, chart: <CoinReturnStrip controls={{ range: "all", interval: "5m" }} onControls={() => {}} />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <CoinReturnStrip active="all" onRange={() => {}} />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(
     <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
       <QueryProvider client={client}>

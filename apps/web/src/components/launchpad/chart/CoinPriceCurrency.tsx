@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { CurrencyContext, type CoinPriceCurrency, type Currency } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
+import { CurrencyContext, type CoinPriceCurrency, type Currency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 
-export { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
+export { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 
 /** One quote rate and display choice for the price headline and the chart. */
 export function CoinPriceCurrencyProvider({ quoteType, quoteSymbol, children }: Readonly<{

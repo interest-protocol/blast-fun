@@ -99,7 +99,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
-import styles from "./bonding-coin.module.css";
+import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
 import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { SHELL_PHONE_QUERY } from "#web/components/blast-ui/nav.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
-import { holderLine } from "./holder-line.ts";
+import { holderLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 
 const dom = installTestDom();
 const { act } = await import("react");

@@ -5,8 +5,8 @@ import { LAUNCH_DESCRIPTION_MAX, LAUNCH_NAME_MAX } from "@blast/core/modules/soc
 import { KitButton } from "../../kit/KitButton.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import { TextArea, TextField } from "../../kit/FormFields.tsx";
-import type { CoinFields } from "#web/components/social/bonding/coin-edit.ts";
-import styles from "#web/components/social/bonding/EditCoin.module.css";
+import type { CoinFields } from "./coin-fields.ts";
+import styles from "./EditCoin.module.css";
 
 export function CoinEditForm({ draft, setDraft, symbol, coinType, iconUrl, disabled, status, pending, note, onSave }: Readonly<{
   draft: CoinFields;

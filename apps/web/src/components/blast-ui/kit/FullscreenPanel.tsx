@@ -1,12 +1,13 @@
 "use client";
 
+import styles from "./FullscreenPanel.module.css";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 /** Preserve the mounted panel, including canvas state and nested popup targets, in the top layer. */
 export function FullscreenPanel({ ref, label, className, onClose }: Readonly<{
-  ref: RefObject<HTMLDialogElement | null>; label: string; className: string; onClose: () => void;
+  ref: RefObject<HTMLDialogElement | null>; label: string; className?: string; onClose: () => void;
 }>) {
-  return <dialog ref={ref} aria-label={label} className={className} onClose={onClose} />;
+  return <dialog ref={ref} aria-label={label} className={className ? styles.fullChart + " " + className : styles.fullChart} onClose={onClose} />;
 }
 
 export function useFullscreenPanel(selector: string) {

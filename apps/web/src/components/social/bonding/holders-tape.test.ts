@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { holderProfit, holderRows, holderThesis, sameColumns, settledColumns, tapeColumns } from "./holders-tape.ts";
+import { holderProfit, holderRows, holderThesis, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 const NOW = 1_770_000_000_000;

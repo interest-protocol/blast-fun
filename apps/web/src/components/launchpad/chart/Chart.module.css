@@ -347,7 +347,7 @@
 }
 @media (max-width: 760px) {
   /* On short phones keep the two-line return tiles above the fixed Trade dock. */
-  .chart[data-compact-chart]:has(.returns) { --coin-plot-min: 128px; }
+  .chart[data-compact-chart]:has([data-coin-returns]) { --coin-plot-min: 128px; }
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
     /* Show the first row of market figures above Trade when height permits. */
     --coin-chart-dock-gap: clamp(.5rem, 100svh - 850px, 4.5rem);
@@ -428,22 +428,6 @@
   .compactHead .compactTools[data-phone-tools] { gap: 0; }
 }
 
-.fullChart[open] {
-  position: fixed;
-  inset: 0;
-  box-sizing: border-box;
-  margin: 0;
-  border: 0;
-  padding: max(.5rem, env(safe-area-inset-top)) env(safe-area-inset-right) max(.5rem, env(safe-area-inset-bottom)) env(safe-area-inset-left);
-  inline-size: 100%;
-  max-inline-size: none;
-  block-size: 100dvh;
-  max-block-size: none;
-  background: var(--bg);
-  color: var(--ink);
-  overscroll-behavior: contain;
-}
-:global(body):has(.fullChart[open]) { overflow: hidden; }
 .fullChart .chart[data-compact-chart] { --kline-grow: 0px; }
 .fullChart .plotStage [data-kline-plot] {
   block-size: max(12rem, 100dvh - var(--full-chart-chrome, 7rem) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
@@ -477,19 +461,8 @@
 
 .interval { display: inline-flex; gap: .375rem; align-items: center; }
 .interval svg, .timeframe svg:first-child { inline-size: 1rem; block-size: 1rem; }
-.compactTools[data-phone-tools] .priceCurrency,
+.compactTools[data-phone-tools] [data-ui-select]:has([data-price-currency]),
 .compactTools[data-phone-tools] .expand { margin-inline-start: auto; }
-.compactTools[data-phone-tools] .priceCurrency + .expand { margin-inline-start: 0; }
-.returns {
-  display: grid;
-  padding-inline: .5rem;
-  column-gap: .125rem;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  border-block-start: 1px solid var(--hair);
-  padding-block-start: .375rem;
-  container-type: inline-size;
-}
-.returns [data-direction="up"] { color: var(--up); }
-.returns [data-direction="down"] { color: var(--down); }
-.fullChart .chart:has(.returns) { --full-chart-chrome: 11rem; }
-.fullChart .chart:has(.returns) .plotStage:has(.alertSlot:not(:empty)) { --full-chart-chrome: 16rem; }
+.compactTools[data-phone-tools] [data-ui-select]:has([data-price-currency]) + .expand { margin-inline-start: 0; }
+.fullChart .chart:has([data-coin-returns]) { --full-chart-chrome: 11rem; }
+.fullChart .chart:has([data-coin-returns]) .plotStage:has(.alertSlot:not(:empty)) { --full-chart-chrome: 16rem; }

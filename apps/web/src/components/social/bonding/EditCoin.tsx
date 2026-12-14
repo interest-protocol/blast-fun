@@ -13,7 +13,8 @@ import { KitDialogPopup, KitDialogHeader } from "#web/components/blast-ui/kit/Ki
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { withCoinSigner, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
+import { withCoinSigner } from "#web/components/launchpad/trade/with-coin-signer.tsx";
+import { useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 import { fetchWalletIdentity } from "#web/components/social/coins/coins-client.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";

@@ -29,7 +29,7 @@ import { readLaunchRewards, type VaultParty } from "#web/modules/launchpad-contr
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
-import styles from "./bonding-coin.module.css";
+import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
 const EditCoin = lazy(() => import("./EditCoin.tsx").then(({ EditCoin }) => ({ default: EditCoin })));
 

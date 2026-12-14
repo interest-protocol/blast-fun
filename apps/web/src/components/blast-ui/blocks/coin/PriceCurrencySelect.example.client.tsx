@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CurrencyContext, PriceCurrencySelect, type Currency } from "./PriceCurrencySelect.tsx";
+import { CurrencyContext, type Currency } from "./price-currency.ts";
+import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
 
 export function CurrencyExample({ available = true }: Readonly<{ available?: boolean }>) {
   const [currency, setCurrency] = useState<Currency>(available ? "usd" : "quote");

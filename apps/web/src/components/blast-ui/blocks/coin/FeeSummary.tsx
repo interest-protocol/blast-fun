@@ -6,9 +6,8 @@ import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import { useShellPrefs } from "../../use-shell-prefs.ts";
-import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
-import type { FeeUnits } from "#web/components/launchpad/fees/FeesView.tsx";
-import styles from "#web/components/social/bonding/bonding-coin.module.css";
+import { formatAmountShort, type FeeUnits } from "./fee-amount.ts";
+import styles from "./bonding-coin.module.css";
 
 const ZERO = BigInt(0);
 type FeeTotals = Readonly<{ units: FeeUnits; creator: VaultParty; pool?: VaultParty }>;

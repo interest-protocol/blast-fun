@@ -12,7 +12,7 @@ import { useContext, useState, type ReactNode } from "react";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import type { PriceMove } from "./sale-market-format";
 import { ChartCard, MarketPriceRow } from "#web/components/social/bonding/CoinPageParts.tsx";
-import coinStyles from "#web/components/social/bonding/bonding-coin.module.css";
+import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";

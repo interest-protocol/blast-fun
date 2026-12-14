@@ -13,8 +13,8 @@ import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { CoinPosition } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
-import { holderLine, type HolderLine as PositionLine } from "./holder-line.ts";
-import styles from "./bonding-coin.module.css";
+import { holderLine, type HolderLine as PositionLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
+import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
 const ZERO_ATOMS = 0n;
 const noToken = async () => null;
