@@ -166,7 +166,7 @@ export function CoinStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file:
             <CoinMark draft={{ name: "" }} logo={logo} size="s112" />
             <span aria-hidden="true" className={cx("cr-logo-badge")}><UploadIcon /></span>
           </IconButton>
-          <FileField accept="image/png,image/jpeg,image/webp" disabled={form.state.saveConflict} hidden onChange={pick} ref={file} />
+          <FileField accept="image/png,image/jpeg,image/webp,image/gif" disabled={form.state.saveConflict} hidden onChange={pick} ref={file} />
           <span aria-hidden="true" className={cx("cr-logo-title")}>{logo ? "Replace logo" : "Upload logo"}</span>
           <span className={cx("cr-logo-note")}>{LOGO_GUIDE}</span>
           <CrErr message={shown(form, "logo")} path="logo" />

@@ -227,3 +227,53 @@ test("desktop: enlarged text keeps Home tabs and controls inside the toolbar", a
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   }
 });
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(frame + " spends a live launch exactly once and keeps the Quick Buy target still", async t => {
+    const home = await openHome(t, { frame, reducedMotion: false, autoTicker: false });
+    const { page } = home;
+    await home.row("MOON").waitFor();
+    await home.live({ scope: "home:new" });
+    if (frame === "desktop") {
+      await home.live({ scope: "home:graduating" });
+      await home.live({ scope: "home:graduated" });
+    }
+    await home.live();
+    const bursts = page.locator('.blast-energy[data-cue="spawn"]');
+    assert.equal(await bursts.count(), 0);
+    await page.evaluate(() => {
+      document.addEventListener("blast-spawn", () => {
+        const root = document.documentElement;
+        root.dataset.bursts = String(Number(root.dataset.bursts ?? 0) + 1);
+      }, true);
+    });
+    const buy = home.buyButton("MOON");
+    if (frame === "desktop") {
+      await home.row("MOON").hover();
+      await buy.hover();
+    }
+    const before = await buy.boundingBox();
+    await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
+    await page.getByRole("link", { name: /Comet/ }).first().waitFor();
+    await page.locator('html[data-bursts="1"]').waitFor({ state: "attached", timeout: 5000 });
+    await bursts.waitFor({ state: "detached" });
+    if (frame === "desktop") {
+      const after = await buy.boundingBox();
+      assert.ok(before && after && Math.abs(before.x - after.x) < 1 && Math.abs(before.y - after.y) < 1);
+      await page.getByRole("radio", { name: "Grid" }).click();
+      await page.locator(".gc:visible").first().waitFor();
+    } else {
+      await page.getByRole("button", { name: "Show as grid" }).click();
+      await page.locator(".lg-cw:visible").first().waitFor();
+    }
+    const count = () => page.locator("html").getAttribute("data-bursts");
+    assert.equal(await count(), "1");
+    await stub.addCoin({ lane: "new", symbol: "ORBIT", name: "Orbit" });
+    await page.getByRole("link", { name: /Orbit/ }).first().waitFor();
+    await page.locator('html[data-bursts="2"]').waitFor({ state: "attached", timeout: 5000 });
+    if (frame === "desktop") await page.getByRole("radio", { name: "List" }).click();
+    else await page.getByRole("button", { name: "Show as list" }).click();
+    await home.row("MOON").waitFor();
+    assert.equal(await count(), "2");
+  });
+}

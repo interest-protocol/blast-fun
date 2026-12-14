@@ -30,3 +30,19 @@ test("shared artwork uses the curated BLAST image even when metadata supplies an
   assert.ok(markup.includes(`href="${blast.logoUrl}"`));
   assert.doesNotMatch(markup, /example\.test/);
 });
+
+test("only paired posters have a playback URL and even detail SSR loads only a still", async () => {
+  const { loopUrl } = await import("./coin-media-url.ts");
+  const prefix = "https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/" + "a".repeat(64);
+  const poster = prefix + ".poster.webp";
+  assert.equal(loopUrl(poster), prefix + ".motion.webp");
+  assert.equal(loopUrl(poster.replace("h4swpwiztxadr5wd", "untrusted")), null);
+  for (const src of [prefix + ".webp", prefix + ".gif", poster + "?image=1", poster.replace("create-logos", "social-pictures")]) {
+    assert.equal(loopUrl(src), null);
+  }
+  for (const detail of [true, false]) {
+    const markup = renderToStaticMarkup(<CoinArtwork fallbackId="coin" src={poster} detail={detail} />);
+    assert.ok(markup.includes(poster));
+    assert.ok(!markup.includes(".motion.webp"));
+  }
+});

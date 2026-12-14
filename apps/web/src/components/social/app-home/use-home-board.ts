@@ -1,5 +1,6 @@
 "use client";
 
+import { claimCue, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { BUY_TICKER_MS } from "#web/components/blast-ui/blocks/home/buy-ticker.ts";
 
@@ -567,24 +568,33 @@ export function useLaneHold(lanes: HomeLanes, view: string, rankKey: (column: Ap
   return { shown, ranks };
 }
 
-export type HomeGlow = Readonly<{ rows: ReadonlyMap<AppHomeColumn, ReadonlySet<string>>; seq: number }>;
-
 /**
  * The latest batch of arrivals a reader can see: coins in a column's rows after its filters.
  * One sound per batch with any; rank churn and filtered-out coins never glow or sound.
  */
-export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: HomeLanes): HomeGlow {
-  const [seen, setSeen] = useState(0);
-  const [glow, setGlow] = useState<HomeGlow>({ rows: new Map(), seq: 0 });
-  if (arrivals.seq !== seen) {
-    setSeen(arrivals.seq);
-    const visible = visibleArrivals(arrivals.items, lanes);
-    if (visible.size) setGlow({ rows: visible, seq: glow.seq + 1 });
-  }
+export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: HomeLanes) {
+  const last = useRef(arrivals);
   const { play } = useFeelSound();
   const chime = useEffectEvent(() => play({ kind: "notification" }));
-  useEffect(() => { if (glow.seq > 0) chime(); }, [glow.seq]);
-  return glow;
+  useLayoutEffect(() => {
+    if (last.current === arrivals) return;
+    last.current = arrivals;
+    if (document.hidden || !arrivals.items.length) return;
+    const visible = visibleArrivals(arrivals.items, lanes);
+    const rows = new Map<string, HTMLElement>();
+    for (const row of document.querySelectorAll<HTMLElement>("[data-list-row][data-stat][data-list-lane]")) {
+      rows.set(row.dataset.listLane + ":" + row.dataset.stat, row);
+    }
+    let notify = false;
+    // A snapshot-only legacy feed cannot prove a launch. Keep its data, skip the cue.
+    for (const event of arrivals.items) {
+      const { key, column, cue, threshold } = event;
+      if (event.signal?.aborted) continue;
+      if (!cue || !claimCue(key, cue, threshold) || !visible.get(column)?.has(key)) continue;
+      const row = rows.get(column + ":" + key);
+      if (!row) continue;
+      if (playCoinCue(row, cue, threshold) && (cue === "spawn" || cue === "graduation")) notify = true;
+    }
+    if (notify) chime();
+  }, [arrivals, lanes]);
 }
-
-

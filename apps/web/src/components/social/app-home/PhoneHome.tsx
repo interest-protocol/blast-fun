@@ -424,7 +424,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const lanes = personal.filter(filtered.lanes);
 
   const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);
-  const glow = useVisibleArrivals(live.arrivals, shown);
+  useVisibleArrivals(live.arrivals, shown);
   const [position, setPosition] = useState<number | null>(null);
   const handle = useKitSheetHandle();
   const [sheet, setSheet] = useState(false);
@@ -459,7 +459,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
             column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, quickBuys: home.quickBuys,
             pinned: ranks[column].anchor?.key === key, quickSell: inactive && sell ? { ...sell, onSell: () => {} } : sell,
-            pop: trades.pops.get(key) ?? null, arrival: glow.rows.get(column)?.has(stat) ? glow.seq : undefined, onBuy: inactive ? () => {} : tap,
+            pop: trades.pops.get(key) ?? null, onBuy: inactive ? () => {} : tap,
           })}</div>;
         })}
       </RankMotion> : null,
@@ -481,7 +481,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
     priceStatus={priceStatus}
-    pill={<LanePill arrival={glow.rows.has("new") ? glow.seq : 0} lane={lane} onLane={pick} position={position} />}
+    pill={<LanePill lane={lane} onLane={pick} position={position} />}
     sheet={<PhoneFilterSheet handle={handle}
       onOpenChange={setSheet}
       onReset={on ? () => choose(NO_CHOICE) : null}

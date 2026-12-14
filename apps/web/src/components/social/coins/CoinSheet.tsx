@@ -641,6 +641,7 @@ export function AllCoins({
               <ButtonBase
                 aria-label={label}
                 aria-pressed={pinned}
+                data-blast-star=""
                 className={clsx(uiSlots.iconButton, styles.coinPin)}
                 disabled={!pinned && full}
                 onClick={() => toggleCoinPin(coin.key)}

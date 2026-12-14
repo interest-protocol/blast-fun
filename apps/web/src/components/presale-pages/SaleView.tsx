@@ -324,6 +324,7 @@ function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch;
   return <IconButton
     aria-label={watch.pending ? pendingLabel : label}
     aria-pressed={watch.on}
+    data-blast-star=""
     className={cx(presaleSlots.watchlist, folds && presaleSlots.notPhone)}
     loading={watch.pending === true}
     loadingLabel={pendingLabel}

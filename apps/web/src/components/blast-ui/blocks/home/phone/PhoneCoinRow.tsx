@@ -1,11 +1,13 @@
 "use client";
 
+import { useConfirmedBuy } from "../use-confirmed-buy.ts";
+
 import { TradeFlash } from "../TradeFlash.tsx";
 import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { useId, useRef, type ReactNode } from "react";
 
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
@@ -26,9 +28,6 @@ import styles from "./PhoneCoinRow.module.css";
 import standout from "../Standout.module.css";
 import { progressLead } from "../RowProgress.tsx";
 
-/** How long a bought row wobbles: the board's `hm-shake` runs 600 ms. */
-const SHAKE_MS = 650;
-
 export type PhoneCoinRowProps = Readonly<{
   coin: PhoneCoin;
   /** The lane it sits in: New shows the age; Graduated draws the compact line row with its day line. */
@@ -41,7 +40,7 @@ export type PhoneCoinRowProps = Readonly<{
   busy?: boolean;
   /** The latest trade on this coin; a new `id` briefly replaces the secondary figures. */
   pop?: TradePop | null;
-  /** Counts the user's own finished buys of this coin; each new count wobbles the row once. */
+  /** Counts the user's own finished buys of this coin; each new count lights the bolt once. */
   bought?: number;
   /** The lane's arrival count when this coin just landed on top; its parity replays the slide-in. */
   arrival?: number;
@@ -63,7 +62,7 @@ function rowClass(lane: PhoneLane, enter?: number, arrival?: number) {
 /** A phone Home row. The quick buy is a separate button. */
 export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending, quickSell, pinned = false }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
-  useShake(wrap, bought);
+  useConfirmedBuy(wrap, bought);
   const chart = showChart && hasSpark(coin.spark) ? <Sparkline form="phone-row" trend={coin.sparkTrend} values={coin.spark} /> : null;
   const link = { coin, className: rowClass(lane, enter, arrival), enter, pop, chart };
   // `First buy` uses the row's quick-buy action.
@@ -249,23 +248,4 @@ function LineLabel({ coin, id }: Readonly<{ coin: PhoneCoin; id: string }>) {
       {coin.age ? <span>{`, ${coin.age} ago`}</span> : null}
     </span>
   );
-}
-
-/**
- * The user's own buy wobbles its row once (the board's `hm-shake`). Set from an effect so the
- * class comes off after the run and a re-render never replays it; kit.css drops it under reduced motion.
- */
-function useShake(wrap: RefObject<HTMLDivElement | null>, bought: number) {
-  const seen = useRef(bought);
-  useEffect(() => {
-    const node = wrap.current;
-    if (bought === seen.current || !node) return;
-    seen.current = bought;
-    node.classList.add("hm-shake");
-    const timer = setTimeout(() => node.classList.remove("hm-shake"), SHAKE_MS);
-    return () => {
-      clearTimeout(timer);
-      node.classList.remove("hm-shake");
-    };
-  }, [bought, wrap]);
 }

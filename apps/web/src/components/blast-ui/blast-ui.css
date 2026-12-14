@@ -878,6 +878,10 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
  * Generated board colors with dark-mode initial values resolve their fallback here.
  * Launchpad aliases inherit this palette inside Blast, including portal sheets. */
 [data-blast-ui] {
+  --coin-spawn-tint: color-mix(in srgb, var(--pink) 24%, transparent);
+  --coin-pulse-tint: color-mix(in srgb, var(--pink) 18%, transparent);
+  --coin-graduation-tint: color-mix(in srgb, var(--warn) 24%, transparent);
+  --coin-milestone-tint: color-mix(in srgb, var(--warn) 18%, transparent);
   --art-0: rgba(10,10,13, 0.0);
   --art-85: rgba(10,10,13, 0.85);
   --art-88: rgba(10,10,13, 0.88);

@@ -824,7 +824,7 @@ test("the preview card and the readiness card stay separate; the blank form keep
   assert.match(blank, /placeholder="e.g. Meridian"/);
   assert.match(blank, /placeholder="e.g. MRDN"/);
   assert.match(blank, />Upload logo<\/span>/);
-  assert.match(blank, /512 × 512 px · square PNG, JPG or WebP, up to 2 MB/);
+  assert.match(blank, /512 × 512 px · square PNG, JPG, GIF or WebP, up to 2 MB/);
   const raise = view(ready({ step: "raise" }));
   assert.match(raise, /Maximum participating wallets/);
   // A recipient's vesting is the same switch as the buyers'.

@@ -5,7 +5,8 @@ import clsx from "clsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { PendingStatus } from "../../../Skeleton.tsx";
 import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
@@ -95,9 +96,11 @@ function WalletButton({ wallet, walletOpen, onWallet }: Readonly<{
   walletOpen: boolean;
   onWallet?: () => void;
 }>) {
+  const amount = useRef<HTMLSpanElement>(null);
+  useFeedbackReveal(wallet.value?.split(".")[0] ?? "", amount);
   return (
     <BoardAction surface="balance" {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} onClick={onWallet}>
-      <span className="mp-v">{wallet.value ?? "Wallet"}</span>
+      <span ref={amount} className="mp-v">{wallet.value ?? "Wallet"}</span>
       {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
     </BoardAction>
   );
