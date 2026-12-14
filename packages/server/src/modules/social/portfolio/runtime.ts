@@ -1,7 +1,6 @@
 
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
-import { walletVestings } from "@blast/server/modules/vesting/read.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
@@ -24,6 +23,6 @@ export function socialPortfolioRoute(): ReturnType<typeof createSocialPortfolioR
       wallets: socialAccounts(),
       activeWallet: blastWalletOf,
       database: socialPortfolioDatabase,
-      walletVestings,
+      includeUtilityVestings: true,
     }));
 }
