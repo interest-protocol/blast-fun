@@ -6,6 +6,11 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { readPnlLedger, readPnlLedgers } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
 
+const snapshot = { holdings: [], sync: { status: "ready" as const, checkpoint: "150", as_of_ms: 1 } };
+function snapshots(owners: ReadonlyMap<string, readonly string[]>) {
+  return new Map([...owners.keys()].map(id => [id, snapshot]));
+}
+
 const SALE = `0x${"a".repeat(64)}`;
 
 /** `asset_id` is the launch the statement joined the row to: null when it names no Blast launch. */
@@ -20,12 +25,16 @@ const activity = (actor: string, timestamp_ms: number, extra: Partial<StoredRow>
  * own, the whole answer ordered by owner and then chain order.
  */
 function indexedActivity(history: readonly StoredRow[]) {
-  const counts = { period: 0, activity: 0 };
+  const counts = { period: 0, activity: 0, receipts: 0 };
   const db: ReadableDatabase = {
     async read<Row extends QueryResultRow>(sql: string, values: readonly unknown[] = []) {
       if (sql.includes("blast_pnl_period")) {
         counts.period++;
-        return { rows: [{ first_checkpoint: "100" }] as unknown as Row[], rowCount: 1, command: "SELECT", oid: 0, fields: [] };
+        return { rows: [{ first_checkpoint: "100", market_checkpoint: "150", presale_checkpoint: "150" }] as unknown as Row[], rowCount: 1, command: "SELECT", oid: 0, fields: [] };
+      }
+      if (sql.includes("blast_pnl_receipt_movements")) {
+        counts.receipts++;
+        return { rows: [] as Row[], rowCount: 0, command: "SELECT", oid: 0, fields: [] };
       }
       counts.activity++;
       const [keys, addresses, kinds, limit] = values as [string[], string[], string[], number];
@@ -33,7 +42,7 @@ function indexedActivity(history: readonly StoredRow[]) {
         .filter((row) => row.actor === addresses[index] && kinds.includes(row.kind))
         .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.part - b.part)
         .slice(0, limit)
-        .map((row) => ({ owner_key, ...row })));
+        .map((row) => ({ owner_key, ...row, checkpoint: "100", tx_slot: String(row.part), coin_type: row.asset_id })));
       rows.sort((a, b) => a.owner_key.localeCompare(b.owner_key) || a.timestamp_ms - b.timestamp_ms || a.part - b.part);
       return { rows: rows as unknown as Row[], rowCount: rows.length, command: "SELECT", oid: 0, fields: [] };
     },
@@ -41,7 +50,7 @@ function indexedActivity(history: readonly StoredRow[]) {
   return { db, counts: () => ({ ...counts }) };
 }
 
-test("one statement reads every account's ledger, and each account gets the rows its own read returns", async () => {
+test("batched reads cover every account, and each account gets the rows its own read returns", async () => {
   const history = [
     activity("wallet-a", 3), activity("wallet-a", 1), activity("wallet-b", 2),
     activity("wallet-c", 4), activity("wallet-c", 5, { asset_id: null, presale_id: null }),
@@ -49,12 +58,12 @@ test("one statement reads every account's ledger, and each account gets the rows
   ];
   const owners = new Map([["nova", ["wallet-a", "wallet-b"]], ["ember", ["wallet-c"]], ["quiet", []]]);
   const batched = indexedActivity(history);
-  const together = await readPnlLedgers(batched.db, owners);
-  assert.deepEqual(batched.counts(), { period: 1, activity: 1 }, "one period read and one ledger read for the whole page");
+  const together = await readPnlLedgers(batched.db, owners, snapshots(owners));
+  assert.deepEqual(batched.counts(), { period: 1, activity: 1, receipts: 1 }, "fixed reads per page");
 
   for (const [id, wallets] of owners) {
     const alone = indexedActivity(history);
-    assert.deepEqual(together.get(id), await readPnlLedger(alone.db, wallets), `${id} reads the same ledger alone`);
+    assert.deepEqual(together.get(id), await readPnlLedger(alone.db, wallets, snapshot), `${id} reads the same ledger alone`);
   }
   // `CostBasisRow` names only the columns the accounting reads; the chain order it is read in carries the rest.
   const chainOrder = (ledger: CostBasisLedger) => ledger.rows.map((row) => [row.actor, (row as unknown as StoredRow).timestamp_ms]);
@@ -71,20 +80,21 @@ test("truncation stays a per-wallet fact and marks only the account whose wallet
   const history = [...many("wallet-a", COST_BASIS_ROWS_PER_WALLET), ...many("wallet-b", COST_BASIS_ROWS_PER_WALLET),
     ...many("wallet-c", COST_BASIS_ROWS_PER_WALLET + 1)];
   const owners = new Map([["nova", ["wallet-a", "wallet-b"]], ["ember", ["wallet-b", "wallet-c"]]]);
-  const together = await readPnlLedgers(indexedActivity(history).db, owners);
+  const together = await readPnlLedgers(indexedActivity(history).db, owners, snapshots(owners));
   assert.equal(together.get("nova")!.truncated, false, "two wallets at the bound are not one wallet over it");
   assert.equal(together.get("nova")!.rows.length, 2 * COST_BASIS_ROWS_PER_WALLET);
   assert.equal(together.get("ember")!.truncated, true);
   for (const [id, wallets] of owners) {
     const alone = indexedActivity(history);
-    assert.equal(together.get(id)!.truncated, (await readPnlLedger(alone.db, wallets)).truncated, `${id} agrees with its own read`);
+    assert.equal(together.get(id)!.truncated, (await readPnlLedger(alone.db, wallets, snapshot)).truncated, `${id} agrees with its own read`);
   }
 });
 
 test("a repeated wallet is read once for an account and the period guard still runs before any address", async () => {
   const batched = indexedActivity([activity("wallet-a", 1)]);
-  const read = await readPnlLedgers(batched.db, new Map([["nova", ["wallet-a", "wallet-a"]]]));
+  const owners = new Map([["nova", ["wallet-a", "wallet-a"]]]);
+  const read = await readPnlLedgers(batched.db, owners, snapshots(owners));
   assert.equal(read.get("nova")!.rows.length, 1, "a duplicate address is not read twice");
   const inactive = { async read() { return { rows: [] }; } } as unknown as ReadableDatabase;
-  await assert.rejects(readPnlLedgers(inactive, new Map()), { code: "service_unavailable" });
+  await assert.rejects(readPnlLedgers(inactive, new Map(), new Map()), { code: "service_unavailable" });
 });

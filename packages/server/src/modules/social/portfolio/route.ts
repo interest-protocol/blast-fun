@@ -1,8 +1,8 @@
+import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { z } from "zod";
 import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
-import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readPortfolioCoinPage } from "@blast/server/modules/social/portfolio/coin-page.ts";
 import { summarizePortfolio } from "@blast/server/modules/social/portfolio/summary.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
@@ -19,8 +19,9 @@ import {
 } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import type { SocialCaller, SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
-import { costBasisFiguresOf, readCostBasisLedgerOrNull, UNKNOWN_BASIS } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import { costBasisFiguresOf, UNKNOWN_BASIS } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { readPortfolioVesting } from "@blast/server/modules/social/portfolio/holdings.ts";
+import { readSettledBasis } from "./pnl-ledger.ts";
 import { readWalletHoldings, walletCash, walletHoldingExactValue, walletHoldingValue } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { valueCommitments } from "@blast/server/modules/social/portfolio/position-value.ts";
@@ -81,11 +82,13 @@ export async function assemblePortfolio(
   // The public portfolio shares this read; its owner's view is the one that waits on the private reads.
   const step = readSteps(read, { public: input.trendPublicSinceMs !== undefined });
   const positionsRead = step("positions", () => readPortfolioPositions(db, addresses, nowMs));
-  const ledgerRead = input.view === "summary"
-    ? positionsRead.then((positions) => step("cost_basis", () => readCostBasisLedgerOrNull(db, addresses, positions.map((position) => position.presale_id))))
-    : step("cost_basis", () => readCostBasisLedgerOrNull(db, addresses));
+  const walletRead = step("coins", () => optionalPart("coins", () => readWalletHoldings(db, addresses)));
+  const ledgerRead = walletRead.then(wallet => step("cost_basis", () => optionalPart("coins", async () => {
+      if (input.view === "summary" && !(await positionsRead).length) return { rows: [], truncated: false };
+      return wallet ? readSettledBasis(db, addresses, wallet) : null;
+    })));
   const [wallet, prices, positions, totals, vesting, ledger, trend] = await step("parts", () => Promise.all([
-    step("coins", () => optionalPart("coins", () => readWalletHoldings(db, addresses))),
+    walletRead,
     step("prices", () => readPortfolioPrices(db)),
     positionsRead,
     step("totals", () => readPortfolioTotals(db, accountId)),
