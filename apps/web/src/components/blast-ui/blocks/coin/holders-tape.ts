@@ -21,7 +21,7 @@ export type HolderRow = Readonly<{
   rank: number;
   name: string;
   avatar: string | null;
-  /** The full value to copy, where the name on screen is a shortened address; null for an account. */
+  /** Only the public wallet known to hold this position. Never infer one from a callsign. */
   address: string | null;
   /** `/@callsign`, or null for a wallet with no account. */
   path: string | null;
@@ -111,13 +111,14 @@ export function holderThesis(holder: HomeHolderPosition, nowMs: number): Thesis 
 }
 
 /** The holder's name on screen, and the full address to copy when the name is a shortened one. */
-function holderWho(actor: HomeHolderPosition["actor"]) {
+function holderWho({ actor, holder_wallet }: HomeHolderPosition, names?: ReadonlyMap<string, string>, stale?: boolean) {
   if (actor.type === "account") {
+    const address = stale ? null : holder_wallet ?? null;
     return {
       key: actor.callsign,
       avatar: actor.avatar_url,
-      name: actor.display_name ?? `@${actor.callsign}`,
-      address: null,
+      name: (address && names?.get(address)) ?? actor.display_name ?? `@${actor.callsign}`,
+      address,
       path: actor.path,
       verified: actor.verified,
     };
@@ -126,7 +127,7 @@ function holderWho(actor: HomeHolderPosition["actor"]) {
   return {
     key: actor.address,
     avatar: null,
-    name: actor.short || shortAddress(actor.address),
+    name: names?.get(actor.address) ?? (actor.short || shortAddress(actor.address)),
     address: actor.address,
     path: null,
     verified: false,
@@ -155,13 +156,13 @@ function holderShare(holder: HomeHolderPosition): string | null {
   return holder.share_bps === 0 ? "<0.01%" : shareText(holder.share_bps);
 }
 
-export function holderRows(holders: readonly HomeHolderPosition[], nowMs: number, supply: MarketCapSupply | null | undefined): readonly HolderRow[] {
+export function holderRows(holders: readonly HomeHolderPosition[], nowMs: number, supply: MarketCapSupply | null | undefined, names?: ReadonlyMap<string, string>, stale = false): readonly HolderRow[] {
   function entryCap(price: string | null | undefined) {
     const cap = marketCapRate(price, supply?.atoms, supply?.decimals);
     return cap ? readableUsd(cap) : null;
   }
   return holders.map((holder, index) => ({
-    ...holderWho(holder.actor),
+    ...holderWho(holder, names, stale),
     rank: index + 1,
     share: holderShare(holder),
     value: holder.value_usd === null ? null : servedText(holder.value_usd, holder.balance, readableUsd(holder.value_usd)),

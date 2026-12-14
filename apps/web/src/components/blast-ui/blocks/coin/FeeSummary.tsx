@@ -25,8 +25,8 @@ function FeeToken({ units, creator, pool, token, expanded }: FeeTotals & Readonl
   function history(share: VaultParty, source: string) {
     const { accrued, claimed, outstanding } = share[token];
     return <p key={source}>
-      {pool && <strong>{source} {amount(outstanding)} · </strong>}
-      Earned {amount(accrued)} · Claimed {amount(claimed)}
+      {pool && <strong>{source} {amount(outstanding)}</strong>}{" "}
+      <span>Earned {amount(accrued)}</span> <span>Claimed {amount(claimed)}</span>
     </p>;
   }
   return <li>

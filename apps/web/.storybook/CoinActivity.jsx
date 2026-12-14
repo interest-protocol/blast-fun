@@ -21,8 +21,9 @@ const trades = samples.map(([side, name, usd, amount, paid], index) => ({
   wallet: '0x' + (index + 1).toString().repeat(64),
 }));
 const holders = trades.slice(0, 3).map(({ name, wallet }, index) => ({
-  actor: name ? { type: 'account', callsign: name, path: '/@' + name, avatar_url: null, verified: false }
+  actor: name ? { type: 'account', callsign: name, path: '/@' + name, avatar_url: null, verified: index === 0 }
     : { type: 'address', address: wallet, short: '0x2222…2222' },
+  holder_wallet: index === 0 ? wallet : undefined,
   balance: '1000', share_bps: [500, 268, 26][index], value_usd: ['60.00', '32.18', '3.14'][index],
   average_buy_usd: name ? ['0.000003', null, '0.0000482'][index] : null, average_entry_usd: null, why: null,
   basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null,
@@ -46,7 +47,7 @@ function Trades() {
 export function CoinActivity({ tab = 'trades' }) {
   return <div data-bonding-coin="" className={layout.page}>
     <CoinTradingActivity coin defaultTab={tab} key={tab} trades={<Trades />}
-      holders={<HoldersTape holders={holders} supply={{atoms:"1000000000", decimals:0}} nowMs={0} emptyNote="No holders reported." />}
+      holders={<HoldersTape holders={holders} suiNames={new Map([[trades[1].wallet, "luna.sui"]])} supply={{atoms:"1000000000", decimals:0}} nowMs={0} emptyNote="No holders reported." />}
       top={<TraderResults data={{ through_ms: 0, buyers_today: null, public_traders: [] }} hidden={false} />}
       posts={<ThesesView state={{section:{status:'empty'}}} symbol="PICO" onRetry={()=>{}} onMore={()=>{}} />} />
   </div>;

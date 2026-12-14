@@ -420,6 +420,7 @@
 .creatorFees h2 svg { inline-size: 1.125rem; }
 .feeHeading button { margin-inline-end: -.5rem; min-block-size: 2.75rem; color: var(--ink-2); }
 .feeHeading p { margin: 0; font-size: .8125rem; color: var(--muted); }
+.feeSummary { container-type: inline-size; }
 .feeSummary ul {
   margin: 0;
   padding-inline: 1rem;
@@ -458,8 +459,14 @@
 .feeToken strong { font-size: 1.25rem; letter-spacing: -.01875rem; font-weight: 650; color: var(--ink); text-align: end; }
 .feeToken strong[data-zero="true"] { color: var(--muted); }
 .feeHistory { display: grid; gap: .5rem; padding-block-end: 1rem; }
-.feeHistory p { margin: 0; font-size: .8125rem; color: var(--muted); line-height: 1.25rem; }
-.feeHistory strong { color: var(--ink-2); font-weight: 500; }
+.feeToken > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feeToken strong { overflow-wrap: anywhere; }
+.feeHistory p { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; font-size: .8125rem; color: var(--muted); line-height: 1.25rem; }
+.feeHistory strong { color: var(--ink-2); font-weight: 600; }
+.feeHistory p > * { overflow-wrap: anywhere; }
+@container (max-width: 24rem) {
+  .feeHistory strong { flex-basis: 100%; }
+}
 .creatorFeeActions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
@@ -716,6 +723,8 @@
   .tapeRow:hover { background: var(--control-hover); }
 }
 .tapeRow .rank { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tapeRow .holderCopy { flex: none; margin-inline-start: -.25rem; }
+.tapeRow .who button > span:first-child { order: 1; flex: none; color: var(--ink-2); }
 .tapeRow .who { min-inline-size: 0; display: flex; align-items: center; gap: .5rem; }
 /* A figure column never runs over the thesis beside it, whatever figure the read sends. */
 .tapeRow .num { font-variant-numeric: tabular-nums; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -766,26 +775,37 @@
 @container (max-width: 33rem) {
   .holderGrid {
     --t-holder-values: 3.25rem 4rem;
-    grid-template-columns: minmax(5.25rem, 1fr) var(--t-holder-values);
+    grid-template-columns: minmax(7.5rem, 1fr) var(--t-holder-values);
     grid-auto-columns: 4.125rem;
     column-gap: .25rem;
     padding-inline: .25rem;
     font-size: .8125rem;
   }
   .holdersTape:is([data-columns^="figures"], [data-columns^="entry"]) .holderGrid {
-    grid-template-columns: minmax(5.25rem, 1fr) var(--t-holder-values) 4.125rem;
+    grid-template-columns: minmax(7.5rem, 1fr) var(--t-holder-values) 4.125rem;
   }
   .tapeHead { font-size: .75rem; }
   .cRank { display: none; }
   .tapeRow .who, .tapeRow .holderName { gap: .25rem; }
-  .tapeRow .who button { text-align: start; }
-  .tapeRow .who button > span:first-child { display: none; }
-  .tapeRow .who button > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
-  .tapeRow .who button > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .holderName:has(+ .holderCopy) { position: relative; }
+  .holderName:has(+ .holderCopy) > svg[aria-label="Verified"] {
+    position: absolute;
+    inset-inline-start: .75rem;
+    inset-block-start: 50%;
+    background: var(--card);
+    border-radius: 50%;
+  }
+  .tapeRow .who button:not(.holderCopy) { flex: 1 1 auto; min-inline-size: 0; justify-content: flex-start; text-align: start; }
+
+  .tapeRow .who button:not(.holderCopy) > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
+  .tapeRow .who button:not(.holderCopy) > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .tapeRow .num { font-size: .8125rem; }
 }
 @container (max-width: 19rem) {
-  .holderGrid { --t-holder-values: 3rem 3.5rem; column-gap: .25rem; padding-inline: 0; }
+  .holderGrid { --t-holder-values: 2.75rem 3.25rem; column-gap: .25rem; padding-inline: 0; }
+  .holdersTape:is([data-columns^="figures"], [data-columns^="entry"]) .holderGrid {
+    grid-template-columns: minmax(7.5rem, 1fr) var(--t-holder-values) 3.75rem;
+  }
 }
 /* The tape's pending bars: one line tall, so a row measures the same before and after its figures land. */
 .bone { block-size: .9375rem; inline-size: 100%; }
@@ -1152,12 +1172,19 @@
     grid-area: auto;
     inline-size: 100%;
     flex-wrap: wrap;
-    gap: 0 .25rem;
-    padding: .5rem;
+    gap: .25rem;
+    padding: .75rem 1rem;
+    background: var(--card);
+    border-radius: var(--rd-l);
+    font-size: .875rem;
+    font-weight: 500;
+    color: var(--ink);
   }
   .page[data-bonding-coin] .headerMetadata .stage { display: none; }
   .headerMetadata .addresses { justify-content: space-between; inline-size: 100%; gap: 0 .5rem; }
-  .headerMetadata .coinActions { inline-size: 100%; }
+  .headerMetadata .addresses button, .page[data-bonding-coin] .headerMetadata .projectLink { color: var(--ink); }
+  .headerMetadata .coinActions { inline-size: 100%; margin-inline-start: -.75rem; flex: 1 1 100%; }
+  .headerMetadata .coinActions .projectLink svg { width: 1.125rem; height: 1.125rem; }
   .headerMetadata .coinActions :global([data-feel-follow]) { margin-inline-start: auto; }
   .headerMetadata .addresses > span { min-block-size: 2.75rem; }
   .page[data-bonding-coin] .details .card:has(> .detailPanel) { padding: 1rem; }

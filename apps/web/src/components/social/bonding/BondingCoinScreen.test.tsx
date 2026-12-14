@@ -5,7 +5,7 @@ import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
-import { signedWithdrawal } from "./creator-rewards.ts";
+import { checkWithdrawal, signedWithdrawal } from "./creator-rewards.ts";
 import { BondingCoinScreen } from "./BondingCoinScreen.tsx";
 import { originLabel } from "./coin-back-place.ts";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
@@ -195,6 +195,25 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   client.setQueryData([...queryKeys.public, "coin-withdrawal", page.launchId, undefined, undefined, event.actor], signedWithdrawal(event, event.actor));
   assert.match(header("claim", 1n), /Dev @moon/);
   client.clear();
+});
+
+test("creator evidence reaches an older withdrawal and restarts only for a new payout", async () => {
+  const actor = "first recipient";
+  const event = { actor, kind: "creator_fees_claimed" as const, amounts: { meme: 0n, quote: 1n } };
+  const cursors: (string | null)[] = [];
+  const read = async (cursor: string | null) => {
+    cursors.push(cursor);
+    return cursor === "3" ? { checkpoint: 100, activity: [event], nextCursor: null }
+      : { checkpoint: 100, activity: Array(100).fill({ ...event, actor: "new owner" }), nextCursor: String(Number(cursor) + 1) };
+  };
+  let evidence: Awaited<ReturnType<typeof checkWithdrawal>> | undefined;
+  for (let i = 0; i < 5; i++) evidence = await checkWithdrawal(evidence, actor, "0:2", 100, read);
+  assert.equal(evidence, true);
+  assert.deepEqual(cursors, [null, "1", "2", "3"]);
+  await checkWithdrawal({ cursor: "2", claimed: "0:2" }, actor, "0:3", 100, read);
+  assert.equal(cursors.at(-1), null);
+  await assert.rejects(checkWithdrawal(undefined, actor, "0:3", 101, read), /catching up/);
+  assert.equal(signedWithdrawal({ ...event, amounts: { meme: 0n, quote: 0n } }, actor), false);
 });
 
 test("fresh graduation wins over a lagging curve lifecycle and source", () => {
@@ -546,6 +565,7 @@ test("a trade permalink opens Trades, and without one Holders still leads", () =
   const linked = panels(new JSDOM(renderToStaticMarkup(coinScreen(coinScreenFixture(), false, true, undefined, true))).window.document);
   assert.equal(linked[1]!.shown, true, "Trades is the open tab");
   assert.equal(linked[0]!.shown, false);
+  assert.equal(linked[0]!.text, "", "a trade link does not start holder name lookups");
   const plain = panels(render(coinScreenFixture()));
   assert.equal(plain[0]!.shown, true, "and Holders leads for everyone else");
   assert.equal(plain[1]!.shown, false);

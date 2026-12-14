@@ -99,7 +99,7 @@ test("no thesis where the holder wrote none, or only whitespace", () => {
   assert.equal(holderThesis(holder({ why: "   " }), NOW), null);
 });
 
-test("an account holder reads as its name and keeps no address to copy", () => {
+test("an account with no public holder wallet has no copy target", () => {
   const [row] = holderRows([holder({
     actor: { type: "account", callsign: "mara", display_name: "Mara", avatar_url: null, x_handle: null, path: "/@mara", verified: true },
   })], NOW);
@@ -107,6 +107,22 @@ test("an account holder reads as its name and keeps no address to copy", () => {
   assert.equal(row.path, "/@mara");
   assert.equal(row.address, null);
   assert.equal(row.verified, true);
+});
+
+test("a verified single holder wallet copies in full and prefers its default SuiNS name", () => {
+  const wallet = `0x${"b".repeat(64)}`;
+  const item = holder({ holder_wallet: wallet, actor: {
+    type: "account", callsign: "nova", avatar_url: null, display_name: null, path: "/@nova", verified: false, x_handle: null,
+  } });
+  const names = new Map([[wallet, "luna.sui"]]);
+  const [named] = positions([item], NOW, null, names);
+  assert.deepEqual([named.name, named.address, named.path], ["luna.sui", wallet, "/@nova"]);
+  const [fresh] = positions([item], NOW, null);
+  assert.deepEqual([fresh.name, fresh.address], ["@nova", wallet]);
+  const [stale] = positions([item], NOW, null, names, true);
+  assert.deepEqual([stale.name, stale.address], ["@nova", null]);
+  const [raw] = positions([holder({ holder_wallet: wallet })], NOW, null, names);
+  assert.equal(raw.address, `0x${"a".repeat(64)}`);
 });
 
 test("a wallet reads short on screen and keeps the full address to copy", () => {

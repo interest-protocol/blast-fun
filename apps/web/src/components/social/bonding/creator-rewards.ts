@@ -21,7 +21,7 @@ export function useCreatorRewards(launchId: string, expected: ExpectedDeployment
       const result = await readLaunchRewards(launchId, browserMarketDependencies(expected));
       if (result.status !== "fresh" || result.data.kind === "refused") throw new Error("Creator fees unavailable");
       const { creator, vault } = result.data.value;
-      return { creator, pool: vault?.creator };
+      return { creator, pool: vault?.creator, checkpoint: result.provenance.checkpoint };
     },
     staleTime: TRADE_REFRESH_MS,
     refetchInterval: (query) => enabled && poll ? pollInterval(FEE_FALLBACK_MS, query) : false,
@@ -33,30 +33,57 @@ export function signedWithdrawal(row: Pick<ActivityRow, "kind" | "actor" | "amou
     && ((row.amounts.meme ?? ZERO) > ZERO || (row.amounts.quote ?? ZERO) > ZERO);
 }
 
-// Rights can move after the first claim. Require the original claimant's own
-// withdrawal. Keep the optional lookup bounded and off the chart's critical path.
+// A withdrawal stays valid after a cap transfer. Until verified, keep just the cursor,
+// never the trade history. A new withdrawal starts at the head again.
+type Evidence = true | Readonly<{ cursor: string | null; claimed: string }>;
+type Withdrawal = Pick<ActivityRow, "kind" | "actor" | "amounts">;
+type Page = Readonly<{ activity: readonly Withdrawal[]; nextCursor: string | null; checkpoint: number | null }>;
+
+export async function checkWithdrawal(
+  prior: Evidence | undefined, claimant: string, claimed: string, checkpoint: number | null, read: (cursor: string | null) => Promise<Page>,
+): Promise<Evidence> {
+  if (prior === true) return true;
+  const cursor = prior?.claimed === claimed ? prior.cursor : null;
+  const page = await read(cursor);
+  if (page.activity.some(row => signedWithdrawal(row, claimant))) return true;
+  // A lagging first page can skip the only matching event forever.
+  if (!cursor && (checkpoint === null || page.checkpoint === null || page.checkpoint < checkpoint)) {
+    throw new Error("Claim history is catching up");
+  }
+  if (cursor && page.nextCursor === cursor) throw new Error("Claim history did not advance");
+  return { cursor: page.nextCursor, claimed };
+}
+
 export function useCreatorWithdrawal(launchId: string, expected: ExpectedDeployment | null, claimant: string | null) {
+  const client = useAppQueryClient();
   const { data } = useCreatorRewards(launchId, expected, !!claimant, false);
-  const paid = [data?.creator, data?.pool].some(fees => fees && (fees.meme.claimed > ZERO || fees.quote.claimed > ZERO));
+  const payouts = [data?.creator, data?.pool].flatMap(fees => fees ? [fees.meme.claimed, fees.quote.claimed] : []);
+  const paid = payouts.some(amount => amount > ZERO);
+  const claimed = payouts.join(":");
+  const queryKey = [...queryKeys.public, "coin-withdrawal", launchId, expected?.network, expected?.deployment, claimant];
   const evidence = useQuery({
-    queryKey: [...queryKeys.public, "coin-withdrawal", launchId, expected?.network, expected?.deployment, claimant],
+    queryKey,
     enabled: !!claimant && paid,
     queryFn: async ({ signal }) => {
-      if (!claimant) return false;
-      const dependencies = browserMarketDependencies(expected);
-      let cursor: string | null = null;
-      for (let page = 0; page < 3; page++) {
+      if (!claimant) throw new Error("Missing claimant");
+      return checkWithdrawal(client.getQueryData<Evidence>(queryKey), claimant, claimed, data?.checkpoint ?? null, async cursor => {
         signal.throwIfAborted();
+        const dependencies = browserMarketDependencies(expected, (input, init) => fetch(input, {
+          ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+        }));
         const result = await readClassifiedActivity(launchId, { limit: "100", cursor }, dependencies);
         if (result.status === "unavailable" || result.data.kind === "refused") throw new Error("Claim history unavailable");
-        if (result.data.value.activity.some(row => signedWithdrawal(row, claimant))) return true;
-        cursor = result.data.value.nextCursor;
-        if (!cursor) break;
-      }
-      return false;
+        return { ...result.data.value, checkpoint: result.provenance.checkpoint };
+      });
     },
     retry: false,
     staleTime: query => query.state.data === true ? Infinity : FEE_FALLBACK_MS,
-  }, useAppQueryClient());
+    refetchInterval: query => {
+      const previous = query.state.data;
+      if (!claimant || !paid || previous === true) return false;
+      if (query.state.status === "error") return pollInterval(FEE_FALLBACK_MS, query);
+      return previous && (previous.cursor || previous.claimed !== claimed) ? pollInterval(TRADE_REFRESH_MS, query) : false;
+    },
+  }, client);
   return !!claimant && paid && evidence.data === true;
 }

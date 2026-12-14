@@ -63,7 +63,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   };
   chain.readFeeTestRewards = async () => {
     feeReads++;
-    return { status, data: { kind: "answer", value: {
+    return { status, provenance: { checkpoint: 100 }, data: { kind: "answer", value: {
       creator: { meme: { accrued: 0n, outstanding: 0n, claimed: 0n }, quote },
       vault: pool ? { creator: { meme: { accrued: 0n, outstanding: 0n, claimed: 0n }, quote: pool } } : null,
     } } };
@@ -140,7 +140,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   assert.equal(quoteRow(), "SUI2");
   assert.equal(button(), null);
   await act(async () => details()?.click());
-  assert.match(panel()?.textContent ?? "", /Earned 2 · Claimed 0/);
+  assert.match(panel()?.textContent ?? "", /Earned 2 Claimed 0/);
   assert.equal(panel()?.querySelector('[aria-label="Edit coin details"]'), null);
   await act(async () => details()?.click());
   assert.equal(eligibilityReads, 0);
@@ -189,8 +189,8 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   assert.doesNotMatch(panel()?.textContent ?? "", /Earned/);
   await act(async () => details()?.click());
   assert.equal(details()?.getAttribute("aria-expanded"), "true");
-  assert.match(panel()?.textContent ?? "", /Curve 0 · Earned 2 · Claimed 2/);
-  assert.match(panel()?.textContent ?? "", /Pool 0 · Earned 1 · Claimed 1/);
+  assert.match(panel()?.textContent ?? "", /Curve 0 Earned 2 Claimed 2/);
+  assert.match(panel()?.textContent ?? "", /Pool 0 Earned 1 Claimed 1/);
   await act(async () => details()?.click());
   assert.equal(details()?.getAttribute("aria-expanded"), "false");
   assert.equal(button(), null, "changing wallets drops withdrawal rights");

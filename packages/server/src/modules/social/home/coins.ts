@@ -380,7 +380,7 @@ export async function readDiscussionCounts(db: ReadableDatabase, presaleIds: rea
   return new Map(rows.map((row) => [row.sale, row.posts]));
 }
 
-export type HolderRow = Readonly<{ coin_type: string; who: string; account_id: string | null; wallet: string; balance: string }>;
+export type HolderRow = Readonly<{ coin_type: string; who: string; account_id: string | null; wallet: string; single_wallet?: boolean; balance: string }>;
 
 /**
  * Balances read per coin beyond the holders asked for, so an account whose
@@ -454,12 +454,12 @@ const TOP_HOLDERS_SQL = `WITH home_top AS MATERIALIZED (
   home_holders AS (
     SELECT b.coin_type,
       CASE WHEN w.account_id IS NULL THEN 'w:' || b.owner ELSE 'a:' || w.account_id::text END AS who,
-      w.account_id::text AS account_id, min(b.owner) AS wallet, sum(b.balance) AS balance
+      w.account_id::text AS account_id, min(b.owner) AS wallet, min(b.owner) = max(b.owner) AS single_wallet, sum(b.balance) AS balance
     FROM (SELECT t.coin_type, t.owner, t.balance FROM home_top t UNION SELECT h.coin_type, h.owner, h.balance FROM home_account_balances h) b
     LEFT JOIN (SELECT hn.address, hn.account_id FROM home_named hn UNION SELECT aw.address, aw.account_id FROM home_account_wallets aw) w ON w.address = b.owner
     GROUP BY b.coin_type, 2, w.account_id
   )
-  SELECT ranked.coin_type, ranked.who, ranked.account_id, ranked.wallet, ranked.balance::text AS balance
+  SELECT ranked.coin_type, ranked.who, ranked.account_id, ranked.wallet, ranked.single_wallet, ranked.balance::text AS balance
   FROM (SELECT h.*, row_number() OVER (PARTITION BY h.coin_type ORDER BY h.balance DESC, h.who) AS rn FROM home_holders h) ranked
   WHERE ranked.rn <= $4::int
   ORDER BY ranked.coin_type, ranked.rn`;

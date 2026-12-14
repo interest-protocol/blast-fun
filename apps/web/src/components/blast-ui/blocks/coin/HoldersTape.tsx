@@ -7,6 +7,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
 import Link from "next/link";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
+import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { VerifiedBadge, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -27,9 +28,10 @@ import styles from "./bonding-coin.module.css";
  * Rockets and the thesis's age ride the same read, behind `?why=1`. A row whose caller did not ask
  * shows the why without them rather than a zero nobody counted.
  */
-export function HoldersTape({ holders, nowMs, supply, emptyNote, stale = false }: Readonly<{
+export function HoldersTape({ holders, nowMs, supply, suiNames, emptyNote, stale = false }: Readonly<{
   holders: readonly HomeHolderPosition[];
   supply?: MarketCapSupply | null;
+  suiNames?: ReadonlyMap<string, string>;
   /** Fixed per render pass, so every age on the card is measured from one clock. */
   nowMs: number;
   emptyNote: string;
@@ -37,7 +39,7 @@ export function HoldersTape({ holders, nowMs, supply, emptyNote, stale = false }
   stale?: boolean;
 }>) {
   const { amountsHidden } = useShellPrefs();
-  const rows = holderRows(holders, nowMs, supply);
+  const rows = holderRows(holders, nowMs, supply, suiNames, stale);
   /*
    * Held above the empty return, because hooks cannot sit behind one: a coin whose first read
    * answers no holders and whose second answers eight would change this component's hook order
@@ -111,14 +113,19 @@ const dash = <><span aria-hidden="true">&mdash;</span><span className="sr">No fi
  * another trader's address is paste it into an explorer, and half an address is no use there.
  */
 function HolderName({ row }: Readonly<{ row: HolderRow }>) {
-  if (row.address !== null) {
+  if (row.path === null && row.address !== null) {
     // "Copy address", not "Copy 0xab…cd": `CopyAddress` already reads the name first, so naming it
     // again in the action made the button announce the same address twice in a row.
     return <><WalletIcon className={styles.walletMark} /><CopyAddress value={row.address} name={row.name} copyLabel="Copy address" inline /></>;
   }
   const name = <><AvatarBall name={row.key} src={row.avatar} tone={buyerTone(row.key)} size="xs" decorative /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
-  return row.path === null ? <span className={styles.holderName}>{name}</span>
-    : <Link className={styles.holderName} href={row.path}>{name}</Link>;
+  const address = row.address;
+  return <>
+    {row.path === null ? <span className={styles.holderName}>{name}</span>
+      : <Link className={styles.holderName} href={row.path} title={`@${row.key}`}>{name}</Link>}
+    {address && <CopyButton className={styles.holderCopy} label={`Copy wallet address for ${row.name}`} title="Copy wallet address"
+      onCopy={async () => { await navigator.clipboard.writeText(address); return true; }} />}
+  </>;
 }
 
 /**

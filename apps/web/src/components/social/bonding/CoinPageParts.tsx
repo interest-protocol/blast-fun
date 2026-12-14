@@ -509,7 +509,7 @@ export function CoinTradingActivity({ trades, holders, posts, top, defaultTab, c
       * is written against the panel, not a tab count, so it keeps holding when the fourth returns.
       */}
     {tabs.map(([key]) => <div className={styles.activityPanel} data-reserve={reserve || undefined} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
-      {(tab === key || !(lazy || key === "posts" || key === "top")) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
+      {(tab === key || !(lazy || key === "posts" || key === "top" || (coin && key === "holders"))) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
     </div>)}
   </section>;
 }
