@@ -705,7 +705,7 @@ test("a missed curve trade repairs reserves once without replaying a cue or refr
   const { launch } = page.curve.data;
   const checkpoint = page.curve.provenance.checkpoint!;
   const proof = wireProvenance(Date.now());
-  const expected = { network: "localnet" as const, deployment: String(proof.deployment_fingerprint) };
+  const expected = { network: "mainnet" as const, deployment: String(proof.deployment_fingerprint) };
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   const listeners: MarketStreamListener[] = [];
   let observer!: CoinTradeListener;
@@ -777,7 +777,7 @@ test("a missed curve trade repairs reserves once without replaying a cue or refr
   assert.equal(progress(), baseline, "a hint cannot invent figures");
   const summary = curvePoolSummary("live");
   const pool = { ...summary, inputs: { ...summary.inputs as object, quote_reserve: "1500000000000" } };
-  await act(async () => response.resolve(Response.json({ pool, provenance: { ...wireProvenance(Date.now()), checkpoint: event } })));
+  await act(async () => response.resolve(Response.json({ pool, provenance: { ...wireProvenance(Date.now()), network: expected.network, checkpoint: event } })));
   assert.match(progress(), /50%/);
   assert.match(progress(), /1,500SUI left/);
   assert.equal(container.querySelector("[data-solid-activity]"), null);

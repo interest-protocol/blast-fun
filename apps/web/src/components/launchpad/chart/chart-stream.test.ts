@@ -1010,7 +1010,8 @@ test("a new live fence before history recovers keeps the chart inspectable and d
   await settle();
   assert.equal(s.sections.at(-1)?.section.state, "stale");
   assert.equal(s.statuses.at(-1), "recovering");
-  assert.ok(chartPriceRead(CURVE)?.behindFence || !chartPriceRead(CURVE));
+  const price = chartPriceRead(CURVE);
+  assert.ok(price?.price == null || price.behindFence);
   s.timers.find(timer => timer.ms === 500)!.run();
   s.loads.shift()!.resolve(answer(12));
   await settle();
