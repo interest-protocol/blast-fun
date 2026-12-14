@@ -39,7 +39,7 @@ function banner(post: Post, logo: Buffer) {
   const graduated = post.kind === "graduated";
   const tint = graduated ? "#ffe562" : level ? "#bfff53" : "#79eaff";
   const label = graduated ? "GRADUATED" : post.kind === "opening" ? "OPENING ROUND" :
-    !level ? "NEW LAUNCH" : post.level === 10000 ? "TARGET REACHED" : "CURVE FILLED";
+    !level ? "NEW LAUNCH" : post.level === 10000 ? "TARGET REACHED" : "CURVE PROGRESS";
   const title = level ? `${(post.progress ?? post.level!) / 100}%` : post.symbol;
   // Reserve extra width for wide ticker glyphs so they clear the logo ring.
   const titleWidth = title.length * 0.87 + (title.match(/[WMwm]/g)?.length ?? 0) * 0.23;

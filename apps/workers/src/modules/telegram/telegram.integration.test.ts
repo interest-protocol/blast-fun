@@ -91,9 +91,14 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     assert.equal(graduation.posts[0].kind, "graduated");
     assert.match(message(graduation.posts, now + 24_000).text, /suivision.xyz\/txblock\/A{43}/);
     assert.equal((await step(25_000)).claim, undefined);
+    await admin.query("UPDATE telegram_feeds SET paused=true WHERE feed='dry-run'");
+    assert.equal((await step(54_000)).claim, undefined);
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM telegram_posts WHERE status='uncertain'")).rows[0].n, 1);
+    await admin.query("UPDATE telegram_feeds SET paused=false WHERE feed='dry-run'");
     const resumed = (await step(55_000)).claim!;
     assert.equal(resumed.posts.length, 2);
     assert.ok(resumed.posts.every((post) => post.kind === "trade" && post.trade?.side === "buy"));
+    assert.ok(resumed.posts.every((post) => post.progress === undefined));
     await finish(reader, config.feed, resumed, { status: "preview" }, now + 55_000);
     assert.equal((await step(61_000)).claim, undefined);
     const { rows } = await admin.query("SELECT status,count(*)::int AS n FROM telegram_posts GROUP BY status ORDER BY status");
@@ -133,6 +138,9 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     const publicBuy = (await prepare(reader, general, now + 8000)).claim!;
     assert.deepEqual(publicBuy.posts, venue.posts);
     await finish(reader, "general", publicBuy, { status: "sent", id: 11 }, now + 8000);
+    await admin.query("UPDATE telegram_posts SET event_ms=$1 WHERE feed='general'", [now - 8 * 86400_000]);
+    assert.equal((await prune(reader, "general", now + 9000)).rowCount, 0);
+    assert.equal((await prune(reader, "general", now + 8 * 86400_000)).rowCount, 1);
     const community: Config = { ...config, feed: "community", binding: "another-group" };
     const joined = await prepare(reader, community, now + 8000);
     assert.equal(joined.queued, 0);

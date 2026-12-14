@@ -167,6 +167,7 @@ export function current(queued: QueuedPost, state: State): Post | undefined {
   const allowed = trade && meetsMinimum(trade.usd) ? trade : undefined;
   if (queued.kind === "trade" && !allowed) return;
   const post: Post = { ...queued, trade: allowed };
+  if (state.graduated && post.kind === "trade") return { ...post, progress: undefined };
   if (!post.level) return post;
   const highest = levels.find((level) => state.peak >= level);
   if (!state.graduated && state.progress >= post.level && highest === post.level) return post;

@@ -14,7 +14,7 @@ current pass can finish before the database pool closes.
 
 ## Provision
 
-1. Apply the app migrations through `0186_telegram_live`. The migration creates
+1. Apply the app migrations through `0188_telegram_community`. The first Telegram migration creates
    three worker tables. If the migration login cannot create roles, have the
    database administrator create `blast_telegram NOLOGIN` first. The schema
    owner must grant `USAGE ON SCHEMA chain_read_v1 TO blast_telegram` if the
@@ -30,7 +30,8 @@ current pass can finish before the database pool closes.
    `BLAST_RENDER_POSTGRES_HOST` and `BLAST_RENDER_APP_DATABASE` for Render
    Postgres. Match the database used by the API. Render's default database
    can differ. Use port 5432 and `sslmode=verify-full` as the sole URL option.
-   Never import a signing worker's secret group.
+   For disposable loopback tests set `BLAST_DEPLOYMENT_TARGET=local` and omit
+   the two Render settings. Never import a signing worker's secret group.
 3. With `TELEGRAM_MODE` unset or `off` the process exits without connecting.
    Start in `dry-run` with no Telegram secrets. Inspect `telegram.collect` and
    `telegram.delivery` logs for lag and message previews. Check the market
@@ -158,5 +159,6 @@ A lost acknowledgment or an abandoned claim after 30 seconds goes to
 `uncertain`. Compare it with group history before any manual reconciliation.
 Telegram provides no client idempotency key for this method. Do not blindly
 resend, reset a cursor, change the destination binding or drop the tables.
-Sent, preview and superseded rows expire after seven days. Unresolved rows
+Keep sent and preview receipts for seven days after the 30-second claim window.
+Unclaimed superseded rows expire seven days after the event. Unresolved rows
 stay available. After a database restore, reconcile the queue before resuming.

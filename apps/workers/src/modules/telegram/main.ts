@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-deployments-sdk";
 import { createRuntimePool, watcherPoolSettingsFromEnvironment } from "@blast/core/modules/database/pool.ts";
+import { databaseEndpoint } from "@blast/core/modules/database/topology.ts";
 import { expectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { redactingLog } from "#workers/modules/worker-runtime/log.ts";
 import { pollUntilAborted } from "#workers/modules/worker-runtime/poll.ts";
@@ -19,6 +20,23 @@ export function telegramSecrets(env: Environment): string[] {
 
 type Route = { config: Config; destination?: Destination };
 
+function checkDatabase(url: string, env: Environment) {
+  const endpoint = databaseEndpoint("TELEGRAM_DATABASE_URL", url, {});
+  const host = env.BLAST_RENDER_POSTGRES_HOST;
+  const database = env.BLAST_RENDER_APP_DATABASE;
+  if (!endpoint?.login || !endpoint.database) throw new Error("telegram.invalid_database");
+  if (host === undefined && database === undefined) {
+    if (endpoint.neon && endpoint.pooled) return;
+    if (env.BLAST_DEPLOYMENT_TARGET === "local" && ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.host)) return;
+  }
+  const options = new URL(url).searchParams;
+  if (endpoint.host !== host || !/^dpg-[a-z0-9]+-[a-z]\.virginia-postgres\.render\.com$/.test(host) ||
+      endpoint.port !== "5432" || endpoint.database !== database ||
+      options.size !== 1 || options.get("sslmode") !== "verify-full") {
+    throw new Error("telegram.invalid_database");
+  }
+}
+
 export function settings(env: Environment): { routes: Route[]; url: string } | undefined {
   const feed = env.TELEGRAM_MODE ?? "off";
   if (feed === "off") return;
@@ -27,6 +45,7 @@ export function settings(env: Environment): { routes: Route[]; url: string } | u
   const url = env.TELEGRAM_DATABASE_URL;
   if (!stack || !url || (feed !== "dry-run" && feed !== "live") || selection?.network !== "mainnet" ||
       selection.deployment !== deploymentFingerprint(stack)) throw new Error("telegram.invalid_configuration");
+  checkDatabase(url, env);
   let destination: Destination | undefined;
   if (feed === "live") {
     const chat = env.TELEGRAM_CHAT_ID;

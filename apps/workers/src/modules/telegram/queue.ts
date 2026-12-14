@@ -15,10 +15,6 @@ type Claim = { id: string; posts: Post[]; attempts: number };
 
 async function reserve(tx: Tx, feed: Feed, cursor: Cursor, now: number): Promise<Claim | undefined> {
   if (Number(cursor.next_send_ms) > now) return;
-  // A previous process may have died after Telegram accepted the request.
-  // Never resend an expired claim. No network request runs inside this lock.
-  await tx.write("telegram_posts", `UPDATE telegram_posts SET status='uncertain'
-    WHERE feed=$1 AND status='sending' AND claimed_ms <= $2`, [feed, now - 30_000]);
   const { rows } = await tx.read<State & { post: QueuedPost; attempts: number }>(
     `SELECT q.post,q.attempts,l.graduated,l.peak,l.progress FROM telegram_posts q
      JOIN telegram_launches l USING(feed,launch) WHERE q.feed=$1 AND q.status='queued'
@@ -59,6 +55,9 @@ export function prepare(pool: Pool, config: Config, now: number) {
     const start = Number(cursor.checkpoint);
     if (cursor.binding !== binding || start > cut.checkpoint || start < cut.first - 1 ||
         Number(cursor.checkpoint_ms) > cut.ms) throw new Error("telegram.invalid_cursor");
+    // Expire lost acknowledgments even during pauses, cooldowns and catch-up.
+    await tx.write("telegram_posts", `UPDATE telegram_posts SET status='uncertain'
+      WHERE feed=$1 AND status='sending' AND claimed_ms <= $2`, [feed, now - 30_000]);
     const end = Math.min(start + 128, cut.checkpoint);
     const caughtUp = end === cut.checkpoint;
     const queued = start === end ? 0 : await collect(tx, feed, config, start, Number(cursor.checkpoint_ms), end);
@@ -93,9 +92,12 @@ export function finish(pool: Pool, feed: Feed, claim: Claim, result: Result, now
   }, { retry: true, label: "telegram.finish" });
 }
 
+// Keep a delayed delivery through its full claim window plus seven days.
+// Superseded rows without a claim still expire by event time.
 export function prune(pool: Pool, feed: Feed, now: number) {
   return withTransaction(pool, (db) => db.forModule("telegram").write("telegram_posts",
     `DELETE FROM telegram_posts WHERE feed=$1 AND source IN (
       SELECT source FROM telegram_posts WHERE feed=$1 AND event_ms < $2 AND status IN ('preview','sent','superseded')
+        AND (claimed_ms IS NULL OR claimed_ms + 30000 < $2)
       ORDER BY event_ms LIMIT 5000)`, [feed, now - 7 * 86400_000]));
 }

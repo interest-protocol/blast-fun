@@ -118,7 +118,7 @@ test("no token-controlled links, tags, mentions, untrusted units or invented pro
 const destination = { token: `123456:${"x".repeat(35)}`, chat: "-10012345", thread: 9 };
 test("disabled by default, dry run cannot send, live requires a mainnet binding and a group", () => {
   const env = {
-    TELEGRAM_DATABASE_URL: "local", BLAST_NETWORK: "mainnet",
+    TELEGRAM_DATABASE_URL: "postgresql://tester@127.0.0.1/test", BLAST_DEPLOYMENT_TARGET: "local", BLAST_NETWORK: "mainnet",
     BLAST_DEPLOYMENT_FINGERPRINT: deploymentFingerprint(BLAST_DEPLOYMENTS.mainnet!),
     TELEGRAM_BOT_TOKEN: destination.token, TELEGRAM_CHAT_ID: destination.chat,
   };
@@ -126,6 +126,17 @@ test("disabled by default, dry run cannot send, live requires a mainnet binding 
   assert.equal(settings({ ...env, TELEGRAM_MODE: "dry-run" })?.routes[0].destination, undefined);
   const live = { ...env, TELEGRAM_MODE: "live" };
   assert.equal(settings(live)?.routes[0].destination?.chat, destination.chat);
+  const host = "dpg-test-a.virginia-postgres.render.com";
+  const render = { ...live, BLAST_RENDER_POSTGRES_HOST: host, BLAST_RENDER_APP_DATABASE: "app",
+    TELEGRAM_DATABASE_URL: `postgresql://worker@${host}:5432/app?sslmode=verify-full` };
+  assert.equal(settings(render)?.url, render.TELEGRAM_DATABASE_URL);
+  for (const change of [{ BLAST_RENDER_POSTGRES_HOST: undefined }, { BLAST_RENDER_APP_DATABASE: "other" },
+    { BLAST_RENDER_POSTGRES_HOST: "dpg-other-a.virginia-postgres.render.com" },
+    { TELEGRAM_DATABASE_URL: render.TELEGRAM_DATABASE_URL.replace("5432", "5433") },
+    { TELEGRAM_DATABASE_URL: render.TELEGRAM_DATABASE_URL.replace("verify-full", "require") },
+    { TELEGRAM_DATABASE_URL: render.TELEGRAM_DATABASE_URL + "&sslmode=verify-full" }]) {
+    assert.throws(() => settings({ ...render, ...change }), /invalid_database/);
+  }
   const both = { ...live, TELEGRAM_THREAD_ID: "9", TELEGRAM_GENERAL_CHAT_ID: "-1009876" };
   const routes = settings(both)!.routes;
   assert.deepEqual(routes.map((r) => r.config.feed), ["live", "general"]);
@@ -175,7 +186,7 @@ test("a synthetic day of quiet periods and bursts accounts for every trade once"
   let generated = 0;
   let next = now;
   const end = now + 86400_000;
-  for (let ms = now; ms < end || backlog.length; ms += 2000) {
+  for (let ms = now; ms < end + 3600_000 && (ms < end || backlog.length > 0); ms += 2000) {
     if (ms < end && (ms - now) % 60000 === 0) {
       const count = (ms - now) % 3600_000 === 0 ? 100 : 1;
       const batch = Array.from({ length: count }, () => ({
@@ -195,6 +206,7 @@ test("a synthetic day of quiet periods and bursts accounts for every trade once"
     sends.push(ms);
     next = ms + 5000;
   }
+  assert.deepEqual(backlog.map((post) => post.source), [], "undelivered trades after one hour");
   assert.equal(generated, 3816);
   assert.equal(sent.size, generated);
   assert.equal(sends.length, 1440);
