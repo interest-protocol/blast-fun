@@ -8,6 +8,7 @@ import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { Exact } from "@blast/core/web/exact-amount.ts";
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
+import { curveAtCheckpoint } from "../curve-checkpoint";
 import { tabMarketStream } from "../market-stream-hub";
 import { useMarketPoll } from "../use-market-poll";
 import { createActivityReader, readFlow } from "./activity-client";
@@ -89,7 +90,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
       initialActivity,
       reads: {
         activity: (cursor, at) => readPage(cursor, atCheckpoint(dependencies, at)),
-        flow: (at) => readFlow(launchId, atCheckpoint(dependencies, at)),
+        flow: (at) => readFlow(launchId, curveAtCheckpoint(dependencies, at, launchId, "flow")),
       },
     });
   });

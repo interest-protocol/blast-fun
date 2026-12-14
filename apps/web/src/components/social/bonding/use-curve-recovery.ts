@@ -2,14 +2,15 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { launchProgressBps, parseLaunchSummary } from "@blast/core/modules/launchpad-contract/discovery.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { readV1 } from "@blast/core/modules/launchpad-contract/v1.ts";
-import { atCheckpoint, browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
+import { curveAtCheckpoint } from "#web/components/launchpad/curve-checkpoint.ts";
+import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 
 async function recoverCurve(launchId: string, coin: string, expected: ExpectedDeployment, at: number) {
   const read = await readV1("market", `/v1/pools/blast_curve/${launchId}`,
     body => parseLaunchSummary((body as { pool?: unknown } | null)?.pool),
-    atCheckpoint(browserMarketDependencies(expected), at));
+    curveAtCheckpoint(browserMarketDependencies(expected), at, launchId, "figures"));
   if (read.status !== "fresh" || read.data.kind !== "answer") return null;
   const checkpoint = read.provenance.checkpoint;
   const launch = read.data.value;

@@ -104,15 +104,16 @@ export function atCheckpoint(
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.pathname === "/v1/status") return dependencies.fetch(url, init);
     url.search = `${url.search ? `${url.search}&` : "?"}at=${at}`;
-    let shared = sharedReads.get(url.href);
+    const key = JSON.stringify([url.href, dependencies.expected?.network, dependencies.expected?.deployment]);
+    let shared = sharedReads.get(key);
     if (!shared) {
       shared = read(url, init).then(async (response) => ({ status: response.status, headers: response.headers, body: await response.text() }));
       const settled = shared;
       const forget = () => {
-        if (sharedReads.get(url.href) === settled) sharedReads.delete(url.href);
+        if (sharedReads.get(key) === settled) sharedReads.delete(key);
       };
       settled.then(forget, forget);
-      sharedReads.set(url.href, settled);
+      sharedReads.set(key, settled);
     }
     const answer = await shared;
     return new Response(answer.body, { status: answer.status, headers: answer.headers });

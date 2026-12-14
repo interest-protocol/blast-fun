@@ -139,3 +139,38 @@ test("route feedback survives the initiating control and clears on commit or bro
     host.remove();
   }
 });
+
+test("only an accepted pointer navigation releases the focused Home coin row", async () => {
+  const host = dom.document.createElement("div");
+  host.setAttribute("data-list-row", "moon");
+  dom.document.body.appendChild(host);
+  const root = createRoot(host);
+  const original = dom.window.location.href;
+  try {
+    dom.window.history.replaceState(null, "", "/");
+    await act(async () => root.render(
+      <RouterContext value={linkRouter}>
+        <RouteLink href="/coin/moon" prefetch={false}>Coin</RouteLink>
+        <RouteLink href="/coin/sun" onNavigate={event => event.preventDefault()} prefetch={false}>Cancel</RouteLink>
+        <RouteLink href="/launch" prefetch={false}>Launch</RouteLink>
+      </RouterContext>,
+    ));
+    const [coin, cancel, launch] = host.querySelectorAll("a");
+    const click = async (target: HTMLAnchorElement, detail = 1, ctrlKey = false) => {
+      target.focus();
+      await act(async () => target.dispatchEvent(testEvent("click", { detail, ctrlKey })));
+      return dom.document.activeElement === target;
+    };
+    assert.ok(await click(cancel));
+    assert.ok(await click(launch));
+    assert.ok(await click(coin, 1, true));
+    assert.ok(await click(coin, 0), "keyboard activation keeps focus");
+    assert.equal(await click(coin), false);
+    host.removeAttribute("data-list-row");
+    assert.ok(await click(coin));
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.history.replaceState(null, "", original);
+    host.remove();
+  }
+});
