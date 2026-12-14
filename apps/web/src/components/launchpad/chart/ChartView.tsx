@@ -691,6 +691,15 @@ function ChartLevelControls() {
   return settings && <TradeLevelSettings {...settings} />;
 }
 
+function ChartStudies({ view, children }: Readonly<{ view: ChartViewControls; children: ReactNode }>) {
+  const pageRanges = useContext(CoinPageRanges) !== null;
+  const { source } = view;
+  const pool = view.venuePoolKey && view.shown("venue") ? view.venuePoolKey : view.shown("curve") ? source.curvePoolKey : null;
+  const levels = useTradeLevels({ expected: source.expected, pool: pageRanges ? pool : null, quoteUsd: view.quoteUsd,
+    memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
+  return <LevelControls value={levels}><ChartLevels value={levels?.result?.levels ?? null}>{children}</ChartLevels></LevelControls>;
+}
+
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const coin = useContext(ChartCoin);
   const phone = usePhoneLayout();
@@ -699,10 +708,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const [traders, setTraders] = useTradersShown();
   const { source, geometry } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
-  const pool = view.venuePoolKey && view.shown("venue") ? view.venuePoolKey : view.shown("curve") ? source.curvePoolKey : null;
-  const levels = useTradeLevels({ expected: source.expected, pool: pageRanges ? pool : null, quoteUsd: view.quoteUsd,
-    memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
-  return <><PortalHost value={expanded}><LevelControls value={levels}><ChartLevels value={levels?.result?.levels ?? null}>
+  return <><PortalHost value={expanded}><ChartStudies view={view}>
     <CompactChartFrame head={<>
       <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
@@ -715,7 +721,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
     </>} footer={<CoinReturnStrip active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <LaunchMarks><CompactChartBody view={view} traders={traders} /></LaunchMarks>
     <CompactStatus view={view} />
-  </CompactChartFrame></ChartLevels></LevelControls></PortalHost>
+  </CompactChartFrame></ChartStudies></PortalHost>
     {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
       label={source.symbol + " chart"} onClose={closed} />}
   </>;
