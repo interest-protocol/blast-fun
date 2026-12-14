@@ -9,7 +9,7 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { AudioMenu } from "../../../AudioMenu.tsx";
 import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
-import { SETTINGS_PATH } from "../../../nav.ts";
+import { profileCallsignOf, SETTINGS_PATH } from "../../../nav.ts";
 import { SoundIcon } from "../../../kit/icons.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
@@ -73,7 +73,7 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
                   <span className="t">Quick Buy settings</span>
                 </Menu.Item>
               ) : null}
-              <MenuLink href={SETTINGS_PATH} icon={<SettingsIcon size={20} />} label="Settings" />
+              <MenuLink href={profileCallsignOf(profileHref) ? profileHref + "#settings" : SETTINGS_PATH} icon={<SettingsIcon size={20} />} label="Settings" />
             </>}
             <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={() => setSoundOpen(true)}>
               <SoundIcon size={20} />
@@ -111,8 +111,19 @@ function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
   prefetch?: boolean;
   unread?: boolean;
 }>) {
+  // Same-page Next navigation can replace the fragment without a hashchange.
+  // Let the browser notify the mounted Profile when switching tools in place.
+  function navigate(event: { preventDefault: () => void }) {
+    const current = window.location;
+    const target = new URL(href, current.href);
+    if (!profileCallsignOf(current.pathname) || current.origin !== target.origin || current.pathname !== target.pathname) return;
+    if (current.hash === target.hash) return;
+    event.preventDefault();
+    current.hash = target.hash;
+  }
+
   return (
-    <Menu.LinkItem aria-label={unread ? label + ", unread" : label} className="m-pm-i press" closeOnClick render={<Link href={href} prefetch={prefetch} />}>
+    <Menu.LinkItem aria-label={unread ? label + ", unread" : label} className="m-pm-i press" closeOnClick render={<Link href={href} onNavigate={navigate} prefetch={prefetch} />}>
       {icon}
       <span className="t">{label}</span>
       {unread ? <span aria-hidden="true" className="tdot" /> : null}
