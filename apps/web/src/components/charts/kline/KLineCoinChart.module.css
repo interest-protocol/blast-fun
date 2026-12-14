@@ -22,8 +22,6 @@
 @media (max-width: 760px), (pointer: coarse) {
   .chart, .loading, .sized { --kline-plot-height: 428px; }
 }
-.loadingFrame { display: block; }
-.loadingFrame > .loading { display: block; }
 
 /*
  * The bar under the pointer or finger, on a card over the top of the plot while one is on it:
