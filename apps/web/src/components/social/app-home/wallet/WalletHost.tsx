@@ -213,17 +213,18 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
       clearWithdrawReceipt(key);
       if (attempt.current === current) attempt.current = null;
     };
+    const signal = accountSwitchSignal;
     const modules = await loadWithdrawal().catch(() => null);
     if (!modules) {
       return { status: "failed", message: diagnosticMessage("Withdraw couldn’t load. Try again.", { code: "service_unavailable" }) };
     }
-    if (accountSwitchPending()) {
+    if (signal.aborted || accountSwitchPending()) {
       return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }) };
     }
     const [{ runWithdraw }, { createMainnetClient }] = modules;
     if (!client.current) client.current = createMainnetClient();
     const result = await runWithdraw(
-      { api: { getAccessToken, signal: accountSwitchSignal }, client: client.current, signer, knownDigest: current.digest, onDigest: rememberDigest },
+      { api: { getAccessToken, signal }, client: client.current, signer, knownDigest: current.digest, onDigest: rememberDigest },
       { requestId: current.requestId, coinType: coin.coinType, atoms, recipient },
     );
     if (result.status === "pending") {

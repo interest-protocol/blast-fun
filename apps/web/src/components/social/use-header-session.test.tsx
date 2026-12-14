@@ -25,13 +25,24 @@ function Header({ initial, live }: { initial: HeaderSession | null; live: Header
   </PathnameContext></AppRouterContext>;
 }
 
+test("a client remount never reuses the previous account's server header", async (t) => {
+  const container = document.createElement("div");
+  const { createRoot } = await import("react-dom/client");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); });
+  await act(async () => root.render(<Header initial={signedIn} live={pending} />));
+  assert.equal(container.querySelector('[aria-label="Account menu"]'), null);
+  assert.ok(container.querySelector(".accountPlaceholder"));
+});
+
 test("signing out before provider readiness discards the verified server account", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
-  const { createRoot } = await import("react-dom/client");
-  const root = createRoot(container);
+  const tree = <Header initial={signedIn} live={pending} />;
+  container.innerHTML = renderToString(tree);
+  let root: ReturnType<typeof hydrateRoot>;
+  await act(async () => { root = hydrateRoot(container, tree); });
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  await act(async () => root.render(<Header initial={signedIn} live={pending} />));
   assert.ok(container.querySelector('[aria-label="Account menu"]'));
   await act(async () => container.querySelector<HTMLButtonElement>("[data-test-sign-out]")!.click());
   assert.equal(Boolean(container.querySelector('[aria-label="Account menu"]')), false);

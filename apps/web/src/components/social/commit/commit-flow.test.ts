@@ -338,6 +338,18 @@ test("T-028-AC-5 (AC-092): a refused signature executes nothing, and nothing is 
   assert.deepEqual(refused, { status: "refused", message: COMMIT_SIGNATURE_REFUSED, cancelled: true });
   assert.ok(!paths().some((path) => path.endsWith("/execute")), "nothing executed");
 
+  const account = new AbortController();
+  const switched = await runCommit(
+    {
+      api: { getAccessToken: async () => null, fetch: fetcher, signal: account.signal },
+      signer: { ...refuse, signTransaction: async () => { account.abort(); return "late signature"; } },
+    },
+    { presaleId: PRESALE, order: ORDER },
+  );
+  assert.equal(account.signal.aborted, true);
+  assert.equal(switched.status, "refused");
+  assert.ok(!paths().some((path) => path.endsWith("/execute")), "a late approval cannot execute");
+
   // Blasting off: not one call (not even the build), not one signature.
   const quiet = transport({});
   let signed = 0;

@@ -635,7 +635,7 @@ for (const frame of ["desktop", "phone"] as const) {
         await page.locator(`a[href="/@${callsign}"]:visible`).first().waitFor();
         await page.keyboard.press("Escape");
       }
-      async function switchWallet(target: "privy" | "wallet", result: "fail" | "success") {
+      async function switchWallet(target: "privy" | "wallet", result: "fail" | "mismatch" | "success") {
         await openChoices();
         const previousLabel = await walletTrigger.getAttribute("aria-label");
         const before = await settledFrame(page);
@@ -658,6 +658,7 @@ for (const frame of ["desktop", "phone"] as const) {
           held = true;
           waiting.resolve();
           await release.promise;
+          if (result === "mismatch") return route.fulfill({ json: { ...OK, address: directAddress } });
           if (result === "fail") {
             return route.fulfill({ status: 503, json: { error: { code: "service_unavailable" } } });
           }
@@ -688,7 +689,7 @@ for (const frame of ["desktop", "phone"] as const) {
             await page.locator("body").press("p");
             assert.equal(await page.locator("#pf-sheet, #wal-sheet").count(), 0);
           }
-          if (result === "fail") {
+          if (result !== "success") {
             release.resolve();
             await page.getByText(/Could not switch accounts\. Try again\./).first().waitFor();
             assert.equal(await walletTrigger.getAttribute("aria-label"), previousLabel);
@@ -696,16 +697,17 @@ for (const frame of ["desktop", "phone"] as const) {
             await page.keyboard.press("Escape");
             if (inAccountMenu) await page.keyboard.press("Escape");
           } else {
-            const reload = page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame() });
+            const documentStart = await page.evaluate(() => performance.timeOrigin);
+            const accountRead = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/social/me");
+            const summary = holdSigner ? page.waitForRequest((read) => {
+              const request = new URL(read.url());
+              return request.pathname === "/api/social/me/portfolio" && request.searchParams.get("view") === "summary"
+                && request.searchParams.get("wallet") === directAddress;
+            }, { timeout: 30_000 }) : undefined;
             release.resolve();
-            await reload;
+            await accountRead;
             if (holdSigner) {
-              const summary = page.waitForRequest((read) => {
-                const request = new URL(read.url());
-                return request.pathname === "/api/social/me/portfolio" && request.searchParams.get("view") === "summary"
-                  && request.searchParams.get("wallet") === directAddress;
-              }, { timeout: 30_000 });
-              await Promise.all([assertRequest(signer.promise, "GET", "signer after reload"), summary]);
+              await Promise.all([assertRequest(signer.promise, "GET", "signer after switch"), summary]);
               await nextPaint(page);
               const money = page.locator("[data-header-money]:visible");
               assert.equal(await money.locator('[data-header-wallet="loading"], [data-header-preset="loading"], [data-header-balance="loading"]').count(), 3);
@@ -715,6 +717,7 @@ for (const frame of ["desktop", "phone"] as const) {
             await settledFrame(page);
             assertStable(await framesOf(page), initial, { signedInReload: true });
             await verifySelection(target);
+            assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart, "switch kept the same document");
           }
         } finally {
           release.resolve();
@@ -723,6 +726,7 @@ for (const frame of ["desktop", "phone"] as const) {
         }
       }
       await switchWallet("privy", "fail");
+      if (frame === "desktop" && path === "/") await switchWallet("privy", "mismatch");
       await switchWallet("privy", "success");
       await switchWallet("wallet", "success");
     });
