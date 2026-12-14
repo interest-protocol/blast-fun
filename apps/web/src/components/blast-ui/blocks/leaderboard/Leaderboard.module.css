@@ -34,6 +34,9 @@
   display: grid;
   gap: 1rem;
 }
+.exampleStage {
+  min-block-size: 16rem;
+}
 .stage {
   display: grid;
   position: relative;
