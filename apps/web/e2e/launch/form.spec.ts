@@ -114,6 +114,7 @@ for (const frame of ["phone", "desktop"] as const) {
     await field(page, "symbol").fill("GLOW");
     await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
     await button(page, /^Replace logo/).waitFor();
+    await checkLogoTile(page);
     await button(page, /^Advanced/).click();
     const curve = settings.getByRole("tab", { name: "Curve" });
     const fees = button(page, /^Creator fees/);
@@ -169,8 +170,8 @@ for (const frame of ["phone", "desktop"] as const) {
     await settled(settings);
     assert.doesNotMatch(await button(page, /^Advanced/).innerText(), /110% total/);
     // Only press on a verified invalid draft. This must only reopen Creator fees.
-    assert.ok(await settings.locator("[data-launch]").isDisabled());
-    await settings.getByText("Fix the fees to launch.").click();
+    await settings.getByText("Fix the fees to launch.").waitFor();
+    await settings.locator("[data-launch]").click();
     await visibleAboveBar(settings.locator('[data-err="fee_total"]'));
     assert.equal(await button(page, /^Advanced/).getAttribute("aria-expanded"), "false");
     assert.ok((await savedPool).ok());
@@ -185,7 +186,10 @@ test("creator fees offer X before Advanced and preserve a separate recipient acr
   await page.setViewportSize({ width: 320, height: 680 });
   const row = button(page, /^Creator fees/);
   const recipient = field(page, "creator_fee_recipient");
-  await row.waitFor();
+  await field(page, "name").fill("Northern Lights");
+  await field(page, "symbol").fill("GLOW");
+  await page.locator('[data-launch-page] input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
+  await button(page, /^Replace logo/).waitFor();
   assert.match(await row.textContent() ?? "", /Your wallet/);
   await row.press("Enter");
   await settled(page.locator("[data-creator-destination]"));
@@ -201,6 +205,9 @@ test("creator fees offer X before Advanced and preserve a separate recipient acr
   assert.ok(Math.abs(moved) < 2, `Changing recipient mode moved the input by ${moved}px`);
   await recipient.fill("@bad-handle");
   await recipient.blur();
+  assert.equal(await recipient.getAttribute("aria-invalid"), null);
+  await page.locator("[data-launch]").click();
+  await recipient.and(page.locator(":focus")).waitFor();
   assert.equal(await recipient.getAttribute("aria-invalid"), "true");
   await visibleAboveBar(page.locator('[data-err="creator_fee_recipient"]'));
   await row.click();
@@ -418,6 +425,17 @@ test("hidden amounts stay private in the first buy row", async t => {
   assert.doesNotMatch(await form.textContent() ?? "", /140\.1 SUI|25 USDC/);
 });
 
+async function checkLogoTile(page: Page) {
+  const size = await field(page, "logo").evaluate(tile => {
+    const button = tile.getBoundingClientRect();
+    const content = tile.firstElementChild!.getBoundingClientRect();
+    const column = tile.parentElement!.getBoundingClientRect();
+    return [button.width, button.height, content.width, content.height, column.width];
+  });
+  assert.ok(size[0] >= 88 && size.every(n => Math.abs(n - size[0]) < 1),
+    `The logo must fill its square column at ${page.viewportSize()?.width}px: ${size}`);
+}
+
 async function checkLogoError(page: Page, maxLines: number) {
   const error = page.locator("#cr-error-logo");
   await error.waitFor();
@@ -436,15 +454,26 @@ async function checkLogoError(page: Page, maxLines: number) {
 
 test("missing logo stays below the picker alongside name and ticker errors", async t => {
   const { page } = await openHome(t, { frame: "phone", path: "/launch", signedIn: true });
-  await button(page, /^Add name, ticker and logo/).click();
+  await button(page, /^Add name, ticker and logo/).waitFor();
+  for (const path of ["logo", "name", "symbol"]) {
+    await field(page, path).focus();
+    await field(page, path).blur();
+    assert.equal(await field(page, path).getAttribute("aria-invalid"), null);
+    assert.equal(await page.locator(`#cr-error-${path}`).textContent(), "");
+  }
+  await page.locator("[data-launch]").click();
   for (const path of ["logo", "name", "symbol"]) {
     await page.locator(`#cr-error-${path}`).waitFor();
   }
   await page.evaluate(() => document.fonts.ready);
   for (const width of [320, 390, 760, 1280]) {
     await page.setViewportSize({ width, height: 844 });
+    await checkLogoTile(page);
     await checkLogoError(page, 1);
   }
+  await field(page, "name").fill("Northern Lights");
+  assert.equal(await field(page, "name").getAttribute("aria-invalid"), null);
+  assert.equal(await field(page, "symbol").getAttribute("aria-invalid"), "true");
 });
 
 test("failed logo upload leaves the draft editable and the requirement visible", async t => {
@@ -453,7 +482,6 @@ test("failed logo upload leaves the draft editable and the requirement visible",
   await field(page, "name").fill("Northern Lights");
   await field(page, "symbol").fill("GLOW");
   await page.getByText("Add logo").waitFor();
-  assert.ok(await action.isDisabled());
   await page.getByText("Add logo").click();
   await field(page, "logo").and(page.locator(":focus")).waitFor();
   assert.equal(await field(page, "logo").getAttribute("aria-describedby"), "cr-error-logo");
