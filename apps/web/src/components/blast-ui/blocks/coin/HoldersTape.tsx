@@ -1,7 +1,7 @@
 "use client";
 
-import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { useContext, useState } from "react";
+import type { MarketCapSupply } from "./holders-tape.ts";
+import { useState } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
@@ -27,8 +27,9 @@ import styles from "./bonding-coin.module.css";
  * Rockets and the thesis's age ride the same read, behind `?why=1`. A row whose caller did not ask
  * shows the why without them rather than a zero nobody counted.
  */
-export function HoldersTape({ holders, nowMs, emptyNote, stale = false }: Readonly<{
+export function HoldersTape({ holders, nowMs, supply, emptyNote, stale = false }: Readonly<{
   holders: readonly HomeHolderPosition[];
+  supply?: MarketCapSupply | null;
   /** Fixed per render pass, so every age on the card is measured from one clock. */
   nowMs: number;
   emptyNote: string;
@@ -36,7 +37,7 @@ export function HoldersTape({ holders, nowMs, emptyNote, stale = false }: Readon
   stale?: boolean;
 }>) {
   const { amountsHidden } = useShellPrefs();
-  const rows = holderRows(holders, nowMs, useContext(ChartMarketCapSupply));
+  const rows = holderRows(holders, nowMs, supply);
   /*
    * Held above the empty return, because hooks cannot sit behind one: a coin whose first read
    * answers no holders and whose second answers eight would change this component's hook order
@@ -57,7 +58,7 @@ export function HoldersTape({ holders, nowMs, emptyNote, stale = false }: Readon
    * Chromium's tree reads table → rowgroup → row → columnheader here, with the roles and without
    * them alike. Checked in headless Chromium against this component's own markup.
    */
-  return <table className={styles.holdersTape} data-columns={columnsAttribute(columns)} data-stale={stale || undefined}>
+  return <table tabIndex={columns.profit || columns.thesis ? 0 : undefined} className={styles.holdersTape} data-columns={columnsAttribute(columns)} data-stale={stale || undefined}>
     <caption className="sr">
       Holders of this coin, largest first
       {stale ? ". The last read failed; these are from the read before it." : null}

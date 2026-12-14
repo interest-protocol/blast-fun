@@ -1,5 +1,7 @@
 "use client";
 
+import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
@@ -24,5 +26,6 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
     staleTime: PUBLIC_STALE_MS,
     refetchInterval: marketPoll(listening),
   }, client);
-  return { data, isPending, isError };
+  const supply = useContext(ChartMarketCapSupply);
+  return { data, isPending, isError, supply };
 });

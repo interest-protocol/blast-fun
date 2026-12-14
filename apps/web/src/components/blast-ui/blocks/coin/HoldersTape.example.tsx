@@ -1,5 +1,4 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
-import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { HoldersTape } from "./HoldersTape.tsx";
 
 const holder = {    actor: { type: "address", address: `0x${"a".repeat(64)}`, short: "0xaaaa…aaaa" },
@@ -16,8 +15,8 @@ const holder = {    actor: { type: "address", address: `0x${"a".repeat(64)}`, sh
 } as const;
 
 const examples: KitExample[] = [
-  { id: "coin-holders", title: "Accounted position", frame: "both", render: () => <ChartMarketCapSupply value={{ atoms: 1_000_000_000n, decimals: 0 }}><HoldersTape holders={[holder]} nowMs={0} emptyNote="No holders reported." /></ChartMarketCapSupply> },
-  { id: "coin-holders-stale", title: "Previous snapshot", frame: "both", render: () => <ChartMarketCapSupply value={{ atoms: 1_000_000_000n, decimals: 0 }}><HoldersTape holders={[holder]} stale nowMs={0} emptyNote="No holders reported." /></ChartMarketCapSupply> },
+  { id: "coin-holders", title: "Accounted position", frame: "both", render: () => <HoldersTape supply={{ atoms: "1000000000", decimals: 0 }} holders={[holder]} nowMs={0} emptyNote="No holders reported." /> },
+  { id: "coin-holders-stale", title: "Previous snapshot", frame: "both", render: () => <HoldersTape supply={{ atoms: "1000000000", decimals: 0 }} holders={[holder]} stale nowMs={0} emptyNote="No holders reported." /> },
   { id: "coin-holders-empty", title: "No holders", frame: "both", render: () => <HoldersTape holders={[]} nowMs={0} emptyNote="No holders reported." /> },
 ];
 

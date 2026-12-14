@@ -8,14 +8,15 @@ function elapsedMonths(at: number, now: number): number {
   return anniversary > now ? months - 1 : months;
 }
 
-function ago(count: number, unit: string) {
-  return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
-}
+const units = { second: "s", minute: "m", hour: "h", day: "d", week: "w", month: "mo" };
 
-export function tradeAge(at: number, now: number): string {
+export function tradeAge(at: number, now: number, compact = false): string {
+  function ago(count: number, unit: keyof typeof units) {
+    return compact ? `${count}${units[unit]}` : `${count} ${unit}${count === 1 ? "" : "s"} ago`;
+  }
   if (!now) return "—";
   const seconds = Math.floor((now - at) / 1000);
-  if (seconds < 1) return "Just now";
+  if (seconds < 1) return compact ? "now" : "Just now";
   if (seconds < 60) return ago(seconds, "second");
   if (seconds < 3600) return ago(Math.floor(seconds / 60), "minute");
   if (seconds < 86400) return ago(Math.floor(seconds / 3600), "hour");

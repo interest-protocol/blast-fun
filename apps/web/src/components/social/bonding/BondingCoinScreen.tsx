@@ -34,7 +34,6 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
-import { useCopy } from "#web/components/blast-ui/CopyButton.tsx";
 import { traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { loadTraderProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { PostFollow } from "#web/components/social/post/PostFollow.tsx";
@@ -73,7 +72,7 @@ import { useCoinTrade } from "./use-coin-trade.ts";
 import { CoinPositionProvider, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { HolderLine } from "./HolderLine.tsx";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
-import { CreatorFees } from "./CreatorFees.tsx";
+import { CreatorFees, useCreatorWithdrawal } from "./CreatorFees.tsx";
 import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { ChartLastTrade, TradeHeadline } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
@@ -151,24 +150,15 @@ function statusLabel(lifecycle: View["lifecycle"], confirmed: boolean) {
 
 function CreatorByline({ page, handle, callsign }: Readonly<{ page: CoinPage; handle?: string; callsign?: string | null }>) {
   const creator = coinCreatorAddress(page);
-  if (!creator && !handle) {
-    return page.fresh.status === "read" && page.fresh.launch.creatorRecipient?.kind === "account"
-      ? <span className={styles.creator}>Created by a Blast account</span>
-      : null;
-  }
-  return (
-    <span className={styles.creator}>
-      {creator ? <CopyAddress value={creator} label={callsign ? "by" : "Created by"} copyLabel="Copy creator wallet address" name={callsign ?? page.creatorName} /> : null}
-      {handle ? (
-        <ButtonLink href={`https://x.com/${encodeURIComponent(handle)}`} prefetch={false} rel="noopener noreferrer" size="xs" target="_blank" variant="ghost">
-          <XLogo />@{handle} at launch
-        </ButtonLink>
-      ) : null}
-    </span>
-  );
+  if (!creator) return null;
+  const name = callsign ? `@${callsign}` : handle ? `@${handle}` : page.creatorName || shortId(creator);
+  return <span className={styles.creator}>
+    {handle && !callsign && <ButtonLink href={`https://x.com/${encodeURIComponent(handle)}`} aria-label={`X recipient at launch @${handle}`}
+      prefetch={false} rel="noopener noreferrer" size="xs" target="_blank" variant="ghost"><XLogo /></ButtonLink>}
+    <CopyAddress inline value={creator} label="Dev" copyLabel="Copy creator wallet address" name={name} />
+  </span>;
 }
 
-/** `compact`: a chart shows, and on a phone the creator and the coin's address move under it. */
 function Identity({ page, view, details, verified, compact }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null; verified: boolean; compact: boolean }>) {
   const { identity, lifecycle } = view;
   return <CoinIdentityHeader
@@ -181,7 +171,7 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
     compact={compact}
     metadataInChart={compact}
   >
-    <CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />
+    <CreatorByline page={page} />
   </CoinIdentityHeader>;
 }
 
@@ -386,7 +376,7 @@ function RaiseProgress({ view, tradeId }: Readonly<{ view: View; tradeId: string
       </span>
       <span className={styles.bondLeft}>
         <b>{filling ? <>{amount(left)} left</> : "Filled"}</b>
-        <span>{filling ? <>of {amount(inputs.graduationTarget)} to graduate</> : "Migrating"}</span>
+        <span>{filling ? <>of {amount(inputs.graduationTarget)}</> : "Migrating"}</span>
       </span>
     </div>
     {progress === null ? null : <BondBar percent={progress} projected={projected} />}
@@ -569,9 +559,10 @@ function TermsCard({ view }: Readonly<{ view: View }>) {
 
 function AboutCard({ details, view }: Readonly<{ details: LaunchPageDetails | null; view: View }>) {
   const { curve } = view;
-  if (!details?.tagline && !details?.links.length && !curve?.launch.metadata?.description && !details?.cover) return null;
+  if (!details?.tagline && !details?.links.length && !curve && !details?.cover) return null;
   return (
     <div className={styles.projectDescription}>
+      {curve && <span className={styles.createdDate}>Created <DateStamp at={curve.launch.createdAtMs} label="creation date" /></span>}
       {details?.tagline && <p className={styles.tagline}>{details.tagline}</p>}
       {curve?.launch.metadata?.description && curve.launch.metadata.description.trim() !== details?.tagline.trim() &&
         <p className={styles.note}>{curve.launch.metadata.description}</p>}
@@ -750,11 +741,11 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
             <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
           </>}
         </>}
-        identity={identity} metadata={<CoinHeaderMetadata page={page} view={view} details={details} />}
+        identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           activity={recent} />}
-        foot={<span className={styles.byline}><CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
+        foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
 }
@@ -778,33 +769,37 @@ function useLaunchAuthor(address: string | null, timestampMs: number | undefined
 }
 
 function CoinActions({ links, callsign }: Readonly<{ links: LaunchPageDetails["links"]; callsign?: string | null }>) {
-  const phone = usePhoneLayout();
-  const { copied, copy } = useCopy(async () => {
-    await navigator.clipboard.writeText(window.location.origin + window.location.pathname);
-    return true;
-  }, "Couldn’t copy the coin link. Try again.");
-  const label = copied ? "Coin link copied" : "Copy coin link";
-  return <>
+  if (!links.length && !callsign) return null;
+  return <span className={styles.coinActions}>
     {links.map(({ label, url }) => <IconButtonLink className={styles.projectLink} key={label} aria-label={label} title={label} href={url} target="_blank" rel="noopener noreferrer" size="sm">
       {label === "X" ? <XLogo /> : label === "Telegram" ? <TelegramIcon /> : <GlobeIcon />}
     </IconButtonLink>)}
-    <span className={styles.coinActions}>
-      {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
-      <KitButton className={styles.copyLink} variant="text" aria-label={label} title={label} onClick={copy} size={phone ? "lg" : "xs"}>
-        {copied ? "Copied" : "Copy link"}
-      </KitButton>
-      <span className="sr" role="status">{copied && label}</span>
-    </span>
-  </>;
+    {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
+  </span>;
 }
 
-function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null }>) {
+function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
+  const symbol = coinType.split("::").at(-1)!;
+  const preview = `${coinType.slice(0, 6)}…::${symbol.length > 7 ? symbol.slice(-7) : symbol}`;
+  return <span className={styles.coinAddress}>
+    <CopyAddress inline label="Coin" value={coinType} name={preview} copyLabel="Copy full coin address" />
+  </span>;
+}
+
+function CoinHeaderMetadata({ page, view, details, expected }: Readonly<{
+  page: CoinPage; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null;
+}>) {
   const callsign = useLaunchAuthor(coinCreatorAddress(page), view.curve?.launch.createdAtMs);
+  // Assignment alone does not establish that the account ever collected fees.
+  const assigned = details?.creatorFeeAssignment?.handleAtAssignment;
+  const claimed = view.coin?.creatorSource === "claim" && !!view.coin.creator && !view.fresh?.creatorRecipient;
+  const paid = useCreatorWithdrawal(page.launchId, expected, !!assigned && claimed && !callsign);
   const status = statusLabel(view.lifecycle, page.confirmed);
   return <>{status !== "Bonding" && <span className={styles.stage}>{status}</span>}
-    <HeaderMetadata coinType={view.identity.coinType} createdAt={view.curve?.launch.createdAtMs}
-    description={view.curve?.launch.metadata?.description || details?.tagline} creator={coinCreatorAddress(page)}
-    byline={<CreatorByline callsign={callsign} handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />} />
+    <span className={styles.addresses}>
+      <CreatorByline page={page} callsign={callsign} handle={paid ? assigned : undefined} />
+      {view.identity.coinType && <CoinAddress coinType={view.identity.coinType} />}
+    </span>
     <CoinActions links={details?.links ?? []} callsign={callsign} /></>;
 }
 

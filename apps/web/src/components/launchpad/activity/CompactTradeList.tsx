@@ -1,9 +1,9 @@
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
-import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
+import Link from "next/link";
+import { ChartLineIcon, UserIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { tradeAge } from "./trade-age.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
-import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
@@ -18,7 +18,6 @@ import { IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { UserIcon } from "#web/components/blast-ui/Icons.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { SellReturn } from "#web/components/blast-ui/SellReturn.tsx";
 import { SkeletonBox, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -309,27 +308,30 @@ function MarketTradeRow({ side, trader, profile, figures, sellReturn, wallet = n
     </KitButton>
     <div id={id} hidden={!open} className={styles.receipt}>
       <div><span className={styles.trader}><TraderAvatar profile={profile} wallet={wallet} />{trader}</span>
-        {digest && <Transaction digest={digest} explorer={explorer} />}</div>
+        <span className={styles.receiptLinks}>
+          {figures.href && <Link prefetch={false} href={figures.href}>View trade</Link>}
+          {digest && <Transaction digest={digest} explorer={explorer} />}
+        </span></div>
       <dl className={styles.execution}>
         <div><dt>{side === "sell" ? "Sold" : "Bought"}</dt><dd>{tokens}</dd></div>
         <div><dt>{side === "sell" ? "Received" : "Paid"}</dt><dd>{quote}</dd></div>
         <div title="Fill price × current circulating supply"><dt>Est. market cap</dt><dd>{figures.cap ?? "—"}</dd></div>
-        <div><dt>Time</dt><dd>{open && <TradeLink at={timestampMs} href={figures.href} />}</dd></div>
+        <div><dt>Time</dt><dd>{open && <ReceiptAge at={timestampMs} />}</dd></div>
       </dl>
       {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
     </div>
   </li>;
 }
 
-function TradeLink({ at, href }: Readonly<{ at: number; href?: string }>) {
+function ReceiptAge({ at }: Readonly<{ at: number }>) {
   const now = useCommitClock();
-  return <DateStamp at={at} label="Trade time" className={styles.link} displayText={tradeAge(at, now)} href={href} />;
+  return <DateStamp at={at} label="Trade time" className={styles.link} displayText={tradeAge(at, now)} />;
 }
 
 function MarketAge({ at }: Readonly<{ at: number }>) {
   const now = useCommitClock();
-  const age = now === 0 ? undefined : bxAgo(at, now);
-  return <time dateTime={new Date(at).toISOString()} aria-label={tradeTimeButtonLabel(age)}>{age ?? "—"}</time>;
+  const age = tradeAge(at, now);
+  return <time dateTime={new Date(at).toISOString()} aria-label={now ? `Trade time, ${age.toLowerCase()}` : "Trade time"}>{tradeAge(at, now, true)}</time>;
 }
 
 function InlineTradeRow({

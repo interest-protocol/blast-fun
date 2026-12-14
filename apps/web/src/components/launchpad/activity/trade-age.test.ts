@@ -12,5 +12,8 @@ test("receipts use full words and count calendar months, including year boundari
   assert.equal(tradeAge(at, Date.UTC(2024, 1, 29, 11)), "4 weeks ago");
   assert.equal(tradeAge(at, Date.UTC(2024, 1, 29, 12)), "1 month ago");
   assert.equal(tradeAge(at, Date.UTC(2025, 0, 31, 12)), "12 months ago");
+  assert.equal(tradeAge(at, at + 90000, true), "1m");
+  assert.equal(tradeAge(at, at + 90000), "1 minute ago");
+  assert.equal(tradeAge(at, Date.UTC(2025, 0, 31, 12), true), "12mo");
   assert.equal(tradeAge(at, 0), "—");
 });

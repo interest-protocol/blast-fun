@@ -1,9 +1,11 @@
 import { ago, servedText, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
 import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
-import type { MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
+
 import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
+
+export type MarketCapSupply = Readonly<{ atoms: bigint | string; decimals: number }>;
 
 /**
  * One row of the board's Holders tape: who holds it, how much of the supply, what it is worth, what

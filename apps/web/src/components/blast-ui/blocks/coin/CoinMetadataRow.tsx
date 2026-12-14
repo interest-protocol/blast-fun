@@ -12,7 +12,7 @@ export function CoinMetadataRow({ metadata, stats, showCurrency = false }: Reado
 }>) {
   return <div className={styles.headerMetadata} data-coin-actions="">
     {metadata}
-    <span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span>
+    {(stats || showCurrency) && <span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span>}
   </div>;
 }
 

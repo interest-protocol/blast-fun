@@ -300,6 +300,8 @@
 .receipt > div { display: flex; gap: .5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .receipt > div > span:first-child { color: var(--muted); }
 
+.receiptLinks { display: flex; align-items: center; gap: .5rem; }
+.receiptLinks > a { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
 .execution {
   margin: 0;
   display: grid;

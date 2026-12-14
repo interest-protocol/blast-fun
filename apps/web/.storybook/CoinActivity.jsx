@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { CoinTradingActivity } from '#web/components/social/bonding/CoinPageParts.tsx';
 import { HoldersTape } from '#web/components/blast-ui/blocks/coin/HoldersTape.tsx';
 import { TraderResults } from '#web/components/blast-ui/blocks/coin/TraderResults.tsx';
@@ -44,11 +43,9 @@ function Trades() {
 
 export function CoinActivity({ tab = 'trades' }) {
   return <div data-bonding-coin="" className={layout.page}>
-    <ChartMarketCapSupply value={{atoms:1000000000n, decimals:0}}>
     <CoinTradingActivity coin defaultTab={tab} key={tab} trades={<Trades />}
-      holders={<HoldersTape holders={holders} nowMs={0} emptyNote="No holders reported." />}
+      holders={<HoldersTape holders={holders} supply={{atoms:"1000000000", decimals:0}} nowMs={0} emptyNote="No holders reported." />}
       top={<TraderResults data={{ through_ms: 0, buyers_today: null, public_traders: [] }} hidden={false} />}
       posts={<ThesesView state={{section:{status:'empty'}}} symbol="PICO" onRetry={()=>{}} onMore={()=>{}} />} />
-    </ChartMarketCapSupply>
   </div>;
 }

@@ -548,7 +548,7 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
 
   await act(async () => { t.mock.timers.tick(1_000); });
   assert.deepEqual(labels(), ["7s", "1m", "6h"]);
-  // Away from the tab for two days, then back: the ages are right at once.
+  // Away from the tab for 36 hours, then back: the ages are right at once.
   let visibility = "hidden";
   Object.defineProperty(document, "visibilityState", { get: () => visibility, configurable: true });
   t.after(() => { delete (document as { visibilityState?: string }).visibilityState; });
@@ -558,7 +558,7 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
     visibility = "visible";
     document.dispatchEvent(new window.Event("visibilitychange"));
   });
-  assert.deepEqual(labels(), ["2d", "2d", "2d"]);
+  assert.deepEqual(labels(), ["1d", "1d", "1d"]);
 });
 
 test("compact mode preserves the complete durable-link view", () => {

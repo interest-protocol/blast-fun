@@ -142,22 +142,34 @@ export function CreatorFees(props: FeePanel) {
   </section>;
 }
 
-function FeeBalances({ launch, expected, units, recipientPending, capId, visible }: FeePanel & { visible: boolean }) {
-  const viewer = useSocialViewer();
-  const path = useShellClaimPath();
+// The header and the fee panel share the public read. Only the visible panel polls.
+function useCreatorRewards(launchId: string, expected: ExpectedDeployment | null, enabled: boolean, poll: boolean) {
   const client = useAppQueryClient();
-  const { data, isError, isFetching, refetch } = useQuery({
-    enabled: visible,
-    queryKey: [...queryKeys.public, "creator-fees", launch.launchId, expected?.network, expected?.deployment],
+  return useQuery({
+    enabled,
+    queryKey: [...queryKeys.public, "creator-fees", launchId, expected?.network, expected?.deployment],
     queryFn: async () => {
-      const result = await readLaunchRewards(launch.launchId, browserMarketDependencies(expected));
+      const result = await readLaunchRewards(launchId, browserMarketDependencies(expected));
       if (result.status !== "fresh" || result.data.kind === "refused") throw new Error("Creator fees unavailable");
       const { creator, vault } = result.data.value;
       return { creator, pool: vault?.creator };
     },
     staleTime: TRADE_REFRESH_MS,
-    refetchInterval: (query) => visible ? pollInterval(FEE_FALLBACK_MS, query) : false,
+    refetchInterval: (query) => enabled && poll ? pollInterval(FEE_FALLBACK_MS, query) : false,
   }, client);
+}
+
+export function useCreatorWithdrawal(launchId: string, expected: ExpectedDeployment | null, enabled: boolean) {
+  const { data } = useCreatorRewards(launchId, expected, enabled, false);
+  return enabled && !!data && [data.creator, data.pool].some(
+    (fees) => fees && (fees.meme.claimed > ZERO || fees.quote.claimed > ZERO),
+  );
+}
+
+function FeeBalances({ launch, expected, units, recipientPending, capId, visible }: FeePanel & { visible: boolean }) {
+  const viewer = useSocialViewer();
+  const path = useShellClaimPath();
+  const { data, isError, isFetching, refetch } = useCreatorRewards(launch.launchId, expected, visible, true);
 
   useEffect(() => {
     if (!visible || !units.coinType) return;
