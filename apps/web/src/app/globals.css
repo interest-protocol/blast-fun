@@ -25,6 +25,13 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* Older Firefox cannot scope the sticky phone header offset to the active Profile. */
+  @supports not selector(:has(*)) {
+    @media (max-width: 760px) {
+      html[data-social-home] { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 3.75rem); }
+    }
+  }
+
   body {
     min-height: 100dvh;
     margin: 0;

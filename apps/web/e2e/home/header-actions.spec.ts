@@ -417,6 +417,11 @@ for (const frame of ["desktop", "phone"] as const) {
     const link = page.locator(`a[href="/@${VIEWER.callsign}"]:visible`).filter({ hasText: "Profile" });
     assert.equal(await link.count(), 0, "the closed menu keeps the profile link off the board");
     await home.row("MOON").waitFor();
+    if (frame === "phone") {
+      // A small scroll keeps the destination in the viewport, but under the sticky bar.
+      await page.evaluate(() => window.scrollTo({ top: 48, behavior: "instant" }));
+      assert.ok(await page.evaluate(() => window.scrollY > 0), "the board starts scrolled");
+    }
     const documents: string[] = [];
     page.on("request", (request) => {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents.push(request.url());
@@ -434,6 +439,9 @@ for (const frame of ["desktop", "phone"] as const) {
     await page.getByRole("button", { name: "Edit profile" }).waitFor({ timeout: 30_000 });
     assert.equal(new URL(page.url()).pathname, `/@${VIEWER.callsign}`);
     if (frame === "phone") {
+      const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
+      const title = await page.getByRole("heading", { name: "Profile", exact: true }).boundingBox();
+      assert.ok(header && title && title.y >= header.y + header.height, "Profile title clears the sticky header");
       assertBox(await tile.boundingBox(), launchBox, "Launch tile on Profile");
       assertBox(await page.locator('[data-shell-tabbar] a[aria-label="Your profile"] > span:first-child').boundingBox(), faceBox, "Account face on Profile");
     }
