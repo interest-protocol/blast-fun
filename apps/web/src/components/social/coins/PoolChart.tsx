@@ -40,7 +40,7 @@ const unframed = (chart: ReactNode) => chart;
  */
 export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POOL_QUOTE, initialControls, live = false, price, uncovered, frame = unframed }: Readonly<{
   poolKey: string; coinType?: string; symbol: string; decimals: number;
-  quote?: Readonly<{ symbol: string; decimals: number }>;
+  quote?: Readonly<{ symbol: string; decimals: number; coinType?: string }>;
   initialControls: ChartControls;
   live?: boolean;
   /** The current price the page shows beside the chart, held to the page's own rule; the chart's own price when absent. */
