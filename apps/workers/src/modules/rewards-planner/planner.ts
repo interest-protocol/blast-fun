@@ -60,9 +60,14 @@ async function holderEconomics(
   // Before the first payout, start with the first daily window under this policy.
   // Only a funded period resets the clock. Never derive it from a worker's wall clock.
   const { rows } = await tx.read<{ anchor: string | null }>(
-    `SELECT CASE WHEN d.status='funded' THEN d.end_ms::text ELSE p.inputs->>'payoutAnchorMs' END AS anchor
-     FROM vault_reward_periods d LEFT JOIN vault_reward_plans p USING(period_id)
-     WHERE d.network='mainnet' AND d.deployment_fingerprint=$1 AND d.vault_id=$2 AND d.end_ms=$3`,
+    `SELECT coalesce(
+       (SELECT max(d.end_ms)::text FROM vault_reward_periods d
+        WHERE d.network='mainnet' AND d.deployment_fingerprint=$1 AND d.vault_id=$2
+          AND d.status='funded' AND d.end_ms<=$3),
+       (SELECT p.inputs->>'payoutAnchorMs' FROM vault_reward_periods d JOIN vault_reward_plans p USING(period_id)
+        WHERE d.network='mainnet' AND d.deployment_fingerprint=$1 AND d.vault_id=$2
+          AND d.status='skipped' AND d.end_ms=$3)
+     ) AS anchor`,
     [settings.fingerprint, vault.vault_id, startMs]);
   const payoutAnchorMs = rows[0]?.anchor ?? startMs;
   const { gasReserveBps } = settings;
