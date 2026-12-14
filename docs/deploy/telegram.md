@@ -66,6 +66,11 @@ current pass can finish before the database pool closes.
    messages. Removing the variable disables this destination. Re-enabling
    resumes from its saved cursor. Roll back the worker first if needed.
    The down migration refuses to discard existing General feed history.
+   For Live Blast only, set `TELEGRAM_PUBLIC_TOPIC_ONLY=true`. The worker then
+   uses only this group's verified thread. It retains the existing `general`
+   database key and never falls back to General. Other groups keep their history
+   without collecting or sending. Check their saved positions before enabling
+   them again, as they would resume from those positions.
 7. For an additional community group, apply `0188_telegram_community` and
    set `TELEGRAM_COMMUNITY_CHAT_ID` after confirming membership and posting
    permissions. Use a distinct numeric supergroup ID. It has its own cursor
@@ -73,7 +78,7 @@ current pass can finish before the database pool closes.
 
 ## Animation and logo settings
 
-For fresh single alerts, allow the bot to post animations. The worker combines
+For single alerts, allow the bot to post animations. The worker combines
 one of [nine active silent clips](../../packages/server/assets/telegram/) with an
 event panel rendered locally in Inter. The coin, event and available USD
 amount, market cap or actual curve percentage stay visible throughout the
@@ -86,8 +91,8 @@ variant. Launch and milestone headlines take precedence over a folded buy.
 The worker image includes a pinned FFmpeg binary. The encoder has a five-second
 deadline, one encoding thread, a 3 MiB output limit and no inherited credentials.
 Dry run skips the encoder and outbound requests. Set `TELEGRAM_ANIMATIONS=off`
-for text with optional static cards. Batches, old events and standalone opening
-fills stay text-only.
+for text with optional static cards. Batches and standalone opening
+fills stay text-only. A delayed single buy keeps the full card and original UTC time.
 
 Set `TELEGRAM_LOGO_HOST` to the exact public hostname of the Blast launch
 blob store, without a scheme or path, to include eligible logos. Only
@@ -123,7 +128,7 @@ checked again when claiming queued posts.
 Single alerts link to the coin on Blast and, when available, the transaction
 and trader on SuiVision. The copyable coin type must be canonical. Trade
 details include amounts, the average execution price, indexed post-trade
-market cap, venue and pair when known. One bounded read for a fresh single
+market cap, venue and pair when known. One bounded read for a single
 trade covers the preceding 24 hours through that event. Above 10,000 indexed
 trades the summary is omitted. Volume includes dust and fills and is omitted
 if any USD value is missing. Buy counts and repeat buys use the same $1 minimum and exclude

@@ -101,7 +101,7 @@ export function message(posts: Post[], now: number) {
   }
   const label = ({ symbol, launch }: Post) => names.get(symbol)!.size > 1
     ? `${symbol} · ${launch.slice(0, 6)}…${launch.slice(-4)}` : symbol;
-  const single = posts.length === 1 && !(trades && old);
+  const single = posts.length === 1;
   const title = (p: Post) => `<a href="${coinUrl(p)}">${label(p)}</a>`;
   const content = trades && !single ? recap(posts, label)
     : posts.map((p) => headline(p, title(p), single)).join("\n\n");

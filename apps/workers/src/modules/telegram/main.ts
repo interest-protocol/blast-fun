@@ -59,6 +59,13 @@ export function settings(env: Environment): { routes: Route[]; url: string } | u
     routes.push(route(name, { chat, token: destination.token, ...(topic ? { thread: Number(topic) } : {}) }));
   }
   addGroup("general", env.TELEGRAM_GENERAL_CHAT_ID, env.TELEGRAM_GENERAL_THREAD_ID);
+  if (feed === "live" && env.TELEGRAM_PUBLIC_TOPIC_ONLY !== undefined) {
+    const topic = routes.find(({ config }) => config.feed === "general");
+    if (env.TELEGRAM_PUBLIC_TOPIC_ONLY !== "true" || !topic?.destination?.thread) {
+      throw new Error("telegram.invalid_public_topic");
+    }
+    return { routes: [topic], url };
+  }
   addGroup("community", env.TELEGRAM_COMMUNITY_CHAT_ID);
   return { routes, url };
 }
@@ -87,7 +94,7 @@ async function deliver(posts: Post[], now: number, destination: Destination | un
   env: Environment, log: (event: string) => void) {
   const body = message(posts, now);
   if (!destination) return { body, result: { status: "preview" as const } };
-  const single = posts.length === 1 && now - posts[0].ms < 120_000;
+  const single = posts.length === 1;
   const media = single && body.text.replace(/<[^>]*>/g, "").length <= 1024
     ? await decorate(posts[0], env, log) : undefined;
   return { body, result: await send(destination, body, fetch, media) };

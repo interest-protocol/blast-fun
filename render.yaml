@@ -382,6 +382,8 @@ projects:
                 sync: false
               - key: TELEGRAM_COMMUNITY_CHAT_ID
                 sync: false
+              - key: TELEGRAM_PUBLIC_TOPIC_ONLY
+                sync: false
               - key: TELEGRAM_GENERAL_THREAD_ID
                 sync: false
               - key: TELEGRAM_GENERAL_CHAT_ID
