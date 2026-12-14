@@ -210,7 +210,7 @@ test("Create restores only drafts saved after the latest publication and allows 
     const coinPlan = (id: string) => withStore.publish.POST(request(did, `${path(id)}/publish`, {
       method: "POST", json: { version: 1, creator: ACCOUNTS.kai.wallet, step: "publish_coin" },
     }), testClient());
-    const resume = () => withStore.list.GET(request(did, `${path()}?limit=1&resume=true`), testClient());
+    const resume = () => withStore.list.GET(request(did, `${path()}?catalog_quotes=1&limit=1&resume=true`), testClient());
     const oldId = uuid(0xf01);
     const completedId = uuid(0xf02);
     await ok(await save(oldId), 201, "create-draft-response");

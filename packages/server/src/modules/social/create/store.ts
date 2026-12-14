@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
+  CREATE_CATALOG_QUOTES_CAPABILITY,
   CREATE_DRAFT_PAGE_DEFAULT_LIMIT,
   CREATE_DRAFT_PAGE_MAX_LIMIT,
   CREATE_QUOTE_TYPE,
@@ -279,7 +280,7 @@ export type DraftPageRequest = Readonly<{ limit: number; after: DraftCursor | nu
 
 /** `resume=true` limits automatic restoration to edits made since the latest publication. */
 export function parseDraftPage(searchParams: URLSearchParams): DraftPageRequest {
-  for (const key of searchParams.keys()) if (key !== "limit" && key !== "cursor" && key !== "resume") throw invalid(key);
+  for (const key of searchParams.keys()) if (key !== "limit" && key !== "cursor" && key !== "resume" && key !== CREATE_CATALOG_QUOTES_CAPABILITY) throw invalid(key);
   const rawLimit = searchParams.get("limit");
   const limit = socialParameter(z.string().regex(/^\d{1,2}$/).transform(Number).pipe(z.number().int().min(1).max(CREATE_DRAFT_PAGE_MAX_LIMIT)).nullable().transform((value) => value ?? CREATE_DRAFT_PAGE_DEFAULT_LIMIT), rawLimit, "limit");
   const cursor = searchParams.get("cursor");
