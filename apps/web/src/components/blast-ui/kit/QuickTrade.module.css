@@ -1,27 +1,56 @@
 /* The board keeps both actions inside the existing row or image. */
 .row { container: quick-trade-row / inline-size; }
 
-:global([data-blast-ui]) .row > :global(.k-qbo) {
-  padding-inline-start: 1rem;
-}
-
-:global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo) {
-  background: transparent;
+/* Keep the cap and change together above the horizontal trade buttons.
+   The row link keeps the rest of the 72px surface, including the quote. */
+:global([data-blast-ui]) .dock > :global(.k-qbo.row.lr-qbo) {
+  top: auto;
+  bottom: .5rem;
+  padding: 0;
+  background: none;
   mask-image: none;
+  transition-duration: 0s;
 }
-
-/* A lane row's overlay shown without hover (keyboard focus, an open Sell menu) still covers the price under
-   Quick buy and Sell: the row's focus fill while focus is inside, else the panel colour. The board's fade is a
-   background gradient, not a mask, so the buttons' focus rings are never clipped. */
-:global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) {
-  --lane-cover: var(--card-ground);
-  --lane-tone: transparent;
-  background: linear-gradient(90deg, transparent, var(--lane-tone) 1rem), linear-gradient(90deg, transparent, var(--lane-cover) 1rem);
+/* Measure the same two figures in both states. The hidden sizing text
+   occupies the left column while the visible cap is right aligned at rest. */
+:global([data-blast-ui]) .dock :global(.lr-end) {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  justify-content: end;
+  justify-items: end;
+  align-items: baseline;
+  column-gap: .5rem;
+  min-inline-size: 4.5rem;
 }
-/* The focused row is the hover tone over the card (kit.css), so its cover is that same tone over the same ground. */
-:global([data-blast-ui]) .row:not(:hover):focus-within > :global(.k-qbo.lr-qbo) { --lane-tone: var(--hover-color); }
-@media (prefers-contrast: more) {
-  :global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) { background: linear-gradient(var(--lane-tone), var(--lane-tone)), var(--lane-cover); }
+:global([data-blast-ui]) .dock :global(.lr-end)[data-cap][data-change="true"]::before {
+  content: attr(data-cap);
+  visibility: hidden;
+  grid-area: 1 / 1;
+  line-height: 1.25rem;
+}
+:global([data-blast-ui]) .dock.row :global(.lr-end) {
+  min-inline-size: 7rem;
+}
+:global([data-blast-ui]) .dock :global(.lr-mc) {
+  grid-area: 1 / 1 / 2 / -1;
+}
+:global([data-blast-ui]) .dock :global(.k-delta) {
+  grid-area: 2 / 2;
+}
+:global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"])) :global(.lr-end) {
+  align-self: flex-start;
+  padding-block-start: .25rem;
+}
+:global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"])) :global(.lr-end)[data-change="true"] > :global(.lr-mc) {
+  grid-column: 1;
+}
+:global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"])) :global(.k-delta) {
+  grid-row: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-blast-ui]) .dock:is(:hover, :focus-within) > :global(.k-qbo.row.lr-qbo) {
+    transition-duration: var(--t1);
+  }
 }
 
 :global([data-blast-ui]) .row > :global(.k-qbo):has([aria-expanded="true"]),

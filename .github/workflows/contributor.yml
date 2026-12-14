@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 defaults:
   run:
@@ -48,11 +49,31 @@ jobs:
         with:
           bun-version: "1.4.2"
       - name: Install locked dependencies
+        id: install
         run: |
           npm install --global npm@12.0.2 --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-audit --no-fund
+      # A queued squash has no second parent. Verify the queued PR before
+      # using the tested dev revision as the baseline for Storybook only.
+      - name: Resolve queued dev release
+        id: release
+        if: matrix.lane == 'baseline' && github.event_name == 'merge_group' && github.event.merge_group.base_ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          if [[ "$QUEUE_REF" =~ /pr-([0-9]+)- ]]; then
+            pr=${BASH_REMATCH[1]}
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq \
+              'select(.base.ref == "main" and .head.ref == "dev" and .base.repo.full_name == .head.repo.full_name) | .head.sha')
+            if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --no-tags --depth=1 origin "$sha"
+              echo "story_base=$sha" >> "$GITHUB_OUTPUT"
+            fi
+          fi
       - name: Run contributor checks
         env:
+          BLAST_STORY_BASE: ${{ github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && 'HEAD^2' || steps.release.outputs.story_base || '' }}
           LANE: ${{ matrix.lane }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
@@ -61,6 +82,11 @@ jobs:
             export CONTRIBUTOR_BASE="$base"
           fi
           npm run check:contributor -- "$LANE"
+      - name: Build Storybook and check every catalog example
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.lane != 'tests' }}
+        run: |
+          npm run storybook:build -w @blast/web
+          CHROME_BIN="$(command -v google-chrome)" npm run storybook:check -w @blast/web
 
   contributor:
     # A passing main PR runs fewer tests and cannot satisfy the dev ruleset.
