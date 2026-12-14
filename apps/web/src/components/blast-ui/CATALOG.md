@@ -848,7 +848,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 
 [blocks/home/phone/PhoneHeader.tsx](blocks/home/phone/PhoneHeader.tsx) · examples [blocks/home/phone/PhoneHeader.example.tsx](blocks/home/phone/PhoneHeader.example.tsx) · `/dev/ui#blocks/home/phone/PhoneHeader`
 
-The phone Home's sticky 60 px header (`header.bar`): the helmet home and the wallet pill with today's move when signed in, or Sign in for guests.
+The shared mobile 60 px header (`header.bar`): the helmet home and the wallet pill with today's move when signed in, or Sign in for guests.
 
 | Example | Title | Frame |
 | --- | --- | --- |

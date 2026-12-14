@@ -6,7 +6,7 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  height: 60px;
+  height: var(--shell-header-height, 3.75rem);
   padding: 0 16px;
   display: flex;
   align-items: center;
