@@ -21,7 +21,8 @@ import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CA
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
-import { EarlierCandlesFrom } from "./chart-coin.ts";
+import { BLAST_LEVELS } from "./level-study.ts";
+import { ChartLevels, EarlierCandlesFrom } from "./chart-coin.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { bubbleHeadroom } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
@@ -358,6 +359,16 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     current.createIndicator({ name: BLAST_CONTINUITY, id: BLAST_CONTINUITY, paneId: "candle_pane", extendData: boundary }, true);
     return () => { current.removeIndicator({ id: BLAST_CONTINUITY }); };
   }, [interval, migrationAt]);
+
+  const levels = useContext(ChartLevels);
+  useEffect(() => {
+    const current = chart.current;
+    const element = host.current;
+    if (!current || !element || !levels?.length) return;
+    const extendData = { levels, floor, colors: palette(element) };
+    current.createIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData }, true);
+    return () => { current.removeIndicator({ id: BLAST_LEVELS }); };
+  }, [levels, floor, theme, onInspect]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.find((bar) => bar.timestamp === candleBucketStart(interval, migrationAt))?.timestamp;
   useEffect(() => {

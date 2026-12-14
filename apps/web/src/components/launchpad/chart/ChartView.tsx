@@ -1,5 +1,7 @@
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
+import { TradeLevelSettings } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
+import { useTradeLevels, LevelControls } from "./use-trade-levels.ts";
 import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
 import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
@@ -45,7 +47,7 @@ import type { ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { ChartCoin, CoinPageRanges, CreatorMarks, EarlierCandlesFrom } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -252,7 +254,7 @@ function useChartViewControls({
       ? "settled" : "pending",
     "data-timing-as-of": timestamps.length > 0 ? Math.min(...timestamps) : undefined,
   };
-  return { source, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing };
+  return { source, keepContext, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing };
 }
 
 function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, hidden, live, now, currentPrice }: Readonly<{
@@ -452,6 +454,7 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
             value={unitChoice.value} onValueChange={unitChoice.onChange} />
         </fieldset>}
         <ChartLegend view={view} inFilters />
+        <ChartLevelControls />
       </div>
       <KitButton block size="lg" variant="primary" onClick={close}>Done</KitButton>
       </KitSheetPopup>
@@ -484,6 +487,7 @@ function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; rang
           items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]}
           value={view.unitChoice.value} onValueChange={view.unitChoice.onChange} />}
         <ChartLegend view={view} inFilters />
+        <ChartLevelControls />
         <Popover.Close render={<KitButton size="sm" variant="text" className={styles.filterClose}>Close</KitButton>} />
       </PopoverSurface>
     </Popover.Root>
@@ -682,6 +686,20 @@ function CompactChartTitle({ view }: Readonly<{ view: ChartViewControls }>) {
   return <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>;
 }
 
+function ChartLevelControls() {
+  const settings = useContext(LevelControls);
+  return settings && <TradeLevelSettings {...settings} />;
+}
+
+function ChartStudies({ view, children }: Readonly<{ view: ChartViewControls; children: ReactNode }>) {
+  // PoolChart captures Coin-page context before sale embeds install their own marker provider.
+  const { source } = view;
+  const pool = view.venuePoolKey && view.shown("venue") ? view.venuePoolKey : view.shown("curve") ? source.curvePoolKey : null;
+  const levels = useTradeLevels({ expected: source.expected, pool: view.keepContext ? pool : null, quoteUsd: view.quoteUsd,
+    memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
+  return <LevelControls value={levels}><ChartLevels value={levels?.result?.levels ?? null}>{children}</ChartLevels></LevelControls>;
+}
+
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const coin = useContext(ChartCoin);
   const phone = usePhoneLayout();
@@ -690,7 +708,8 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const [traders, setTraders] = useTradersShown();
   const { source, geometry } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
-  return <><PortalHost value={expanded}><CompactChartFrame head={<>
+  return <><PortalHost value={expanded}><ChartStudies view={view}>
+    <CompactChartFrame head={<>
       <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
         <CompactFilters view={view} ranges={ranges} phone={phone} />
@@ -702,7 +721,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
     </>} footer={<CoinReturnStrip active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <LaunchMarks><CompactChartBody view={view} traders={traders} /></LaunchMarks>
     <CompactStatus view={view} />
-  </CompactChartFrame></PortalHost>
+  </CompactChartFrame></ChartStudies></PortalHost>
     {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
       label={source.symbol + " chart"} onClose={closed} />}
   </>;
