@@ -19,7 +19,7 @@ function Choice({ title, hint, setting, count }: { title: string; hint: string; 
 
 function SummaryRow({ levels, loading, ready }: { levels: readonly Average[]; loading: boolean; ready: boolean }) {
   return <div role="status" className={styles.summary}>
-    {loading ? <SkeletonBox className={styles.levelLoading} /> : !ready ? <span>Updating averages…</span> :
+    {loading ? <SkeletonBox className={styles.levelLoading} /> : !ready ? <span>Averages unavailable</span> :
       !levels.length ? <span>No qualifying trades yet</span> :
       levels.map(level => <span key={level.side} title={level.count + (level.count === 1 ? " trade" : " trades")}>
         Avg {level.side} <strong>{level.label}</strong>

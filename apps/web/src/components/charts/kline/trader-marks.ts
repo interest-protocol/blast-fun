@@ -19,7 +19,12 @@ export function traderMarks(levels: readonly TradeLevel[], interval: CandleInter
       marks.set(key, mark);
     }
   }
-  return [...marks.values()];
+  // Separate opposite fills in the same candle without changing their prices.
+  const result = [...marks.values()];
+  return result.map(mark => {
+    const paired = result.some(other => other.x === mark.x && other.side !== mark.side && Math.abs(other.y - mark.y) < 14);
+    return paired ? { ...mark, x: mark.x + (mark.side === "buy" ? -8 : 8) } : mark;
+  });
 }
 
 export function paintMarks(ctx: CanvasRenderingContext2D, marks: Mark[], colors: { up: string; down: string; card: string }) {

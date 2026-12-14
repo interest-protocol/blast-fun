@@ -22,14 +22,15 @@ export function levelLabels(levels: readonly TradeLevel[], pixel: (price: number
     else placed.push(level);
   }
   // Work up from the bottom after the forward pass, so a cluster at either edge fits.
-  if (bottom < 54 + (placed.length - 1) * 23) return [];
+  const capacity = Math.max(0, Math.floor((bottom - 31) / 23));
+  const labeled = placed.slice(0, capacity);
   let next = 43;
-  for (const level of placed) {
+  for (const level of labeled) {
     level.center = Math.max(next, level.y);
     next = level.center + 23;
   }
   next = bottom - 11;
-  for (let i = placed.length - 1; i >= 0; i--) {
+  for (let i = labeled.length - 1; i >= 0; i--) {
     placed[i].center = Math.min(next, placed[i].center);
     next = placed[i].center - 23;
   }
@@ -55,6 +56,21 @@ export function labelStart(width: number, labelWidth: number, bars: readonly num
   return best;
 }
 
+function paintLines(ctx: CanvasRenderingContext2D, labels: ReturnType<typeof levelLabels>, width: number, colors: LevelStudy["colors"]) {
+  ctx.setLineDash([4, 4]);
+  ctx.globalAlpha = .8;
+  ctx.lineWidth = 1;
+  for (const { side, y } of labels) {
+    ctx.strokeStyle = side === "buy" ? colors.up : colors.down;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+}
+
 /** No price figures: the study can never squeeze the candles or expand a manual zoom. */
 export function registerLevelStudy() {
   registerIndicator<unknown, unknown, LevelStudy>({
@@ -66,7 +82,7 @@ export function registerLevelStudy() {
     draw: ({ chart, ctx, indicator, bounding, xAxis, yAxis }) => {
       const { levels, interval, floor, colors } = indicator.extendData;
       const bottom = bounding.height - floor;
-      if (bottom < 80) return true;
+      if (bottom <= 0) return true;
       const labels = levelLabels(levels, value => yAxis.convertToPixel(value), bottom);
       const bars = chart.getDataList();
       const { realFrom, realTo } = chart.getVisibleRange();
@@ -80,11 +96,13 @@ export function registerLevelStudy() {
         visible.push({ x, high: yAxis.convertToPixel(bar.high), low: yAxis.convertToPixel(bar.low) });
       }
       const marks = traderMarks(levels, interval, positions, price => yAxis.convertToPixel(price), bottom);
-      paintMarks(ctx, marks, colors);
       ctx.save();
+      paintLines(ctx, labels, bounding.width, colors);
+      paintMarks(ctx, marks, colors);
       ctx.font = "600 11px " + colors.family;
       ctx.textBaseline = "middle";
       for (const { side, y, center, label, group, both } of labels) {
+        if (!center) continue;
         const color = side === "buy" ? colors.up : colors.down;
         const prefix = both ? "Both" : group ?? (levels.some(l => l.group) ? "Large" : "Avg");
         const text = prefix + " " + side + "  " + label;
@@ -95,16 +113,6 @@ export function registerLevelStudy() {
         const left = labelStart(bounding.width, width, blocked, padding);
         const end = left + width;
         ctx.strokeStyle = color;
-        ctx.globalAlpha = .8;
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(Math.max(0, left - 6), y);
-        ctx.moveTo(end + 10, y);
-        ctx.lineTo(bounding.width, y);
-        ctx.stroke();
-        ctx.setLineDash([]);
         ctx.beginPath();
         ctx.moveTo(end + 10, y);
         ctx.lineTo(end, center);

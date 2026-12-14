@@ -167,6 +167,18 @@ test("profitable groups share the candle valuation and follow the selected venue
   assert.deepEqual(marks, [{ x: 77, y: 120, side: "buy", smart: true, top: true }]);
 });
 
+test("short plots retain all lines and distinguish opposite trades at the same price", () => {
+  const levels = Array.from({ length: 6 }, (_, value) => ({ side: "buy" as const, value, label: "buy", count: 2 }));
+  for (const height of [79, 157]) {
+    const labels = levelLabels(levels, n => 40 + n, height);
+    assert.deepEqual(labels.map(l => l.y), [40, 41, 42, 43, 44, 45]);
+    assert.ok(labels.some(l => l.center > 0) && labels.every(l => l.center <= height - 11));
+  }
+  const trade = { ...levels[0], group: "Smart" as const, marks: [{ value: 42, timestampMs: 120001 }] };
+  const pair = traderMarks([trade, { ...trade, side: "sell" }], "1m", new Map([[120000, 20]]), v => v, 79);
+  assert.deepEqual(pair.map(m => [m.x, m.y]), [[12, 42], [28, 42]]);
+});
+
 test("six nearby prices keep distinct labels inside the mobile plot", () => {
   const levels = Array.from({ length: 6 }, (_, index) => ({ side: "buy" as const, value: index, label: "buy", count: 2 }));
   for (const y of [0, 130, 219]) {
