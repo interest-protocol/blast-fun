@@ -7,6 +7,7 @@ import { tabActivityHints } from "#web/components/social/home/activity-hints.ts"
 import { spreadMs } from "#web/lib/query/polling.ts";
 import { reportCoinView } from "#web/modules/launchpad-telemetry/client.ts";
 
+import { coinKey, tabMarketStream } from "../market-stream-hub.ts";
 import { useLiveListening } from "./LiveScreen.tsx";
 
 /**
@@ -49,9 +50,16 @@ export function CoinLive({
   useEffect(() => {
     const hints = coinType === null ? null : tabActivityHints();
     if (hints === null) return undefined;
-    return hints.subscribe("coin", (hint) => {
+    const coin = coinKey(coinType);
+    const stopTrades = hints.subscribeHints(({ trade }) => {
+      if (coin && trade && coinKey(trade.coinType) === coin) {
+        tabMarketStream()?.checkTradeHint(coin, trade.venue, trade.cursor);
+      }
+    });
+    const stopIdentity = hints.subscribe("coin", (hint) => {
       if (hint?.cause === "hint" && hint.coinType === coinType) router.refresh();
     });
+    return () => { stopTrades(); stopIdentity(); };
   }, [router, coinType]);
 
   return null;

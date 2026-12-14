@@ -16,13 +16,15 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { infraProvenanceFixture } = await import("../../../../../../packages/server/test/fixtures/modules/launchpad-contract/fixtures.ts");
+const { MarketStreamHub } = await import("../market-stream-hub.ts");
 const { CoinLive } = await import("./CoinLive.tsx");
 const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("../../../../test/fixtures/lib/live-socket.testing.ts");
 
 const COIN = `0x${"3f".repeat(32)}::froggy::FROGGY`;
 const OTHER = `0x${"4e".repeat(32)}::toad::TOAD`;
 
-test("a coin page refreshes at once on its own coin's identity change, and on nothing else the stream hints", async () => {
+test("a coin page refreshes at once on its own coin's identity change, and on nothing else the stream hints", async (t) => {
+  const check = t.mock.method(MarketStreamHub.prototype, "checkTradeHint", () => {});
   const live = installLiveSocket();
   const beforeFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -52,6 +54,15 @@ test("a coin page refreshes at once on its own coin's identity change, and on no
       receive({ type: "activity", activity_id: "326274010:1:0:0" });
       receive({ type: "metadata", coin: OTHER, cursor: "326274010:2:4294967295:0" });
     });
+    await act(async () => {
+      receive({ type: "activity", activity_id: "326274011:1:0:0", kind: "trade_buy", coin_type: COIN });
+      receive({ type: "activity", activity_id: "326274011:1:0:0", kind: "trade_buy", coin_type: COIN });
+      receive({ type: "activity", activity_id: "326274012:1:0:0", kind: "trade_sell", coin_type: OTHER });
+      receive({ type: "activity", activity_id: "326274013:1:0:0", kind: "trade_sell", coin_type: COIN, venue: "blast_curve" });
+    });
+    assert.deepEqual(check.mock.calls.map(call => call.arguments), [
+      [COIN, undefined, "326274011:1:0:0"], [COIN, "blast_curve", "326274013:1:0:0"],
+    ]);
     assert.equal(refreshes, 0, "another coin's change and other activity leave the page alone");
     await act(async () => receive({ type: "metadata", coin: COIN, cursor: "326274010:3:4294967295:0" }));
     assert.equal(refreshes, 1, "its own coin's change re-reads the page at once");

@@ -11,6 +11,7 @@ import { ChartStream, type ChartStreamStatus } from "./chart-stream.ts";
 import { LINGER_MS, MarketStreamHub, type MarketEventSource } from "../market-stream-hub.ts";
 import { chartRequest } from "./chart-model.ts";
 
+const COIN = "0x123::test::TEST";
 const CURVE = `blast_curve:0x${"11".repeat(32)}`;
 const VENUE = `cetus:0x${"22".repeat(32)}`;
 const DEPLOYMENT = "ab".repeat(32);
@@ -38,6 +39,8 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker | null = null, livePolls?: boolean) {
   let now = NOW;
+  let visible = true;
+  let visibility = () => {};
   const sources: Source[] = [];
   const urls: string[] = [];
   const loads: { pool: string; at: number | null; resolve: (answer: ChartPoolRead) => void; reject: (error: unknown) => void }[] = [];
@@ -48,10 +51,10 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   const schedule = (run: () => void, ms: number) => { const timer = { run, ms }; timers.push(timer); return () => { const index = timers.indexOf(timer); if (index >= 0) timers.splice(index, 1); }; };
   const hub = new MarketStreamHub({
     createSource: (url) => { urls.push(url); const source = new Source(); sources.push(source); return source; },
-    schedule, defer: queueMicrotask, random: () => 0, visible: () => true, onVisibilityChange: () => () => {},
+    schedule, defer: queueMicrotask, random: () => 0, visible: () => visible, onVisibilityChange: listener => { visibility = listener; return () => {}; },
   });
   const client = new ChartStream({
-    pools, expected, migration: () => migration, request: () => ({ ...chartRequest({ interval: "1s", range: "all" }, NOW), ...(requestFrom === undefined ? {} : { from: requestFrom }) }),
+    pools, coin: COIN, expected, migration: () => migration, request: () => ({ ...chartRequest({ interval: "1s", range: "all" }, NOW), ...(requestFrom === undefined ? {} : { from: requestFrom }) }),
     load: (pool, at) => new Promise<ChartPoolRead>((resolve, reject) => loads.push({ pool, at, resolve, reject })),
     onSection: (pool, section) => sections.push({ pool, section }), onStatus: (status) => statuses.push(status),
     hub, visible: () => true, schedule, now: () => now, ...(livePolls === undefined ? {} : { livePolls }),
@@ -59,7 +62,7 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   });
   /** The hub's linger after its last screen: the socket closes when it runs. */
   const linger = () => { const timer = timers.find(({ ms }) => ms === LINGER_MS)!; timers.splice(timers.indexOf(timer), 1); timer.run(); };
-  return { client, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, advance: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
+  return { client, hub, show(value: boolean) { visible = value; visibility(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, advance: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
 }
 
 test("only fresh empty history that reaches the pool fence confirms no headline price", async (t) => {
@@ -950,4 +953,99 @@ test("after a long hide a failed or older read on return marks the chart delayed
   assert.equal(older.prices.at(-1), null, "a read behind the shown history proves nothing");
   assert.equal(older.sections.at(-1)?.state, "stale", "the history stays, marked delayed");
   assert.equal(older.statuses.at(-1), "recovering");
+});
+
+test("a missing trade hint counterpart repairs one chart, then applies the buffered sell exactly once", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.source().ready(10);
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  const hint = (at: number) => s.hub.checkTradeHint(COIN, "blast_curve", trade(at).trade.cursor);
+  const grace = () => s.timers.filter(timer => timer.ms === 750);
+  s.hub.checkTradeHint("0xabc::other::OTHER", "blast_curve", trade(11).trade.cursor);
+  s.hub.checkTradeHint(COIN, "cetus", trade(11).trade.cursor);
+  hint(9);
+  assert.equal(grace().length, 0);
+  hint(11);
+  s.source().emit("market", trade(11));
+  hint(11);
+  assert.equal(grace().length, 0, "a timely frame cancels recovery");
+  hint(12);
+  hint(12);
+  assert.equal(grace().length, 1);
+  assert.equal(s.loads.length, 0);
+  const timer = grace()[0]!;
+  s.timers.splice(s.timers.indexOf(timer), 1);
+  timer.run();
+  assert.deepEqual(s.loads.map(load => load.at), [12]);
+  const sell = trade(13);
+  Object.assign(sell.trade, { kind: "sell", side: "sell", price: "0.5" });
+  s.source().emit("market", sell);
+  s.source().emit("market", sell);
+  s.loads.shift()!.resolve(answer(12));
+  await settle();
+  s.flush();
+  const section = s.sections.at(-1)!.section;
+  assert.equal(section.state, "available");
+  assert.equal(section.data.candles[0]?.close, "0.5");
+  assert.equal(section.data.candles[0]?.sells, 1);
+  assert.equal(s.statuses.at(-1), "streaming");
+  assert.equal(s.sources.length, 1);
+});
+
+test("a new live fence before history recovers keeps the chart inspectable and delayed, then retries", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.source().ready(10);
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  s.source().emit("status", { state: "recovering", pool_key: CURVE });
+  s.source().ready(12);
+  s.loads.shift()!.reject(new Error("offline"));
+  await settle();
+  assert.equal(s.sections.at(-1)?.section.state, "stale");
+  assert.equal(s.statuses.at(-1), "recovering");
+  assert.ok(chartPriceRead(CURVE)?.behindFence || !chartPriceRead(CURVE));
+  s.timers.find(timer => timer.ms === 500)!.run();
+  s.loads.shift()!.resolve(answer(12));
+  await settle();
+  assert.equal(s.sections.at(-1)?.section.state, "available");
+  assert.equal(s.statuses.at(-1), "streaming");
+});
+
+test("a short hide retains every missing hint and backoff advances to the newest trade", async t => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.source().ready(10);
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  const run = (ms: number) => {
+    const index = s.timers.findIndex(timer => timer.ms === ms);
+    assert.ok(index >= 0);
+    s.timers.splice(index, 1)[0]!.run();
+  };
+  const hint = (at: number) => s.hub.checkTradeHint(COIN, undefined, trade(at).trade.cursor);
+  hint(11);
+  hint(12);
+  s.show(false);
+  run(750);
+  assert.equal(s.loads.length, 0, "no recovery while hidden");
+  s.show(true);
+  assert.deepEqual(s.loads.map(load => load.at), [12]);
+  s.loads.shift()!.resolve(answer(12));
+  await settle();
+  hint(13);
+  run(750);
+  hint(14);
+  assert.equal(s.loads.length, 0, "repeated misses back off");
+  run(5_000);
+  assert.deepEqual(s.loads.map(load => load.at), [14]);
+  assert.equal(s.sources.length, 1);
 });

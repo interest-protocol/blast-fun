@@ -5,7 +5,7 @@ import test from "node:test";
 import type { CoinTradeListener, MarketStreamListener, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
-import { curvePoolSummary, CURVE_POOL_KEY, VENUE_POOL_KEY } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
+import { wireProvenance, curvePoolSummary, CURVE_POOL_KEY, VENUE_POOL_KEY } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
@@ -697,4 +697,93 @@ test("a bonding page keeps one day tile across pending, missing and streaming pr
   await waitFor(() => footMove()?.textContent === "1D—", "keep the shortcut for a known-absent move", 5_000);
   await frame(at + 1, { change_24h_bps: "500" });
   await waitFor(() => /^1D\+5\.00%$/.test(footMove()?.textContent ?? ""), "the streamed move", 5_000);
+});
+
+test("a missed curve trade repairs reserves once without replaying a cue or refreshing the route", async t => {
+  const page = coinScreenFixture("live");
+  assert.ok(page.curve.state === "available");
+  const { launch } = page.curve.data;
+  const checkpoint = page.curve.provenance.checkpoint!;
+  const proof = wireProvenance(Date.now());
+  const expected = { network: "localnet" as const, deployment: String(proof.deployment_fingerprint) };
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const listeners: MarketStreamListener[] = [];
+  let observer!: CoinTradeListener;
+  t.mock.method(MarketStreamHub.prototype, "observe", (_coin: string, value: CoinTradeListener) => {
+    observer = value;
+    value.live(true);
+    return () => {};
+  });
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ listener }: { listener: MarketStreamListener }) => {
+    listeners.push(listener);
+    listener.pool?.(CURVE_POOL_KEY, "live");
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  const requests: string[] = [];
+  const response = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    if (!String(input).includes("/pools/blast_curve/")) return new Promise<Response>(() => {});
+    requests.push(String(input));
+    return response.promise;
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    if (original) Object.defineProperty(globalThis, "WebSocket", original);
+    else Reflect.deleteProperty(globalThis, "WebSocket");
+    client.clear();
+  });
+  const refresh = t.mock.fn();
+  const slots = { activity: null, chart: <ChartLastTrade />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  await act(async () => root.render(
+    <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh, push() {}, replace() {}, prefetch: async () => {} }}>
+      <QueryProvider client={client}><LiveScreen enabled>
+        <BondingCoinScreen page={page} details={null} slots={slots} expected={expected} />
+      </LiveScreen></QueryProvider>
+    </AppRouterContext>,
+  ));
+  const progress = () => container.querySelector('[aria-label="Launch progress"]')?.textContent ?? "";
+  const event = checkpoint + 2;
+  const fence = (at: number) => listeners.forEach(listener => listener.fence?.(CURVE_POOL_KEY, event + 100, { lastEvent: at }));
+  await act(async () => fence(checkpoint));
+  const baseline = progress();
+  await act(async () => {
+    fence(event);
+    fence(event);
+    observer.trade({ poolKey: CURVE_POOL_KEY, checkpoint: event, summary: null, historical: true,
+      trade: { cursor: `${event}:0:0:0`, kind: "buy", side: "buy" } as MarketTrade["trade"] });
+  });
+  const hidden = Object.getOwnPropertyDescriptor(document, "hidden");
+  const show = (value: boolean) => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: !value });
+    document.dispatchEvent(new window.Event("visibilitychange"));
+  };
+  t.after(() => {
+    if (hidden) Object.defineProperty(document, "hidden", hidden);
+    else Reflect.deleteProperty(document, "hidden");
+  });
+  await act(async () => show(false));
+  await new Promise(resolve => setTimeout(resolve, 800));
+  assert.equal(requests.length, 0, "no pool read while hidden");
+  await act(async () => show(true));
+  await waitFor(() => requests.length > 0, "one pool read after a short hide", 3_000);
+  assert.deepEqual(requests, [`/api/launchpad/market/pools/blast_curve/${launch.launchId}?at=${event}`]);
+  assert.equal(progress(), baseline, "a hint cannot invent figures");
+  const summary = curvePoolSummary("live");
+  const pool = { ...summary, inputs: { ...summary.inputs as object, quote_reserve: "1500000000000" } };
+  await act(async () => response.resolve(Response.json({ pool, provenance: { ...wireProvenance(Date.now()), checkpoint: event } })));
+  await waitFor(() => progress().includes("50%"), "reserve and progress catch up", 3_000);
+  assert.match(progress(), /1,500SUI left/);
+  assert.equal(container.querySelector("[data-solid-activity]"), null);
+  assert.equal(refresh.mock.callCount(), 0);
+  await act(async () => {
+    for (const listener of listeners) listener.stats?.({ type: "coin_stats", coin: launch.coinType, pool_key: CURVE_POOL_KEY,
+      checkpoint: event + 1, timestamp_ms: Date.now(), cursor: `${event + 1}:0:0:0`, provenance: {}, lifecycle: "migrated" });
+  });
+  assert.equal(refresh.mock.callCount(), 1, "the first live lifecycle already differs from the page");
 });

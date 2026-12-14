@@ -139,7 +139,11 @@ type Observer = { coin: string; listener: CoinTradeListener; seen: string | null
  * `refences`: local re-fences in a row (bad or oversized frames); `cancelRefence` is the one waiting
  * its backoff, `cancelCalm` resets the count once a fence holds.
  */
-type Pool = { fence: number | null; seen: number; lastEvent: number; cursor: string | null; tradeCursor: string | null; resumeTrade?: string; replayThrough?: string; tapeResumed?: true; summary: unknown; coin: string | null; priceMissing?: boolean; stats?: CoinStatsFrame; relay: "waiting" | "recovering" | "unavailable"; awaiting: boolean; refences: number; cancelRefence: (() => void) | null; cancelCalm: (() => void) | null };
+type Pool = {
+  /** Pending activity cursors for this coin page only. Each is cancelled by its trade or the next fence. */
+  hinted?: Set<string>;
+  cancelHint?: () => void;
+  fence: number | null; seen: number; lastEvent: number; cursor: string | null; tradeCursor: string | null; resumeTrade?: string; replayThrough?: string; tapeResumed?: true; summary: unknown; coin: string | null; priceMissing?: boolean; stats?: CoinStatsFrame; relay: "waiting" | "recovering" | "unavailable"; awaiting: boolean; refences: number; cancelRefence: (() => void) | null; cancelCalm: (() => void) | null };
 /** The topics one socket streams, as the relay names them. */
 type Topics = Readonly<{ pools: readonly string[]; priceCoins: readonly string[]; presale: string | null; discovery?: boolean; homeRank?: boolean; homeLanes?: readonly AppHomeColumn[]; tradeCues?: boolean; swapCoin?: string }>;
 const NO_TOPICS: Topics = { pools: [], priceCoins: [], presale: null };
@@ -470,9 +474,16 @@ function fresh(pool: Pool, frame: ChartFrame, summary: unknown): boolean {
   if (frame.type !== "trade") return true;
   if (pool.tradeCursor && compareEventCursors(frame.trade.cursor, pool.tradeCursor) <= 0) return false;
   pool.tradeCursor = frame.trade.cursor;
+  if (pool.hinted?.delete(frame.trade.cursor) && !pool.hinted.size) clearTradeHints(pool);
   pool.summary = summary ?? null;
   if (frame.trade.kind !== "opening_round_fill") pool.priceMissing = frame.trade.price === null;
   return true;
+}
+
+function clearTradeHints(pool: Pool): void {
+  pool.cancelHint?.();
+  pool.cancelHint = undefined;
+  pool.hinted?.clear();
 }
 
 function emptyPool(coin: string | null, awaiting = false): Pool {
@@ -481,6 +492,7 @@ function emptyPool(coin: string | null, awaiting = false): Pool {
 
 /** Voids the pool's fence; the next `status: live` (or a new connection) fences it again. */
 function unfence(pool: Pool, relay: Pool["relay"]): void {
+  clearTradeHints(pool);
   pool.cancelRefence?.();
   pool.cancelCalm?.();
   Object.assign(pool, { cancelRefence: null, cancelCalm: null, fence: null, seen: 0, lastEvent: 0, cursor: null, tradeCursor: null, stats: undefined, replayThrough: undefined, tapeResumed: undefined, relay });
@@ -575,6 +587,40 @@ export class MarketStreamHub {
     return () => {
       this.observers.delete(observer);
     };
+  }
+
+  /** A hint supplies no trade data. Give the ordered stream time to deliver the matching fill.
+   * If it never does, the existing per-pool recovery tells charts, activity and the curve to catch up. */
+  checkTradeHint(coin: string, venue: string | undefined, cursor: string): void {
+    const connection = this.connection;
+    const at = cursorCheckpoint(cursor);
+    const target = coinKey(coin);
+    if (!connection?.source || at === null || !target || !this.deps.visible()) return;
+    // Older relays omit the venue. Only infer it when the coin has one unambiguous pool.
+    const matches = [...connection.pools].filter(([key, pool]) =>
+      pool.coin === target && (venue === undefined || key.startsWith(venue + ":")));
+    if (matches.length !== 1) return;
+    const [key, pool] = matches[0]!;
+    if (pool.fence === null || at <= pool.fence) return;
+    if (pool.cancelRefence) {
+      pool.seen = Math.max(pool.seen, at);
+      return;
+    }
+    if (pool.tradeCursor && compareEventCursors(cursor, pool.tradeCursor) <= 0) return;
+    const pending = pool.hinted ??= new Set();
+    if (pending.size < 64) pending.add(cursor);
+    else pool.seen = Math.max(pool.seen, at);
+    if (pool.cancelHint) return;
+    pool.cancelHint = this.deps.schedule(() => {
+      pool.cancelHint = undefined;
+      if (this.deps.visible()) this.repairHints(connection, key, pool);
+    }, 750);
+  }
+
+  private repairHints(connection: Connection, key: string, pool: Pool): void {
+    if (!pool.hinted?.size || this.connection !== connection || connection.pools.get(key) !== pool ||
+      pool.fence === null || !this.subscribers.some(subscriber => subscriber.pools.has(key) && this.serves(subscriber, key))) return;
+    this.refenceLocally(connection, key, pool, null);
   }
 
   /** The latest pool summary a trade frame carried on this connection, unvalidated. */
@@ -1113,6 +1159,10 @@ export class MarketStreamHub {
     if (this.deps.visible()) {
       this.cancelHidden?.();
       this.cancelHidden = null;
+      const current = this.connection;
+      if (current?.source) {
+        for (const [key, pool] of current.pools) if (!pool.cancelHint) this.repairHints(current, key, pool);
+      }
       if (this.connection?.source && this.connection.rankSnapshot) this.publishRank(this.connection, this.connection.rankSnapshot, true);
       if (this.connection && !this.connection.source) {
         this.hints ??= beginMarketHints(() => this.hintDemandEnded());
@@ -1574,6 +1624,7 @@ export class MarketStreamHub {
     const lastEvent = Number(cursor.split(":")[0]);
     if (BigInt(cursor.split(":")[0]) > BigInt(checkpoint)) return false;
     pool.cancelRefence?.();
+    clearTradeHints(pool);
     const resumed = status.resumed === true && pool.resumeTrade === cursor;
     const through = status.replay_through;
     // An older relay cannot mark the last replayed frame; treat its fenced checkpoint quietly.
@@ -1592,6 +1643,8 @@ export class MarketStreamHub {
    * the stream reached, so its screens read history through it. The socket and other pools go on.
    */
   private refenceLocally(connection: Connection, key: string, pool: Pool, checkpoint: number | null): void {
+    for (const cursor of pool.hinted ?? []) pool.seen = Math.max(pool.seen, cursorCheckpoint(cursor) ?? 0);
+    clearTradeHints(pool);
     pool.seen = Math.max(pool.fence ?? 0, pool.seen, checkpoint ?? 0);
     // One re-fence at a time; repeats back off, so a bad frame on every trade costs few history reads.
     if (pool.cancelRefence) return;

@@ -39,13 +39,18 @@ type CoinTrade = (NonNullable<ReturnType<typeof readTrade>> & { showCue: boolean
 /** The caller keys the card by curve and deployment. Observing the tab's stream opens no connection. */
 export function useCoinTrade(coin: string | null, poolKey: string | null, checkpoint: number | null) {
   const { play } = useFeelSound();
+  const [missing, setMissing] = useState<number | null>(null);
   const [latest, setLatest] = useState<CoinTrade>(null);
   const receive = useEffectEvent((frame: MarketTrade, activePool: string, live: boolean, prior: CoinTrade): CoinTrade => {
     if (checkpoint !== null && frame.checkpoint < checkpoint) return prior;
     // A venue snapshot already includes every swap at its checkpoint.
     if (frame.checkpoint === checkpoint && MIGRATOR_POOL_KEY.test(activePool)) return prior;
     const tick = readTrade(frame, activePool);
-    if (!tick || (prior && compareEventCursors(prior.trade.cursor, tick.trade.cursor) >= 0)) return prior;
+    if (frame.poolKey !== activePool || (prior && compareEventCursors(prior.trade.cursor, frame.trade.cursor) >= 0)) return prior;
+    if (!tick) {
+      if (!MIGRATOR_POOL_KEY.test(activePool)) setMissing(at => Math.max(at ?? 0, frame.checkpoint));
+      return prior;
+    }
     return {
       ...tick,
       showCue: live && !frame.historical && solidFresh(frame.trade.timestampMs, Date.now()),
@@ -106,5 +111,5 @@ export function useCoinTrade(coin: string | null, poolKey: string | null, checkp
   // A complete read at the same checkpoint includes even the last trade in that checkpoint.
   const tick = poolKey && latest && (checkpoint === null || latest.checkpoint > checkpoint) ? latest : null;
   const liveTrade = latest?.showCue && latest.side && (checkpoint === null || latest.checkpoint >= checkpoint);
-  return { tick, lastTrade: latest?.lastTrade ?? null, receivedAt: liveTrade ? latest.receivedAt : null };
+  return { tick, missing, lastTrade: latest?.lastTrade ?? null, receivedAt: liveTrade ? latest.receivedAt : null };
 }

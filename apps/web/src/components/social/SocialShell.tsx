@@ -85,7 +85,12 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
 
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
-  return <RouteFeedback onBegin={warmProfile}>{children}</RouteFeedback>;
+  return <RouteFeedback onBegin={pathname => {
+    if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
+    // Overlap chart code with the route and history. Only a committed navigation pays for it.
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    void import("#web/components/charts/kline/KLineCoinChart.tsx").catch(() => undefined);
+  }}>{children}</RouteFeedback>;
 }
 
 function isLaunchOrProfile(pathname: string | null) {
