@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import test from "node:test";
 
-import { SignJWT } from "jose";
+import { exportSPKI, generateKeyPair, SignJWT } from "jose";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { privateRoute } from "@blast/core/modules/backend-api/private-routes.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
@@ -42,9 +42,7 @@ const confirm = {
   code: "0123456789abcdef",
   challenge,
 };
-const { publicKey, privateKey } = generateKeyPairSync("ec", {
-  namedCurve: "P-256",
-});
+const { publicKey, privateKey } = await generateKeyPair("ES256");
 const sign = (subject = did, audience = appId) =>
   new SignJWT({ sid: "test-session" })
     .setProtectedHeader({ alg: "ES256" })
@@ -84,7 +82,7 @@ async function fixture(
     expectedOrigin: origin,
     verifyAccessToken: createPrivyTokenVerifier({
       appId,
-      verificationKey: publicKey.export({ type: "spki", format: "pem" }).toString(),
+      verificationKey: await exportSPKI(publicKey),
     }),
     accounts: {
       resolve: async () => assert.fail("account provisioning is not permitted"),
