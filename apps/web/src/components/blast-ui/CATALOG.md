@@ -683,7 +683,7 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-fees-curve` | Public history | both |
-| `coin-fees-pool` | Curve and pool | both |
+| `coin-fees-pool` | Two reward tokens | both |
 | `coin-fees-claimed` | Fully claimed | both |
 
 ### HolderResults
