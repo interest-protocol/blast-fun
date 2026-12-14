@@ -409,6 +409,35 @@ test("hidden amounts stay private in the first buy row", async t => {
   assert.doesNotMatch(await form.textContent() ?? "", /140\.1 SUI|25 USDC/);
 });
 
+async function checkLogoError(page: Page, maxLines: number) {
+  const error = page.locator("#cr-error-logo");
+  await error.waitFor();
+  const bounds = await error.evaluate(node => {
+    const button = document.querySelector('[data-f="logo"]')!.getBoundingClientRect();
+    const text = node.getBoundingClientRect();
+    return {
+      below: text.top >= button.bottom,
+      contained: text.left >= button.left - 1 && text.right <= button.right + 1,
+      lines: Math.round(text.height / parseFloat(getComputedStyle(node).lineHeight)),
+    };
+  });
+  assert.ok(bounds.below && bounds.contained && bounds.lines > 0 && bounds.lines <= maxLines,
+    `Logo error must fit beneath the picker at ${page.viewportSize()?.width}px: ${JSON.stringify(bounds)}`);
+}
+
+test("missing logo stays below the picker alongside name and ticker errors", async t => {
+  const { page } = await openHome(t, { frame: "phone", path: "/launch", signedIn: true });
+  await button(page, /^Add name, ticker and logo/).click();
+  for (const path of ["logo", "name", "symbol"]) {
+    await page.locator(`#cr-error-${path}`).waitFor();
+  }
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 760, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await checkLogoError(page, 1);
+  }
+});
+
 test("failed logo upload leaves the draft editable and the requirement visible", async t => {
   const { page, wallet } = await openHome(t, { frame: "phone", path: "/launch", signedIn: true });
   const action = page.locator("[data-launch]");
@@ -434,6 +463,7 @@ test("failed logo upload leaves the draft editable and the requirement visible",
   }
   await button(page, /^Upload logo/).waitFor();
   await page.getByRole("button", { name: "Upload the logo again." }).waitFor();
+  await checkLogoError(page, 2);
   assert.ok(await action.isDisabled());
   assert.equal(await field(page, "symbol").inputValue(), "GLOW");
   assert.deepEqual(wallet.requests(), []);

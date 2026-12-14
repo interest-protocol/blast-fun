@@ -327,7 +327,11 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     });
     void verified.then(() => {
       if (!sameViewer()) return settle();
-      switchTo(session, wallet.activateVerified);
+      const activate = wallet.activateVerified;
+      const sessionIdentity = session === "wallet" ? "wallet" : privy.user?.id;
+      // Only a row whose address just matched the server can start the summary early.
+      const candidate = expected && sessionIdentity ? { address: expected, sessionIdentity } : undefined;
+      switchTo(session, activate && ((selection) => activate(selection, candidate)));
     }).catch((cause: unknown) => {
       settle();
       if (!sameViewer()) return;
