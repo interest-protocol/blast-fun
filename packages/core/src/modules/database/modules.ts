@@ -24,6 +24,7 @@ export const MISSION_CONTROL_MODULES = [
   "chain-read",
   // Shared worker runtime (`blast_watcher`): leases, job state, open submissions.
   "worker-runtime",
+  "telegram",
   "presale-outbox",
   "presale-planner",
   // The worker's Coin Registry registration job (`blast_watcher` only).
@@ -133,6 +134,7 @@ export const TABLE_OWNERSHIP = {
   "launchpad-discovery": ["mission_control_bonding_feature"],
   "launchpad-promoted": ["mission_control_promoted_coin"],
   "chain-read": [],
+  telegram: ["telegram_feeds", "telegram_launches", "telegram_posts"],
   "worker-runtime": [
     "mission_control_worker_leases",
     "mission_control_worker_jobs",
