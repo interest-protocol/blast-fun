@@ -15,6 +15,14 @@ test("a 22-day launch and its tail fit at both widths without counting inactive 
   assert.equal(overviewInterval([...quiet, ...quiet], "1h", 390), "1h");
 });
 
+test("widening JOEY from phone to a split desktop never collapses four-hour swings into days", () => {
+  const times = hours(24 * 24);
+  for (const width of [374, 500, 501, 628, 746, 914, 1100]) {
+    assert.equal(overviewInterval(times, "1h", width), "4h", String(width));
+  }
+  assert.equal(overviewInterval(hours(60 * 24), "1h", 746), "1d");
+});
+
 test("do not flatten short bursts or alter explicit live mode", () => {
   assert.equal(overviewInterval(hours(48), "1h", 320), "1h");
   assert.equal(overviewInterval(hours(60), "1s", 320), "1s");

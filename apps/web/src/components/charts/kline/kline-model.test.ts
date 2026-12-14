@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barReader, barChanges, barFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barReader, barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -210,6 +210,19 @@ test("a few bars widen and sit mid-plot; many fill it from the right", () => {
   assert.deepEqual(barFit(612, 1), { space: 24, offset: 294 });
   assert.deepEqual(barFit(612, 100), { space: 6, offset: 12 });
   assert.deepEqual(barFit(612, 1_000), { space: 5, offset: 12 }, "dense histories keep readable candles and scroll");
+});
+
+test("a four-hour overview retains the first trade when all bars fit on a split desktop", () => {
+  const period = { type: "hour", span: 4 };
+  for (const [width, count] of [[374, 144], [501, 208]] as const) {
+    const { space, offset } = chartBarFit(width, 72, count, period);
+    assert.ok(offset >= 6 && width - 72 - offset - space * count >= 6, "both ends stay visible");
+  }
+  const fit = chartBarFit(744, 72, 144, period);
+  assert.equal(fit.space * 144 + fit.offset, 660);
+  assert.equal(chartBarFit(744, 72, 144, { type: "day", span: 4 }).space, 5);
+  assert.equal(chartBarFit(744, 72, 144, { type: "hour", span: 1 }).space, 5);
+  assert.equal(chartBarFit(744, 72, 500, period).space, 5);
 });
 
 test("narrow plots retain readable candles without stretching sparse histories", () => {

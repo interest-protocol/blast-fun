@@ -12,7 +12,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  barChanges, barFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
@@ -297,7 +297,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const floor = layout.pane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
   // The presale chart shows the readout only on inspection and keeps its original margins.
-  const readoutSpace = coinTrades === null ? 38 : 12;
+  // Clear the 8 px inset, 24 px OHLC line and the high marker above the wick.
+  const readoutSpace = coinTrades === null ? 48 : 12;
   const traderRoom = people.length > 0 ? bubbleHeadroom(BUBBLE_SIZE) : 0;
   const axisGap = useEffectEvent(() => {
     // Manual bounds already include the margins from the axis the gesture began on.
@@ -581,7 +582,7 @@ function fitBars(chart: Chart, element: HTMLElement | null, count: number, showA
   // Fit to the rendered labels. A fixed desktop allowance wasted up to a fifth
   // of a phone plot. Keep the left gutter for precision changes at the launch low.
   const scale = Math.max(48, chart.getSize("candle_pane", "yAxis")?.width || 72);
-  const { space, offset } = barFit(element.clientWidth - scale - 12, count);
+  const { space, offset } = chartBarFit(element.clientWidth, scale, count, chart.getPeriod());
   chart.setBarSpace(space);
   chart.setOffsetRightDistance(offset);
   if (showActivity) {
