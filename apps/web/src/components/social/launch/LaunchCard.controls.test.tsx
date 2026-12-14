@@ -51,6 +51,18 @@ test("link editing keeps a single field frame and pair search reaches the 50th c
   assert.equal(launchStore.get().draft.first_buy, 0);
   assert.equal(launchStore.get().draft.graduation_target, 0);
   assert.equal(launchStore.get().amountsFor, quotes.at(-1));
+  // A restored coin may be delisted even when there is only one supported replacement.
+  rules.quotes = [CREATE_SUI_QUOTE_TYPE];
+  await render();
+  const picker = () => container.querySelector<HTMLButtonElement>('[data-f="quote_type"]')!;
+  assert.equal(picker().disabled, false);
+  await act(async () => picker().click());
+  await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-pressed="false"]')!.click());
+  await render();
+  assert.equal(launchStore.get().draft.quote_type, CREATE_SUI_QUOTE_TYPE);
+  assert.equal(picker().disabled, true);
+  rules.quotes = quotes;
+
   const legacy = { ...state.draft };
   delete legacy.creator_fee_recipient;
   launchStore.reset({ ...state, context: { ...state.context, creator_x_available: true }, recipientOpen: true, draft: legacy });

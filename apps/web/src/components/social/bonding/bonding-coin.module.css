@@ -304,7 +304,7 @@
   .page:has(.tradeDock) { padding-bottom: 6rem; }
   .tradeDock {
     position: fixed;
-    z-index: 49;
+    z-index: 39; /* Below the profile menu and its backdrop. */
     inset-inline: 0;
     /* The shared navigation already includes the bottom safe area. */
     bottom: var(--shell-phone-nav-height, 5.25rem);

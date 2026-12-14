@@ -118,7 +118,7 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
     <div className={styles.pair}>
       <span className={styles.pairLabel}>Trading pair</span>
       <Button aria-haspopup="dialog" aria-expanded={picking} aria-label={"Trading pair, " + unit} data-f="quote_type"
-        className={styles.pairTrigger} disabled={locked || form.rules.quotes.length < 2}
+        className={styles.pairTrigger} disabled={locked || !form.rules.quotes.some(quote => quote !== draft.quote_type)}
         onClick={() => setPicking(true)} size="lg" variant="picker">
         <QuoteMark size={24} symbol={unit} />{unit}<ControlChevron />
       </Button>

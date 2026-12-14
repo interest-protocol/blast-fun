@@ -34,6 +34,17 @@
   display: contents;
 }
 
+/* Leave room for the bottom bar on short landscape screens. */
+[data-blast-ui] .place :global(.m-pm) {
+  max-height: calc(100% - 5.5rem - env(safe-area-inset-top, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+[data-blast-ui] .place :global(.m-pm-i) {
+  flex-shrink: 0;
+}
+
 /* Unread notifications, with the menu shut: the board's dot, over the ball's top right. */
 [data-blast-ui] .alert {
   position: absolute;

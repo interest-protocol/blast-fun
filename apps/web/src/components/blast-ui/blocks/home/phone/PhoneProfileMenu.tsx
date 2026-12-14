@@ -8,6 +8,8 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { AudioMenu } from "../../../AudioMenu.tsx";
+import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
+import { SETTINGS_PATH } from "../../../nav.ts";
 import { SoundIcon } from "../../../kit/icons.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
@@ -74,6 +76,10 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
                   <span className="t">Quick Buy settings</span>
                 </Menu.Item>
               ) : null}
+              <Menu.LinkItem className="m-pm-i press" closeOnClick render={<Link href={SETTINGS_PATH} />}>
+                <SettingsIcon size={20} />
+                <span className="t">Settings</span>
+              </Menu.LinkItem>
             </>}
             <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={() => setSoundOpen(true)}>
               <SoundIcon size={20} />

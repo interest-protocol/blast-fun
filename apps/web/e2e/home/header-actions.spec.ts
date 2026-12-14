@@ -246,7 +246,7 @@ for (const frame of ["desktop", "phone"] as const) {
               await profilePhoto(page).waitFor();
               assert.equal(await page.locator(signIn).count(), 0, "the verified profile paints before the browser account read");
               const trigger = page.locator(account);
-              if (frame === "phone" && path === "/") assert.equal(await trigger.isDisabled(), true);
+              if (frame === "phone") assert.equal(await trigger.isDisabled(), true);
               else assert.equal(await trigger.count(), 0);
             }
             await nextPaint(page);
@@ -443,7 +443,7 @@ for (const frame of ["desktop", "phone"] as const) {
       const title = await page.getByRole("heading", { name: "Profile", exact: true }).boundingBox();
       assert.ok(header && title && title.y >= header.y + header.height, "Profile title clears the sticky header");
       assertBox(await tile.boundingBox(), launchBox, "Launch tile on Profile");
-      assertBox(await page.locator('[data-shell-tabbar] a[aria-label="Your profile"] > span:first-child').boundingBox(), faceBox, "Account face on Profile");
+      assertBox(await page.locator(account + " > span:first-child").boundingBox(), faceBox, "Account face on Profile");
     }
     await page.getByRole("link", { name: "Home", exact: true }).click();
     await home.row("MOON").waitFor();
@@ -453,12 +453,14 @@ for (const frame of ["desktop", "phone"] as const) {
 }
 
 async function signOutFromPhoneSettings(page: Page) {
-  await page.goto("/settings", { waitUntil: "domcontentloaded" });
+  const returnTo = page.url();
+  await page.getByRole("button", { name: /^Your profile/ }).tap();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).tap();
   await page.locator("#settings-account > summary").click();
   const logOut = page.getByRole("button", { name: /^Log out @/ });
   await logOut.click();
   await logOut.waitFor({ state: "hidden" });
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto(returnTo, { waitUntil: "domcontentloaded" });
 }
 
 for (const { path, frame } of [
@@ -468,8 +470,8 @@ for (const { path, frame } of [
   { path: "/", frame: "phone" },
 ] as const) {
   test(`${frame} ${path}: the header holds its position for wallet sign-out and sign-in`, { skip: process.env.E2E_HEADER_SIGN_IN !== "1" }, async (t) => {
-    // Mobile Home signs out through Settings. Its header still owns sign-in.
-    const canLogOutHere = path === "/launch" || frame === "desktop";
+    // Mobile signs out through Settings. Its header still owns sign-in.
+    const canLogOutHere = frame === "desktop";
     const { context, page, wallet } = await openHome(t, { frame, path, signedIn: true, reducedMotion: true });
     await context.addInitScript(recordHeader);
     await page.evaluate(recordHeader);
@@ -609,21 +611,12 @@ for (const frame of ["desktop", "phone"] as const) {
       const initial = await settledFrame(page);
       const walletTrigger = page.locator("button[data-header-wallet]:visible");
       const profile = page.locator(account);
-      const inAccountMenu = frame === "phone" && path === "/launch";
-      const chooser = inAccountMenu ? profile : walletTrigger;
       async function openChoices() {
-        await chooser.waitFor({ timeout: 30_000 });
-        await chooser.click();
-        if (inAccountMenu) await page.getByRole("menuitem", { name: "Accounts", exact: true }).click();
+        await walletTrigger.waitFor({ timeout: 30_000 });
+        await walletTrigger.click();
       }
       async function verifySelection(target: "privy" | "wallet") {
         const callsign = target === "privy" ? alternateCallsign : VIEWER.callsign;
-        if (inAccountMenu) {
-          await profile.click();
-          await page.getByRole("menuitem", { name: `View @${callsign} profile` }).waitFor();
-          await page.keyboard.press("Escape");
-          return;
-        }
         const address = target === "privy" ? ALTERNATE_ADDRESS : directAddress;
         await walletTrigger.and(page.locator(`[title="${address}"]`)).waitFor();
         if (target === "privy") {
@@ -666,7 +659,7 @@ for (const frame of ["desktop", "phone"] as const) {
         };
         await page.route(identity, pause);
         try {
-          if (frame === "phone" && !inAccountMenu) {
+          if (frame === "phone") {
             assertBox(await walletTrigger.boundingBox(), initial.wallet, "Wallet with picker open");
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
           }
@@ -674,9 +667,9 @@ for (const frame of ["desktop", "phone"] as const) {
           await row.click();
           await assertRequest(waiting.promise, "GET", target);
           await nextPaint(page);
-          const pendingWallet = inAccountMenu ? walletTrigger : page.locator('[data-header-wallet="loading"]:visible');
+          const pendingWallet = page.locator('[data-header-wallet="loading"]:visible');
           assertBox(await pendingWallet.boundingBox(), before.wallet, "Wallet verifying");
-          if (!inAccountMenu) assert.equal(await walletTrigger.count(), 0, "the previous wallet cannot be opened");
+          assert.equal(await walletTrigger.count(), 0, "the previous wallet cannot be opened");
           assertBox(await profile.boundingBox(), before.profile, "Profile verifying");
           assert.equal(await page.locator(signIn).count(), 0);
           await page.getByLabel("Switching wallets", { exact: true }).or(page.getByText("Switching wallets", { exact: true })).first().waitFor({ state: "attached" });
@@ -695,7 +688,6 @@ for (const frame of ["desktop", "phone"] as const) {
             assert.equal(await walletTrigger.getAttribute("aria-label"), previousLabel);
             assertStable(await framesOf(page), initial, { signedInReload: true });
             await page.keyboard.press("Escape");
-            if (inAccountMenu) await page.keyboard.press("Escape");
           } else {
             const documentStart = await page.evaluate(() => performance.timeOrigin);
             const accountRead = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/social/me");
