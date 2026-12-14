@@ -67,7 +67,6 @@ export type SettingsViewProps = Readonly<{
   /** Null is each sale's own coin. */
   onHoldCoin?(coinType: string | null): void;
   onNotification(key: NotificationPreferenceKey, on: boolean): void;
-  onSoundToggle?(on: boolean): void;
   onCelebrate(on: boolean): void;
   onBuyAlerts(on: boolean): void;
   onBlastConfirmation(on: boolean): void;
@@ -254,11 +253,11 @@ function PrivacySettings({ props, busy }: Readonly<{ props: SettingsViewProps; b
   );
 }
 
-function PhoneSoundSettings({ onToggle }: Readonly<{ onToggle?: (on: boolean) => void }>) {
+function PhoneSoundSettings() {
   return <Group id="settings-feel" title="Feel">
     <div className={styles.row}>
-      <Text title="Sound" sub="Effects and background music" />
-      <AudioMenu onToggle={onToggle} />
+      <Text title="Sound" sub="Background music" />
+      <AudioMenu />
     </div>
   </Group>;
 }
@@ -303,7 +302,7 @@ export function SettingsView(input: SettingsViewProps) {
         />
       </Group>
 
-      {touchAudio && <PhoneSoundSettings onToggle={props.onSoundToggle} />}
+      {touchAudio && <PhoneSoundSettings />}
 
       <Group id="settings-notifications" title="Notifications">
         {NOTIFICATION_ROWS.map((row) => (

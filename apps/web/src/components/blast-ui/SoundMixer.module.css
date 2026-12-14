@@ -20,7 +20,7 @@
 }
 .panel :global(.k-x) { margin-right: -.5rem; }
 .panel :global(.rf-x)::after { inset: 0; }
-.mixer {
+.body {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -29,17 +29,13 @@
   scrollbar-width: thin;
   container-type: inline-size;
 }
-.row, .master, .track {
+.track {
   display: flex;
   align-items: center;
   gap: .75rem;
   min-height: max(44px, 2.75rem);
-  padding-inline-end: .75rem;
-}
-.track {
   background: var(--chip);
   border-radius: var(--rd-l);
-  margin-bottom: .75rem;
   padding: .75rem;
 }
 .song, .track .song .recover {
@@ -55,7 +51,7 @@
 }
 .song { flex: 1; }
 .song strong { font-weight: 600; }
-.song span, .master span { color: var(--ink-2); font: 500 .8125rem/1rem var(--font); }
+.song span { color: var(--ink-2); font: 500 .8125rem/1rem var(--font); }
 .track .song .recover {
   height: auto;
   min-height: 44px;
@@ -74,94 +70,18 @@
     conic-gradient(from 25deg, transparent, var(--muted) 13%, transparent 22% 50%, var(--muted) 63%, transparent 72%),
     repeating-radial-gradient(circle, var(--ink) 0 .125rem, var(--ink-2) .125rem .1875rem);
 }
-.master { font-size: 1rem; line-height: 1.25rem; gap: .5rem; }
-.master strong, .master .placeholder { margin-inline-end: auto; }
-.master strong { font-weight: 650; }
-.placeholder { width: 7rem; height: 1rem; }
-.packs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: 1fr;
-  gap: .5rem;
-  margin-block: .5rem .75rem;
-}
-.effects .packs .pack {
-  display: flex;
-  flex-direction: column;
-  gap: .25rem;
-  height: auto;
-  min-height: 4.25rem;
-  min-width: 0;
-  padding: .75rem .5rem;
-  font-size: .8125rem;
-  line-height: 1rem;
-  border-radius: var(--rd-m);
-  color: var(--ink-2);
-  transition: background-color var(--t2) var(--ease-std), color var(--t1), transform var(--t1) var(--ease-std);
-}
-.effects .packs .pack svg { width: 2.5rem; height: 1.375rem; }
-.effects .packs .pack[aria-pressed="true"] {
-  background: var(--track);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1.5px currentColor;
-}
-.row { justify-content: space-between; }
-.effects .row .play {
-  min-width: 0;
-  min-height: max(44px, 2.75rem);
-  height: auto;
-  padding-inline: .5rem .75rem;
-  gap: .5rem;
-  font: 500 .9375rem/1.25rem var(--font);
-  color: var(--ink);
-  white-space: normal;
-  text-align: start;
-}
-.effects[data-muted="true"] .row .play { color: var(--ink-2); }
-.effects[data-muted="true"] .row [aria-checked="true"]:not(:hover, :focus-visible) { opacity: .76; }
-.effects .play svg { width: 1rem; height: 1rem; color: var(--muted); }
-.effects button:is(:focus-visible, :active, [data-preview="true"]) svg { color: var(--pink-text); }
-@media (hover: hover) and (pointer: fine) {
-  .effects button:hover svg { color: var(--pink-text); }
-}
 @media (prefers-reduced-motion: no-preference) {
   .record { animation: spin 4s linear infinite paused; }
   .record[data-playing="true"] { animation-play-state: running; }
-  .effects svg { transition: color var(--t1) var(--ease-std); }
-  .effects line { transform-origin: center; transition: transform var(--t1) var(--ease-std); }
-  .effects [data-preview="true"] line { animation: pulse .42s ease-in-out infinite alternate; }
-  .effects line:nth-child(3n) { animation-delay: -.2s; }
-  .effects line:nth-child(3n + 1) { animation-delay: -.32s; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes pulse {
-  0%, 100% { transform: scaleY(1); }
-  45% { transform: scaleY(.55); }
-  75% { transform: scaleY(.86); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .effects .packs .pack { transition: none; }
-}
-@media (forced-colors: active) {
-  .effects .packs .pack[aria-pressed="true"] { border: .125rem solid Highlight; }
-}
 @container (width < 20rem) {
   .track { padding-inline: .5rem; gap: .5rem; }
   .record { height: 2.25rem; }
-  .row, .master { padding-inline-end: .5rem; }
   .song, .track .song .recover { font-size: .875rem; }
 }
 @container (width < 15rem) {
-  .packs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .track { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .record { grid-row: 1; }
   .song { grid-column: 1 / -1; grid-row: 2; }
-  .row .play { overflow-wrap: anywhere; }
-  .master { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .25rem; }
-  .master strong { overflow-wrap: anywhere; }
-  .master [role="switch"] { grid-row: 1 / 3; grid-column: 2; }
-  .effects .row .play { padding-inline: 0; gap: .25rem; }
-  .effects .packs .pack { padding-inline: .125rem; white-space: normal; overflow-wrap: anywhere; }
-  .row, .master { padding-inline-end: 0; }
-  .row { gap: .25rem; }
 }

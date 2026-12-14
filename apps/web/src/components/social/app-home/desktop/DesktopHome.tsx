@@ -14,7 +14,6 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
-import { useSoundEnabled } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
@@ -31,7 +30,6 @@ import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
-import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { useOpenSignIn } from "../../SignInGate";
 import { ShellHeaderMoney } from "../../shell-header-money.tsx";
@@ -311,8 +309,6 @@ function useSlotOpen(slot: string): readonly [boolean, (open: boolean) => void] 
  */
 function useHomeKeys({ keys, home, moneyPending, sheet, onPortfolio, onSwap, onHelp }: HomeKeysInput): string {
   const pushRoute = useRoutePush();
-  const soundOn = useSoundEnabled();
-  const setSound = useSoundSwitch();
   const [said, setSaid] = useState("");
   const act = (action: HomeAction): string | null => {
     switch (action) {
@@ -322,7 +318,12 @@ function useHomeKeys({ keys, home, moneyPending, sheet, onPortfolio, onSwap, onH
         if (!sheet) return null;
         onPortfolio();
         return "Portfolio";
-      case "sound": setSound(!soundOn); return soundOn ? "Effects off" : "Effects on";
+      case "sound": {
+        const speaker = document.querySelector<HTMLButtonElement>("[data-desktop-corner] [data-sound-trigger]");
+        if (!speaker) return null;
+        speaker.click();
+        return "Sound";
+      }
       case "pay": {
         if (moneyPending) return null;
         const next = home.quick.pay === "sui" ? "usdc" : "sui";

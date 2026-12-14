@@ -476,7 +476,7 @@ test("phone: the shared header keeps Sound and notifications in the profile menu
   await page.getByRole("menuitem", { name: "Settings", exact: true }).waitFor();
   await page.getByRole("menuitem", { name: "Sound", exact: true }).tap();
   const sheet = page.getByRole("dialog", { name: "Sound", exact: true });
-  await sheet.getByRole("switch", { name: "Sound effects" }).waitFor();
+  await sheet.getByRole("switch", { name: "Background music" }).waitFor();
   await sheet.getByRole("button", { name: "Close", exact: true }).click();
   await profile.and(page.locator(":focus")).waitFor();
 });
@@ -499,7 +499,7 @@ test("phone: the shared header offers guest Sound on narrow screens with a mouse
   await speaker.waitFor();
 });
 
-test("phone: Sound keeps its header, separates previews from preferences and restores focus", async (t) => {
+test("phone: Sound offers music alone and restores focus on a small screen", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").first().waitFor();
   await page.setViewportSize({ width: 320, height: 568 });
@@ -510,18 +510,11 @@ test("phone: Sound keeps its header, separates previews from preferences and res
   await sound.click();
   const sheet = page.getByRole("dialog", { name: "Sound", exact: true });
   const close = sheet.getByRole("button", { name: "Close", exact: true });
-  const rewards = sheet.getByRole("switch", { name: "Rewards", exact: true });
-  await rewards.waitFor();
-  assert.equal(await sheet.getByRole("switch").count(), 9);
-  assert.equal(await sheet.getByRole("checkbox").count(), 0);
-  assert.equal(await sheet.getByRole("button", { name: /^Preview / }).count(), 7);
-  const top = await close.boundingBox();
-  await sheet.getByRole("button", { name: "Preview Rewards" }).click();
-  assert.equal(await rewards.getAttribute("aria-checked"), "false");
-  await rewards.click();
-  assert.equal(await rewards.getAttribute("aria-checked"), "true");
-  assert.equal(await sheet.getByRole("switch", { name: "Sound effects" }).getAttribute("aria-checked"), "false");
-  assert.deepEqual(await close.boundingBox(), top);
+  const music = sheet.getByRole("switch", { name: "Background music" });
+  await music.waitFor();
+  assert.equal(await sheet.getByRole("switch").count(), 1);
+  assert.equal(await sheet.getByRole("button", { name: /^Preview / }).count(), 0);
+  assert.equal(await sheet.getByRole("group", { name: "Sound set" }).count(), 0);
   assert.equal(await sheet.evaluate(node => node.scrollWidth), await sheet.evaluate(node => node.clientWidth));
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
@@ -529,8 +522,7 @@ test("phone: Sound keeps its header, separates previews from preferences and res
   await profile.and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Enter");
   await sound.click();
-  await rewards.waitFor();
-  assert.equal(await rewards.getAttribute("aria-checked"), "true");
+  await music.waitFor();
   await close.click();
 });
 

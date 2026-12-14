@@ -45,7 +45,7 @@ const examples: KitExample[] = [
           <Switch aria-labelledby="switch-music-l" variant="settings" />
         </div>
         <div className={styles.row}>
-          <span id="switch-settings-l">Sound effects</span>
+          <span id="switch-settings-l">Background music</span>
           <Switch aria-labelledby="switch-settings-l" defaultChecked variant="settings" />
         </div>
       </Glass>

@@ -62,6 +62,17 @@ Give the amount the actual space left beside its coin and keep the native input 
 | `shell-home-guest` | Guest utilities with Home hotkeys | desktop |
 | `shell-account` | Account and utilities away from Home | desktop |
 
+### AudioMenu
+
+[AudioMenu.tsx](AudioMenu.tsx) · examples [AudioMenu.example.tsx](AudioMenu.example.tsx) · `/dev/ui#AudioMenu`
+
+The desktop dock, Profile and Settings share the same music controls.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `audio-menu` | Background music | both |
+| `audio-menu-dock` | Desktop dock with Sound shortcut | desktop |
+
 ### BlastMenu
 
 [BlastMenu.tsx](BlastMenu.tsx) · examples [BlastMenu.example.tsx](BlastMenu.example.tsx) · `/dev/ui#BlastMenu`

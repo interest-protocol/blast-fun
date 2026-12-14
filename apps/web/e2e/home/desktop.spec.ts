@@ -243,12 +243,14 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await page.keyboard.press("Escape");
   await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
 
-  assert.equal(await cornerSound(page).getAttribute("title"), "Sound · Toggle effects (K)");
+  assert.equal(await cornerSound(page).getAttribute("title"), "Sound (K)");
 
   // Every key fires.
-  const soundWas = await cornerSound(page).getAttribute("aria-label");
   await page.locator("body").press("k");
-  await assertEventually(async () => await cornerSound(page).getAttribute("aria-label") !== soundWas, "K flips the corner's Sound");
+  const soundDialog = page.getByRole("dialog", { name: "Sound", exact: true });
+  await soundDialog.getByRole("switch", { name: "Background music" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator('[role="dialog"]:has([aria-label="Background music"])').waitFor({ state: "detached" });
   await page.locator("body").press("u");
   await page.getByRole("radio", { name: "Grid" }).and(page.locator('[aria-checked="true"]')).waitFor();
   await page.locator("body").press("g");
@@ -451,23 +453,19 @@ for (const [pay, currency, amount, balance] of [
   assert.deepEqual(tradeRequests, []);
 });
 
-test("desktop: Sound opens the mixer and remembers both the set and mute after reload", async (t) => {
+test("desktop: a saved effects opt-in stays silent and Sound only offers music", async (t) => {
   const home = await openHome(t, { frame: "desktop", storage: { [FEEL_SOUND_KEY]: "true" } });
   await home.row("MOON").waitFor();
-  // Home renders muted on the server. Wait for the saved preference before exercising the trigger.
-  const speaker = corner(home.page).getByRole("button", { name: "Sound, effects on, music off" });
-  await speaker.waitFor();
+  const speaker = corner(home.page).getByRole("button", { name: "Sound, music off" });
   await speaker.click();
   const dialog = home.page.getByRole("dialog", { name: "Sound", exact: true });
-  await dialog.getByRole("button", { name: "Velvet", exact: true }).click();
-  await dialog.getByRole("switch", { name: "Sound effects" }).click();
+  await dialog.getByRole("switch", { name: "Background music" }).waitFor();
+  assert.equal(await dialog.getByRole("switch").count(), 1);
+  assert.equal(await dialog.getByRole("button", { name: /^Preview / }).count(), 0);
+  assert.equal(await dialog.getByRole("group", { name: "Sound set" }).count(), 0);
   await home.page.keyboard.press("Escape");
-  const muted = corner(home.page).getByRole("button", { name: "Sound, effects off, music off" });
-  await muted.waitFor();
-  await home.page.reload();
-  await home.row("MOON").waitFor();
-  await muted.click();
-  assert.equal(await dialog.getByRole("button", { name: "Velvet", exact: true }).getAttribute("aria-pressed"), "true");
+  await speaker.and(home.page.locator(":focus")).waitFor();
+  assert.equal(await home.page.evaluate(key => localStorage.getItem(key), FEEL_SOUND_KEY), "true");
 });
 
 test("desktop: the corner retains its utilities", async (t) => {
@@ -488,7 +486,7 @@ test("desktop: the corner retains its utilities", async (t) => {
   assert.equal(await corner.getByRole("button", { name: "Hotkeys", exact: true }).count(), 0);
 
   // Sound and the services dot live in the corner too, and the dot opens its status.
-  await corner.getByRole("button", { name: /^Sound, effects (on|off), music off$/ }).waitFor();
+  await corner.getByRole("button", { name: /^Sound, music off$/ }).waitFor();
   const status = corner.getByRole("button", { name: /^Service status: / });
   await status.click();
   await page.getByRole("heading", { name: "Service status", exact: true }).waitFor();

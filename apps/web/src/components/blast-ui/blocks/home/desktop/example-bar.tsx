@@ -150,16 +150,15 @@ export type HeaderStart = Readonly<{
   live?: boolean;
   /** The money page the drawer starts on (with `open` "portfolio"); null for your coins. */
   initialPage?: WalletTab | null;
-  /** Initial corner sound. The mixer changes it locally. */
-  cornerSound?: Readonly<{ on: boolean }>;
+  /** Show the desktop dock, optionally with the Home keyboard shortcut. */
+  corner?: "home" | "page";
   /** Some coins have no price, so the total is a part of the money and says so. */
   unpriced?: boolean;
 }>;
 
 /** The header as Home draws it: the live buy on the left, money (balance, ⚡ Preset), then you. */
-export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, cornerSound: initialSound, unpriced = false }: HeaderStart) {
+export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, corner, unpriced = false }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
-  const [sound, setSound] = useState(initialSound);
   const [menu, setMenu] = useState(menuOpen);
   const [open, setOpen] = useState(initialOpen);
   const [pay, setPay] = useState<Pay>("SUI");
@@ -207,8 +206,8 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
           onMenuOpenChange: setMenu,
           onLogOut: () => undefined,
         } : null} />
-      {sound ? <DesktopCorner links={{ docs: "#docs", map: "#map", x: "#x", telegram: "#telegram" }}
-        sound={{ ...sound, onChange: (on) => setSound({ on }) }} soundKey={keys.actions.sound}
+      {corner ? <DesktopCorner links={{ docs: "#docs", map: "#map", x: "#x", telegram: "#telegram" }}
+        soundKey={corner === "home" ? keys.actions.sound : undefined}
         status={<span aria-label="Services online" className={styles.cornerDot} role="img" title="Services online" />} /> : null}
       <DesktopHotkeys hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("shortcuts") }} />
     </>
@@ -259,14 +258,14 @@ export function HeaderBarExample(props: HeaderStart) {
  * Desktop Home's frame as Home lays it out: the rail, then the header over the Trending list, at
  * whatever width the frame is. For checking the header at 1440, 1280 and 1024.
  */
-export function HomeFrameExample({ cornerSound = { on: true }, ...props }: HeaderStart) {
+export function HomeFrameExample({ corner = "home", ...props }: HeaderStart) {
   return (
     <div className={styles.homePage}>
       <KitDefs />
       <DesktopRail launch={{ href: "#launch", hotkey: "L" }} active="home" blastMode={null} items={RAIL_ITEMS}
         notificationsHref="#notifications" profileHref={null} />
       <div className={styles.homeColumn}>
-        <HeaderExample {...props} cornerSound={cornerSound} />
+        <HeaderExample {...props} corner={corner} />
         <main className={styles.homeGut}>
           <div className="tr">
             <DesktopTrending label="Trending coins, 1 hour" liquidity onQuickBuy={() => undefined} onSort={() => undefined} other="24h" sort={null} timeframe="1h"

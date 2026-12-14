@@ -1441,12 +1441,11 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   await page.keyboard.press("Escape");
   await keys.waitFor({ state: "hidden" });
 
-  const sound = page.locator("[data-desktop-corner]").getByRole("button", { name: /^Sound, / });
-  const soundWas = await sound.getAttribute("aria-label");
   await press("m");
-  await eventually(async () => await sound.getAttribute("aria-label") !== soundWas, "M flips Sound");
-  await press("m");
-  await eventually(async () => await sound.getAttribute("aria-label") === soundWas, "M flips it back");
+  const sound = page.getByRole("dialog", { name: "Sound", exact: true });
+  await sound.getByRole("switch", { name: "Background music" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator('[role="dialog"]:has([aria-label="Background music"])').waitFor({ state: "detached" });
 
   await press("s");
   const swap = page.getByRole("dialog").filter({ hasText: /swap/i }).first();

@@ -66,9 +66,9 @@ test("the rail is the helmet, Launch, then Home, Swap, Leaderboard and Search, t
   const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   assert.match(bar, /<button(?=[^>]*aria-keyshortcuts="\/")(?=[^>]*aria-label="Search")(?=[^>]*title="Search \(\/\)")[^>]*>/);
   // The phone header leads to Sound through Profile, including before hydration.
-  assert.equal(document.querySelector('button[aria-label^="Sound, effects "]'), null);
+  assert.equal(document.querySelector('button[aria-label^="Sound, music "]'), null);
   const other = new JSDOM(shell({}, "/settings")).window.document;
-  assert.equal(other.querySelector('button[aria-label^="Sound, effects "]'), null);
+  assert.equal(other.querySelector('button[aria-label^="Sound, music "]'), null);
   assert.ok(other.querySelector('header button[aria-label="Account menu"][aria-haspopup="menu"]'));
   const guest = new JSDOM(shell({ signedIn: false, viewer: null }, "/settings")).window.document;
   assert.ok(guest.querySelector('header button[aria-label="Profile menu"][aria-haspopup="menu"]'));

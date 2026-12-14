@@ -7,7 +7,6 @@ import { DEFAULT_QUICK_AMOUNT, quickAmountOf } from "./app-home-model";
 import { phoneWallet, quickBuySheetView } from "./phone-home-model";
 import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
-import { useSoundSwitch } from "../settings/use-sound-switch";
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
@@ -53,7 +52,6 @@ export function PhoneFrame({ current, priceStatus, onSwap, portfolio, pill, chil
   const unread = useUnreadNotifications().count > 0;
   const [over, setOver] = useState<HTMLDivElement | null>(null);
   const signIn = useOpenSignIn();
-  const setSound = useSoundSwitch();
   return <>
     <PhoneHeader
       onRetryAccount={retry ? account.refresh : undefined}
@@ -71,7 +69,7 @@ export function PhoneFrame({ current, priceStatus, onSwap, portfolio, pill, chil
         profile={<PhoneProfileMenu
           container={over} notificationsHref={NOTIFICATIONS_PATH} unread={unread}
           onOpenChange={(open) => { if (open) warmProfile(); }}
-          onQuickBuySettings={() => run("openQuickBuy")} onSoundToggle={setSound}
+          onQuickBuySettings={() => run("openQuickBuy")}
           onSignIn={accountState === "guest" ? signIn : undefined}
           avatar={avatar.src} avatarCard={avatar.card}
           pending={accountState === "loading" || accountState === "guest-pending"} switchingWallet={switchingWallet}

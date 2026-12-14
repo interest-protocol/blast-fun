@@ -4,6 +4,7 @@ import accountBalance from "#web/components/blast-ui/AccountBalance.example.tsx"
 import accountMenu from "#web/components/blast-ui/AccountMenu.example.tsx";
 import amountFit from "#web/components/blast-ui/AmountFit.example.tsx";
 import appShell from "#web/components/blast-ui/AppShell.example.tsx";
+import audioMenu from "#web/components/blast-ui/AudioMenu.example.tsx";
 import blastMenu from "#web/components/blast-ui/BlastMenu.example.tsx";
 import coinMedia from "#web/components/blast-ui/CoinMedia.example.tsx";
 import disclosure from "#web/components/blast-ui/Disclosure.example.tsx";
@@ -142,6 +143,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(accountMenu, { component: "AccountMenu", path: "src/components/blast-ui/AccountMenu.tsx", layer: 2 }),
   ...withSource(amountFit, { component: "AmountFit", path: "src/components/blast-ui/AmountFit.tsx", layer: 2 }),
   ...withSource(appShell, { component: "AppShell", path: "src/components/blast-ui/AppShell.tsx", layer: 2 }),
+  ...withSource(audioMenu, { component: "AudioMenu", path: "src/components/blast-ui/AudioMenu.tsx", layer: 2 }),
   ...withSource(blastMenu, { component: "BlastMenu", path: "src/components/blast-ui/BlastMenu.tsx", layer: 2 }),
   ...withSource(coinMedia, { component: "CoinMedia", path: "src/components/blast-ui/CoinMedia.tsx", layer: 2 }),
   ...withSource(disclosure, { component: "Disclosure", path: "src/components/blast-ui/Disclosure.tsx", layer: 2 }),
