@@ -76,18 +76,12 @@
 }
 
 /* Follow on a profile: 40 high, ink; "Following" and hover "Unfollow" (§3.3). */
-.follow { min-width: 7.25rem; transition: transform 140ms ease-out, opacity 140ms ease-out; }
-.follow:active:not([aria-disabled="true"]) { transform: scale(.97); }
-.follow[aria-disabled="true"] { opacity: .7; cursor: wait; }
-@media (prefers-reduced-motion: reduce) { .follow { transition: none; } .follow:active:not([aria-disabled="true"]) { transform: none; opacity: .7; } }
-.follow[data-state="following"] { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair-2); }
+.follow { min-width: 7.25rem; }
 .follow .lHover { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  .follow[data-state="following"]:not([aria-disabled="true"]):hover { background: var(--down-soft); color: var(--down); box-shadow: none; opacity: 1; }
   .follow[data-state="following"]:not([aria-disabled="true"]):hover .lOn { display: none; }
   .follow[data-state="following"]:not([aria-disabled="true"]):hover .lHover { display: inline; }
 }
-.followRetry { min-height: max(44px, 2.75rem); background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline; padding: 0.5rem 0 0.5rem 0.5rem; }
 .followError { font-size: 0.75rem; color: var(--down); margin: 0.375rem 0 0; text-align: right; overflow-wrap: anywhere; }
 
 /* The `.status` chip is defined once, in `blast-ui.css` (R3-04): Open is pink,
@@ -152,7 +146,7 @@
 .pnlCardTemplate:active { background: var(--hair); }
 @media (hover: hover) and (pointer: fine) { .pnlCardTemplate:not(:has(input:checked)):hover { border-color: var(--ink-2); } }
 .pnlCardTemplate input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.pnlCardTemplateArt { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; border-radius: 0.25rem; overflow: hidden; background: #ffe5ef; color: #a63869; }
+.pnlCardTemplateArt { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; border-radius: 0.25rem; overflow: hidden; background: var(--template-ground); color: var(--template-ink); }
 .pnlCardTemplateArt img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .pnlCardTemplates:disabled { opacity: .5; }
 .pnlCardEditor .field { flex: 1; min-width: 8.75rem; }
@@ -177,9 +171,9 @@
 
 /* ---------- gold card (§6.3, rebuilt as `gold gold2` for R3-08) ---------- */
 .gold {
-  position: relative; width: 100%; border-radius: var(--r-md); color: #fff; overflow: hidden; isolation: isolate;
+  position: relative; width: 100%; border-radius: var(--r-md); color: var(--white); overflow: hidden; isolation: isolate;
   display: flex; flex-direction: column; box-shadow: var(--card-shadow);
-  background: radial-gradient(70% 90% at 100% 0%, rgba(255, 150, 200, .9) 0%, rgba(255, 150, 200, 0) 60%), radial-gradient(80% 110% at 0% 100%, rgba(98, 30, 190, .95) 0%, rgba(98, 30, 190, 0) 62%), linear-gradient(135deg, #d01a70 0%, #a52bc6 100%);
+  background: radial-gradient(70% 90% at 100% 0%, var(--profile-pink-90) 0%, var(--profile-pink-0) 60%), radial-gradient(80% 110% at 0% 100%, var(--profile-purple-95) 0%, var(--profile-purple-0) 62%), linear-gradient(135deg, var(--profile-rose) 0%, var(--profile-violet) 100%);
 }
 .gold::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: url("/blast-ui/noise-140.png"); opacity: .22; mix-blend-mode: overlay; }
 /* `.gold.gold2`: content height, not the old fixed aspect ratio. The 1.618/2.618 ratios
@@ -187,10 +181,10 @@
 .gold2 { padding: 1.0625rem 1.3125rem 1.1875rem; justify-content: flex-start; gap: 0.8125rem; }
 .goldTop { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .goldTop .l { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 600; }
-.glassChip { height: 1.625rem; padding: 0 0.625rem; border-radius: 62.4375rem; background: rgba(255, 255, 255, .18); -webkit-backdrop-filter: blur(0.75rem); backdrop-filter: blur(0.75rem); font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.375rem; color: #fff; }
+.glassChip { height: 1.625rem; padding: 0 0.625rem; border-radius: 62.4375rem; background: var(--white-18); -webkit-backdrop-filter: blur(0.75rem); backdrop-filter: blur(0.75rem); font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.375rem; color: var(--white); }
 .glassChip svg { width: 0.75rem; height: 0.75rem; }
-.goldVal { font-family: var(--display); font-size: 2.75rem; line-height: 1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; text-shadow: 0 1px 0.75rem rgba(80, 0, 60, .18); }
-.goldVal .c { font-size: .5em; color: rgba(255, 255, 255, .72); letter-spacing: -.03em; }
+.goldVal { font-family: var(--display); font-size: 2.75rem; line-height: 1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; text-shadow: 0 1px 0.75rem var(--profile-shadow-18); }
+.goldVal .c { font-size: .5em; color: var(--white-72); letter-spacing: -.03em; }
 
 /* The total and the 30-day line on one row (`.g2-mid`). */
 .g2Mid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 40%); align-items: end; gap: 1.3125rem; }
@@ -198,10 +192,10 @@
 .g2Chart { position: relative; height: 4.625rem; display: flex; flex-direction: column; justify-content: flex-end; }
 .g2Spark { position: absolute; inset: 0 0 1.25rem; }
 .g2Spark svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.g2Cap { align-self: flex-end; font-size: 0.75rem; color: rgba(255, 255, 255, .78); font-variant-numeric: tabular-nums; }
-.g2Cap b { color: #fff; font-weight: 700; }
+.g2Cap { align-self: flex-end; font-size: 0.75rem; color: var(--white-78); font-variant-numeric: tabular-nums; }
+.g2Cap b { color: var(--white); font-weight: 700; }
 
-.goldNote { display: block; margin: 0; font-size: 0.8125rem; line-height: 1.4; font-weight: 500; letter-spacing: -.006em; color: rgba(255, 255, 255, .85); text-shadow: none; }
+.goldNote { display: block; margin: 0; font-size: 0.8125rem; line-height: 1.4; font-weight: 500; letter-spacing: -.006em; color: var(--white-85); text-shadow: none; }
 
 /* ---------- holdings (Coins, Vestings, Presales) ---------- */
 .pfList { padding: 0 0.5rem; }
@@ -341,7 +335,7 @@ a.prow:active { background: var(--hair); }
 .epPhoto { display: flex; align-items: center; gap: 1.0625rem; }
 .epAv { position: relative; flex: none; border-radius: 62.4375rem; }
 label.epAv { cursor: pointer; }
-.epBadge { position: absolute; right: 1px; bottom: 1px; width: 1.75rem; height: 1.75rem; border-radius: 62.4375rem; background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--hair-2), 0 0.125rem 0.375rem rgba(15, 14, 19, .12); display: grid; place-items: center; transition: transform var(--t2) var(--ease); }
+.epBadge { position: absolute; right: 1px; bottom: 1px; width: 1.75rem; height: 1.75rem; border-radius: 62.4375rem; background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--hair-2), 0 0.125rem 0.375rem var(--shade-12); display: grid; place-items: center; transition: transform var(--t2) var(--ease); }
 .epBadge svg { width: 0.9375rem; height: 0.9375rem; }
 @media (hover: hover) and (pointer: fine) { label.epAv:hover .epBadge { transform: scale(1.08); } }
 .epT { min-width: 0; display: flex; flex-direction: column; gap: 0.1875rem; line-height: 1.35; }
@@ -349,16 +343,8 @@ label.epAv { cursor: pointer; }
 .epT > span { font-size: 0.8125rem; color: var(--muted); text-wrap: pretty; }
 /* OA-13's other two picture choices (OA-44 keeps them): the gate's quiet small buttons, as its Create sheet's "Cover image" row has "Remove". */
 .epActs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.3125rem; }
-/* Saving (the gate's `<span class="spin"></span>Saving`). */
-.spin { width: 1.0625rem; height: 1.0625rem; flex: none; border-radius: 62.4375rem; border: 0.125rem solid currentColor; border-right-color: transparent; opacity: .9; animation: profile-spin .7s linear infinite; }
-@keyframes profile-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 1.4s; } }
 .field { display: flex; flex-direction: column; gap: 0.375rem; }
 .field label { font-size: 0.8125rem; font-weight: 600; }
-.input { height: 3.4375rem; display: flex; align-items: center; gap: 0.375rem; padding: 0 0.9375rem; border-radius: var(--r-sm); background: var(--field); box-shadow: inset 0 0 0 1px var(--hair-2); transition: box-shadow var(--t2) var(--ease-std); }
-.input:focus-within { box-shadow: var(--field-focus); }
-.input input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 1.0625rem; padding: 1px 0.125rem; } /* the gate keeps the browser's 1px 2px */
-[data-blast-ui] .input input:focus-visible { box-shadow: none; }
 .msg { font-size: 0.75rem; min-height: 1.0625rem; color: var(--muted); display: flex; align-items: center; gap: 0.375rem; margin: 0; }
 .msg[data-tone="bad"] { color: var(--down); }
 /* oa43's `.msg { margin-top: 3px }` (OA-44): a field's hint sits 9 px below its input, as the gate's `#epMsg`. */
@@ -398,8 +384,8 @@ label.epAv { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .backbar a:active, .xchip:active { transform: none; opacity: .7; } }
 
 /* Reduce Transparency and Increase Contrast (OA-31): the gold card's glass chips turn solid, with nothing blurred behind them. */
-@media (prefers-reduced-transparency: reduce) { .glassChip { background: rgba(15, 14, 19, .86); } }
-@media (prefers-contrast: more) { .glassChip { background: rgba(15, 14, 19, .86); } }
+@media (prefers-reduced-transparency: reduce) { .glassChip { background: var(--shade-86); } }
+@media (prefers-contrast: more) { .glassChip { background: var(--shade-86); } }
 .loadingAvatar { flex: none; display: block; border-radius: 62.4375rem; background: var(--chip); }
 
 @media (max-width: 760px) {

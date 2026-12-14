@@ -58,7 +58,7 @@ function view(props: Partial<SettingsViewProps> = {}): string {
 const headings = (html: string) => [...html.matchAll(/<h2 class="label" id="[^"]+">([^<]+)<\/h2>/g)].map((match) => match[1]);
 const ORDER = ["Appearance", "Notifications", "Transactions", "Privacy", "Wallets", "Account"];
 const switches = (html: string) =>
-  [...html.matchAll(/<button aria-checked="(true|false)" aria-label="([^"]+)"[^>]*role="switch"/g)].map((match) => [match[2], match[1]]);
+  [...html.matchAll(/<button(?=[^>]*aria-checked="(true|false)")(?=[^>]*aria-label="([^"]+)")(?=[^>]*role="switch")/g)].map((match) => [match[2], match[1]]);
 
 test("UI-07 (§7): a signed-in account sees every group, in the Settings board's order, with its rows and switch states", () => {
   const html = view();
@@ -107,8 +107,8 @@ test("UI-07 (§7): the switches' lines follow their state; privacy is available 
   assert.match(on, /Anyone can see your balances and holdings/);
   assert.deepEqual(switches(on).slice(-3), [["Confirm Blast mode trades", "false"], ["Public portfolio", "true"], ["Private account", "true"]]);
   const early = view({ callsign: null });
-  assert.match(early, /aria-label="Private account" class="switch" disabled=""/);
-  assert.match(early, /aria-label="Public portfolio" class="switch" disabled=""/);
+  assert.match(early, /<button(?=[^>]*aria-label="Private account")(?=[^>]*role="switch")(?=[^>]*disabled="")/);
+  assert.match(early, /<button(?=[^>]*aria-label="Public portfolio")(?=[^>]*role="switch")(?=[^>]*disabled="")/);
 });
 
 test("Settings offers unlink for every linked wallet, never the Blast wallet, on an active account", () => {
@@ -142,7 +142,7 @@ test("persisted settings appear independently of wallet balances, and known wall
   assert.doesNotMatch(accountKnown, /aria-label="Log out @kaimoreno"[^>]*disabled/);
 
   const settingsReady = view({ holdCoins: "pending", settings: { ...SETTINGS, blast_mode_confirm_actions: true } });
-  assert.match(settingsReady, /aria-checked="true" aria-label="Confirm Blast mode trades" class="switch" role="switch"/);
+  assert.match(settingsReady, /<button(?=[^>]*aria-checked="true")(?=[^>]*aria-label="Confirm Blast mode trades")(?=[^>]*role="switch")/);
   assert.match(settingsReady, /<span aria-hidden="true" class="skeleton fieldSize"/);
 });
 

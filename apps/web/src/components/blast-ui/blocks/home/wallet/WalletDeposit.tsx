@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 
 import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
@@ -37,7 +37,7 @@ export function WalletDeposit({ address, qr, onBridge }: WalletDepositProps) {
         <CopyControl aria-label="Copy your Sui address" value={address} variant="button" />
       </div>
       <p className="ws-note">
-        Any coin, Sui network only. Other chain? <Button className="ws-lk" onClick={onBridge}>Bridge</Button>
+        Any coin, Sui network only. Other chain? <BoardAction surface="walletLink" onClick={onBridge}>Bridge</BoardAction>
       </p>
     </>
   );

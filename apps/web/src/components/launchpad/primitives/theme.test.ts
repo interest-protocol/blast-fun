@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 // The launchpad's two color themes, as blast-ui.css declares them:
-// each `--lp-*` token is `light-dark(<light>, <dark>)`.
+// Standalone focus follows Launchpad ink when the shared theme is absent.
 
 const TOKENS = ["canvas", "surface", "raised", "ink", "muted", "accent", "accent-ink", "accent-text", "focus", "up", "down", "caution", "selected", "badge"] as const;
 const TEXT_TOKENS = ["ink", "muted", "up", "down", "caution", "accent-text"] as const;
@@ -12,14 +12,24 @@ const PLANES = ["canvas", "surface", "raised", "selected", "badge"] as const;
 type Token = (typeof TOKENS)[number];
 type Palette = Readonly<Record<Token, string>>;
 
-const THEMES = readThemes(readFileSync(new URL("../../blast-ui/blast-ui.css", import.meta.url), "utf8"));
+const css = readFileSync(new URL("../../blast-ui/blast-ui.css", import.meta.url), "utf8");
+const THEMES = readThemes(css);
+
+test("Launchpad focus follows shared neutral ink and falls back to standalone ink", () => {
+  assert.match(css, /--focus-color:\s*var\(--ink\);/);
+  assert.deepEqual(Array.from(css.matchAll(/--lp-focus:\s*([^;]+);/g), (match) => match[1]), [
+    "var(--focus-color, var(--lp-ink))",
+    "var(--focus-color)",
+  ]);
+});
 
 function readThemes(css: string): Readonly<{ light: Palette; dark: Palette }> {
   const light: Partial<Record<Token, string>> = {};
   const dark: Partial<Record<Token, string>> = {};
   for (const token of TOKENS) {
-    const match = new RegExp(`--lp-${token}: light-dark\\((#[0-9a-f]{6}), (#[0-9a-f]{6})\\);`).exec(css);
-    assert.ok(match, `--lp-${token} should be light-dark(#rrggbb, #rrggbb)`);
+    const source = token === "focus" ? "ink" : token;
+    const match = new RegExp(`--lp-${source}: light-dark\\((#[0-9a-f]{6}), (#[0-9a-f]{6})\\);`).exec(css);
+    assert.ok(match, `--lp-${source} should be light-dark(#rrggbb, #rrggbb)`);
     light[token] = match[1]!;
     dark[token] = match[2]!;
   }

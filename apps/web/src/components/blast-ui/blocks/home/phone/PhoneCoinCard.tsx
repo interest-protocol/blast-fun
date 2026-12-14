@@ -5,13 +5,11 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
-import { Button } from "@base-ui/react/button";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
-import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
-import { useQuickBuyWait } from "../../../kit/quick-buy-wallet.ts";
+import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
@@ -91,31 +89,13 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
   busy: boolean;
   onQuickBuy: (coin: PhoneCoin) => void;
 }>) {
-  // While the signing wallet loads, the action explains the wait without sending a buy.
-  const wait = useQuickBuyWait(quickBuy?.signs ?? false);
   if (!quickBuy && !sell) return null;
-  const warm = wait || busy ? undefined : quickBuy?.onIntent;
-  const buyLabel = quickBuy ? quickBuyLabel(quickBuy, coin.name) : undefined;
-  const [whole, fraction] = quickBuy?.amount.split(".") ?? [];
   return (
     <span className={styles.actions}>
       {quickBuy ? (
-        <Button onFocus={warm} onPointerEnter={warm} aria-busy={busy} aria-describedby={wait?.id} aria-label={buyLabel} className={clsx("lg-qb", styles.buy)}
-          data-unavailable={wait !== null || !quickBuy.enough || undefined}
-          onClick={() => {
-            if (!busy) onQuickBuy(coin);
-          }} title={wait?.text ?? buyLabel}>
-          <span>
-            <span className={styles.amount}>
-              Buy {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
-              {quickBuy.coin === "SUI" ? (
-                // The shared Sui mark has a fixed paint size. The button already names the currency.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img alt="" className={styles.payIcon} height={12} src={PAY_COIN_ICON.SUI} width={12} />
-              ) : quickBuy.coin}
-            </span>
-          </span>
-        </Button>
+        <QuickBuy form="phone-card" amount={quickBuy.amount} coin={quickBuy.coin}
+          busy={busy} onIntent={quickBuy.onIntent} disabled={!quickBuy.enough} signs={quickBuy.signs}
+          label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin)} />
       ) : null}
       {sell ? <span className={styles.sell}>{sell}</span> : null}
     </span>

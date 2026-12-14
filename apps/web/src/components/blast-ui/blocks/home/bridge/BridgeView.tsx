@@ -4,12 +4,14 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
-import { CoinCaretIcon, FlipArrowIcon, SearchIcon } from "../../../kit/icons.tsx";
+import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
+import { CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
+import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { BackIcon } from "../../../kit/icons-overlay.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
@@ -293,13 +295,13 @@ function PickStep({ view, on }: Readonly<{ view: BridgePickStep; on: BridgeViewA
       {view.chains ? (
         <div aria-label="Chain" className="ws-chg" role="radiogroup">
           {view.chains.options.map((chain) => (
-            <Button aria-checked={chain.on} className="ws-cht" key={chain.key} onClick={() => on.onChain(chain.key)} role="radio">
+            <BoardAction surface="walletChain" aria-checked={chain.on} key={chain.key} onClick={() => on.onChain(chain.key)} role="radio">
               {chain.logo ? (
                 /* eslint-disable-next-line @next/next/no-img-element -- local chain mark */
                 <img alt="" height={16} src={chain.logo} width={16} />
               ) : <BrandTile hidden tile={chain.tile} />}
               <span>{chain.name}</span>
-            </Button>
+            </BoardAction>
           ))}
         </div>
       ) : null}
@@ -313,14 +315,14 @@ function PickStep({ view, on }: Readonly<{ view: BridgePickStep; on: BridgeViewA
       <ul aria-label={view.listLabel} className="ws-cl">
         {view.rows.map((row) => (
           <li key={row.key}>
-            <Button aria-current={row.current} aria-label={row.label} className="ws-cr" onClick={() => on.onPick(row.key)}>
+            <BoardAction surface="walletChoice" aria-current={row.current} aria-label={row.label} onClick={() => on.onPick(row.key)}>
               <CoinMark coin={row.coin} size={32} />
               <span className="ws-crn"><b>{row.coin.symbol}</b><span>{row.name}</span></span>
               <span className="num ws-crv">
                 {row.usd ? <b>{row.usd}</b> : null}
                 {row.amount ? <span className={row.usd ? undefined : styles.amount}>{row.amount}</span> : null}
               </span>
-            </Button>
+            </BoardAction>
           </li>
         ))}
       </ul>
@@ -337,11 +339,11 @@ function WalletsStep({ view, on }: Readonly<{ view: BridgeWalletsStep; on: Bridg
       <ul aria-label="Wallets" className="ws-cl">
         {view.rows.map((row) => (
           <li key={row.key}>
-            <Button aria-busy={row.busy} className="ws-cr" onClick={() => on.onWallet(row.key)}>
+            <BoardAction surface="walletChoice" aria-busy={row.busy} onClick={() => on.onWallet(row.key)}>
               <span className="ws-ic"><BrandTile tile={row.tile} /></span>
               <span className="ws-crn"><b>{row.name}</b><span>{row.sub}</span></span>
               <span className="ws-crv"><Spinner weight="thin" /></span>
-            </Button>
+            </BoardAction>
           </li>
         ))}
       </ul>
@@ -365,16 +367,14 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         top={(
           <span className="num ws-bl">
             {pay.balance ? <span className={styles.held}>Balance <b>{pay.balance}</b></span> : null}
-            {pay.max ? <Button className="ws-lk" onClick={on.onMax}>Max</Button> : null}
+            {pay.max ? <BoardAction surface="walletLink" onClick={on.onMax}>Max</BoardAction> : null}
           </span>
         )}
         trailing={<CoinButton coin={pay.coin} label={pay.label} opens="pay" onClick={on.onPickPay} />}
         value={pay.amount}
       />
       <div className={clsx("sw-flipw", styles.flipRow)}>
-        <Button aria-disabled={flip.off} aria-label={flip.label} className={clsx("sw-flip", styles.flip)} onClick={() => { if (!flip.off) on.onFlip(); }}>
-          <FlipArrowIcon />
-        </Button>
+        <FlipButton label={flip.label} className={styles.flip} off={flip.off} onFlip={on.onFlip} />
       </div>
       <AmountOutput
         className={kitSlots.walletReceive}
@@ -402,10 +402,9 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
       {/* This row holds its place on the form step like the ones above the button, so Recent stays put. */}
       <div className={styles.rate}>
         {details ? (
-          <Button aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} className="ws-dt" onClick={on.onDetails}>
-            <span className="num">{details.rate}</span>
-            <span className="ws-dtl">Details<CoinCaretIcon /></span>
-          </Button>
+          <DisclosureButton rate={details.rate} aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} onClick={on.onDetails}>
+            Details
+          </DisclosureButton>
         ) : null}
       </div>
       {/* Opening the details is the trader's own press, so this is the one thing under here that grows. */}
@@ -421,10 +420,10 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
           <ul aria-label="Recent bridges">
             {view.recent.map((row) => (
               <li key={row.key}>
-                <Button aria-label={row.label} className="ws-rcr" onClick={() => on.onRecent(row.key)}>
+                <BoardAction surface="walletRecent" aria-label={row.label} onClick={() => on.onRecent(row.key)}>
                   <span className="ws-rcp"><BrandTile hidden tile={row.tile} /><span>{row.route}</span></span>
                   <span className="num ws-rcs" data-s={row.state}>{row.text}</span>
-                </Button>
+                </BoardAction>
               </li>
             ))}
           </ul>

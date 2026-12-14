@@ -135,11 +135,11 @@ test("a pair outside the row keeps its symbol on More", () => {
 test("post-quantum is a toggle on the card, and names what launching costs either way", () => {
   const off = card(ready());
   assert.match(text(off), /Post-quantum publishing \+2.5 SUI.*Creation fee 1 SUI Gas reserve 2 SUI/);
-  assert.match(off, /aria-checked="false"[^>]*class="switch"/);
+  assert.match(off, /<button(?=[^>]*aria-checked="false")(?=[^>]*aria-label="Post-quantum publishing")(?=[^>]*role="switch")/);
   const on = card(ready({ selectPostQuantum: true }));
   assert.match(text(on), /Post-quantum publishing \+2.5 SUI.*Launch fee 3.5 SUI/);
   assert.doesNotMatch(text(on), /Gas reserve/);
-  assert.match(on, /aria-checked="true"[^>]*class="switch"/);
+  assert.match(on, /<button(?=[^>]*aria-checked="true")(?=[^>]*aria-label="Post-quantum publishing")(?=[^>]*role="switch")/);
 });
 
 test("waiting for default amounts never asks for a graduation correction", () => {

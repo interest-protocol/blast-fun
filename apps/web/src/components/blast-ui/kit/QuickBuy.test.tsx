@@ -20,6 +20,7 @@ test("only a ⚡ that signs waits for the signing wallet", () => {
   // The phone shows the words as the title; a desktop ⚡ says them in its styled tip instead.
   const signing = render(true);
   assert.match(signing, /data-unavailable="true"/);
+  assert.match(signing, /data-wallet-pending="true"/);
   assert.match(signing, /aria-describedby="wallet-wait"/);
   assert.match(signing, /title="Loading your Blast wallet"/);
   const join = render(false);
@@ -31,7 +32,7 @@ test("only a ⚡ that signs waits for the signing wallet", () => {
 test("a desktop ⚡ with a tip has no browser title", () => {
   const tip = { say: "Buy 2 SUI in one tap", hint: "Shift-click to set the amount" };
   const tipped = renderToStaticMarkup(<QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Cat" onClick={() => {}} tip={tip} />);
-  assert.doesNotMatch(tipped, /title=/);
+  assert.doesNotMatch(tipped, /title=|data-wallet-pending/);
   assert.match(tipped, /aria-label="Quick buy 2 SUI of Cat"/);
   const phone = renderToStaticMarkup(<QuickBuy amount="2" coin="SUI" form="phone" label="Quick buy 2 SUI of Cat" onClick={() => {}} tip={tip} />);
   assert.match(phone, /title="Quick buy 2 SUI of Cat"/);

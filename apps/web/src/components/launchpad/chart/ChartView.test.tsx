@@ -237,7 +237,12 @@ test("compact chart exposes controls and history notices without a chart disclos
   assert.match(text(html), /Prices delayed · Reconnecting/);
   assert.doesNotMatch(text(html), /Cetus pool price history|Try again/);
   assert.doesNotMatch(html, /Chart info|chart values/i);
-  assert.doesNotMatch(html, /Source details|type="checkbox"/);
+  assert.doesNotMatch(html, /Source details/);
+  // Base UI pairs a switch with a form input. Only the button is exposed to the user.
+  for (const [input] of html.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)) {
+    assert.match(input, /aria-hidden="true"/);
+    assert.match(input, /tabindex="-1"/i);
+  }
   assert.equal(count(html, /aria-label="Chart range and interval: All · 1m"/g), 1);
   assert.doesNotMatch(html, /<select|>Refresh chart</);
   // A handful of candles still draws candles: there is no style to pick.

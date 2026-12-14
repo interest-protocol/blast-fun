@@ -11,11 +11,6 @@
 .icon[data-wallet-label="whale"] { background-image: url("/wallet-labels/whale.webp"); }
 .icon[data-wallet-label="sniper"] { background-image: url("/wallet-labels/sniper.webp"); }
 
-:global([data-theme="dark"]) .icon:not([data-wallet-label="deployer"]) {
-  filter: contrast(.72) brightness(1.55);
-}
-@media (prefers-color-scheme: dark) {
-  :global([data-blast-ui]:not([data-theme="light"])) .icon:not([data-wallet-label="deployer"]) {
-    filter: contrast(.72) brightness(1.55);
-  }
+.icon:not([data-wallet-label="deployer"]) {
+  filter: var(--wallet-label-filter);
 }

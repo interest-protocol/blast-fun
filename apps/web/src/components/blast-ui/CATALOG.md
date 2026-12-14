@@ -338,6 +338,7 @@ The board's on/off control (`.k-sw`): a native `button` with `role="switch"` fro
 | --- | --- | --- |
 | `switch-verified` | Off (Verified filter) | both |
 | `switch-on` | On | both |
+| `switch-settings` | Settings row (Sound mixer) | both |
 | `switch-sound-sm` | Small, on (Sound) | desktop |
 | `switch-busy` | Saving | both |
 | `switch-disabled` | Unavailable | both |
@@ -377,6 +378,16 @@ The board's coin tile (`k-tile`): a rounded square holding the coin's logo, fill
 | `tile-xs` | Extra small (ticker) | phone |
 | `tile-sizes` | Sizes and tints, letter and logo | both |
 | `tile-broken-logo` | Logo fails, letter shows | both |
+
+### UnderlineTabs
+
+[kit/UnderlineTabs.tsx](kit/UnderlineTabs.tsx) · examples [kit/UnderlineTabs.example.tsx](kit/UnderlineTabs.example.tsx) · `/dev/ui#kit/UnderlineTabs`
+
+Text tabs with a sliding underline, keyboard navigation and optional unread dots.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `underline-tabs-home` | Home lists with unread posts | both |
 
 ### BridgeLiveFrame
 

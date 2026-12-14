@@ -58,7 +58,7 @@
   position: absolute;
   inset: auto 0 calc(-1 * env(safe-area-inset-bottom, 0px)) 0;
   height: calc(148px + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(180deg, rgba(var(--c-bg-rgb, 10, 10, 13), 0), rgba(var(--c-bg-rgb, 10, 10, 13), 0.9) 58%, rgb(var(--c-bg-rgb, 10, 10, 13)) 80%);
+  background: linear-gradient(180deg, var(--ground-fade-0), var(--ground-fade-90) 58%, var(--bg) 80%);
 }
 
 .over > *,

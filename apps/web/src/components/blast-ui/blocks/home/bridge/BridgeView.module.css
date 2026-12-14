@@ -18,7 +18,7 @@
 /* Max is a press of its own, clear of the figure. */
 .step.step :global(.ws-bl) { gap: 0.5rem; }
 .step.step :global(.ws-bl > .ws-lk) { margin-inline-end: -0.25rem; }
-.held > b { font-weight: 600; color: var(--c-ink, #F5F5F7); }
+.held > b { font-weight: 600; color: var(--ink); }
 
 /* The two fields sit 8 px apart and the flip button straddles them. */
 .flipRow.flipRow { block-size: 0.5rem; margin-block: -0.75rem; }
@@ -26,8 +26,8 @@
   inline-size: 2.25rem;
   block-size: 2.25rem;
   border: 0;
-  background: var(--c-fill-hi, #24242B);
-  box-shadow: 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), .1), 0 0.125rem 0.5rem rgba(0, 0, 0, calc(.3 * var(--c-sh, 1)));
+  background: var(--board-fill-high);
+  box-shadow: 0 0 0 1px var(--board-tint-10), 0 0.125rem 0.5rem var(--board-shadow-30);
 }
 /* The tap area stays 44 px. */
 .flip::after { content: ""; position: absolute; inset: -0.25rem; }
@@ -51,12 +51,12 @@
  */
 /* The hole is 3 px wider than the 16 px badge, so a dark ring separates the two marks instead of the
    badge sitting flush on the coin (Jose, 2026-12-11). */
-.mark { mask: radial-gradient(circle at calc(100% - 0.25rem) calc(100% - 0.25rem), transparent 0.6875rem, #000 calc(0.6875rem + 0.5px)); }
+.mark { mask: radial-gradient(circle at calc(100% - 0.25rem) calc(100% - 0.25rem), transparent 0.6875rem, var(--mask-opaque) calc(0.6875rem + 0.5px)); }
 
 /* A coin's row: pressed, hovered or picked, its balance lights up with its name. */
-.step.step :global(.ws-cr) .amount { font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; color: var(--c-ink-2, #D1D1D6); transition: color var(--t1) var(--ease-std); }
-.step.step :global(.ws-cr:is(:hover, :active, [aria-current="true"])) .amount { color: var(--c-ink, #F5F5F7); }
-.step.step :global(.ws-cr[aria-current="true"]) { background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
+.step.step :global(.ws-cr) .amount { font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; color: var(--ink-2); transition: color var(--t1) var(--ease-std); }
+.step.step :global(.ws-cr:is(:hover, :active, [aria-current="true"])) .amount { color: var(--ink); }
+.step.step :global(.ws-cr[aria-current="true"]) { background: var(--board-tint-8); }
 .step.step :global(.ws-cr[aria-current="true"]) .amount { font-weight: 600; }
 
 /*

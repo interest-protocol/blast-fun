@@ -160,6 +160,23 @@ test("the phone card Quick Buy shows the configured amount and payment currency"
   }
 });
 
+test("a pending phone card purchase shows its status and ignores repeat presses", async () => {
+  let buys = 0;
+  const { container, done } = await draw(<PhoneCoinCard coin={phoneBase} busy onQuickBuy={() => { buys++; }}
+    quickBuy={{ amount: "2.5", coin: "SUI", enough: true, signs: true }} />);
+  try {
+    const buy = container.querySelector<HTMLButtonElement>("button.lg-qb");
+    assert.ok(buy);
+    assert.equal(buy.getAttribute("aria-busy"), "true");
+    assert.ok(buy.querySelector('[role="status"][aria-label="Buying"]'));
+    assert.equal(buy.getAttribute("aria-label"), `Quick buy 2.5 SUI of ${phoneBase.name}`);
+    await act(async () => buy.click());
+    assert.equal(buys, 0);
+  } finally {
+    await done();
+  }
+});
+
 test("only the traded coin flashes across Home rows and cards", async () => {
   const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
   const pop = { id: 1, side: "buy", usd: "12" } as const;

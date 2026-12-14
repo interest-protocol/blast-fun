@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { Fragment } from "react";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { PublicError } from "#web/lib/errors.ts";
@@ -24,7 +24,7 @@ export function ProfileConnectionCounts({ profile, own, loading = false, classNa
         <b>{counts.data ? counts.data[tab].toLocaleString("en-US") : counts.isPending ? <SkeletonText>000</SkeletonText> : "—"}</b> {tab}
       </IntentLink>
     </Fragment>)}
-    {counts.isError ? <Button className={styles.retryCounts} onClick={() => void counts.refetch()} size="xs" variant="ghost">Retry counts</Button> : null}
+    {counts.isError ? <KitButton className={styles.retryCounts} onClick={() => void counts.refetch()} size="xs" variant="text">Retry counts</KitButton> : null}
   </div>;
 }
 

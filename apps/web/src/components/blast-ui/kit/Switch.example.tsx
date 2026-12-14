@@ -34,7 +34,20 @@ const examples: KitExample[] = [
     ),
   },
   {
-    // The desktop bottom bar's sound popover.
+    id: "switch-settings",
+    title: "Settings row (Sound mixer)",
+    frame: "both",
+    height: 116,
+    render: () => (
+      <Glass className={styles.panel} solid weight="thick">
+        <div className={styles.row}>
+          <span id="switch-settings-l">Sound effects</span>
+          <Switch aria-labelledby="switch-settings-l" defaultChecked variant="settings" />
+        </div>
+      </Glass>
+    ),
+  },
+  {
     id: "switch-sound-sm",
     title: "Small, on (Sound)",
     frame: "desktop",

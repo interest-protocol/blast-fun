@@ -1,3 +1,4 @@
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -9,7 +10,7 @@ import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.t
 import { RECENT_TRADES_LIMIT, type SellReturn as SellResult, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { atomsGrouped, NO_VALUE } from "@blast/core/web/format.ts";
 import type { Exact } from "@blast/core/web/exact-amount.ts";
-import { Button, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -223,11 +224,11 @@ function NoVisibleTrades({ state, filter, onShow, failure, emptyTitle }: Readonl
   failure?: TradeReadFailure;
 }>) {
   if (state === "switching") return <SmallTradesPending>{failure ? tradeFailureCode(failure) : null}</SmallTradesPending>;
-  if (state === "failed") return <EmptyState compact role="alert" title={TRADES_UNAVAILABLE} action={<Button size="sm" onClick={() => {
+  if (state === "failed") return <EmptyState compact role="alert" title={TRADES_UNAVAILABLE} action={<KitButton size="sm" onClick={() => {
     // The button leaves as the read starts: focus moves to the switch first, as Show small trades does.
     filter.current?.focus();
     failure?.retry();
-  }}>Try again</Button>}>
+  }}>Try again</KitButton>}>
     {failure ? tradeFailureCode(failure) : null}
   </EmptyState>;
   if (state === "onlySmall") return <OnlySmallTrades filter={filter} onShow={onShow} />;

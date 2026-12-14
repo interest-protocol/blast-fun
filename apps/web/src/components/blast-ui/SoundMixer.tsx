@@ -8,7 +8,7 @@ import { saveMix, soundMix } from "#web/components/blast-feel/sound-mix.ts";
 import { DEFAULT_MIX, enabledInMix, PACKS, type Channel, type Pack } from "#web/components/blast-feel/sound-packs.ts";
 import type { FeelSignal } from "#web/components/blast-feel/feel-cues.ts";
 import { KitButton } from "./kit/KitButton.tsx";
-import { Switch } from "./Checkbox.tsx";
+import { Switch } from "./kit/Switch.tsx";
 import styles from "./SoundMixer.module.css";
 
 const CHANNELS: readonly [Channel, string, FeelSignal[]][] = [

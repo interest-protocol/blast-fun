@@ -1,3 +1,4 @@
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
 import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
@@ -5,14 +6,15 @@ import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
 import dynamic from "next/dynamic";
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { PriceCurrencySelect } from "./CoinPriceCurrency.tsx";
-import { SelectField } from "#web/components/blast-ui/TextField.tsx";
+import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
-import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { Checkbox, Switch } from "#web/components/blast-ui/Checkbox.tsx";
+import { CheckboxInput } from "#web/components/blast-ui/kit/Checkbox.tsx";
+import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { CoinReturnStrip } from "./CoinReturnStrip.tsx";
 import { ChartCandlesIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -387,7 +389,7 @@ function ChartControlsPanel({ view }: Readonly<{ view: ReturnType<typeof useChar
   return (
     <div className={styles.controls}>
       <ChartRangeFields view={view} />
-      <Button size="xs" className={styles.refresh} onClick={onRefresh} disabled={pending} loading={pending} loadingLabel="Refreshing chart">Refresh chart</Button>
+      <KitButton size="xs" className={styles.refresh} onClick={onRefresh} disabled={pending} loading={pending} loadingLabel="Refreshing chart">Refresh chart</KitButton>
     </div>
   );
 }
@@ -410,19 +412,19 @@ function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls;
         <fieldset>
           <legend>Time range</legend>
           <div className={styles.choices}>
-            {view.livePreset && <Button size="lg" aria-pressed={range === "live"} onClick={() => {
+            {view.livePreset && <KitButton size="lg" aria-pressed={range === "live"} onClick={() => {
               if (range !== "live") view.onControls(LIVE_CHART_CONTROLS);
-            }}>Live</Button>}
-            {CHART_RANGES.map(choice => <Button key={choice} size="lg" aria-pressed={range === choice} onClick={() => {
+            }}>Live</KitButton>}
+            {CHART_RANGES.map(choice => <KitButton key={choice} size="lg" aria-pressed={range === choice} onClick={() => {
               if (range !== choice) view.onControls(fitControls({ ...controls, range: choice }));
-            }}>{choice === "all" ? "All history" : RANGE_LABEL[choice].toLowerCase()}</Button>)}
+            }}>{choice === "all" ? "All history" : RANGE_LABEL[choice].toLowerCase()}</KitButton>)}
           </div>
         </fieldset>
         <fieldset>
           <legend>Candle size</legend>
           <div className={styles.choices}>
-            {rangeIntervals(range).map(choice => <Button key={choice} size="lg" aria-pressed={interval === choice}
-              onClick={() => { if (interval !== choice) view.onControls({ ...controls, interval: choice }); }}>{choice}</Button>)}
+            {rangeIntervals(range).map(choice => <KitButton key={choice} size="lg" aria-pressed={interval === choice}
+              onClick={() => { if (interval !== choice) view.onControls({ ...controls, interval: choice }); }}>{choice}</KitButton>)}
           </div>
         </fieldset>
         {unitChoice && <fieldset>
@@ -432,7 +434,7 @@ function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls;
         </fieldset>}
         <ChartLegend view={view} inFilters />
       </div>
-      <SheetCta><Button size="lg" variant="primary" onClick={close}>Done</Button></SheetCta>
+      <SheetCta><KitButton size="lg" variant="primary" onClick={close}>Done</KitButton></SheetCta>
     </Sheet>
   </>;
 }
@@ -462,7 +464,7 @@ function ChartFilters({ view, ranges, portal }: Readonly<{ view: ChartViewContro
           options={[["market-cap", "MCap"], ["price", "Price"]] as const}
           value={view.unitChoice.value} onChange={view.unitChoice.onChange} />}
         <ChartLegend view={view} inFilters />
-        <Popover.Close render={<Button size="sm" variant="ghost" className={styles.filterClose}>Close</Button>} />
+        <Popover.Close render={<KitButton size="sm" variant="text" className={styles.filterClose}>Close</KitButton>} />
       </PopoverSurface>
     </Popover.Root>
   );
@@ -594,7 +596,7 @@ function ChartLegend({ view, inFilters = false }: Readonly<{ view: ReturnType<ty
       <legend className={primitives.srOnly}>Chart series</legend>
       {selectable.length > 1 ? selectable.map(({ name }) => (
         <label key={name} className={styles.legendItem}>
-          <Checkbox checked={shown(name)} onChange={(event) => onToggle(name, event.target.checked)} />
+          <CheckboxInput checked={shown(name)} onChange={(event) => onToggle(name, event.target.checked)} />
           {!inFilters && <span className={styles.swatch} data-source={name} aria-hidden="true" />}
           {name === "venue" && venue ? <DexIdentity venue={venue} /> : label(name)}
         </label>
@@ -717,8 +719,8 @@ function ChartTradersToggle({ iconOnly, traders, setTraders }: Readonly<{
   iconOnly: boolean; traders: boolean; setTraders: (shown: boolean) => void;
 }>) {
   const allVenues = useContext(ChartPeopleTrades) !== null;
-  if (iconOnly) return <Button variant="ghost" size="lg" className={styles.phoneTraders}
-    aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders} onClick={() => setTraders(!traders)}><PeopleIcon /></Button>;
+  if (iconOnly) return <KitButton variant="ghost" size="lg" className={styles.phoneTraders}
+    aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders} onClick={() => setTraders(!traders)}><PeopleIcon /></KitButton>;
   return <label className={styles.tradersToggle} data-all-venues={allVenues || undefined}>
     <span className={styles.tradersIcon} aria-hidden="true"><PeopleIcon /></span>
     <span className={styles.tradersLabel}>Traders{allVenues ? <small>{" "}All venues</small> : null}</span>
@@ -857,7 +859,7 @@ function chartHint(view: ChartViewControls) {
   const candles = drawn.flatMap(({ page }) => page.candles);
   const trades = candles.reduce((count, candle) => candle.bucketStart >= from ? count + candle.trades : count, 0);
   if (trades !== 1 || !olderTrades) return null;
-  return <Button size="sm" variant="ghost" onClick={() => view.onControls(fitControls({ ...controls, range: "all" }))}>Show all trades</Button>;
+  return <KitButton size="sm" variant="text" onClick={() => view.onControls(fitControls({ ...controls, range: "all" }))}>Show all trades</KitButton>;
 }
 
 function CompactChartBody({ view, traders }: Readonly<{ view: ChartViewControls; traders: boolean }>) {
@@ -883,7 +885,7 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
   if (delayed) return <EmptyState className={state} role="status" title="Reconnecting…" />;
   if (visible.some(({ section }) => section?.state === "unavailable" || section === null)) return (
     <EmptyState className={state} role="alert" title={PRICE_HISTORY_UNAVAILABLE} action={
-      <Button className={styles.chartRetry} onClick={view.onRefresh} loading={view.pending} loadingLabel="Refreshing price history">Try again</Button>
+      <KitButton className={styles.chartRetry} onClick={view.onRefresh} loading={view.pending} loadingLabel="Refreshing price history">Try again</KitButton>
     }>
       {view.diagnostic && <DiagnosticCode message={view.diagnostic} generic={PRICE_HISTORY_UNAVAILABLE} />}
     </EmptyState>
@@ -893,7 +895,7 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
   return view.controls.range === "all"
     ? <EmptyState className={state} title="Chart starts with the next trade" />
     : <EmptyState className={state} title="Quiet in this range" action={
-      <Button className={styles.chartRetry} onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>Show all</Button>
+      <KitButton className={styles.chartRetry} onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>Show all</KitButton>
     } />;
 }
 
