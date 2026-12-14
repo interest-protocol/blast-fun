@@ -218,6 +218,8 @@ test("a four-hour overview retains the first trade when all bars fit on a split 
     const { space, offset } = chartBarFit(width, 72, count, period);
     assert.ok(offset >= 6 && width - 72 - offset - space * count >= 6, "both ends stay visible");
   }
+  const wide = chartBarFit(374, 96, 144, period);
+  assert.ok(wide.space >= 1.5 && wide.offset >= 6 && 96 + 2 * wide.offset + 144 * wide.space <= 374);
   const fit = chartBarFit(744, 72, 144, period);
   assert.equal(fit.space * 144 + fit.offset, 660);
   assert.equal(chartBarFit(744, 72, 144, { type: "day", span: 4 }).space, 5);

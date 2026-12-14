@@ -333,8 +333,12 @@ export function barFit(plot: number, count: number, fourHour = false): Readonly<
 export function chartBarFit(width: number, scale: number, count: number, period?: Readonly<{ type: string; span: number }> | null) {
   const fourHour = period?.type === "hour" && period.span === 4;
   const plot = width - scale;
-  const spare = plot - count * 2;
-  if (fourHour && spare >= 0 && spare < 24) return { space: 2, offset: spare / 2 };
+  // Wide price labels can exceed the 72 px estimate. Spend a fraction of
+  // a pixel per bar before letting a selected overview lose half its history.
+  if (fourHour && count * 2 <= width - 84 && plot - count * 2 < 24) {
+    const space = Math.min(2, (plot - 12) / count);
+    if (space >= 1.5) return { space, offset: (plot - space * count) / 2 };
+  }
   return barFit(plot - 12, count, fourHour);
 }
 
