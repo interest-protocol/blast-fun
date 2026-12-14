@@ -69,6 +69,7 @@ export type CrInProps = Readonly<{
   onLeave: (path: string) => void;
   bad: boolean;
   addressError?: string;
+  showLookupError?: boolean;
   label: string;
   required?: boolean;
   placeholder?: string;
@@ -101,14 +102,14 @@ export function CrIn(props: CrInProps) {
   return props.type === "addr" ? <CrAddressIn {...props} /> : <CrStandardIn {...props} />;
 }
 
-function CrAddressIn({ value, onValue, onLeave, addressError, label, required, path, className, id, size, describedBy }: CrInProps) {
+function CrAddressIn({ value, onValue, onLeave, addressError, showLookupError = true, label, required, path, className, id, size, describedBy }: CrInProps) {
   const [longInput, setLongInput] = useState<string | null>(null);
   const text = value === "" ? (longInput ?? "") : String(value);
   const destination = useSuiAddressLookup(text, (address) => {
     setLongInput(null);
     onValue(address);
   });
-  const error = destination.name ? destination.error : addressError;
+  const error = destination.name ? (showLookupError ? destination.error : null) : addressError;
   const description = [error ? `cr-error-${path}` : null, describedBy].filter(Boolean).join(" ") || undefined;
 
   return <div className={cx(className)}>

@@ -13,17 +13,17 @@
 }
 .identity {
   display: grid;
-  grid-template-columns: 6rem minmax(0, 1fr);
+  --logo-size: 6rem;
+  grid-template-columns: var(--logo-size) minmax(0, 1fr);
   gap: .25rem 1.25rem;
   align-items: center;
 }
 .logoCol { grid-row: span 2; min-inline-size: 0; text-align: center; }
 .card .logo[data-f="logo"], .card .logo[data-f="logo"] > :first-child {
-  --control-height: 6rem;
-  --control-radius: var(--rd-f);
-  --control-pad: 0;
-  width: var(--control-height);
-  height: var(--control-height);
+  padding: 0;
+  border-radius: var(--rd-f);
+  width: var(--logo-size);
+  height: var(--logo-size);
 }
 .card .logo[data-empty] { box-shadow: none; }
 .uploadLabel {
@@ -39,8 +39,9 @@
   border: 1px dashed var(--muted);
   font-size: .8125rem;
 }
+.logo[aria-busy="true"] { overflow: hidden; }
 .uploading { position: absolute; inset: auto 0 0; background: var(--card); padding-block: .25rem; font-size: .75rem; }
-.uploadLabel svg { width: 1.5rem; height: 1.5rem; margin-block-end: .125rem; }
+.uploadLabel svg { --ic: 1.5rem; margin-block-end: .125rem; }
 .uploadLabel > span { color: var(--muted); font-weight: 500; font-size: .75rem; }
 .logo[data-f] .upload { background: var(--ink); color: var(--card); }
 .names { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; }
@@ -255,9 +256,8 @@
   .pickerList .coin:enabled:hover { background: var(--raised); }
 }
 @container (max-width: 32rem) {
-  .identity { grid-template-columns: 5.5rem minmax(0, 1fr); gap: .5rem 1rem; }
+  .identity { --logo-size: 5.5rem; gap: .5rem 1rem; }
   .logoCol { grid-row: auto; }
-  .card .logo[data-f="logo"], .card .logo[data-f="logo"] > :first-child { --control-height: 5.5rem; }
   .uploadLabel { font-size: .75rem; }
   .names { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .links { grid-column: 1 / -1; justify-content: space-between; gap: 0; }

@@ -209,7 +209,10 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.ok(button().compareDocumentPosition(container.querySelector(".guidance")!) & 4, "requirements follow the primary action");
   assert.equal(reads, 1);
   await fund("3000002000");
-  assert.ok(button().disabled, "funding alone cannot validate missing fields");
+  assert.equal(button().disabled, false, "Launch can explain missing fields");
+  await press("Launch");
+  assert.equal(launchStore.get().reviewed, true);
+  assert.equal(launches, 0, "funding alone cannot validate missing fields");
   await show({ ...complete, ...quantum });
   assert.equal(button().disabled, false);
   submit();
@@ -221,8 +224,15 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.equal(button().disabled, false);
   await press("Launch $PIP");
   assert.equal(launches, 2);
+  for (const invalid of [{ ...draft, first_buy: -1 }, { ...draft, symbol: "" }]) {
+    await show({ ...complete, draft: invalid });
+    assert.equal(button().disabled, false);
+    submit();
+    assert.equal(launchStore.get().reviewed, true);
+    assert.equal(launches, 2, "invalid Enter only reveals errors");
+  }
   for (const change of [{ logoPreview: "blob:pending" }, { logoFailed: true }, { sheetOpen: true }, { reopening: true },
-    { rules: { ...rules, creation_fee: "" } }, { draft: { ...draft, first_buy: -1 } }, { draft: { ...draft, symbol: "" } }]) {
+    { rules: { ...rules, creation_fee: "" } }]) {
     await show({ ...complete, ...change });
     assert.ok(button().disabled, JSON.stringify(change));
     submit();
