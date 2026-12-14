@@ -5,6 +5,7 @@ const holder = {    actor: { type: "address", address: `0x${"a".repeat(64)}`, sh
     balance: "1000",
     share_bps: 500,
     value_usd: "1200.00",
+    average_buy_usd: "0.0000482",
     average_entry_usd: "0.0000482",
     why: null,
     basis_usd: "400.00",
