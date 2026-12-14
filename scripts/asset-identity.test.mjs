@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { CREATE_QUOTES } from '../packages/core/src/modules/social/contracts/create.ts';
+import draft from '../packages/core/src/modules/social/contracts/schemas/create-draft.schema.json' with { type: 'json' };
+import response from '../packages/core/src/modules/social/contracts/schemas/create-draft-response.schema.json' with { type: 'json' };
 import ledger from './eslint/asset-identity-legacy.json' with { type: 'json' };
 import { decodeEscapes, declaredIdentities, exportedIdentities, identityConstants, identityDeclarations, identityLiterals, identityHit, sourceFiles, testOnlyImports, violations } from './eslint/asset-identity.mjs';
 
@@ -99,7 +102,16 @@ test('every file that writes a coin type as a literal is accounted for', () => {
   // The unit here is the LITERAL. An id cannot be hard-coded without being written, and no
   // wrapper, return or property can write one without this seeing it.
   const counts = identityLiterals();
-  const pinned = ledger.identityLiterals;
+  // These generated enums must mirror the registry exactly. Count all literals
+  // in each file as well, so no other field can add an asset-specific rule.
+  const quotes = CREATE_QUOTES.map((quote) => quote.quote_type);
+  assert.deepEqual(draft.properties.quote_type.enum, quotes);
+  assert.deepEqual(response.properties.quotes.items.enum, quotes);
+  const pinned = {
+    ...ledger.identityLiterals,
+    'packages/core/src/modules/social/contracts/schemas/create-draft.schema.json': quotes.length,
+    'packages/core/src/modules/social/contracts/schemas/create-draft-response.schema.json': quotes.length,
+  };
   const grew = Object.entries(counts)
     .filter(([file, found]) => found > (pinned[file] ?? 0))
     .map(([file, found]) => `${file}: ${found} coin-type literals, ${pinned[file] ?? 0} allowed`);
