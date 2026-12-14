@@ -169,7 +169,7 @@ a.prow:active { background: var(--hair); }
 @keyframes profile-pulse { 50% { opacity: .55; } }
 
 /* ---------- edit sheet (OA-14; OA-44: the gate's `openEditProfile`, blast-trading-home-oa43.html) ---------- */
-/* The gate's `.sheet.trade`; doubled class: it outranks the shared sheet's width and gap. */
+/* Keep the edit sheet’s width cap and use Home V2 spacing above the shared sheet defaults. */
 .epSheet.epSheet { width: min(28.75rem, 100%); gap: 1rem; }
 /* The picture row (`.ep-photo`): the 89px avatar, its upload badge (`.cr-logo-btn`, at `.ep-av`'s 1px inset) and the text block. */
 .epPhoto { display: flex; align-items: center; gap: 1rem; }
@@ -187,7 +187,6 @@ label.epAv { cursor: pointer; }
 .field label { font-size: 0.8125rem; font-weight: 600; }
 .msg { font-size: 0.75rem; min-height: 1.0625rem; color: var(--muted); display: flex; align-items: center; gap: 0.25rem; margin: 0; }
 .msg[data-tone="bad"] { color: var(--down); }
-/* oa43's `.msg { margin-top: 3px }` (OA-44): a field's hint sits 9 px below its input, as the gate's `#epMsg`. */
 .field .msg { margin-top: 0.25rem; }
 
 @media (max-width: 760px) {

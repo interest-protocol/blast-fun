@@ -1,6 +1,6 @@
 "use client";
 
-import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/PnlCardButton.tsx";
+import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
 
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { copyProfileLink } from "#web/components/social/profile/share-profile.tsx";

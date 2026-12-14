@@ -1,10 +1,9 @@
 "use client";
 
-import { createContext, use, type ReactNode, Suspense, useState, useTransition } from "react";
+import { Suspense, use, useState, useTransition } from "react";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import type { PnlCard } from "./pnl-card.ts";
-
-export const PnlCardDialog = createContext<((props: { card: PnlCard; onClose: () => void }) => ReactNode) | null>(null);
+import { PnlCardDialog } from "./pnl-card-dialog.ts";
 
 /** Keep the opener focused through the first code load. Only the real sheet takes focus. */
 export function PnlCardButton({ snapshot, coin = false, label }: Readonly<{ label?: string; snapshot: () => PnlCard; coin?: boolean }>) {

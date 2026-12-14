@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
 import { pnlCardDescription, pnlCardSvg, type PnlCard } from "./pnl-card.ts";
 import { pnl } from "./example-pnl.ts";
-import { PnlCardButton, PnlCardDialog } from "./PnlCardButton.tsx";
+import { PnlCardButton } from "./PnlCardButton.tsx";
+import { PnlCardDialog } from "./pnl-card-dialog.ts";
 
 function Preview({ card, onClose }: Readonly<{ card: PnlCard; onClose: () => void }>) {
   return <KitSheet defaultOpen onOpenChange={open => { if (!open) onClose(); }}>
