@@ -21,6 +21,8 @@ const REFUSED_RETRY_MS = 60_000;
 const NOT_READY_RETRY_MS = 5_000;
 /** The backoff starts over only once a socket has stayed up this long (as the relay's `STABLE_MS`). */
 const STABLE_MS = 60_000;
+/** Both reader sockets must make market progress inside the same window. */
+export const MARKET_STALE_MS = 30_000;
 
 /**
  * The Home lanes' own upstream connection (ours): one socket per hints process, holding every pool the
@@ -33,6 +35,9 @@ export class LaneUpstream {
   readonly #connect: () => RelaySocket;
   readonly #expected: ExpectedDeployment;
   readonly #lanes: Pick<HomeLanes, "stats" | "lifecycle" | "curveSnapshot">;
+  readonly #onStale: (stale: boolean) => void;
+  #checkpoint = 0;
+  #progressAt = 0;
   #wanted: readonly string[] = [];
   /** Pools subscribed on the current socket. */
   readonly #held = new Set<string>();
@@ -51,10 +56,12 @@ export class LaneUpstream {
     connect: () => RelaySocket,
     expected: ExpectedDeployment,
     lanes: Pick<HomeLanes, "stats" | "lifecycle" | "curveSnapshot">,
+    onStale: (stale: boolean) => void,
   ) {
     this.#connect = connect;
     this.#expected = expected;
     this.#lanes = lanes;
+    this.#onStale = onStale;
   }
 
   /** The pools to hold, best first; the reader's topic limit keeps the best. Empty closes the socket. */
@@ -147,12 +154,7 @@ export class LaneUpstream {
       case "hello":
         return this.#greet(frame);
       case "pong":
-        clearTimeout(this.#pongDeadline);
-        this.#pongDeadline = undefined;
-        // A socket that dies soon after its hello keeps backing off; one that stayed up starts over.
-        if (this.#ready && Date.now() - this.#readyAt >= STABLE_MS)
-          this.#attempt = 0;
-        return;
+        return this.#pong(frame.market_checkpoint);
       case "snapshot": {
         if (!this.#ready || typeof frame.topic !== "string" || !frame.topic.startsWith("pool:blast_curve:")) return;
         const pool = frame.topic.slice("pool:".length);
@@ -194,10 +196,30 @@ export class LaneUpstream {
     clearTimeout(this.#handshake);
     this.#handshake = undefined;
     this.#ready = true;
-    this.#readyAt = Date.now();
+    this.#readyAt = this.#progressAt = Date.now();
     this.#heartbeat = setInterval(() => this.#ping(), B.heartbeatMs);
     this.#heartbeat.unref?.();
     this.#sync();
+    this.#ping();
+  }
+
+  /** The reader drains subscribed pool updates before its pong. Carry the last good
+   * checkpoint across a reconnect so a lagging replacement cannot declare recovery. */
+  #pong(checkpoint: unknown): void {
+    if (!this.#ready || this.#pongDeadline === undefined) return;
+    clearTimeout(this.#pongDeadline);
+    this.#pongDeadline = undefined;
+    if (Date.now() - this.#readyAt >= STABLE_MS) this.#attempt = 0;
+    // A legacy reader never advertises a checkpoint. Do not mistake its quiet pools for a stall.
+    if (checkpoint === undefined && !this.#checkpoint) return this.#onStale(false);
+    if (typeof checkpoint === "number" && Number.isSafeInteger(checkpoint) && checkpoint > this.#checkpoint) {
+      this.#checkpoint = checkpoint;
+      this.#progressAt = Date.now();
+      this.#onStale(false);
+    } else if (Date.now() - this.#progressAt > MARKET_STALE_MS) {
+      // Retry only this shared reader. Keep browser sockets and their other topics intact.
+      this.#lose("stalled");
+    }
   }
 
   /** Each beat pings, and asks again for pools whose refusal has run out. */
@@ -282,12 +304,13 @@ export class LaneUpstream {
   }
 
   /** The socket failed: reconnect with backoff while the lanes still want pools. */
-  #lose(): void {
+  #lose(reason = "disconnected"): void {
     const held = this.#held.size;
     this.#closeSocket();
     // Lane rows fall back to the read's cadence until the socket is back: say so (at most once per backoff).
     if (this.#wanted.length && !this.#reopen)
       observeMetric("home_lanes.upstream_lost", {
+        reason,
         held,
         wanted: this.#wanted.length,
         attempt: this.#attempt,
@@ -300,6 +323,8 @@ export class LaneUpstream {
       if (this.#wanted.length) this.#open();
     }, delay);
     this.#reopen.unref?.();
+    // Install the retry first. A refused broadcast can synchronously change demand.
+    this.#onStale(true);
   }
 
   #close(): void {
@@ -308,6 +333,8 @@ export class LaneUpstream {
     this.#attempt = 0;
     this.#refused.clear();
     this.#closeSocket();
+    this.#checkpoint = 0;
+    this.#onStale(false);
   }
 
   #closeSocket(): void {

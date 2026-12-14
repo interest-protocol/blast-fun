@@ -99,13 +99,13 @@ export class HomeLaneFeed {
     const result = homeLanesSnapshotSchema.safeParse(JSON.parse(json));
     // An unreadable key counts as no publisher: it ages like a Redis error, and is read again next poll.
     if (!result.success) return this.#age();
-    this.#seen();
-    this.#revision = revision;
     // Newer is a higher revision, or a newer clock (the revision starts over after a Redis flush).
     const latest = this.#latest?.snapshot;
-    if (latest && result.data.revision <= latest.revision && result.data.clock_ms <= latest.clock_ms) return;
-    this.#latest = { json, snapshot: result.data };
+    if (latest && result.data.revision <= latest.revision && result.data.clock_ms <= latest.clock_ms) return this.#age();
     this.#listener?.(result.data);
+    this.#latest = { json, snapshot: result.data };
+    this.#revision = revision;
+    this.#seen();
   }
 
   async #poll(): Promise<void> {
@@ -257,6 +257,16 @@ export class HomeLanes {
       rolls: new Map(), readOwned: new Map(),
     });
     this.#lanes = { new: lane(), graduating: lane(), graduated: lane() };
+  }
+
+  /** Only report published sequences. A new baseline may still be waiting for its first flush. */
+  sequences(): Partial<Record<AppHomeColumn, number>> {
+    const result: Partial<Record<AppHomeColumn, number>> = {};
+    for (const name of APP_HOME_COLUMNS) {
+      const lane = this.#lanes[name];
+      if (lane.listeners.size && lane.loaded && !lane.whole) result[name] = lane.seq;
+    }
+    return result;
   }
 
   /** Whether any tab is on a lane. */

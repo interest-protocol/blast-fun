@@ -446,6 +446,9 @@ test("a lapsed lanes key makes the feed stale; lane tabs hear it, scoped to the 
   await settle();
   value = null;
   await settle();
+  value = JSON.stringify({ ...membership(1, [2]), clock_ms: 4_000 });
+  await settle();
+  assert.deepEqual(seen, [true], "a regressed board cannot clear an outage");
   value = JSON.stringify(membership(2, [1]));
   await settle();
   feed.stop();
@@ -969,4 +972,77 @@ test("a quiet live curve gets its dated tape counts from the pool snapshot, even
   assert.equal(take().add[0].s.n, undefined, "a prior market checkpoint cannot restore another pool's counts");
   later.sub.stop();
   tab.sub.stop();
+});
+
+test("heartbeats carry only flushed lane sequences and leave non-lane clients unchanged", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish, laneUp } = harness();
+  const tab = join();
+  const other = join();
+  hello(sockets[0]!);
+  tab.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  publish(membership(1, [1]));
+  sockets[0]!.receive({ type: "pong" });
+  assert.deepEqual(tab.frames("heartbeat").at(-1).lane_seq, {}, "baseline still queued");
+  const up = laneUp();
+  up.receive({ type: "pong", market_checkpoint: 1 });
+  t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs);
+  up.receive(stats(1, 21, "42.00"));
+  sockets[0]!.receive({ type: "pong" });
+  const first = tab.frames("home_lane").at(-1).seq;
+  assert.deepEqual(tab.frames("heartbeat").at(-1).lane_seq, { new: first });
+  assert.deepEqual(other.frames("heartbeat").at(-1), {});
+  t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs);
+  sockets[0]!.receive({ type: "pong" });
+  assert.deepEqual(tab.frames("heartbeat").at(-1).lane_seq, { new: first + 1 });
+  tab.sub.stop();
+  other.sub.stop();
+});
+
+test("a stopped market checkpoint reconnects only the Home reader and recovery waits for both sources", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish, laneUp, stale } = harness();
+  const tab = join();
+  const other = join();
+  hello(sockets[0]!);
+  publish(membership(1, [1]));
+  const wanted = { pools: [], priceCoins: [], presale: null, homeLanes: ["new"] } as const;
+  tab.sub.set(wanted);
+  const up = laneUp();
+  const states = () => tab.frames("status").filter(frame => frame.home_lanes).map(frame => frame.state);
+  up.receive({ type: "pong", market_checkpoint: 20 });
+  for (let i = 1; i <= 8; i++) {
+    t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs);
+    sockets[0]!.receive({ type: "pong", market_checkpoint: 20 + i });
+    up.receive({ type: "pong", market_checkpoint: 20 });
+  }
+  assert.equal(up.closed, true);
+  assert.equal(sockets[0]!.closed, false);
+  assert.deepEqual(states(), ["fresh", "stale"]);
+  assert.ok(!other.frames("status").some(frame => frame.state === "stale"));
+  const late = join();
+  late.sub.set(wanted);
+  assert.equal(late.frames("status").at(-1).state, "stale");
+  t.mock.timers.tick(400);
+  const replacement = sockets[2]!;
+  replacement.receive({ type: "hello", protocol: 1, provenance: provenance(1) });
+  replacement.receive({ type: "pong", market_checkpoint: 19 });
+  assert.equal(states().at(-1), "stale", "a lagging replica cannot recover the feed");
+  stale(true);
+  t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs);
+  sockets[0]!.receive({ type: "pong", market_checkpoint: 29 });
+  replacement.receive(stats(1, 28, "123.00"));
+  replacement.receive({ type: "pong", market_checkpoint: 29 });
+  assert.deepEqual(states(), ["fresh", "stale"], "board still missing");
+  stale(false);
+  assert.deepEqual(states(), ["fresh", "stale", "fresh"]);
+  assert.equal(tab.frames("home_lane").at(-1).stat[0].m, "123.00");
+  assert.match(new TextDecoder().decode(tab.chunks.at(-1)), /"fresh"/, "catch-up data precedes recovery");
+  replacement.receive({ type: "reconnect" });
+  stale(true);
+  stale(false);
+  assert.equal(states().at(-1), "stale", "the board cannot clear a reader outage");
+  for (const client of [tab, other, late]) client.sub.stop();
+  t.mock.timers.tick(60_000);
+  assert.equal(sockets.length, 3, "no retry once idle");
 });

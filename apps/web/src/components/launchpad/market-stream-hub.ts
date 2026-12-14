@@ -331,7 +331,7 @@ function readObject(data: string): Record<string, unknown> | null {
   }
 }
 
-/** A `status` for the lanes: their membership stopped (`stale`) or is current (`fresh`). False when it changes nothing. */
+/** A `status` for the lanes: membership or market updates stopped (`stale`) or is current (`fresh`). False when it changes nothing. */
 function lanesStatus(connection: Connection, state: unknown): boolean {
   if (state !== "stale" && state !== "fresh") return false;
   const stale = state === "stale";
@@ -400,7 +400,7 @@ function topicStates(connection: Connection, request: MarketStreamRequest, price
   return states;
 }
 
-/** The lanes are live once each is whole on a socket that holds it; `stale` while the relay's upstream lags or their membership stopped. */
+/** The lanes are live once each is whole on a socket that holds it; `stale` while the relay's upstream lags or membership or market updates stopped. */
 function homeLanesState(connection: Connection, lanes: readonly AppHomeColumn[]): MarketStreamState {
   if (!connection.homeLanesSupported) return "unavailable";
   if (connection.upstream === "stale" || connection.lanesStale) return "stale";
@@ -1270,7 +1270,23 @@ export class MarketStreamHub {
       else if (away && away.id === connection.held.presale) away.fence = checkpoint;
     };
     // Anything after an `unavailable` shows this relay keeps the socket open (an older one closes it at once).
-    source.addEventListener("heartbeat", () => { connection.unavailableLast = false; expectHeartbeat(); });
+    source.addEventListener("heartbeat", ({ data }) => {
+      if (!current()) return;
+      connection.unavailableLast = false;
+      expectHeartbeat();
+      const held = connection.held.homeLanes;
+      if (!held?.length || !data) return;
+      // The relay sends each complete batch before the heartbeat. A missing last
+      // part or final delta has no later delta to expose the gap on a quiet lane.
+      const sequences = readObject(data)?.lane_seq;
+      if (!sequences || typeof sequences !== "object") return; // Older gateway.
+      for (const lane of held) {
+        const seq = (sequences as Record<string, unknown>)[lane];
+        if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 0) continue;
+        const state = connection.laneStates.get(lane);
+        if (state?.pending || state?.view?.seq !== seq) return this.reconnect();
+      }
+    });
     source.addEventListener("status", (event) => { if (current()) this.status(connection, event.data ?? ""); });
     source.addEventListener("market", (event) => { if (!current()) return; connection.unavailableLast = false; this.market(connection, event.data ?? ""); });
     // The rank cache can expire while the price socket remains healthy. A new snapshot reestablishes the rank baseline.

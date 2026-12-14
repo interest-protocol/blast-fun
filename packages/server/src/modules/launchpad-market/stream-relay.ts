@@ -43,7 +43,7 @@ import {
 import { projectDiscovery } from "../launchpad-discovery/live.ts";
 import type { HomeRankFeed } from "./home-rank-feed.ts";
 import { HomeLanes, type HomeLaneFeed } from "./home-lanes.ts";
-import { LaneUpstream } from "./lane-upstream.ts";
+import { LaneUpstream, MARKET_STALE_MS } from "./lane-upstream.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeLaneFormat } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { HintSink } from "../../lib/hint-subscription.ts";
@@ -195,8 +195,6 @@ const RETRY_MS = [0, 5_000, 10_000, 30_000] as const;
 const STABLE_MS = 60_000;
 /** A pool the reader does not know is asked again this often. */
 const MISSING_RETRY_MS = 60_000;
-/** With no market progress for this long, browsers are told the stream is `stale`. */
-const STALE_MS = 30_000;
 /** While the upstream reconnects, browsers keep getting heartbeats this long, then fall back on their own. */
 const LOSS_HEARTBEAT_MS = 30_000;
 /** Ends every browser: a bad hello or another deployment's frame. Any other upstream fault is per pool or an upstream loss. */
@@ -467,7 +465,7 @@ export class MarketStreamRelay {
   /** The pools the lanes want, best first; their own upstream holds them while a tab follows a lane. */
   #laneWanted: readonly string[] = [];
   readonly #laneUpstream?: LaneUpstream;
-  /** The lanes' membership stopped updating (`HomeLaneFeed`): lane tabs are told `stale`, scoped by `home_lanes`. */
+  /** The cached board and its dedicated market socket can fail independently. */
   #lanesStale = false;
   constructor(
     connect: () => RelaySocket,
@@ -486,11 +484,24 @@ export class MarketStreamRelay {
         this.#syncLanePools();
       });
       this.#lanes = home;
-      this.#laneUpstream = new LaneUpstream(connect, expected, home);
-      lanes.subscribe((snapshot) => home.apply(snapshot), (stale) => {
+      let boardStale = false;
+      let marketStale = false;
+      const update = () => {
+        const stale = boardStale || marketStale;
+        if (stale === this.#lanesStale) return;
         this.#lanesStale = stale;
+        // Deliver catch-up rows while animation and live status are still suspended.
+        if (!stale && home.listening) home.flush();
         const bytes = this.#lanesStatus();
         for (const client of this.#clients) if (client.lanes.length) this.#send(client, bytes);
+      };
+      this.#laneUpstream = new LaneUpstream(connect, expected, home, (stale) => {
+        marketStale = stale;
+        update();
+      });
+      lanes.subscribe((snapshot) => home.apply(snapshot), (stale) => {
+        boardStale = stale;
+        update();
       });
     }
   }
@@ -563,6 +574,7 @@ export class MarketStreamRelay {
     this.#setPrices(client, priceCoins);
     this.#joinPresale(client, presale);
     this.#send(client, event("status", { state: "connecting" }));
+    if (this.#stale) this.#send(client, event("status", { state: "stale" }));
     this.#joinTopics(client, pools);
     this.#greetHints(client);
     this.#setDiscovery(client, discovery === true);
@@ -648,7 +660,7 @@ export class MarketStreamRelay {
     this.#laneUpstream?.set(this.#lanes?.listening ? this.#laneWanted : []);
   }
 
-  /** The lanes' `status`: `stale` while their membership stopped updating, scoped by `home_lanes`. */
+  /** The lanes' `status`: `stale` while membership or market updates are delayed, scoped by `home_lanes`. */
   #lanesStatus(): Uint8Array {
     return event("status", { state: this.#lanesStale ? "stale" : "fresh", home_lanes: true });
   }
@@ -1248,7 +1260,9 @@ export class MarketStreamRelay {
     if (this.#hintReady) {
       this.#feedPending = false;
       // Confirm the upstream is alive before resetting the browser's deadline.
-      for (const client of this.#clients) this.#send(client, HEARTBEAT);
+      // One shared sequence report per beat catches a lost final delta even on a quiet lane.
+      const lanes = this.#lanes?.listening ? event("heartbeat", { lane_seq: this.#lanes.sequences() }) : HEARTBEAT;
+      for (const client of this.#clients) this.#send(client, client.lanes.length ? lanes : HEARTBEAT);
       return;
     }
     this.#finishHandshake(socket, frame.activity_checkpoint);
@@ -1626,7 +1640,7 @@ export class MarketStreamRelay {
   }
 
   /**
-   * Market progress: any market frame, or a pong whose `market_checkpoint` rose. After `STALE_MS`
+   * Market progress: any market frame, or a pong whose `market_checkpoint` rose. After `MARKET_STALE_MS`
    * without it, browsers are told the stream is `stale`, and `fresh` once it moves. Only a reader
    * whose pongs carry `market_checkpoint` can make the stream stale: a quiet market is not a fault.
    */
@@ -1642,7 +1656,7 @@ export class MarketStreamRelay {
       this.#marketCheckpoint = checkpoint as number;
       return this.#marketProgress();
     }
-    if (this.#marketCheckpoint === null || this.#stale || Date.now() - this.#progressAt <= STALE_MS) return;
+    if (this.#marketCheckpoint === null || this.#stale || Date.now() - this.#progressAt <= MARKET_STALE_MS) return;
     this.#stale = true;
     this.#broadcast({ state: "stale" });
   }
