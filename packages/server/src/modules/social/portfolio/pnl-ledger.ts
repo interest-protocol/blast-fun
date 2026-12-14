@@ -169,10 +169,12 @@ function settledLedger(
   };
 }
 
-/** Three bounded reads per group: period, settled activity, then movements. */
-export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<string, readonly string[]>,
-  holdings: ReadonlyMap<string, WalletHoldings>, scope: LedgerScope = "pnl"): Promise<ReadonlyMap<string, CostBasisLedger>> {
-  const { first_checkpoint: first, market_checkpoint: market, presale_checkpoint: presale } = await readPnlBoundary(db);
+function walletSlices(
+  owners: ReadonlyMap<string, readonly string[]>,
+  holdings: ReadonlyMap<string, WalletHoldings>,
+  first: string,
+  market: string | null,
+) {
   const ledgers = new Map<string, CostBasisLedger>();
   const slices: Slice[] = [];
   for (const [owner_key, addresses] of owners) {
@@ -181,6 +183,14 @@ export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<s
     if (!addresses.length || !cut || !market || BigInt(cut) > BigInt(market) || BigInt(cut) < BigInt(first)) continue;
     slices.push({ owner_key, wallets: [...new Set(addresses)], cut });
   }
+  return { ledgers, slices };
+}
+
+/** Three bounded reads per group: period, settled activity, then movements. */
+export async function readPnlLedgers(db: ReadableDatabase, owners: ReadonlyMap<string, readonly string[]>,
+  holdings: ReadonlyMap<string, WalletHoldings>, scope: LedgerScope = "pnl"): Promise<ReadonlyMap<string, CostBasisLedger>> {
+  const { first_checkpoint: first, market_checkpoint: market, presale_checkpoint: presale } = await readPnlBoundary(db);
+  const { ledgers, slices } = walletSlices(owners, holdings, first, market);
   if (!slices.length) return ledgers;
   const activities = await readActivities(db, slices, scope !== "pnl" ? first : undefined);
   const prepared = new Map<string, ReturnType<typeof prepare>>();
