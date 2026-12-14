@@ -520,10 +520,16 @@ function PooledSaleChart({ sale, market, pool, extras, activity }: Readonly<{
   // The headline and chart hold to the same price read. Other venues have no tracked price history.
   const read = usePresalePoolRead(pool);
   const uncharted = <EmptyState icon={<ChartLineIcon />} title="No price history for this pool yet">The chart starts with the first recorded swap.</EmptyState>;
+  const returns = {
+    "1h": market.windows["1h"]?.change_bps, "6h": market.change_6h_bps,
+    "24h": market.windows["24h"]?.change_bps, "7d": market.change_7d_bps, all: market.change_launch_bps,
+  };
   const frame = (chart: ReactNode) => (
     <div className={coinStyles.market} data-sale-market="">
       <ChartCard head={<PresaleMarketPrice market={market} move={extras.move} activity={activity} />}
-        foot={<PresaleMarketMove market={market} move={extras.move} />}><CoinPageRanges value={{}}>{chart}</CoinPageRanges></ChartCard>
+        foot={<PresaleMarketMove market={market} move={extras.move} />}>
+        <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
+      </ChartCard>
     </div>
   );
   return <CoinPriceCurrencyProvider quoteType={market.quote.type} quoteSymbol={market.quote.symbol}>

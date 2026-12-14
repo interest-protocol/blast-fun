@@ -63,7 +63,7 @@ import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
-import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
+import { HeaderLead } from "#web/components/blast-ui/header-extras.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { GlobeIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
@@ -634,12 +634,6 @@ function CoinBackLink({ origin, tradeJump = true, place = "home" }: Readonly<{ o
   </>;
 }
 
-/** Lends the shell's header this page's back link, and takes it back when the page goes. */
-function HeaderLead({ children }: Readonly<{ children: ReactNode }>) {
-  usePublishHeaderExtras({ buy: null, lead: children });
-  return null;
-}
-
 function coinBackOrigin(origin: string | null | undefined): URL | null {
   if (typeof origin !== "string") {
     return null;
@@ -857,13 +851,24 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
         {pressure}
         <div className={styles.progressCard}><RaiseProgress view={view} tradeId={tradeId} /></div>
       </section> : pressure;
+  if (!chart) return <>{price}{overview}{activity}</>;
+  return <CoinTerminal identity={identity} metadata={metadata} price={price} foot={foot}
+    returns={returns} chart={chart} overview={overview} activity={activity} />;
+}
+
+/** Give the plot and trade controls the same space regardless of the coin's data source. */
+function CoinTerminal({ identity, metadata, price, foot, chart, returns, overview, activity }: Readonly<{
+  identity: ReactNode; metadata: ReactNode; price: ReactNode; foot: ReactNode;
+  chart: ReactNode; returns: CoinReturns; overview: ReactNode; activity: ReactNode;
+}>) {
+  const phone = usePhoneLayout();
   return <>
-    {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false} metadata={phone ? null : metadata} />} foot={foot}>
+    <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false} metadata={phone ? null : metadata} />} foot={foot}>
       <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
       {overview}
-    </ChartCard> : <>{price}{overview}</>}
+    </ChartCard>
     {activity}
-    {phone && chart && <CoinMetadataRow metadata={metadata} />}
+    {phone && <CoinMetadataRow metadata={metadata} />}
   </>;
 }
 
@@ -907,6 +912,15 @@ function homeFdvTiming(
 
 type LegacyMarketInput = Readonly<{ discovery: ReturnType<typeof useLegacyMarket>; decimals: number }>;
 
+// Use only the windows supplied by the existing row and its newer stream.
+function poolReturns(coin: HomeCoin | null, stats: LiveCoinStats | null): CoinReturns {
+  return {
+    "1h": stats?.windows["1h"].changeBps ?? coin?.mobile_market?.change_1h_bps,
+    "6h": stats?.windows["6h"].changeBps,
+    "24h": stats?.changeBps ?? coin?.change_24h_bps,
+  };
+}
+
 function legacyChartSupply(
   { coin, isLoading }: Pick<ReturnType<typeof useHomeCoin>, "coin" | "isLoading">,
   legacy: LegacyMarketInput | undefined,
@@ -941,6 +955,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     holders: shownHolders(stats, coin?.holders),
     fdvUsd,
     supply: legacyChartSupply(source, legacy),
+    returns: poolReturns(coin, stats),
     pending: sourcePending || fdvPending !== undefined,
     asOf,
     /** When the coin launched, where Home knows it. */
@@ -1318,7 +1333,6 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean;
 }>) {
   const origin = useListOrigin(coinType);
-  const phone = usePhoneLayout();
   const graduated = isGraduatedPoolCoin(legacy, major);
   const quoteKey = quote.coinType === SUI_COIN_TYPE ? "sui" : quote.coinType === USDC_COIN_TYPE ? "usdc" : quote.coinType;
   const units = {
@@ -1339,23 +1353,22 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
           <div className={styles.market}>
             <ChartMarketCapSupply value={homeMarket.supply}>
-              <ChartCard head={<CoinChartHeader
+              <CoinTerminal
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
                 price={<PoolMarketPrice coinType={major ? null : coinType} streamed={live.stats} streamJoining={live.joining} units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<TradeHeadline activity={cue} />} />}
-                metadata={phone ? null : metadata} showCurrency={false} />}
-                foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}>
-                <SectionBoundary subject="chart">
-                  <CoinPageRanges value={{}}><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></CoinPageRanges>
-                </SectionBoundary>
-                <MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
-                  volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />
-              </ChartCard>
-              <Card title="Trades">
-                <SectionBoundary subject="trades" key={poolKeys.join()}>
-                  <IndexedPoolTrades trades={trades} units={units} />
-                </SectionBoundary>
-              </Card>
-              {phone && <CoinMetadataRow metadata={metadata} />}
+                metadata={metadata} returns={homeMarket.returns}
+                foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}
+                chart={<SectionBoundary subject="chart">
+                  <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>
+                </SectionBoundary>}
+                overview={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
+                  volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
+                activity={<Card title="Trades">
+                  <SectionBoundary subject="trades" key={poolKeys.join()}>
+                    <IndexedPoolTrades trades={trades} units={units} />
+                  </SectionBoundary>
+                </Card>}
+              />
             </ChartMarketCapSupply>
           </div>
         </CoinPriceCurrencyProvider>

@@ -219,11 +219,11 @@
 }
 
 /*
- * Two columns, never the stacked one. The layout stacks below 52rem (the container query that
- * reorders the areas), and a box pinned in a stacked column is pinned to nothing: all it earns is
+ * Two columns, never the stacked one. The layout stacks below 61.25rem (the same media query
+ * as CoinTradePlacement), and a box pinned in a stacked column is pinned to nothing: all it earns is
  * an inner scroller the reader never asked for.
  */
-@container coin-page (width >= 52rem) {
+@media (width >= 61.25rem) {
   /*
    * The Buy box and the cards under it pin together, as one block.
    *
@@ -507,7 +507,7 @@
 .marketStats .stats { gap: .75rem; }
 .marketStats .stats > div { background: transparent; padding: 0; }
 .marketStats .stats dd { font-size: .9375rem; margin-top: .25rem; font-variant-numeric: tabular-nums; }
-@container coin-page (width < 52rem) {
+@media (760px < width < 61.25rem) {
   .tradeDock {
     position: fixed;
     z-index: 39;
@@ -517,7 +517,16 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: .5rem;
   }
+  .tradeDock::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -.5rem 0 calc(-1 * max(.75rem, env(safe-area-inset-bottom, 0px)));
+    background: linear-gradient(transparent, var(--bg) .5rem);
+    pointer-events: none;
+  }
   .layout:has(.tradeDock) { padding-block-end: 4rem; }
+  .layout:has(.tradeDock) :is(a, button, input, select, [tabindex]) { scroll-margin-block-end: 5rem; }
   .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "market" "aside" "details"; }
   .layout[data-no-market] { grid-template-areas: "aside" "details"; }
 }
@@ -988,7 +997,7 @@
   .page[data-coin-page] .marketChart .pressure { margin-top: .75rem; }
   .page[data-coin-page] .pinZone { gap: .75rem; }
   .page[data-coin-page] .pinZone > .card { padding: 1.5rem; }
-  @container coin-page (width >= 52rem) {
+  @media (width >= 61.25rem) {
     .page[data-coin-page] .layout:has(.terminalHeader) .aside { padding-block-start: var(--coin-banner); }
   }
   @container coin-page (width >= 72rem) {
@@ -1333,3 +1342,22 @@
 .projectDescription { display: grid; gap: .75rem; font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
 .projectDescription p { margin: 0; font-size: inherit; }
 .detailPanel .facts dd { font-variant-numeric: tabular-nums; }
+
+
+/* A trading sale keeps its identity and follow actions above the market card. */
+@media (min-width: 761px) {
+  @container (width >= 46rem) {
+    .market[data-sale-market] .marketChart:has([data-range-tools]) > .marketPriceRow {
+      margin-inline-end: 17rem;
+      min-height: 4rem;
+      position: relative;
+      z-index: 1;
+    }
+  }
+}
+@media (max-width: 760px) {
+  .market[data-sale-market] .marketChart:has([data-compact-chart]) {
+    background: transparent;
+    padding-block: 0;
+  }
+}

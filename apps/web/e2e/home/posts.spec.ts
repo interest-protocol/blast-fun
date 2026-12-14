@@ -283,3 +283,14 @@ for (const frame of FRAMES) {
     assert.deepEqual(cursors, ["more-trades", "more-posts"]);
   });
 }
+
+test("Posts keeps Latest across the phone breakpoint in both directions", async (t) => {
+  const posts = await openPosts(t, "desktop", { waitForLive: false });
+  assert.ok(posts);
+  const { page } = posts;
+  await page.getByRole("tab", { name: "Latest", exact: true }).click();
+  for (const width of [761, 760, 390, 761, 1512]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.getByRole("tab", { name: "Latest", exact: true, selected: true }).waitFor();
+  }
+});

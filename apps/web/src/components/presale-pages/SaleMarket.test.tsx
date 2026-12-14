@@ -595,9 +595,13 @@ test("a graduated pool waits for proof of its price and names its move as the la
   await publish("0.000798", 7);
   await waitFor(() => /\+100\.00% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
   // The price line in the quote coin: the move still follows the live price in dollars, as the market cap above it does.
-  const quote = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent !== "USD")!;
-  await act(async () => quote.click());
-  assert.equal(quote.getAttribute("aria-pressed"), "true");
+  const currency = container.querySelector<HTMLSelectElement>('select[aria-label="Price currency"]');
+  assert.ok(currency);
+  await act(async () => {
+    currency.value = "quote";
+    currency.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  assert.equal(currency.value, "quote");
   assert.match(container.textContent!, /\+100\.00% 24h/, "the quote-coin view keeps the live move");
 });
 

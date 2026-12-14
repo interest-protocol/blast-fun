@@ -115,7 +115,7 @@ test("trading leads with the chart before position feedback, claims, and collaps
   assert.doesNotMatch(html, /<details[^>]*id="presaleHistory"[^>]*\bopen=/);
   assert.ok(html.indexOf('id="presaleHistory"') < html.indexOf(">Raise<"));
   assert.ok(html.indexOf('id="presaleHistory"') < html.indexOf("sale-raise"), "the pre-sale summary stays accessible in history");
-  assert.match(html, />Buy KSTL</);
+  assert.match(html, />Buy</);
   const open = renderToStaticMarkup(<SaleView detail={fixtureDetail("mrdn")} nowMs={FIXTURE_NOW} viewerEntry={null} />);
   assert.doesNotMatch(open, /data-sale-market|id="presaleHistory"/);
   assert.match(open, /Raise/);
@@ -128,7 +128,7 @@ test("a migrated coin with no price or vesting keeps Trade available without inv
   client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "24h"), null);
   const detail = { ...sale, vesting: null, team_vesting: null, presale: { ...sale.presale, price_usd: null, presale_price_usd: null, multiple: null } };
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  assert.match(html, />Buy KSTL</);
+  assert.match(html, />Buy</);
   assert.match(html, /Chart starts with the next trade/);
   assert.doesNotMatch(html, /<h2>Team vesting<\/h2>|Vesting window|Since launch<\/h3>/);
   client.clear();

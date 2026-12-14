@@ -548,3 +548,20 @@ test("phone: Profile opens the public leaderboard and columns stay aligned as th
     await assertLeaderboardLayout(page);
   }
 });
+
+test("coin trading stays reachable as the tablet rail stacks", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", path: `/coin/${encodeURIComponent(COINS.MOON!.coinType)}`, reducedMotion: true });
+  const dock = page.locator("[data-coin-trade-dock]");
+  const ticket = page.locator('section[aria-label="Trade"]');
+  for (const width of [3440, 1512, 980, 979, 820, 761, 760, 390, 320, 768, 1024]) {
+    const height = width === 320 ? 568 : 844;
+    await page.setViewportSize({ width, height });
+    const target = width < 980 ? dock : ticket;
+    await target.waitFor({ state: "visible" });
+    assert.equal(await (width < 980 ? ticket : dock).isVisible(), false);
+    const box = await target.boundingBox();
+    assert.ok(box && box.y >= 0 && box.y < height - 44 && box.x >= 0 && box.x + box.width <= width, `trade at ${width}`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `overflow at ${width}`);
+    if (width < 980) assert.deepEqual(await dock.locator("button").allTextContents(), ["Buy", "Sell"]);
+  }
+});

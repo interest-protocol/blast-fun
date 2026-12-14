@@ -401,13 +401,13 @@
    full plot width so candle density is based on the actual drawing area. */
 @media (min-width: 761px) {
   @container (width >= 46rem) {
-    :global([data-coin-page]:not([data-sale-page])) .chartHost:has([data-range-tools]) { margin-block-start: -4rem; }
+    :global([data-coin-page]) .chartHost:has([data-range-tools]) { margin-block-start: -4rem; }
   }
-  :global([data-coin-page]:not([data-sale-page])) .compactHead:has([data-range-tools]) {
+  :global([data-coin-page]) .compactHead:has([data-range-tools]) {
     justify-content: flex-end;
     min-block-size: 3.5rem;
   }
-  :global([data-coin-page]:not([data-sale-page])) .compactTools[data-range-tools] {
+  :global([data-coin-page]) .compactTools[data-range-tools] {
     flex: 0 1 auto;
     gap: .25rem;
     align-items: center;

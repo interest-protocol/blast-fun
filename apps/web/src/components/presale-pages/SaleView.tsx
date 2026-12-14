@@ -28,6 +28,7 @@ import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 
 import clsx from "clsx";
+import { HeaderLead } from "#web/components/blast-ui/header-extras.tsx";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -139,7 +140,7 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
   const origin = useListOrigin(`${route}?${search?.toString() ?? ""}`);
   const url = useSyncExternalStore(subscribeNavigationUrl, navigationUrl, serverNavigationUrl);
   const back = contextualBack(url, origin, listed ? GRADUATED_BACK : PRESALES_BACK);
-  return (
+  const bar = (
     <div className={cx("backbar")} data-page-head="">
       <Link
         href={back.href}
@@ -155,6 +156,7 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
       </Link>
     </div>
   );
+  return listed ? <><HeaderLead>{bar}</HeaderLead>{bar}</> : bar;
 }
 
 function FollowSale({ detail, compact }: Readonly<{ detail: SocialPresaleDetail; compact: boolean }>) {
