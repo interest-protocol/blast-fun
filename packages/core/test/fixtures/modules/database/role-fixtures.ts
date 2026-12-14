@@ -32,6 +32,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.activity",
   "chain_read_v1.curve_sell_returns",
   "chain_read_v1.blast_pnl_activity",
+  "chain_read_v1.blast_pnl_inventory",
   "chain_read_v1.blast_pnl_period",
   "chain_read_v1.checkpoint_headers",
   "chain_read_v1.coin_balances",
@@ -561,6 +562,39 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER VIEW chain_read_v1.blast_pnl_activity OWNER TO blast_indexer;
   REVOKE ALL ON chain_read_v1.blast_pnl_activity FROM PUBLIC;
   GRANT SELECT ON chain_read_v1.blast_pnl_activity TO blast_web, blast_watcher, blast_social, blast_replica;
+  CREATE TABLE blast_infra_fixture.balance_integrals (
+    coin_type text, owner text, checkpoint bigint, tx_slot bigint, balance numeric,
+    PRIMARY KEY (coin_type,owner,checkpoint,tx_slot)
+  );
+  CREATE TABLE blast_infra_fixture.balance_history_faults (coin_type text PRIMARY KEY);
+  CREATE TABLE blast_infra_fixture.balance_history_coverage (first_checkpoint bigint, checkpoint bigint);
+  INSERT INTO blast_infra_fixture.balance_history_coverage VALUES (1,9223372036854775807);
+  ALTER TABLE blast_infra_fixture.balance_integrals OWNER TO blast_indexer;
+  ALTER TABLE blast_infra_fixture.balance_history_faults OWNER TO blast_indexer;
+  ALTER TABLE blast_infra_fixture.balance_history_coverage OWNER TO blast_indexer;
+  CREATE VIEW chain_read_v1.blast_pnl_inventory AS
+  SELECT a.*, prior.checkpoint AS previous_change,
+         coalesce(current_point.balance, prior.balance, 0)::numeric AS balance_after,
+         coalesce(c.first_checkpoint <= p.first_checkpoint AND c.checkpoint >= a.checkpoint
+           AND NOT EXISTS (SELECT FROM blast_infra_fixture.balance_history_faults f WHERE f.coin_type = a.coin_type), false)
+           AS inventory_covered
+  FROM chain_read_v1.blast_pnl_activity a
+  CROSS JOIN chain_read_v1.blast_pnl_period p
+  LEFT JOIN blast_infra_fixture.balance_history_coverage c ON true
+  LEFT JOIN LATERAL (
+      SELECT b.checkpoint, b.balance FROM blast_infra_fixture.balance_integrals b
+      WHERE b.coin_type = a.coin_type AND b.owner = a.actor AND b.checkpoint < a.checkpoint
+      ORDER BY b.checkpoint DESC, b.tx_slot DESC LIMIT 1
+  ) prior ON true
+  LEFT JOIN LATERAL (
+      SELECT b.balance FROM blast_infra_fixture.balance_integrals b
+      WHERE b.coin_type = a.coin_type AND b.owner = a.actor AND b.checkpoint = a.checkpoint
+      ORDER BY b.tx_slot DESC LIMIT 1
+  ) current_point ON true;
+
+  ALTER VIEW chain_read_v1.blast_pnl_inventory OWNER TO blast_indexer;
+  REVOKE ALL ON chain_read_v1.blast_pnl_inventory FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.blast_pnl_inventory TO blast_watcher;
   CREATE VIEW chain_read_v1.presale_lifecycle AS
   SELECT presale_id, state, digest, timestamp_ms, checkpoint FROM blast_infra_fixture.presale_lifecycle;
   CREATE VIEW chain_read_v1.presales AS

@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { SMART_MONEY_PATH } from "@blast/core/modules/social/contracts/smart-money.ts";
+import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import {
+  createActivityStreamFixture,
+  activityWallets,
+  activityOrigin,
+  activityAssets,
+} from "../../../../test/fixtures/workspace/activity-stream-fixture.ts";
+
+const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
+
+test(
+  "Smart Money only publishes migrated presale cards, names and cursors to eligible public readers",
+  { skip: !databaseUrl },
+  async () => {
+    const fixture = await createActivityStreamFixture(databaseUrl!, Date.now());
+    const { admin, now } = fixture;
+    const request = (query: string, trading = true) =>
+      fixture.routes(trading).SMART_MONEY(
+        new Request(activityOrigin + SMART_MONEY_PATH + "?" + query, {
+          headers: { "x-forwarded-for": "203.0.113.94" },
+        }),
+        testClient("203.0.113.94"),
+      );
+    const read = async (query = "callsign=maya") => {
+      const response = await request(query);
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    try {
+      assert.equal((await request("callsign=maya")).status, 503);
+      assert.equal((await request("callsign=maya", false)).status, 404);
+      for (const bad of [
+        "",
+        "positions=malformed",
+        "wallet=0x1",
+        "callsign=maya&coin=x",
+        "callsign=maya&before=999",
+        "positions=1:1:1:0&positions=2:2:2:2",
+      ]) {
+        assert.equal((await request(bad)).status, 400);
+      }
+      await admin.query(
+        `INSERT INTO social_worker_state(name,value,updated_at)
+      SELECT 'smart-money',jsonb_build_object('ready',true,'first','1','deployment',deployment_fingerprint,
+        'after',ARRAY['1000'],'asOfMs',$1::bigint),now() FROM chain_read_v1.watermark`,
+        [now],
+      );
+      await admin.query("UPDATE social_accounts SET portfolio_public=true");
+      await admin.query(
+        `INSERT INTO social_smart_positions
+      SELECT w,$1,$2,900,0,true,0,0,false,31e18,0,0,false,1,31,31 FROM unnest($3::text[]) w`,
+        [activityAssets.coin, now - 120000, [activityWallets.public, activityWallets.private, activityWallets.late]],
+      );
+      await admin.query(
+        `INSERT INTO social_smart_trades
+      SELECT '900:'||n||':0:0', ARRAY[900,n,0,0],$1,$2,$3,'tx','bluefin','sell',10,'SUI',20,2,1e18,1e18
+      FROM generate_series(1,31) n`,
+        [activityWallets.public, activityAssets.coin, now - 120000],
+      );
+      assert.deepEqual((await read()).trades, []);
+      await admin.query("UPDATE blast_infra_fixture.presales SET lifecycle='migrated'");
+      const page = await read();
+      assert.equal(page.wallets[0].wallet, null);
+      assert.equal(page.wallets[0].callsign, "maya");
+      assert.equal(page.wallets[0].smart, true);
+      assert.equal(page.trades.length, 30);
+      assert.equal(page.trades[0].wallet, null);
+      assert.equal((await read("callsign=maya&before=" + page.next)).trades.length, 1);
+      for (const wallet of [activityWallets.private, activityWallets.late]) {
+        assert.deepEqual((await read("wallet=" + wallet)).wallets, []);
+      }
+      await admin.query("UPDATE social_accounts SET portfolio_public=false");
+      const hidden = await read("wallet=" + activityWallets.public);
+      assert.deepEqual(hidden.trades, []);
+      assert.equal(hidden.next, null);
+      assert.deepEqual((await read("positions=900:1:0:0")).trades, []);
+      await admin.query("UPDATE social_accounts SET portfolio_public=true");
+      await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1", [CREATE_TEST_SUI_QUOTE_TYPE]);
+      assert.deepEqual((await read()).wallets, []);
+      await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint=2");
+      assert.equal((await request("callsign=maya")).status, 503);
+    } finally {
+      await fixture.close();
+    }
+  },
+);

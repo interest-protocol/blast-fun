@@ -1,0 +1,254 @@
+/** The activity kinds the basis reads, in the order the log can hold them. */
+export const COST_BASIS_KINDS = ["presale_commit", "presale_claim", "trade_buy", "trade_sell", "trade_unresolved"] as const;
+export type CostBasisKind = (typeof COST_BASIS_KINDS)[number] | "pnl_opening_balance" | "pnl_opening_commitment";
+
+/**
+ * The most activity rows read per wallet (the oldest first). A wallet with
+ * more makes every basis of its account unknown rather than wrong: this bounds a synchronous
+ * read. The Smart Money worker persists the book across pages instead.
+ */
+export const COST_BASIS_ROWS_PER_WALLET = 10_000;
+
+/** One activity row as the basis reads it: amounts are atoms and USD as `numeric` text. */
+export type CostBasisRow = Readonly<{
+  /** False for a known incomplete flow, null for a raw synthetic trade with no classification. */
+  accounting_complete?: boolean | null;
+  kind: CostBasisKind;
+  /**
+   * The position the row belongs to, and the book's key: the coin on this
+   * ledger (a presale row takes the coin that sale delivers), the launch's
+   * asset id on the PnL ledger (`pnl-ledger.ts`, which unifies a coin with the
+   * presale it came from), the sale itself on a read already kept to one sale
+   * (`holders.ts`) — the same position under whichever name its reader uses,
+   * and `coinBasisFigures` answers either.
+   */
+  asset_id: string;
+  /** The presale a commit and the claim it pays belong to; null for a coin that never had one. */
+  presale_id: string | null;
+  actor: string;
+  quote_amount: string;
+  coin_amount: string | null;
+  quote_refund: string | null;
+  usd_value: string | null;
+}>;
+
+/** The account's rows in chain order, and whether some wallet had more than the read takes. */
+export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncated: boolean }>;
+
+const USD_PLACES = 18;
+const ATOMS = /^(0|[1-9][0-9]*)$/;
+export const DECIMAL = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
+
+export function atomsOf(text: string | null): bigint | null {
+  return text !== null && ATOMS.test(text) ? BigInt(text) : null;
+}
+
+/** A non-negative decimal as an integer of 10⁻¹⁸ dollars (half up past 18 places, which blast-infra never writes). */
+export function usdOf(text: string | null): bigint | null {
+  const match = text === null ? null : DECIMAL.exec(text);
+  if (!match) return null;
+  const fraction = match[2] ?? "";
+  const kept = BigInt(match[1] + fraction.slice(0, USD_PLACES).padEnd(USD_PLACES, "0"));
+  return (fraction[USD_PLACES] ?? "0") >= "5" ? kept + 1n : kept;
+}
+
+/** `a × b / c`, half up; all non-negative and `c` positive. */
+export function mulDiv(a: bigint, b: bigint, c: bigint): bigint {
+  return (2n * a * b + c) / (2n * c);
+}
+
+/** One coin's average-cost state after the ledger, before it is measured against the balance. */
+export type CoinLedgerState = Readonly<{
+  asset_id: string;
+  /** Atoms the ledger accounts for: acquired less disposed. */
+  tracked: bigint;
+  /** 10⁻¹⁸ dollars paid for `tracked`. */
+  basis: bigint;
+  /** Part of `tracked` came with no price (an unpriced commitment or buy). */
+  unknown: boolean;
+  /** Proceeds less cost of everything sold, 10⁻¹⁸ dollars, signed; null once some sale's cost or proceeds is unknown. */
+  realised: bigint | null;
+  /**
+   * Everything sold, whatever it cost: the atoms and their proceeds in 10⁻¹⁸ dollars. Null once some sale's amount
+   * or proceeds is unknown. A sale of tokens with no known cost still has known proceeds, so this can be known
+   * where `realised` is not.
+   */
+  exits: Readonly<{ sold: bigint; proceeds: bigint }> | null;
+}>;
+
+/**
+ * What a presale delivered to the account, summed over its wallets that
+ * claimed: the tokens claimed and the commitments' USD that bought them.
+ * Calls use only this acquisition, excluding later market buys (OA-9;
+ * R3-32-AC-5).
+ */
+export type PresaleAcquisition = Readonly<{ presale_id: string; tokens: bigint; basis: bigint; unknown: boolean }>;
+
+export type CostBasisBook = Readonly<{
+  coins: ReadonlyMap<string, CoinLedgerState>;
+  presales: ReadonlyMap<string, PresaleAcquisition>;
+  /**
+   * The coin each presale in the ledger delivered (its rows name both), so a
+   * position, which is keyed by its presale, finds its coin's state.
+   */
+  saleCoins: ReadonlyMap<string, string>;
+  /** Some wallet's history was longer than the read: every basis is unknown. */
+  truncated: boolean;
+}>;
+
+type MutableCoin = { -readonly [K in keyof CoinLedgerState]: CoinLedgerState[K] };
+type MutableAcquisition = { -readonly [K in keyof PresaleAcquisition]: PresaleAcquisition[K] };
+export type Commitments = { quote: bigint; usd: bigint; unpriced: boolean };
+
+/**
+ * Applies the rule to the account's rows in chain order. Per coin (keyed by
+ * `asset_id`, the coin the indexer stamps on every row), across all the
+ * account's wallets as one holding, so a transfer between them changes
+ * nothing.
+ */
+export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
+  const book = createBasisAccumulator();
+  for (const row of ledger.rows) book.apply(row);
+  return { coins: book.coins, presales: book.presales, saleCoins: book.saleCoins, truncated: ledger.truncated };
+}
+
+/** A worker resumes a wallet/coin pair between committed pages. Portfolio reads start empty. */
+export function createBasisAccumulator() {
+  const coins = new Map<string, MutableCoin>();
+  const presales = new Map<string, MutableAcquisition>();
+  const saleCoins = new Map<string, string>();
+  const commitments = new Map<string, Commitments>();
+  const coin = (assetId: string): MutableCoin => {
+    let state = coins.get(assetId);
+    if (!state) coins.set(assetId, (state = { asset_id: assetId, tracked: 0n, basis: 0n, unknown: false, realised: 0n, exits: { sold: 0n, proceeds: 0n } }));
+    return state;
+  };
+  const acquire = (state: MutableCoin, atoms: bigint, usd: bigint | null) => {
+    state.tracked += atoms;
+    if (usd === null) state.unknown = true;
+    else state.basis += usd;
+  };
+
+  // The sale a commit and the claim it pays share; a row with no presale is its coin's alone.
+  const saleOf = (row: CostBasisRow) => row.presale_id ?? row.asset_id;
+  // A wallet's commitments to a presale, which its claim prices.
+  const walletKey = (row: CostBasisRow) => `${saleOf(row)}|${row.actor}`;
+  const claimTokens = (row: CostBasisRow) => {
+    const tokens = atomsOf(row.coin_amount) ?? 0n;
+    if (tokens === 0n) return; // a refund only (a cancelled sale): nothing acquired
+    const commit = commitments.get(walletKey(row));
+    const refund = atomsOf(row.quote_refund) ?? 0n;
+    // The commitments' USD that bought the tokens: the share not refunded.
+    const paid = !commit || commit.unpriced || commit.quote === 0n || refund > commit.quote
+      ? null
+      : mulDiv(commit.usd, commit.quote - refund, commit.quote);
+    acquire(coin(row.asset_id), tokens, paid);
+    const sale = saleOf(row);
+    const acquisition = presales.get(sale) ?? { presale_id: sale, tokens: 0n, basis: 0n, unknown: false };
+    acquisition.tokens += tokens;
+    if (paid === null) acquisition.unknown = true;
+    else acquisition.basis += paid;
+    presales.set(sale, acquisition);
+    return;
+  };
+
+  // Quantity held before launch, with no prelaunch acquisition cost or profit imported.
+  const openingBalance = (row: CostBasisRow) => {
+    const tokens = atomsOf(row.coin_amount);
+    if (tokens !== null && tokens > 0n) acquire(coin(row.asset_id), tokens, null);
+  };
+
+  const commitQuote = (row: CostBasisRow) => {
+    const key = walletKey(row);
+    const commit = commitments.get(key) ?? { quote: 0n, usd: 0n, unpriced: false };
+    const usd = usdOf(row.usd_value);
+    commit.quote += atomsOf(row.quote_amount) ?? 0n;
+    if (usd === null) commit.unpriced = true;
+    else commit.usd += usd;
+    commitments.set(key, commit);
+  };
+
+  const buyTokens = (row: CostBasisRow) => {
+    const tokens = atomsOf(row.coin_amount);
+    if (tokens === null || tokens === 0n) return;
+    acquire(coin(row.asset_id), tokens, usdOf(row.usd_value));
+  };
+
+  const sellTokens = (row: CostBasisRow) => {
+    const sold = atomsOf(row.coin_amount);
+    if (sold === 0n) return;
+    const state = coin(row.asset_id);
+    const proceeds = usdOf(row.usd_value);
+    state.exits = state.exits === null || sold === null || proceeds === null
+      ? null
+      : { sold: state.exits.sold + sold, proceeds: state.exits.proceeds + proceeds };
+    if (sold === null) {
+      state.realised = null;
+      return;
+    }
+    if (state.tracked === 0n) {
+      // Tokens the ledger never saw arrive (a transfer in): what they cost is unknown.
+      state.realised = null;
+      return;
+    }
+    const held = state.tracked;
+    const unknownBefore = state.unknown;
+    let cost: bigint;
+    if (sold >= held) {
+      // Everything the ledger accounts for is gone; nothing of unknown cost is left in it.
+      cost = state.basis;
+      state.basis = 0n;
+      state.tracked = 0n;
+      state.unknown = false;
+    } else {
+      const kept = mulDiv(state.basis, held - sold, held);
+      cost = state.basis - kept;
+      state.basis = kept;
+      state.tracked = held - sold;
+    }
+    // Selling more than the ledger saw arrive: some of it came by a transfer in, at no known cost.
+    const profit = proceeds === null || unknownBefore || sold > held ? null : proceeds - cost;
+    state.realised = state.realised === null || profit === null ? null : state.realised + profit;
+    // A later closed lot can have a known result even when a prior sale was unpriced.
+    return profit;
+  };
+
+  function apply(row: CostBasisRow) {
+    // A presale's rows name its coin, so a position keyed by the presale finds the coin's state.
+    if (row.presale_id !== null) saleCoins.set(row.presale_id, row.asset_id);
+    switch (row.kind) {
+      case "pnl_opening_commitment": {
+        // A later claim mixes prelaunch funding with any postlaunch contributions.
+        commitments.set(walletKey(row), { quote: 0n, usd: 0n, unpriced: true });
+        break;
+      }
+      case "pnl_opening_balance": {
+        openingBalance(row);
+        break;
+      }
+      case "trade_unresolved": {
+        const state = coin(row.asset_id);
+        state.unknown = true;
+        state.realised = null;
+        state.exits = null; // it may have been a sale
+        break;
+      }
+      case "presale_commit": {
+        commitQuote(row);
+        break;
+      }
+      case "presale_claim": {
+        claimTokens(row);
+        break;
+      }
+      case "trade_buy": {
+        buyTokens(row);
+        break;
+      }
+      case "trade_sell": {
+        return sellTokens(row);
+      }
+    }
+  }
+  return { apply, coins, presales, saleCoins, commitments, walletKey };
+}
