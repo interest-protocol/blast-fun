@@ -4,7 +4,7 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { createContext, lazy, Suspense, useContext, useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CollectIcon, CreatorIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -34,7 +34,6 @@ import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import styles from "./bonding-coin.module.css";
 
-export const CreatorChain = createContext<PoolFeeSetup | null>(null);
 const EditCoin = lazy(() => import("./EditCoin.tsx").then(({ EditCoin }) => ({ default: EditCoin })));
 
 type Launch = Readonly<{ launchId: string; name: string }>;
@@ -168,8 +167,7 @@ function FeeSummary(props: FeeTotals) {
   </>;
 }
 
-function CreatorHeading({ launch, units, metadataCapId, visible }: FeePanel & { visible: boolean }) {
-  const setup = useContext(CreatorChain);
+function CreatorHeading({ launch, units, metadataCapId, visible, setup }: FeePanel & { visible: boolean }) {
   const viewer = useSocialViewer();
   const active = viewer.signedIn && !viewer.sessionPending;
   return <div className={styles.creatorTitle}>
@@ -181,7 +179,7 @@ function CreatorHeading({ launch, units, metadataCapId, visible }: FeePanel & { 
   </div>;
 }
 
-type FeePanel = Fees & Readonly<{ metadataCapId?: string | null; recipientPending: boolean; capId: string | null }>;
+type FeePanel = Fees & Readonly<{ setup?: PoolFeeSetup | null; metadataCapId?: string | null; recipientPending: boolean; capId: string | null }>;
 
 export function CreatorFees(props: FeePanel) {
   const panel = useRef<HTMLElement>(null);

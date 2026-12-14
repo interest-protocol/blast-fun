@@ -71,7 +71,7 @@ import { useCoinTrade } from "./use-coin-trade.ts";
 import { CoinPositionProvider, CoinPositionSlot } from "./CoinPosition.tsx";
 import { HolderLine } from "./HolderLine.tsx";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
-import { CreatorChain, CreatorFees } from "./CreatorFees.tsx";
+import { CreatorFees } from "./CreatorFees.tsx";
 import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { ChartLastTrade, TradeHeadline } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
@@ -1142,7 +1142,7 @@ function coinPageMarket(page: CoinPage, view: View) {
   const marketCatchingUp = venueMarketCatchingUp(page);
   const marketOffline = marketCatchingUp && coinMarketOffline(page);
   const showMarket = !marketOffline || view.coin !== null || view.pool !== null;
-  return { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, checkpoint: provenance?.checkpoint ?? null };
+  return { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, showTheses: !showMarket || marketOffline, checkpoint: provenance?.checkpoint ?? null };
 }
 
 /**
@@ -1350,7 +1350,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   </div>;
 }
 
-function CoinCreatorFees({ launchId, view, details, expected }: Readonly<{
+function CoinCreatorFees({ launchId, view, details, expected, setup }: Readonly<{
+  setup: PoolFeeSetup | null;
   launchId: string; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null;
 }>) {
   const { fresh, identity, memeDecimals, quoteDecimals } = view;
@@ -1361,6 +1362,7 @@ function CoinCreatorFees({ launchId, view, details, expected }: Readonly<{
       recipientPending={fresh?.creatorRecipient != null}
       capId={fresh?.curveFeeCapId ?? null}
       metadataCapId={fresh?.creatorMetadataCapId}
+      setup={setup}
       expected={expected}
       units={{ ...identity, iconUrl: identity.iconUrl || details?.iconUrl, memeDecimals, quoteDecimals }}
     />
@@ -1412,14 +1414,14 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
   activityAnchored?: boolean;
 }>) {
   const view = coinView(page);
-  const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, checkpoint } = coinPageMarket(page, view);
+  const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, showTheses, checkpoint } = coinPageMarket(page, view);
+  const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
   return <div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.launcher ?? null}>
-    <CreatorChain value={creator}>
     <CoinPositionProvider>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
         {showMarket ? (
@@ -1434,16 +1436,15 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
         <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol} markets
           checks={<>
             <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
-            {showMarket && <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />}
+            {showMarket && fees}
           </>} />
         <div className={styles.details} id="coin-details" tabIndex={-1}>
           <CoinDetails key={page.launchId} launchId={page.launchId} poolFees={graduated ? creator : null} view={view} graduated={graduated} details={details} />
-          {(!showMarket || marketOffline) && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
-          {!showMarket && <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />}
+          {showTheses && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
+          {!showMarket && fees}
         </div>
       </div>
     </CoinPositionProvider>
-    </CreatorChain>
     </WalletTradesProvider>
     </BondPreview>
   </div>;

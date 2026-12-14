@@ -108,28 +108,31 @@ function useSaveCoin({ chain, target, before, address, close }: FormProps) {
     running.current = true;
     setError("");
     try {
-      const result = receipt ?? pendingEdit(receiptKey) ?? await submit(after);
-      if ("error" in result) return setError(result.error ?? "Couldn’t save changes.");
-      setStatus("Confirming changes");
-      const confirmation = await confirmCoinEdit(chain, chain.deployment, target, result);
-      if (confirmation.status === "succeeded" || confirmation.status === "failed") {
-        recordEdit(receiptKey, result, true);
-        setReceipt(null);
-      }
-      if (confirmation.status === "succeeded") {
-        router.refresh();
-        if (mounted.current) {
-          close();
-          toast("Coin updated");
-        }
-      } else {
-        setError(confirmation.message);
-      }
+      await saveOrCheck(after);
     } catch {
       setError("Couldn’t verify the update. Check your connection and try again.");
-    } finally {
-      running.current = false;
-      setStatus("");
+    }
+    running.current = false;
+    setStatus("");
+  }
+
+  async function saveOrCheck(after: CoinFields) {
+    const result = receipt ?? pendingEdit(receiptKey) ?? await submit(after);
+    if ("error" in result) return setError(result.error ?? "Couldn’t save changes.");
+    setStatus("Confirming changes");
+    const confirmation = await confirmCoinEdit(chain, chain.deployment, target, result);
+    if (confirmation.status === "succeeded" || confirmation.status === "failed") {
+      recordEdit(receiptKey, result, true);
+      setReceipt(null);
+    }
+    if (confirmation.status === "succeeded") {
+      router.refresh();
+      if (mounted.current) {
+        close();
+        toast("Coin updated");
+      }
+    } else {
+      setError(confirmation.message);
     }
   }
 
@@ -161,6 +164,7 @@ function useSaveCoin({ chain, target, before, address, close }: FormProps) {
 }
 
 function EditForm(props: FormProps) {
+  const id = useId();
   const { before, symbol, target } = props;
   const { save, error, status, receipt } = useSaveCoin(props);
   const [draft, setDraft] = useState(receipt?.after ?? before);
@@ -182,15 +186,15 @@ function EditForm(props: FormProps) {
       <div><strong>${symbol}</strong><p>The ticker is permanent.</p></div>
     </div>
     <fieldset disabled={!!status || pending}>
-      <label>Name
-        <TextField value={draft.name} required maxLength={LAUNCH_NAME_MAX} onChange={event => setDraft({ ...draft, name: event.target.value })} />
+      <label htmlFor={id + "-name"}>Name
+        <TextField id={id + "-name"} value={draft.name} required maxLength={LAUNCH_NAME_MAX} onChange={event => setDraft({ ...draft, name: event.target.value })} />
       </label>
-      <label>Description
-        <TextArea rows={3} resize="none" maxLength={LAUNCH_DESCRIPTION_MAX} value={draft.description}
+      <label htmlFor={id + "-description"}>Description
+        <TextArea id={id + "-description"} rows={3} resize="none" maxLength={LAUNCH_DESCRIPTION_MAX} value={draft.description}
           onChange={event => setDraft({ ...draft, description: event.target.value })} />
       </label>
-      <label>Logo URL
-        <TextField inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="https://" value={draft.iconUrl}
+      <label htmlFor={id + "-logo"}>Logo URL
+        <TextField id={id + "-logo"} inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="https://" value={draft.iconUrl}
           onChange={event => setDraft({ ...draft, iconUrl: event.target.value })} />
       </label>
     </fieldset>
