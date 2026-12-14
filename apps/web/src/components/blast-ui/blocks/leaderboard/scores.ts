@@ -20,8 +20,11 @@ export function ranked(scores: SmartMoneyScore[]): Player[] {
     )
     .map((s, i) => ({ ...s, rank: i + 1 }));
 }
-export const nameOf = (p: Player) =>
-  p.callsign ? "@" + p.callsign : shortAddress(p.wallet);
+export const nameOf = (p: Player, suiName?: string | null, compact = false) =>
+  p.callsign
+    ? "@" + p.callsign
+    : (suiName ??
+      (compact ? shortAddress(p.wallet, 4, 3) : shortAddress(p.wallet)));
 export function money(value: string | null, signed = true) {
   if (value == null) return "—";
   const text = readablePrice(value.replace(/^-/, ""));
