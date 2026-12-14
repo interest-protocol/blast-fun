@@ -103,7 +103,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   };
   const router = { bfcacheId: "test", push() {}, replace() {}, back() {}, forward() {}, prefetch() {}, hmrRefresh() {}, refresh() { refreshed += 1; } };
   const panel = () => container.querySelector('section[aria-label="Creator fees"]');
-  const button = () => panel()?.querySelector("button");
+  const button = () => panel()?.querySelector<HTMLButtonElement>("button:not([aria-expanded])");
   function Fund() {
     useShellAction("openFund", () => {
       fundOpens += 1;
@@ -131,17 +131,18 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
     await act(async () => settleQueries(client));
   }
 
-  const quoteRow = () => [...(panel()?.querySelectorAll("tbody tr:first-child > *") ?? [])].map(cell => cell.textContent);
+  const quoteRow = () => panel()?.querySelector("li:first-child > div:first-child")?.textContent;
+  const details = () => panel()?.querySelector<HTMLButtonElement>("button[aria-expanded]");
   await render();
   assert.equal(feeReads, 0, "the ledger adds no requests above the chart");
   await act(async () => inView(true));
   await act(async () => settleQueries(client));
-  assert.deepEqual(quoteRow(), ["SUI", "2", "0", "2"]);
+  assert.equal(quoteRow(), "SUI2");
   assert.equal(button(), null);
   assert.equal(eligibilityReads, 0);
   await render("launcher");
   assert.equal(button(), null);
-  assert.deepEqual(quoteRow(), ["SUI", "2", "0", "2"]);
+  assert.equal(quoteRow(), "SUI2");
   await render("recipient");
   assert.equal(feeReads, 1, "wallet changes reuse public figures");
   assert.equal(button()?.textContent, "Set up wallet");
@@ -155,7 +156,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
 
   await render("launcher");
   assert.equal(button(), null);
-  assert.deepEqual(quoteRow(), ["SUI", "2", "0", "2"]);
+  assert.equal(quoteRow(), "SUI2");
   status = "stale";
   await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });
   await render("recipient");
@@ -164,21 +165,29 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   status = "fresh";
   await act(async () => button()?.click());
   await waitFor(() => button()?.textContent === "Claim fees", "the fresh balance after retry");
-  assert.deepEqual(quoteRow(), ["SUI", "2", "0", "2"]);
+  assert.equal(quoteRow(), "SUI2");
   await act(async () => button()?.click());
   await waitFor(() => button()?.disabled, "the withdrawn balance to disable withdrawals");
   assert.deepEqual(actions, ["claim_creator_caps", "claim_launch_fees"]);
-  assert.deepEqual(quoteRow(), ["SUI", "2", "2", "0"]);
+  assert.equal(quoteRow(), "SUI0");
   pool = { accrued: 1_000_000_000n, claimed: 0n, outstanding: 1_000_000_000n };
   await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });
   const poolAction = () => panel()?.querySelector<HTMLButtonElement>('[data-claim="claim_launch_lp_fees"]');
   await waitFor(() => poolAction()?.textContent === "Claim pool fees", "pool claim after graduation");
+  assert.equal(quoteRow(), "SUI1");
   assert.ok(button()?.disabled, "the spent curve cannot be claimed again");
   await act(async () => poolAction()?.click());
   await waitFor(() => panel()?.querySelectorAll("button:disabled").length === 2, "pool claim settles");
   assert.deepEqual(actions, ["claim_creator_caps", "claim_launch_fees", "claim_launch_lp_fees"]);
   await render("launcher");
-  assert.deepEqual(quoteRow(), ["SUI", "2", "2", "0", "SUI", "1", "1", "0"]);
+  assert.equal(quoteRow(), "SUI0");
+  assert.doesNotMatch(panel()?.textContent ?? "", /Earned/);
+  await act(async () => details()?.click());
+  assert.equal(details()?.getAttribute("aria-expanded"), "true");
+  assert.match(panel()?.textContent ?? "", /Curve 0 · Earned 2 · Claimed 2/);
+  assert.match(panel()?.textContent ?? "", /Pool 0 · Earned 1 · Claimed 1/);
+  await act(async () => details()?.click());
+  assert.equal(details()?.getAttribute("aria-expanded"), "false");
   assert.equal(button(), null, "changing wallets drops withdrawal rights");
   await render();
   assert.equal(button(), null);

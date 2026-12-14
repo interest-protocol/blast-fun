@@ -721,8 +721,10 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
       <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<>
-          <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />
-          {phone && <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />}
+          {phone && <>
+            <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />
+            <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
+          </>}
           {activity}
         </>}
         identity={identity} metadata={<CoinHeaderMetadata page={page} view={view} details={details} />}
@@ -1428,7 +1430,10 @@ export function BondingCoinScreen({ page, details, poolFees, verified = false, s
           </CoinPriceCurrencyProvider>
         ) : null}
         <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol} markets
-          checks={<CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />} />
+          checks={<>
+            <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
+            {showMarket && <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />}
+          </>} />
         <div className={styles.details} id="coin-details" tabIndex={-1}>
           <CoinDetails key={page.launchId} launchId={page.launchId} poolFees={poolFees} view={view} graduated={graduated} details={details} />
           {(!showMarket || marketOffline) && <Disclosure title="Theses">{slot("theses")}</Disclosure>}

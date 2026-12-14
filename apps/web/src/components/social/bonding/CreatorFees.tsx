@@ -4,9 +4,11 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
+import { CollectIcon, CreatorIcon } from "#web/components/blast-ui/Icons.tsx";
+import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
@@ -102,35 +104,69 @@ function WithdrawFees({ launch, curve, pool, refresh }: Withdrawal) {
   function action({ meme, quote }: VaultParty, vault: boolean, label: string) {
     const target = launchClaimTarget(launch, { vault, claimed: `${meme.claimed}:${quote.claimed}` });
     if (!claimPathSupports(path, target.kind)) return null;
-    return <div><ClaimButton quiet claims={claims} target={target} label={label}
+    return <div><ClaimButton quiet claims={claims} target={target} leadingIcon={pool ? undefined : <CollectIcon />} label={label}
       disabled={meme.outstanding === ZERO && quote.outstanding === ZERO} keepVisible /></div>;
   }
-  return <div className={styles.feeActions}>
+  return <div className={styles.creatorFeeActions}>
     {action(curve, false, pool ? "Claim curve fees" : "Claim fees")}
     {pool && action(pool, true, "Claim pool fees")}
   </div>;
 }
 
-function Ledger({ share, units, label }: Readonly<{ share: VaultParty; units: FeeUnits; label: string }>) {
+type FeeTotals = Readonly<{ units: FeeUnits; creator: VaultParty; pool?: VaultParty }>;
+
+function FeeToken({ units, creator, pool, token, expanded }: FeeTotals & Readonly<{ token: "quote" | "meme"; expanded: boolean }>) {
   const { amountsHidden } = useShellPrefs();
-  const amount = (atoms: bigint, decimals: number | null) =>
-    amountsHidden ? HIDDEN_AMOUNT : decimals === null ? NO_VALUE : formatAmountShort(atoms, decimals);
-  return (
-    <table className={styles.creatorFeeAmounts}>
-      <caption className="sr-only">{label} creator fees</caption>
-      <thead><tr><th scope="col">{label}</th><th scope="col">Earned</th><th scope="col">Claimed</th><th scope="col">Unclaimed</th></tr></thead>
-      <tbody>
-        {(["quote", "meme"] as const).map((token) => {
-          const decimals = token === "quote" ? units.quoteDecimals : units.memeDecimals;
-          return <tr key={token}>
-            <th scope="row">{token === "quote" ? units.quoteSymbol : units.symbol}</th>
-            {(["accrued", "claimed", "outstanding"] as const).map((field) =>
-              <td key={field}>{amount(share[token][field], decimals)}</td>)}
-          </tr>;
-        })}
-      </tbody>
-    </table>
-  );
+  const quote = token === "quote";
+  const decimals = quote ? units.quoteDecimals : units.memeDecimals;
+  const symbol = quote ? units.quoteSymbol : units.symbol;
+  const coinType = quote ? units.quoteType : units.coinType;
+  const iconUrl = quote ? null : units.iconUrl ?? null;
+  const amount = (atoms: bigint) => amountsHidden ? HIDDEN_AMOUNT : decimals === null ? NO_VALUE : formatAmountShort(atoms, decimals);
+  // Only like-denominated amounts are added. Each claim still uses its own source.
+  const unclaimed = creator[token].outstanding + (pool?.[token].outstanding ?? ZERO);
+  function history(share: VaultParty, source: string) {
+    const { accrued, claimed, outstanding } = share[token];
+    return <p key={source}>
+      {pool && <strong>{source} {amount(outstanding)} · </strong>}
+      Earned {amount(accrued)} · Claimed {amount(claimed)}
+    </p>;
+  }
+  return <li>
+    <div className={styles.feeToken}>
+      <span className={styles.feeMark} data-initial={Array.from(symbol)[0]} aria-hidden="true">
+        <CoinMark coin={{ key: coinType || symbol, coinType: coinType ?? undefined, symbol, iconUrl }} size={22} />
+      </span>
+      <span>{symbol}</span>
+      <strong data-zero={unclaimed === ZERO && !amountsHidden}>{amount(unclaimed)}</strong>
+    </div>
+    {expanded && <div className={styles.feeHistory}>
+      {history(creator, "Curve")}
+      {pool && history(pool, "Pool")}
+    </div>}
+  </li>;
+}
+
+function FeeSummary(props: FeeTotals) {
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  return <>
+    <div className={styles.feeHeading}>
+      <CreatorHeading />
+      <DisclosureButton variant="ghost" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>Details</DisclosureButton>
+    </div>
+    <div id={id} className={styles.feeSummary}>
+      <p id={id + "-label"}>Unclaimed fees</p>
+      <ul aria-labelledby={id + "-label"}>
+        <FeeToken {...props} token="quote" expanded={expanded} />
+        <FeeToken {...props} token="meme" expanded={expanded} />
+      </ul>
+    </div>
+  </>;
+}
+
+function CreatorHeading() {
+  return <h2><span><CreatorIcon /></span>Creator</h2>;
 }
 
 type FeePanel = Fees & Readonly<{ recipientPending: boolean; capId: string | null }>;
@@ -145,7 +181,6 @@ export function CreatorFees(props: FeePanel) {
     return () => observer.disconnect();
   }, []);
   return <section ref={panel} className={styles.creatorFees} aria-label="Creator fees">
-    <h2>Creator fees</h2>
     <FeeBalances {...props} visible={visible} />
   </section>;
 }
@@ -191,18 +226,16 @@ function FeeBalances({ launch, expected, units, recipientPending, capId, visible
   const rights = signedIn && recipientPending && claimPathSupports(path, "claim_creator_caps")
     ? <ClaimRights key={key} launch={launch} /> : null;
   if (isError) return <>
+    <CreatorHeading />
     <div className={styles.feeDelay}>
       <span role="status">Fees delayed · Retrying automatically</span>
       <Button size="sm" variant="ghost" loading={isFetching} loadingLabel="Checking fees" onClick={() => void refetch()}>Refresh</Button>
     </div>
     {rights}
   </>;
-  if (!data) return <><SkeletonLine label="Checking fees" />{rights}</>;
+  if (!data) return <><CreatorHeading /><SkeletonLine label="Checking fees" />{rights}</>;
   return <>
-    <div className={styles.feeLedgers}>
-      <Ledger share={data.creator} units={units} label="Curve" />
-      {data.pool && <Ledger share={data.pool} units={units} label="Pool" />}
-    </div>
+    <FeeSummary units={units} creator={data.creator} pool={data.pool} />
     {rights}
     {signedIn && !recipientPending && capId && (claimPathSupports(path, "claim_launch_fees") || (data.pool && claimPathSupports(path, "claim_launch_lp_fees"))) &&
       <OwnedFees key={key} visible={visible} capId={capId} launch={launch} curve={data.creator} pool={data.pool} refresh={() => void refetch()} />}

@@ -2,7 +2,7 @@
 
 import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, type ReactNode } from "react";
 
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
@@ -32,6 +32,7 @@ type ClaimButtonProps = Readonly<{
   describedBy?: string;
   small?: boolean;
   quiet?: boolean;
+  leadingIcon?: ReactNode;
   disabled?: boolean;
   keepVisible?: boolean;
 }>;
@@ -54,6 +55,7 @@ function ClaimAction({
   describedBy,
   small = false,
   quiet = false,
+  leadingIcon,
   disabled = false,
   view,
 }: Omit<ClaimButtonProps, "keepVisible"> & Readonly<{ view: ClaimView }>) {
@@ -78,16 +80,19 @@ function ClaimAction({
           if (!inactive) claims.run(target);
         }}
       >
-        <LoadingIndicator label={progressLabel} loading={busy}>{done ? progress : label}</LoadingIndicator>
+        <LoadingIndicator label={progressLabel} loading={busy}>{done ? progress : <>{leadingIcon}{label}</>}</LoadingIndicator>
       </ButtonBase>
-      {!small && view.state === "failed" ? (
-        view.code === "rejected" ? (
-          <p className={styles.cancelled} data-claim-refusal={view.code} key="cancelled" role="status">{view.message}</p>
-        ) : (
-          <p className={styles.refusal} data-claim-refusal={view.code} key="refusal" role="alert">{view.message}</p>
-        )
-      ) : null}
+      {!small && <ClaimFeedback view={view} />}
     </>
+  );
+}
+
+function ClaimFeedback({ view }: Readonly<{ view: ClaimView }>) {
+  if (view.state !== "failed") return null;
+  return view.code === "rejected" ? (
+    <p className={styles.cancelled} data-claim-refusal={view.code} key="cancelled" role="status">{view.message}</p>
+  ) : (
+    <p className={styles.refusal} data-claim-refusal={view.code} key="refusal" role="alert">{view.message}</p>
   );
 }
 

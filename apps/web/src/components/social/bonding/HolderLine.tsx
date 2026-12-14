@@ -13,7 +13,7 @@ import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { CoinPosition } from "./CoinPosition.tsx";
-import { holderLine } from "./holder-line.ts";
+import { holderLine, type HolderLine as PositionLine } from "./holder-line.ts";
 import styles from "./bonding-coin.module.css";
 
 const ZERO_ATOMS = 0n;
@@ -25,7 +25,7 @@ const NOT_READY_POLL_MS = new Map([["syncing", 15_000], ["stale", 60_000]]);
 /** Show only the active wallet's open position. The balance and PnL reads
  * can resolve in either order after a trade. Require agreement in atoms before
  * displaying any basis or gain. A transfer with unknown costs stays unknown. */
-export function HolderLine({ coinType, capUsd, units }: Readonly<{ coinType: string | null; capUsd: string | null; units?: { symbol: string; memeDecimals: number } | null }>) {
+export function HolderLine({ coinType, capUsd, units }: Readonly<{ coinType: string | null; capUsd: string | null; units?: PositionUnits | null }>) {
   const supply = useContext(ChartMarketCapSupply);
   const { amountsHidden } = useShellPrefs();
   const viewer = useSocialViewer();
@@ -37,12 +37,15 @@ export function HolderLine({ coinType, capUsd, units }: Readonly<{ coinType: str
   const holding = phone ? phoneHolding : held;
   const { asset, isFetching } = useWalletPosition(coinType ?? "", canRead ? holding : null, getAccessToken);
   if (!canRead || !holding) return null;
-  const amount = units && compactFigure(holding.atoms.toString(), units.memeDecimals);
-  const balance = amount && units ? `${amount} ${units.symbol}` : null;
+  const balance = formatHolding(holding.atoms, units);
   // A verified wallet quantity remains useful while indexing catches up. Never infer its cost.
   const current = asset ?? (balance ? { tracked_balance: holding.atoms.toString(), basis_usd: null } : null);
   const line = holderLine(current, supply.atoms, capUsd);
   if (!line) return isFetching ? <span className={styles.holderLine} data-holder-line="" aria-hidden /> : null;
+  return <PositionSummary line={line} balance={balance} />;
+}
+
+function PositionSummary({ line, balance }: Readonly<{ line: PositionLine; balance: string | null }>) {
   if (line.basis === null) return <CoinPosition line={line} balance={balance} label="Your position">
     <span className={styles.holderLine} data-holder-line="">You hold {line.value} · Cost unavailable</span>
   </CoinPosition>;
@@ -51,6 +54,14 @@ export function HolderLine({ coinType, capUsd, units }: Readonly<{ coinType: str
     <span>Entry at current supply {line.entry} </span>
     <span className={styles.priceChange} data-direction={line.tone === "flat" ? undefined : line.tone}><span className="sr-only">Profit or loss </span>{line.pnl} · {line.percent}</span>
   </span></CoinPosition>;
+}
+
+type PositionUnits = Readonly<{ symbol: string; memeDecimals: number }>;
+
+function formatHolding(atoms: bigint, units?: PositionUnits | null) {
+  if (!units) return null;
+  const amount = compactFigure(atoms.toString(), units.memeDecimals);
+  return amount ? `${amount} ${units.symbol}` : null;
 }
 
 // The rail and the closed phone sheet have different balance sources. Both
