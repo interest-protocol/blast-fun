@@ -83,6 +83,7 @@ export type QuickBuySetting = Readonly<{
   held?: string | null;
   /** True when a press signs a trade, so it waits for the signing wallet; a presale join opens its sheet and never waits. */
   signs: boolean;
+  onIntent?: () => void;
 }>;
 
 /** A trade that just landed on a coin, shown once as a bubble when `id` changes. */

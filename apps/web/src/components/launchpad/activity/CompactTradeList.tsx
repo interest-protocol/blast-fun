@@ -1,3 +1,4 @@
+import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode, type RefObject } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
@@ -231,7 +232,7 @@ function NoVisibleTrades({ state, filter, onShow, failure, emptyTitle }: Readonl
   </EmptyState>;
   if (state === "onlySmall") return <OnlySmallTrades filter={filter} onShow={onShow} />;
   if (state === "hidden") return <SmallTradesHidden filter={filter} onShow={onShow} />;
-  return <EmptyState compact title={emptyTitle} />;
+  return <EmptyState compact icon={<ChartLineIcon />} title={emptyTitle}>New trades will appear here.</EmptyState>;
 }
 
 function tradeFailureCode(failure: TradeReadFailure) {

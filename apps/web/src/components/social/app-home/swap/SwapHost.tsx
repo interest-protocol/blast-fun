@@ -15,11 +15,11 @@
  * open (see `SwapCurve.tsx`).
  */
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { use, useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { lazy, Suspense, use, useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS } from "@blast/core/web/contracts/trades.ts";
-import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/curve-trade-provider-model.ts";
+import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/amount.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -44,10 +44,26 @@ import {
   pickedCoin, pickerView, portfolioCoinViews, PRESETS, quickPicks, SLIPPAGE_ERROR, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
   type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
-import { CurveSwap } from "./SwapCurve.tsx";
 import { trendingSwapMarkets } from "./swap-market-model.ts";
 import { curveCandidate, curveRoute, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin, type CurveRoute } from "./swap-curve-model.ts";
 import { useSwapTrading, type SwapTradeEnd } from "./use-swap-trading.ts";
+
+// Keep the chain client and signer off the board and ordinary swaps. While the module
+// loads, the same pending view as the launch lookup keeps the form visible and trading off.
+const CurveSwap = lazy(() => import("./SwapCurve.tsx").then(
+  ({ CurveSwap }) => ({ default: CurveSwap }),
+  () => ({ default: CurveUnavailable }),
+));
+
+// Only a failed download reaches this view. The swap remains dismissible with no signer mounted.
+function CurveUnavailable({ pair, children }: React.ComponentProps<typeof import("./SwapCurve.tsx").CurveSwap>) {
+  return <>{children({
+    ...waitingControls(pair),
+    warning: "Couldn’t load trading. Reload the page to try again.",
+    cta: { label: "Reload page", enabled: true, busy: false, action: "retry" },
+    press: () => window.location.reload(),
+  })}</>;
+}
 
 type SwapRequest = SwapOpen & Readonly<{ id: number }>;
 export type SwapHostProps = Readonly<{
@@ -163,9 +179,11 @@ function SwapSession(props: SessionProps) {
       if (next.pay.coinType !== pair.pay.coinType) setField(typedAmount(switchedAmount(next, route.direction), next.pay.decimals));
     };
     return (
-      <CurveSwap active={active} coin={route.coin} direction={route.direction} field={field} key={`${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} onReset={() => setField(typedAmount("", pair.pay.decimals))} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
-        {(controls) => <SwapView controls={controls} state={state} />}
-      </CurveSwap>
+      <Suspense fallback={<SwapView controls={waitingControls(pair)} state={state} />}>
+        <CurveSwap active={active} coin={route.coin} direction={route.direction} field={field} key={`${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} onReset={() => setField(typedAmount("", pair.pay.decimals))} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
+          {(controls) => <SwapView controls={controls} state={state} />}
+        </CurveSwap>
+      </Suspense>
     );
   }
   if (route.kind === "pending") return <SwapView controls={waitingControls(pair)} state={state} />;

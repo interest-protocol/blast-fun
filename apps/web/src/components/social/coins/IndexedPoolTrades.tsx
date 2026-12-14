@@ -1,5 +1,6 @@
 "use client";
 
+import { SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useEffect, useMemo, useState } from "react";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { useQueries, type QueryClient } from "@tanstack/react-query";
@@ -229,7 +230,7 @@ export function IndexedPoolTrades({ trades, units }: Readonly<{
   </EmptyState>;
   if (!rows.length) {
     if (failure) return failure;
-    return trades.pending ? <TradeListSkeleton /> : <EmptyState title="No swaps indexed yet">New swaps will appear here.</EmptyState>;
+    return trades.pending ? <TradeListSkeleton /> : <EmptyState icon={<SwapIcon />} title="No swaps indexed yet">New swaps will appear here.</EmptyState>;
   }
   return <><TradeList rows={rows.slice(0, RECENT_TRADES_LIMIT)} availableRows={rows}
     units={units} explorer={explorer} next={null} quotes={quotes} hold={(keep) => setHeld(keep ? view : null)} />{failure}</>;

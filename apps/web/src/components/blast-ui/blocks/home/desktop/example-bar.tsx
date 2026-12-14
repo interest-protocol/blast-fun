@@ -203,14 +203,14 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
     setTimeout(() => setPending(null), 1500);
   };
   const money = signedIn ? <>
-    <DesktopBalance loading={who === "loading"} onWallet={() => undefined}
-      portfolio={who === "loading" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, unpriced, ...popover("portfolio") })} />
+    <DesktopBalance onWallet={() => undefined}
+      portfolio={examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, unpriced, ...popover("portfolio") })} />
     {preset}
+    <AddressPill />
   </> : preset;
   return (
     <>
-      <DesktopHeader buy={shownBuy} money={money} onSignIn={() => undefined}
-        walletSwitcher={signedIn ? <AddressPill /> : undefined}
+      <DesktopHeader buy={shownBuy} money={who === "loading" ? null : money} onSignIn={() => undefined}
         account={signedIn ? {
           menu: ACCOUNT_MENU.map((item) => item.label === "Hotkeys" ? { ...item, onPress: () => setOpen("shortcuts") } : item),
           menuOpen: menu,
@@ -254,7 +254,7 @@ function examplePortfolio(empty: boolean, view: Readonly<{
 
 /** A stand-in for Home's address pill (`HomeWalletSwitcher`, which reads the signed-in session). */
 function AddressPill() {
-  return <Chip aria-label="Wallet 0x7a3f…c91e" num><WalletIcon />0x7a3f…c91e</Chip>;
+  return <Chip aria-label="Wallet 0x7a3f…c91e" data-header-wallet="" num><WalletIcon />0x7a3f…c91e</Chip>;
 }
 
 /** The header alone at the board's bar width. */

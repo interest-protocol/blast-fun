@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
@@ -15,7 +16,7 @@ import { livePins, pinSort, useCoinPins } from "../coins/coin-pins";
 import { CoinRow } from "../coins/SideCoins";
 import { useWalletCoins } from "../coins/use-wallet";
 import { useSocialViewer } from "../SignInGate";
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon } from "#web/components/blast-ui/Icons.tsx";
+import { WalletIcon, ArrowDownIcon, ArrowUpIcon, BridgeIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useBridge } from "../bridge/bridge-context.tsx";
 import styles from "./WalletCard.module.css";
 
@@ -96,7 +97,12 @@ function WalletRows({ coins, hidden, pins, onOpen }: Readonly<{ coins: readonly 
       </div>
     );
   const pay = paymentCoins(coins, pins, hideSmallBalances);
-  if (pay.length === 0) return <p className={styles.empty}>Small balances hidden.</p>;
+  if (pay.length === 0) {
+    const filtered = hideSmallBalances && paymentCoins(coins, pins, false).length > 0;
+    return <EmptyState icon={<WalletIcon />} compact title={filtered ? "Small balances hidden" : "No SUI or USDC here"}>
+      {filtered ? "Show small balances in Portfolio to see them." : "Deposit SUI or USDC to see your balance."}
+    </EmptyState>;
+  }
   return (
     <div className={styles.rows}>
       {pay.map((coin) => <CoinRow coin={coin} hidden={hidden} key={coin.key} onOpen={() => onOpen(coin.key)} />)}

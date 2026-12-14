@@ -46,7 +46,8 @@ test("T-007-AC-6 (AC-064): one unlabelled public list of post cards with paging 
 test("T-007: an empty feed offers the next action; a failed server read leaves the first page to the browser", () => {
   const empty = list({ items: [], next_cursor: null });
   // The shared empty state, framed on its own card, with the next action.
-  assert.match(empty, /<div class="empty card"><p class="title">Nothing here yet<\/p>/);
+  assert.match(empty, /<div class="empty card">/);
+  assert.match(empty, /<p class="title">No posts yet<\/p>/);
   assert.match(empty, /href="\/presale"/);
   assert.doesNotMatch(empty, /<ol/);
   const pending = list(null);
@@ -54,7 +55,7 @@ test("T-007: an empty feed offers the next action; a failed server read leaves t
   assert.equal(pending.match(/aria-label="Loading post"/g)?.length, 3);
   assert.match(pending, /role="status"[^>]*>Loading posts…/);
   assert.match(pending, /aria-busy="true"/);
-  assert.doesNotMatch(pending, /Nothing here yet|Show more/);
+  assert.doesNotMatch(pending, /No posts yet|Browse presales|Show more/);
 });
 
 test("UI-02: a visitor's feed has no follow buttons and its rockets link to sign-in; a signed-in viewer's are buttons", () => {

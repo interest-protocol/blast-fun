@@ -72,11 +72,3 @@
     scroll-padding-block: 7rem calc(9.5rem + env(safe-area-inset-bottom, 0px));
   }
 }
-
-/* Keep the speaker clear of both wallet slots and the sticky tab controls. */
-.tickerRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  padding-inline-end: .5rem;
-}

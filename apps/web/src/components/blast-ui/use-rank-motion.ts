@@ -98,9 +98,14 @@ export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: st
     const list = root.current;
     if (!list) return;
     const before = previous.current;
-    const reduce = instantFeedback() || document.visibilityState === "hidden";
+    // Row offsets can force layout. No coordinates are needed for an instant update.
+    if (instantFeedback() || document.visibilityState === "hidden") {
+      cancelAnimations(animations.current);
+      previous.current = null;
+      if (!holding) restoring.current = false;
+      return;
+    }
     if (order !== undefined && before?.order === order && before.group === group && !restoring.current) {
-      if (reduce) cancelAnimations(animations.current);
       return;
     }
     const rows = Array.from(list.children).filter((row): row is HTMLElement => row instanceof HTMLElement);
@@ -110,7 +115,7 @@ export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: st
     previous.current = holding && before ? { ...before, rows: positions } : { view, group, order, rows: positions };
     const restored = restoring.current;
     if (!holding) restoring.current = false;
-    if (!before || before.group !== group || reduce || restored) {
+    if (!before || before.group !== group || restored) {
       cancelAnimations(animations.current);
       return;
     }

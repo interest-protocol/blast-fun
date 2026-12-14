@@ -22,7 +22,7 @@ const short = (type: string) => type.replace(/^0x0+/, "0x");
 const laneRows = (page: Page, lane: string) => page.locator(".lane-hd", { has: page.getByRole("heading", { name: lane, exact: true }) }).locator("xpath=..").locator(".lr2");
 const corner = (page: Page) => page.getByRole("group", { name: "Sound and links" });
 const cornerSound = (page: Page) => corner(page).getByRole("button", { name: /^Sound, / });
-const presetPill = (page: Page) => page.locator("[data-header-preset]");
+const presetPill = (page: Page) => page.locator("button[data-header-preset]");
 
 /** Opens a header or toolbar popover; its controls are then found on the page (one popover is open at a time). */
 async function openPopover(page: Page, trigger: Locator, title: string): Promise<Page> {

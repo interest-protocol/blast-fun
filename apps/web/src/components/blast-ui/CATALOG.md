@@ -673,7 +673,7 @@ The phone Home's sticky 60 px header (`header.bar`): the helmet home and the wal
 
 [blocks/home/phone/PhoneListCard.tsx](blocks/home/phone/PhoneListCard.tsx) · examples [blocks/home/phone/PhoneListCard.example.tsx](blocks/home/phone/PhoneListCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneListCard`
 
-Home's list on the phone: the rounded card holding the rows (or the grid of cards), the "loading more" spinner under them, and a line of text when a list is empty.
+Home's list on the phone: the rounded card holding the rows (or the grid of cards), the "loading more" spinner under them, and one empty state inside the active page.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -684,7 +684,7 @@ Home's list on the phone: the rounded card holding the rows (or the grid of card
 
 [blocks/home/phone/PhoneProfileMenu.tsx](blocks/home/phone/PhoneProfileMenu.tsx) · examples [blocks/home/phone/PhoneProfileMenu.example.tsx](blocks/home/phone/PhoneProfileMenu.example.tsx) · `/dev/ui#blocks/home/phone/PhoneProfileMenu`
 
-The tab bar's profile ball and the menu it opens above the bar: Profile, Notifications (which left the phone header's bell, Jose 2026-12-11) and Quick Buy settings.
+Keep sound available to guests without exposing private profile links.
 
 | Example | Title | Frame |
 | --- | --- | --- |

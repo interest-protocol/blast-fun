@@ -206,6 +206,12 @@ export function GatedAction({
   );
 }
 
+/** A signed-in viewer can still need a callsign before using their account. */
+export function ContinueSetup() {
+  const gate = useSignInGate();
+  return <ButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="primary">Continue setup</ButtonLink>;
+}
+
 /** The header's sign-in link for a visitor, returning to the current path; nothing once signed in. */
 export function SignInLink({ className, variant }: Readonly<{ className?: string; variant?: ButtonLinkProps["variant"] }>) {
   const gate = useSignInGate();

@@ -7,7 +7,7 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import clsx from "clsx";
-import { RouteLink as Link } from "../../../NavigationLink.tsx";
+import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import type { HTMLAttributes, ReactNode, RefCallback } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
@@ -181,7 +181,7 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
     <span className={clsx("gc-qb", tradeStyles.pair, quickSell && tradeStyles.card, styles.actions)} data-long-preset={(quickBuy?.amount?.length ?? 0) > 8 || undefined}>
       {quickBuy ? (
         <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
-          disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
+          disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} onIntent={quickBuy.onIntent}
           tip={quickBuyTip(quickBuy, true)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
       ) : null}
       {quickSell}

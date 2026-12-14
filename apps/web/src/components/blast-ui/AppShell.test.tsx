@@ -65,14 +65,14 @@ test("the rail is the helmet, Launch, then Home, Swap, Portfolio, Search and Mor
   assert.doesNotMatch(rail.outerHTML, /href="\/competitions"|href="\/presale"|Profile|Settings|Collapse sidebar/);
   const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   assert.match(bar, /<button(?=[^>]*aria-keyshortcuts="\/")(?=[^>]*aria-label="Search")(?=[^>]*title="Search \(\/\)")[^>]*>/);
-  // Home's dock carries the sound control; every other page has one Audio menu beside the top bar's Search.
+  // The phone header leads to Sound through Profile, including before hydration.
   assert.equal(document.querySelector('button[aria-label^="Sound, effects "]'), null);
   const other = new JSDOM(shell({}, "/settings")).window.document;
-  const audio = other.querySelectorAll('button[aria-label^="Sound, effects "]');
-  assert.equal(audio.length, 1);
-  assert.equal(audio[0]!.previousElementSibling?.getAttribute("aria-label"), "Search");
-  assert.equal(audio[0]!.getAttribute("aria-haspopup"), "dialog");
-  assert.equal(audio[0]!.querySelector("svg")?.getAttribute("aria-hidden"), "true");
+  assert.equal(other.querySelector('button[aria-label^="Sound, effects "]'), null);
+  assert.ok(other.querySelector('header button[aria-label="Account menu"][aria-haspopup="menu"]'));
+  const guest = new JSDOM(shell({ signedIn: false, viewer: null }, "/settings")).window.document;
+  assert.ok(guest.querySelector('header button[aria-label="Profile menu"][aria-haspopup="menu"]'));
+  assert.ok(guest.querySelector('header a.topbarSignin'));
   assert.equal(other.querySelector("audio"), null, "the player is created only after opt-in");
   assert.doesNotMatch(html, /cozy-vinyl-groove\.mp3/, "never requests the track on page load");
 });

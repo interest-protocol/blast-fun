@@ -1,3 +1,4 @@
+import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { shortUtcDate } from "#web/components/blast-ui/date-label.ts";
 import type {
   ReferralAccounting as Accounting,
@@ -87,7 +88,7 @@ export function ReferralAccounting({
           </dl>;
         })
       ) : !compact ? (
-        <EmptyState title={emptyLabel}>
+        <EmptyState icon={<WalletIcon />} title={emptyLabel}>
           {pending ? null : "Earn from trade and presale fees."}
         </EmptyState>
       ) : (

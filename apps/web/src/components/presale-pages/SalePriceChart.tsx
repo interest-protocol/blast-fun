@@ -1,5 +1,6 @@
 "use client";
 
+import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -48,7 +49,7 @@ function PriceHistory({ points, loading, failed, fetching, hasHistory, retry, qu
   // The empty plot frame (its axes and gridlines) is the skeleton: the chart draws into the same box.
   if (loading) return <SkeletonRegion className={cx(presaleSlots.tradingChartLoading)} label="Loading price history">{null}</SkeletonRegion>;
   const title = points.length === 1 ? "More trades fill the chart" : hasHistory ? "Quiet in this period" : "Chart starts with the next trade";
-  return <EmptyState role="status" title={title} />;
+  return <EmptyState icon={<ChartLineIcon />} role="status" title={title} />;
 }
 
 export function SalePriceChartView({ history, loading, failed = false, fetching = false, retry, window, windows = WINDOWS, onWindow, trade, note }: Readonly<{

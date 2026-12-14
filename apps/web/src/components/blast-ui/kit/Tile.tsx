@@ -49,6 +49,8 @@ export type TileProps = Readonly<{
   face?: boolean;
   /** Keep loaded market artwork on the surrounding surface. */
   unframed?: boolean;
+  /** Defer repeated list artwork outside the browser's loading range. */
+  loading?: "eager" | "lazy";
   size?: TileSize;
   /** Cuts a ring of the surface colour around the tile, for a tile laid over another. */
   cut?: boolean;
@@ -96,7 +98,7 @@ function settleTileImage(image: HTMLImageElement | null, url: string, fail: (url
  * site's image policy (`coinLogoUrl`), stays transparent until it decodes and falls back to the
  * letter after a failure.
  */
-export function Tile({ symbol, src, toneKey, tone, face, unframed, size = "default", cut, className, decorative }: TileProps) {
+export function Tile({ symbol, src, toneKey, tone, face, unframed, loading, size = "default", cut, className, decorative }: TileProps) {
   const images = useCoinImages();
   const { url, brandShape } = tileArtwork({ toneKey, src }, images.failed);
   const art = face ? tileFace(toneKey ?? symbol) : null;
@@ -105,7 +107,7 @@ export function Tile({ symbol, src, toneKey, tone, face, unframed, size = "defau
     <span aria-hidden={decorative || undefined} className={classes} data-brand-shape={brandShape} data-unframed={unframed || undefined} data-face={art?.["data-face"]} data-tone={art ? undefined : (tone ?? tileTone(toneKey ?? symbol))}>
       {url ? (
         // Public metadata can use any HTTPS host; the tile reserves the size.
-        <CoinMedia alt="" data-coin-img="" data-coin-brand={brandShape} decoding="async" key={`${brandShape ?? "artwork"}:${url}`} referrerPolicy="no-referrer" src={url}
+        <CoinMedia alt="" data-coin-img="" data-coin-brand={brandShape} decoding="async" loading={loading} key={`${brandShape ?? "artwork"}:${url}`} referrerPolicy="no-referrer" src={url}
           onError={() => images.fail(url)}
           onLoad={({ currentTarget: image }) => showTileImage(image, () => images.fail(url))}
           ref={(image) => settleTileImage(image, url, images.fail)} />
@@ -193,7 +195,7 @@ export function TileRing({ form, progress, ...tile }: TileRingProps) {
   const label = line || typeof progress !== "number" ? {} : { role: "img", "aria-label": `Bonding ${bondingPercent(Math.max(progress, 0))}%` };
   return (
     <span aria-hidden={line || undefined} className={ring.wrap}>
-      <Tile {...tile} decorative={!line} face={tile.face ?? form === "desktop"} size={line ? "sm" : "default"} unframed />
+      <Tile loading="lazy" {...tile} decorative={!line} face={tile.face ?? form === "desktop"} size={line ? "sm" : "default"} unframed />
       {fill !== null ? (
         <svg {...label} {...ringColor(fill)} className={clsx("lr-rsvg", ringColor(fill).className)} data-t={ringTier(fill)} height={ring.box} viewBox={view} width={ring.box}>
           <path className="tr" d={ring.d} pathLength={100} />

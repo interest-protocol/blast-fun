@@ -1,3 +1,4 @@
+import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
@@ -54,7 +55,7 @@ export function ReceivedSchedules({ nowMs, hasSchedule }: Readonly<{ nowMs: numb
     <h3 className={styles.claimsH} id="pf-received">Schedules paying you</h3>
     {read.isError ? <EmptyState compact heading={3} role="alert" title="Your schedules could not load" /> : null}
     {read.isError || schedules !== undefined ? null : <RowSkeletons kind="vestings" label="Loading your schedules" />}
-    {schedules?.length === 0 ? <EmptyState compact heading={3} title="Nothing vesting to you" /> : null}
+    {schedules?.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="Nothing vesting to you">Schedules for your linked wallets appear here.</EmptyState> : null}
     {schedules?.length ? <div className={rowStyles.pfList}>
       {schedules.map((schedule) => <ScheduleRow key={schedule.schedule_id} nowMs={nowMs} schedule={schedule} />)}
     </div> : null}

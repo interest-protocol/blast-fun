@@ -37,6 +37,7 @@ export type QuickBuyProps = Readonly<{
    * tip says the label, so a desktop ⚡ never falls back to the browser's title.
    */
   tip?: QuickBuyTip;
+  onIntent?: () => void;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 }>;
 
@@ -50,24 +51,30 @@ const AMOUNT_BUTTON_VARIANTS = {
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
  * `:active` scale. The spinner is always rendered and shown by kit.css while `aria-busy`.
  */
-export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, onClick }: QuickBuyProps) {
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, onClick, onIntent }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
+  const unavailable = wait !== null || disabled;
+  const warm = unavailable || busy ? undefined : onIntent;
   const variant = amount === undefined ? "hp-qb" : AMOUNT_BUTTON_VARIANTS[form];
   // While the signing wallet loads, the tip says so instead.
-  const shown = form === "desktop" ? (wait ? { say: wait.text } : tip ?? { say: label }) : null;
+  const shown = form === "desktop" ? quickBuyTip(wait?.text, tip, label) : null;
   // The tip is for the eyes only, so its quieter line (Shift-click) reaches a screen reader as the description.
   const hintId = useId();
   const hint = shown?.hint ? <span hidden id={hintId}>{shown.hint}</span> : null;
   const button = (
-    <button aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
+    <button onFocus={warm} onPointerEnter={warm} aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={wait?.id ?? (hint ? hintId : undefined)}
-      data-unavailable={wait !== null || disabled || undefined}
+      data-unavailable={unavailable || undefined}
       aria-label={label} className={clsx("k-qbuy ct-bolt", variant, styles.button)} onClick={onClick} title={shown ? undefined : wait?.text ?? label} type="button">
       <QuickBuyContent amount={amount} coin={coin} form={form} />
       <Spinner />
     </button>
   );
   return shown ? <><HoverTip {...shown}>{button}</HoverTip>{hint}</> : button;
+}
+
+function quickBuyTip(wait: string | undefined, tip: QuickBuyTip | undefined, label: string): QuickBuyTip {
+  return wait ? { say: wait } : tip ?? { say: label };
 }
 
 function QuickBuyContent({ amount, coin, form }: Pick<QuickBuyProps, "amount" | "coin" | "form">) {
@@ -101,7 +108,7 @@ function AmountContent({ form, amount, coin }: Readonly<{ form: QuickBuyProps["f
       {pay ? (
         // A local static icon at a fixed size.
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt={form === "desktop" ? pay : ""} className={styles.coin} height={size} src={PAY_COIN_ICON[pay]} width={size} />
+        <img alt={form === "desktop" ? pay : ""} className={styles.coin} decoding="async" height={size} loading="lazy" src={PAY_COIN_ICON[pay]} width={size} />
       ) : null}
     </>
   );

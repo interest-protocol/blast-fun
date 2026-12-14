@@ -142,7 +142,7 @@ test("UI-12 (§12): the sheet: field, Esc, Recent, Presales and People rows, the
 test("UI-12 (§12): a typed term hides Recent; no match says so; nothing renders while closed", async () => {
   const none: SocialSearchResponse = { query: "zzzz", presales: [], people: [], as_of: AS_OF };
   const html = await render({ client: client({ zzzz: none }), initialQuery: "ZZZZ", initialRecents: ["Meridian"], initiallyOpen: true });
-  assert.equal(text(html), "Search No coins, presales or people match “zzzz”.");
+  assert.equal(text(html), "Search No coins, presales or people match “zzzz”. Try a shorter name or a ticker. Start over");
   assert.doesNotMatch(html, />Coins</); // the heading; the placeholder names coins too
   assert.match(html, /value="ZZZZ"/);
   assert.match(html, /aria-label="Clear search"/);

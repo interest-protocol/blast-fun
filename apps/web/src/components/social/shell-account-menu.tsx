@@ -37,7 +37,8 @@ export function shellAccountMenu({ dark, profileHref, onFeedback, hotkeys }: She
     ...(hotkeys ? [{ label: "Hotkeys", icon: <KeyboardIcon />, onPress: hotkeys }] : []),
   ];
   const account: readonly DesktopAccountItem[] = [
-    ...(profileHref ? [{ label: "Profile", href: profileHref, icon: <ProfileIcon /> }] : []),
+    // The menu mounts on intent. Warm the dynamic profile only once its link is visible.
+    ...(profileHref ? [{ label: "Profile", href: profileHref, prefetch: true, icon: <ProfileIcon /> }] : []),
     { label: "Invites", href: INVITES_PATH, icon: <InvitesIcon /> },
     { label: "Settings", href: SETTINGS_PATH, icon: <SettingsIcon /> },
     ...preferences,
