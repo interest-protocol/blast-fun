@@ -1,6 +1,6 @@
 "use client";
 
-import { TradeFlash } from "../TradeFlash.tsx";
+import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
@@ -24,7 +24,7 @@ import { useRankHold } from "../use-rank-hold.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
 import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
-import { popView, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 import { STAT_WORD, type CardStatKey, type CoinStat } from "../coin-stats.ts";
@@ -49,6 +49,7 @@ const LIST_STAT_SPOKEN: Readonly<Record<ListStat, string>> = { net: "Net buy", t
 export type TrendingChange = Readonly<{ text: string; dir: "up" | "down" | "flat"; say: string; note?: string }>;
 
 export type DesktopTrendingRow = Readonly<{
+  watch?: Readonly<{ key: string; ref: (node: HTMLElement | null) => (() => void) | undefined }>;
   coin: DesktopCoin;
   rank: number;
   pop?: TradePop | null;
@@ -125,7 +126,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, rank
         : <RankMotion anchor={anchor} group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} role="rowgroup" {...controls}>
         {shown.map((row) => {
           const missing = inactive.has(row.coin.key);
-          return <div data-list-row={row.coin.key} inert={missing} key={row.coin.key} role="presentation">
+          return <div data-list-row={row.coin.key} data-stat={row.watch?.key} ref={missing ? undefined : row.watch?.ref} inert={missing} key={row.coin.key} role="presentation">
             <TrendingRow timeframe={timeframe} other={other} liquidity={liquidity} onQuickBuy={missing ? () => {} : onQuickBuy}
               row={row} />
           </div>;
@@ -266,13 +267,12 @@ function LiquidityCell({ row, notable, pending }: Readonly<{ row: DesktopTrendin
 
 function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; onQuickBuy: QuickBuyPress }>) {
   const { coin, pop } = row;
-  const bubble = pop ? popView(pop) : null;
   return (
     <span className="tr-c1" role="cell">
       <TileRing form="line" progress={coin.progress ?? (row.blast && coin.kind === "graduated" ? "graduated" : null)} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
       <span className="k-row-main">
         <span className={clsx("k-row-title k-name", styles.coinTitle)}>
-          <Link className={kitSlots.trendingLink} href={coin.href}>{coin.name}</Link>
+          <Link aria-description={tradeDescription(pop)} className={kitSlots.trendingLink} href={coin.href}>{coin.name}</Link>
           {row.blast ? <BlastTag href={coin.href} tip /> : null}
           {coin.verified ? <VerifiedMark href={coin.href} tip /> : null}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
@@ -282,7 +282,7 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
         {/* `RecentVolume` draws nothing for a complete zero, so skip the wrapper too: an empty flex item still takes the row's gap. */}
         {coin.activity?.recentVolume && !coin.activity.recentVolume.zero ? <span className={styles.inlineRecentVolume}><RecentVolume volume={coin.activity.recentVolume} /></span> : null}
       </span>
-      {pop && bubble ? <span aria-hidden="true" className={clsx("hm-pop", styles.pop)} data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
+      <TradeBubble pop={pop} className={styles.pop} />
     </span>
   );
 }

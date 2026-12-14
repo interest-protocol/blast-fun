@@ -1,6 +1,6 @@
 "use client";
 
-import { useReducer } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
@@ -11,7 +11,7 @@ import type { AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, Quic
 
 /** One-tap quick buys in flight (by coin key), and how many landed per coin this visit. */
 export type QuickBuyState = Readonly<{ busy: ReadonlySet<string>; bought: ReadonlyMap<string, number> }>;
-export type QuickBuyEvent = Readonly<{ type: "start" | "success" | "failure"; key: string }>;
+export type QuickBuyEvent = Readonly<{ type: "start" | "submitted" | "success" | "failure"; key: string }>;
 export const NO_QUICK_BUYS: QuickBuyState = { busy: new Set(), bought: new Map() };
 
 /**
@@ -26,21 +26,46 @@ export function quickBuyReducer(state: QuickBuyState, { type, key }: QuickBuyEve
   if (!state.busy.has(key)) return state;
   const busy = new Set(state.busy);
   busy.delete(key);
-  if (type === "failure") return { ...state, busy };
+  if (type !== "success") return { ...state, busy };
   return { busy, bought: new Map(state.bought).set(key, (state.bought.get(key) ?? 0) + 1) };
 }
 
-/**
- * The quick buys in flight, and the dispatch that moves one on. This is all `useQuickBuy` and the
- * portfolio drawer ever wanted of Home's controller, so both now take it on its own: the shell owns
- * one for the header's drawer, which is on every page, and Home's controller supplies the same shape.
- */
-export type QuickBuys = Readonly<{ buys: QuickBuyState; buy: (event: QuickBuyEvent) => void }>;
+/** One store per mounted board or shell drawer. Each row watches only its own coin. */
+export function createQuickBuys() {
+  let state = NO_QUICK_BUYS;
+  const listeners = new Set<() => void>();
+  return {
+    read: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    buy(event: QuickBuyEvent) {
+      const next = quickBuyReducer(state, event);
+      if (next === state) return;
+      state = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
 
-/** A quick-buy state of one's own, for a surface that is not Home (the shell's header drawer). */
+export type QuickBuys = ReturnType<typeof createQuickBuys>;
+
 export function useQuickBuys(): QuickBuys {
-  const [buys, buy] = useReducer(quickBuyReducer, NO_QUICK_BUYS);
-  return { buys, buy };
+  return useState(createQuickBuys)[0];
+}
+
+const emptyBuys = () => NO_QUICK_BUYS;
+
+/** Only an open portfolio or a visible table needs all the pending coins. */
+export function useQuickBuyState(store: QuickBuys, active = true) {
+  return useSyncExternalStore(store.subscribe, active ? store.read : emptyBuys, emptyBuys);
+}
+
+export function useCoinBuy(store: QuickBuys, key: string) {
+  const busy = useSyncExternalStore(store.subscribe, () => store.read().busy.has(key), () => false);
+  const bought = useSyncExternalStore(store.subscribe, () => store.read().bought.get(key) ?? 0, () => 0);
+  return { busy, bought };
 }
 
 export type QuickBuyPress = "signIn" | "wait" | "short" | "join" | "walletPending" | "reconnect" | "signInAgain" | "buy";
@@ -79,7 +104,7 @@ export function quickBuyPress(input: Readonly<{
  * one press (Trending's Reset clears its Filters and its sort) both hold.
  */
 export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: AppHomePrefs) => AppHomePrefs) => void) {
-  const [buys, dispatch] = useReducer(quickBuyReducer, NO_QUICK_BUYS);
+  const quickBuys = useQuickBuys();
   // The ⚡ preset is the shell's, so the header carries the same figures on every page.
   const [preset, setPreset] = usePresetPrefs();
   const quick: QuickBuy = preset;
@@ -112,8 +137,7 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     setQuick: (next: QuickBuy) => setPreset((now) => withPresetQuick(now, next)),
     /** Switches the pay coin and brings back that coin's own amount. */
     setPay: (pay: QuickPay) => setPreset((now) => withPresetPay(now, pay)),
-    buys,
-    buy: dispatch,
+    quickBuys,
   };
 }
 

@@ -2,12 +2,16 @@
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { RouteLink as Link } from "../../../NavigationLink.tsx";
+import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { HeaderPendingProfile, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
+import { SkeletonRegion } from "../../../Skeleton.tsx";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
+import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { SellReturn } from "../../../SellReturn.tsx";
+import { sellReturnLabel } from "../../../sell-return.ts";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { LogOutIcon, ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
@@ -37,6 +41,7 @@ export type DesktopBuy = Readonly<{
   sell?: true;
   details?: string;
   fee?: string;
+  sellReturn?: Result;
   coin: Readonly<{
     symbol: string;
     name: string;
@@ -52,7 +57,7 @@ export type DesktopBuy = Readonly<{
 /**
  * An account menu row: a page (`href`) or an action that opens a sheet (`onPress`, e.g. Feedback).
  */
-export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & (Readonly<{ href: string }> | Readonly<{ onPress: () => void }>);
+export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & (Readonly<{ href: string; prefetch?: boolean }> | Readonly<{ onPress: () => void }>);
 
 export type DesktopHeaderProps = Readonly<{
   /** The latest buy; null before the first one arrives (the pill stays out). */
@@ -82,11 +87,10 @@ export type DesktopHeaderProps = Readonly<{
    */
   lead?: ReactNode;
   /**
-   * Money, at the right before the address: the balance pill and the ⚡ Preset (signed out, the
+   * The balance pill, ⚡ Preset and wallet switcher (signed out, the
    * Preset alone, beside Sign in).
    */
   money?: ReactNode;
-  walletSwitcher?: ReactNode;
   accountState?: HeaderAccountState;
   switchingWallet?: boolean;
   guestMenu?: readonly DesktopAccountItem[];
@@ -103,7 +107,6 @@ export function DesktopHeader({
   account,
   lead,
   money,
-  walletSwitcher,
   accountState = account ? "signed-in" : "guest",
   switchingWallet = false,
   guestMenu,
@@ -126,15 +129,14 @@ export function DesktopHeader({
           {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
         </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
-          {money ? <div className={styles.money} data-header-money="">{money}</div> : null}
+          <div className={styles.money} data-header-money="">
+            {money ?? <DesktopMoneySkeleton guest={accountState === "guest" || accountState === "guest-pending"} switching={switchingWallet} />}
+          </div>
           <div className={styles.account} data-header-account={accountState}>
             {accountState === "loading" ? (
-              <>
-                <span data-header-wallet=""><HeaderWalletSkeleton /></span>
-                <span data-header-profile=""><HeaderPendingProfile /></span>
-              </>
+              <span data-header-profile=""><HeaderPendingProfile /></span>
             ) : accountState === "signed-in" && account ? (
-              <>{walletSwitcher}<AccountMenu account={account} switchingWallet={switchingWallet} /></>
+              <AccountMenu account={account} switchingWallet={switchingWallet} />
             ) : (
               <>
                 <KitButton aria-disabled={accountState === "guest-pending" || undefined} className={styles.signIn} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest-pending" ? undefined : onSignIn}>
@@ -147,6 +149,17 @@ export function DesktopHeader({
         </div>
       </div>
     </header>
+  );
+}
+
+/** Same three slots from the server frame through verification and the first portfolio read. */
+export function DesktopMoneySkeleton({ guest = false, switching }: Readonly<{ guest?: boolean; switching: boolean }>) {
+  return (
+    <SkeletonRegion className={styles.money} label={switching ? "Switching wallets" : "Loading wallet"}>
+      {guest ? null : <span data-header-balance="loading"><HeaderWalletSkeleton /></span>}
+      <span data-header-preset="loading"><HeaderWalletSkeleton /></span>
+      {guest ? null : <span data-header-wallet="loading"><HeaderWalletSkeleton /></span>}
+    </SkeletonRegion>
   );
 }
 
@@ -181,7 +194,7 @@ function AccountMenu({
         <KitMenuPopup aria-label={label} className={kitSlots.accountMenu} id={id}>
           {account.menu.map((item) => "onPress" in item
             ? <KitMenuItem icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
-            : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label}>{item.label}</KitMenuLinkItem>)}
+            : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>)}
           {account.onLogOut ? <>
             <KitMenuSeparator />
             <KitMenuItem className={kitSlots.logOut} icon={<LogOutIcon />} onClick={account.onLogOut}>
@@ -228,13 +241,19 @@ function useInertWhenWrapped(box: RefObject<HTMLDivElement | null>, pill: string
   }, [box, pill]);
 }
 
-function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: () => void; onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => void }>) {
-  const count = useArrivals(buy.id);
-  const details = [buy.details, buy.fee].filter(Boolean);
-  const half = count % 2 ? "a" : "b";
+function describeTrade(buy: DesktopBuy) {
+  const result = buy.sell && sellReturnLabel(buy.sellReturn);
+  const details = [result && `Return on tokens sold ${result}`, buy.details, buy.fee].filter(Boolean);
   const action = buy.sell
     ? `sold ${buy.coin.name} for ${buy.amount}`
     : `${buy.presale ? `put ${buy.amount} into` : `bought ${buy.amount} of`} ${buy.coin.name}`;
+  return { action, details };
+}
+
+function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: () => void; onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => void }>) {
+  const count = useArrivals(buy.id);
+  const { action, details } = describeTrade(buy);
+  const half = count % 2 ? "a" : "b";
   const token = <>
     <Tile className={kitSlots.tickerCoin} size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} toneKey={buy.coin.toneKey} />
     <b className="tk-t">{buy.coin.symbol}</b>
@@ -267,6 +286,7 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
           <span className="tk-tx"><b className={clsx("tk-who", styles.who)} key={buy.who.name}>{buy.who.name}</b> sold</span>
           {token}
           <span className="tk-tx">for <b className={clsx("num", styles.sellAmount)}>{buy.amount}</b></span>
+          <SellReturn value={buy.sellReturn} />
         </> : <>
           <span className="tk-tx">
             <b className={clsx("tk-who", styles.who)} key={buy.who.name}>{buy.who.name}</b>{" "}

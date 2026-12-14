@@ -1,11 +1,13 @@
 "use client";
 
-import { TradeFlash } from "../TradeFlash.tsx";
+import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
+
+import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import clsx from "clsx";
-import { RouteLink as Link } from "../../../NavigationLink.tsx";
+import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import type { HTMLAttributes, ReactNode, RefCallback } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
@@ -23,13 +25,13 @@ import { useBefore } from "../use-before.ts";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "../CoinActivity.tsx";
 import { changeTrend } from "../card-figures.ts";
 import { CoinLinks } from "./CoinLinks.tsx";
-import { HolderChange } from "../HolderCount.tsx";
+import { HolderChange, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
 import { useRankMotion, type RankAnchor } from "../../../use-rank-motion.ts";
-import { missingChange, missingMarketCap, popView, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { missingChange, missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
-import tradeStyles from "./DesktopQuickTrade.module.css";
+import tradeStyles from "../../../kit/QuickTrade.module.css";
 import { CreatorLaunches, CreatorLine } from "../CoinCreatorLine.tsx";
 import type { CoinStat } from "../coin-stats.ts";
 
@@ -53,7 +55,7 @@ export type DesktopCoinCardProps = Readonly<{
   arrival?: number;
   pop?: TradePop | null;
   inactive?: boolean;
-  watch?: Readonly<{ key: string; ref: RefCallback<HTMLLIElement> }>;
+  watch?: Readonly<{ lane?: string; key: string; ref?: RefCallback<HTMLLIElement> }>;
   variant?: DesktopCoinCardVariant;
 }>;
 
@@ -75,9 +77,9 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
     : undefined;
   return (
-    <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-variant={variant} inert={inactive} ref={watch?.ref}>
+    <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-variant={variant} inert={inactive} ref={watch?.ref}>
       <TradeFlash pop={pop} />
-      <Link aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
+      <Link aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
         <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={quickBuy} quickSell={sellAction} onQuickBuy={onQuickBuy} />
         <span className={styles.info}>
@@ -144,7 +146,6 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
   const images = useCoinImages();
   const url = coinLogoUrl(coin.logo, coin.key, images.failed);
   const face = tileFace(coin.key);
-  const bubble = pop ? popView(pop) : null;
   // Enough samples draw the line. Its colour is the producer's (neutral when the line covers another
   // window than the change), else the change's, else the line's own direction.
   const spark = hasSpark(coin.spark) ? coin.spark : null;
@@ -152,8 +153,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
     <span className={clsx("gc-img", styles.art, face.className, quickSell && tradeStyles.cardImage)} data-face={face["data-face"]}>
       {url ? (
         // Public metadata can use any HTTPS host; the square picture reserves the size.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" className={styles.logo} data-coin-img="" decoding="async" key={url} referrerPolicy="no-referrer" src={url}
+        <CoinMedia alt="" className={styles.logo} data-coin-img="" decoding="async" key={url} referrerPolicy="no-referrer" src={url}
           onError={() => images.fail(url)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
           ref={(image) => settledImage(image, url, images.fail)} />
       ) : (
@@ -162,7 +162,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
       {spark ? <span aria-hidden="true" className={styles.fade} /> : null}
       {spark ? <Sparkline form="card" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={spark} /> : null}
       {coin.hot ? <HotTag form="card" /> : null}
-      {pop && bubble ? <span aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
+      <TradeBubble pop={pop} />
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} quickSell={quickSell} onQuickBuy={onQuickBuy} />
     </span>
   );
@@ -178,10 +178,10 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
 }>) {
   if (!quickBuy && !quickSell) return null;
   return (
-    <span className={clsx("gc-qb", tradeStyles.pair, quickSell && tradeStyles.card, styles.actions)} data-long-preset={(quickBuy?.amount?.length ?? 0) > 8 || undefined}>
+    <span className={clsx("gc-qb", tradeStyles.pair, quickSell && tradeStyles.card, tradeStyles.actions)} data-long-preset={(quickBuy?.amount?.length ?? 0) > 8 || undefined}>
       {quickBuy ? (
         <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
-          disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
+          disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} onIntent={quickBuy.onIntent}
           tip={quickBuyTip(quickBuy, true)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
       ) : null}
       {quickSell}
@@ -325,6 +325,7 @@ function holdersFigure(coin: DesktopCoin): Pick<Cell, "value" | "say"> {
     say,
     value: (
       <span className={styles.holders} data-holder-count={counted ?? undefined}>
+        {counted !== null && coin.holderChange ? <HolderIcon /> : null}
         {figure(counted === null ? null : holdersText(counted), waiting, say)}
         {counted === null ? null : <HolderChange change={coin.holderChange} />}
       </span>

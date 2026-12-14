@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 
 import fadeCard from "../../../FadeCard.module.css";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
-import { HomeGridEmpty } from "../BlastGirlDance.tsx";
+import { EmptyState } from "../../../EmptyState.tsx";
 import styles from "./PhoneListCard.module.css";
 
 /** One list in the card: a tab's list, or one of Launches' lanes. */
@@ -15,7 +15,7 @@ export type PhoneListPage = Readonly<{
   label: string;
   /** The rows (`PhoneCoinRow`) or, in the grid, the cards (`PhoneCoinCard`). */
   rows: ReactNode;
-  emptyGridTitle?: string;
+  empty?: ReactNode;
 }>;
 
 export type PhoneListCardProps = Readonly<{
@@ -35,7 +35,7 @@ export type PhoneListCardProps = Readonly<{
   onSwipe?: (position: number) => void;
   /** More rows are on the way: the spinner row under the list. */
   loading?: boolean;
-  /** Shown above the list when the shown page has no rows, e.g. "Widen the filters". */
+  /** A failed read above the list. Settled empty results belong to the active page. */
   empty?: ReactNode;
   /** No gap above the card (Trending, whose bar sits right above it). */
   flush?: boolean;
@@ -57,7 +57,7 @@ function reducedMotion() {
 
 /**
  * Home's list on the phone: the rounded card holding the rows (or the grid of cards), the
- * "loading more" spinner under them, and a line of text when a list is empty. On Launches it
+ * "loading more" spinner under them, and one empty state inside the active page. On Launches it
  * holds the three lanes as swipeable pages.
  */
 export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe, loading = false, empty, flush = false, more }: PhoneListCardProps) {
@@ -101,12 +101,12 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   };
 
   const panels = pages.map((one, index) => {
-    const emptyTitle = view === "grid" && !loading ? one.emptyGridTitle : undefined;
-    const grid = view === "grid" && !emptyTitle;
+    const message = !loading && index === page ? one.empty : null;
+    const grid = view === "grid" && !message;
     const panel = [swipeable || grid ? "ln-page" : "", swapped && "swap", grid && "lg-on"].filter(Boolean).join(" ");
     return (
       <div aria-label={one.label} className={panel || undefined} key={one.key} role="tabpanel">
-        {emptyTitle ? <HomeGridEmpty active={index === page} title={emptyTitle} /> : one.rows}
+        {message || one.rows}
       </div>
     );
   });
@@ -115,7 +115,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
     <>
       <h2 className="vh">{heading}</h2>
       <div className={clsx(view === "grid" ? "lg-list" : listClass, flush ? styles.flush : styles.list)}>
-      {empty ? <p className={clsx("k-row-sub", styles.empty)}>{empty}</p> : null}
+      {empty && !loading ? <EmptyState compact role="alert" title={empty} /> : null}
       {swipeable ? (
         <div className={clsx("ln-pg nosb", styles.pager)} data-start={start > 0 ? start : undefined} onScroll={onScroll} ref={pager}>
           {panels}

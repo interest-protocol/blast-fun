@@ -1,4 +1,6 @@
 
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -138,7 +140,7 @@ export function DiscoveryList({
       {(list) => (
         <>
           {list.rows.length === 0 ? (
-            <p className={styles.note}>{info.empty}</p>
+            <EmptyState compact icon={<HelmetMark />} title={info.empty} />
           ) : (
             <ol className={styles.list} aria-label={`${info.label} launches`}>
               {list.rows.map((row) => (

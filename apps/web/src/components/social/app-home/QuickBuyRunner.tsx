@@ -10,7 +10,7 @@ import { quickCurvePayment } from "./quick-swap";
 
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
-import { useLaunchpadChain } from "#web/components/launchpad/trade/CoinTrade.tsx";
+import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad-chain.ts";
 import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
@@ -67,6 +67,8 @@ const QUIET: ShowToast = () => undefined;
 function CurveJob({ job, config, connection, onSettled, onDone }: JobProps & Readonly<{ config: SigningChainConfig; connection: Readonly<{ privyAppId: string | null; nonce: string }> }>) {
   const chain = useLaunchpadChain(config);
   const launchId = job.buy.action.coin.launch_id;
+  const quote = job.buy.curveQuoteType;
+  const direct = !!quote && sameCoinType(quote, SOCIAL_TRADE_BASE_COINS[job.buy.pay]);
   useEffect(() => {
     if (!launchId) {
       onSettled(job, { kind: "fallback" });
@@ -77,8 +79,8 @@ function CurveJob({ job, config, connection, onSettled, onDone }: JobProps & Rea
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
-        <CurveTradeProvider chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.buy.action.coin.icon_url} launchId={launchId} onInvalidate={keepHomeLive}>
-          <CurveRun job={job} onDone={onDone} onSettled={onSettled} />
+        <CurveTradeProvider preflightOnly={direct} displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.buy.action.coin.icon_url} launchId={launchId} onInvalidate={keepHomeLive}>
+          <CurveRun direct={direct} job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>
     </CoinTradeSignerProvider>
@@ -88,7 +90,7 @@ function CurveJob({ job, config, connection, onSettled, onDone }: JobProps & Rea
 /** Home's rows follow the market feed on their own; the session refreshes its own reads. */
 function keepHomeLive() {}
 
-function CurveRun({ job, onSettled, onDone }: JobProps) {
+function CurveRun({ direct, job, onSettled, onDone }: JobProps & Readonly<{ direct: boolean }>) {
   const session = useCurveTrade();
   const signers = useLaunchpadSigners();
   const kit = useTradeKit();
@@ -103,32 +105,38 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
   // Once the curve and the trade wallet are read (and the curve is this coin's), Buy starts at the
   // tap's amount, signed in the wallet. Submitting before the wallet loads finds no signer.
   useEffect(() => {
-    if (preparing.current || settled.current || session.curve.status === "reading" || walletPending) return;
+    if (preparing.current || settled.current || (!direct && session.curve.status === "reading") || walletPending) return;
     const fail = (message: string) => {
       settled.current = true;
       onSettled(job, { kind: "failed", message });
       onDone(job);
     };
     if (!isCurrentWallet()) return fail(NOT_SENT);
-    if (session.curve.status !== "ok") return fail(shortMessage(session.curve.message));
-    const { launch } = session.curve.curve;
-    if (!sameCoinType(launch.memeType, job.buy.action.coin.coin_type)) return fail(NOT_SENT);
     preparing.current = true;
-    const submit = (routed?: Pick<CurveTradeInput, "payment" | "minimumOut">) => {
+    const submit = (balanceTypes: NonNullable<CurveTradeInput["balanceTypes"]>, routed?: Pick<CurveTradeInput, "payment" | "minimumOut">) => {
       if (!isCurrentWallet()) return fail(NOT_SENT);
       buy.edit({ ...buy.getState().input, direction: "buy", amount: job.buy.amount,
+        balanceTypes,
         slippageBps: BigInt(homeSlippage(job.buy.action.slippageBps)), ...routed });
       started.current = true;
       buy.submit({ confirmInWallet: true });
     };
-    if (sameCoinType(launch.quoteType, SOCIAL_TRADE_BASE_COINS[job.buy.pay])) submit();
-    else void quickCurvePayment(kit, job.buy, launch).then(submit,
+    const pay = SOCIAL_TRADE_BASE_COINS[job.buy.pay];
+    // These are expectations only. The adapter verifies both types and computes
+    // price and slippage from a fresh on-chain launch before any signature.
+    if (direct) return submit({ quoteType: pay, memeType: job.buy.action.coin.coin_type });
+    if (session.curve.status !== "ok") return fail(session.curve.status === "reading" ? NOT_SENT : shortMessage(session.curve.message));
+    const { launch } = session.curve.curve;
+    if (!sameCoinType(launch.memeType, job.buy.action.coin.coin_type)) return fail(NOT_SENT);
+    const types = { quoteType: launch.quoteType, memeType: launch.memeType };
+    if (sameCoinType(launch.quoteType, pay)) submit(types);
+    else void quickCurvePayment(kit, job.buy, launch).then((payment) => submit(types, payment),
       error => fail(error instanceof Error ? shortMessage(error.message) : NOT_SENT));
     function isCurrentWallet() {
       const address = signers.current()?.address;
       return address && normalizeSuiAddress(address) === normalizeSuiAddress(job.walletAddress) && job.isCurrentViewer();
     }
-  }, [session.curve, walletPending, kit, buy, signers, job, onSettled, onDone]);
+  }, [direct, session.curve, walletPending, kit, buy, signers, job, onSettled, onDone]);
 
   // The outcome is reported once, from the trade's own transitions: its store's subscription calls this the moment
   // the trade moves (a microtask later, so it never re-enters the store mid-notification), not an effect a render

@@ -17,7 +17,7 @@ import { tradeSide } from "#web/components/social/trade/trade-ticket.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { useWalletCoinBalance, type WalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import {
   SkeletonBox,
   SkeletonRegion,
@@ -294,9 +294,9 @@ function PaymentNote({
           ? "Not enough SUI for the network fee."
           : `Not enough ${selected.symbol} for this payment.`
         : "Payment quote unavailable or expired."}{" "}
-      <Button size="sm" onClick={refresh}>
+      <KitButton size="sm" onClick={refresh}>
         Refresh quote
-      </Button>
+      </KitButton>
     </p>
   );
 }

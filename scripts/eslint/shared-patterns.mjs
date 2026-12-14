@@ -3,7 +3,21 @@ import legacy from './shared-patterns-legacy.json' with { type: 'json' };
 
 const primitive = /^apps\/web\/src\/components\/blast-ui\//;
 // The 16px disclosure chevron ("m6 9 6 6 6-6") belongs to ControlChevron, DisclosureButton and SelectField.
-const chevronPath = /^\s*m\s*6\s+9\s*6\s+6\s*6\s*-6\s*$/i;
+const chevronPath = /^\s*m\s*6\s+(?:9\s*6\s+6\s*6\s*-6|15\s+6\s*-6\s+6\s+6)\s*$/i;
+const verticalChevrons = new Set(['ControlChevron', 'ChevronUpIcon', 'ChevronDownIcon']);
+
+function inDisclosure(node) {
+  for (let parent = node.parent.parent; parent; parent = parent.parent) {
+    if (parent.type !== 'JSXElement') continue;
+    const { name, attributes } = parent.openingElement;
+    const tag = name.type === 'JSXIdentifier' ? name.name : '';
+    if (tag === 'summary' || tag.endsWith('Trigger')) return true;
+    if (attributes.some(attr => attr.name?.name === 'aria-expanded'
+      || (attr.name?.name === 'aria-haspopup' && String(attr.value?.value ?? attr.value?.expression?.value) !== 'false'))) return true;
+    if (tag === 'button' || tag.endsWith('Button') || tag === 'ButtonBase') return false;
+  }
+  return false;
+}
 
 function classTokens(attr) {
   const value = attr.value;
@@ -32,6 +46,7 @@ export const sharedPatterns = {
       seg: 'Use Segmented or SegmentedLinks from blast-ui instead of hand-built `.seg` markup.',
       empty: 'Use EmptyState from blast-ui instead of the `.empty` class.',
       chevron: 'Use DisclosureButton or SelectField: the shared trigger owns the dropdown chevron.',
+      chevronAction: 'Reserve vertical chevrons for disclosures and pickers. Use AlertCircleIcon for missing fields or a plain label for an action.',
       thumb: 'SegThumb is internal to blast-ui; render Segmented or SegmentedLinks.',
       tablist: 'Use Segmented (tabs) or SegmentedLinks (tabs): a hand-built tablist repeats the track, thumb and keyboard model.',
     },
@@ -40,7 +55,17 @@ export const sharedPatterns = {
     const file = relative(context.cwd, context.filename).replaceAll('\\', '/');
     if (primitive.test(file)) return {};
     const found = [];
+    const chevrons = new Set(verticalChevrons);
+    for (const statement of context.sourceCode.ast.body) {
+      if (statement.type !== 'ImportDeclaration') continue;
+      for (const { imported, local } of statement.specifiers) {
+        if (verticalChevrons.has(imported?.name)) chevrons.add(local.name);
+      }
+    }
     return {
+      JSXOpeningElement(node) {
+        if (chevrons.has(node.name.name) && !inDisclosure(node)) context.report({ node, messageId: 'chevronAction' });
+      },
       JSXAttribute(node) {
         const name = node.name?.name;
         if (name === 'className') {

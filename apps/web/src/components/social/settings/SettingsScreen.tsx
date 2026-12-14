@@ -1,5 +1,6 @@
 "use client";
 
+import { accountSwitchSignal } from "../account-selection.ts";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
 import { useQuery, type QueryClient } from "@tanstack/react-query";
@@ -21,16 +22,13 @@ import { signInHref } from "../sign-in-gate";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { LinkWalletSheet, useLinkWalletSession } from "./LinkWalletSheet";
-import { matchLinkedWallet, runWalletLink, type LinkOutcome, type LinkWalletChoice } from "./link-wallet-flow";
+import { runWalletLink, type LinkOutcome, type LinkWalletChoice } from "./link-wallet-flow";
 import { TOASTS } from "./settings-model";
 import { SettingsView, type SettingsMode } from "./SettingsView";
-import { UnlinkWalletSheet } from "./UnlinkWalletSheet";
 import { loadLinkWalletDappKit, useLinkWallets } from "./use-link-wallets";
 import { useSettingsRecord, type SettingsRecord } from "./use-settings-record.ts";
 import { useSoundSwitch } from "./use-sound-switch";
 import { useSettingsSaver } from "./use-settings-saver";
-import { useUnlinkWallet } from "./use-unlink-wallet";
-import { viewerSession } from "../viewer-session";
 
 const zeroAtoms = 0n;
 
@@ -70,14 +68,6 @@ export function SettingsScreen() {
   const account = viewer.signedIn ? liveAccount : null;
   const accountId = account?.account_id ?? null;
   const { current, setStored, retry, tokens } = useSettingsRecord(client, accountId, viewer.getAccessToken);
-  const unlink = useUnlinkWallet({
-    account,
-    getTokenSource: () => tokens.current,
-    refresh,
-    leaveWallet: viewer.leaveWallet,
-    privyViewer: viewerSession(viewer) !== "wallet",
-    loadAdapter: () => loadLinkWalletDappKit().then((kit) => kit.dappKitWalletAdapter),
-  });
   const stored = current?.status === "ready" ? current.settings : null;
   const saver = useSettingsSaver({
     accountId,
@@ -102,13 +92,14 @@ export function SettingsScreen() {
     }
   };
 
-  const linkWallets = useLinkWallets(link.session !== null || unlink.target !== null);
+  const linkWallets = useLinkWallets(link.session !== null);
 
   const pickWallet = async (choice: LinkWalletChoice): Promise<LinkOutcome> => {
     const source = tokens.current;
     if (!source) return { status: "failed", message: diagnosticMessage("Your session ended. Sign in again, then link the wallet.", { code: "unauthorized" }) };
+    const signal = accountSwitchSignal;
     const { dappKitWalletAdapter } = await loadLinkWalletDappKit();
-    return runWalletLink({ choice, adapter: dappKitWalletAdapter, getAccessToken: source });
+    return runWalletLink({ choice, adapter: dappKitWalletAdapter, getAccessToken: source, signal });
   };
 
   const logOut = () => {
@@ -154,7 +145,7 @@ export function SettingsScreen() {
           else setDevicePref("explorer", next);
         }}
         onLinkWallet={link.open}
-        onUnlinkWallet={unlink.open}
+        onUnlinkWallet={(wallet) => run("openWalletUnlink", wallet.address)}
         onLogOut={logOut}
         onNotification={(key, on) => saver.change({ patch: { notifications: { [key]: on } } })}
         onPrivate={(on) => saver.change({ patch: { private: on } })}
@@ -169,7 +160,6 @@ export function SettingsScreen() {
         settings={settings}
         wallets={account?.wallets ?? []}
       />
-      {unlink.target ? <UnlinkWalletSheet {...unlink.target} onClose={unlink.close} known={unlink.target.app && Array.isArray(linkWallets.wallets) ? matchLinkedWallet(linkWallets.wallets, unlink.target.app) : undefined} onConfirm={unlink.confirm} onRetry={linkWallets.retry} wallets={linkWallets.wallets} /> : null}
       {link.session !== null ? (
         <LinkWalletSheet
           key={link.session}

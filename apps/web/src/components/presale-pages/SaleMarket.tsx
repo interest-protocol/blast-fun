@@ -1,5 +1,7 @@
 "use client";
 
+import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import type { AsOf } from "@blast/core/web/contracts/items.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -118,6 +120,7 @@ function HolderTable({ coin }: Readonly<{ coin: HomeCoin }>) {
   if (rows.length === 0) {
     return (
       <EmptyState
+        icon={<PeopleIcon />}
         title={
           coin.holders === 0
             ? "No holder wallets yet"
@@ -515,7 +518,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity }: Readonly<{
   const poolKey = chartedPoolKey(pool);
   // The headline and chart hold to the same price read. Other venues have no tracked price history.
   const read = usePresalePoolRead(pool);
-  const uncharted = <EmptyState title="No price history for this pool yet" />;
+  const uncharted = <EmptyState icon={<ChartLineIcon />} title="No price history for this pool yet">The chart starts with the first recorded swap.</EmptyState>;
   const frame = (chart: ReactNode) => (
     <div className={coinStyles.market} data-sale-market="">
       <ChartCard head={<PresaleMarketPrice market={market} move={extras.move} activity={activity} />}
@@ -535,7 +538,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity }: Readonly<{
         price={read?.price != null ? read : null}
         uncovered={uncharted}
         frame={frame}
-      /> : frame(uncharted)}
+      /> : frame(<EmptyState icon={<ChartLineIcon />} title="Price history isn’t tracked for this pool" />)}
     </ChartMarketCapSupply>
     {extras.note}
   </CoinPriceCurrencyProvider>;

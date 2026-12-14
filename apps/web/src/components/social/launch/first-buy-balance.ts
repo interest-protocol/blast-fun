@@ -26,7 +26,7 @@ export function balanceSource(client: QueryClient, { address, checkSigner, quote
   const scoped = portfolioQuery(token, undefined, cash, address).queryKey;
   // Only a sole wallet can use the phone's combined summary.
   const fallback = cash && single ? portfolioQuery(token).queryKey : null;
-  // Standard publishing already checks the signer. A top-up can reach that
+  // Both publishing modes check the signer. A top-up can reach that
   // check before it reaches the portfolio index.
   const signer = checkSigner && quote === SUI_COIN_TYPE ? walletCoinBalanceQuery(address, quote, token).queryKey : null;
   const hashes = new Set([hashKey(scoped), fallback && hashKey(fallback), signer && hashKey(signer)]);

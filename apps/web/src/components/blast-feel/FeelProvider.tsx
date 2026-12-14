@@ -4,12 +4,12 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 
 import type { FeelSignal } from "./feel-cues.ts";
-import { documentVisible, type FeelPlayOptions } from "./feel-gate.ts";
-import { startFeelAudio, type FeelAudio } from "./feel-mount.ts";
+import type { FeelPlayOptions } from "./feel-gate.ts";
+import type { mountPageAudio, FeelAudio } from "./feel-mount.ts";
 import { FeelScope } from "./feel-scope.ts";
 import { setSoundEnabled, useSoundEnabled } from "./feel-sound-pref.ts";
 import { useReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts";
-import { browserAudioContext, type FeelAudioContextFactory } from "./feel-synth.ts";
+import type { FeelAudioContextFactory } from "./feel-synth.ts";
 
 /**
  * The Feel layer, mounted once for the app (FEEL-LAYER.md).
@@ -40,6 +40,8 @@ import { browserAudioContext, type FeelAudioContextFactory } from "./feel-synth.
  */
 
 export type FeelContextValue = Readonly<{
+  prepareAudio: (mount: typeof mountPageAudio) => void;
+  audition: FeelAudio["audition"];
   /** Whether sound is on for this device. */
   soundEnabled: boolean;
   /** Turns sound on or off and remembers it. Turning it on confirms with one tap. */
@@ -63,9 +65,13 @@ export type FeelContextValue = Readonly<{
   scopeRef: RefObject<FeelScope | null>;
 }>;
 
+const loadAudio = () => import("./feel-mount.ts");
+
 const NO_SCOPE: RefObject<FeelScope | null> = { current: null };
 
 const INERT: FeelContextValue = Object.freeze({
+  prepareAudio: () => undefined,
+  audition: () => undefined,
   soundEnabled: false,
   setSoundEnabled: () => undefined,
   play: () => undefined,
@@ -98,37 +104,48 @@ export function useFeelMotion(): boolean {
 
 export function FeelProvider({
   children,
-  audioContext = browserAudioContext,
+  audioContext,
 }: Readonly<{ children: ReactNode; audioContext?: FeelAudioContextFactory }>) {
   const soundEnabled = useSoundEnabled();
   const reducedMotion = useReducedMotion();
   const audioRef = useRef<FeelAudio | null>(null);
+  const confirmOnLoad = useRef(false);
   const scopeRef = useRef<FeelScope | null>(null);
 
-  // Nothing measures or touches the DOM until after mount, and the synth is
-  // built here rather than during render so no audio object exists on the
-  // server or in a render that is thrown away. It follows the sound flag
-  // itself, synchronously with every change rather than a render later, so
-  // while sound is off it never builds or resumes an audio context
-  // (`startFeelAudio`).
+  // The animation scope is always available. The synth, cue tables and delegated
+  // listeners stay out of a muted visit until the mixer is actually opened.
   useEffect(() => {
     const own = new FeelScope(window);
-    const audio = startFeelAudio({
-      target: document,
-      scope: own,
-      audioContext,
-      now: () => performance.now(),
-      visible: documentVisible,
-    });
-    audioRef.current = audio;
     scopeRef.current = own;
     return () => {
       own.stop();
-      audio.dispose();
-      if (audioRef.current === audio) audioRef.current = null;
-      if (scopeRef.current === own) scopeRef.current = null;
+      audioRef.current?.dispose();
+      audioRef.current = null;
+      scopeRef.current = null;
     };
   }, [audioContext]);
+
+  const prepareAudio = useCallback((mount: typeof mountPageAudio) => {
+    if (!scopeRef.current || audioRef.current) return;
+    audioRef.current = mount(scopeRef.current, audioContext);
+    if (confirmOnLoad.current) {
+      confirmOnLoad.current = false;
+      audioRef.current.preview();
+    }
+  }, [audioContext]);
+
+  useEffect(() => {
+    if (!soundEnabled) {
+      confirmOnLoad.current = false;
+      return;
+    }
+    if (audioRef.current) return;
+    let active = true;
+    void loadAudio().then(({ mountPageAudio }) => {
+      if (active) prepareAudio(mountPageAudio);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [prepareAudio, soundEnabled]);
 
   // R3-13: a ball still flying when the route changes goes with the page it was on.
   const pathname = usePathname();
@@ -145,15 +162,20 @@ export function FeelProvider({
   }, []);
 
   const set = useCallback((enabled: boolean) => {
-    // The synth follows the flag at once, so the confirming tap can already sound.
+    // A cold keyboard shortcut can opt in before the mixer has ever loaded.
+    // Carry only the confirmation gesture across the import, never trade results.
+    confirmOnLoad.current = enabled && !audioRef.current;
     setSoundEnabled(enabled);
-    // Turning it on confirms itself, as the gate does; turning it off is silent.
     if (enabled) audioRef.current?.preview();
   }, []);
 
+  const audition = useCallback<FeelAudio["audition"]>((...args) => {
+    audioRef.current?.audition(...args);
+  }, []);
+
   const value = useMemo<FeelContextValue>(
-    () => ({ soundEnabled, setSoundEnabled: set, play, motion: !reducedMotion, provided: true, scopeRef }),
-    [soundEnabled, set, play, reducedMotion],
+    () => ({ soundEnabled, setSoundEnabled: set, play, audition, prepareAudio, motion: !reducedMotion, provided: true, scopeRef }),
+    [soundEnabled, set, play, audition, prepareAudio, reducedMotion],
   );
 
   return <FeelContext value={value}>{children}</FeelContext>;

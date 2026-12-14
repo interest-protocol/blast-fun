@@ -18,6 +18,7 @@ export function EmptyState({
   children,
   action,
   illustration,
+  icon,
   framed = false,
   page = false,
   compact = false,
@@ -33,6 +34,8 @@ export function EmptyState({
   action?: ReactNode;
   /** Optional decorative artwork above the title. */
   illustration?: ReactNode;
+  /** A small subject cue for a list, picker or panel. */
+  icon?: ReactNode;
   framed?: boolean;
   /** The message is the whole screen (a 404, a failed load), not a slot inside one. */
   page?: boolean;
@@ -52,7 +55,7 @@ export function EmptyState({
   const Title = heading ? (`h${heading}` as const) : "p";
   return (
     <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, page && styles.page, framed && "card", className)} data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
-      {illustration}
+      {illustration ?? (icon ? <span aria-hidden="true" className={styles.icon}>{icon}</span> : null)}
       <Title className={styles.title}>{title}</Title>
       {children ? <p className={styles.body}>{children}</p> : null}
       {action ? <div className={styles.action}>{action}</div> : null}

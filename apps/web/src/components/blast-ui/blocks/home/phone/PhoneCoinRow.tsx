@@ -1,11 +1,13 @@
 "use client";
 
+import { useConfirmedBuy } from "../use-confirmed-buy.ts";
+
 import { TradeFlash } from "../TradeFlash.tsx";
 import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
-import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { IntentLink as Link } from "../../../NavigationLink.tsx";
+import { useId, useRef, type ReactNode } from "react";
 
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
@@ -21,12 +23,10 @@ import { missingFigureWords, shownCount, tradeDescription, type TradePop } from 
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
+import tradeStyles from "../../../kit/QuickTrade.module.css";
 import styles from "./PhoneCoinRow.module.css";
 import standout from "../Standout.module.css";
 import { progressLead } from "../RowProgress.tsx";
-
-/** How long a bought row wobbles: the board's `hm-shake` runs 600 ms. */
-const SHAKE_MS = 650;
 
 export type PhoneCoinRowProps = Readonly<{
   coin: PhoneCoin;
@@ -40,7 +40,7 @@ export type PhoneCoinRowProps = Readonly<{
   busy?: boolean;
   /** The latest trade on this coin; a new `id` briefly replaces the secondary figures. */
   pop?: TradePop | null;
-  /** Counts the user's own finished buys of this coin; each new count wobbles the row once. */
+  /** Counts the user's own finished buys of this coin; each new count lights the bolt once. */
   bought?: number;
   /** The lane's arrival count when this coin just landed on top; its parity replays the slide-in. */
   arrival?: number;
@@ -53,24 +53,18 @@ export type PhoneCoinRowProps = Readonly<{
   quickSell?: QuickSellControl;
 }>;
 
-/** Reserve a separate action line for long identifiers and presets on narrow cards. */
-function needsWideRow(symbol: string, preset: PhoneQuickBuy | null) {
-  return symbol.length > 12 || (preset?.amount.length ?? 0) > 6;
+function rowClass(lane: PhoneLane, enter?: number, arrival?: number) {
+  return clsx("k-row m", styles.row, lane !== "graduated" && "lr-rich",
+    enter !== undefined && ["k-new", styles.enter],
+    arrival && (arrival % 2 ? "arr-a" : "arr-b"));
 }
 
 /** A phone Home row. The quick buy is a separate button. */
 export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending, quickSell, pinned = false }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
-  useShake(wrap, bought);
-  const row = [
-    "k-row m",
-    styles.row,
-    lane === "graduated" ? "" : "lr-rich",
-    enter === undefined ? "" : `k-new ${styles.enter}`,
-    arrival ? (arrival % 2 ? "arr-a" : "arr-b") : "",
-  ].filter(Boolean).join(" ");
+  useConfirmedBuy(wrap, bought);
   const chart = showChart && hasSpark(coin.spark) ? <Sparkline form="phone-row" trend={coin.sparkTrend} values={coin.spark} /> : null;
-  const link = { coin, className: row, enter, pop, chart };
+  const link = { coin, className: rowClass(lane, enter, arrival), enter, pop, chart };
   // `First buy` uses the row's quick-buy action.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
@@ -78,16 +72,16 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
 
   const sell = useCardSell(coin.name, quickSell, pinned);
   const bolt = quickBuy ? (
-    <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
+    <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} onIntent={quickBuy.onIntent}
       onClick={() => {
         if (!busy) onQuickBuy(coin);
       }} />
   ) : null;
 
   return (
-    <div className={clsx("m-qbw", styles.wrap)} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} data-wide={needsWideRow(coin.symbol, quickBuy) || undefined} ref={wrap}>
+    <div className={clsx("m-qbw", styles.wrap)} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
-      <div className={styles.actions}>
+      <div className={clsx(styles.actions, tradeStyles.phoneActions)} data-long-amount={(quickBuy?.amount.length ?? 0) > 10 || undefined}>
         {sell ? <span className={styles.sell}>{sell}</span> : null}
         {bolt}
       </div>
@@ -254,23 +248,4 @@ function LineLabel({ coin, id }: Readonly<{ coin: PhoneCoin; id: string }>) {
       {coin.age ? <span>{`, ${coin.age} ago`}</span> : null}
     </span>
   );
-}
-
-/**
- * The user's own buy wobbles its row once (the board's `hm-shake`). Set from an effect so the
- * class comes off after the run and a re-render never replays it; kit.css drops it under reduced motion.
- */
-function useShake(wrap: RefObject<HTMLDivElement | null>, bought: number) {
-  const seen = useRef(bought);
-  useEffect(() => {
-    const node = wrap.current;
-    if (bought === seen.current || !node) return;
-    seen.current = bought;
-    node.classList.add("hm-shake");
-    const timer = setTimeout(() => node.classList.remove("hm-shake"), SHAKE_MS);
-    return () => {
-      clearTimeout(timer);
-      node.classList.remove("hm-shake");
-    };
-  }, [bought, wrap]);
 }

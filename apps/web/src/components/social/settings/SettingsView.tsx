@@ -1,10 +1,8 @@
 "use client";
 
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { Switch as DeviceSwitch } from "#web/components/blast-ui/Checkbox.tsx";
-import { backgroundMusic, backgroundMusicStatus, setBackgroundMusic } from "#web/components/blast-ui/background-music.ts";
+import { AudioMenu } from "#web/components/blast-ui/AudioMenu.tsx";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
-import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { Switch } from "./SettingsSwitch";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -15,11 +13,10 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { EXPLORER_NAMES } from "@blast/core/lib/explorer.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
-import { ThemeControl } from "#web/components/blast-ui/ThemeControl.tsx";
+import { AnimationControl, ThemeControl } from "#web/components/blast-ui/ThemeControl.tsx";
 import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
 import { SOCIAL_EXPLORERS, type NotificationPreferenceKey, type SocialExplorer, type SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
@@ -30,6 +27,7 @@ import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { coinTypeName } from "../coins/coin-model";
 import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
 import { AddIcon, WalletIcon } from "./settings-icons";
+import { useExternalWalletApp } from "../use-external-wallet-app";
 import { recordedWalletApp, walletApp } from "./wallet-app";
 import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
 
@@ -185,7 +183,8 @@ function noopSubscribe(): () => void {
   return () => {};
 }
 
-function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
+function WalletRow({ wallet, onCopy, onUnlink, unavailable }: Readonly<{
+  unavailable: boolean;
   wallet: SocialAccountWallet;
   onCopy(wallet: SocialAccountWallet): boolean | void | Promise<boolean | void>;
   onUnlink?: SettingsViewProps["onUnlinkWallet"];
@@ -200,6 +199,7 @@ function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
       <span className={styles.text}>
         <b>{name}</b>
         <InspectValue label={`${name} address · ${walletSince(wallet)}`} value={wallet.address}>{shortWallet(wallet.address)}</InspectValue>
+        {unavailable && onUnlink ? <span>Can’t open here. Reconnect or unlink it.</span> : null}
       </span>
       <div className={styles.walletActions}>
         <CopyButton label={`Copy ${name} address`} onCopy={() => onCopy(wallet)} size="md" />
@@ -241,17 +241,10 @@ function PrivacySettings({ props, busy }: Readonly<{ props: SettingsViewProps; b
 }
 
 function PhoneSoundSettings({ onToggle }: Readonly<{ onToggle?: (on: boolean) => void }>) {
-  const { soundEnabled, setSoundEnabled } = useFeelSound();
-  const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
-  const musicStatus = backgroundMusicStatus(music);
   return <Group id="settings-feel" title="Feel">
-    <label className={styles.row}>
-      <Text title="Sound" sub={<span id="settings-sound-hint">Trade ticks on coin pages</span>} />
-      <DeviceSwitch aria-label="Sound" aria-describedby="settings-sound-hint" data-feel-sound="" checked={soundEnabled} onCheckedChange={onToggle ?? setSoundEnabled} />
-    </label>
     <div className={styles.row}>
-      <Text title="Background music" sub={musicStatus && <span id="settings-music-status"><DiagnosticText message={musicStatus} /></span>} />
-      <DeviceSwitch aria-label="Background music" aria-describedby={musicStatus ? "settings-music-status" : undefined} data-background-music-toggle="" data-feel-sound="" checked={music !== "off"} onCheckedChange={setBackgroundMusic} />
+      <Text title="Sound" sub="Effects and background music" />
+      <AudioMenu onToggle={onToggle} />
     </div>
   </Group>;
 }
@@ -282,6 +275,10 @@ export function SettingsView(input: SettingsViewProps) {
         <div className={styles.row}>
           <Text title={COPY.theme.title} />
           <ThemeControl />
+        </div>
+        <div className={styles.row}>
+          <Text title="Animations" />
+          <AnimationControl />
         </div>
         {/* What the live tape shows, not something the viewer is told about: it belongs here, not under Notifications. */}
         <SwitchRow
@@ -388,6 +385,7 @@ function AccountOnly({ props, children }: Readonly<{ props: SettingsViewProps; c
 }
 
 function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; busy: boolean }>) {
+  const resolveExternal = useExternalWalletApp(props.mode === "account" && props.wallets.some(({ kind }) => kind === "external"));
   return (
     <Group busy={busy} id="settings-wallets" title="Wallets">
       {busy ? (
@@ -402,7 +400,13 @@ function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; bu
         </div>
       ) : (
         walletRows(props.wallets).map((wallet) => (
-          <WalletRow key={wallet.address} onCopy={props.onCopy} onUnlink={props.mode === "account" ? props.onUnlinkWallet : undefined} wallet={wallet} />
+          <WalletRow
+            key={wallet.address}
+            onCopy={props.onCopy}
+            onUnlink={props.mode === "account" ? props.onUnlinkWallet : undefined}
+            unavailable={wallet.kind === "external" && resolveExternal?.(wallet.address) === null}
+            wallet={wallet}
+          />
         ))
       )}
       <ButtonBase className={clsx(styles.row, styles.tall, styles.wallet, styles.action)} disabled={busy} id={LINK_WALLET_BUTTON_ID} onClick={props.onLinkWallet}>

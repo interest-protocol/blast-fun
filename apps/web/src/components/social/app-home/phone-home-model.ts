@@ -91,6 +91,7 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
   if (!trade) return null;
   const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, venue } = trade;
   const fee = tickerFee(trade);
+  const sellReturn = side === "sell" && venue === "blast_curve" && trade.position ? names.returns?.get(trade.position) : undefined;
   // This fill's own answer first: it was read for this trade at this trade's time, so it is the exact
   // one. Then the people the viewer follows, which names them on their very first fill, before any
   // read lands, and covers a fill the indexer holds no row for.
@@ -109,6 +110,7 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
     big,
     details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
     ...(fee && { fee }),
+    ...(sellReturn && { sellReturn }),
     coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type },
   };
 }
@@ -226,7 +228,7 @@ export function buySigns(route: HomeBuyRoute): boolean {
 }
 
 /** What one row's ⚡ does and shows: the route, the trade it starts, and its pill (null: no ⚡). */
-export type RowBuy = Readonly<{ route: HomeBuyRoute; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
+export type RowBuy = Readonly<{ route: HomeBuyRoute; curveQuoteType?: string; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
 
 /**
  * The Launches rows' and cards' Sell needs the held coins: the full holdings read, as desktop Home
@@ -254,6 +256,7 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   const enough = held === undefined || want === null || BigInt(held) >= want;
   return {
     route, action, pay: spend.pay, amount: spend.amount,
+    ...(route === "curve" && home.quote?.type ? { curveQuoteType: home.quote.type } : {}),
     pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], enough, held: held === undefined ? null : heldText(held, spend.pay), signs: buySigns(route) },
   };
 }

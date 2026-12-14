@@ -32,7 +32,7 @@ export function Figure({
   );
 }
 
-/** A signed change in basis points: the arrow and sign carry direction, color only repeats it. */
+/** A signed change in basis points: the sign carries direction even without color. */
 export function ChangePill({
   bps,
   window,
@@ -42,11 +42,6 @@ export function ChangePill({
   const text = `${bps > 0 ? "+" : bps < 0 ? "−" : ""}${(Math.abs(bps) / 100).toFixed(2)}%`;
   return (
     <span className={clsx(styles.change, "num")} data-direction={direction}>
-      {direction === "flat" ? null : (
-        <svg aria-hidden="true" viewBox="0 0 24 24">
-          <path d={direction === "up" ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
-        </svg>
-      )}
       {text}
       {window ? <span className={styles.window}> {window}</span> : null}
     </span>

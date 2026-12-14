@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import Link from "next/link";
 
@@ -13,6 +13,8 @@ import { ReplyIcon, RocketIcon, ShareIcon, SharedIcon } from "./post-icons.tsx";
 import { coinWords, rocketWords, replyWords, type PostCoin, type PostHandlers, type PostView } from "./post.ts";
 import styles from "./PostsPanel.module.css";
 import standout from "../Standout.module.css";
+import { Curve } from "./DesktopPost.tsx";
+import { TradeDisclosure } from "./TradeDisclosure.tsx";
 import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
 
 /** A tile takes only the four tile tints; a buyer tint falls back to the key's own. */
@@ -45,11 +47,13 @@ export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handler
           </span>
           <span className="hp-meta">{meta}</span>
         </div>
-        <Button aria-expanded={post.open} className="hp-open" onClick={() => handlers.onToggle(post.id)}>
+        <BoardAction surface="phonePostOpen" aria-expanded={post.open} onClick={() => handlers.onToggle(post.id)}>
           {post.text ?? post.head ?? ""}
-        </Button>
+        </BoardAction>
         {post.coin ? <CoinLine coin={post.coin} /> : null}
+        {post.coin?.curve != null ? <Curve percent={post.coin.curve} /> : null}
         <PhoneActions handlers={handlers} post={post} />
+        <TradeDisclosure handlers={handlers} post={post} />
         {post.open && post.replies ? <PostRepliesRegion form="phone" handlers={handlers} id={post.id} replies={post.replies} /> : null}
       </div>
     </article>
@@ -61,18 +65,18 @@ function PhoneActions({ post, handlers }: Readonly<{ post: PostView; handlers: P
   return (
     <div className={clsx("hp-acts", styles.phoneActions)}>
       {post.replies ? (
-        <Button aria-expanded={post.open} aria-label={replyWords(post.replies.count, "phone")} className="hp-act" onClick={() => handlers.onToggle(post.id)}>
+        <BoardAction surface="phonePostAction" aria-expanded={post.open} aria-label={replyWords(post.replies.count, "phone")} onClick={() => handlers.onToggle(post.id)}>
           <ReplyIcon />
           {post.replies.count ? <span className="num">{post.replies.count}</span> : null}
-        </Button>
+        </BoardAction>
       ) : null}
-      <Button aria-label={rocketWords(post.rockets.count)} aria-pressed={post.rockets.pressed} className="hp-act hp-rk" onClick={() => handlers.onRocket(post.id)}>
+      <BoardAction surface="phonePostRocket" aria-label={rocketWords(post.rockets.count)} aria-pressed={post.rockets.pressed} onClick={() => handlers.onRocket(post.id)}>
         <RocketIcon />
         {post.rockets.count ? <span className="num">{post.rockets.count}</span> : null}
-      </Button>
-      <Button aria-label={post.shared ? "Link copied" : "Share"} className="hp-act" data-on={String(post.shared)} onClick={() => handlers.onShare(post.id)}>
+      </BoardAction>
+      <BoardAction surface="phonePostAction" aria-label={post.shared ? "Link copied" : "Share"} data-on={String(post.shared)} onClick={() => handlers.onShare(post.id)}>
         {post.shared ? <SharedIcon /> : <ShareIcon form="phone" />}
-      </Button>
+      </BoardAction>
       {post.quickBuy ? (
         <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="phone-post" label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} signs={post.quickBuy.signs} />
       ) : null}
@@ -81,7 +85,7 @@ function PhoneActions({ post, handlers }: Readonly<{ post: PostView; handlers: P
 }
 
 /** The coin line (`hp-coin`): tile, ticker, market cap (its digits roll on a live update) and the day's change. */
-function CoinLine({ coin }: Readonly<{ coin: PostCoin }>) {
+export function CoinLine({ coin }: Readonly<{ coin: PostCoin }>) {
   const figure = coin.marketCap ?? coin.price;
   return (
     <Link aria-label={coinWords(coin, "phone")} className="hp-coin" href={coin.href}>

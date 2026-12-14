@@ -129,6 +129,28 @@ test("a sponsored trade: the server's bytes signed as they are, executed through
   assert.deepEqual(phases, ["preparing", "signing", "trading", "settling"]);
 });
 
+test("a switch aborts a pending direct-wallet approval before React detaches the viewer", async () => {
+  const account = new AbortController();
+  const executed: Uint8Array[] = [];
+  const own = trade({ network_fee: { payer: "wallet", label: "Paid from your SUI" }, reservation_id: null });
+  const result = await runTrade({
+    api: { ...api({ status: 201, body: own }, []), signal: account.signal },
+    canSubmit: () => true,
+    client: fullnode(executed),
+    signer: {
+      fee: "wallet", address: WALLET,
+      async signTransaction(bytes) {
+        account.abort();
+        return { bytes: toBase64(bytes), signature: "c2lnbmF0dXJl" };
+      },
+    },
+  }, request);
+  assert.equal(account.signal.aborted, true);
+  assert.equal(result.status, "failed");
+  assert.equal(result.status === "failed" && result.code, "wallet_changed");
+  assert.deepEqual(executed, []);
+});
+
 test("a trade the wallet pays for executes on the fullnode", async () => {
   const executed: Uint8Array[] = [];
   const own = trade({ network_fee: { payer: "wallet", label: "Paid from your SUI" }, reservation_id: null });

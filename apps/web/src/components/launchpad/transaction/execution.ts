@@ -1,3 +1,4 @@
+import { accountSwitchSignal } from "#web/components/social/account-selection.ts";
 import { sendSponsored } from "#web/components/social/sponsored-transaction.ts";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
@@ -63,13 +64,9 @@ export async function signAndSubmitOnce({
     }
     signature = signed.signature;
   } catch (error) {
-    if (isWalletRejection(error)) return { status: "rejected" };
-    reportWalletSigningFailure(signer.kind, error);
-    return {
-      status: "signature-failed",
-      message: diagnosticMessage("The wallet could not sign. Reconnect it and retry. Nothing was submitted.", { ...(error instanceof PublicError ? error : {}), code: "sign_failed" }),
-    };
+    return signatureFailure(signer.kind, error);
   }
+  if (canSubmit?.() === false) return accountChanged;
   const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
   try {
     await onSigned?.(digest);
@@ -93,6 +90,15 @@ export async function signAndSubmitOnce({
   return { status: "submitted", digest };
 }
 
+function signatureFailure(kind: LaunchpadSigner["kind"], error: unknown): SubmissionResult {
+  if (isWalletRejection(error)) return { status: "rejected" };
+  reportWalletSigningFailure(kind, error);
+  return {
+    status: "signature-failed",
+    message: diagnosticMessage("The wallet could not sign. Reconnect it and retry. Nothing was submitted.", { ...(error instanceof PublicError ? error : {}), code: "sign_failed" }),
+  };
+}
+
 async function submitReviewed(client: ClientWithCoreApi, signer: LaunchpadSigner, review: FreshReview, signature: string, digest: string): Promise<SubmissionResult | null> {
   if (review.sponsorReservationId) return submitSponsoredReview(review.sponsorReservationId, signer, signature, digest);
   await client.core.executeTransaction({ transaction: review.transactionBytes, signatures: [signature] });
@@ -100,7 +106,7 @@ async function submitReviewed(client: ClientWithCoreApi, signer: LaunchpadSigner
 }
 
 async function submitSponsoredReview(reservationId: string, signer: LaunchpadSigner, signature: string, digest: string): Promise<SubmissionResult | null> {
-  const sent = await sendSponsored({ getAccessToken: signer.accessToken ?? (async () => null), signal: AbortSignal.timeout(30_000) }, reservationId, signature);
+  const sent = await sendSponsored({ getAccessToken: signer.accessToken ?? (async () => null), signal: AbortSignal.any([accountSwitchSignal, AbortSignal.timeout(30_000)]) }, reservationId, signature);
   if (sent.status === "refused") {
     return { status: "signature-failed", message: diagnosticMessage("Blast could not sponsor this trade. Nothing was submitted. Review again to retry.", sent.refusal) };
   }

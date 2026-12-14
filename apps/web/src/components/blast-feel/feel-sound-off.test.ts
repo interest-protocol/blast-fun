@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { parseMix, saveMix, soundMix, watchMix } from "./sound-mix.ts";
+import { PACKS, packVoices } from "./sound-packs.ts";
 import type { FeelNode, FeelSignal } from "./feel-cues.ts";
 import { runHeldRelease } from "./feel-hold-release.ts";
 import { startFeelAudio } from "./feel-mount.ts";
@@ -16,7 +18,7 @@ import {
 import type { FeelAudioContext, FeelAudioParam } from "./feel-synth.ts";
 
 /**
- * Sound defaults to on, but waits for a gesture. While muted, nothing plays
+ * Sound defaults to off. While muted, nothing plays
  * and no audio context is created or resumed, including under reduced motion.
  *
  * Proved over the provider's own audio path (`startFeelAudio`: the synth
@@ -137,6 +139,7 @@ function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = fal
     matchMedia: (query: string) => ({ matches: query.includes("pointer") ? phone : reducedMotion }),
   };
   resetSoundEnabledCache();
+  soundMix.forget(false);
   const { log, factory } = recorder();
   const events = listening();
   const scope = new FeelScope(NO_TIMERS);
@@ -151,7 +154,10 @@ function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = fal
     scope.stop();
     audio.dispose();
   };
-  return { log, events, audio, clock, otherTab, close };
+  const syncMix = () => {
+    for (const listener of storageListeners) listener({ key: "blast.soundMix" });
+  };
+  return { log, events, audio, clock, otherTab, close, syncMix };
 }
 
 test.after(() => {
@@ -200,8 +206,15 @@ async function everyCue(rig: ReturnType<typeof page>): Promise<void> {
   }
 }
 
-test("with no choice stored, the first press can play and initial rendering stays silent", () => {
+test("a fresh desktop stays silent through ordinary gestures and trade results", async () => {
   const rig = page();
+  await everyCue(rig);
+  assert.deepEqual([rig.log.built, rig.log.resumed, rig.log.notes], [0, 0, 0]);
+  rig.close();
+});
+
+test("after an explicit opt-in the first press can play and rendering stays silent", () => {
+  const rig = page({ [FEEL_SOUND_KEY]: "true" });
   rig.audio.play({ kind: "navigate" });
   assert.deepEqual([rig.log.built, rig.log.notes], [0, 0]);
   rig.events.emit("pointerdown", { button: 0, target: node(["button"]) });
@@ -299,4 +312,89 @@ test("phone opt-in previews once, market notes are capped, own confirmations are
   reload.audio.play({ kind: "curve-buy" });
   assert.equal(reload.log.notes, 1);
   reload.close();
+});
+
+test("the mixer separates phone confirmations from market ticks and remembers opt-ins", () => {
+  const rig = page({ "blast.sound": "true" }, false, true);
+  saveMix({ pack: "Velvet", channels: { buy: false, market: false, move: true } });
+  soundMix.forget(false);
+  rig.events.emit("pointerup", { pointerType: "touch", button: 0, target: null });
+  rig.audio.play({ kind: "buy" });
+  rig.audio.play({ kind: "curve-big-buy" });
+  rig.audio.play({ kind: "curve-sell" });
+  rig.audio.play({ kind: "tap" });
+  assert.equal(rig.log.notes, 0);
+  rig.audio.play({ kind: "sell" });
+  assert.equal(rig.log.notes, 2, "Velvet phone sell, despite muted public trades");
+  rig.audio.play({ kind: "navigate" });
+  assert.equal(rig.log.notes, 4, "movement was explicitly enabled");
+  rig.close();
+});
+
+test("previewing while muted leaves live effects silent and does not spend the trade budget", () => {
+  const rig = page({ "blast.sound": "false" });
+  rig.audio.audition("Arcade", [{ kind: "buy" }]);
+  assert.equal(rig.log.notes, 3);
+  rig.events.emit("pointerdown", { button: 0, target: node(["button"]) });
+  rig.audio.play({ kind: "buy" });
+  assert.equal(rig.log.notes, 3);
+  setSoundEnabled(true);
+  rig.audio.play({ kind: "buy" });
+  assert.equal(rig.log.notes, 5);
+  assert.equal(rig.log.built, 1);
+  rig.close();
+});
+
+test("malformed preferences fall back and every pack has a distinct buy, sell, click and move", () => {
+  assert.deepEqual(parseMix("{"), { pack: "Classic", channels: {} });
+  assert.deepEqual(parseMix('{"pack":"missing","channels":{"buy":"no","move":false}}'), { pack: "Classic", channels: { move: false } });
+  for (const kind of ["buy", "sell", "tap", "navigate"] as const) {
+    const sounds = PACKS.map(pack => JSON.stringify(packVoices(pack, { kind })));
+    assert.equal(new Set(sounds).size, PACKS.length);
+  }
+  for (const signal of EVERY_SIGNAL) {
+    for (const pack of PACKS) {
+      for (const v of packVoices(pack, signal)) {
+        assert.ok(v.hz > 0 && v.durationMs > 6 && v.gain > 0 && v.gain <= 0.35);
+      }
+    }
+  }
+});
+
+test("pack edits preserve a newer mute and live playback follows other tabs", () => {
+  const rig = page({ "blast.sound": "true" });
+  rig.events.emit("pointerdown", { button: 0, target: null });
+  soundMix.get();
+  window.localStorage.setItem("blast.soundMix", '{"channels":{"sell":false}}');
+  saveMix({ pack: "Anime" });
+  assert.deepEqual(soundMix.get(), { pack: "Anime", channels: { sell: false } });
+  window.localStorage.setItem("blast.soundMix", '{"pack":"8-Bit","channels":{"buy":false}}');
+  rig.syncMix();
+  assert.equal(soundMix.get().pack, "8-Bit");
+  rig.audio.play({ kind: "buy" });
+  assert.equal(rig.log.notes, 0);
+  rig.audio.play({ kind: "sell" });
+  assert.equal(rig.log.notes, 8);
+  rig.close();
+});
+
+test("selected nostalgia sets keep their melodies on touch while market trades stay short", () => {
+  const rig = page({ "blast.sound": "true" }, false, true);
+  rig.events.emit("pointerup", { pointerType: "touch", button: 0, target: null });
+  saveMix({ pack: "Anime" });
+  rig.audio.play({ kind: "buy" });
+  assert.equal(rig.log.notes, 10);
+  rig.audio.play({ kind: "curve-sell" });
+  assert.equal(rig.log.notes, 12);
+  rig.close();
+});
+
+test("a mute written during mixer loading reaches the listener at mount", () => {
+  const rig = page();
+  rig.close();
+  assert.equal(soundMix.get().channels.sell, undefined);
+  window.localStorage.setItem("blast.soundMix", '{"channels":{"sell":false}}');
+  const stop = watchMix();
+  assert.equal(soundMix.get().channels.sell, false);
+  stop();
 });

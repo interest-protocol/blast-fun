@@ -24,6 +24,7 @@ export const MISSION_CONTROL_MODULES = [
   "chain-read",
   // Shared worker runtime (`blast_watcher`): leases, job state, open submissions.
   "worker-runtime",
+  "telegram",
   "presale-outbox",
   "presale-planner",
   // The worker's Coin Registry registration job (`blast_watcher` only).
@@ -140,6 +141,7 @@ export const TABLE_OWNERSHIP = {
     "blast_worker_alerts",
     "blast_worker_release_gate_checks",
   ],
+  telegram: ["telegram_feeds", "telegram_launches", "telegram_posts"],
   "presale-outbox": ["presale_outbox_actions", "presale_outbox_attempts", "presale_outbox_prepared_inputs", "presale_outbox_input_objects", "presale_outbox_input_reservations", "presale_daily_deliveries", "presale_daily_gas_effects", "presale_daily_round_status"],
   "presale-planner": ["presale_daily_vaults", "presale_daily_periods", "presale_daily_plans", "presale_daily_allocations", "presale_daily_hashes", "presale_quote_reservations", "presale_daily_executions", "presale_daily_gas_prices"],
   "coin-registration": ["mission_control_coin_registrations"],
@@ -348,6 +350,7 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.watermark",
   // The rebuilt indexer's presale and activity contract (social-feed T-001).
   "chain_read_v1.activity",
+  "chain_read_v1.curve_sell_returns",
   "chain_read_v1.dex_swap_volume",
   "chain_read_v1.dex_swap_volume_coverage",
   "chain_read_v1.dex_swap_volume_tracked_coverage",

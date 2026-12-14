@@ -1,23 +1,23 @@
 /* The board's inline values on a grid card: the image square's tint (one of the four letter
    tints) and the "load more" stagger, 28 ms apart. */
 [data-blast-ui] .img[data-tone="violet"] {
-  --k-tile-bg: rgba(169, 152, 255, 0.16);
-  --k-tile-fg: var(--c-violet-ink, #c9beff);
+  --k-tile-bg: var(--violet-16);
+  --k-tile-fg: var(--board-violet-ink);
 }
 
 [data-blast-ui] .img[data-tone="cyan"] {
-  --k-tile-bg: rgba(95, 214, 242, 0.14);
-  --k-tile-fg: var(--c-cyan-ink, #9be5f7);
+  --k-tile-bg: var(--cyan-14);
+  --k-tile-fg: var(--board-cyan-ink);
 }
 
 [data-blast-ui] .img[data-tone="warn"] {
-  --k-tile-bg: rgba(244, 192, 99, 0.14);
-  --k-tile-fg: var(--c-warn, #f4d08f);
+  --k-tile-bg: var(--gold-14);
+  --k-tile-fg: var(--warn);
 }
 
 [data-blast-ui] .img[data-tone="neutral"] {
-  --k-tile-bg: rgba(var(--c-fg-rgb, 255, 255, 255), 0.08);
-  --k-tile-fg: var(--c-ink-2, #d1d1d6);
+  --k-tile-bg: var(--board-tint-8);
+  --k-tile-fg: var(--ink-2);
 }
 
 [data-blast-ui] .img:has(> .logo[data-ready]) { background: transparent; }
@@ -56,15 +56,6 @@
 
 [data-blast-ui] .enter[data-enter="6"] {
   animation-delay: 168ms;
-}
-
-:global([data-blast-ui]) .buy[data-unavailable="true"] > span .amount {
-  color: #b7b7bf;
-}
-
-:global([data-blast-ui]) .buy[data-unavailable="true"]:active > span {
-  transform: none;
-  opacity: 1;
 }
 
 /* The kit's phone card lines sit 2 px in; the shared card lines follow. */
@@ -141,43 +132,10 @@
   .actions { transition: opacity .14s linear; }
 }
 
-:global([data-blast-ui]) .actions > .buy {
-  position: static;
-  width: auto;
-  min-width: 2rem;
-  max-width: 100%;
-  height: auto;
-  min-height: 2rem;
-}
-
-:global([data-blast-ui]) .actions > .buy > span {
-  width: auto;
-  min-width: 2rem;
-  max-width: 100%;
-  height: auto;
-  min-height: 2rem;
-  padding: .25rem;
-  /* The chip sits on artwork, not the page surface. Keep light ink on dark glass in both themes. */
-  background: rgb(10 10 13 / 76%);
-  color: #f5f5f7;
-}
-
-.amount {
-  font-size: .75rem;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.payIcon { object-fit: contain; vertical-align: -.125em; }
-
 .sell { display: inline-flex; }
 .sell :global(.k-btn) { height: 2rem; }
 
 @media (hover: none) {
-  :global([data-blast-ui]) .actions > .buy { min-width: 44px; min-height: 44px; }
-  :global([data-blast-ui]) .actions > .buy > span { min-height: 2.25rem; }
   .sell :global(.k-btn) { min-block-size: 44px; height: 44px; }
 }
 

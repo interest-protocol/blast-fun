@@ -1,5 +1,6 @@
 "use client";
 
+import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -25,7 +26,7 @@ function payoutAmount(atoms: string, decimals: number) {
 
 export function MonthlyReferrals({ months }: Readonly<{ months: readonly ReferralReceipt[] }>) {
   const { explorer } = useDevicePrefs();
-  if (!months.length) return <EmptyState framed title="No referral payments yet" />;
+  if (!months.length) return <EmptyState framed icon={<WalletIcon />} title="No referral payments yet">Your referral payments will be grouped by month.</EmptyState>;
 
   return (
     <ul className={styles.months} role="list" aria-label="Monthly referral payments">

@@ -22,9 +22,8 @@ export const FOLLOWING_WALLETS_STALE_MS = 10 * 60_000;
  * read serves every tab that saw that fill. But a second fill by the same trader is its own ask, even
  * seconds later -- an answer belongs to the fill that asked for it and settles no other, which is what
  * stops one fill's answer being pinned to a different trade. So size a tab's cost as **one read per
- * fill it shows by someone it cannot already name**, not one per distinct wallet: a trader filling
- * repeatedly costs a read each time. The one thing that costs nothing is a trader the viewer follows,
- * whose name the followed-wallets read already carries.
+ * fill it shows by someone it cannot already name**, plus curve sells by people the viewer follows.
+ * A follow already names their wallet but cannot tell us a particular sale’s return.
  *
  * A read that fails waits `FAIL_HOLD_MS`, doubled per failure up to `FAIL_HOLD_CAP_MS` and spread, so
  * a sick endpoint is asked less and less rather than every turn. A refusal is not retried at all.

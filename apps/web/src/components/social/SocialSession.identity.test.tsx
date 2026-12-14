@@ -123,6 +123,11 @@ test("production SocialSession publishes a new principal during a held then refu
     assert.equal(currentAccountId(), ACCOUNT_A);
     assert.equal(current.sessionIdentity, "principal-A");
     assert.equal(viewer.sessionIdentity, "principal-A");
+    const accountQuery = client.getQueryCache().find({ queryKey: queryKeys.me.account("principal-A"), exact: true });
+    assert.equal(accountQuery?.getObserversCount(), 1, "only the session observes the account query");
+    const unchanged = current;
+    await render();
+    assert.equal(current, unchanged, "rendering the same session preserves the shared account value");
     client.setQueryData(["blast", "me", "private"], "A private");
     privy.user = { id: "principal-B" };
     await render();

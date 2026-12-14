@@ -1,5 +1,7 @@
 "use client";
 
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { PieIcon } from "#web/components/blast-ui/Icons.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { PnlCardLoading } from "./PnlCardLoading";
 import clsx from "clsx";
@@ -8,7 +10,7 @@ import Link from "next/link";
 
 import type { PnlFigures, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -129,7 +131,7 @@ function PnlCoinRow({ asset, hidden, historyComplete, onCreate }: Readonly<{
       <span className="status">{status}</span>
     </div>
     <Figures figures={asset} hidden={hidden} />
-    {onCreate ? <Button aria-haspopup="dialog" aria-label={`Create PnL card for ${asset.symbol}`} className={styles.pnlCoinCardAction} disabled={!historyComplete || !canCreatePnlCard(asset)} onClick={() => onCreate(asset)} size="sm" variant="ghost">Create card</Button> : null}
+    {onCreate ? <KitButton aria-haspopup="dialog" aria-label={`Create PnL card for ${asset.symbol}`} className={styles.pnlCoinCardAction} disabled={!historyComplete || !canCreatePnlCard(asset)} onClick={() => onCreate(asset)} size="sm" variant="text">Create card</KitButton> : null}
   </li>;
 }
 
@@ -145,12 +147,17 @@ export function PnlBreakdown({ pnl, hidden, retry, ownerCallsign }: Readonly<{ p
   }
   if (pnl.status === "error") {
     return (
-      <EmptyState action={retry ? <Button onClick={retry}>Try again</Button> : null} framed role="alert" title="PnL could not load">
+      <EmptyState action={retry ? <KitButton onClick={retry}>Try again</KitButton> : null} framed role="alert" title="PnL could not load">
         {pnl.message ?? "Try again in a moment."}
       </EmptyState>
     );
   }
   return <PnlBreakdownReady hidden={hidden} ownerCallsign={ownerCallsign} value={pnl.value} />;
+}
+
+function EmptyPositions({ value, filter, reset }: Readonly<{ value: SocialPnl; filter: string; reset: () => void }>) {
+  return <EmptyState compact icon={<PieIcon />} title={emptyPositions(value, filter)}
+    action={filter !== "all" && value.assets.length > 0 && <KitButton onClick={reset}>Show all positions</KitButton>} />;
 }
 
 function PnlBreakdownReady({ value, hidden, ownerCallsign }: Readonly<{ value: SocialPnl; hidden: boolean; ownerCallsign?: string }>) {
@@ -172,7 +179,7 @@ function PnlBreakdownReady({ value, hidden, ownerCallsign }: Readonly<{ value: S
     <div className={styles.pnlHeading}>
       <h3>PnL since launch</h3>
       <span>Blast-launched coins</span>
-      {canCreate ? <Button aria-haspopup="dialog" disabled={!value.history_complete || !canCreatePnlCard(value.totals)} onClick={() => createCard()} size="sm">Create PnL card</Button> : null}
+      {canCreate ? <KitButton aria-haspopup="dialog" disabled={!value.history_complete || !canCreatePnlCard(value.totals)} onClick={() => createCard()} size="sm">Create PnL card</KitButton> : null}
     </div>
     <Figures figures={value.totals} hidden={hidden} />
     {value.wallet_sync.status === "syncing" ? <p className={styles.pnlNote} role="status">Syncing wallet history…</p> : null}
@@ -180,7 +187,7 @@ function PnlBreakdownReady({ value, hidden, ownerCallsign }: Readonly<{ value: S
     {assets.length > 0 ? <ul className={styles.pnlAssets}>
       {assets.map((asset) => <PnlCoinRow asset={asset} hidden={hidden} historyComplete={value.history_complete} key={asset.coin_type} onCreate={onCreate} />)}
     </ul> : null}
-    {matchingAssets.length === 0 ? <p className={styles.pnlNote}>{emptyPositions(value, filter)}</p> : null}
+    {matchingAssets.length === 0 ? <EmptyPositions value={value} filter={filter} reset={() => setFilter("all")} /> : null}
     {canCreate && card ? <Suspense fallback={<PnlCardLoading onClose={() => setCard(null)} />}><PnlCardSheet card={card} onClose={() => setCard(null)} /></Suspense> : null}
   </section>;
 }

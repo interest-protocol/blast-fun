@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { accountSwitchSignal, switchAccountSession } from "#web/components/social/account-selection.ts";
 import type { ActionPhase, SignerKind } from "./action-machine.ts";
 import { createActionController, type SignerSource } from "./controller.ts";
 import {
@@ -25,6 +26,7 @@ type FixtureInput = Readonly<{ launchId: string; amount: string }>;
 function harness(
   overrides: Partial<FixtureChainState> = {},
   options: Readonly<{
+    waitForSignature?: () => Promise<void>;
     decide?: FixtureSignerBehavior["decide"];
     walletChains?: readonly string[];
     delayedCurrent?: boolean;
@@ -46,6 +48,14 @@ function harness(
     async connect(kind) {
       counts.connect.push(kind);
       connected = kind === "privy" ? fixturePrivySigner(behavior) : fixtureWalletSigner(behavior, wallet.chains);
+      const sign = connected.signTransaction;
+      if (options.waitForSignature) connected = {
+        ...connected,
+        async signTransaction(bytes) {
+          await options.waitForSignature?.();
+          return sign(bytes);
+        },
+      };
       return connected;
     },
   };
@@ -112,6 +122,35 @@ test("both signer kinds complete with one signature, canonical evidence, and rea
     assert.deepEqual(h.counts.invalidated, [[`launch:${FIXTURE_LAUNCH_ID}`, "wallet:balances"]]);
     assert.deepEqual(h.counts.checkpoints, [41], "the trade's checkpoint, which the coin's price must include");
   }
+});
+
+test("switching while Privy is signing retires the approval before recording or submitting", async (t) => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let recorded = false;
+  const h = harness({}, {
+    waitForSignature: () => { started.resolve(); return release.promise; },
+    onSigned: () => { recorded = true; },
+  });
+  await reviewWith(h, "privy");
+  const pending = approve(h);
+  await started.promise;
+  const old = accountSwitchSignal;
+  for (const [name, value] of Object.entries({ window: { location: { protocol: "https:" } }, document: { cookie: "" } })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, name, previous);
+      else Reflect.deleteProperty(globalThis, name);
+    });
+  }
+  assert.equal(switchAccountSession("wallet", () => {}), true);
+  assert.equal(old.aborted, true);
+  assert.equal(accountSwitchSignal.aborted, false);
+  release.resolve();
+  await pending;
+  assert.equal(recorded, false);
+  assert.equal(h.fixture.calls.execute, 0);
 });
 
 test("the optional onSigned hook hears the signed digest and input after the signature and before the submission", async () => {

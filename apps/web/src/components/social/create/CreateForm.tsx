@@ -206,7 +206,7 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
               <UploadIcon />
             </span>
           </ButtonBase>
-          <FileField accept="image/png,image/jpeg,image/webp" hidden onChange={pick} ref={fileInput} />
+          <FileField accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={pick} ref={fileInput} />
           <span aria-hidden="true" className={cx("cr-logo-title")}>{logo ? "Replace logo" : "Upload logo"}</span>
           <span className={cx("cr-logo-note")}>{LOGO_GUIDE}</span>
         </div>

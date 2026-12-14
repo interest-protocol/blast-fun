@@ -1,4 +1,4 @@
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import type { MouseEvent, ReactNode } from "react";
 
@@ -45,7 +45,7 @@ export type FirstBuyPress = Readonly<{ label: string; onPress: (event: MouseEven
 export function FirstBuyCue({ press, className }: Readonly<{ press?: FirstBuyPress; className?: string }>) {
   const cue = <><svg aria-hidden="true" fill="currentColor" height="10" viewBox="0 0 24 24" width="10"><path d={BOLT_PATH} /></svg>First buy</>;
   if (!press) return <span className={clsx(styles.firstBuy, className)}>{cue}</span>;
-  return <Button aria-label={press.label} className={clsx(styles.firstBuy, styles.firstBuyButton, className)} onClick={press.onPress}>{cue}</Button>;
+  return <BoardAction surface="firstBuy" aria-label={press.label} className={clsx(styles.firstBuy, className)} onClick={press.onPress}>{cue}</BoardAction>;
 }
 
 /**

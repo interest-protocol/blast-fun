@@ -1,6 +1,5 @@
 "use client";
 
-import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import {
   defineBlastDeployment,
@@ -21,13 +20,13 @@ import {
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { CoinsHost } from "#web/components/social/coins/CoinsHost.tsx";
 import { coinIdentity, sectionData } from "../coin/coin-view";
 import { CoinTradeSignerProvider } from "./CoinTradeSignerProvider";
-import type { LaunchpadChain } from "../transaction/preflight";
+import { useLaunchpadChain } from "./use-launchpad-chain";
 import type { ActionController } from "../transaction/controller";
 import { useCurvePayment } from "./CurvePayment";
 import { CurveTradeProvider, useCurveTrade, type CurveTradeSession } from "./CurveTradeProvider";
@@ -234,20 +233,6 @@ function CurveSession({
   );
 }
 
-/** One node client per mounted execution, built from the server's signing config. */
-export function useLaunchpadChain(config: SigningChainConfig): LaunchpadChain {
-  const [chain] = useState<LaunchpadChain>(() => ({
-    client: new SuiGrpcClient({
-      network: config.network,
-      baseUrl: config.baseUrl,
-      format: "text",
-    }),
-    manifest: config.manifest,
-    mode: config.mode,
-  }));
-  return chain;
-}
-
 /** The coin page's own coin, so the rail names it before the route read lands. */
 function pageCoin(page: CoinPage): KnownCoin | null {
   const { coinType, symbol, iconUrl } = coinIdentity(page);
@@ -433,7 +418,7 @@ function GraduatedSession({ page, active, children }: Readonly<{
       iconUrl={identity.iconUrl}
     />
   ) : (
-    <EmptyState title="Trading couldn't load" role="alert" action={<Button onClick={() => router.refresh()}>Try again</Button>}>
+    <EmptyState title="Trading couldn't load" role="alert" action={<KitButton onClick={() => router.refresh()}>Try again</KitButton>}>
       The coin details could not be read. Try again shortly.
     </EmptyState>
   );

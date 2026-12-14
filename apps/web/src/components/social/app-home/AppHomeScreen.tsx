@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
 
 import type { DehydratedState } from "@tanstack/react-query";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -14,10 +14,10 @@ import { DesktopHome } from "./desktop/DesktopHome";
 import { PhoneHome } from "./PhoneHome";
 import { useUnreadPosts } from "./posts/use-unread-posts.ts";
 import { useOnPhone } from "./use-home-board";
-import { useHomeController } from "./use-home-controller";
+import { useHomeController, type QuickBuys } from "./use-home-controller";
 import { useHomePrefs } from "./use-home-prefs";
 import { useHomeSeeds } from "./use-home-seeds";
-import { useQuickBuy } from "./use-quick-buy";
+import { useQuickBuy, type QuickBuyTap } from "./use-quick-buy";
 import styles from "./AppHomeScreen.module.css";
 
 export type AppHomeScreenProps = Readonly<{
@@ -34,15 +34,20 @@ function HomeReceiptDock() {
   useEffect(() => {
     const outlet = dock.current;
     if (!outlet || CSS.supports("selector(:has(*))")) return;
+    const shell = outlet.closest("[data-blast-ui]");
+    if (!shell) return;
     const sync = () => {
-      outlet.toggleAttribute("data-top-receipt", Boolean(outlet.querySelector('.k-toast-dock[data-y-position="top"] [data-sonner-toast]')));
+      shell.toggleAttribute("data-top-receipt", Boolean(outlet.querySelector('.k-toast-dock[data-y-position="top"] [data-sonner-toast]')));
     };
     const observer = new MutationObserver(sync);
     observer.observe(outlet, { childList: true, subtree: true });
     sync();
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      shell.removeAttribute("data-top-receipt");
+    };
   }, []);
-  return <div ref={dock}><KitToaster /></div>;
+  return <div className={styles.receiptDock} ref={dock}><KitToaster /></div>;
 }
 
 /**
@@ -64,11 +69,9 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: 
   const seedsReady = useHomeSeeds(seeds, nowMs, prefs, onPhone !== null);
   const home = useHomeController(prefs, update);
   const unreadPosts = useUnreadPosts(home.tab === "posts");
-  const { tap, runner, waitText } = useQuickBuy(home);
-  const waitId = useId();
-  const wait = useMemo(() => (waitText === null ? null : { id: waitId, text: waitText }), [waitId, waitText]);
-  return <QuickBuyWalletPending value={wait}>
-    {wait ? <span id={wait.id} hidden>{wait.text}</span> : null}
+  const buy = useRef<QuickBuyTap>(null);
+  const tap: QuickBuyTap = (...args) => buy.current?.(...args);
+  return <HomeQuickBuy ref={buy} store={home.quickBuys}>
     <HomeReceiptDock />
     <div className={styles.history} ref={list}>
       <div className={styles.phoneTree}>
@@ -78,6 +81,18 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: 
         {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
       </div>
     </div>
+  </HomeQuickBuy>;
+}
+
+/** Mounting or settling a trade must not render both lists and every chart again. */
+function HomeQuickBuy({ children, store, ref }: Readonly<{ children: ReactNode; store: QuickBuys; ref: Ref<QuickBuyTap> }>) {
+  const { tap, runner, waitText } = useQuickBuy(store);
+  useImperativeHandle(ref, () => tap, [tap]);
+  const waitId = useId();
+  const wait = useMemo(() => (waitText === null ? null : { id: waitId, text: waitText }), [waitId, waitText]);
+  return <QuickBuyWalletPending value={wait}>
+    {wait ? <span id={wait.id} hidden>{wait.text}</span> : null}
+    {children}
     {runner}
   </QuickBuyWalletPending>;
 }

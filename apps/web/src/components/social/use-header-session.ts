@@ -13,7 +13,8 @@ export function useHeaderSession(
   live: HeaderSession,
   signOut?: () => Promise<void>,
 ): HeaderSession & Pick<AppShellProps, "onSignOut"> {
-  const [resolved, setResolved] = useState(false);
+  const hydrated = useHydrated();
+  const [resolved, setResolved] = useState(hydrated);
   if (!resolved && !live.viewerLoading) setResolved(true);
   const onSignOut = useCallback(async () => {
     await signOut?.();

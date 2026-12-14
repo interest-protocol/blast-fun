@@ -1,5 +1,6 @@
 "use client";
 
+import { accountSwitchSignal } from "../account-selection.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
@@ -14,6 +15,7 @@ import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import { useBalancesContext, type Balances } from "../coins/balances";
+import { loadPrivyKey } from "../coins/load-privy-key";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers";
 import { quoteWalletQuery } from "../commit/commit-quote";
 import { walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
@@ -23,11 +25,8 @@ import type { TradeKit, TradeSendResult } from "./trade-kit";
 import type { TradeRouteFinder } from "./trade-estimate";
 import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { readViewerWallet } from "../coins/wallet-read";
+import { loadTrade } from "./load-trade";
 
-
-const loadTradeFlow = () => import("../trades/trade-flow");
-/** The send path (the wallet signers, the node client), loaded at the first trade. */
-const loadTradeSend = () => Promise.all([import("./trade-send"), import("../commit/commit-signers"), import("@mysten/sui/grpc")]);
 /** The browser's route estimate, loaded at the first estimate. */
 const findBrowserRoute: TradeRouteFinder = (request) => import("./trade-estimate").then(({ findBrowserRoute: find }) => find(request));
 
@@ -82,7 +81,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
   }, []);
   const client = useRef<SuiGrpcClient | null>(null);
   const getAccessToken = viewer.getAccessToken;
-  const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null) }), [getAccessToken]);
+  const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null), signal: accountSwitchSignal }), [getAccessToken]);
   const signedIn = viewer.signedIn;
   const viewerKey = walletIdentityScope(viewer);
   // A panel can disappear and return while the same quote is still executing.
@@ -130,8 +129,11 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         const existing = quoteId === null ? undefined : submitted.get(quoteId);
         if (existing) return existing;
         const shell = latest.current;
-        const wallet = readViewerWallet(captureViewer(), () => queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)));
-        const outcome = Promise.all([loadTradeSend(), loadTradeFlow()]).then(([[{ sendTrade }, { walletCommitSigner }, { SuiGrpcClient }], flow]) => sendTrade(
+        const sameViewer = captureViewer();
+        const wallet = readViewerWallet(sameViewer, () => queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)));
+        // Overlap the embedded signer import with the wallet read and transaction build.
+        if (privy.current) void loadPrivyKey().catch(() => undefined);
+        const outcome = loadTrade().then(([{ sendTrade }, { walletCommitSigner }, { SuiGrpcClient }, flow]) => sendTrade(
           {
             api,
             client: () => {
@@ -159,7 +161,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
               shell.balances.changed();
             },
           },
-          input,
+          { ...input, canSubmit: () => sameViewer() && input.canSubmit?.() !== false },
         ), (): TradeSendResult => {
           // Nothing was sent: the code did not load, so the same quote may be pressed again.
           shell.feel.play({ kind: "error" });

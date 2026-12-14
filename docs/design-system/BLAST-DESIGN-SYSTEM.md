@@ -1,5 +1,49 @@
 # BLAST.FUN interface direction
 
+## Building a page on dev
+
+Use [Blast UI](../../apps/web/src/components/blast-ui/kit/) for controls and
+[blast-ui.css](../../apps/web/src/components/blast-ui/blast-ui.css) for the theme.
+The app layout mounts `BlastUiRoot`. Keep pages inside that scope, including
+portals. Use the [catalog](../../apps/web/src/components/blast-ui/CATALOG.md)
+to find existing patterns. Import the specific kit module directly.
+
+| Need | Use |
+| --- | --- |
+| Action or navigation | `KitButton`, `KitButtonLink` from `kit/KitButton.tsx` |
+| Icon action or direction change | `IconButton`, `IconButtonLink`, `FlipButton` from `kit/IconButton.tsx` |
+| On/off or inclusion | `kit/Switch.tsx` (use `variant="settings"` for adjacent rows) or `kit/Checkbox.tsx` |
+| Text, search or amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, or `AmountField` from `kit/Field.tsx` |
+| Multiline, file, select or native radio | `TextArea`, `FileField`, `SelectField`, `RadioField` from `kit/FormFields.tsx` |
+| Single choice or tabs | `Seg` or `SegTabs` from `kit/Seg.tsx`, or `kit/UnderlineTabs.tsx` for text tabs like Home |
+| Expandable controls | `kit/DisclosureButton.tsx` owns the chevron, including the `rate` variant for quotes |
+| Overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `KitTooltip` |
+| Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
+
+A page supplies content, state and layout. Choose a named variant for the
+control's appearance. Add a missing variant inside the kit with an example and
+a test covering keyboard access, disabled and pending states. Use `status="busy"`
+for an in-flight action or `loading` with a spoken `loadingLabel`. Leave an
+incomplete form actionable when its press takes the user to the missing field.
+Use the shared decimal input readers for money amounts.
+
+Use role tokens such as `--ink`, `--muted`, `--card`, `--pink-accent`, `--up`,
+`--down`, `--board-tint-8` and `--rd-m`. Put new materials and color mixes in
+the shared theme. Check light, dark, system and increased contrast. Prefer
+existing tints. Keep logo paints and standalone image palettes in
+[artwork-colors.ts](../../apps/web/src/components/blast-ui/artwork-colors.ts). Never hand-edit the generated `kit.css`.
+
+Run `npm run lint:ui` at the repository root. The standard `npm run lint`
+includes this check. Contributor CI compares the proposed merge to its first
+parent. Locally the check compares to the common ancestor with `origin/dev`.
+If that ref is missing, the check stops. Fetch `origin/dev` or set
+`BLAST_UI_BASE` to an explicit base commit. New source files, including untracked files, start
+with zero allowances. In existing files the check compares individual recorded
+occurrences. Removing an old use shrinks the baseline on the next merge.
+Compatibility controls still serve existing call sites. Do not copy them into
+new work. Static checks cover source patterns, so verify computed appearance
+and interactions at phone and desktop sizes too.
+
 ## Direction
 
 A plain frame and a loud, live game. The frame (layout, navigation, labels,
@@ -194,6 +238,30 @@ input, a new payment interaction, financial copy or an animation library.
    tokens and verified local outliers, the independent launchpad theme, and the
    campaign/access/legal/tool/fallback surfaces. Assign exact files per slice;
    do not treat one shared-token change as a completed all-UI pass.
+
+## Grouping and dividers
+
+Start with alignment, type and white space. Keep related fields one component
+step apart (`--blast-space-4`, 16px at default text size). Give a new group
+24–32px (`--blast-space-6` or `--blast-space-8`). Reserve smaller steps for
+details such as a label and its value. Let short screens scroll. Stack columns
+when space runs out and keep the last action reachable above fixed navigation.
+
+Keep a disclosure and its fields on the parent surface. Use indentation and
+a larger trailing gap to show where it ends. Before adding a card, fill, rule,
+inset shadow or pseudo-element, name the change in task it communicates.
+Remove it if spacing alone communicates that change. Controls, selected states,
+focus rings, validation and boundaries of floating surfaces keep their cues.
+
+Launch uses one fade card. Identity leads into configuration with 32px of space.
+One 1px theme hairline starts the financial review, with 24px before costs and
+at least 16px before the action. The review owns the line in loading, collapsed
+and expanded states. Increase its contrast when requested.
+
+Review both themes at phone and short desktop sizes, with disclosures open and
+closed. Check the actual gaps, control focus and scroll clearance. The web
+`composition.test.ts` guard flags common structural CSS patterns. Record the
+purpose and visual evidence for any new exception in the PR.
 
 ## Fade cards
 
@@ -484,7 +552,7 @@ prior styling frozen.
     for every missing value.
 24. Secondary settings fold into rows that show their value. A step keeps its
     main card open; each secondary card becomes one plain row in a single card
-    (no border or fill of its own, one hairline between rows, 44 px tall, a
+    (no border or fill of its own, spaced rows, at least 44 px tall, a
     visible focus ring), its label at most six words and its value short enough
     for one line at 390 px ("Buyer vesting · 6 mo, 1-mo cliff", "Who can join ·
     Anyone, 30,000 max"). Pressing the row opens it in place (`FoldList`, `FoldSection`,
@@ -600,6 +668,12 @@ hand-rolls them.
   same frame, so focus and errors never detach from the edge. `FieldGroup size`:
   `md` 40 with 12px sides (search) or `lg` 44 with 12px corners and 14px sides
   (forms); without a size the frame follows its input.
+- **Chevron meaning.** Up/down opens or closes content, including menus
+  and pickers. Left/right navigates to another destination or steps through
+  items. A focus jump, scroll, retry or reset needs only its action label.
+  For missing fields, lead with an amber `AlertCircleIcon` and name the fix
+  (“Add logo”). Tapping it focuses the first problem. Keep read-only status
+  free of chevrons and show price movement with signed values.
 - **Dropdown triggers.** Menus, selects, coin pickers and disclosures use
   `DisclosureButton` or `SelectField`. The 16px chevron is built in and turns
   when open; features never draw their own arrow.

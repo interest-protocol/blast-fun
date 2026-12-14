@@ -409,7 +409,8 @@ function closedCurve(coin: AppHomeCoin, stage: "migration_ready" | "migrated"): 
 export type Board = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[]>>;
 export type LaneViews = Readonly<Partial<Record<AppHomeColumn, HomeLaneView>>>;
 
-const hasLaneObservations = (stat: HomeLaneStat) => stat.ht !== undefined || stat.dv !== undefined || stat.rv !== undefined;
+const hasDatedCounts = (stat: HomeLaneStat) => stat.nt !== undefined && HOME_WINDOWS.some((window) => stat.n?.[window] !== undefined);
+const hasLaneObservations = (stat: HomeLaneStat) => stat.ht !== undefined || stat.dv !== undefined || stat.rv !== undefined || hasDatedCounts(stat);
 
 // A later market-only frame must not advance retained volume. A lane can
 // also carry a dated daily total from before its most recent price.
@@ -460,12 +461,12 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
   };
   const dayVolume = stat.dv && { usd: stat.dv[0], complete: stat.dv[1], checkpoint: stat.dv[2], atMs: stat.dv[3] };
   const recentVolume = stat.rv && { usd: stat.rv[0], complete: stat.rv[1], checkpoint: stat.rv[2], atMs: stat.rv[3] };
-  const tapeTrades = marketLive ? laneTapeTrades(stat) : undefined;
+  const tapeTrades = laneTapeTrades(stat);
   const market = marketLive
     ? { atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, progressBps: stat.p }
     : { atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null, progressBps: null };
   return {
-    checkpoint: stat.k, ...market, holders: stat.h, holdersAtMs: stat.ht ?? null, windows,
+    checkpoint: stat.k, ...market, holders: marketLive || stat.ht !== undefined ? stat.h : null, holdersAtMs: stat.ht ?? null, windows,
     ...(stat.hk === undefined ? {} : { holdersCheckpoint: stat.hk }),
     ...(stat.hs === undefined ? {} : { holdersSinceCheckpoint: stat.hs }),
     ...(holderBaseline5m === undefined ? {} : { holderBaseline5m }),
@@ -479,8 +480,14 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
 
 function mergeLaneCoinStats(previous: HomeLaneStat | undefined, next: HomeLaneStat): HomeLaneStat {
   if (!previous) return mergeHomeLaneStat(undefined, next);
-  if (next.k === 0 && previous.k !== 0) return withHomeLaneObservations(previous, next);
-  if (previous.k === 0 && next.k !== 0) return withHomeLaneObservations(next, previous);
+  if ((next.k === 0) !== (previous.k === 0)) {
+    // The opening snapshot dates the tally alone. Keep the streamed price and its own time.
+    const market = next.k === 0 ? previous : next;
+    const opening = next.k === 0 ? next : previous;
+    const stat = withHomeLaneObservations(market, opening.ht === undefined ? { ...opening, h: null } : opening);
+    return market.l === "live" && opening.l === "live" && hasDatedCounts(opening) && (opening.nt ?? -1) > (market.nt ?? -1)
+      ? { ...stat, n: opening.n, nt: opening.nt } : stat;
+  }
   const older = next.k < previous.k || (next.k === previous.k && next.t < previous.t);
   return older ? mergeHomeLaneStat(next, previous) : mergeHomeLaneStat(previous, next);
 }
@@ -758,7 +765,12 @@ export function extendTrail(trail: Trail | undefined, atMs: number, marketCapUsd
 }
 
 /** A new launch or migration that entered a lane. */
-export type Arrival = Readonly<{ key: string; column: AppHomeColumn }>;
+export type Arrival = Readonly<{
+  key: string; column: AppHomeColumn;
+  cue?: "spawn" | "graduation" | "milestone" | "activation";
+  threshold?: number;
+  signal?: AbortSignal;
+}>;
 
 /**
  * The arrivals a reader can see: each coin must be in that column's rows as shown (after filters).
@@ -891,6 +903,10 @@ function movedTo(lane: AppHomeColumn, was: HomeLaneCoin, coin: HomeLaneCoin): Ap
   return column && lane !== column ? column : null;
 }
 
+export function arrivalColumn(lane: AppHomeColumn, was: HomeLaneCoin | undefined, coin: HomeLaneCoin, newest: number, nowMs: number) {
+  return was ? movedTo(lane, was, coin) : joined(lane, coin, newest, nowMs);
+}
+
 /**
  * The arrivals between two views of one lane: a launch newer than any New coin seen (`newest`), a
  * graduation under a minute old, and a live migration. A coin
@@ -902,7 +918,7 @@ export function laneArrivals(lane: AppHomeColumn, before: HomeLaneView, after: H
   for (const coin of after.coins.values()) {
     const key = statKey(coin.coin);
     const was = old.get(key);
-    const column = was ? movedTo(lane, was, coin) : joined(lane, coin, newest, nowMs);
+    const column = arrivalColumn(lane, was, coin, newest, nowMs);
     if (column) out.push({ key, column });
   }
   return out;

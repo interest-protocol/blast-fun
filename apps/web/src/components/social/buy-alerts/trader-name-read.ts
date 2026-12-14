@@ -1,4 +1,4 @@
-import { ACTIVITY_ID_PATTERN, tradeTraderPath, traderProfileSchema, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { ACTIVITY_ID_PATTERN, tradeTraderPath, tradeTraderWithReturnSchema, traderProfileSchema, type TraderProfile, type TradeTraderWithReturn } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 
 /**
@@ -30,13 +30,20 @@ export class TraderNameMissing extends Error {}
  * rule is the same for every viewer — so although `gatedFetch` sends the site's own cookies, nothing
  * in the answer depends on them and the edge does not key on them.
  */
-export async function loadTraderName(tradeId: string, signal: AbortSignal, request: typeof fetch = gatedFetch): Promise<TraderProfile | null> {
+export async function loadTraderName(tradeId: string, signal: AbortSignal, request: typeof fetch = gatedFetch, withReturn = false): Promise<TraderProfile | TradeTraderWithReturn | null> {
   // No row any reader holds, so no request: the fill settles unnamed rather than spending a turn on
   // an answer that cannot exist.
   if (!ACTIVITY_ID_PATTERN.test(tradeId)) throw new TraderNameRefused(`Not a trade a reader holds: ${tradeId}`);
-  const response = await request(tradeTraderPath(tradeId), { signal });
+  let response = await request(tradeTraderPath(tradeId, withReturn), { signal });
+  // An older API rejects unknown query parameters. Keep its trader name during a rolling release.
+  if (withReturn && response.status === 400) response = await request(tradeTraderPath(tradeId), { signal });
   if (response.status === 404) throw new TraderNameMissing(`Trade not indexed yet: ${tradeId}`);
   if (REFUSED.has(response.status)) throw new TraderNameRefused(`Trader name refused: ${response.status}`);
   if (!response.ok) throw new Error(`Trader name unavailable: ${response.status}`);
-  return traderProfileSchema.parse(await response.json());
+  const body: unknown = await response.json();
+  if (withReturn && body && typeof body === "object" && "profile" in body) {
+    const enriched = tradeTraderWithReturnSchema.safeParse(body);
+    return enriched.success ? enriched.data : traderProfileSchema.parse(body.profile);
+  }
+  return traderProfileSchema.parse(body);
 }

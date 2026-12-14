@@ -1,18 +1,19 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
+import { IntentLink, RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useState, type FocusEvent } from "react";
 
 import { ago } from "@blast/core/web/format.ts";
 
-import { COMPACT_TICKER_MIN, tickerAmount } from "#web/lib/market-format.ts";
+import { tickerAmount } from "#web/lib/market-format.ts";
 
-import { InfoIcon } from "../../../Icons.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
-import { IconButton } from "../../../kit/IconButton.tsx";
-import { KitPopover, KitPopoverPopup, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
+import { kitSlots } from "../../../kit/board-slots.ts";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { SellReturn } from "../../../SellReturn.tsx";
+import { sellReturnLabel } from "../../../sell-return.ts";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
 import styles from "./PhoneTicker.module.css";
 
@@ -33,6 +34,7 @@ export type PhoneTickerBuy = Readonly<{
   big: boolean;
   details?: string;
   fee?: string;
+  sellReturn?: Result;
   coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; toneKey?: string; tone?: TileTone }>;
 }>;
 
@@ -101,7 +103,7 @@ function useRoll(buy: PhoneTickerBuy | null, names?: unknown): Seen {
   }
   // Another source can refine the wallet or amount while the same trade stays on screen.
   if (seen.current?.who.name !== buy?.who.name || seen.current?.amount !== buy?.amount ||
-      seen.current?.pay !== buy?.pay || seen.current?.details !== buy?.details || seen.current?.verb !== buy?.verb) {
+      seen.current?.sellReturn !== buy?.sellReturn || seen.current?.pay !== buy?.pay || seen.current?.details !== buy?.details || seen.current?.verb !== buy?.verb) {
     const next = { ...seen, current: buy };
     setSeen(next);
     return next;
@@ -126,23 +128,21 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, mov
   const roll = useRoll(buy, names);
   const age = keptAge(buy, fresh, nowMs);
   const action = buy ? tradeAction(buy) : null;
-  const trade = buy && action && (buy.details || buy.amount >= COMPACT_TICKER_MIN)
-    ? { action, details: buy.details, fee: buy.fee } : null;
+  const result = buy?.verb === "sold" && sellReturnLabel(buy.sellReturn);
   return (
     <div className={clsx(styles.wrap, styles.live)} data-home-live-trade="">
       {buy && roll.current && !held ? (
-        <Link
-          aria-description={[buy.details, buy.fee].filter(Boolean).join(". ") || undefined}
+        <IntentLink
+          aria-description={[result && `Return on tokens sold ${result}`, buy.details, buy.fee].filter(Boolean).join(". ") || undefined}
           aria-label={[action, age && `${age} ago`].filter(Boolean).join(", ") + `. Open ${buy.coin.symbol}`}
-          className="tk-hit press"
+          className={kitSlots.tickerHit}
           href={buy.coin.href}
           onBlur={onBlur}
           onFocus={onFocus}
         >
           <Pill buy={buy} fresh={fresh} roll={roll} />
-        </Link>
+        </IntentLink>
       ) : <Quiet movers={movers} onHold={setHeld} startHref={startHref} window={moversWindow} />}
-      <TradeDetails trade={trade} />
     </div>
   );
 }
@@ -174,11 +174,11 @@ function Quiet({ movers, startHref, window: period, onHold }: Readonly<{
         <ul aria-label={name} className={styles.movers} role="list">
           {movers.map((mover) => (
             <li key={mover.key}>
-              <Link aria-label={`${mover.symbol}${mover.change ? `, ${mover.change.text}` : ""}. Open ${mover.symbol}`} className={clsx("press", styles.mover)} href={mover.href}>
+              <IntentLink aria-label={`${mover.symbol}${mover.change ? `, ${mover.change.text}` : ""}. Open ${mover.symbol}`} className={clsx(kitSlots.press, styles.mover)} href={mover.href}>
                 <Tile size="xs" src={mover.logo} symbol={mover.symbol} tone={mover.tone} toneKey={mover.key} />
                 <b className={clsx("ticker", styles.moverSymbol)} dir="auto">{mover.symbol}</b>
                 {mover.change ? <span className={clsx("num", styles.move)} data-dir={mover.change.dir}>{mover.change.text}</span> : null}
-              </Link>
+              </IntentLink>
             </li>
           ))}
         </ul>
@@ -188,7 +188,7 @@ function Quiet({ movers, startHref, window: period, onHold }: Readonly<{
   if (startHref) {
     return (
       <div className={clsx("tk-hit", styles.quiet)} {...hold}>
-        <Link className={clsx("press", styles.start)} href={startHref}>Launch a coin</Link>
+        <Link className={clsx(kitSlots.press, styles.start)} href={startHref}>Launch a coin</Link>
       </div>
     );
   }
@@ -231,24 +231,6 @@ function tradeAction(buy: PhoneTickerBuy) {
   return `${buy.who.name} ${buy.verb} ${amount} of ${buy.coin.name}`;
 }
 
-type TickerDetails = Readonly<{ action: string; details?: string; fee?: string }>;
-
-function TradeDetails({ trade }: Readonly<{ trade: TickerDetails | null }>) {
-  const [selected, setSelected] = useState<TickerDetails | null>(null);
-  if (!trade && !selected) return null;
-  return <KitPopover
-    onOpenChange={(open) => { if (open) setSelected(trade); }}
-    onOpenChangeComplete={(open) => { if (!open) setSelected(null); }}
-  >
-    <KitPopoverTrigger render={<IconButton className={styles.info} aria-label="Trade details" size="lg"><InfoIcon /></IconButton>} />
-    <KitPopoverPopup className={styles.detail} aria-label="Trade details">
-      <strong>{selected?.action}</strong>
-      {selected?.details ? <span>{selected.details}</span> : null}
-      {selected?.fee ? <span>{selected.fee}</span> : null}
-    </KitPopoverPopup>
-  </KitPopover>;
-}
-
 function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: string }>) {
   const sell = buy.verb === "sold";
   const token = <>
@@ -256,7 +238,7 @@ function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: str
     <b className={clsx("ticker", styles.symbol)} dir="auto">{buy.coin.symbol}</b>
   </>;
   return (
-    <span aria-hidden="true" className={className} data-long-symbol={buy.coin.symbol.length > 16 || undefined}>
+    <span aria-hidden="true" className={className} data-long-symbol={buy.coin.symbol.length > 16 || undefined} data-return={sell && buy.sellReturn ? "" : undefined}>
       {/* With no picture or tone the ball would only repeat a letter ("0", "A"), so it goes. */}
       {buy.who.avatar || buy.who.tone ? <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} /> : null}
       {/* Keyed by the name so a wallet named mid-fill fades in rather than snapping (`PhoneTicker.module.css`). */}
@@ -264,7 +246,7 @@ function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: str
       <span>{buy.verb}</span>
       {sell ? <>{token}<span>for</span></> : null}
       <b className={sell ? `num ${styles.sellAmount}` : "num tk-amt"}>{sell ? "" : "+"}{tickerAmount(buy.amount, buy.pay, "compact")}</b>
-      {sell ? null : token}
+      {sell ? <SellReturn value={buy.sellReturn} /> : token}
     </span>
   );
 }

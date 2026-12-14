@@ -100,19 +100,20 @@ Pages sit on shared parts: tokens, then Base UI behaviour, then components (`bla
 
 ## The library
 
+Follow the [kit guide](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#building-a-page-on-dev).
+Import controls from `#web/components/blast-ui/kit/`. Add variants to the kit,
+define colors and tints in `blast-ui.css`, and run `npm run lint:ui` at the root.
+
 | Need | Use | Never |
 | --- | --- | --- |
-| Tabs, single choice, view switch | `Segmented` (`tabs`, `tabId`/`panelId`, `optionDisabled`, `size` `sm` 28 / `md` 32 / `chip` 36, `stretch`) | `role="tablist"` or `.seg` markup in a feature |
-| Tabs that are places (URL) | `SegmentedLinks` (`tabs`, `onNavigate`, per-item `id`/`controls`, `stretch`) | links styled as tabs by hand |
-| Action | `Button` (`primary` / `secondary` / `ghost` / `danger` / `positive` / `ink`; `xs` 28, `sm` 32, `chip` 36 for the top bar, `md` 40, `lg` 52), `IconButton` | `.btn` classes on new code |
-| Icon-only place, copy | `IconButtonLink` (`size` `chip` 36, `touch` 44); `CopyButton` (`variant` ghost/secondary/primary, `size`) | an icon in a styled `<a>`, a hand-built copy chip |
-| Rail row, coin picker | `Button` / `DisclosureButton` with `variant="nav"` (`size="lg"`: the avatar row) or `variant="picker"` | a hand-styled row or pill |
-| Place that looks like an action | `ButtonLink` | `<Link className="btn …">` |
-| Dropdown, menu, select, coin picker, disclosure | `DisclosureButton` (Base UI `render`; `chevron={false}` for a plain chip; `variant="picker"` for coins), `SelectField` | a hand-drawn chevron SVG |
-| Money action (Swap, Launch, Publish) | `Button`: one press starts the action | a countdown, a confirm dialog or an acknowledgement checkbox |
-| A step's secondary settings | `FoldList`, `FoldSection`, `useFold` (`social/create/fields.tsx`): one row per card showing its value | a new step, a stack of always-open cards |
-| Text input, search, amount with prefix or Max | `TextField`, `FieldGroup` (`size` `md` 40 search, `lg` 44 forms), `TextArea` (`resize`) | a bordered wrapper with its own focus ring |
-| Checkbox, on/off | `Checkbox` inside a `<label>`, `Switch` (both from `Checkbox.tsx`; on is ink) | `accent-color`, a hand-built toggle |
+| Tabs or single choice | `SegTabs` or `Seg` from `kit/Seg.tsx` | `role="tablist"` or hand-built tracks |
+| Action | `KitButton` (default, primary, line, text, danger) or `IconButton` | local button classes |
+| Navigation | `KitButtonLink` or `IconButtonLink` | links styled as buttons |
+| Dropdown, dialog or sheet | `KitMenu`, `KitPopover`, `KitDialog`, `KitSheet` | page-level Base UI imports |
+| Money action | `KitButton` or `QuickBuy` | duplicate activation logic |
+| Text, search, amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, `AmountField` from `kit/Field.tsx` | a local focus frame |
+| File, radio, select, multiline | `FileField`, `RadioField`, `SelectField`, `TextArea` from `kit/FormFields.tsx` | native markup in a page |
+| Checkbox, on/off | `kit/Checkbox.tsx`, `kit/Switch.tsx` | a hand-built toggle |
 | Empty, not-found, couldn't-load | `EmptyState` (`title` with no trailing period, one sentence, one `action`, `framed`, `role`, `heading`) | `.empty`, ad-hoc "No … yet." blocks |
 | Pagination | `Pager` (`pages` or `hasMore`; `alwaysShow` keeps a single page) | Previous/Next markup |
 | Page title | `PageHeader` | a bare `<h1>` in a route view |
@@ -129,7 +130,7 @@ Pages sit on shared parts: tokens, then Base UI behaviour, then components (`bla
 - **Groups are spaced 2× their inner gap:** a step's cards 2rem apart around 1rem field gaps; the swap money sentence at least 16px below the field above it.
 - **No repeated facts:** a card and the summary beside it never state the same figure twice. Readiness lists only the to-do items. A note is at most about 16 words; under 40 explanatory words per phone screen.
 - **Money actions start on one press.** Swap submits when the executable quote is ready. If the quote is below the minimum shown, show the new price and wait for a fresh press. Editing or closing before the quote arrives cancels that request. Launch and presale Publish start signing immediately. Put the amount, direction, worst case and any terms that lock in one sentence directly above the action, using at most 25 words. Show "Successful" as soon as the trade confirms and hold it for at least 4 s. If the executable quote fails, wait for a fresh press. An estimate can retry after a service outage (Retry-After or 5 s).
-- **Secondary settings fold into rows that show their value:** a step keeps its main card open and folds each secondary card into one row ("Buyer vesting · 6 mo, 1-mo cliff", label at most six words) that opens in place. Rows are plain (no border or fill, one hairline between, 44px, visible focus) and each value fits one line at 390px. A shown error or a fix opens its row, so errors are never hidden. Defaults and validation stay; no new steps.
+- **Secondary settings fold into rows that show their value:** a step keeps its main card open and folds each secondary card into one row ("Buyer vesting · 6 mo, 1-mo cliff", label at most six words) that opens in place. Rows are plain (no border or fill, separated by space, at least 44px, visible focus) and each value fits one line at 390px. A shown error or a fix opens its row, so errors are never hidden. Defaults and validation stay; no new steps.
 - **Tickers and amounts are never cut:** one `.ticker` class (blast-ui.css) keeps a ticker whole when it fits and breaks it only when it cannot (never clip, ellipsis or overflow), also inside a sentence (`TickerText`, box at `min-width: 0`); write it `$PIP` in every flow, with signing labels from one source for the review list and the sheet. A coin chip is as wide as its ticker (about eight characters in full); a long money amount fits its type to the space available (`AmountFit`) instead of hiding digits. An amount and its unit or ticker never wrap apart: join them with a no-break space ("9.5M PIP"); a long ticker still breaks inside itself.
 - **Owner exceptions** (owner rulings, 2026-11-14): leave the presale publish 3D scene (`CreateLaunchScene`) and its rocket celebration as they are, and keep the Back buttons in the step flows (audit finding TS-7 is accepted).
 - **Review folds too** (owner ruling, 2026-11-14): each Review group is one `ReviewFold` row with a short value ("Splits · Buyers 45%, pool 30%"), the signatures the last row (`SignaturesFold`, "Signatures · 3 in your wallet"). Review never opens a group by itself: a missing or wrong value is named in its row in `--warn` ("Splits · Team wallet missing"); the form steps still open theirs. The first buy is a Review row too ("First buy · 100 SUI", or "None"; a press opens its input; a wrong amount is named in the row in `--warn`), with no estimate line: the money sentence says what you pay and get, and it is never folded. A value cell's whole value is one inline span, so a ticker sits one space after its amount. The name and ticker are the hero, not a row; no row holds more than three numbers, the creator's share first.
@@ -142,7 +143,7 @@ Pages sit on shared parts: tokens, then Base UI behaviour, then components (`bla
 - **No placeholder as data:** a required value that is missing, loading or failed shows the muted `—` (`NO_VALUE` from `@blast/core/web/format.ts`), never a zero, a sample like "Ticker", or filler in data styling. One dash glyph: `—`.
 - **One Edit path, the stepper:** review and summary screens carry no per-group Edit links.
 - **A disabled primary says why:** one line beside it (linked with `aria-describedby`) names only what is missing, e.g. "Add a name and a logo to launch."
-- **Rarely changed options fold:** put them behind one collapsed `DisclosureButton` ("Advanced …") whose label notes the current values; it opens itself when a shown error is inside. Green and red mark price moves, PnL, and the labeled swap directions in Launch activity. Use `--warn` for to-dos and neutral ink for “Successful”. A preview card shows at most three numbers; one to-do per missing thing. Stage colours come from `.status` with `data-tone`.
+- **Rarely changed options fold:** put them behind one collapsed kit disclosure ("Advanced …") whose label notes the current values; it opens itself when a shown error is inside. Green and red mark price moves, PnL, and the labeled swap directions in Launch activity. Use `--warn` for to-dos and neutral ink for “Successful”. A preview card shows at most three numbers; one to-do per missing thing. Stage colours come from `.status` with `data-tone`.
 - **Hierarchy:**
   - page titles are 36/650 at -.04em, line-height 1.05 (32/650 at 1.1 on phones), the System board's page title, always through `PageHeader`;
   - section headers above a card are 20/650;
@@ -156,7 +157,7 @@ Pages sit on shared parts: tokens, then Base UI behaviour, then components (`bla
 - **Layout:**
   - Views align to one left content edge: the rail (248px) plus the 40px page gutter (18px on phones). The page is at most 1180px; a right column is 300px, 20px from the view.
   - The shell owns the frame (Rail, Topbar and Mobile boards): the 64px top bar (52px header row on phones), the title block 26px under it with 20px before the first card (`--page-title-top`, `--page-title-gap`; a board with another gap sets the variable on its page root), and the docked phone tab bar. Pages never redraw any of it. Follow the design system’s [shell geometry](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#approved-direction-and-provenance) for navigation. Collapsed, the rail keeps a 12px label under every icon; it is never icons only, except the Blast links (X, Telegram, map, docs) at its foot (owner, 2026-11-20). No text under 12px, key hints included.
-  - Group with tonal cards and whitespace, not divider lines.
+  - Follow [Grouping and dividers](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#grouping-and-dividers). Start with space. Keep expanded settings unboxed. A divider must mark a specific transition and belong to the group it introduces. Check for duplicate borders, shadows and pseudo-elements. Verify both themes with disclosures open and closed, including a short desktop where the form scrolls without shrinking the gaps.
   - Below 760px, toolbars wrap and segmented rows stretch. A stretched row that can't fit its labels scrolls sideways; never shrink or abbreviate labels to fit.
 - **Honest lists:** a failed read never says "no coins". While service health says lists are late, Home and Bonding show `ListsLate` (one page-level line with Try again) and hide sections with no rows (an `EmptyState` with `listEmpty`, or a `PendingPanel`); an empty the person caused (a search, a filter, their own launches) keeps its own words. One failed health poll after a fresh healthy read is not late. A list with no rows drops rows per page, the count, sort, Live, the pager and unused filters; the window, an active filter and a live search stay. A hero value slot holds the value or nothing, and the range switch and chart appear only when some range has a line (or the chosen range is loading or failed). One primary per sheet: on a coin, Trade.
 - **Structure** (2026-11-14):

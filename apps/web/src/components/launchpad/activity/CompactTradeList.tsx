@@ -1,3 +1,5 @@
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode, type RefObject } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
@@ -5,15 +7,16 @@ import { bxAgo, countWords } from "@blast/core/lib/format.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { SocialExplorer } from "@blast/core/modules/social/contracts/settings.ts";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
-import { RECENT_TRADES_LIMIT, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { RECENT_TRADES_LIMIT, type SellReturn as SellResult, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { atomsGrouped, NO_VALUE } from "@blast/core/web/format.ts";
 import type { Exact } from "@blast/core/web/exact-amount.ts";
-import { Button, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { UserIcon } from "#web/components/blast-ui/Icons.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { SellReturn } from "#web/components/blast-ui/SellReturn.tsx";
 import { ShellAvatar } from "#web/components/blast-ui/ShellAvatar.tsx";
 import { SkeletonBox, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
@@ -221,16 +224,16 @@ function NoVisibleTrades({ state, filter, onShow, failure, emptyTitle }: Readonl
   failure?: TradeReadFailure;
 }>) {
   if (state === "switching") return <SmallTradesPending>{failure ? tradeFailureCode(failure) : null}</SmallTradesPending>;
-  if (state === "failed") return <EmptyState compact role="alert" title={TRADES_UNAVAILABLE} action={<Button size="sm" onClick={() => {
+  if (state === "failed") return <EmptyState compact role="alert" title={TRADES_UNAVAILABLE} action={<KitButton size="sm" onClick={() => {
     // The button leaves as the read starts: focus moves to the switch first, as Show small trades does.
     filter.current?.focus();
     failure?.retry();
-  }}>Try again</Button>}>
+  }}>Try again</KitButton>}>
     {failure ? tradeFailureCode(failure) : null}
   </EmptyState>;
   if (state === "onlySmall") return <OnlySmallTrades filter={filter} onShow={onShow} />;
   if (state === "hidden") return <SmallTradesHidden filter={filter} onShow={onShow} />;
-  return <EmptyState compact title={emptyTitle} />;
+  return <EmptyState compact icon={<ChartLineIcon />} title={emptyTitle}>New trades will appear here.</EmptyState>;
 }
 
 function tradeFailureCode(failure: TradeReadFailure) {
@@ -259,9 +262,10 @@ function filteredTrades<Row extends { position: string }>(
 }
 
 export function CompactTradeRow({
-  side, trader, profile, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving,
+  side, trader, profile, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving,
 }: TradeRowState & Readonly<{
   side: "buy" | "sell";
+  sellReturn?: SellResult;
   trader: ReactNode;
   profile: TraderProfile | null;
   /** The trader's wallet, when the row knows it: a trader with no profile links to it on the explorer. */
@@ -285,6 +289,7 @@ export function CompactTradeRow({
     <span className={styles.tradeAmount}>
       <span className={styles.tradeLeg}>{tokens}</span>
       {quote != null && <>{" "}<span className={styles.tradeLeg}>for{" "}{quote}</span></>}
+      {side === "sell" && sellReturn && <>{" "}<SellReturn value={sellReturn} /></>}
     </span>
     {digest ? <span className={styles.tradeLink}><Transaction digest={digest} explorer={explorer} /></span> : null}
   </li>;

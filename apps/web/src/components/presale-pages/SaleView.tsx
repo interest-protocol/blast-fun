@@ -1,5 +1,6 @@
 "use client";
 
+import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { useCommitmentCues } from "./use-commitment-cues.ts";
@@ -69,7 +70,7 @@ import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { cx, presaleSlots } from "./cx";
 import { BuyerVestingCard } from "./BuyerVestingCard";
 import { heldTargetOfSale } from "./held-target";
-import { BellIcon, ChevIcon, LockIcon, RocketIcon, ShieldIcon, StarIcon } from "./PresaleIcons";
+import { BellIcon, LockIcon, RocketIcon, ShieldIcon, StarIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
@@ -326,6 +327,7 @@ function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch;
   return <IconButton
     aria-label={watch.pending ? pendingLabel : label}
     aria-pressed={watch.on}
+    data-blast-star=""
     className={cx(presaleSlots.watchlist, folds && presaleSlots.notPhone)}
     loading={watch.pending === true}
     loadingLabel={pendingLabel}
@@ -614,7 +616,6 @@ function SinceLaunch({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
       </div>
       <div className={cx("since")}>
         <div><span>Presale price</span><b className={cx("num")}>{entry}</b></div>
-        <ChevIcon className={cx("chev")} />
         <div><span>Now</span><b className={cx("num")}>{px(n(sale.price_usd))}</b></div>
         <div className={cx("mult", multipleValue >= 1 ? "up" : "down")}>{multipleValue.toFixed(1)}×</div>
         <Sparkline className={cx("spark")} height={40} points={sparkOf(price)} slot="since-sparkline" up={multipleValue >= 1} width={160} />
@@ -671,6 +672,20 @@ function followedBackerRows(sale: SocialPresaleDetail["presale"], entry: SocialP
     last_commit_ms: row.last_commit_ms,
     why: row.why,
   }));
+}
+
+function BackersEmpty({ followingOnly, overOneK, onFilter }: Readonly<{
+  followingOnly: boolean;
+  overOneK: boolean;
+  onFilter: (key: "following" | "big") => void;
+}>) {
+  const filtered = followingOnly || overOneK;
+  const reset = () => {
+    if (followingOnly) onFilter("following");
+    if (overOneK) onFilter("big");
+  };
+  return <EmptyState compact icon={<PeopleIcon />} role="status" title={filtered ? "No backers fit these filters" : "No backers to show"}
+    action={filtered && <Button onClick={reset}>Show all backers</Button>} />;
 }
 
 function BackersTable({
@@ -730,7 +745,9 @@ function BackersTable({
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td className={cx("muted")} colSpan={7}>No backers match.</td></tr>
+              <tr><td colSpan={7}>
+                <BackersEmpty followingOnly={followingOnly} overOneK={overOneK} onFilter={onFilter} />
+              </td></tr>
             ) : shown.map((row, index) => (
               <BackerRow following={!!row.account && followed.has(row.account.callsign)} key={row.wallet} now={agoNow} rank={index + 1} row={row} sale={detail.presale} />
             ))}
@@ -796,7 +813,7 @@ function BackerRow({ following, now, rank, row, sale }: Readonly<{
 }
 
 function Theses({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  if (detail.theses.length === 0) return <EmptyState title="No thesis yet" />;
+  if (detail.theses.length === 0) return <EmptyState icon={<PeopleIcon />} title="No thesis yet">Be the first to share your take on this presale.</EmptyState>;
   return (
     <div className={cx("theses")}>
       {detail.theses.map((thesis) => (
@@ -854,7 +871,7 @@ function subline(item: FeedItem, detail: SocialPresaleDetail): string | null {
 function ActivityRows({ detail, now, items, empty = "No activity yet" }: Readonly<{ detail: SocialPresaleDetail; now: number; items?: readonly FeedItem[]; empty?: string }>) {
   const agoNow = useAgoClock(now);
   const activity = items ?? detail.activity;
-  if (activity.length === 0) return <EmptyState title={empty} />;
+  if (activity.length === 0) return <EmptyState icon={<PeopleIcon />} title={empty}>New updates for this presale will appear here.</EmptyState>;
   const sale = detail.presale;
   return (
     <div className={cx("fr-list act-list")}>

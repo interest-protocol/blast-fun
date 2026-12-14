@@ -86,7 +86,7 @@ The board's pill chip (`.k-chip`): a small action or an on/off filter.
 
 [kit/CopyControl.tsx](kit/CopyControl.tsx) · examples [kit/CopyControl.example.tsx](kit/CopyControl.example.tsx) · `/dev/ui#kit/CopyControl`
 
-The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area): copies `value`, turns into a green check for 1.4 s and shows the "Address copied" toast.
+The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area): copies `value`, turns into a green check for 1.4 s and announces success.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -338,6 +338,7 @@ The board's on/off control (`.k-sw`): a native `button` with `role="switch"` fro
 | --- | --- | --- |
 | `switch-verified` | Off (Verified filter) | both |
 | `switch-on` | On | both |
+| `switch-settings` | Settings row (Sound mixer) | both |
 | `switch-sound-sm` | Small, on (Sound) | desktop |
 | `switch-busy` | Saving | both |
 | `switch-disabled` | Unavailable | both |
@@ -377,6 +378,16 @@ The board's coin tile (`k-tile`): a rounded square holding the coin's logo, fill
 | `tile-xs` | Extra small (ticker) | phone |
 | `tile-sizes` | Sizes and tints, letter and logo | both |
 | `tile-broken-logo` | Logo fails, letter shows | both |
+
+### UnderlineTabs
+
+[kit/UnderlineTabs.tsx](kit/UnderlineTabs.tsx) · examples [kit/UnderlineTabs.example.tsx](kit/UnderlineTabs.example.tsx) · `/dev/ui#kit/UnderlineTabs`
+
+Text tabs with a sliding underline, keyboard navigation and optional unread dots.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `underline-tabs-home` | Home lists with unread posts | both |
 
 ### BridgeLiveFrame
 
@@ -673,7 +684,7 @@ The phone Home's sticky 60 px header (`header.bar`): the helmet home and the wal
 
 [blocks/home/phone/PhoneListCard.tsx](blocks/home/phone/PhoneListCard.tsx) · examples [blocks/home/phone/PhoneListCard.example.tsx](blocks/home/phone/PhoneListCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneListCard`
 
-Home's list on the phone: the rounded card holding the rows (or the grid of cards), the "loading more" spinner under them, and a line of text when a list is empty.
+Home's list on the phone: the rounded card holding the rows (or the grid of cards), the "loading more" spinner under them, and one empty state inside the active page.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -684,7 +695,7 @@ Home's list on the phone: the rounded card holding the rows (or the grid of card
 
 [blocks/home/phone/PhoneProfileMenu.tsx](blocks/home/phone/PhoneProfileMenu.tsx) · examples [blocks/home/phone/PhoneProfileMenu.example.tsx](blocks/home/phone/PhoneProfileMenu.example.tsx) · `/dev/ui#blocks/home/phone/PhoneProfileMenu`
 
-The tab bar's profile ball and the menu it opens above the bar: Profile, Notifications (which left the phone header's bell, Jose 2026-12-11) and Quick Buy settings.
+Keep sound available to guests without exposing private profile links.
 
 | Example | Title | Frame |
 | --- | --- | --- |

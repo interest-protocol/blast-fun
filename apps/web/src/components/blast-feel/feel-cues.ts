@@ -191,9 +191,9 @@ export function keyPressSignal(key: string, repeat: boolean, target: FeelNode | 
  */
 export function ownSignal(target: FeelNode | null): FeelSignal | null {
   if (!target) return null;
+  if (target.closest("[data-feel-sound]")) return null;
   const toggle = target.closest('.switch, [role="switch"]');
   if (toggle) {
-    if (toggle.matches("[data-feel-sound]")) return null;
     return { kind: "toggle", on: toggle.getAttribute("aria-checked") !== "true" };
   }
   // Follow rises to follow and falls to unfollow, by the state it is about to take.

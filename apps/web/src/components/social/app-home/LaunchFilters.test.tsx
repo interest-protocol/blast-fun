@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { filterLaunches, launchFilterUrl } from "./LaunchFilters.tsx";
+import { filterLaunches, launchEmptyReason, launchFilterUrl } from "./LaunchFilters.tsx";
 import { statKey } from "./app-home-live.ts";
 import { largeBuyAccent } from "./use-home-board.ts";
 
@@ -37,4 +37,14 @@ test("filter links carry only switches and clearing restores the other query and
   const both = launchFilterUrl(home, true, true);
   assert.equal(both.search, "?theme=dark&positions=1&followBuys=1");
   assert.equal(launchFilterUrl(both.href, false, false).href, home);
+});
+
+test("only settled, complete personal results explain an empty board", () => {
+  assert.equal(launchEmptyReason(undefined, null, 0, null), null);
+  assert.equal(launchEmptyReason(undefined, new Set(), 0, null), "none");
+  assert.equal(launchEmptyReason(undefined, new Set(), 3, null), "quiet");
+  assert.equal(launchEmptyReason(undefined, new Set(), 3, 500), null);
+  assert.equal(launchEmptyReason(held, following, 3, null), null);
+  assert.equal(launchEmptyReason(new Set(), undefined, undefined, null), "wallet");
+  assert.equal(launchEmptyReason("pending", undefined, undefined, null), null);
 });

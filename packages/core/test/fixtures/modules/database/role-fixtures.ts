@@ -30,6 +30,7 @@ export const FIXTURE_FINGERPRINT =
 /** This reduced fixture's complete inventory; daily-reward suites provide their own additional views. */
 export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.activity",
+  "chain_read_v1.curve_sell_returns",
   "chain_read_v1.blast_pnl_activity",
   "chain_read_v1.blast_pnl_period",
   "chain_read_v1.blast_pnl_receipt_coverage",
@@ -372,6 +373,7 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
     participants_after BIGINT,
     total_commitments_after NUMERIC,
     market_cap_usd NUMERIC,
+    curve_sell_cost NUMERIC,
     PRIMARY KEY (checkpoint, tx_slot, event_slot, part)
   );
   CREATE TABLE blast_infra_fixture.presale_lifecycle (
@@ -391,7 +393,8 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
     canonical_market_pool BOOLEAN NOT NULL DEFAULT TRUE,
     origin_kind TEXT NOT NULL DEFAULT 'launch', origin_id TEXT UNIQUE,
     venue TEXT NOT NULL DEFAULT 'cetus', created_tx_slot INTEGER NOT NULL DEFAULT 0,
-    created_event_slot INTEGER NOT NULL DEFAULT 0, fee_split JSONB NOT NULL DEFAULT '{"routes":[]}'
+    created_event_slot INTEGER NOT NULL DEFAULT 0, fee_split JSONB NOT NULL DEFAULT '{"routes":[]}',
+    created_timestamp_ms BIGINT, created_tx_digest TEXT
   );
   CREATE VIEW chain_read_v1.vaults AS SELECT * FROM blast_infra_fixture.vaults;
   ALTER VIEW chain_read_v1.vaults OWNER TO blast_indexer;
@@ -528,6 +531,15 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
     presale_id, coin_type, quote_type, quote_amount, coin_amount, quote_refund, usd_value, usd_price_as_of_ms,
     venue, participants_after, total_commitments_after, market_cap_usd
   FROM blast_infra_fixture.activity;
+  CREATE VIEW chain_read_v1.curve_sell_returns AS
+    SELECT checkpoint, tx_slot, event_slot, part, timestamp_ms, actor, coin_type,
+      curve_sell_cost AS cost_atoms, quote_amount AS proceeds_atoms
+    FROM blast_infra_fixture.activity
+    WHERE product = 'market' AND kind = 'trade_sell' AND venue = 'blast_curve' AND presale_id IS NULL AND actor = tx_sender
+      AND part = 0 AND event_slot < 4294967295 AND curve_sell_cost > 0;
+  ALTER VIEW chain_read_v1.curve_sell_returns OWNER TO blast_indexer;
+  REVOKE ALL ON chain_read_v1.curve_sell_returns FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.curve_sell_returns TO blast_social, blast_replica;
   CREATE TABLE blast_infra_fixture.pnl_accounting_period (
     singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
     first_checkpoint bigint

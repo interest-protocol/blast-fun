@@ -1,5 +1,8 @@
 "use client";
 
+import { useFeedbackReveal } from "../../../feedback-motion.ts";
+import { PieIcon } from "#web/components/blast-ui/Icons.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import clsx from "clsx";
 import { Dialog } from "@base-ui/react/dialog";
 
@@ -248,9 +251,11 @@ function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
 function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { total, today } = portfolio;
   const [whole, cents] = splitCents(total);
+  const amount = useRef<HTMLSpanElement>(null);
+  useFeedbackReveal(whole, amount);
   return (
     <>
-      <span aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents} data-keep={/[1-9]/.test(whole) ? undefined : ""}>{cents}</small></span>
+      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents} data-keep={/[1-9]/.test(whole) ? undefined : ""}>{cents}</small></span>
       {today ? (
         <span aria-hidden="true" className={clsx("k-delta num", styles.move)} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {today.amount}
@@ -434,7 +439,9 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
 function CoinList({ coins, firstHeld, onSwap, portfolio }: Readonly<{ coins: DesktopPortfolioProps["coins"]; firstHeld: number; onSwap?: (key: string) => void; portfolio: DesktopPortfolioProps }>) {
   let body: ReactNode;
   if (coins === null) body = <SkeletonCoins />;
-  else if (coins.length === 0) body = <li className={clsx("pf-r k-row-sub", styles.state)}>Your first buy lands here.</li>;
+  else if (coins.length === 0) body = <li><EmptyState compact icon={<PieIcon />} title="No coins in this wallet">
+    Your first buy lands here.
+  </EmptyState></li>;
   else body = coins.map((coin, index) => <Row coin={coin} gap={index > 0 && index === firstHeld} key={coin.key} onSwap={onSwap} portfolio={portfolio} />);
   return (
     <ul aria-busy={coins === null || undefined} aria-label="Your coins" className={clsx("pf-list", styles.list, coins === null ? "k-sk-list" : "")}>

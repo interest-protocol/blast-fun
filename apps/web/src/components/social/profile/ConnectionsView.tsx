@@ -1,15 +1,18 @@
 "use client";
 
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { profilePath } from "#web/components/blast-ui/nav.ts";
+import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 import { personName } from "@blast/core/web/format.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useEffect, useState } from "react";
-import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { PeopleIcon, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { PublicError, diagnosticMessage } from "#web/lib/errors.ts";
@@ -48,13 +51,13 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
       <ConnectionTabs callsign={profile.callsign} tab={activeTab} counts={hidden ? undefined : counts.data} countsLoading={!hidden && counts.isLoading} prefetch={prefetch} select={(selected) => {
         setSelection({ route: tab, selected }); setListVisit((visit) => visit + 1); setSearch(""); setQuery("");
       }} />
-      {!hidden && counts.isError ? <Button className={styles.retryCounts} onClick={() => void counts.refetch()} size="sm" variant="ghost">Retry counts</Button> : null}
-      {hidden ? <EmptyState title="These connections are private">Only the account owner can view this list.</EmptyState> : <>
+      {!hidden && counts.isError ? <KitButton className={styles.retryCounts} onClick={() => void counts.refetch()} size="sm" variant="text">Retry counts</KitButton> : null}
+      {hidden ? <EmptyState icon={<PeopleIcon />} title="These connections are private">Only the account owner can view this list.</EmptyState> : <>
         <FieldGroup className={styles.search}>
           <SearchIcon />
           <TextField aria-label={`Search ${activeTab}`} type="search" placeholder={`Search ${activeTab}`} maxLength={80} value={search} onChange={(event) => setSearch(event.target.value)} />
         </FieldGroup>
-        <ConnectionList key={`${profile.callsign}:${viewer.signedIn ? viewer.callsign : "visitor"}:${activeTab}:${listVisit}`} query={query} tab={activeTab} q={q} searching={search.trim() !== q} count={q ? undefined : counts.data?.[activeTab]} ownProfile={own} />
+        <ConnectionList key={`${profile.callsign}:${viewer.signedIn ? viewer.callsign : "visitor"}:${activeTab}:${listVisit}`} clear={() => { setSearch(""); setQuery(""); }} query={query} tab={activeTab} q={q} searching={search.trim() !== q} count={q ? undefined : counts.data?.[activeTab]} ownProfile={own} />
       </>}
     </section>
   </>;
@@ -72,7 +75,7 @@ function retainedConnectionRows(accounts: Map<string, ConnectionAccount>, retain
   return visible;
 }
 
-function ConnectionList({ query, tab, q, searching, count, ownProfile }: Readonly<{ query: ReturnType<typeof useConnections>; tab: ConnectionTab; q: string; searching: boolean; count?: number; ownProfile: boolean }>) {
+function ConnectionList({ query, tab, q, searching, count, ownProfile, clear }: Readonly<{ clear: () => void; query: ReturnType<typeof useConnections>; tab: ConnectionTab; q: string; searching: boolean; count?: number; ownProfile: boolean }>) {
   const viewer = useSocialViewer();
   const store = useViewerStateStore();
   const [retained, setRetained] = useState<Map<string, RetainedConnection>>(() => new Map());
@@ -90,18 +93,33 @@ function ConnectionList({ query, tab, q, searching, count, ownProfile }: Readonl
   }, [store, ownProfile, tab, visible, retained]);
   if (query.isPending || searching) return <ConnectionRowsLoading tab={tab} count={searching || q ? undefined : count} />;
   if (query.isError && !query.data) return <ConnectionError error={query.error} retry={() => void query.refetch()} />;
-  if (visible.length === 0) return <ConnectionEmpty tab={tab} searching={Boolean(q)} />;
+  if (visible.length === 0) return <ConnectionEmpty clear={clear} own={ownProfile} tab={tab} searching={Boolean(q)} />;
   return <>
     <ul className={styles.list} aria-label={tab === "followers" ? "Followers" : "Following"} aria-busy={query.isFetching || searching || undefined}>
       {visible.map((account) => <ConnectionRow hideFollowsYou={ownProfile && tab === "followers"} key={account.callsign} account={account} own={viewer.signedIn && viewer.callsign === account.callsign} removed={retained.get(account.callsign)?.removed ?? false} followingHint={ownProfile && tab === "following" ? !(retained.get(account.callsign)?.removed ?? false) : undefined} />)}
     </ul>
     {query.isError ? <ConnectionError error={query.error} retry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} /> : null}
-    {query.hasNextPage ? <div className={styles.more}><Button disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? <LoadingIndicator label="Loading more connections">Load more</LoadingIndicator> : "Load more"}</Button></div> : null}
+    {query.hasNextPage ? <div className={styles.more}><KitButton disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? <LoadingIndicator label="Loading more connections">Load more</LoadingIndicator> : "Load more"}</KitButton></div> : null}
   </>;
 }
 
-function ConnectionEmpty({ tab, searching }: Readonly<{ tab: ConnectionTab; searching: boolean }>) {
-  return <EmptyState title={searching ? "No matching people" : tab === "followers" ? "No followers yet" : "Not following anyone yet"} />;
+function ConnectionEmpty({ tab, searching, clear, own }: Readonly<{ tab: ConnectionTab; searching: boolean; clear: () => void; own: boolean }>) {
+  const run = useShellActions();
+  const { callsign } = useSocialViewer();
+  if (searching) return <EmptyState action={<KitButton onClick={clear}>Clear search</KitButton>} icon={<SearchIcon />} role="status" title="No matching people">
+    Try a name or @handle.
+  </EmptyState>;
+  if (tab === "followers") return <EmptyState icon={<PeopleIcon />} title="No followers yet"
+    action={own && callsign && <CopyButton label="Copy profile link" size="md" variant="secondary" onCopy={async () => {
+      await navigator.clipboard.writeText(new URL(profilePath(callsign), window.location.origin).href);
+      return true;
+    }}>Copy profile link</CopyButton>}>
+    {own ? "Share your profile so friends can find you." : "This trader’s followers will appear here."}
+  </EmptyState>;
+  return <EmptyState icon={<PeopleIcon />} title="Not following anyone yet"
+    action={own && <KitButton onClick={() => run("openSearch", "people")}>Find traders</KitButton>}>
+    {own ? "Follow a trader to see what they buy." : "Accounts this trader follows will appear here."}
+  </EmptyState>;
 }
 
 function ConnectionRow({ account, own, removed, followingHint, hideFollowsYou }: Readonly<{ hideFollowsYou: boolean; account: ConnectionAccount; own: boolean; removed: boolean; followingHint?: boolean }>) {
@@ -118,7 +136,7 @@ function ConnectionRow({ account, own, removed, followingHint, hideFollowsYou }:
 }
 
 function ConnectionError({ error, retry }: Readonly<{ error: unknown; retry: () => void }>) {
-  return <EmptyState action={<Button onClick={retry}>Try again</Button>} role="alert" title="This list couldn’t load">
+  return <EmptyState action={<KitButton onClick={retry}>Try again</KitButton>} role="alert" title="This list couldn’t load">
     {diagnosticMessage("Check your connection and try again.", error instanceof PublicError ? error : { code: "network_unavailable" })}
   </EmptyState>;
 }

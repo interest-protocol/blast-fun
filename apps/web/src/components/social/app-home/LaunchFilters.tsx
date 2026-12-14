@@ -6,7 +6,7 @@ import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { replaceHomeUrl } from "./use-home-prefs";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { FollowingIcon, PieIcon } from "#web/components/blast-ui/Icons.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
@@ -32,7 +32,7 @@ export function filterLaunches(lanes: Lanes, held?: Positions, followed?: Readon
 function filterNotice(error: string | null, waiting: boolean, clear: () => void) {
   if (error) {
     const code = error === "Positions unavailable" ? "positions_unavailable" : "following_unavailable";
-    return <EmptyState compact role="alert" title={error} action={<Button size="sm" onClick={clear}>Clear filters</Button>}>
+    return <EmptyState compact role="alert" title={error} action={<KitButton size="sm" onClick={clear}>Clear filters</KitButton>}>
       <DiagnosticCode generic={error} message={diagnosticMessage(error, { code })} />
     </EmptyState>;
   }
@@ -95,8 +95,17 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
   const key = JSON.stringify([onlyHeld, onlyFollowed, follows.viewer, onlyHeld ? positionOwner : null]);
   const notice = filterNotice(error, waiting, () => selectFilters(false, false)) ??
     (follows.limit ? <div className={styles.notice} role="status">Following covers only the first {follows.limit} results.</div> : null);
-  return { controls, key, notice, waiting, failed: Boolean(error), active: onlyHeld || onlyFollowed,
+  const reason = launchEmptyReason(heldKeys, followedKeys, follows.following, follows.limit);
+  return { controls, key, notice, waiting, held: onlyHeld, followed: onlyFollowed, reason,
+    clear: () => selectFilters(false, false), failed: Boolean(error), active: onlyHeld || onlyFollowed,
     filter: (lanes: Lanes) => filterLaunches(lanes, heldKeys, followedKeys) };
+}
+
+/** Only a complete read can explain an empty board across all stages. */
+export function launchEmptyReason(held: Positions | undefined, buys: ReadonlySet<string> | null | undefined, following: number | null | undefined, limit: number | null) {
+  if (buys?.size === 0 && !limit) return following === 0 ? "none" : "quiet";
+  if (held && typeof held !== "string" && held.size === 0) return "wallet";
+  return null;
 }
 
 export type LaunchSelection = ReturnType<typeof useLaunchFilters>;

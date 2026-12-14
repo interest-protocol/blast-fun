@@ -1,25 +1,29 @@
 "use client";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import fadeCard from "../../../FadeCard.module.css";
 import type { ReactNode, Ref } from "react";
 
+import { EmptyState } from "../../../EmptyState.tsx";
+import { HomeEmpty } from "../BlastGirlDance.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
-import type { PostHandlers, PostView, RailCall, RailTalk } from "./post.ts";
+import { CurveSignalCard } from "./CurveSignalCard.tsx";
+import type { CurveSignal, PostHandlers, PostView, RailCall, RailTalk } from "./post.ts";
 import { UpArrowIcon } from "./post-icons.tsx";
 import { PostsRail } from "./PostsRail.tsx";
 import styles from "./PostsPanel.module.css";
 
-/** The post sort: newest first, or the most rockets first. */
-export type PostsSort = "latest" | "top";
+/** Signals mixes market snapshots into Latest. Top orders by rockets. */
+export type PostsSort = "signals" | "latest" | "top";
 
 const SORTS = [
+  { value: "signals", label: "Signals" },
   { value: "latest", label: "Latest" },
   { value: "top", label: "Top" },
 ] as const;
@@ -28,6 +32,7 @@ export type PostsPanelProps = Readonly<{
   frame: "desktop" | "phone";
   view?: "list" | "grid";
   posts: readonly PostView[];
+  signals?: readonly CurveSignal[];
   handlers: PostHandlers;
   /** The sort control's choice. */
   sort?: PostsSort;
@@ -38,10 +43,12 @@ export type PostsPanelProps = Readonly<{
   /** Older posts exist: the "loading more" row shows under the list, and `moreRef` gets it to watch. */
   more: boolean;
   moreRef?: Ref<HTMLDivElement>;
+  onLoadOlder?: (() => void) | null;
   /** The first page is on its way. */
   loading?: boolean;
   /** Said in place of the list when it has no posts ("No posts yet", "Posts did not load"). */
   empty?: string | null;
+  onBrowse?: () => void;
   onRetry?: (() => void) | null;
   /** Desktop rail. */
   talk?: readonly RailTalk[];
@@ -58,17 +65,20 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   const { frame, posts, newPosts, onShowNew } = props;
   const grid = frame === "desktop" && props.view === "grid";
   const pill = newPosts ? (
-    <Button className="np" onClick={onShowNew}>
+    <BoardAction surface="newPosts" onClick={onShowNew}>
       <UpArrowIcon form={frame} />
       {newPosts}
-    </Button>
+    </BoardAction>
   ) : null;
   const list = <PostList {...props} grid={grid} />;
-  const sort = posts.length > 0 && props.onSort ? (
+  const sort = props.onSort ? (
     <SegTabs aria-label="Sort posts" className={kitSlots.postSort} items={SORTS} onValueChange={props.onSort}
       size="sm" value={props.sort ?? "latest"} />
   ) : null;
-  const more = props.more && posts.length ? <SkeletonRows count={2} label="Loading more posts" ref={moreRef} /> : null;
+  const more = props.more && posts.length ? (
+    props.onLoadOlder ? <KitButton block onClick={props.onLoadOlder} variant="text">Load older posts</KitButton>
+      : <SkeletonRows count={2} label="Loading more posts" ref={moreRef} />
+  ) : null;
 
   if (frame === "phone") {
     return (
@@ -94,46 +104,62 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   return <DesktopPanel {...props} head={head} list={list} moreRows={more} />;
 }
 
-/**
- * The desktop panel: the feed, and the rail beside it. With nothing to put in the rail the feed takes
- * its 300px track and the 24px gap, rather than sitting beside 324px of nothing; the rail returns the
- * moment either section has something to say.
- */
-function DesktopPanel({ calls, talk, onOpenCall, head, list, moreRows }:
+/** Once posts exist, reserve the rail so new highlights never reflow the feed mid-scroll. */
+function DesktopPanel({ posts, signals, empty, calls, talk, onOpenCall, head, list, moreRows }:
   PostsPanelProps & Readonly<{ head: ReactNode; list: ReactNode; moreRows: ReactNode }>) {
-  // The rail keeps its track whether or not it has anything in it. Giving the space back when it
-  // is empty re-measures every post the moment a later page adds a call or a second post about
-  // one coin, and that read lands mid-scroll.
+  const standalone = empty && !posts.length && !signals?.length && !calls?.length && !talk?.length;
   return (
     <div aria-label="Posts" className={styles.panel} role="tabpanel">
       <div className="hp-cq">
-        <div className="hp-wrap">
-          <div className={clsx("hp-feed", fadeCard.surface)}>
-            {head}
+        <div className={clsx("hp-wrap", standalone && styles.standalone)}>
+          {head}
+          {/* Desktop cards have their own surfaces. Leave the gaps open to the page. */}
+          <div className="hp-feed">
             {list}
             {moreRows}
           </div>
-          <PostsRail calls={calls ?? []} onOpenCall={onOpenCall ?? (() => undefined)} talk={talk ?? []} />
+          {standalone ? null : <PostsRail calls={calls ?? []} onOpenCall={onOpenCall ?? (() => undefined)} talk={talk ?? []} />}
         </div>
       </div>
     </div>
   );
 }
 
-function PostList({ frame, grid, posts, handlers, loading, empty, onRetry }: PostsPanelProps & Readonly<{ grid: boolean }>) {
-  if (loading) return <SkeletonRows count={4} label="Loading posts" />;
-  if (posts.length) {
-    const Post = frame === "desktop" ? DesktopPost : PhonePost;
+function PostList({ frame, grid, posts, signals = [], handlers, loading, empty, onRetry, onBrowse }: PostsPanelProps & Readonly<{ grid: boolean }>) {
+  if (posts.length || signals.length) {
     return (
       <div className={clsx("hp-grid", grid && styles.grid)}>
-        {posts.map((post) => <Post handlers={handlers} key={post.id} post={post} />)}
+        {postCards(frame, posts, signals, handlers)}
+        {onRetry ? <KitButton onClick={onRetry} size="sm">Retry posts</KitButton> : null}
       </div>
     );
   }
-  return empty ? (
-    <div className={styles.empty}>
-      <p className="k-row-sub">{empty}</p>
-      {onRetry ? <KitButton onClick={onRetry} size="sm">Retry</KitButton> : null}
-    </div>
-  ) : null;
+  if (loading) return <SkeletonRows count={4} label="Loading posts" />;
+  if (!empty) return null;
+  if (onRetry) return <EmptyState action={<KitButton onClick={onRetry} size="lg">Retry</KitButton>} role="alert" title={empty} />;
+  return <HomeEmpty title={empty} action={onBrowse && <KitButton onClick={onBrowse} size="lg" variant="primary">Browse launches</KitButton>}>
+    Open a coin to see what traders are saying.
+  </HomeEmpty>;
+}
+
+function postCards(frame: PostsPanelProps["frame"], posts: readonly PostView[], signals: readonly CurveSignal[], handlers: PostHandlers) {
+  const Post = frame === "desktop" ? DesktopPost : PhonePost;
+  const cards: ReactNode[] = [];
+  let next = 0;
+  const addSignal = () => {
+    const signal = signals[next++];
+    if (signal) cards.push(<CurveSignalCard frame={frame} handlers={handlers} key={signal.id} signal={signal} />);
+  };
+  // Never split an expanded run of trades with a market snapshot.
+  for (let i = 0; i < posts.length;) {
+    addSignal();
+    const group = posts[i]!.moreTrades;
+    const end = i + 1 + (group?.open ? group.count : 0);
+    while (i < end) {
+      const post = posts[i++]!;
+      cards.push(<Post handlers={handlers} key={post.id} post={post} />);
+    }
+  }
+  while (next < signals.length) addSignal();
+  return cards;
 }

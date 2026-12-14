@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { APP_HOME_DEFAULT_PREFS, NO_TAB_FILTER, type AppHomePrefs } from "./app-home-model.ts";
-import { NO_QUICK_BUYS, quickBuyPress, quickBuyReducer, useHomeController } from "./use-home-controller.ts";
+import { createQuickBuys, NO_QUICK_BUYS, quickBuyPress, quickBuyReducer, useHomeController } from "./use-home-controller.ts";
 
 test("quick buy: signed out signs in; one buy per coin in flight; success counts once, failure frees it", () => {
   const press = (over: Partial<Parameters<typeof quickBuyPress>[0]> = {}) =>
@@ -28,6 +28,8 @@ test("quick buy: signed out signs in; one buy per coin in flight; success counts
 
   const busy = quickBuyReducer(NO_QUICK_BUYS, { type: "start", key: "a" });
   assert.equal(quickBuyReducer(busy, { type: "start", key: "a" }), busy, "a second tap while busy changes nothing");
+  const submitted = quickBuyReducer(busy, { type: "submitted", key: "a" });
+  assert.equal(submitted.bought.has("a"), false, "submission is not a confirmed buy");
   const both = quickBuyReducer(busy, { type: "start", key: "b" });
   const landed = quickBuyReducer(both, { type: "success", key: "a" });
   assert.deepEqual([...landed.busy], ["b"]);
@@ -36,6 +38,24 @@ test("quick buy: signed out signs in; one buy per coin in flight; success counts
   const failed = quickBuyReducer(landed, { type: "failure", key: "b" });
   assert.deepEqual([...failed.busy], []);
   assert.equal(failed.bought.has("b"), false);
+});
+
+test("quick buys publish a synchronous lock once per tap and stay local to the mounted board", () => {
+  const board = createQuickBuys();
+  const other = createQuickBuys();
+  const changes: string[][] = [];
+  const stop = board.subscribe(() => changes.push([...board.read().busy]));
+  board.buy({ type: "start", key: "a" });
+  assert.equal(board.read().busy.has("a"), true);
+  board.buy({ type: "start", key: "a" });
+  board.buy({ type: "start", key: "b" });
+  board.buy({ type: "success", key: "a" });
+  stop();
+  board.buy({ type: "failure", key: "b" });
+  assert.deepEqual(changes, [["a"], ["a", "b"], ["b"]]);
+  assert.equal(board.read().bought.get("a"), 1);
+  assert.equal(board.read().busy.size, 0);
+  assert.equal(other.read(), NO_QUICK_BUYS);
 });
 
 test("choices: each applies to the latest prefs, so two in one press both hold", () => {

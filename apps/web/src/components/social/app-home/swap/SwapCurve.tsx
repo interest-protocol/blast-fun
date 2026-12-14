@@ -15,7 +15,7 @@ import { previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad"
 import { amtExact } from "@blast/core/web/exact-amount.ts";
 import { minimumOut } from "@blast/core/lib/bps.ts";
 import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
-import { useLaunchpadChain } from "#web/components/launchpad/trade/CoinTrade.tsx";
+import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad-chain.ts";
 import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";

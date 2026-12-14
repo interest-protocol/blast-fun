@@ -231,13 +231,20 @@ test("background music keeps playing across navigation and tab switches until tu
   t.after(() => { Reflect.deleteProperty(globalThis, "Audio"); });
 
   const navigate = await mount(t);
-  // Home's dock carries its own sound control; every other page has the top bar's Audio menu.
   await navigate("/settings");
-  const openAudioMenu = () => press(document.querySelector<TestElement>('button[aria-label="Audio"]')!);
-  const musicItem = () => [...document.querySelectorAll<TestElement>('[role="menuitemcheckbox"]')]
-    .find(item => item.textContent === "Background music")!;
+  const openAudioMenu = async () => {
+    await press(button(ACCOUNT_MENU_ID));
+    await settle();
+    await press(rows(ACCOUNT_MENU_ID).find(item => item.textContent === "Sound")!);
+    await settle();
+  };
+  const musicItem = () => document.querySelector<TestElement>('[role="switch"][aria-label="Background music"]')!;
   await openAudioMenu();
+  await act(async () => { await import("./SoundMixer.tsx"); });
+  assert.equal(audio.getAttribute("src"), null, "opening Sound does not load the track");
   await press(musicItem());
+  assert.equal(audio.getAttribute("src"), "/audio/cozy-vinyl-groove.mp3");
+  assert.equal(audio.loop, true);
   assert.equal(audio.paused, false, "the listener starts the music");
   assert.equal(window.sessionStorage.getItem("blast.backgroundMusic"), "true", "a reload can recover the on choice");
   await navigate("/portfolio");

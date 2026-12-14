@@ -122,6 +122,7 @@ test("row ⚡: off while trading is off; enough only fails on a known short bala
   assert.equal(rowBuy(coin(), QUICK, NOW, false, null), null);
   const unknown = rowBuy(coin(), QUICK, NOW, true, null);
   assert.equal(unknown?.route, "curve");
+  assert.equal(unknown?.curveQuoteType, "0x2::sui::SUI");
   assert.deepEqual(unknown?.pill, { amount: "2", coin: "SUI", enough: true, held: null, signs: true }, "no balance read yet, so nothing to say about one");
   const short = rowBuy(coin(), QUICK, NOW, true, { sui: "1000000000", usdc: "0" });
   assert.deepEqual(short?.pill, { amount: "2", coin: "SUI", enough: false, held: "1.00", signs: true }, "1 SUI held, 2 wanted");
@@ -237,4 +238,15 @@ test("the ticker names each coin once and stops at its limit", () => {
   const many = Array.from({ length: TICKER_MOVERS + 4 }, (_, index) => view(`S${index}`, index * 100 + 100));
   assert.equal(movers(many).length, TICKER_MOVERS);
   assert.equal(movers(many)[0]?.symbol, `S${TICKER_MOVERS + 3}`, "the biggest rise leads whatever the board order");
+});
+
+test("the ticker shows a return only for the exact curve sell, never another trade by that wallet", () => {
+  const fill = { id: "150:2:3:0", position: "150:2:3:0", expiresAt: 8_000, coin: coin(), atMs: NOW, actor: "0x1234", amount: 12, pay: "SUI", big: false, side: "sell", venue: "blast_curve" } as const;
+  const sellReturn = { costAtoms: "4", proceedsAtoms: "12" };
+  const names = { trades: new Map(), people: new Map(), naming: true, returns: new Map([[fill.position, sellReturn]]) };
+  assert.deepEqual(tickerTrade(fill, names)?.sellReturn, sellReturn);
+  assert.equal(tickerTrade({ ...fill, position: "150:2:4:0" }, names)?.sellReturn, undefined);
+  assert.equal(tickerTrade({ ...fill, position: undefined }, names)?.sellReturn, undefined);
+  assert.equal(tickerTrade({ ...fill, side: "buy" }, names)?.sellReturn, undefined);
+  assert.equal(tickerTrade({ ...fill, venue: "bluefin" }, names)?.sellReturn, undefined);
 });

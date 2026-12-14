@@ -758,6 +758,23 @@ async function verifySocialReads(t: TestContext, pnlOnly: boolean): Promise<void
       }
       assert.equal((await call("me/pnl?wallet=0x" + "d".repeat(64))).status, 404);
       await verifyPortfolio(call, true);
+      const history = await call("me/history");
+      assert.equal(history.status, 200);
+      assert.equal(history.headers.get("cache-control"), "private, no-store");
+      const page = await history.json();
+      assert.equal(page.next, null);
+      assert.deepEqual(
+        page.events.map((event: { kind: string; venue: string }) => [event.kind, event.venue]),
+        [
+          ["trade_sell", "cetus"],
+          ["trade_buy", "blast_curve"],
+        ],
+      );
+      assert.equal(page.events[0].coin_atoms, "40000000000");
+      assert.equal(page.events[0].wallet, address);
+      assert.equal((await call("me/history?before=bad")).status, 400);
+      assert.equal((await call("me/history", "GET", undefined, "browser", false)).status, 401);
+      assert.equal((await call("me/history", "GET", undefined, "ssr-read")).status, 404);
       continue;
     }
     await verifyCommunityScenario(

@@ -98,11 +98,6 @@
   font-size: 0.75rem;
   font-weight: 600;
 }
-.day svg {
-  width: 0.75rem;
-  height: 0.75rem;
-  flex: none;
-}
 .figures {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

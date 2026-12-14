@@ -33,6 +33,7 @@ export const ACTIVITY_ID_PATTERN = /^(0|[1-9][0-9]{0,17}):(0|[1-9][0-9]{0,9}):(0
 export const RECENT_TRADES_LIMIT = 4;
 
 const trader = z.object({
+  position: z.string().regex(ACTIVITY_ID_PATTERN).optional(),
   address: z.string().regex(SUI_OBJECT_ID_PATTERN),
   timestampMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 }).strict();
@@ -46,6 +47,22 @@ const profile = z.object({ callsign: z.string().refine(isSocialCallsign), avatar
 export const traderProfilesSchema = z.record(z.string(), profile.nullable());
 /** One trade's answer: the person who made it, or `null` when the naming rule names nobody. */
 export const traderProfileSchema = profile.nullable();
+/** Net quote received and average cost of just the sold tokens, both in the curve's quote atoms. */
+export const sellReturnSchema = z.object({
+  costAtoms: z.string().regex(/^[1-9][0-9]{0,77}$/),
+  proceedsAtoms: z.string().regex(/^(0|[1-9][0-9]{0,19})$/),
+});
+export type SellReturn = z.infer<typeof sellReturnSchema>;
+export const tradeTraderWithReturnSchema = z.object({
+  profile: traderProfileSchema,
+  sellReturn: sellReturnSchema.optional(),
+});
+export type TradeTraderWithReturn = z.infer<typeof tradeTraderWithReturnSchema>;
+export const traderProfilesWithReturnsSchema = z.object({
+  profiles: traderProfilesSchema,
+  sellReturns: z.record(z.string().regex(ACTIVITY_ID_PATTERN), sellReturnSchema),
+});
+export type TraderProfilesWithReturns = z.infer<typeof traderProfilesWithReturnsSchema>;
 export type TraderProfileRequest = z.infer<typeof trader>;
 export type TraderProfile = z.infer<typeof profile>;
 export type TraderProfiles = z.infer<typeof traderProfilesSchema>;
@@ -73,17 +90,18 @@ export function traderProfilesPath(traders: readonly TraderProfileRequest[]): st
  * a retry with no end. The board only asks about activity-hint fills for that reason.
  */
 /**
- * The one URL for a trade. The id is spelled out, not percent-encoded: `ACTIVITY_ID_PATTERN` allows
+ * One URL per response shape. A client opts into { profile, sellReturn? } with ?return=1.
+ * The id is spelled out, not percent-encoded: `ACTIVITY_ID_PATTERN` allows
  * only digits and colons, both of which a path segment carries as they are, and `%3A` for a colon
  * would be a second cache key for one answer. `parseTradeTraderRequest` accepts only this spelling.
  */
-export function tradeTraderPath(activityId: string): string {
-  return `${TRADE_TRADER_PREFIX}${activityId}${TRADE_TRADER_SUFFIX}`;
+export function tradeTraderPath(activityId: string, withReturn = false): string {
+  return `${TRADE_TRADER_PREFIX}${activityId}${TRADE_TRADER_SUFFIX}${withReturn ? "?return=1" : ""}`;
 }
 
 /** The activity id of such a path, or `null` when it is not one. */
 export function parseTradeTraderRequest(url: URL): string | null {
-  if (url.search !== "" || !url.pathname.startsWith(TRADE_TRADER_PREFIX) || !url.pathname.endsWith(TRADE_TRADER_SUFFIX)) return null;
+  if ((url.search !== "" && url.search !== "?return=1") || !url.pathname.startsWith(TRADE_TRADER_PREFIX) || !url.pathname.endsWith(TRADE_TRADER_SUFFIX)) return null;
   const raw = url.pathname.slice(TRADE_TRADER_PREFIX.length, -TRADE_TRADER_SUFFIX.length);
   let activityId: string;
   try {
@@ -91,7 +109,7 @@ export function parseTradeTraderRequest(url: URL): string | null {
   } catch {
     return null;
   }
-  // One trade, one URL, literally: `150%3A2%3A3%3A1` is the same fill as `150:2:3:1` but a second
+  // One spelling per response shape: `150%3A2%3A3%3A1` is the same fill as `150:2:3:1` but a second
   // cache key for it, so only the spelling `tradeTraderPath` produces is an ask.
   if (raw !== activityId) return null;
   return ACTIVITY_ID_PATTERN.test(activityId) ? activityId : null;
@@ -103,7 +121,8 @@ export function parseTraderProfilesRequest(url: URL, nowMs: number): readonly Tr
   try {
     const parsed = request.safeParse(JSON.parse(values[0]!));
     if (!parsed.success || parsed.data.some(({ timestampMs }) => timestampMs > nowMs)) return null;
-    return [...new Map(parsed.data.map((row) => [traderProfileKey(row), row])).values()];
+    // Several fills by the same wallet can share a timestamp. Only the identity is shared.
+    return [...new Map(parsed.data.map((row) => [`${traderProfileKey(row)}:${row.position ?? ""}`, row])).values()];
   } catch {
     return null;
   }

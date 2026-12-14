@@ -1,9 +1,12 @@
 "use client";
 
+import { kitSlots } from "./board-slots.ts";
+import { ActionButton } from "./ActionButton.tsx";
 import clsx from "clsx";
 import Link from "next/link";
 import type { ComponentPropsWithRef, ReactNode } from "react";
 
+import { FlipArrowIcon } from "./icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
 import { Spinner } from "./Spinner.tsx";
 
@@ -83,16 +86,18 @@ export function IconButton({
   ...props
 }: IconButtonProps) {
   return (
-    <button
+    <ActionButton
       {...props}
-      aria-busy={busy || undefined}
+      focusableDisabled={!props.disabled}
+      aria-busy={busy || props["aria-busy"] || undefined}
+      data-kit=""
       className={classes({ size, tone, square, hit, children }, className)}
       type={type}
     >
       <Inside busy={busy} dot={dot} hotkey={hotkey}>
         {children}
       </Inside>
-    </button>
+    </ActionButton>
   );
 }
 
@@ -118,6 +123,7 @@ export function IconButtonLink({
   return (
     <Link
       {...props}
+      data-kit=""
       className={classes({ size, tone, square, hit, children }, className)}
     >
       <Inside dot={dot} hotkey={hotkey}>
@@ -125,4 +131,13 @@ export function IconButtonLink({
       </Inside>
     </Link>
   );
+}
+
+/** Keep focus on the direction control when a quote is temporarily unavailable. */
+export function FlipButton({ label, off, onFlip, className }: Readonly<{
+  label: string; off: boolean; onFlip: () => void; className?: string;
+}>) {
+  return <ActionButton disabled={off} focusableDisabled aria-label={label} className={clsx(kitSlots.flip, className)} onClick={onFlip}>
+    <FlipArrowIcon />
+  </ActionButton>;
 }

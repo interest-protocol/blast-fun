@@ -1,18 +1,19 @@
 "use client";
 
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
 import { LOGO_GUIDE, walletLabel } from "#web/components/social/create/create-field-model.ts";
 
 import { useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { useRowKeys } from "#web/components/ui-libraries/use-row-keys.ts";
-import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { BlastMenu, BlastMenuRadioGroup, BlastMenuRadioItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { FileField, SelectField, TextArea } from "#web/components/blast-ui/TextField.tsx";
+import { FileField, SelectField, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { CheckIcon, CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { fieldNumber, NO_VALUE, ppmPct } from "@blast/core/web/format.ts";
 import { venueName } from "@blast/core/lib/format.ts";
@@ -165,7 +166,7 @@ export function CoinStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file:
             <CoinMark draft={{ name: "" }} logo={logo} size="s112" />
             <span aria-hidden="true" className={cx("cr-logo-badge")}><UploadIcon /></span>
           </IconButton>
-          <FileField accept="image/png,image/jpeg,image/webp" disabled={form.state.saveConflict} hidden onChange={pick} ref={file} />
+          <FileField accept="image/png,image/jpeg,image/webp,image/gif" disabled={form.state.saveConflict} hidden onChange={pick} ref={file} />
           <span aria-hidden="true" className={cx("cr-logo-title")}>{logo ? "Replace logo" : "Upload logo"}</span>
           <span className={cx("cr-logo-note")}>{LOGO_GUIDE}</span>
           <CrErr message={shown(form, "logo")} path="logo" />
@@ -218,7 +219,7 @@ export function CoinStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file:
       </div>
     </Card>
     <div className={cx("cr-actions cr-sticky-action")}>
-      <Button loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToLaunchStep("curve")} variant="primary">Continue to curve</Button>
+      <KitButton loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToLaunchStep("curve")} variant="primary">Continue to curve</KitButton>
     </div>
     </>
   );
@@ -252,7 +253,7 @@ function RecipientRows({ form, list, label, add, color }: Readonly<{ form: Form;
         </div>
       ))}
       <div className={cx("cr-add")}>
-        <Button disabled={rows.length >= limit || (list === "recipients" && launchSplit(form.state.draft, form.rules).unallocated_bps === 0)} onClick={append} size="sm">{add}</Button>
+        <KitButton disabled={rows.length >= limit || (list === "recipients" && launchSplit(form.state.draft, form.rules).unallocated_bps === 0)} onClick={append} size="sm">{add}</KitButton>
         <span>Up to {limit}</span>
       </div>
     </div>
@@ -504,8 +505,8 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
       </FoldList>
 
       <div className={cx("cr-actions cr-sticky-action")}>
-        <Button onClick={() => goToLaunchStep("coin")} variant="secondary">Back</Button>
-        <Button onClick={() => goToLaunchStep("details")} variant="primary">Continue to details</Button>
+        <KitButton onClick={() => goToLaunchStep("coin")} variant="default">Back</KitButton>
+        <KitButton onClick={() => goToLaunchStep("details")} variant="primary">Continue to details</KitButton>
       </div>
     </>
   );
@@ -530,8 +531,8 @@ export function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: F
     <Card id="details" title="Details">
       <CrField label="Cover">
         <div className={cx("cr-cover-head")}>
-          <Button aria-label={cover ? "Replace cover image" : "Upload cover image"} disabled={form.state.saveConflict} onClick={() => file.current?.click()} size="sm">{cover ? "Replace" : "Upload"}</Button>
-          {cover ? <Button disabled={form.state.saveConflict} onClick={onCoverRemove} size="sm">Remove</Button> : null}
+          <KitButton aria-label={cover ? "Replace cover image" : "Upload cover image"} disabled={form.state.saveConflict} onClick={() => file.current?.click()} size="sm">{cover ? "Replace" : "Upload"}</KitButton>
+          {cover ? <KitButton disabled={form.state.saveConflict} onClick={onCoverRemove} size="sm">Remove</KitButton> : null}
         </div>
         <FileField accept="image/png,image/jpeg,image/webp" disabled={form.state.saveConflict} hidden onChange={pick} ref={file} />
         {phone ? <PhoneCoverGuide /> : null}
@@ -569,8 +570,8 @@ export function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: F
       </div>
     </Card>
     <div className={cx("cr-actions cr-sticky-action")}>
-      <Button onClick={() => goToLaunchStep("curve")} variant="secondary">Back</Button>
-      <Button onClick={() => reviewLaunch(form.issues)} variant="primary">Continue to review</Button>
+      <KitButton onClick={() => goToLaunchStep("curve" )} variant="default">Back</KitButton>
+      <KitButton onClick={() => reviewLaunch(form.issues)} variant="primary">Continue to review</KitButton>
     </div>
     </>
   );

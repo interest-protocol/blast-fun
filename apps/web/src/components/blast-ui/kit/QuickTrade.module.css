@@ -1,0 +1,185 @@
+/* The board keeps both actions inside the existing row or image. */
+.row { container: quick-trade-row / inline-size; }
+
+:global([data-blast-ui]) .row > :global(.k-qbo) {
+  padding-inline-start: 1rem;
+}
+
+:global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo) {
+  background: transparent;
+  mask-image: none;
+}
+
+/* A lane row's overlay shown without hover (keyboard focus, an open Sell menu) still covers the price under
+   Quick buy and Sell: the row's focus fill while focus is inside, else the panel colour. The board's fade is a
+   background gradient, not a mask, so the buttons' focus rings are never clipped. */
+:global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) {
+  --lane-cover: var(--card-ground);
+  --lane-tone: transparent;
+  background: linear-gradient(90deg, transparent, var(--lane-tone) 1rem), linear-gradient(90deg, transparent, var(--lane-cover) 1rem);
+}
+/* The focused row is the hover tone over the card (kit.css), so its cover is that same tone over the same ground. */
+:global([data-blast-ui]) .row:not(:hover):focus-within > :global(.k-qbo.lr-qbo) { --lane-tone: var(--hover-color); }
+@media (prefers-contrast: more) {
+  :global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) { background: linear-gradient(var(--lane-tone), var(--lane-tone)), var(--lane-cover); }
+}
+
+:global([data-blast-ui]) .row > :global(.k-qbo):has([aria-expanded="true"]),
+:global([data-blast-ui]) .card:has([aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+.cardImage { container: quick-trade-card / inline-size; }
+
+/* The shared height and inset edge keep the two faces aligned. A row's `.dock` and a card's `.pair`
+   get these states whether or not a Sell sits beside the Buy, so a lone Buy matches a paired one. */
+:global([data-blast-ui]) :is(.dock > :global(.k-qbo), .pair) > :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)) {
+  height: var(--quick-trade-height, 2rem);
+  box-shadow: inset 0 0 0 1px var(--trade-contrast-edge, var(--ink-tint-8));
+  transform: none;
+  filter: none;
+}
+
+.card {
+  composes: pair;
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+}
+
+:is(.dock > :global(.k-qbo), .pair) > :global(.k-qbuy) { --trade-accent-20: var(--pink-text-on-track-20); --trade-accent-28: var(--pink-text-on-track-28); }
+:is(.dock > :global(.k-qbo), .pair) > :global(.k-btn) { --trade-accent-20: var(--down-on-track-20); --trade-accent-28: var(--down-on-track-28); }
+
+:global([data-blast-ui]) :is(.dock > :global(.k-qbo), .pair) > :global(.k-btn)::before {
+  opacity: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :global([data-blast-ui]) :is(.dock > :global(.k-qbo), .pair) >
+    :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)):not(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):hover {
+    background: var(--trade-accent-20);
+    box-shadow: inset 0 0 0 1px var(--trade-contrast-edge, var(--ink-tint-16));
+  }
+}
+
+:global([data-blast-ui]) :is(.dock > :global(.k-qbo), .pair) >
+  :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)):not(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):is(:active, [aria-expanded="true"]) {
+  background: var(--trade-accent-28);
+  box-shadow: inset 0 0 0 1px var(--trade-contrast-edge, var(--ink-tint-24));
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-contrast: more) {
+  :is(.dock > :global(.k-qbo), .pair) { --trade-contrast-edge: var(--ink); }
+}
+
+:global([data-blast-ui]) :is(.row, .card) :global(.k-qbuy) {
+  min-inline-size: 2rem;
+  padding-inline: .5rem;
+}
+
+@container quick-trade-row (width < 16rem) {
+  .row [data-form="desktop"] > :is(span, img) { display: none; }
+}
+
+@container quick-trade-card (width < 9rem) {
+  .card [data-form="desktop"] > :is(span, img) { display: none; }
+}
+
+@container quick-trade-card (width < 16rem) {
+  .card[data-long-preset] [data-form="desktop"] > :is(span, img) { display: none; }
+}
+
+/*
+ * The ⚡ quick buy (and a holder's Sell), always showing on the top right: a 28 px dark glass chip
+ * with a hairline edge. On touch the kit centres a 44 px hit area on each button.
+ */
+[data-blast-ui] .actions.actions {
+  inset: .5rem .5rem auto auto;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+  --quick-trade-height: 1.75rem;
+  --trade-contrast-edge: var(--art-edge);
+}
+[data-blast-ui] .actions.actions > :global(.k-qbuy.ct-bolt) {
+  opacity: 1;
+  transform: none;
+  border-radius: 62.4375rem;
+  padding-inline: .5rem;
+  gap: .25rem;
+  /* Keep the shared hover and press states dark under the light amount. */
+  --trade-accent-20: var(--art-edge);
+  --trade-accent-28: var(--art-ground);
+  color: var(--on-art);
+  background: var(--art-85);
+  font-size: .75rem;
+  font-weight: 500;
+}
+[data-blast-ui] .actions.actions > :global(.k-btn) { border-radius: 62.4375rem; }
+/* A Buy that cannot fire (unaffordable, disabled or in flight) keeps the chip face on press. */
+[data-blast-ui] .actions.actions > :global(.k-qbuy.ct-bolt):is(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):active { background: var(--art-85); }
+
+/* Phone row actions keep a 44px hit area around the smaller visible face. */
+[data-blast-ui] .phoneActions.phoneActions :is(:global(.k-btn[data-card]), :global(.k-qbuy.m-qb)) {
+  position: relative;
+  isolation: isolate;
+  inset: auto;
+  margin: 0;
+  height: auto;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding-inline: .25rem;
+  font-size: .75rem;
+  font-weight: 620;
+  background: none;
+  box-shadow: none;
+}
+
+[data-blast-ui] .phoneActions.phoneActions :is(:global(.k-btn[data-card]), :global(.k-qbuy.m-qb))::before {
+  content: "";
+  position: absolute;
+  inset: .375rem 0;
+  z-index: -1;
+  background: var(--ink-on-card-10);
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+  border-radius: var(--rd-m);
+  opacity: 1;
+}
+
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb) {
+  grid-column: 2;
+  min-inline-size: 3.75rem;
+  max-inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb)::before { background: var(--chip); }
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb)::after { content: none; }
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true]) {
+  color: var(--pink-text);
+}
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true])::before {
+  background: var(--pink-text-on-card-12);
+  box-shadow: inset 0 0 0 1px var(--pink-line);
+}
+
+/* An exact preset can need three lines including “Buy”. Keep all the digits
+   inside the same action column without taking space from Sell. */
+[data-blast-ui] .phoneActions.phoneActions[data-long-amount] { max-inline-size: min(54%, 9.75rem); }
+[data-blast-ui] .phoneActions[data-long-amount] :global(.m-qb [data-row]) {
+  font-size: .75rem;
+  padding-block: .25rem;
+  word-break: break-all;
+  text-wrap: balance;
+}
+
+[data-blast-ui] .phoneActions.phoneActions[data-long-amount] > :global(.k-qbuy.m-qb)::before { inset-block: 0; }
+
+@media (width < 22.5rem) {
+  [data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb) { min-inline-size: 3.25rem; padding-inline: .125rem; }
+  [data-blast-ui] .phoneActions :global(.m-qb [data-row]) { gap: .125rem; }
+}

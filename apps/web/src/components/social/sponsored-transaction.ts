@@ -143,7 +143,8 @@ export async function signExactly(signer: TransactionSigner, bytes: Uint8Array, 
   let signed: Readonly<{ bytes: string; signature: string }>;
   try {
     if (signer.fee === "sponsored") {
-      return { status: "signed", signature: await signer.signTransaction(bytes) };
+      const signature = await signer.signTransaction(bytes);
+      return signal?.aborted ? unsigned("rejected") : { status: "signed", signature };
     }
 
     signed = await signer.signTransaction(bytes);
@@ -151,6 +152,7 @@ export async function signExactly(signer: TransactionSigner, bytes: Uint8Array, 
     return declined(error);
   }
 
+  if (signal?.aborted) return unsigned("rejected");
   return signed.bytes === toBase64(bytes) ? { status: "signed", signature: signed.signature } : unsigned("mismatch");
 }
 
@@ -177,6 +179,7 @@ export async function sendSponsored(api: SocialApiOptions, reservationId: string
   for (const delayMs of BUSY_RESEND_DELAYS_MS) {
     if (!isBusy(answer) || api.signal?.aborted) break;
     await sleepFor(delayMs + Math.floor(Math.random() * 500));
+    if (api.signal?.aborted) break;
     answer = await executeSponsored(api, reservationId, signature);
   }
   if (answer.status === "ok") {

@@ -3,6 +3,9 @@
 import clsx from "clsx";
 import { useId, type MouseEventHandler, type ReactNode } from "react";
 
+import { LoadingIndicator } from "../LoadingIndicator.tsx";
+import { kitSlots } from "./board-slots.ts";
+import { ActionButton } from "./ActionButton.tsx";
 import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
@@ -19,7 +22,7 @@ export type QuickBuyProps = Readonly<{
    * with either Buy or an amount and coin. `desktop`: the bolt, the amount, then the pay
    * coin's icon when `coin` is set.
    */
-  form: "phone" | "phone-post" | "desktop";
+  form: "phone-card" | "phone" | "phone-post" | "desktop";
   /** The amount one tap spends, as shown ("10"). Omit for the Posts tab's "Buy" button (`hp-qb`). */
   amount?: string;
   /** The coin it pays with; its icon follows the amount (always on the phone). */
@@ -37,6 +40,7 @@ export type QuickBuyProps = Readonly<{
    * tip says the label, so a desktop ⚡ never falls back to the browser's title.
    */
   tip?: QuickBuyTip;
+  onIntent?: () => void;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 }>;
 
@@ -44,39 +48,70 @@ const AMOUNT_BUTTON_VARIANTS = {
   desktop: "",
   phone: "m-qb",
   "phone-post": "hp-qb",
+  "phone-card": "lg-qb",
 } satisfies Record<QuickBuyProps["form"], string>;
 
 /**
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
- * `:active` scale. The spinner is always rendered and shown by kit.css while `aria-busy`.
+ * `:active` scale. Phone cards keep their size while LoadingIndicator covers the amount.
  */
-export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, onClick }: QuickBuyProps) {
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, onClick, onIntent }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
-  const variant = amount === undefined ? "hp-qb" : AMOUNT_BUTTON_VARIANTS[form];
-  // While the signing wallet loads, the tip says so instead.
-  const shown = form === "desktop" ? (wait ? { say: wait.text } : tip ?? { say: label }) : null;
-  // The tip is for the eyes only, so its quieter line (Shift-click) reaches a screen reader as the description.
-  const hintId = useId();
-  const hint = shown?.hint ? <span hidden id={hintId}>{shown.hint}</span> : null;
+  const warm = wait || disabled || busy ? undefined : onIntent;
+  const { shown, title, description, hint } = useQuickBuyTip(form, label, tip, wait);
   const button = (
-    <button aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
-      aria-describedby={wait?.id ?? (hint ? hintId : undefined)}
+    <ActionButton onFocus={warm} onPointerEnter={warm} focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
+      aria-describedby={description}
+      data-wallet-pending={wait !== null || undefined}
       data-unavailable={wait !== null || disabled || undefined}
-      aria-label={label} className={clsx("k-qbuy ct-bolt", variant, styles.button)} onClick={onClick} title={shown ? undefined : wait?.text ?? label} type="button">
-      <QuickBuyContent amount={amount} coin={coin} form={form} />
-      <Spinner />
-    </button>
+      aria-label={label}
+      className={quickBuyClass(form, amount)}
+      onClick={onClick}
+      title={title}
+      type="button"
+    >
+      {form === "phone-card" ? <CardAmount amount={amount} coin={coin} busy={busy} /> : <>
+        <QuickBuyContent amount={amount} coin={coin} form={form} />
+        <Spinner />
+      </>}
+    </ActionButton>
   );
   return shown ? <><HoverTip {...shown}>{button}</HoverTip>{hint}</> : button;
 }
 
+function quickBuyClass(form: QuickBuyProps["form"], amount: string | undefined) {
+  const variant = amount === undefined ? "hp-qb" : AMOUNT_BUTTON_VARIANTS[form];
+  return form === "phone-card" ? clsx(variant, styles.card) : clsx(kitSlots.quickBuy, variant, styles.button);
+}
+
+/** Desktop uses a styled tip. Phone keeps the title. Both announce the wallet wait first. */
+function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBuyTip | undefined, wait: ReturnType<typeof useQuickBuyWait>) {
+  const hintId = useId();
+  if (form !== "desktop") return { title: wait?.text ?? label, description: wait?.id };
+  const shown: QuickBuyTip = wait ? { say: wait.text } : tip ?? { say: label };
+  const hint = shown.hint ? <span hidden id={hintId}>{shown.hint}</span> : null;
+  return { shown, hint, description: wait?.id ?? (hint ? hintId : undefined) };
+}
+
+/** Long fractional amounts can wrap at the decimal on narrow artwork. */
+function CardAmount({ amount, coin, busy }: Pick<QuickBuyProps, "amount" | "coin" | "busy">) {
+  const [whole, fraction] = amount?.split(".") ?? [];
+  return <span><LoadingIndicator label="Buying" loading={busy}><span className={styles.amount}>
+    Buy {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
+    {coin === "SUI" ? (
+      // A local static mark with a fixed paint size.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img alt="" className={styles.payIcon} height={12} src={PAY_COIN_ICON.SUI} width={12} />
+    ) : coin}
+  </span></LoadingIndicator></span>;
+}
+
 function QuickBuyContent({ amount, coin, form }: Pick<QuickBuyProps, "amount" | "coin" | "form">) {
   const surface = form === "phone-post" ? "phone" : form;
-  const row = form === "phone";
 
   return (
-    <span className={styles.in} data-form={surface} data-row={row || undefined}>
-      {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} row={row} />}
+    <span className={styles.in} data-form={surface} data-row={surface === "phone" || undefined}>
+      {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} />}
     </span>
   );
 }
@@ -92,17 +127,17 @@ function PostContent({ form }: Readonly<{ form: QuickBuyProps["form"] }>) {
 }
 
 /** A row's button: the bolt on desktop, the amount, then the pay coin's icon (SUI by default on the phone; on the phone row's small pill a 12px icon). */
-function AmountContent({ form, amount, coin, row }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin; row: boolean }>) {
+function AmountContent({ form, amount, coin }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin }>) {
   const pay = coin ?? (form === "phone" ? "SUI" : undefined);
-  const size = form === "desktop" ? 14 : row ? 12 : 16;
+  const size = form === "desktop" ? 14 : 12;
   return (
     <>
       {form === "desktop" ? <Bolt /> : null}
-      <span>{row ? `Buy ${amount}` : amount}</span>
+      <span>{form === "phone" ? `Buy ${amount}` : amount}</span>
       {pay ? (
         // A local static icon at a fixed size.
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt={form === "desktop" ? pay : ""} className={styles.coin} height={size} src={PAY_COIN_ICON[pay]} width={size} />
+        <img alt={form === "desktop" ? pay : ""} className={styles.coin} decoding="async" height={size} loading="lazy" src={PAY_COIN_ICON[pay]} width={size} />
       ) : null}
     </>
   );

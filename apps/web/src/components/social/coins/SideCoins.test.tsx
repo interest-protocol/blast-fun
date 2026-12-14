@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CoinRow } from "./SideCoins";
@@ -46,7 +47,7 @@ test("R3-10: the sixth star is disabled and says the limit", () => {
   const coins = [...FIXTURE_COINS, { ...FIXTURE_COINS[2]!, key: "spare", name: "Spare", symbol: "SPR" }, { ...FIXTURE_COINS[2]!, key: "sixth", name: "Sixth", symbol: "SIX" }];
   const html = renderToStaticMarkup(<AllCoins coins={coins} hidden={false} onOpen={() => undefined} pins={five} />);
   assert.match(html, /aria-label="Up to 5 favourites" aria-pressed="false"[^>]*disabled/);
-  assert.equal(html.match(/disabled/g)?.length, 1, "only the unstarred coin's star is disabled");
+  assert.equal(JSDOM.fragment(html).querySelectorAll("button:disabled").length, 1, "only the unstarred coin's star is disabled");
   assert.match(text(html), /All coins/);
 });
 

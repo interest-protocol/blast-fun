@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
+import { SellReturn } from "../../SellReturn.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
@@ -72,7 +73,7 @@ type Part = Readonly<{ key: string; node: ReactNode; speak?: string }>;
 
 function holderPart(holders: number | null | undefined, holderChange: RecentHolderChange | undefined, top = false, compact = false): Part | null {
   if (holders) {
-    // A narrow row draws the fast-growth signal in bold, having dropped the "+24 5m" that carries
+    // A narrow row draws the fast-growth signal in bold, having dropped the "+24 in 5m" that carries
     // it in words. Colour is not a signal a reader or a colour-blind eye gets, so the words go in the
     // spoken label instead of being lost with the figure.
     const fast = fastHolderGrowth(holders, holderChange);
@@ -269,6 +270,7 @@ function fitTradeCue(node: HTMLSpanElement) {
   if (typeof ResizeObserver === "undefined") return;
   const observer = new ResizeObserver(fit);
   observer.observe(line);
+  observer.observe(node);
   return () => observer.disconnect();
 }
 
@@ -277,6 +279,7 @@ function TradeCue({ pop }: { pop: TradePop }) {
   const side = pop.side === "buy" ? "Buy" : "Sell";
   return <span ref={fitTradeCue} className={styles.cue} data-side={pop.side} data-tier={cue.tier} aria-hidden="true">
     {cue.text !== side && <span>{side} </span>}{cue.text}
+    {pop.side === "sell" && pop.sellReturn && <> <SellReturn value={pop.sellReturn} /></>}
   </span>;
 }
 

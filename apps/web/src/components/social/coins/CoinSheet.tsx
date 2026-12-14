@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
@@ -29,7 +30,7 @@ import clsx from "clsx";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { WalletIcon, ArrowDownIcon, ArrowUpIcon, BridgeIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
 import { usePrice } from "../prices/price-client";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import {
@@ -362,7 +363,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
             <CoinPickerRow balanceKnown={balanceKnown} balancePending={balancePending} coin={coin} disabled={balanceKnown && coin.atoms === ZERO_ATOMS && !hasOther} hidden={hidden} key={coin.key} onPick={() => { setPicked(current => [...current.filter(each => each.key !== coin.key), coin]); go({ kind: "wd", key: coin.key }); }} />
           ))}
         </div>}</CoinBrowser>
-        {list.length === 0 ? <p className={styles.status}>Nothing to withdraw yet. Deposit first.</p> : null}
+        {list.length === 0 ? <EmptyState icon={<WalletIcon />} compact title="Nothing to withdraw yet">Deposit coins to this wallet first.</EmptyState> : null}
       </>
     );
   };
@@ -640,6 +641,7 @@ export function AllCoins({
               <ButtonBase
                 aria-label={label}
                 aria-pressed={pinned}
+                data-blast-star=""
                 className={clsx(uiSlots.iconButton, styles.coinPin)}
                 disabled={!pinned && full}
                 onClick={() => toggleCoinPin(coin.key)}

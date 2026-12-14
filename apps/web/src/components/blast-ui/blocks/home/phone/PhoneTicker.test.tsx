@@ -47,3 +47,17 @@ test("a name never survives the roll-out when the trader switches names off", as
     host.remove();
   }
 });
+
+test("the phone ticker shows a gain even on a sell and removes it when the public result disappears", async (t) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const sell = { ...named("1", "maya"), verb: "sold" } as const;
+  const sellReturn = { costAtoms: "4", proceedsAtoms: "12" };
+  await act(async () => root.render(<PhoneTicker buy={{ ...sell, sellReturn }} />));
+  assert.match(host.querySelector('[data-result="gain"]')?.textContent ?? "", /3×/);
+  assert.match(host.querySelector("a")?.getAttribute("aria-description") ?? "", /return on tokens sold 3×/i);
+  await act(async () => root.render(<PhoneTicker buy={sell} />));
+  assert.equal(host.querySelector("[data-result]"), null);
+});

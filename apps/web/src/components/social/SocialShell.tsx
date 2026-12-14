@@ -1,10 +1,13 @@
 "use client";
 
-import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profilePath } from "#web/components/blast-ui/nav.ts";
+import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profilePath } from "#web/components/blast-ui/nav.ts";
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
 
+import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
+import { useOnPhone } from "./app-home/use-home-board";
+import { useWarmProfile } from "./use-warm-profile";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import { HeaderExtrasProvider } from "#web/components/blast-ui/header-extras.tsx";
 import { PRESET_DEFAULT_PREFS, type PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
@@ -33,6 +36,7 @@ import { LiveQueries } from "./LiveQueries";
 import { TapeNames } from "./buy-alerts/TapeNames";
 import { ShellPortfolioProvider } from "./shell-portfolio-context";
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
+import { WalletUnlinkHost } from "./settings/WalletUnlinkHost";
 import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
@@ -78,6 +82,21 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
   return <ToastProvider><CurveTradeSetupContext value={curveTrade}><PresetPrefsProvider initial={initialPreset}><SocialShellContent {...props} /></PresetPrefsProvider></CurveTradeSetupContext></ToastProvider>;
 }
 
+export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
+  const warmProfile = useWarmProfile();
+  return <RouteFeedback onBegin={warmProfile}>{children}</RouteFeedback>;
+}
+
+function isLaunchOrProfile(pathname: string | null) {
+  return pathname === LAUNCH_PATH || (pathname !== null && profileCallsignOf(pathname) !== null);
+}
+
+/** Home reads the selected wallet. On Launch and Profile only the phone bar shows the combined total. */
+function needsCombinedTotal(pathname: string | null, onPhone: boolean | null) {
+  if (isHomePath(pathname)) return false;
+  return !isLaunchOrProfile(pathname) || onPhone === true;
+}
+
 function useSocialHeader({
   pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message,
 }: Readonly<{
@@ -90,7 +109,7 @@ function useSocialHeader({
   message?: string;
   sessionIdentity: ReturnType<typeof useSocialAccount>["sessionIdentity"];
 }>) {
-  const stable = pathname === LAUNCH_PATH;
+  const stable = isLaunchOrProfile(pathname);
   const state = useHeaderAccountState();
   const switchingWallet = useAccountSwitchPending();
   const headerSession = useHeaderSession(stable ? null : initialSession, {
@@ -104,8 +123,14 @@ function useSocialHeader({
     signingOut: viewer.signingOut,
     sessionIdentity,
   });
+  // Home can paint the verified photo from the server. Keep the menu inert until
+  // the browser resolves its account, so it never opens without a Profile link.
+  const desktopSeed = isHomePath(pathname) && headerSession.signedIn && status === "loading"
+    ? { ...headerSession, viewerLoading: true }
+    : headerSession;
   return {
     headerSession,
+    desktopSession: shellHeaderSession(desktopSeed, { state, switchingWallet }),
     headerActions: stable ? { state, switchingWallet, accountError: message } : undefined,
     previewAvatar: viewer.signingOut ? null : shellViewer?.avatarUrl ?? initialAvatar,
   };
@@ -127,11 +152,12 @@ function SocialShellContent({
   const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
   const watchlistViewerKey = viewerStoreKey(viewer.signedIn, shellViewer?.accountId ?? viewer.callsign, viewer.sessionIdentity);
-  const { headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message });
+  const { desktopSession, headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message });
   const warmSettings = useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
   const setSound = useSoundSwitch();
+  const onPhone = useOnPhone();
   const portfolio = useShellPortfolio({
-    enabled: viewer.signedIn,
+    enabled: viewer.signedIn && needsCombinedTotal(pathname, onPhone),
     accountId: shellViewer?.accountId ?? null,
     getAccessToken: viewer.getAccessToken,
   });
@@ -167,7 +193,7 @@ function SocialShellContent({
       desktopHeader={
         <ShellDesktopHeader
           home={isHomePath(pathname)}
-          session={shellHeaderSession(headerSession, headerActions)}
+          session={desktopSession}
           onAccountMenuOpen={warmSettings}
           signInHref={signInHref(pathname)}
           profileHref={shellViewer?.callsign ? profilePath(shellViewer.callsign) : null}
@@ -190,6 +216,7 @@ function SocialShellContent({
       overlays={
         <>
           <SignInSheet />
+          <WalletUnlinkHost key={watchlistViewerKey} />
           <SearchSheet />
           <CoinsOverlay />
           <CelebrationHost />

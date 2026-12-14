@@ -11,9 +11,7 @@ import { useSocialViewer } from "../SignInGate";
 import { useWalletSession } from "../WalletSession";
 import type { WithdrawSigner } from "./withdraw-flow";
 import { viewerSession } from "../viewer-session";
-
-/** The key-format code (Privy's Sui signer), loaded at the first signature, not with the page. */
-const loadPrivyKey = () => import("#web/components/mission-control/privy-sui-wallet.ts");
+import { loadPrivyKey } from "./load-privy-key";
 
 /** What the coins sheet needs from Privy: the embedded Sui wallet, creating it on demand, and signing with it. */
 export type PrivyCoinSigner = Readonly<{
@@ -47,7 +45,8 @@ export function PrivyCoinSignerBridge({ onChange }: Readonly<{ onChange: (signer
       return;
     }
     let registered = true;
-    const isActive = () => registered && !accountSwitchSignal.aborted;
+    const signal = accountSwitchSignal;
+    const isActive = () => registered && !signal.aborted;
     const embedded = () => (isActive() && latest.current?.authenticated ? findEmbeddedSuiWallet(latest.current.user) : null);
     function signingRuntime(address: string) {
       const current = latest.current;

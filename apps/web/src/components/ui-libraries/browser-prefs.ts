@@ -1,5 +1,6 @@
 "use client";
 
+import { motionMode, useMotionMode } from "./motion-mode.ts";
 import { useSyncExternalStore } from "react";
 
 /** The page root the boot script wrote to, or null outside a Blast UI page. */
@@ -24,10 +25,11 @@ const reducedMedia = mediaStore(REDUCED_MOTION_QUERY);
 
 /** Tracks reduced motion, including changes while the interface is open. */
 export function useReducedMotion(): boolean {
-  return useSyncExternalStore(reducedMedia.subscribe, reducedMedia.snapshot, () => false);
+  const reduced = useSyncExternalStore(reducedMedia.subscribe, reducedMedia.snapshot, () => false);
+  return useMotionMode() === "Off" || reduced;
 }
 
 /** True when the reader asked for reduced motion (always false on the server). */
 export function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && window.matchMedia(REDUCED_MOTION_QUERY).matches;
+  return typeof window !== "undefined" && (motionMode() === "Off" || reducedMedia.snapshot());
 }

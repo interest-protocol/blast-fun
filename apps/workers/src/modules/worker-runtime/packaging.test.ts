@@ -70,6 +70,7 @@ const WORKER_MAINS: Readonly<Record<string, string>> = {
   "rewards-planner": "modules/rewards-planner/main.ts",
   "vault-buyback": "modules/vault-buyback/main.ts",
   social: "modules/social/worker/main.ts",
+  telegram: "modules/telegram/main.ts",
 };
 
 test("each worker loads only its own main module, no devDependency and no .tsx module, so the image's npm ci --omit=dev is enough", () => {
@@ -86,6 +87,7 @@ test("each worker loads only its own main module, no devDependency and no .tsx m
         env: {
           NODE_ENV: "production",
           BLAST_SOCIAL_ENABLED: "true",
+          TELEGRAM_MODE: "dry-run",
           PATH: process.env.PATH,
           NODE_OPTIONS: `--import=${TRACE_HOOK}`,
           WORKER_TRACE_OUT: trace,

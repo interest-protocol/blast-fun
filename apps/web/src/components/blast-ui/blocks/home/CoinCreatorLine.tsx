@@ -37,7 +37,7 @@ export function CreatorBall({ creator }: Readonly<{ creator: CoinCreator }>) {
       {url && failed !== url ? (
         // A remote picture of any host; a failure falls back to the initial.
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" className={styles.picture} decoding="async" key={url} referrerPolicy="no-referrer" src={url} onError={() => setFailed(url)} ref={(image) => settledImage(image, url, setFailed)} />
+        <img alt="" className={styles.picture} decoding="async" loading="lazy" key={url} referrerPolicy="no-referrer" src={url} onError={() => setFailed(url)} ref={(image) => settledImage(image, url, setFailed)} />
       ) : (
         <span>{creatorInitial(creator)}</span>
       )}

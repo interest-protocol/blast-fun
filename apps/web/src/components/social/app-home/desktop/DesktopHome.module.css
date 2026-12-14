@@ -46,7 +46,7 @@
     min-block-size: 2.75rem;
     padding-block: 0;
     /* The lane panel is `bare` here, so the switch covers the page, not a card surface. */
-    background: var(--c-bg, #0a0a0d);
+    background: var(--bg);
   }
   .laneList .compactSwitch::after { display: none; }
 }
@@ -78,6 +78,5 @@
 /* Reached only with no rows (list view hands rows to `DesktopTrending`), so it carries no width cap:
    every Home body is the gutter's full measure. */
 .list { display: grid; gap: 0; min-width: 0; }
-.note { margin: 0; padding: 16px 12px; }
 .retry { display: flex; justify-content: center; padding: 1rem 0; }
 .retry:empty { display: none; }

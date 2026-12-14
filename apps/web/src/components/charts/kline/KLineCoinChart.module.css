@@ -86,4 +86,3 @@
   z-index: 3;
 }
 .latest > * { box-shadow: var(--sh-pop); }
-.latest svg { inline-size: 1rem; block-size: 1rem; }

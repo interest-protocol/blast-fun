@@ -20,6 +20,19 @@ const sources = (directory: string): string[] =>
 
 type ModuleExports = Map<string, ReadonlySet<string>>;
 
+function moduleClasses(filename: string) {
+  const { exports } = transform({ filename, code: readFileSync(filename), cssModules: true });
+  for (const entry of Object.values(exports ?? {})) {
+    for (const ref of entry.composes) {
+      if (ref.type !== "dependency") continue;
+      const target = createRequire(filename).resolve(ref.specifier);
+      const dependency = transform({ filename: target, code: readFileSync(target), cssModules: true });
+      assert.ok(dependency.exports?.[ref.name], `${relative(WEB_ROOT, filename)} composes missing ${ref.name} from ${ref.specifier}`);
+    }
+  }
+  return new Set(Object.keys(exports ?? {}));
+}
+
 function missingClassReferences(file: string, code: string, cache: ModuleExports): string[] {
   const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest);
   const requireFromFile = createRequire(file);
@@ -37,8 +50,7 @@ function missingClassReferences(file: string, code: string, cache: ModuleExports
     const filename = requireFromFile.resolve(from);
     let names = cache.get(filename);
     if (!names) {
-      const { exports } = transform({ filename, code: readFileSync(filename), cssModules: true });
-      names = new Set(Object.keys(exports ?? {}));
+      names = moduleClasses(filename);
       cache.set(filename, names);
     }
     imports.set(binding.name.text, names);

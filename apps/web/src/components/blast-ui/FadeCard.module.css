@@ -7,7 +7,6 @@
 [data-blast-ui] .surface:global(.k-card),
 [data-blast-ui] .surface:global(.card),
 [data-blast-ui] .surface:global([data-coin-surface]),
-[data-blast-ui] .surface:global(.hp-feed),
 [data-blast-ui] .surface:global(.hp-list) {
   background-color: var(--bg);
   background-image: linear-gradient(var(--card) var(--fade-start), var(--bg) var(--fade-end));

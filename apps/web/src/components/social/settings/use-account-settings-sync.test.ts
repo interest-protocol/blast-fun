@@ -58,11 +58,11 @@ test.after(() => {
   globalThis.fetch = realFetch;
 });
 
-test("OA-33: an account that has not chosen leaves a device with no choice on, and nothing is written anywhere", async () => {
+test("OA-33: an account that has not chosen leaves a device with no choice muted, and nothing is written anywhere", async () => {
   const { values, sent } = page();
   adoptAccountSettings({ explorer: "suiscan", sound: null }, soundChangeMark(), token);
   await settled();
-  assert.equal(soundEnabledNow(), true);
+  assert.equal(soundEnabledNow(), false);
   assert.equal(values.has(FEEL_SOUND_KEY), false);
   assert.deepEqual(sent, [], "no choice to hand over");
 });

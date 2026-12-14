@@ -1,3 +1,4 @@
+import { NothingHere } from "../DataStates";
 import { useId } from "react";
 import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
@@ -89,7 +90,7 @@ function Backers({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
       {!top ? (
         <p>Backers unavailable in this read.</p>
       ) : top.length === 0 ? (
-        <p>No backers in the returned sample.</p>
+        <NothingHere title="No backers in this sample">Only a selection of backers is shown here.</NothingHere>
       ) : (
         <ol className={styles.people} aria-describedby={about}>
           {top.map((backer) => (

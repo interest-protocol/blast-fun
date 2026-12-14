@@ -1,12 +1,15 @@
 "use client";
 
-
+import { accountSwitchSignal } from "../account-selection.ts";
+import dynamic from "next/dynamic";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import type { AllowlistProof } from "@interest-protocol/blast-sdk/presale";
 import type { QueryClient } from "@tanstack/react-query";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
@@ -40,7 +43,7 @@ import { useCommitClock } from "./commit-clock";
 import type { CommitFacts, CommitKit } from "./commit-kit";
 import { createCommitQuotes } from "./commit-quote";
 import { contributionReceipt, type ContributionReceipt } from "./commit-receipt";
-import { CommitDialog, SaleDialog, type SaleDialogProps } from "./CommitDialog";
+import type { CommitDialogProps, SaleDialogProps } from "./CommitDialog";
 import type { CommitBlastInput, CommitPanelProps } from "./CommitPanel";
 import { fetchCommitSale } from "./commit-client";
 import { commitFactsAt, allowlistLeafOf, publicBuyActive, commitSaleOf, commitViewerOf, quoteCoinOf, sourceThroughName, type CommitSaleRead } from "./commit-view";
@@ -48,6 +51,24 @@ import type { CommitPhase, CommitResult, CommitSigner } from "./commit-flow";
 import { blastWalletSigner } from "./commit-signers";
 
 import { requestTradeQuote } from "../trades/trades-client";
+
+// Begin loading the sheets alongside their first sale read. The shell itself only
+// needs the actions, not the payment picker and its dependencies.
+const loadDialogs = () => import("./CommitDialog");
+const CommitDialog = dynamic<CommitDialogProps>(() => loadDialogs().then(module => module.CommitDialog, () => DialogUnavailable));
+const SaleDialog = dynamic<SaleDialogProps>(() => loadDialogs().then(module => module.SaleDialog, () => DialogUnavailable));
+
+// A failed import stays cached until reload. Keep the page usable and never replay the action.
+function DialogUnavailable({ open, onRequestClose, onClosed }: Pick<SaleDialogProps, "open" | "onRequestClose" | "onClosed">) {
+  const title = useId();
+  return (
+    <Sheet labelledBy={title} onClosed={onClosed} onRequestClose={onRequestClose} open={open}>
+      <SheetClose onClick={onRequestClose} />
+      <SheetHeading id={title} title="Couldn’t load the presale" />
+      <ButtonBase look="widePrimary" onClick={() => window.location.reload()}>Reload page</ButtonBase>
+    </Sheet>
+  );
+}
 
 const loadCommitRun = () => import("./commit-run");
 
@@ -197,6 +218,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const currentDialog = useRef(dialog);
   const reopening = useRef<Dialog | null>(null);
   const setDialog = useCallback((next: Dialog) => {
+    if (next.kind === "sale" || next.kind === "commit") void loadDialogs().catch(() => undefined);
     currentDialog.current = next;
     updateDialog(next);
   }, []);
@@ -205,7 +227,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const confirmed = useRef(new Set<string>());
   const dialogSaleId = dialog.kind === "none" ? null : dialog.presaleId;
   const getAccessToken = viewer.getAccessToken;
-  const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null) }), [getAccessToken]);
+  const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null), signal: accountSwitchSignal }), [getAccessToken]);
   const queries = useAppQueryClient();
   const walletScope = walletIdentityScope(viewer);
   const captureViewer = useCaptureViewerScope();

@@ -13,7 +13,7 @@
 
 .ok {
   opacity: 0;
-  color: var(--c-up, #3fd38b);
+  color: var(--up);
 }
 
 .icon[data-copied] > .ok {
@@ -28,14 +28,12 @@
 @keyframes ok {
   0% {
     opacity: 0;
-    transform: scale(0.25);
-    filter: blur(4px);
+    transform: scale(.86);
   }
   14%,
   93% {
     opacity: 1;
     transform: none;
-    filter: none;
   }
   100% {
     opacity: 0;
@@ -66,3 +64,6 @@
     opacity: 0;
   }
 }
+
+:global(html[data-blast-motion="Off"]) .icon[data-copied] > .ok { animation: ok-still 1.4s step-end !important; }
+:global(html[data-blast-motion="Off"]) .icon[data-copied] > .glyph { animation: off 1.4s step-end !important; }

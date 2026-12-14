@@ -79,7 +79,7 @@ import { readablePrice } from "#web/lib/market-format.ts";
 import { useQuoteUsd } from "../../prices/use-quote-usd";
 import { useReportDiscoveryCoins } from "./discovery-preview";
 import { CoinsRows, PanelAddButton, RefreshButton } from "./CoinsRows";
-import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
+import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { assetOnScreen, canonicalCoinType, ecosystemSlot, workspaceDiscoverQuery, workspaceViewState } from "./coin-row-model";
 import { workspaceScrollOwner } from "./scroll-owner";
 import styles from "./CoinsData.module.css";

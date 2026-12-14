@@ -79,18 +79,19 @@ export function IntentLink({
   onFocus,
   ...props
 }: Omit<ComponentProps<typeof Link>, "prefetch">) {
-  const [active, setActive] = useState(false);
+  // A live ticker can replace the coin without remounting this link.
+  const [activeHref, setActiveHref] = useState<typeof props.href | null>(null);
   return (
     <RouteLink
       {...props}
-      prefetch={active ? null : false}
+      prefetch={activeHref === props.href ? null : false}
       onMouseEnter={(event) => {
         onMouseEnter?.(event);
-        setActive(true);
+        setActiveHref(props.href);
       }}
       onFocus={(event) => {
         onFocus?.(event);
-        setActive(true);
+        setActiveHref(props.href);
       }}
     >
       {children}

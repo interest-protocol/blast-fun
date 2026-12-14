@@ -3,9 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { Sheet, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
-import { publicErrorMessage } from "#web/lib/errors.ts";
+import { publicErrorMessage, withoutDiagnostic } from "#web/lib/errors.ts";
 
 import { WalletChoices, type LinkWallets } from "./LinkWalletSheet";
 import styles from "./LinkWalletSheet.module.css";
@@ -115,7 +114,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
           wallets={wallets}
         />
       ) : null}
-      {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
+      {error ? <p role="alert">{withoutDiagnostic(error)}</p> : null}
       <SheetCta>
         <Button disabled={sending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
         {!pickApp && wallets === null ? <p className={styles.actionStatus} role="status">Finding Sui wallets…</p> : null}
@@ -164,5 +163,5 @@ function sendingLabel(closesAccount: boolean): string {
 function leadAction(pickApp: boolean, wallets: LinkWallets, name: string): string {
   if (!pickApp) return wallets === null ? "" : `${name} asks for one signature, with no gas.`;
   const hasChoices = wallets === null || (wallets !== "unavailable" && wallets.length > 0);
-  return hasChoices ? "Pick the app that holds it." : "";
+  return hasChoices ? "Pick the app that holds it. Sign with this address to unlink it. No gas needed." : "You need this address to sign the unlink message.";
 }

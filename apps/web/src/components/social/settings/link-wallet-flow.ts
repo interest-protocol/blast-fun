@@ -110,11 +110,13 @@ function refusal(result: Exclude<ApiResult<unknown>, { status: "ok" }>): LinkOut
 
 /** Runs the whole link for `choice`. Never throws: every way out is an outcome. */
 export async function runWalletLink(
-  input: Readonly<{ choice: LinkWalletChoice; adapter: WalletAdapter; getAccessToken: TokenSource }>,
+  input: Readonly<{ choice: LinkWalletChoice; adapter: WalletAdapter; getAccessToken: TokenSource; signal?: AbortSignal }>,
 ): Promise<LinkOutcome> {
   const { choice, adapter } = input;
-  const api = { getAccessToken: input.getAccessToken };
+  const api = { getAccessToken: input.getAccessToken, signal: input.signal };
+  const cancelled = { status: "cancelled", message: LINK_MESSAGES.cancelled } as const;
   try {
+    if (api.signal?.aborted) return cancelled;
     let connected: ConnectedWallet;
     try {
       connected = await adapter.connect(choice);
@@ -122,23 +124,30 @@ export async function runWalletLink(
       if (error instanceof WalletNotInstalledError) return { status: "failed", message: diagnosticMessage(LINK_MESSAGES.notInstalled(choice.name), { code: "request_failed" }) };
       return isWalletRejection(error) ? { status: "cancelled", message: LINK_MESSAGES.cancelled } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };
     }
+    if (api.signal?.aborted) return cancelled;
     const challenge = await requestWalletChallenge(api, connected.address);
     if (challenge.status !== "ok") return refusal(challenge);
+    if (api.signal?.aborted) return cancelled;
     let signature: string;
     try {
       signature = await connected.sign(new TextEncoder().encode(challenge.body.message));
     } catch (error) {
       return isWalletRejection(error) ? { status: "cancelled", message: LINK_MESSAGES.cancelled } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };
     }
+    if (api.signal?.aborted) return cancelled;
     const linked = await linkWallet(api, challenge.body, signature, choice.kind, choice.name);
     if (linked.status !== "ok") return refusal(linked);
-    try {
-      connected.rememberLinkedApp?.(linked.body.wallet.address);
-    } catch {
-      // The server accepted the proof. Recording a browser preference is best effort.
-    }
+    rememberLinkedApp(connected, linked.body.wallet.address);
     return { status: "linked", wallet: linked.body.wallet, name: choice.name };
   } finally {
     await adapter.release?.().catch(() => undefined);
+  }
+}
+
+function rememberLinkedApp(connected: ConnectedWallet, address: string) {
+  try {
+    connected.rememberLinkedApp?.(address);
+  } catch {
+    // The server accepted the proof. Recording a browser preference is best effort.
   }
 }

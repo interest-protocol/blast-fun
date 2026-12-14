@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ReactNode, Ref, RefObject } from "react";
-import { Button } from "#web/components/blast-ui/Button.tsx";
-import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import primitives from "../primitives/primitives.module.css";
 import styles from "./Activity.module.css";
@@ -13,7 +13,7 @@ export function SmallTradeSwitch({ checked, onCheckedChange, ref }: Readonly<{
 }>) {
   return <label className={styles.tradeFilter}>
     Hide trades under $1
-    <Switch ref={ref} checked={checked} onCheckedChange={onCheckedChange} />
+    <Switch size="sm" aria-label="Hide trades under $1" ref={ref} checked={checked} onCheckedChange={onCheckedChange} />
   </label>;
 }
 
@@ -46,10 +46,10 @@ const SHOW = "Show small trades";
 export function SmallTradesEmpty({ filter, onShow, lead, title }: ShowSmallTradesProps & Readonly<{ title: string }>) {
   return <EmptyState compact role="status" title={title} action={<span className={styles.smallTradeActions}>
     {lead}
-    <Button size="sm" onClick={() => {
+    <KitButton size="sm" onClick={() => {
       filter.current?.focus();
       onShow();
-    }}>{SHOW}</Button>
+    }}>{SHOW}</KitButton>
   </span>} />;
 }
 

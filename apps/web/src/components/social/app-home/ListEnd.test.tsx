@@ -29,6 +29,7 @@ test("the foot of a list: the ring while more is coming, a button only when the 
   await act(async () => renderRetry());
   const button = container.querySelector("button");
   assert.equal(button?.textContent?.trim(), "Try again", "a read that failed hands the reader the button back");
+  assert.equal(button!.querySelector("svg:not(.k-spin)"), null, "retry does not expand the list");
   button!.focus();
   await act(async () => { button!.click(); });
   assert.equal(asked, 1, "which asks for the rows again");

@@ -5,10 +5,13 @@
   height: 12px;
   margin: 4px 0;
   border-radius: var(--rd-xs, 0.25rem);
-  background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.08);
+  background: var(--board-tint-8);
 }
 
 .short { width: 32%; }
+
+[data-blast-ui] .panel .results:empty { flex: none; padding: 0; }
+.feedback { flex: 1; display: grid; overflow: auto; }
 
 .panel {
   display: flex;
