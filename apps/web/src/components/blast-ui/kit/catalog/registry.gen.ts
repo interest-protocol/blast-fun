@@ -83,6 +83,7 @@ import blocksHomeWalletWalletDialog from "#web/components/blast-ui/blocks/home/w
 import blocksHomeWalletWalletWithdraw from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.example.tsx";
 import blocksLaunchLaunchBalance from "#web/components/blast-ui/blocks/launch/LaunchBalance.example.tsx";
 import blocksLaunchLaunchOverview from "#web/components/blast-ui/blocks/launch/LaunchOverview.example.tsx";
+import blocksLaunchLaunchPair from "#web/components/blast-ui/blocks/launch/LaunchPair.example.tsx";
 import blocksLaunchLaunchUnit from "#web/components/blast-ui/blocks/launch/LaunchUnit.example.tsx";
 
 export const catalogExamples: readonly CatalogExample[] = [
@@ -169,5 +170,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeWalletWalletWithdraw, { component: "WalletWithdraw", path: "src/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx", layer: 3 }),
   ...withSource(blocksLaunchLaunchBalance, { component: "LaunchBalance", path: "src/components/blast-ui/blocks/launch/LaunchBalance.tsx", layer: 3 }),
   ...withSource(blocksLaunchLaunchOverview, { component: "LaunchOverview", path: "src/components/blast-ui/blocks/launch/LaunchOverview.tsx", layer: 3 }),
+  ...withSource(blocksLaunchLaunchPair, { component: "LaunchPair", path: "src/components/blast-ui/blocks/launch/LaunchPair.tsx", layer: 3 }),
   ...withSource(blocksLaunchLaunchUnit, { component: "LaunchUnit", path: "src/components/blast-ui/blocks/launch/LaunchUnit.tsx", layer: 3 }),
 ];

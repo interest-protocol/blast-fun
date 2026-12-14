@@ -10,7 +10,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
-import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
+import { LaunchPair } from "#web/components/blast-ui/blocks/launch/LaunchPair.tsx";
 import { FieldGroup, FileField, TextArea, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { launchPostQuantumTermsSchema } from "@blast/core/web/contracts/launch.ts";
@@ -118,11 +118,8 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
   return (
     <div className={styles.pair}>
       <span className={styles.pairLabel}>Trading pair</span>
-      <Button aria-haspopup="dialog" aria-expanded={picking} aria-label={"Trading pair, " + unit} data-f="quote_type"
-        className={styles.pairTrigger} disabled={locked || !form.rules.quotes.some(quote => quote !== draft.quote_type)}
-        onClick={() => setPicking(true)} size="lg" variant="picker">
-        <QuoteMark size={24} symbol={unit} />{unit}<ControlChevron />
-      </Button>
+      <LaunchPair symbol={unit} coinType={draft.quote_type} open={picking} onOpen={() => setPicking(true)}
+        disabled={locked || !form.rules.quotes.some(quote => quote !== draft.quote_type)} />
       <QuotePicker form={form} onClose={() => setPicking(false)} open={picking && !locked} />
       <CrErr message={shown(form, "quote_type")} path="quote_type" />
     </div>

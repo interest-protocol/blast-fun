@@ -1173,6 +1173,17 @@ Launch valuations and required funds.
 | `launch-overview-payment-pending` | Waiting for payment | both |
 | `launch-overview-valuations-pending` | Waiting for valuations | both |
 
+### LaunchPair
+
+[blocks/launch/LaunchPair.tsx](blocks/launch/LaunchPair.tsx) · examples [blocks/launch/LaunchPair.example.tsx](blocks/launch/LaunchPair.example.tsx) · `/dev/ui#blocks/launch/LaunchPair`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `launch-pair` | Trading pair | both |
+| `launch-pair-open` | Pair picker open | both |
+| `launch-pair-usdc` | USDC selected | both |
+| `launch-pair-locked` | Only one pair available | both |
+
 ### LaunchUnit
 
 [blocks/launch/LaunchUnit.tsx](blocks/launch/LaunchUnit.tsx) · examples [blocks/launch/LaunchUnit.example.tsx](blocks/launch/LaunchUnit.example.tsx) · `/dev/ui#blocks/launch/LaunchUnit`

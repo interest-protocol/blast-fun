@@ -37,9 +37,15 @@ async function checkComposition(card: Locator, size: 14 | 15 | 18) {
     });
     const overview = node.querySelector('dl[aria-label="Launch overview"]')!;
     const figure = getComputedStyle(overview.querySelector("dd")!);
+    const pair = node.querySelector('[data-f="quote_type"]')!;
+    const buy = node.querySelector('[data-f="first_buy"]')!.closest("[data-ui-field]")!;
+    const trigger = pair.getBoundingClientRect();
+    const field = buy.getBoundingClientRect();
     const first = finish.firstElementChild!.getBoundingClientRect();
     const last = action.previousElementSibling!.getBoundingClientRect();
     return {
+      aligned: Math.abs(trigger.x - field.x) < 1 && Math.abs(trigger.width - field.width) < 1
+        && Math.abs(trigger.height - field.height) < 1 && Math.abs(parseFloat(getComputedStyle(pair).borderRadius) - parseFloat(getComputedStyle(buy).borderRadius)) < 0.1,
       overviewBorder: getComputedStyle(overview).borderBottomWidth,
       figureSize: parseFloat(figure.fontSize) / rem,
       figureWeight: figure.fontWeight,
@@ -50,6 +56,7 @@ async function checkComposition(card: Locator, size: 14 | 15 | 18) {
       beforeAction: (action.getBoundingClientRect().top - last.bottom) / rem,
     };
   });
+  assert.ok(layout.aligned, "Trading pair and First buy share edges, height and corners");
   assert.equal(layout.overviewBorder, "0px", "the overview fades into the fields");
   assert.ok(Math.abs(layout.figureSize - size / 16) < 0.001);
   assert.equal(layout.figureWeight, size === 18 ? "550" : "565");
