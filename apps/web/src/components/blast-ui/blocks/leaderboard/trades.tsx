@@ -342,6 +342,17 @@ function Placeholders({ count }: { count: number }) {
     </SkeletonRegion>
   );
 }
+// Hide profile attribution until the public history confirms it can still be shown.
+function traderIdentity(
+  p: Player,
+  suiName: string | undefined,
+  page: SmartMoneyPage | undefined,
+) {
+  return page
+    ? { p, suiName }
+    : { p: { ...p, callsign: null, avatarUrl: null }, suiName: undefined };
+}
+
 type Kind = "wins" | "losses";
 export function History({
   p,
@@ -363,6 +374,7 @@ export function History({
   const [attempt, retry] = useState(0);
   const [more, setMore] = useState<"ready" | "loading" | "failed">("ready");
   const page = data[filter];
+  const trader = traderIdentity(p, suiName, page);
   const total = filter === "wins" ? p.wins : p.losses;
   const rows = Math.min(2, Math.max(1, p.wins, p.losses));
   const fills = sales(page?.trades ?? [], filter);
@@ -438,14 +450,11 @@ export function History({
   return (
     <section
       className={styles.detail}
-      aria-label={
-        "Trades by " + (page ? nameOf(p, suiName) : shortAddress(p.wallet))
-      }
+      aria-label={"Trades by " + nameOf(trader.p, trader.suiName)}
     >
       <Trader
-        suiName={page ? suiName : undefined}
-        key={page ? (p.callsign ?? p.wallet) : p.wallet}
-        p={page ? p : { ...p, callsign: null, avatarUrl: null }}
+        key={trader.p.callsign ?? p.wallet}
+        {...trader}
         checkpoint={checkpoint}
       />
       <div className={styles.tradeTools}>

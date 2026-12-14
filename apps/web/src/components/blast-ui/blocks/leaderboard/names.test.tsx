@@ -11,7 +11,8 @@ import {
   withQueryClient,
 } from "#web/lib/query/test-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { players, sample } from "./example-board.ts";
+import { onlineManager } from "@tanstack/react-query";
+import { players, sale, sample } from "./example-board.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -101,4 +102,23 @@ test("only visible wallets without callsigns use forward-confirmed SuiNS names",
   assert.equal(label(4), "Trades for 4.sui");
   assert.equal(label(5), "Trades for 0x5555…5555");
   assert.equal(client.getQueryState(key(5))?.status, "error");
+
+  const { TradeCard } = await import("./TradeCard.tsx");
+  const player = players[3]!;
+  onlineManager.setOnline(false);
+  t.after(() => onlineManager.setOnline(true));
+  await act(async () =>
+    root.render(
+      withQueryClient(
+        client,
+        <TradeCard
+          p={player}
+          t={{ ...sale, wallet: player.wallet, callsign: null }}
+        />,
+      ),
+    ),
+  );
+  assert.equal(client.getQueryState(key(4))?.fetchStatus, "paused");
+  assert.doesNotMatch(host.textContent!, /4\.sui/);
+  assert.match(host.textContent!, /0x4444…4444/);
 });

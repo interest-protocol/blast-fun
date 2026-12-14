@@ -232,7 +232,8 @@ function useCardIdentity(wallet: string, callsignValue: string | null) {
     useAppQueryClient(),
   );
   const resolving = lookup.isFetching;
-  const name = !resolving && lookup.isSuccess ? lookup.data : null;
+  const name =
+    lookup.fetchStatus === "idle" && lookup.isSuccess ? lookup.data : null;
   const callsign = callsignValue ? "@" + callsignValue : null;
   const label = callsign ?? name ?? shortAddress(wallet);
   const sublabel = callsign && name ? name : null;

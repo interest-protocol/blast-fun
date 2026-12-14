@@ -26,7 +26,7 @@ export function useRowsInView(enabled: boolean): readonly [ReadonlySet<string> |
       let changed = false;
       for (const { target, isIntersecting } of entries) {
         const at = (target as HTMLElement).dataset.stat;
-        if (!at) continue;
+        if (!at || !observed.current.has(target)) continue;
         if (isIntersecting && !seen.current.has(target)) { seen.current.set(target, at); changed = true; }
         if (!isIntersecting && seen.current.delete(target)) changed = true;
       }
@@ -38,6 +38,7 @@ export function useRowsInView(enabled: boolean): readonly [ReadonlySet<string> |
     return () => {
       watching.unobserve(node);
       observed.current.delete(node);
+      if (!observed.current.size) watching.disconnect();
       if (seen.current.delete(node) || !observed.current.size) publish();
     };
   }, [publish]);
@@ -45,6 +46,5 @@ export function useRowsInView(enabled: boolean): readonly [ReadonlySet<string> |
     // No mounted rows means there will be no intersection callback.
     if (enabled && !observed.current.size) publish();
   }, [enabled, publish]);
-  useEffect(() => () => observer.current?.disconnect(), []);
   return [keys, observe];
 }
