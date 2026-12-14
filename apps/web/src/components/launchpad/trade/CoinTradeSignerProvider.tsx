@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { usePrivySession } from "#web/components/auth/privy-session.ts";
+import { usePrivySession, type PrivyRuntime } from "#web/components/auth/privy-session.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useWalletSession } from "#web/components/social/WalletSession.tsx";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
@@ -56,19 +56,7 @@ function PrivyTradeSignerProvider({ network, children }: Props) {
   const query = useActiveWallet();
   const wallet = query.isError ? null : query.wallet;
   const embeddedPending = !walletSession && !privy.ready;
-  let embedded: LaunchpadSigner | null = null;
-  if (runtime?.authenticated && wallet?.signer === "privy" && wallet.address) {
-    try {
-      embedded = currentPrivySigner(
-        { network, signRawHash: runtime.signRawHash, accessToken: runtime.getAccessToken },
-        runtime.user,
-        wallet.address,
-      );
-    } catch {
-      // An incomplete embedded wallet must show recovery without crashing the coin page.
-    }
-  }
-  const signer = canonicalSigner(wallet ?? null, embedded);
+  const signer = canonicalSigner(wallet, embeddedTradeSigner(network, runtime, wallet));
   const [session] = useState(createSessionSignerSource);
   useLayoutEffect(() => {
     session.update(signer);
@@ -103,6 +91,26 @@ function PrivyTradeSignerProvider({ network, children }: Props) {
       </WalletContext>
     </LaunchpadSignerSourceProvider>
   );
+}
+
+function embeddedTradeSigner(
+  network: string,
+  runtime: PrivyRuntime | null,
+  wallet: SocialWallet | null,
+): LaunchpadSigner | null {
+  if (!runtime?.authenticated || wallet?.signer !== "privy" || !wallet.address) {
+    return null;
+  }
+  try {
+    return currentPrivySigner(
+      { network, signRawHash: runtime.signRawHash, accessToken: runtime.getAccessToken },
+      runtime.user,
+      wallet.address,
+    );
+  } catch {
+    // An incomplete embedded wallet must show recovery without crashing the coin page.
+    return null;
+  }
 }
 
 function canonicalSigner(

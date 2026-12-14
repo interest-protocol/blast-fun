@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { startPrivy, usePrivyLoginEvents, usePrivySession } from "#web/components/auth/privy-session.ts";
 import { TelegramPanel, type TelegramStep, type WalletAction, type RecoveryState } from "#web/components/blast-ui/TelegramPanel.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -97,16 +97,18 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
     };
   }, [refresh]);
 
+  const expire = useEffectEvent(() => {
+    current.current?.abort();
+    current.current = null;
+    setState({ step: "loading" });
+    void refresh();
+  });
+
   useEffect(() => {
     if (!expires || busy) return;
-    const timer = setTimeout(() => {
-      current.current?.abort();
-      current.current = null;
-      setState({ step: "loading" });
-      void refresh();
-    }, Math.max(0, expires - Date.now()));
+    const timer = setTimeout(() => expire(), Math.max(0, expires - Date.now()));
     return () => clearTimeout(timer);
-  }, [expires, busy, refresh]);
+  }, [expires, busy]);
 
   function begin() {
     if (!status) return;
@@ -122,7 +124,10 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
     if (step === "consent") return begin();
     if (step === "cancel") return cancel();
     setBusy(true);
-    if (!status || (expires && expires <= Date.now())) return void refresh();
+    if (!status || (expires && expires <= Date.now())) {
+      void refresh();
+      return;
+    }
     void run(async (api) => {
       if (step === "pending") {
         if (!challenge || !code || !/^[0-9a-f]{16}$/.test(code)) return { ...state, error: "Paste the 16-character code." };

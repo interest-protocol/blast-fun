@@ -195,7 +195,7 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
   }, [active, view]);
 
   const send = async (coin: WalletCoinView, atoms: bigint, recipient: string): Promise<WithdrawSendResult> => {
-    const signer = blastWalletSigner(wallet, () => privy?.signer() ?? null, walletSessionSigner);
+    const signer = blastWalletSigner(wallet, (address) => privy?.signer(address) ?? null, walletSessionSigner);
     if (wallet === null || signer === null || signer.address !== wallet.address) {
       return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }) };
     }

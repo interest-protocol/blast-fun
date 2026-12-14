@@ -55,9 +55,8 @@ export type TelegramPanelProps = Readonly<{
 
 /** Private Telegram pairing, with optional read-only access to a separate AI wallet. */
 export function TelegramPanel(props: TelegramPanelProps) {
-  const { step, address, botUsername, chatHref, busy, error, onAction, onCancel, account, walletAction } = props;
-  const [title, description, action] = copy[step];
-  const secondaryBusy = !!walletAction || props.recovery === "opening";
+  const { step, address, botUsername, error, account } = props;
+  const [title, description] = copy[step];
   return (
     <main className={styles.page} data-kit="">
       <section className={styles.panel} aria-labelledby="telegram-title">
@@ -74,30 +73,38 @@ export function TelegramPanel(props: TelegramPanelProps) {
           <ConnectionNote {...props} />
         </div>
         {error ? <div role="alert" className={styles.error}><DiagnosticText message={error} /></div> : null}
-        <div className={styles.actions}>
-          {chatHref ? (
-            <KitButtonLink href={chatHref} prefetch={false} target="_blank" rel="noopener noreferrer" size="xl" variant={step === "pending" ? "default" : "primary"} block>
-              Open Telegram
-            </KitButtonLink>
-          ) : null}
-          {action ? (
-            <KitButton
-              variant={chatHref ? "default" : "primary"} block size="xl"
-              disabled={secondaryBusy} loading={!!busy && !secondaryBusy} loadingLabel="Please wait" onClick={() => onAction?.()}
-            >{action}</KitButton>
-          ) : null}
-          {step === "pending" ? <CodeEntry busy={busy} onAction={onAction} /> : null}
-          {step === "pending" || step === "unconfirmed" ? (
-            <KitButton block size="lg" variant="text" onClick={onCancel}>Cancel link</KitButton>
-          ) : null}
-          {step === "missing" ? <KitButtonLink href="/" size="xl" block>Back to Blast</KitButtonLink> : null}
-        </div>
+        <ConnectionActions {...props} />
         {step === "linked" && account ? (
           <AIWallet key={account.telegramId} {...props} account={account} />
         ) : null}
         <OwnerRecovery {...props} />
       </section>
     </main>
+  );
+}
+
+function ConnectionActions({ step, chatHref, busy, onAction, onCancel, walletAction, recovery }: TelegramPanelProps) {
+  const action = copy[step][2];
+  const secondaryBusy = !!walletAction || recovery === "opening";
+  return (
+    <div className={styles.actions}>
+      {chatHref ? (
+        <KitButtonLink href={chatHref} prefetch={false} target="_blank" rel="noopener noreferrer" size="xl" variant={step === "pending" ? "default" : "primary"} block>
+          Open Telegram
+        </KitButtonLink>
+      ) : null}
+      {action ? (
+        <KitButton
+          variant={chatHref ? "default" : "primary"} block size="xl"
+          disabled={secondaryBusy} loading={!!busy && !secondaryBusy} loadingLabel="Please wait" onClick={() => onAction?.()}
+        >{action}</KitButton>
+      ) : null}
+      {step === "pending" ? <CodeEntry busy={busy} onAction={onAction} /> : null}
+      {step === "pending" || step === "unconfirmed" ? (
+        <KitButton block size="lg" variant="text" onClick={onCancel}>Cancel link</KitButton>
+      ) : null}
+      {step === "missing" ? <KitButtonLink href="/" size="xl" block>Back to Blast</KitButtonLink> : null}
+    </div>
   );
 }
 

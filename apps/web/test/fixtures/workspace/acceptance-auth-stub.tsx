@@ -16,7 +16,13 @@ export function PrivyCoinSignerBridge({ onChange }: Readonly<{ onChange: (signer
   const signer = useContext(SignerContext);
   useEffect(() => {
     if (!signer) throw new Error("Signing is unavailable in this acceptance fixture");
-    onChange({ address: () => signer()?.address ?? null, createWallet: async () => undefined, signer });
+    onChange({
+      createWallet: async () => undefined,
+      signer(address) {
+        const embedded = signer();
+        return embedded?.address === address ? embedded : null;
+      },
+    });
     return () => onChange(null);
   }, [signer, onChange]);
   return null;

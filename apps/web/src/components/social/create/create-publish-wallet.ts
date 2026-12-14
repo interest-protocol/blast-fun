@@ -34,7 +34,7 @@ export async function loadPublishSigner(
 
 /** The embedded signer answers a signature and nothing else, so it serves both fees; its own `fee` marks the signer, not the step. */
 function embeddedPublishSigner(privy: PrivyCoinSigner | null, address: string, fee: PublishSigner["fee"]): PublishSigner {
-  const embedded = privy?.signer();
+  const embedded = privy?.signer(address);
   if (!embedded || embedded.fee !== "sponsored" || embedded.address !== address) {
     throw new PublicError("Your embedded wallet isn’t ready. Try again.");
   }

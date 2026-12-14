@@ -446,7 +446,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
       wallet, signal, current, accountKey, getAccessToken, terms: { ask, approval: agreed, sender, recipient },
       getSigner: () => blastWalletSigner(
         { address: sender, signer: walletSession.selection === "wallet" || viewerSession(viewer) === "wallet" ? "wallet" : "privy" },
-        () => privy.current?.signer() ?? null,
+        (address) => privy.current?.signer(address) ?? null,
       ),
       onStep: setStep,
       onSubmit: (receipt, hash) => {
