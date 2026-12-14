@@ -327,7 +327,24 @@
   justify-content: space-between;
   color: var(--ink);
 }
-.advanced .advToggle, .options .advRow { --control-pad: 0; }
+.advanced .advToggle {
+  --control-pad: var(--blast-space-3);
+  --control-hover: var(--raised);
+}
+.advanced .advToggle[aria-expanded="true"] { background: var(--raised); }
+.advanced > [data-advanced-panel] {
+  padding-inline: var(--blast-space-2);
+}
+.advanced > [data-advanced-panel]::before {
+  content: "";
+  display: block;
+  box-sizing: content-box;
+  block-size: 1px;
+  margin-inline: var(--blast-space-1);
+  padding-block: var(--blast-space-2);
+  background: var(--hair) content-box;
+}
+.options .advRow { --control-pad: 0; }
 .options .section { grid-column: 1 / -1; }
 .options .advRow { --control-height: 2.75rem; --control-gap: .5rem; }
 .options .advBody { margin-inline: 0; padding-block-end: 0; }
