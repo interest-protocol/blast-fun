@@ -11,6 +11,29 @@ import { RUNTIME_TEST_ENVIRONMENT } from "../../test/fixtures/config/runtime-con
 const base = RUNTIME_TEST_ENVIRONMENT;
 const short = "x".repeat(31);
 
+test("disabled Telegram ignores staged credentials while enabled configuration fails closed", () => {
+  const staging = {
+    ...base,
+    BLAST_TELEGRAM_CLIENT_ID: "12345678",
+    BLAST_TELEGRAM_BOT_USERNAME: "PilotBot",
+    BLAST_TELEGRAM_AI_WALLET: "true",
+    BLAST_TELEGRAM_AI_DEPOSITS: "true",
+    BLAST_TELEGRAM_TRIAL_IDS: "invalid",
+    BLAST_TELEGRAM_SIGNER_ID: "staged",
+    BLAST_AGENT_REVOKE_SECRET: "partial",
+  };
+  for (const enabled of [undefined, "false"]) {
+    const config = parseRuntimeConfig({ ...staging, BLAST_TELEGRAM_ENABLED: enabled });
+    assert.equal(config.telegram, null);
+    assert.equal(config.telegramAiWallet, undefined);
+    assert.equal(config.telegramAgent, undefined);
+    assert.deepEqual(config.telegramManual, {});
+  }
+  const on = { ...staging, BLAST_TELEGRAM_ENABLED: "true" };
+  assert.throws(() => parseRuntimeConfig(on), /INVALID_TELEGRAM_TRIAL_IDS/);
+  assert.throws(() => parseRuntimeConfig({ ...on, BLAST_TELEGRAM_TRIAL_IDS: "1234" }), /AGENT/);
+});
+
 test("a missing required value stops boot and names only the variable", () => {
   assert.throws(
     () => parseRuntimeConfig({ ...base, LAUNCHPAD_SUBJECT_PEPPER: undefined }),

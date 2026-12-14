@@ -3,6 +3,10 @@
 Blast is a launchpad on Sui. This repository contains the Next.js web app, the
 Bun and Effect backend, TypeScript workers, and shared protocol and server code.
 
+The [private Telegram pilot](agents/telegram/README.md) covers pairing, paper trading,
+[signed market events](agents/telegram/FEED.md) and [Aftermath route coverage](agents/telegram/AFTERMATH.md).
+The pilot is disabled by default.
+
 ## Start locally
 
 Use Node 24.18 or newer within Node 24 and npm 12.0.2 or newer within npm 12.
