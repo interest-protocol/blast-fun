@@ -6,8 +6,7 @@
 /*
  * The phone's back row. From 761px up the shell's header draws this page's back link in its empty
  * left track, so the row goes and the chart takes its 46px (one line plus the 20px above it). The
- * wallet in it repeated the pill the shell's header now carries, and the Trade jump is already
- * hidden on a desktop (`.back .tradeJump`), so nothing here is lost at that width.
+ * wallet in it repeated the pill the shell's header now carries.
  */
 .back { display: flex; align-items: center; justify-content: space-between; padding-top: 1rem; font-size: .8125rem; color: var(--muted); }
 @media (min-width: 761px) { .back { display: none; } }
@@ -212,7 +211,6 @@
 .feeActions:empty { display: none; }
 .tagline { font-size: .9375rem; line-height: 1.25rem; margin: 0; overflow-wrap: anywhere; }
 .links { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
-.back .tradeJump { display: none; }
 @media (min-width: 761px) {
   .page { container: coin-page / inline-size; }
   .aside { scroll-margin-block-start: var(--stick-top, 5rem); }

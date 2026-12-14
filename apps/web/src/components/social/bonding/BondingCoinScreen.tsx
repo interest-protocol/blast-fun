@@ -63,7 +63,6 @@ import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
-import { HeaderLead } from "#web/components/blast-ui/header-extras.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { GlobeIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
@@ -100,7 +99,7 @@ import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/pan
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
-import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinHeaderLead, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, CoinPageRanges, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -616,7 +615,7 @@ function BackAnchor({ origin, place }: Readonly<{ origin: string | null; place: 
   );
 }
 
-function CoinBackLink({ origin, tradeJump = true, place = "home" }: Readonly<{ origin: string | null; tradeJump?: boolean; place?: BackPlace }>) {
+function CoinBackLink({ origin, place = "home" }: Readonly<{ origin: string | null; place?: BackPlace }>) {
   const link = <BackAnchor origin={origin} place={place} />;
   return <>
     {/*
@@ -625,11 +624,10 @@ function CoinBackLink({ origin, tradeJump = true, place = "home" }: Readonly<{ o
       * above the chart, which cost 46px of plot for one line of text, and the wallet beside it
       * repeated the pill the shell's header now carries on every page.
       */}
-    <HeaderLead>{link}</HeaderLead>
+    <CoinHeaderLead>{link}</CoinHeaderLead>
     <div className={styles.back}>
       {link}
       <CoinPageWallet />
-      {tradeJump ? <ButtonLink className={styles.tradeJump} href="#coin-trade" size="sm">Trade</ButtonLink> : null}
     </div>
   </>;
 }
@@ -1347,7 +1345,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const metadata = <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
   const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
   return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
-    <CoinBackLink origin={origin} tradeJump={trade != null} place={poolCoinBackPlace(legacy, major)} />
+    <CoinBackLink origin={origin} place={poolCoinBackPlace(legacy, major)} />
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <WalletTradesProvider key={coinType} deployer={null}>
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>

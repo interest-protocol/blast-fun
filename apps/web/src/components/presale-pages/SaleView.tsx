@@ -14,7 +14,7 @@ import { pageLabel, PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
 import { Button, ButtonLink, DisclosureButton, DisclosureSummary, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { CoinCover, CoinIdentityHeader, CoinTradingActivity } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { CoinCover, CoinHeaderLead, CoinIdentityHeader, CoinTradingActivity } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useTabBarAutoHide } from "#web/components/blast-ui/use-tabbar-autohide.ts";
@@ -28,7 +28,6 @@ import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 
 import clsx from "clsx";
-import { HeaderLead } from "#web/components/blast-ui/header-extras.tsx";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -156,7 +155,7 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
       </Link>
     </div>
   );
-  return listed ? <><HeaderLead>{bar}</HeaderLead>{bar}</> : bar;
+  return listed ? <><CoinHeaderLead>{bar}</CoinHeaderLead>{bar}</> : bar;
 }
 
 function FollowSale({ detail, compact }: Readonly<{ detail: SocialPresaleDetail; compact: boolean }>) {

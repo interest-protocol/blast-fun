@@ -65,9 +65,3 @@ export function usePublishHeaderExtras(extras: HeaderExtras): void {
     return () => publish(null);
   }, [publish, buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey]);
 }
-
-/** Lends the shell's header this page's back link, and takes it back when the page goes. */
-export function HeaderLead({ children }: Readonly<{ children: ReactNode }>) {
-  usePublishHeaderExtras({ buy: null, lead: children });
-  return null;
-}
