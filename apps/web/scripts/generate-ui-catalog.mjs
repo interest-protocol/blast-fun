@@ -9,6 +9,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "@typescript/typescript6";
+import { exportedArray, literalProperty, unwrap } from "./catalog-source.mjs";
 
 const WEB = fileURLToPath(new URL("../", import.meta.url));
 const UI_DIR = "src/components/blast-ui";
@@ -28,34 +29,6 @@ function exampleFiles() {
     .map((name) => String(name).replaceAll("\\", "/"))
     .filter((name) => name.endsWith(SUFFIX))
     .map((name) => `${UI_DIR}/${name}`);
-}
-
-function unwrap(node) {
-  while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isTypeAssertionExpression(node))) {
-    node = node.expression;
-  }
-  return node;
-}
-
-/** The array the file default-exports: `export default [...]` or `export default name` with `const name = [...]`. */
-function exportedArray(source) {
-  const assignment = source.statements.find((statement) => ts.isExportAssignment(statement) && !statement.isExportEquals);
-  if (!assignment) return null;
-  let value = unwrap(assignment.expression);
-  if (ts.isIdentifier(value)) {
-    const declaration = source.statements
-      .filter(ts.isVariableStatement)
-      .flatMap((statement) => statement.declarationList.declarations)
-      .find((item) => ts.isIdentifier(item.name) && item.name.text === value.text);
-    value = unwrap(declaration?.initializer);
-  }
-  return value && ts.isArrayLiteralExpression(value) ? value : null;
-}
-
-function literalProperty(object, name) {
-  const property = object.properties.find((item) => ts.isPropertyAssignment(item) && (ts.isIdentifier(item.name) || ts.isStringLiteral(item.name)) && item.name.text === name);
-  const value = property && unwrap(property.initializer);
-  return value && (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) ? value.text : null;
 }
 
 function readExamples(path, errors) {
@@ -214,6 +187,11 @@ const { groups, errors } = collect();
 if (errors.length > 0) {
   console.error(`UI catalog: fix the example files first.\n${errors.map((error) => `  ${error}`).join("\n")}`);
   process.exit(1);
+}
+if (process.argv.includes("--stories")) {
+  const { writeStories } = await import("./story-files.mjs");
+  writeStories(WEB, groups);
+  process.exit(0);
 }
 const outputs = [[REGISTRY, registry(groups)], [CATALOG, catalog(groups)]];
 if (process.argv.includes("--check")) {

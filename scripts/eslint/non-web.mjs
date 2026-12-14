@@ -241,6 +241,9 @@ export default defineConfig([
   fixedSleeps,
   globalIgnores([
     "**/.next/**",
+    "apps/web/storybook-static/**",
+    "apps/web/.storybook/generated/**",
+    "apps/web/.storybook-cache/**",
     "**/.vercel/**",
     "**/out/**",
     "**/tmp/**",

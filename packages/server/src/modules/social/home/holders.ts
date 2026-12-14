@@ -16,7 +16,7 @@ import { atomsToUsd, isFreshPrice, type PortfolioPrice } from "@blast/core/modul
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { activityOfAnyEntrySql, addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { namedOwnerSql } from "@blast/core/modules/social/read-model/naming.ts";
+import { namedOwnerSql, namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { readTrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
@@ -133,7 +133,9 @@ const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_account
   WHERE a.account_id = ANY($1::uuid[]) AND a.portfolio_public AND a.privacy <> 'private'`;
 
 /** $1 account ids: every wallet the naming rule's owners view gives each (`social_wallet_owners`, by key). */
-const ACCOUNT_WALLETS_SQL = `SELECT w.account_id::text AS account_id, w.address FROM (${addressesOfAccountsSql("$1::uuid[]")}) w`;
+const ACCOUNT_WALLETS_SQL = `SELECT n.account_id::text AS account_id, n.address
+  FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql("$1::uuid[]")}) w)`)}) n
+  WHERE n.named_from_ms <= $2::bigint AND n.account_id = ANY($1::uuid[])`;
 
 /**
  * $1 account ids, $2 the sale (null for a coin with none), $3 the coin, $4 the kinds the request hides:
@@ -179,7 +181,8 @@ assertChainReadThroughViews(HOLDER_WHYS_PLAIN_SQL);
  * with no coin on it still pairs with the claim it paid for.
  */
 export const HOLDER_LEDGER_SQL = `
-  SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value
+  SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value,
+    ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
     SELECT a.kind, a.presale_id AS asset_id, a.presale_id, a.actor, a.quote_amount::text AS quote_amount, a.coin_amount::text AS coin_amount,
@@ -191,6 +194,7 @@ export const HOLDER_LEDGER_SQL = `
     ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
     LIMIT $4
   ) r
+  ${ACCOUNTING_FLOW_JOIN_SQL}
   ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;
 assertChainReadThroughViews(HOLDER_LEDGER_SQL);
 
@@ -310,12 +314,14 @@ async function readHolderLedgers(
   try {
     const wallets = [...holderOfWallet.keys()];
     const cap = COST_BASIS_ROWS_PER_WALLET + 1;
+    const marketTime = bounds.marketClockMs ?? 0;
+    const since = "presaleId" in key ? Math.min(marketTime, bounds.presaleClockMs ?? 0) : marketTime;
     [{ rows: ledger }, { rows: moved }] = await Promise.all([
       "presaleId" in key
         ? db.read<CostBasisRow>(HOLDER_LEDGER_SQL, [wallets, key.presaleId, [...COST_BASIS_KINDS], cap, bounds.presaleCheckpoint, bounds.marketCheckpoint])
         : db.read<CostBasisRow>(CURVE_HOLDER_LEDGER_SQL, [wallets, key.curveCoin, [...COST_BASIS_KINDS], cap, bounds.marketCheckpoint]),
       db.read<{ actor: string }>(MOVED_PAST_BOUND_SQL, [
-        wallets, coinType, bounds.marketCheckpoint, Math.min(bounds.marketClockMs ?? 0, bounds.presaleClockMs ?? 0), BALANCE_TRADE_KINDS,
+        wallets, coinType, bounds.marketCheckpoint, since, BALANCE_TRADE_KINDS,
         "presaleId" in key ? key.presaleId : null, bounds.presaleCheckpoint,
       ]),
     ]);
@@ -382,7 +388,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const [people, sharing, accountWallets, whys] = await Promise.all([
     readPeople(db, accountIds),
     accountIds.length ? db.read<{ account_id: string }>(SHARING_SQL, [accountIds]) : null,
-    accountIds.length && ledgerKey !== null ? db.read<{ account_id: string; address: string }>(ACCOUNT_WALLETS_SQL, [accountIds]) : null,
+    accountIds.length && ledgerKey !== null ? db.read<{ account_id: string; address: string }>(ACCOUNT_WALLETS_SQL, [accountIds, bounds.clockMs]) : null,
     accountIds.length ? db.read<WhyRow>(context.why ? HOLDER_WHYS_SQL : HOLDER_WHYS_PLAIN_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
   ]);
   const whyOf = new Map((whys?.rows ?? []).map((row) => [row.account_id, row]));

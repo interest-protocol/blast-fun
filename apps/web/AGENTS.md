@@ -8,6 +8,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## Storybook is required for every visual change
+
+Use the shared Blast implementation in both the app and Storybook. Search the
+catalog first. Every component, variant and user-visible state needs an example
+in the same change. Reuse an existing block for repeated patterns. No local
+copies or story-only implementations. Exercise both themes and phone and desktop
+layouts. Include a before/after comparison, the relevant Design Audit principle
+IDs and remaining unverified behavior. See [the review rules](../../docs/design-system/STORYBOOK.md).
+
 ## Generated files: never edit these by hand
 
 Three files under `src/components/blast-ui/` are written by a generator. Editing one

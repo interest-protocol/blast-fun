@@ -5,6 +5,11 @@ description: Blast web UI standard. Load it before building, changing or reviewi
 
 # Blast UI standard
 
+**Storybook is required.** Follow [the component review rules](../../../docs/design-system/STORYBOOK.md).
+Search the existing stories before building. Use one shared implementation in the product and
+the examples. Every component, variant and visible state belongs in the shared catalog in the
+same change. Include before and after evidence and the relevant Design Audit principle IDs.
+
 Every Blast screen is **composed** from one library in `apps/web/src/components/blast-ui` and one token set in `blast-ui.css`. A page decides content and order. It never decides how a tab, field, button, empty state, pager or colour looks.
 
 The decisions and their provenance live in [`docs/design-system/BLAST-DESIGN-SYSTEM.md`](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md), which is the single source of truth. Read its "Approved direction and provenance" (2026-10-27) and "Page-level parts" sections before your first UI change in a session. The approved canvas is https://claude.ai/artifact/AYvi7UAZ6AFkbVKgPRnGMk.

@@ -1,12 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
-import { Chip } from "../../../kit/Chip.tsx";
-import { WalletIcon } from "../../../kit/icons.tsx";
+import { AddressPill } from "./example-phone-stage.tsx";
 import { PhoneHeader } from "./PhoneHeader.tsx";
-
-/** The app's wallet switcher stands in as the board's address pill. */
-function AddressPill() {
-  return <Chip aria-label="Wallets, active: 0x7a3f…c91e" data-header-wallet="" num><WalletIcon />0x7a3f…c91e</Chip>;
-}
 
 const examples: KitExample[] = [
   {
@@ -16,7 +10,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 60,
     render: () => (
-      <PhoneHeader homeHref="#home" wallet={{ value: "$14,251", today: { text: "+0.68%", dir: "up" } }} />
+      <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />} wallet={{ value: "$14,251", today: { text: "+0.68%", dir: "up" } }} />
     ),
   },
   {
@@ -25,7 +19,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 60,
     render: () => (
-      <PhoneHeader homeHref="#home" wallet={{ value: "$1,204,880", today: { text: "−1.15%", dir: "down" } }} />
+      <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />} wallet={{ value: "$1,204,880", today: { text: "−1.15%", dir: "down" } }} />
     ),
   },
   {
@@ -35,9 +29,9 @@ const examples: KitExample[] = [
     height: 120,
     render: () => (
       <>
-        <PhoneHeader homeHref="#home"
+        <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />}
           wallet={{ value: "$1,284,000,000.75", today: { text: "\u221277.88%", dir: "down" } }} />
-        <PhoneHeader homeHref="#home" wallet={{ value: "$0.00", today: null }} />
+        <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />} wallet={{ value: "$0.00", today: null }} />
       </>
     ),
   },
@@ -67,7 +61,7 @@ const examples: KitExample[] = [
     title: "Header, signed out",
     frame: "phone",
     height: 60,
-    render: () => <PhoneHeader homeHref="#home" wallet={null} />,
+    render: () => <PhoneHeader accountState="guest" homeHref="#home" wallet={null} />,
   },
 ];
 
