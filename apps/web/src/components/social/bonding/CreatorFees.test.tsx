@@ -139,6 +139,10 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   await act(async () => settleQueries(client));
   assert.equal(quoteRow(), "SUI2");
   assert.equal(button(), null);
+  await act(async () => details()?.click());
+  assert.match(panel()?.textContent ?? "", /Earned 2 · Claimed 0/);
+  assert.equal(panel()?.querySelector('[aria-label="Edit coin details"]'), null);
+  await act(async () => details()?.click());
   assert.equal(eligibilityReads, 0);
   await render("launcher");
   assert.equal(button(), null);

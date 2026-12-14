@@ -397,7 +397,11 @@
   box-shadow: inset 0 0 0 1px var(--hair);
   overflow-wrap: anywhere;
 }
-.feeDelay, .feeHeading {
+.creatorTitle { min-block-size: 2.75rem; }
+.creatorTitle button { margin-inline-end: -.5rem; min-block-size: 2.75rem; }
+.creatorTitle button svg { inline-size: 1rem; block-size: 1rem; }
+.creatorFees .feeHeading { margin-block: -1rem; }
+.feeDelay, .feeHeading, .creatorTitle {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -424,7 +428,7 @@
 }
 .creatorFees h2 svg { inline-size: 1.125rem; }
 .feeHeading button { margin-inline-end: -.5rem; min-block-size: 2.75rem; color: var(--ink-2); }
-.feeSummary > p { margin: 0 0 .5rem; font-size: .8125rem; color: var(--muted); }
+.feeHeading p { margin: 0; font-size: .8125rem; color: var(--muted); }
 .feeSummary ul {
   margin: 0;
   padding-inline: 1rem;

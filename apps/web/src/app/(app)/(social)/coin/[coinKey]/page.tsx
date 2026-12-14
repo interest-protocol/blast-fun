@@ -184,8 +184,8 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   );
 }
 
-function poolFeeSetup(fresh: FreshLaunch, config: ReturnType<typeof webConfig>, nonce: string) {
-  if (fresh.status !== "read" || fresh.launch.lifecycle !== "Migrated") return null;
+function creatorSetup(fresh: FreshLaunch, config: ReturnType<typeof webConfig>, nonce: string) {
+  if (fresh.status !== "read") return null;
   if (!config.signingChain || !hasReleasedSigningDeployment(config.expectedDeployment)) return null;
   return { config: config.signingChain, privyAppId: config.privyAppId, nonce };
 }
@@ -214,7 +214,7 @@ async function renderLaunchCoin(
     nonce: requestHeaders.get("x-nonce") ?? "",
     migrationPosition: venueRoute(page)?.migration?.cursor ?? null,
   };
-  const poolFees = poolFeeSetup(page.fresh, config, connection.nonce);
+  const creator = creatorSetup(page.fresh, config, connection.nonce);
   const actions = {
     ...coinTradeActions(tradeAvailability),
     ...openingBidActions(
@@ -272,7 +272,7 @@ async function renderLaunchCoin(
   return (
     <LiveScreen enabled={flags.liveScreen}>
       <HydrationBoundary state={quoteRate ?? undefined}>
-        <BondingCoinScreen poolFees={poolFees} page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
+        <BondingCoinScreen creator={creator} page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
       </HydrationBoundary>
       <CoinLive launchId={launchId} coinType={identity.coinType} tradable={page.tradable} refreshMs={refreshMs} restWhileListening={flags.liveScreen && healthy} />
     </LiveScreen>

@@ -4,7 +4,7 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { createContext, lazy, Suspense, useContext, useEffect, useId, useRef, useState } from "react";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CollectIcon, CreatorIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -31,7 +31,11 @@ import { readLaunchRewards, type VaultParty } from "#web/modules/launchpad-contr
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 
+import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import styles from "./bonding-coin.module.css";
+
+export const CreatorChain = createContext<PoolFeeSetup | null>(null);
+const EditCoin = lazy(() => import("./EditCoin.tsx").then(({ EditCoin }) => ({ default: EditCoin })));
 
 type Launch = Readonly<{ launchId: string; name: string }>;
 type Fees = Readonly<{ launch: Launch; expected: ExpectedDeployment | null; units: FeeUnits }>;
@@ -152,11 +156,10 @@ function FeeSummary(props: FeeTotals) {
   const [expanded, setExpanded] = useState(false);
   return <>
     <div className={styles.feeHeading}>
-      <CreatorHeading />
+      <p id={id + "-label"}>Unclaimed fees</p>
       <DisclosureButton variant="ghost" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>Details</DisclosureButton>
     </div>
     <div id={id} className={styles.feeSummary}>
-      <p id={id + "-label"}>Unclaimed fees</p>
       <ul aria-labelledby={id + "-label"}>
         <FeeToken {...props} token="quote" expanded={expanded} />
         <FeeToken {...props} token="meme" expanded={expanded} />
@@ -165,11 +168,20 @@ function FeeSummary(props: FeeTotals) {
   </>;
 }
 
-function CreatorHeading() {
-  return <h2><span><CreatorIcon /></span>Creator</h2>;
+function CreatorHeading({ launch, units, metadataCapId, visible }: FeePanel & { visible: boolean }) {
+  const setup = useContext(CreatorChain);
+  const viewer = useSocialViewer();
+  const active = viewer.signedIn && !viewer.sessionPending;
+  return <div className={styles.creatorTitle}>
+    <h2><span><CreatorIcon /></span>Creator</h2>
+    {active && setup && metadataCapId && units.coinType && <Suspense fallback={null}>
+      <EditCoin key={walletIdentityScope(viewer) + metadataCapId} setup={setup} visible={visible} symbol={units.symbol}
+        target={{ launchId: launch.launchId, capId: metadataCapId, coinType: units.coinType }} />
+    </Suspense>}
+  </div>;
 }
 
-type FeePanel = Fees & Readonly<{ recipientPending: boolean; capId: string | null }>;
+type FeePanel = Fees & Readonly<{ metadataCapId?: string | null; recipientPending: boolean; capId: string | null }>;
 
 export function CreatorFees(props: FeePanel) {
   const panel = useRef<HTMLElement>(null);
@@ -181,6 +193,7 @@ export function CreatorFees(props: FeePanel) {
     return () => observer.disconnect();
   }, []);
   return <section ref={panel} className={styles.creatorFees} aria-label="Creator fees">
+    <CreatorHeading {...props} visible={visible} />
     <FeeBalances {...props} visible={visible} />
   </section>;
 }
@@ -226,14 +239,13 @@ function FeeBalances({ launch, expected, units, recipientPending, capId, visible
   const rights = signedIn && recipientPending && claimPathSupports(path, "claim_creator_caps")
     ? <ClaimRights key={key} launch={launch} /> : null;
   if (isError) return <>
-    <CreatorHeading />
     <div className={styles.feeDelay}>
       <span role="status">Fees delayed · Retrying automatically</span>
       <Button size="sm" variant="ghost" loading={isFetching} loadingLabel="Checking fees" onClick={() => void refetch()}>Refresh</Button>
     </div>
     {rights}
   </>;
-  if (!data) return <><CreatorHeading /><SkeletonLine label="Checking fees" />{rights}</>;
+  if (!data) return <><SkeletonLine label="Checking fees" />{rights}</>;
   return <>
     <FeeSummary units={units} creator={data.creator} pool={data.pool} />
     {rights}

@@ -71,7 +71,7 @@ import { useCoinTrade } from "./use-coin-trade.ts";
 import { CoinPositionProvider, CoinPositionSlot } from "./CoinPosition.tsx";
 import { HolderLine } from "./HolderLine.tsx";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
-import { CreatorFees } from "./CreatorFees.tsx";
+import { CreatorChain, CreatorFees } from "./CreatorFees.tsx";
 import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { ChartLastTrade, TradeHeadline } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
@@ -780,7 +780,7 @@ function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; 
   const status = statusLabel(view.lifecycle, page.confirmed);
   return <>{status !== "Bonding" && <span className={styles.stage}>{status}</span>}
     <HeaderMetadata coinType={view.identity.coinType} createdAt={view.curve?.launch.createdAtMs}
-    description={details?.tagline || view.curve?.launch.metadata?.description} creator={coinCreatorAddress(page)}
+    description={view.curve?.launch.metadata?.description || details?.tagline} creator={coinCreatorAddress(page)}
     byline={<CreatorByline callsign={callsign} handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />} />
     <CoinActions links={details?.links ?? []} callsign={callsign} /></>;
 }
@@ -1360,6 +1360,7 @@ function CoinCreatorFees({ launchId, view, details, expected }: Readonly<{
       launch={{ launchId, name: identity.name ?? identity.symbol }}
       recipientPending={fresh?.creatorRecipient != null}
       capId={fresh?.curveFeeCapId ?? null}
+      metadataCapId={fresh?.creatorMetadataCapId}
       expected={expected}
       units={{ ...identity, iconUrl: identity.iconUrl || details?.iconUrl, memeDecimals, quoteDecimals }}
     />
@@ -1404,9 +1405,9 @@ function TradingActivity({ page, coinType, slots, slot, anchored }: Readonly<{
     reserve />;
 }
 
-export function BondingCoinScreen({ page, details, poolFees, verified = false, slots, expected = null, activityAnchored = false }: Readonly<{
+export function BondingCoinScreen({ page, details, creator = null, verified = false, slots, expected = null, activityAnchored = false }: Readonly<{
   page: CoinPage; details: LaunchPageDetails | null; verified?: boolean; slots: TerminalSlots; expected?: ExpectedDeployment | null;
-  poolFees?: PoolFeeSetup | null;
+  creator?: PoolFeeSetup | null;
   /** `?activity=<position>` names a trade: the reader followed a link to it, so open where it is. */
   activityAnchored?: boolean;
 }>) {
@@ -1418,6 +1419,7 @@ export function BondingCoinScreen({ page, details, poolFees, verified = false, s
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.launcher ?? null}>
+    <CreatorChain value={creator}>
     <CoinPositionProvider>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
         {showMarket ? (
@@ -1435,12 +1437,13 @@ export function BondingCoinScreen({ page, details, poolFees, verified = false, s
             {showMarket && <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />}
           </>} />
         <div className={styles.details} id="coin-details" tabIndex={-1}>
-          <CoinDetails key={page.launchId} launchId={page.launchId} poolFees={poolFees} view={view} graduated={graduated} details={details} />
+          <CoinDetails key={page.launchId} launchId={page.launchId} poolFees={graduated ? creator : null} view={view} graduated={graduated} details={details} />
           {(!showMarket || marketOffline) && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
           {!showMarket && <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />}
         </div>
       </div>
     </CoinPositionProvider>
+    </CreatorChain>
     </WalletTradesProvider>
     </BondPreview>
   </div>;
