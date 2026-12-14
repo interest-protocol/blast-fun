@@ -2,6 +2,7 @@
 import { privyGateway } from "@blast/server/config/privy-gateway.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { createPrivySessionVerifier } from "@blast/server/lib/privy-adapter/adapter.ts";
+import { PostgresEmbeddedWalletCache } from "@blast/server/modules/presale/embedded-wallets/repository.ts";
 import { trackRequestWork } from "@blast/server/lib/request-work.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
@@ -38,6 +39,7 @@ export function launchpadPrivySessionWallet(): PrivySessionWallet {
     const session = await trackRequestWork(createPrivySessionVerifier({
       appId: runtimeConfig().privy.appId,
       gateway: privyGateway(),
+      walletCache: new PostgresEmbeddedWalletCache(databaseFor("write")),
     }).verifySession(accessToken));
     return { suiWalletAddress: session.suiWalletAddress };
   };
