@@ -56,7 +56,7 @@ test("batched reads cover every account, and each account gets the rows its own 
     activity("wallet-c", 4), activity("wallet-c", 5, { asset_id: null, presale_id: null }),
     activity("wallet-d", 6),
   ];
-  const owners = new Map([["nova", ["wallet-a", "wallet-b"]], ["ember", ["wallet-c"]], ["quiet", []]]);
+  const owners = new Map([["nova", ["wallet-a", "wallet-b"]], ["ember", ["wallet-c"]], ["quiet", ["wallet-empty"]], ["unlinked", []]]);
   const batched = indexedActivity(history);
   const together = await readPnlLedgers(batched.db, owners, snapshots(owners));
   assert.deepEqual(batched.counts(), { period: 1, activity: 1, receipts: 1 }, "fixed reads per page");
@@ -72,7 +72,8 @@ test("batched reads cover every account, and each account gets the rows its own 
   assert.deepEqual(chainOrder(together.get("ember")!), [["wallet-c", 4]],
     "a row with no recognized origin is dropped after it is counted");
   assert.deepEqual(together.get("quiet"), { rows: [], truncated: false });
-  assert.equal(together.size, 3, "every account on the page gets an answer, including one with no wallet");
+  assert.deepEqual(together.get("unlinked"), { rows: [], truncated: false });
+  assert.equal(together.size, 4, "every account on the page gets an answer, including one with no wallet");
 });
 
 test("truncation stays a per-wallet fact and marks only the account whose wallet is over the bound", async () => {
