@@ -118,7 +118,7 @@
   position: relative;
   padding: 0.25rem 0.75rem;
   background: var(--metal);
-  font: 800 1.25rem/1 var(--display);
+  font: 800 1.25rem/1 var(--font);
   color: var(--bg);
   border-bottom-left-radius: var(--rd-m);
   border-bottom-right-radius: var(--rd-m);
@@ -132,7 +132,7 @@
   white-space: nowrap;
 }
 .step strong {
-  font: 750 clamp(1.375rem, 3vw, 2.125rem) / 2.5rem var(--display);
+  font: 750 clamp(1.375rem, 3vw, 2.125rem) / 2.5rem var(--font);
   color: var(--up);
   letter-spacing: -0.035em;
 }
@@ -175,7 +175,7 @@
   text-align: center;
 }
 .rank {
-  font: 650 1rem/1.25rem var(--display);
+  font: 650 1rem/1.25rem var(--font);
   color: var(--muted);
 }
 .entry > .identity {
@@ -211,7 +211,7 @@
   justify-items: end;
 }
 .score strong {
-  font: 700 1.1875rem/1.5rem var(--display);
+  font: 700 1.1875rem/1.5rem var(--font);
   letter-spacing: -0.02em;
 }
 .mini {
@@ -227,6 +227,8 @@
 }
 .page .entry > button {
   position: static;
+  /* The hit area spans the whole row, including while pressed. */
+  scale: none !important;
 }
 .entry:has(:focus-visible) {
   outline: 0.125rem solid var(--ink);
@@ -356,7 +358,6 @@
 }
 .page .entry > button:is(:active, :hover, :focus, [data-touch-pressed]) {
   transform: none !important;
-  scale: none !important;
 }
 .entry:active {
   background: var(--pink-soft);
@@ -424,15 +425,9 @@
   html:not([data-blast-input="keyboard"]) .podiumHistory {
     transition: height var(--t2) var(--ease-std);
   }
-  .page .step [data-ui-label] {
-    display: inline-block;
-    transition: transform 160ms var(--ease-std);
+  .page .step button:active:not(:focus-visible) {
+    opacity: .7;
   }
-  .page .step button:active:not(:focus-visible) [data-ui-label] {
-    transform: scale(0.97);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
   .champ {
     transition: translate 0.2s ease-out;
   }
@@ -692,7 +687,7 @@
 .numRank {
   color: var(--pink-accent);
   margin-inline-end: 0.25rem;
-  font: 750 1.375rem/1 var(--display);
+  font: 750 1.375rem/1 var(--font);
 }
 .owner a,
 .coinCell > a,
@@ -747,7 +742,7 @@
 }
 .tradeTools h2 {
   margin: 0;
-  font: 700 1.375rem/1.75rem var(--display);
+  font: 700 1.375rem/1.75rem var(--font);
   letter-spacing: -0.035em;
 }
 
@@ -809,7 +804,7 @@
   gap: 0.5rem;
 }
 .trade strong {
-  font: 700 1.25rem/1.5rem var(--display);
+  font: 700 1.25rem/1.5rem var(--font);
   letter-spacing: -0.02em;
 }
 .trade

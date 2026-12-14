@@ -215,9 +215,13 @@ export function Fireworks({ celebrate }: { celebrate?: number }) {
       y: number,
       t: number,
     ) {
-      const reach = 1 - (1 - t) ** 3;
+      const remaining = 1 - t;
+      const drag = remaining ** 3;
+      const reach = 1 - drag;
+      const fall = 32 * t * t;
+      const brightness = Math.max(0, 1 - t * t);
       ctx.fillStyle = b.hue;
-      ctx.globalAlpha = 0.16 * (1 - t) ** 4;
+      ctx.globalAlpha = 0.16 * drag * remaining;
       ctx.beginPath();
       ctx.arc(x, y, b.r * reach, 0, Math.PI * 2);
       ctx.fill();
@@ -226,16 +230,15 @@ export function Fireworks({ celebrate }: { celebrate?: number }) {
           rad = reach * b.r * (i % 2 ? 0.61 : 1);
         const dx = Math.cos(a) * rad,
           dy = Math.sin(a) * rad;
-        ctx.globalAlpha = Math.max(0, 1 - t * t) * (i % 3 === 0 ? 0.85 : 1);
+        ctx.globalAlpha = brightness * (i % 3 === 0 ? 0.85 : 1);
         ctx.fillStyle = i % 4 ? b.hue : c.white;
-        const fall = 32 * t * t;
         ctx.fillRect(x + dx, y + dy + fall, 2.7, 2.7);
         if (i % 6 === 0 && t < 0.67) {
           const glint = 3 * Math.sin(t * 12 + i) + 3;
           ctx.fillRect(x + dx + 1, y + dy + fall + 1 - glint, 1, 2 * glint);
           ctx.fillRect(x + dx + 1 - glint, y + dy + fall + 1, 2 * glint, 1);
         }
-        ctx.globalAlpha *= 0.9 * (1 - t);
+        ctx.globalAlpha *= 0.9 * remaining;
         ctx.beginPath();
         ctx.moveTo(x + dx, y + dy + fall);
         ctx.lineTo(x + dx * 0.74, y + dy * 0.74 + fall * 0.75);
