@@ -10,7 +10,7 @@ const owner = <ProfileIdentity avatar={avatar} handle="kai" name="Kai" bio="Earl
   doors={<><KitButton size="sm" icon={<GearIcon />} variant="text">Settings</KitButton><KitButton size="sm" icon={<MailIcon />} variant="text">Invites</KitButton><KitButton size="sm" variant="text">Claims</KitButton></>} />;
 const gain = <ProfileRecord label="Trading PnL" amount="+$18.40" tone="up" second="Realized +$21.00 · Unrealized −$2.60"
   claim={<ProfileClaimRow total="$32.00" action={<KitButton size="sm">Claims</KitButton>} />} />;
-const holding = <ProfilePositionRow coin={{ key: "kite", symbol: "KITE", name: "Kite", amount: "20 KITE", value: "$52.80", gain: null }} holding="20 KITE" />;
+const holding = <ProfilePositionRow coin={{ key: "kite", symbol: "KITE", name: "Kite", amount: "20 KITE", value: "$52.80", gain: null, gainMissing: { note: "The purchase cost is unknown." } }} holding="20 KITE" />;
 import type { KitExample } from "../../kit/catalog/example.ts";
 
 const examples: KitExample[] = [

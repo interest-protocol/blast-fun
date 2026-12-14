@@ -8,6 +8,7 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 
 import type { SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
 
+import { ProfilePositionRow } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 
@@ -109,6 +110,17 @@ test("a private account shows its identity and the private note: no record and n
 });
 
 const OWN: ProfileScreenData = { own: true, pnl: { status: "loading" } };
+
+test("a marked holding keeps its value and cost explanation without inventing a gain", () => {
+  const coin = { key: "kite", symbol: "KITE", name: "Kite", amount: "20 KITE", value: "$52.80", gain: null };
+  const marked = at(<ProfilePositionRow coin={{ ...coin, gainMissing: { note: "The purchase cost is unknown." } }} />);
+  assert.match(marked, /aria-label="\$52\.80\. Why is KITE gain unavailable\?"/);
+  assert.match(text(marked), /\$52\.80/);
+  assert.doesNotMatch(text(marked), /—|\$0\.00/);
+  const hidden = at(<ProfilePositionRow coin={{ ...coin, value: "••••", gainMissing: { text: "••••" } }} />);
+  assert.match(text(hidden), /••••/);
+  assert.doesNotMatch(hidden, /52\.80|gain unavailable/);
+});
 
 test("a missing scoped record leaves positions and verified claims available until a scoped response arrives", () => {
   const period = { range: "all" as const, result: { status: "none" as const }, setRange: () => {}, retry: () => {} };
