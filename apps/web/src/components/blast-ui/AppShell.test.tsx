@@ -39,7 +39,7 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
   );
 }
 
-test("the rail is the helmet, Launch, then Home, Swap, Portfolio, Search and More, then feedback, theme and the bell at its foot, each named beside its icon", () => {
+test("the rail is the helmet, Launch, then Home, Swap, Portfolio and Search, then feedback, theme and the bell at its foot, each named beside its icon", () => {
   const html = shell();
   const document = new JSDOM(html).window.document;
   const rail = document.querySelector('nav[aria-label="Primary"]')!;
@@ -47,19 +47,19 @@ test("the rail is the helmet, Launch, then Home, Swap, Portfolio, Search and Mor
   assert.equal(brand.getAttribute("aria-label"), "Blast home");
   assert.equal(brand.getAttribute("href"), "/");
   assert.equal(brand.textContent, "Blast");
-  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Launch", "Home", "Swap", "Portfolio", "Search", "More"]);
+  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Launch", "Home", "Swap", "Portfolio", "Search"]);
   // The open rail's names are decorative: each control keeps its own accessible name, and no tooltip is left.
   assert.ok(places.every((item) => item.classList.contains("navItem") && item.querySelector("svg") && item.querySelector('.navLabel[aria-hidden="true"]')?.textContent === item.getAttribute("aria-label")));
   assert.equal(rail.querySelector("[data-base-ui-tooltip-trigger], [data-popup-open]"), null);
   const foot = [...rail.querySelectorAll(".railFooter > *")];
-  assert.deepEqual(foot.map((item) => item.getAttribute("aria-label")), ["Send feedback", "Theme: switch light or dark", "Notifications"]);
+  assert.deepEqual(foot.map((item) => item.getAttribute("aria-label")), ["Send feedback", "Dark theme", "Notifications"]);
   assert.deepEqual(foot.map((item) => item.querySelector(".navLabel")?.textContent), ["Send feedback", "Theme", "Notifications"]);
   assert.equal(rail.getAttribute("data-open"), null, "the rail rests closed on the first paint");
   assert.equal(rail.querySelector('a[aria-label="Home"]')?.getAttribute("aria-current"), "page");
   assert.equal(rail.querySelector('a[aria-label="Portfolio"]')?.getAttribute("href"), "/portfolio");
   assert.equal(rail.querySelector('button[aria-label="Swap"]')?.getAttribute("aria-haspopup"), "dialog");
   assert.equal(rail.querySelector('button[aria-label="Search"]')?.getAttribute("aria-keyshortcuts"), "/");
-  assert.equal(rail.querySelector('button[aria-label="More"]')?.getAttribute("aria-haspopup"), "menu");
+  assert.equal(rail.querySelector('[aria-label="More"], [aria-label="Hotkeys"]'), null, "no More menu or board shortcuts outside Home");
   assert.equal(rail.querySelector('button[aria-label="Search"] kbd')?.textContent, "/", "Search shows its key in the open rail");
   assert.equal(rail.querySelectorAll("kbd").length, 1);
   assert.doesNotMatch(rail.outerHTML, /href="\/competitions"|href="\/presale"|Profile|Settings|Collapse sidebar/);

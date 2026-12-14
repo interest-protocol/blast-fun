@@ -2,6 +2,7 @@
 import { type CatalogExample, withSource } from "./example.ts";
 import accountMenu from "#web/components/blast-ui/AccountMenu.example.tsx";
 import amountFit from "#web/components/blast-ui/AmountFit.example.tsx";
+import appShell from "#web/components/blast-ui/AppShell.example.tsx";
 import emptyState from "#web/components/blast-ui/EmptyState.example.tsx";
 import icons from "#web/components/blast-ui/Icons.example.tsx";
 import notFoundPanel from "#web/components/blast-ui/NotFoundPanel.example.tsx";
@@ -10,6 +11,7 @@ import pendingPanel from "#web/components/blast-ui/PendingPanel.example.tsx";
 import progressBar from "#web/components/blast-ui/ProgressBar.example.tsx";
 import ticker from "#web/components/blast-ui/Ticker.example.tsx";
 import walletMenuFrame from "#web/components/blast-ui/WalletMenuFrame.example.tsx";
+import headerExtras from "#web/components/blast-ui/header-extras.example.tsx";
 import kitAvatarBall from "#web/components/blast-ui/kit/AvatarBall.example.tsx";
 import kitBoardAction from "#web/components/blast-ui/kit/BoardAction.example.tsx";
 import kitCheckbox from "#web/components/blast-ui/kit/Checkbox.example.tsx";
@@ -64,6 +66,7 @@ import blocksHomeDesktopDesktopCoinCard from "#web/components/blast-ui/blocks/ho
 import blocksHomeDesktopDesktopCoinRow from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.example.tsx";
 import blocksHomeDesktopDesktopCorner from "#web/components/blast-ui/blocks/home/desktop/DesktopCorner.example.tsx";
 import blocksHomeDesktopDesktopHeader from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.example.tsx";
+import blocksHomeDesktopDesktopHotkeys from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.example.tsx";
 import blocksHomeDesktopDesktopLane from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.example.tsx";
 import blocksHomeDesktopDesktopPortfolio from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.example.tsx";
 import blocksHomeDesktopDesktopRail from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.example.tsx";
@@ -103,6 +106,7 @@ import blocksLaunchLaunchUnit from "#web/components/blast-ui/blocks/launch/Launc
 export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(accountMenu, { component: "AccountMenu", path: "src/components/blast-ui/AccountMenu.tsx", layer: 2 }),
   ...withSource(amountFit, { component: "AmountFit", path: "src/components/blast-ui/AmountFit.tsx", layer: 2 }),
+  ...withSource(appShell, { component: "AppShell", path: "src/components/blast-ui/AppShell.tsx", layer: 2 }),
   ...withSource(emptyState, { component: "EmptyState", path: "src/components/blast-ui/EmptyState.tsx", layer: 2 }),
   ...withSource(icons, { component: "Icons", path: "src/components/blast-ui/Icons.tsx", layer: 2 }),
   ...withSource(notFoundPanel, { component: "NotFoundPanel", path: "src/components/blast-ui/NotFoundPanel.tsx", layer: 2 }),
@@ -111,6 +115,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(progressBar, { component: "ProgressBar", path: "src/components/blast-ui/ProgressBar.tsx", layer: 2 }),
   ...withSource(ticker, { component: "Ticker", path: "src/components/blast-ui/Ticker.tsx", layer: 2 }),
   ...withSource(walletMenuFrame, { component: "WalletMenuFrame", path: "src/components/blast-ui/WalletMenuFrame.tsx", layer: 2 }),
+  ...withSource(headerExtras, { component: "header-extras", path: "src/components/blast-ui/header-extras.tsx", layer: 2 }),
   ...withSource(kitAvatarBall, { component: "AvatarBall", path: "src/components/blast-ui/kit/AvatarBall.tsx", layer: 2 }),
   ...withSource(kitBoardAction, { component: "BoardAction", path: "src/components/blast-ui/kit/BoardAction.tsx", layer: 2 }),
   ...withSource(kitCheckbox, { component: "Checkbox", path: "src/components/blast-ui/kit/Checkbox.tsx", layer: 2 }),
@@ -165,6 +170,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeDesktopDesktopCoinRow, { component: "DesktopCoinRow", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCorner, { component: "DesktopCorner", path: "src/components/blast-ui/blocks/home/desktop/DesktopCorner.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopHeader, { component: "DesktopHeader", path: "src/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopDesktopHotkeys, { component: "DesktopHotkeys", path: "src/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopLane, { component: "DesktopLane", path: "src/components/blast-ui/blocks/home/desktop/DesktopLane.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopPortfolio, { component: "DesktopPortfolio", path: "src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopRail, { component: "DesktopRail", path: "src/components/blast-ui/blocks/home/desktop/DesktopRail.tsx", layer: 3 }),

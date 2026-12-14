@@ -37,6 +37,15 @@ Give the amount the actual space left beside its coin and keep the native input 
 | `amount-normal` | Normal | both |
 | `amount-large` | Large | both |
 
+### AppShell
+
+[AppShell.tsx](AppShell.tsx) · examples [AppShell.example.tsx](AppShell.example.tsx) · `/dev/ui#AppShell`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `shell-home-guest` | Guest utilities with Home hotkeys | desktop |
+| `shell-account` | Account and utilities away from Home | desktop |
+
 ### EmptyState
 
 [EmptyState.tsx](EmptyState.tsx) · examples [EmptyState.example.tsx](EmptyState.example.tsx) · `/dev/ui#EmptyState`
@@ -130,6 +139,14 @@ Home's Wallets menu with sample rows (catalog only): the same rows and controls 
 | `wallet-menu-switching` | Wallets menu: switching to Slush | both |
 | `wallet-menu-wallet-only` | Wallets menu: Slush sign-in only | both |
 | `wallet-menu-long-name` | Wallets menu: a long SuiNS name on the active wallet | both |
+
+### header-extras
+
+[header-extras.tsx](header-extras.tsx) · examples [header-extras.example.tsx](header-extras.example.tsx) · `/dev/ui#header-extras`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `header-extras-home` | Home keyboard shortcuts in the rail | desktop |
 
 ### AvatarBall
 
@@ -797,11 +814,11 @@ A desktop Home lane row (`CoinRow`).
 
 [blocks/home/desktop/DesktopCorner.tsx](blocks/home/desktop/DesktopCorner.tsx) · examples [blocks/home/desktop/DesktopCorner.example.tsx](blocks/home/desktop/DesktopCorner.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCorner`
 
-Desktop Home's corner: Sound, X, Telegram, Docs and the live services dot, floating in the bottom-right corner with no bar behind them.
+Sound, social links, documentation and service status in the desktop page's right gutter.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-corner` | Corner: Sound, X, Telegram, Docs and the live dot (a column under 1600 px) | desktop |
+| `desktop-corner` | Corner with Sound, X, Telegram, Docs, How Blast works and service status | desktop |
 | `desktop-corner-sound-off` | Corner, sound off | desktop |
 
 ### DesktopHeader
@@ -817,7 +834,7 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-header-empty` | Header, a trader at $0: the balance is a pink Deposit | desktop |
 | `desktop-header-loading` | Header, total still loading (the stand-in holds the pill's width) | desktop |
 | `desktop-header-preset` | Header, ⚡ Preset open | desktop |
-| `desktop-header-shortcuts` | Hotkeys (from the account menu or ?): press a key chip, then a key; Escape cancels | desktop |
+| `desktop-header-shortcuts` | Hotkeys (from the rail, Search or ?): press a key chip, then a key; Escape cancels | desktop |
 | `desktop-home-frame` | Home frame: rail, header and Trending at the frame's width | desktop |
 | `desktop-home-frame-empty` | Home frame, a trader at $0 | desktop |
 | `desktop-home-frame-guest` | Home frame, signed out | desktop |
@@ -833,6 +850,16 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-header-signed-out` | Header, signed out: the ⚡ Preset beside Sign in | desktop |
 | `desktop-header-no-buy` | Header, before the first buy | desktop |
 | `desktop-header-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | desktop |
+
+### DesktopHotkeys
+
+[blocks/home/desktop/DesktopHotkeys.tsx](blocks/home/desktop/DesktopHotkeys.tsx) · examples [blocks/home/desktop/DesktopHotkeys.example.tsx](blocks/home/desktop/DesktopHotkeys.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHotkeys`
+
+Desktop Home's Hotkeys: every key Home answers to, each one changeable in place (press its chip, then a key; Escape cancels), and Reset.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-hotkeys` | Edit or reset Home shortcuts | desktop |
 
 ### DesktopLane
 
@@ -877,7 +904,7 @@ Launch under the helmet, then the primary actions, with notifications and option
 | --- | --- | --- |
 | `desktop-rail` | Rail (board) | desktop |
 | `desktop-rail-picture` | Rail, reader with a profile picture | desktop |
-| `desktop-rail-more` | Rail, More open | desktop |
+| `desktop-rail-more` | Home utilities and links | desktop |
 | `desktop-rail-search` | Rail on Search, signed out (no profile ball) | desktop |
 
 ### DesktopSearch

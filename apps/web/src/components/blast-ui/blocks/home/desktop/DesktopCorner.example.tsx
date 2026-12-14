@@ -5,7 +5,7 @@ import { HomeFrameExample } from "./example-bar.tsx";
 const examples: KitExample[] = [
   {
     id: "desktop-corner",
-    title: "Corner: Sound, X, Telegram, Docs and the live dot (a column under 1600 px)",
+    title: "Corner with Sound, X, Telegram, Docs, How Blast works and service status",
     frame: "desktop",
     height: 260,
     render: () => <HomeFrameExample cornerSound={{ on: true }} />,
