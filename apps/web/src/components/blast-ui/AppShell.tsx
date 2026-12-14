@@ -499,6 +499,35 @@ function shellHeaderViewer({
   };
 }
 
+function shellActionHandlers(run: ReturnType<typeof useShellActions>, home: boolean) {
+  const runOr = (name: ShellActionName) => () => {
+    if (home && name === "openTrade" && run("openHomeSwap")) return;
+    if (home && name === "openSearch" && run("openHomeSearch")) return;
+    run(name);
+  };
+
+  const signIn = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (run("openSignIn")) event.preventDefault();
+  };
+
+  return { runOr, signIn };
+}
+
+function activeNavItem(missing: boolean, override: AppShellProps["currentItem"], pathname: string | null, viewer: AppShellProps["viewer"]) {
+  if (missing) return null;
+  return override !== undefined ? override : shellNavKeyFor(pathname, viewer?.callsign ?? null);
+}
+
+function shellRouteAttributes(pathname: string | null, home: boolean, homeHeader: boolean, noAside: boolean) {
+  return {
+    "data-home": home || undefined,
+    "data-home-header": homeHeader || undefined,
+    "data-launch-route": pathname === LAUNCH_PATH || undefined,
+    "data-portfolio": pageIdentity(pathname) === PORTFOLIO_PATH || undefined,
+    "data-no-aside": noAside || undefined,
+  };
+}
+
 function ShellFrame({
   accountMenuItems,
   headerActions,
@@ -556,7 +585,7 @@ function ShellFrame({
   const noAside = pageHidesAside(pathname, home, aside);
   const [missingPage, setMissingPage] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const current = missingPage ? null : currentItem !== undefined ? currentItem : shellNavKeyFor(pathname, viewer?.callsign ?? null);
+  const current = activeNavItem(missingPage, currentItem, pathname, viewer);
   const { account, ownProfile, phoneLoading, guest } = shellHeaderViewer({ viewer, signedIn, viewerLoading, headerActions, signInHref });
 
   // Search shortcut: `/`.
@@ -579,22 +608,13 @@ function ShellFrame({
     });
   };
 
-  const runOr = (name: ShellActionName) => () => {
-    if (home && name === "openTrade" && run("openHomeSwap")) return;
-    if (home && name === "openSearch" && run("openHomeSearch")) return;
-    run(name);
-  };
-
-  const signIn = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (run("openSignIn")) event.preventDefault();
-  };
-
+  const { runOr, signIn } = shellActionHandlers(run, home);
   const actions: WalletActions = { onDeposit: runOr("openDeposit"), onWithdraw: runOr("openWithdraw"), onBridge: bridge ? runOr("openBridge") : undefined };
   const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, actions };
 
   return (
     <>
-      <div className={styles.shell} data-account={Boolean(account) || undefined} data-home={home || undefined} data-home-header={homeHeader || undefined} data-launch-route={pathname === "/launch" || undefined} data-portfolio={pageIdentity(pathname) === PORTFOLIO_PATH || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
+      <div className={styles.shell} data-account={Boolean(account) || undefined} data-navigated={navigated || undefined} {...shellRouteAttributes(pathname, home, homeHeader, noAside)}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="" {...railOpen}>
           <Link aria-label="Blast home" className={styles.railBrand} href={HOME_PATH}>
             <BrandMark />

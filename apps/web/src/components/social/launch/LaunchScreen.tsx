@@ -308,11 +308,23 @@ export function LaunchSaveReopen({ children, fallback, owner }: Readonly<{ child
   return <>{waiting ? fallback : children}</>;
 }
 
-function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
+type LaunchEditorProps = Readonly<{
   accountState: ReturnType<typeof useSocialAccount>;
   context: LaunchPageContext;
   viewer: ReturnType<typeof useSocialViewer>;
-}>) {
+}>;
+
+function usePublishingWallet({ status, account }: LaunchEditorProps["accountState"], context: LaunchPageContext, viewer: LaunchEditorProps["viewer"]) {
+  const identity = useActiveWallet(status === "ready" && context.publish.available);
+  const selfAddress = identity.wallet?.address ?? null;
+  const verified = !!selfAddress && !identity.isPending && !identity.isError && !!viewer.getAccessToken;
+  useLayoutEffect(() => {
+    launchStore.set({ selfAddress, networkFees: verified ? "wallet" : null });
+  }, [verified, selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
+  return identity;
+}
+
+function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps) {
   const { status, account } = accountState;
   const state = useLaunchState();
   useRaiseMinimum(state);
@@ -338,12 +350,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
     };
   }, [launch]);
 
-  const identity = useActiveWallet(status === "ready" && context.publish.available);
-  const selfAddress = identity.wallet?.address ?? null;
-  const verified = !!selfAddress && !identity.isPending && !identity.isError && !!viewer.getAccessToken;
-  useLayoutEffect(() => {
-    launchStore.set({ selfAddress, networkFees: verified ? "wallet" : null });
-  }, [verified, selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
+  const identity = usePublishingWallet(accountState, context, viewer);
 
   // Neither draws anything: one reads the wallet, the other the price the page waits for.
   const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
