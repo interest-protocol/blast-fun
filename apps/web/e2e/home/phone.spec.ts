@@ -13,6 +13,7 @@ import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { assertLaunchRowLayout } from "../../test/fixtures/phone-coin-row.ts";
 import { openHome, stub } from "../lib/home.ts";
+import { COINS, launchIdOf } from "../stub/board.ts";
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
 const lane = (page: Page, name: "New" | "Bonding" | "Graduated") => lanePill(page).getByRole("radio", { name: new RegExp(`^${name}`) });
@@ -346,8 +347,15 @@ for (const frame of ["phone", "desktop"] as const) {
     await home.row("MOON").waitFor();
     await home.live();
     const pill = home.buyButton("MOON");
+    const launchId = launchIdOf(COINS.MOON!.n);
+    let reads = 0;
+    home.page.on("request", (request) => {
+      if (!request.url().endsWith(".LedgerService/BatchGetObjects")) return;
+      if (Buffer.from(request.postData() ?? "", "base64").includes(launchId)) reads += 1;
+    });
     await home.quickBuy("MOON");
     await home.wallet.next(15_000);
+    assert.equal(reads, 1, "the fresh preflight is the only launch read before signing");
     await home.expectNoDialog();
     await home.wallet.approve();
     const until = Date.now() + 15_000;
