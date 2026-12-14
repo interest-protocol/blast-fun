@@ -461,3 +461,19 @@ for (const frame of ["phone", "desktop"] as const) {
     }
   });
 }
+
+test("phone Launch: both guest controls open sign-in without leaving the draft", async t => {
+  const { page, wallet } = await openHome(t, { frame: "phone", path: "/launch", reducedMotion: true });
+  const launch = page.url();
+  const sheet = page.getByRole("dialog", { name: "Join Blast" });
+  await page.locator("[data-shell-topbar] [data-header-sign-in]:visible").click();
+  await sheet.waitFor();
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
+  await page.getByRole("navigation", { name: "Main", exact: true })
+    .getByRole("button", { name: "Profile menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign in", exact: true }).click();
+  await sheet.waitFor();
+  assert.equal(page.url(), launch);
+  assert.deepEqual(wallet.requests(), []);
+});

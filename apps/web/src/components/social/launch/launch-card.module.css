@@ -324,7 +324,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .coin, .advToggle [data-ui-chevron] { transition: none; }
-  .coin:active { transform: none; }
+  .coin:active { transform: none; opacity: .7; }
 }
 @media (prefers-contrast: more) {
   .finish { border-top-color: var(--ink-2); }
