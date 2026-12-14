@@ -263,17 +263,21 @@ test("an unconfirmed ID shows no source or lifecycle it cannot know", async () =
   assert.ok(!text(chart).includes("blast_curve:"));
 });
 
-test("the Holders destination reads the coin's native holder snapshot in the browser, through the app's market route", async () => {
+test("the Holders destination reads the social holders tape, which needs no blast-infra", async () => {
   const page = await coinPage(indexed("live"), freshAt("live"));
-  const holders = (shown: CoinPage, market?: Parameters<typeof coinTerminalSlots>[2]) =>
-    text(renderToStaticMarkup(<>{coinTerminalSlots(shown, undefined, market).holders}</>));
+  const markup = (shown: CoinPage, market?: Parameters<typeof coinTerminalSlots>[2]) =>
+    renderToStaticMarkup(<>{coinTerminalSlots(shown, undefined, market).holders}</>);
+  const holders = (shown: CoinPage, market?: Parameters<typeof coinTerminalSlots>[2]) => text(markup(shown, market));
 
-  const reading = holders(page, { expected: null });
-  assert.match(reading, /Loading Loading holders/);
-  assert.doesNotMatch(reading, /not connected yet/);
+  const reading = markup(page, { expected: null });
+  assert.match(reading, /aria-busy="true" aria-label="Holders are loading"/);
+  assert.doesNotMatch(text(reading), /not connected yet/);
 
-  // Without blast-infra's origin, or before the coin type is known, holders are Unavailable, never zero.
-  assert.match(holders(page), /Unavailable Holders couldn’t load/);
+  // The tape reads this app's own social holders route, so a page with no blast-infra origin waits
+  // on the same read rather than reading Unavailable. That is the point of leaving the native snapshot.
+  assert.match(markup(page), /aria-busy="true" aria-label="Holders are loading"/);
+
+  // Before the coin type is known, or on a launch nothing confirms, holders are Unavailable, never zero.
   const unknown: CoinPage = { ...page, curve: { state: "unavailable", reason: "unreachable" }, fresh: { status: "unavailable", reason: "down" } };
   assert.match(holders(unknown, { expected: null }), /Unavailable Holders couldn’t load/);
   const unconfirmed: CoinPage = { ...page, confirmed: false };

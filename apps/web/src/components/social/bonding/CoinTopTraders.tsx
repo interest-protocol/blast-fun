@@ -1,0 +1,51 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { publicErrorMessage } from "#web/lib/errors.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { pollInterval } from "#web/lib/query/polling.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { BuyerMetric, TraderPanel } from "#web/components/blast-ui/blocks/coin/TraderResults.tsx";
+import { coinPanel } from "./coin-panel.tsx";
+
+function useCoinInsights(coinType: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: [...queryKeys.home.all, "coin-traders", coinType],
+    queryFn: async ({ signal }) => {
+      const page = await fetchCoinHolders(coinType, signal, { limit: 1, insights: true });
+      if (page.coin_type !== coinType || !page.insights) throw new Error("Missing coin insights");
+      return page.insights;
+    },
+    staleTime: 30_000,
+    gcTime: 0,
+    retry: false,
+    refetchInterval: (query) => enabled ? pollInterval(60_000, query) : false,
+  }, useAppQueryClient());
+}
+
+// Checks shares the ranking read only while the row is in view.
+export const BuyerCheck = coinPanel(BuyerMetric, function useBuyerMetric(coinType) {
+  const row = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!row.current) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)));
+    observer.observe(row.current);
+    return () => observer.disconnect();
+  }, []);
+  const read = useCoinInsights(coinType, visible);
+  return { row, data: read.isSuccess ? read.data : null };
+});
+
+export const CoinTopTraders = coinPanel(TraderPanel, function useTraderPanel(coinType) {
+  const read = useCoinInsights(coinType);
+  return {
+    data: read.isSuccess ? read.data : null, pending: read.isPending, fetching: read.isFetching,
+    message: read.isSuccess && read.data.public_traders ? "" : publicErrorMessage(read.error, "Traders unavailable.", "coin_insights_unavailable"),
+    retry: () => void read.refetch(),
+  };
+});

@@ -24,22 +24,16 @@ import { FeedbackSheet } from "./FeedbackSheet";
 import {
   BellIcon,
   BoltIcon,
-  BookIcon,
-  DotsIcon,
-  ExternalIcon,
   PencilIcon,
   HelmetMark,
   HomeIcon,
-  MapIcon,
   MoonIcon,
   PanelRightIcon,
   PlusIcon,
   SearchIcon,
   SunIcon,
   SwapIcon,
-  TelegramIcon,
   UserIcon,
-  XLogo,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
 import { HOME_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
@@ -48,7 +42,7 @@ import { useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
 import { AccountBalance, type WalletActions } from "./AccountBalance";
 import type { PortfolioSummaryState } from "./portfolio";
-import { nextTheme, type ThemeSetting } from "./prefs";
+import { nextTheme } from "./prefs";
 import { ShellActionsProvider, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
 import { LaunchPlus, PersonGlyph, TabGlyph } from "./blocks/home/phone/phone-icons.tsx";
@@ -60,8 +54,10 @@ import { useToastAfterReload } from "./reload-toast";
 import { TooltipGroup } from "./TooltipGroup";
 import { useHeaderExtras } from "./header-extras.tsx";
 import { useRailOpen } from "./use-rail-open.ts";
-import { applyTheme, setShellPref, useShellPrefs } from "./use-shell-prefs";
-import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
+import { applyTheme, setShellPref, useIsDark, useShellPrefs } from "./use-shell-prefs";
+import { BoardAction } from "./kit/BoardAction.tsx";
+import { KeyboardIcon } from "./blocks/home/desktop/desktop-icons.tsx";
+import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
 
 /**
  * The canonical UI's app shell (the V2 Home boards, 2026-12-02): a flush rail
@@ -120,7 +116,7 @@ export type AppShellProps = Readonly<{
   /** Application pages share Home’s phone controls. */
   phoneChrome?: ReactNode;
   /**
-   * The right-edge dock (`social/ShellCorner.tsx`): Sound, X, Telegram, Docs and the services dot,
+   * The right-edge dock (`social/ShellCorner.tsx`): Sound, social links, documentation and service status,
    * from 761px up. Home was the only page that drew it, so the right gutter every other page keeps
    * for it stood empty.
    */
@@ -436,42 +432,33 @@ function RailLabel({ children, end = false }: Readonly<{ children: ReactNode; en
   return <span aria-hidden="true" className={end ? styles.navEnd : styles.navLabel}>{children}</span>;
 }
 
-const MORE_LINKS: readonly Readonly<{ label: string; href: string; icon: ReactNode }>[] = [
-  { label: "Docs", href: SITE_DOCS_URL, icon: <BookIcon /> },
-  { label: "How Blast works", href: SITE_MAP_URL, icon: <MapIcon /> },
-  { label: "X", href: SITE_X_URL, icon: <XLogo /> },
-  { label: "Telegram", href: SITE_TELEGRAM_URL, icon: <TelegramIcon /> },
-];
-
-/** The rail's More: Blast elsewhere (docs, the map, X and Telegram), opening to the right. Vesting left it on 2026-12-11 with the vesting utility. */
-function RailMore() {
-  return (
-    <BlastMenu
-      anchored
-      className={clsx(styles.menu, styles.moreMenu)}
-      label="More"
-      placement={moreMenuPlacement}
-      trigger={<BlastMenuTrigger aria-label="More" className={styles.navItem}><DotsIcon /><RailLabel>More</RailLabel></BlastMenuTrigger>}
-    >
-      {MORE_LINKS.map((link) => (
-        <BlastMenuLinkItem aria-label={`${link.label} (opens in a new tab)`} className={styles.mitem} href={link.href} key={link.href} rel="noopener noreferrer" target="_blank">
-          {link.icon}
-          {link.label}
-          <ExternalIcon className={styles.outMark} />
-        </BlastMenuLinkItem>
-      ))}
-    </BlastMenu>
-  );
-}
-
-function moreMenuPlacement(): BlastMenuPlacement {
-  return { side: "right", align: "start", sideOffset: 12, alignOffset: -6, avoid: "shift", originX: "0px" };
-}
-
-/** Light or dark, from what the trader sees now (an explicit choice, or the system's). */
-function themeAfter(theme: ThemeSetting): ThemeSetting {
-  const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  return dark ? "light" : "dark";
+function RailTools({ onFeedback }: Readonly<{ onFeedback: () => void }>) {
+  const { onHotkeys, railKeys } = useHeaderExtras();
+  const dark = useIsDark();
+  const className = clsx(styles.navItem, styles.railQuiet);
+  return <>
+    {onHotkeys && (
+      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={railKeys?.help ? keyShortcuts(railKeys.help) : undefined} aria-label="Hotkeys" className={className} onClick={onHotkeys}>
+        <KeyboardIcon />
+        <RailLabel>Hotkeys</RailLabel>
+      </BoardAction>
+    )}
+    <BoardAction surface="navigation" aria-haspopup="dialog" aria-label="Send feedback" className={className} onClick={onFeedback}>
+      <PencilIcon />
+      <RailLabel>Send feedback</RailLabel>
+    </BoardAction>
+    <Button variant="nav" aria-label="Dark theme" aria-pressed={dark} className={className} onClick={(event) => applyTheme(dark ? "light" : "dark", event.currentTarget)}>
+      <MoonIcon className={styles.themeMoon} />
+      <SunIcon className={styles.themeSun} />
+      <RailLabel>Theme</RailLabel>
+      <RailLabel end>
+        <span className={styles.themeSeg}>
+          <span className={styles.segSun}><SunIcon /></span>
+          <span className={styles.segMoon}><MoonIcon /></span>
+        </span>
+      </RailLabel>
+    </Button>
+  </>;
 }
 
 function shellHeaderViewer({
@@ -608,24 +595,9 @@ function ShellFrame({
             <RailLabel>Blast</RailLabel>
           </Link>
           <RailPlaces current={current} onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />
-          <RailMore />
           <div className={styles.railFooter}>
             <ServiceStatus />
-            <Button variant="nav" aria-haspopup="dialog" aria-label="Send feedback" className={clsx(styles.navItem, styles.railQuiet)} onClick={() => setFeedbackOpen(true)}>
-              <PencilIcon />
-              <RailLabel>Send feedback</RailLabel>
-            </Button>
-            <Button variant="nav" aria-label="Theme: switch light or dark" className={clsx(styles.navItem, styles.railQuiet)} onClick={(event) => applyTheme(themeAfter(prefs.theme), event.currentTarget)}>
-              <MoonIcon className={styles.themeMoon} />
-              <SunIcon className={styles.themeSun} />
-              <RailLabel>Theme</RailLabel>
-              <RailLabel end>
-                <span className={styles.themeSeg}>
-                  <span className={styles.segSun}><SunIcon /></span>
-                  <span className={styles.segMoon}><MoonIcon /></span>
-                </span>
-              </RailLabel>
-            </Button>
+            <RailTools onFeedback={() => setFeedbackOpen(true)} />
             <NotificationsIconLink
               count={unreadCount}
               subscribeArrivals={subscribeNotificationArrivals}

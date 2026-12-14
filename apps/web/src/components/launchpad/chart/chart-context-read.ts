@@ -10,6 +10,12 @@ export function sectionTrades(sections: Iterable<Section<ChartCandlePage>>): num
   return Array.from(sections).flatMap(section => section.state === "available" || section.state === "stale" ? tradedBuckets(section.data.candles) : []);
 }
 
+/** Delayed history still fits the screen. Only a fresh read may trigger another request. */
+export function openingHistory(sections: readonly Section<ChartCandlePage>[]) {
+  if (sections.some(section => section.state === "unavailable")) return null;
+  return { times: sectionTrades(sections), fresh: sections.every(section => section.state === "available" || section.state === "empty") };
+}
+
 /** One cache-lag retry on an existing fresh publication, never an extra polling loop. */
 export class ContextRetry {
   private after: number | null = null;

@@ -298,7 +298,8 @@ test("chart returns are opt-in, use the cutoff price and leave daily pressure un
     assert.equal((await (await market(returns)).json()).change_7d_bps, null);
     const cutoff = now - 7 * DAY;
     const bucket = Math.floor(cutoff / (5 * MINUTE)) * 5 * MINUTE;
-    await seedChainRead(admin, { price_history: [
+    const first = bucket - DAY + MINUTE;
+    await seedChainRead(admin, { activity: [{ ...trade("buy", W.mayaA, 10, first), checkpoint: 40_010 }], price_history: [
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - DAY, usd_price: "0.02", as_of_ms: bucket - DAY + MINUTE, source: "pool" },
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket + 7 * DAY - 6 * HOUR - 5 * MINUTE, usd_price: "0.025", as_of_ms: bucket + 7 * DAY - 6 * HOUR - MINUTE, source: "pool" },
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - 5 * MINUTE, usd_price: "0.04", as_of_ms: bucket - MINUTE, source: "pool" },
@@ -315,6 +316,39 @@ test("chart returns are opt-in, use the cutoff price and leave daily pressure un
     assert.equal(change_launch_bps, 15000);
     assert.deepEqual(rest.windows, normal.windows);
     assert.equal("change_7d_bps" in await (await cachedMarket(coin)).json(), false);
+  }));
+
+test("old curve returns use stamped trades before the cutoff even after short-lived closes expire", { skip }, () =>
+  withFixture(async ({ admin, now, market }) => {
+    const returns = `${coin}&returns=1`;
+    const first = now - 23 * DAY;
+    const prior = now - 9 * DAY;
+    const after = now - 7 * DAY + 1;
+    const stamps = [first - DAY, first, prior, after];
+    await seedChainRead(admin, { activity: stamps.map((at, i) => ({
+      ...trade("buy", W.mayaA, 10, at), checkpoint: i === 0 ? 80_000 : 40_010 + i,
+    })) });
+    await seedChainRead(admin, { activity: [
+      { ...trade("buy", W.mayaA, 10, first - HOUR, null), checkpoint: 40_004 },
+      { ...trade("sell", W.mayaA, 10, prior + HOUR, null), checkpoint: 40_019 },
+    ] });
+    const empty = await (await market(returns)).json();
+    assert.deepEqual([empty.launch_usd, empty.open_7d_usd], [null, null]);
+    for (const [i, stamp] of stamps.entries()) {
+      await admin.query("INSERT INTO blast_infra_fixture.native_coin_prices VALUES ($1, $2, $3, $2)", [ORBIT, stamp, ["0.9", "0.01", "0.025", "0.7"][i]]);
+    }
+    const answer = await (await market(returns)).json();
+    assert.deepEqual([answer.launch_usd, answer.open_7d_usd], ["0.01", "0.025"]);
+    assert.deepEqual([answer.change_launch_bps, answer.change_7d_bps], [40000, 10000]);
+    await seedChainRead(admin, { activity: [
+      { ...trade("buy", W.mayaB, 10, first), checkpoint: 40_014 },
+      { ...trade("buy", W.mayaB, 10, prior), checkpoint: 80_001 },
+    ] });
+    await seedChainRead(admin, { price_history: [{
+      coin_type: ORBIT, resolution: "5m", bucket_ms: Math.floor(first / 300_000) * 300_000, usd_price: "0.02", as_of_ms: first, source: "pool",
+    }] });
+    const ambiguous = await (await market(returns)).json();
+    assert.deepEqual([ambiguous.launch_usd, ambiguous.open_7d_usd], [null, null]);
   }));
 
 test("gaps 1, 2, 8, 10: each window's opening price and move, per-side pressure, FDV, market cap and liquidity", { skip }, () =>

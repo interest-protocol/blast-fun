@@ -1,3 +1,4 @@
+import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -8,7 +9,8 @@ import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx"
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
-import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
+import { fixtureCoinMarket, fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 
@@ -59,13 +61,13 @@ function row(coinType: string, over: Partial<HomeCoin> = {}): HomeCoin {
 
 function screen(page: CoinPage) {
   return <BondingCoinScreen page={page} verified={false} details={{ tagline: "A permanent coin", iconUrl: undefined, cover: null, links: [] }} slots={{
-    chart: <p>Chart fixture</p>, execution: <CoinExecution page={page} />,
+    chart: <CoinReturnStrip active="all" onRange={() => {}} />, execution: <CoinExecution page={page} />,
     activity: <p>Trades fixture</p>, holders: <p>Holders fixture</p>,
     theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
   }} />;
 }
 
-function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated") {
+function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated", moves?: Partial<Record<"1h" | "6h" | "24h" | "7d" | "all", number | null>>) {
   const page = coinScreenFixture(lifecycle);
   assert.ok(page.curve.state === "available");
   const coinType = page.curve.data.launch.coinType;
@@ -74,7 +76,19 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
     coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
     { coins: [row(coinType, over)], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
   );
+  if (moves) {
+    const market = fixtureCoinMarket({ coin_type: coinType });
+    client.setQueryData([...queryKeys.home.all, "market", coinType, "returns"], {
+      ...market, change_7d_bps: moves["7d"] ?? null, change_6h_bps: moves["6h"] ?? null, change_launch_bps: moves.all ?? null,
+      windows: Object.fromEntries(Object.entries(market.windows)
+        .map(([key, window]) => [key, { ...window, change_bps: moves[key as keyof typeof moves] ?? null }])),
+    });
+  }
   return new JSDOM(renderToStaticMarkup(withQueryClient(client, screen(page)))).window.document;
+}
+
+function chips(doc: Document): readonly string[] {
+  return [...doc.querySelectorAll('[data-return-window]')].map((one) => one.textContent ?? "");
 }
 
 function cell(doc: Document, label: string): string | undefined {
@@ -90,6 +104,23 @@ function checkRow(doc: Document, label: string): string | undefined {
   const panel = doc.querySelector('[aria-labelledby="coin-checks"]');
   return [...(panel?.querySelectorAll("dt") ?? [])].find((one) => one.textContent === label)?.parentElement?.textContent;
 }
+
+
+test("price returns run from one hour to launch and keep zero distinct from missing", () => {
+  const doc = paint({}, "migrated", { "1h": 120, "6h": -340, "7d": 810, all: 0 });
+  const shown = chips(doc);
+  assert.deepEqual(shown.slice(0, 2), ["1h+1.20%", "6h−3.40%"]);
+  assert.ok(shown[2]?.startsWith("1D"));
+  assert.equal(shown.slice(3).join(" "), "1W+8.10% Launch0.00%");
+  assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
+});
+
+test("missing returns keep their chart shortcuts available", () => {
+  const doc = paint({}, "migrated", { "1h": 120, "6h": null });
+  assert.deepEqual(chips(doc).slice(0, 2), ["1h+1.20%", "6h—"]);
+  assert.equal(chips(paint())[4], "Launch—");
+  assert.equal(doc.querySelectorAll("button[data-return-window]:enabled").length, 5);
+});
 
 // Breakage 4: Liquidity drawn from the FDV. Both are dollars and both shorten to "$NNK", so only a
 // fixture where they differ can tell them apart.
@@ -121,6 +152,27 @@ test("Top 10 is the ten largest wallets' share, not the dev's", () => {
   assert.equal(checkRow(doc, "Dev"), "Dev43%The dev holds 43%");
 });
 
+/*
+ * A coin still filling its curve does not draw this row at all, and that is the board's answer.
+ *
+ * Written because nothing had exercised the curve lifecycle here and "it is the same `rowFigures`
+ * path" looked like enough -- it was not. The row is the migrated page's: a curve coin gets the
+ * bonding progress block in its place, which is what `Coin.dc.html` draws and what the figures
+ * support. Liquidity is the reason it has to be this way round and not a row with dashes in it: a
+ * coin on its curve has no pool, so there is no depth to report, which is not a depth of zero.
+ *
+ * The chips and the pressure band are in the chart card and are drawn for both, so this is a
+ * statement about the row, not about live figures on a curve coin.
+ */
+test("a coin still on its curve draws the progress block, not the market row", () => {
+  const doc = paint({}, "live", { "1h": 120 });
+  assert.equal(doc.querySelector('[aria-label="Market overview"]'), null);
+  assert.equal(cell(doc, "Buyers"), undefined, "no row, so no cell -- not a cell with a dash in it");
+  assert.ok(doc.querySelector('[aria-label="Launch progress"]'), "the progress block stands in its place");
+  // The windows still move: the chips ride the chart header, which both lifecycles draw.
+  assert.ok(doc.body.textContent?.includes("1h+1.20%"), "the move chips are drawn on a curve coin too");
+});
+
 // The row, pinned whole and in order: a fact that moves, changes name or quietly leaves shows up here.
 test("the row reads the board's five and FDV, each figure against its own label", () => {
   const doc = paint();
@@ -142,10 +194,27 @@ test("the bar's buying side is the buying side, dollars and wallets both", () =>
   assert.equal(sell?.getAttribute("width"), "10");
   const buySide = doc.querySelector('[class*="pressureBuySide"]')?.textContent;
   const sellSide = doc.querySelector('[class*="pressureSellSide"]')?.textContent;
-  assert.equal(buySide, "90% buying3 wallets", "the buying side carries the buyers");
-  assert.equal(sellSide, "7 walletsselling 10%", "the selling side carries the sellers");
+  assert.equal(buySide, "Buying $9003 wallets", "the buying side carries the buyers");
+  assert.equal(sellSide, "7 wallets$100 Selling", "the selling side carries the sellers");
   const spoken = doc.querySelector("svg[class*=pressureTrack]")?.getAttribute("aria-label");
   assert.equal(spoken, "Buying 90% of the window's dollars, selling 10%");
+});
+
+// The board's middle figure. 900 bought against 100 sold is a net of +$800, and the window it is of
+// comes from the read, not from whatever range the chart is drawing: a trader who reads "net +$800"
+// under a weekly chart will take it for the week unless the line says which window it is.
+test("the net says which way the window leaned, and which window", () => {
+  const net = paint().querySelector('[class*="pressureNet"]')?.textContent;
+  assert.equal(net, `Net +$800 \u00b7 ${fixtureMarket().activity.window}`);
+});
+
+// A net of nothing carries no sign: a window that bought and sold the same did not lean, and "+$0"
+// says it leaned up. A losing window carries a true minus, not a hyphen, beside the percentages.
+test("a flat window and a selling window read as themselves", () => {
+  const same = { ...fixtureMarket().activity, buyers: 1, sellers: 1, bought: [trade("500")], sold: [trade("500")] };
+  assert.match(paint({ activity: same }).querySelector('[class*="pressureNet"]')?.textContent ?? "", /^Net \$0 /);
+  const down = { ...same, bought: [trade("100")], sold: [trade("900")] };
+  assert.match(paint({ activity: down }).querySelector('[class*="pressureNet"]')?.textContent ?? "", /^Net \u2212\$800 /);
 });
 
 // Breakage 3 of the bar: an unpriced side counted as nothing. Four wallets sold and the read could
@@ -153,19 +222,25 @@ test("the bar's buying side is the buying side, dollars and wallets both", () =>
 // not bought at all.
 test("a side the read could not price is not a side that sold nothing", () => {
   const doc = paint({ activity: { ...fixtureMarket().activity, buyers: 1, sellers: 4, bought: [trade("900")], sold: [trade(null)] } });
-  assert.equal(doc.querySelector('[class*="pressureBuySide"]'), null, "no split can be stated, so no bar is drawn");
+  assert.equal(doc.querySelector("rect[class*=pressureBuy]"), null, "no split can be stated, so no bar is drawn");
   assert.doesNotMatch(doc.body.textContent ?? "", /100% buying/);
+  assert.doesNotMatch(doc.body.textContent ?? "", /Net /, "and no net, which would be the same claim in dollars");
   // The band still holds its height, so the chart above it does not drop when a later read lands.
-  assert.ok(doc.querySelector("[class*=pressure][data-empty]"), "the empty band keeps its place");
+  // It holds it by carrying the filled row's own three cells, blank: a single blank span agreed with
+  // the filled row only while that row stayed one line, and measured at a 534px card it did not.
+  const band = doc.querySelector("[class*=pressure][data-empty]");
+  assert.ok(band, "the empty band keeps its place");
+  assert.equal(band.querySelectorAll('[class*="pressureBuySide"], [class*="pressureNet"], [class*="pressureSellSide"]').length, 3);
 });
 
 // A window with some unpriced trades states its split over what it could price, and says how many
 // it left out rather than folding them in at zero.
 test("a partly unpriced window counts what it can and says what it left out", () => {
   const doc = paint({ activity: { ...fixtureMarket().activity, buyers: 2, sellers: 2, bought: [trade("900"), trade(null)], sold: [trade("100")] } });
-  assert.equal(doc.querySelector('[class*="pressureBuySide"]')?.textContent, "90% buying2 wallets");
+  assert.equal(doc.querySelector('[class*="pressureBuySide"]')?.textContent, "Buying $9002 wallets");
   assert.match(doc.body.textContent ?? "", /1 trade left out: no price/);
 });
+
 
 // Breakages 6 and 7: the bands moved, and the verdict words swapped between states. Each case sits
 // on an edge, so a band that shifts by one basis point in either direction changes a word here.
@@ -173,14 +248,14 @@ test("the bands and their words, on the edges", () => {
   const clean = { bps: 400, sold: false };
   const stats = (top10Bps: number, dev: { bps: number; sold: boolean }) =>
     paint({ trader_stats: { top10_bps: top10Bps, dev, net_usd: null } });
-  assert.equal(verdictOf(stats(2_000, clean)), "Clean", "2,000bps of top-ten is the last clean reading");
-  assert.equal(verdictOf(stats(2_001, clean)), "Mixed", "a basis point past it is watched");
-  assert.equal(verdictOf(stats(4_000, clean)), "Mixed", "4,000bps is the last watched reading");
-  assert.equal(verdictOf(stats(4_001, clean)), "Risky", "past it, risky");
-  assert.equal(verdictOf(stats(1_000, { bps: 500, sold: false })), "Clean", "500bps of dev is clean");
-  assert.equal(verdictOf(stats(1_000, { bps: 501, sold: false })), "Mixed");
-  assert.equal(verdictOf(stats(1_000, { bps: 1_500, sold: false })), "Mixed", "1,500bps of dev is the last watched reading");
-  assert.equal(verdictOf(stats(1_000, { bps: 1_501, sold: false })), "Risky");
+  assert.equal(verdictOf(stats(2_499, clean)), "Clean", "2,499bps of top-ten is the last clean reading");
+  assert.equal(verdictOf(stats(2_500, clean)), "Mixed", "a basis point past it is watched");
+  assert.equal(verdictOf(stats(3_999, clean)), "Mixed", "3,999bps is the last watched reading");
+  assert.equal(verdictOf(stats(4_000, clean)), "Risky", "past it, risky");
+  assert.equal(verdictOf(stats(1_000, { bps: 499, sold: false })), "Clean", "499bps of dev is clean");
+  assert.equal(verdictOf(stats(1_000, { bps: 500, sold: false })), "Mixed");
+  assert.equal(verdictOf(stats(1_000, { bps: 1_199, sold: false })), "Mixed", "1,199bps of dev is the last watched reading");
+  assert.equal(verdictOf(stats(1_000, { bps: 1_200, sold: false })), "Risky");
   // A dev who has sold is risky whatever the share, and the word says so over a clean top ten.
   assert.equal(verdictOf(stats(1_000, { bps: 10, sold: true })), "Risky");
   assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 10, sold: true }, net_usd: null } }), "Dev"), "DevSoldThe dev has sold");

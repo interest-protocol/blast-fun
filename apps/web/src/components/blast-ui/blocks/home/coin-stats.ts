@@ -73,12 +73,22 @@ export type CoinCreator = Readonly<{
 }>;
 
 /**
- * A share of supply from basis points, short. Nothing for nothing: zero, negative or unknown is
- * null. A share under 0.1% reads "<0.1%", never "0%"; under 10% keeps one decimal ("4.5%"); the
- * rest is whole. Floored, so 99.96% never reads as a full 100%.
+ * A share of supply from basis points, short. A share under 0.1% reads "<0.1%", never "0%"; under
+ * 10% keeps one decimal ("4.5%"); the rest is whole. Floored, so 99.96% never reads as a full 100%.
+ *
+ * An exact zero is a figure and is drawn. Nothing is drawn only for nothing: unknown, or a negative
+ * share, which is not a quantity this can mean. Zero used to return null with them, so a coin with
+ * no snipers drew no Snipers row at all -- and a blank reads as "we do not know", which is a
+ * different and worse claim than "none". Zero snipers is good news a trader wants to see, and the
+ * board bands it clean. This is the same figure on Home's Insiders and Bundled rows, which answer
+ * it the same way for the same reason: one figure should not mean two things in two places.
+ *
+ * A floored zero is a different question and is not this function's. The holders read floors a
+ * share, so `0` there means "under 0.01%", and `holders-tape.ts` says so before asking this.
  */
 export function shareText(bps: number | null | undefined): string | null {
-  if (bps == null || !Number.isFinite(bps) || bps <= 0) return null;
+  if (bps == null || !Number.isFinite(bps) || bps < 0) return null;
+  if (bps === 0) return "0%";
   if (bps < 10) return "<0.1%";
   if (bps < 1_000) {
     const tenths = Math.floor(bps / 10);

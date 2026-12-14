@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { solidFresh } from "#web/components/launchpad/activity/solid-event.ts";
 import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
@@ -40,38 +40,56 @@ type CoinTrade = (NonNullable<ReturnType<typeof readTrade>> & { showCue: boolean
 export function useCoinTrade(coin: string | null, poolKey: string | null, checkpoint: number | null) {
   const { play } = useFeelSound();
   const [latest, setLatest] = useState<CoinTrade>(null);
-  const live = useRef(false);
-  const receive = useEffectEvent((frame: MarketTrade, activePool: string) => {
-    if (checkpoint !== null && frame.checkpoint < checkpoint) return;
+  const receive = useEffectEvent((frame: MarketTrade, activePool: string, live: boolean, prior: CoinTrade): CoinTrade => {
+    if (checkpoint !== null && frame.checkpoint < checkpoint) return prior;
     // A venue snapshot already includes every swap at its checkpoint.
-    if (frame.checkpoint === checkpoint && MIGRATOR_POOL_KEY.test(activePool)) return;
+    if (frame.checkpoint === checkpoint && MIGRATOR_POOL_KEY.test(activePool)) return prior;
     const tick = readTrade(frame, activePool);
-    if (tick) {
-      const receivedAt = performance.now();
-      const showCue = live.current && !frame.historical && solidFresh(frame.trade.timestampMs, Date.now());
-      setLatest((prior) => {
-        if (prior && compareEventCursors(prior.trade.cursor, tick.trade.cursor) >= 0) return prior;
-        return {
-          ...tick,
-          showCue,
-          receivedAt,
-          lastTrade: tick.side ? tick.trade : prior?.lastTrade ?? null,
-        };
-      });
-    }
+    if (!tick || (prior && compareEventCursors(prior.trade.cursor, tick.trade.cursor) >= 0)) return prior;
+    return {
+      ...tick,
+      showCue: live && !frame.historical && solidFresh(frame.trade.timestampMs, Date.now()),
+      receivedAt: performance.now(),
+      lastTrade: tick.side ? tick.trade : prior?.lastTrade ?? null,
+    };
   });
   useEffect(() => {
     const hub = tabMarketStream();
     if (!hub || !coin || !poolKey) return;
+    let live = false;
+    let current: CoinTrade = null;
+    // ChartStream consumes every trade independently. Show an isolated trade at once,
+    // but during bursts paint only the newest card summary and cue every 200 ms.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function publish() {
+      const shown = current;
+      setLatest(shown);
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (shown !== current) publish();
+      }, 200);
+    }
     const stop = hub.observe(coin, {
-      // The card's own pool: a cue shows once its trades stream, whatever the coin's other pool does.
       live(connected, pools) {
-        live.current = pools ? pools.get(poolKey) === "live" : connected;
-        if (!live.current) setLatest((prior) => prior?.showCue ? { ...prior, showCue: false } : prior);
+        live = pools ? pools.get(poolKey) === "live" : connected;
+        if (!live) {
+          clearTimeout(timer);
+          timer = undefined;
+          if (current?.showCue) current = { ...current, showCue: false };
+          setLatest(current);
+        }
       },
-      trade: (frame) => receive(frame, poolKey),
+      trade(frame) {
+        const next = receive(frame, poolKey, live, current);
+        if (next === current) return;
+        current = next;
+        if (timer === undefined) publish();
+      },
     });
-    return () => stop();
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
   }, [coin, poolKey]);
   useEffect(() => {
     if (touchAudioDevice() || !latest?.showCue || !latest.side || document.visibilityState === "hidden") return;

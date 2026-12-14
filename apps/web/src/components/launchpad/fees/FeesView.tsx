@@ -17,15 +17,8 @@ import styles from "./Fees.module.css";
 import { feesDisplay, type FeesState, type FeesView as FeesFigures } from "./fees-model";
 
 /** The coin's and its Quote's symbols and decimals; unknown decimals omit the amount. */
-export type FeeUnits = Readonly<{
-  symbol: string;
-  memeDecimals: number | null;
-  coinType?: string | null;
-  iconUrl?: string | null;
-  quoteSymbol: string;
-  quoteDecimals: number | null;
-  quoteType?: string | null;
-}>;
+import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
+export type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
 
 export type FeesViewProps = Readonly<{
   launchId: string;

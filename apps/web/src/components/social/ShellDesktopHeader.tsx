@@ -19,13 +19,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { DesktopHeader } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
-import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
-import { useIsDark } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 
 import { shellAccountMenu } from "./shell-account-menu.tsx";
@@ -74,10 +72,8 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
   const viewer = useSocialViewer();
   const warmProfile = useWarmProfile();
   const avatar = useViewerAvatar();
-  const dark = useIsDark();
   const { accountState, switchingWallet, signedIn } = session;
   const [menuOpen, setMenuOpen] = useState(false);
-  const [feedback, setFeedback] = useState(false);
 
   const logOut = () => {
     setMenuOpen(false);
@@ -87,14 +83,10 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
     });
   };
 
-  const { preferences, account } = shellAccountMenu({
-    dark, profileHref, onFeedback: () => setFeedback(true), hotkeys: extras.onHotkeys,
-  });
-
-  return <>
+  return (
     <DesktopHeader
       account={signedIn ? {
-        avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
+        avatar: avatar.src, avatarCard: avatar.card, menu: shellAccountMenu(profileHref), menuOpen,
         onMenuOpenChange: (open) => {
           setMenuOpen(open);
           if (open) {
@@ -106,15 +98,13 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
       } : null}
       accountState={accountState}
       buy={extras.buy}
-      guestMenu={preferences}
       lead={extras.lead}
       money={home || extras.money ? extras.money : live ? <ShellMoney trading={trading} /> : null}
       names={extras.names}
       onSignIn={() => { if (!run("openSignIn")) router.push(signInHref); }}
       switchingWallet={switchingWallet}
     />
-    <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} />
-  </>;
+  );
 }
 
 /**

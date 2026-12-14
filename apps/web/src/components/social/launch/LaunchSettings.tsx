@@ -22,7 +22,7 @@ import { edit, shown, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
 import { advancedRowOfIssue, amountsUnpriced, isCreatorRecipientIssue, launchFieldsLocked, launchStore, visibleIssues, type LaunchAdvancedRow } from "./launch-store";
 import { revealControl } from "./launch-reveal";
-import { Unit } from "./LaunchUnit";
+import { LaunchUnit as Unit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.tsx";
 import styles from "./launch-card.module.css";
 
 function keyedRecipients(rows: readonly LaunchRecipient[]): readonly { key: string; recipient: LaunchRecipient }[] {

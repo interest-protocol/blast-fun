@@ -93,3 +93,15 @@ test("a saved interval can adapt to this coin but a link or a new manual choice 
   await linked.render({ range: "all", interval: "1h" });
   assert.equal(linked.hooks.controls.chosen, true);
 });
+
+test("Launch restores the visible overview after zooming without saving it for other coins", async (t) => {
+  dom.window.history.replaceState(null, "", "/coin/x");
+  dom.window.localStorage.removeItem("blast.coin-chart.controls");
+  t.after(() => dom.window.localStorage.removeItem("blast.coin-chart.controls"));
+  const chart = harness(t);
+  await chart.render({ range: "all", interval: "1h" });
+  await act(async () => { chart.hooks.controls.commit({ range: "6h", interval: "5m" }, true, { range: "all", interval: "4h" }); });
+  await act(async () => { chart.hooks.controls.commit({ range: "all", interval: "15m" }); });
+  assert.deepEqual(chart.hooks.controls.controls, { range: "all", interval: "4h" });
+  assert.equal(new URLSearchParams(dom.window.localStorage.getItem("blast.coin-chart.controls") ?? "").has("interval.all"), false);
+});

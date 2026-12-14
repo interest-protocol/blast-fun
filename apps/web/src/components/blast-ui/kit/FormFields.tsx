@@ -3,6 +3,7 @@ import clsx from "clsx";
 import type { ComponentPropsWithRef } from "react";
 import type { ControlSize } from "../Button";
 import { ControlChevron } from "../ControlChevron";
+import variants from "./FormFields.module.css";
 import styles from "../Controls.module.css";
 
 type InputProps = Omit<ComponentPropsWithRef<"input">, "type" | "size" | "style"> & {
@@ -19,8 +20,8 @@ export function TextArea({ className, resize = "vertical", ...props }: Omit<Comp
   return <textarea {...props} data-ui-input="" data-ui-resize={resize === "none" ? "none" : undefined} className={clsx(styles.input, styles.textarea, className)} />;
 }
 
-export function SelectField({ className, size = "md", ...props }: Omit<ComponentPropsWithRef<"select">, "size" | "style"> & { size?: ControlSize }) {
-  return <span data-ui-select="" className={clsx(styles.selectField, className)}>
+export function SelectField({ className, size = "md", variant, ...props }: Omit<ComponentPropsWithRef<"select">, "size" | "style"> & { size?: ControlSize; variant?: "inline" }) {
+  return <span data-ui-select="" className={clsx(styles.selectField, variant && variants[variant], className)}>
     <select {...props} data-ui-input="" data-ui-size={size} className={clsx(styles.input, styles.selectInput)} />
     <ControlChevron />
   </span>;

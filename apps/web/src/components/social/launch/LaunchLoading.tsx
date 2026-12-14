@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { LaunchOverview } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -20,11 +21,7 @@ export function LaunchLoading() {
 export function LaunchLoadingFields() {
   return (
     <SkeletonRegion className={clsx(kitSlots.card, styles.card, lcx(launchSlots.wait))} label="Loading launch settings">
-      <dl className={styles.summary}>
-        {["Opening FDV", "Graduation FDV", "Required"].map(label => (
-          <div key={label}><dt><SkeletonText>{label}</SkeletonText></dt><dd><SkeletonText>000.00</SkeletonText></dd></div>
-        ))}
-      </dl>
+      <LaunchOverview loading />
       <div className={styles.identity}>
         <SkeletonBox className={clsx(styles.logoCol, styles.waitLogo)} />
         <div className={styles.names}>
@@ -37,7 +34,7 @@ export function LaunchLoadingFields() {
         </div>
         <div className={styles.links}><SkeletonBox className={styles.waitInput} /></div>
       </div>
-      <div className={styles.pair}><span className={styles.pairLabel}><SkeletonText>Trading pair</SkeletonText></span><SkeletonBox className={styles.waitPair} /></div>
+      <div className={styles.pair}><span className={styles.pairLabel}><SkeletonText>Trading pair</SkeletonText></span><SkeletonBox className={styles.waitInput} /></div>
       <div className={styles.options}>
         <div className={styles.buy}>
           <div className={styles.quantumName}><SkeletonText>First buy</SkeletonText></div>

@@ -14,7 +14,7 @@ import { SellReturn } from "../../../SellReturn.tsx";
 import { sellReturnLabel } from "../../../sell-return.ts";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
-import { LogOutIcon, ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
+import { LogOutIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import {
   KitMenu,
@@ -54,10 +54,7 @@ export type DesktopBuy = Readonly<{
   big?: boolean;
 }>;
 
-/**
- * An account menu row: a page (`href`) or an action that opens a sheet (`onPress`, e.g. Feedback).
- */
-export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & (Readonly<{ href: string; prefetch?: boolean }> | Readonly<{ onPress: () => void }>);
+export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode; href: string; prefetch?: boolean }>;
 
 export type DesktopHeaderProps = Readonly<{
   /** The latest buy; null before the first one arrives (the pill stays out). */
@@ -93,14 +90,12 @@ export type DesktopHeaderProps = Readonly<{
   money?: ReactNode;
   accountState?: HeaderAccountState;
   switchingWallet?: boolean;
-  guestMenu?: readonly DesktopAccountItem[];
   onSignIn?: () => void;
 }>;
 
 /**
  * The desktop Home bar: the live buy pill centred on it; on the right, money (balance and ⚡ Preset),
- * then you (the address pill and the account menu). Signed out, Sign in and optional preferences
- * stand in for you. When the bar narrows, the buy pill steps out first.
+ * then you (the address pill and the account menu). Guests see Sign in. When the bar narrows, the buy pill steps out first.
  */
 export function DesktopHeader({
   buy,
@@ -109,7 +104,6 @@ export function DesktopHeader({
   money,
   accountState = account ? "signed-in" : "guest",
   switchingWallet = false,
-  guestMenu,
   onSignIn,
   names,
 }: DesktopHeaderProps) {
@@ -138,12 +132,9 @@ export function DesktopHeader({
             ) : accountState === "signed-in" && account ? (
               <AccountMenu account={account} switchingWallet={switchingWallet} />
             ) : (
-              <>
-                <KitButton aria-disabled={accountState === "guest-pending" || undefined} className={styles.signIn} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest-pending" ? undefined : onSignIn}>
-                  Sign in
-                </KitButton>
-                {guestMenu?.length ? <AccountMenu account={{ menu: guestMenu }} guest /> : null}
-              </>
+              <KitButton aria-disabled={accountState === "guest-pending" || undefined} className={styles.signIn} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest-pending" ? undefined : onSignIn}>
+                Sign in
+              </KitButton>
             )}
           </div>
         </div>
@@ -165,13 +156,11 @@ export function DesktopMoneySkeleton({ guest = false, switching }: Readonly<{ gu
 
 function AccountMenu({
   account,
-  guest = false,
   switchingWallet = false,
-}: Readonly<{ account: NonNullable<DesktopHeaderProps["account"]>; guest?: boolean; switchingWallet?: boolean }>) {
+}: Readonly<{ account: NonNullable<DesktopHeaderProps["account"]>; switchingWallet?: boolean }>) {
   const id = useId();
   const [own, setOwn] = useState(false);
   const shown = !switchingWallet && (account.menuOpen ?? own);
-  const label = guest ? "Preferences" : "Account";
   // The board lands on the first row when the menu opens.
   useLandFocus(shown, id, ".mm-i");
   return (
@@ -184,17 +173,17 @@ function AccountMenu({
         open={shown}
       >
         <KitMenuTrigger
-          aria-label={label}
-          data-header-profile={guest ? undefined : ""}
+          aria-label="Account"
+          data-header-profile=""
           disabled={switchingWallet}
           className={clsx(kitSlots.accountTrigger, styles.ball)}
         >
-          {guest ? <SettingsIcon /> : <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>}
+          <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>
         </KitMenuTrigger>
-        <KitMenuPopup aria-label={label} className={kitSlots.accountMenu} id={id}>
-          {account.menu.map((item) => "onPress" in item
-            ? <KitMenuItem icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
-            : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>)}
+        <KitMenuPopup aria-label="Account" className={kitSlots.accountMenu} id={id}>
+          {account.menu.map((item) => (
+            <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>
+          ))}
           {account.onLogOut ? <>
             <KitMenuSeparator />
             <KitMenuItem className={kitSlots.logOut} icon={<LogOutIcon />} onClick={account.onLogOut}>

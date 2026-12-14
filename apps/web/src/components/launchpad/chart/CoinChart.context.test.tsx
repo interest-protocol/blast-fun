@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { installNoopCanvas, installTestDom, waitFor } from "#web/test/fixtures/social/test-dom.ts";
 import { sameOriginFetch, testMarketRoutes } from "#web/test/fixtures/modules/launchpad-market/testing.ts";
-import type { ChartSource } from "./chart-client.ts";
+import type { ChartSnapshot, ChartSource } from "./chart-client.ts";
 
 const dom = installTestDom();
 installNoopCanvas(dom);
@@ -25,6 +25,7 @@ const source: ChartSource = {
 const hour = 3_600_000;
 const now = Math.floor(sample.provenance.timestamp_ms / hour) * hour;
 const cases = [
+  { title: "expired cached history is inspectable but never claims a latest price during refresh", scenario: "expiredSeed" },
   { title: "a stale seed can widen after a fresh recovery", scenario: "staleSeed" },
   { title: "a quiet inherited range reveals older activity without rewriting the URL", scenario: "fit" },
   { title: "a manual interval wins over an in-flight range widening", scenario: "manual" },
@@ -52,6 +53,8 @@ function MarkerReturns() {
 }
 
 async function openTraderCard(container: HTMLElement, crowded: boolean) {
+  const toggle = container.querySelector<HTMLButtonElement>('[data-compact-chart] button[role="switch"]');
+  if (toggle?.getAttribute("aria-checked") === "false") await act(async () => toggle.click());
   const marker = await waitFor(() => container.querySelector<HTMLElement>(crowded ? 'button[aria-label^="+"]' : "[data-anonymous]"), "trader marker", 3_000);
   await act(async () => { marker.focus(); marker.click(); });
   const card = await waitFor(() => document.querySelector('[role="dialog"]'), "open trader card", 2_000);
@@ -96,6 +99,15 @@ async function inspectPendingChart(container: HTMLElement, scenario: typeof case
   }
 }
 
+function agedSnapshot(seed: ChartSnapshot, scenario: string): ChartSnapshot {
+  if (scenario === "expiredSeed") {
+    seed = { ...seed, pools: seed.pools.map(([pool, read]) => [pool, { ...read, section: read.section.state === "available"
+        ? { ...read.section, provenance: { ...read.section.provenance, timestampMs: now - hour } } : read.section }] as const) };
+  }
+  if (scenario === "staleSeed") seed = { ...seed, pools: seed.pools.map(([pool, read]) => [pool, { ...read, section: read.section.state === "available" ? { ...read.section, state: "stale", reason: "delayed" } : read.section }] as const) };
+  return seed;
+}
+
 for (const { title, scenario } of cases) {
   const controls = { range: "24h", interval: "5m" } as const;
   const candidate = "15m";
@@ -117,12 +129,13 @@ for (const { title, scenario } of cases) {
     t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => width);
     const people = markerTrades(scenario);
     const marker = people !== null;
-    if (scenario === "hold" || marker) {
+    if (scenario === "hold" || scenario === "expiredSeed" || marker) {
       t.mock.getter(dom.window.HTMLElement.prototype, "offsetWidth", () => width);
       for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
     }
     window.history.replaceState(null, "", "/coin/test");
     const gate = Promise.withResolvers<void>();
+    let refreshing = false;
     let requested = 0;
     let returned = false;
     const venueIntervals: string[] = [];
@@ -132,6 +145,11 @@ for (const { title, scenario } of cases) {
       if (url.pathname.endsWith("/status")) return Response.json({ provenance });
       assert.ok(url.pathname.endsWith("/candles"), url.pathname);
       const interval = url.searchParams.get("interval");
+      if (scenario === "expiredSeed" && refreshing) {
+        requested++;
+        await gate.promise;
+        return new Response(null, { status: 503 });
+      }
       if (interval === candidate) {
         requested += 1;
         await gate.promise;
@@ -152,7 +170,8 @@ for (const { title, scenario } of cases) {
     t.mock.method(globalThis, "fetch", fetcher);
     let seed = await readChartSnapshot(source, controls, browserMarketDependencies(null, fetcher), now);
     assert.equal(seed.pools[0]?.[1].section.state, "available");
-    if (scenario === "staleSeed") seed = { ...seed, pools: seed.pools.map(([pool, read]) => [pool, { ...read, section: read.section.state === "available" ? { ...read.section, state: "stale", reason: "delayed" } : read.section }] as const) };
+    refreshing = scenario === "expiredSeed";
+    seed = agedSnapshot(seed, scenario);
     const container = document.body.appendChild(document.createElement("div"));
     container.setAttribute("data-blast-ui", "");
     const root = createRoot(container);
@@ -166,11 +185,21 @@ for (const { title, scenario } of cases) {
       </WalletTradesProvider>
     </AppRouterContext>));
     const intervals = () => container.querySelector('[aria-label="Candle interval"]')!;
-    const selected = () => intervals()?.querySelector('[aria-pressed="true"]')?.textContent;
+    const selected = () => intervals()?.querySelector('[role="radio"][aria-checked="true"]')?.textContent;
+    if (scenario === "expiredSeed") {
+      const plot = await waitFor(() => container.querySelector<HTMLElement>("[data-kline-plot]"), "inspectable history");
+      assert.ok(requested > 0);
+      assert.match(container.textContent ?? "", /Reconnecting/);
+      assert.equal(container.querySelector("[data-latest-bar]"), null);
+      await act(async () => { gate.resolve(); await new Promise(resolve => setImmediate(resolve)); });
+      assert.equal(container.querySelector("[data-latest-bar]"), null);
+      await act(async () => plot.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+      await waitFor(() => container.querySelector("[data-kline-readout]"), "historical inspection");
+      return;
+    }
     if (scenario === "staleSeed") {
-      assert.equal(requested, 0, "stale data does not judge the range");
-      const refresh = await waitFor(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Try again" || button.textContent === "Refresh chart"), "chart recovery");
-      await act(async () => refresh.click());
+      assert.doesNotMatch(container.textContent ?? "", /Try again|Last update/);
+      await waitFor(() => requested > 0, "delayed history recovers without a click", 2_000);
     }
     await waitFor(() => requested, "automatic wider range", 2_000);
     if (resizing) {

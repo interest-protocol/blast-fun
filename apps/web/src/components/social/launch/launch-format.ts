@@ -12,15 +12,7 @@ export function creatorRecipientLabel(draft: LaunchDraft): string | null {
   return null;
 }
 
-/** A whole-coin figure, short: `10.2K`, `1.25M`, `840`, and to 4 places under 1 (`0.0228` hashiBTC). */
-export function compact(value: number): string {
-  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: compactPlaces(value) }).format(value);
-}
-
-function compactPlaces(value: number): number {
-  if (value >= 1_000) return 1;
-  return value >= 1 ? 2 : 4;
-}
+export { compact } from "#web/components/blast-ui/blocks/launch/launch-format.ts";
 
 /**
  * A typed amount in its quote: `4,800`, `0.0187`; `—` while empty. Every

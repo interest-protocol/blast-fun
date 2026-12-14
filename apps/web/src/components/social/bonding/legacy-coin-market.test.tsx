@@ -68,9 +68,9 @@ test("a V1 coin opens its shared chart on market cap while circulating supply lo
   const unit = () => container.querySelector('[aria-label="Chart unit"]');
   // 750 circulating coins at $2 each. Total supply would yield $2,000.
   await waitFor(() => container.querySelector('[class*="marketPrice"] strong')?.textContent === "$1.5K", "the circulating market cap");
-  assert.equal(unit()?.querySelector('[aria-pressed="true"]')?.textContent, "MCap");
+  assert.equal(unit()?.querySelector('[role="radio"][aria-checked="true"]')?.textContent, "MCap");
   assert.match(container.querySelector("[data-kline-plot]")?.getAttribute("aria-label") ?? "", /market cap in USD/);
-  const price = [...unit()?.querySelectorAll<HTMLButtonElement>("button") ?? []].find((button) => button.textContent === "Price");
+  const price = [...unit()?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []].find((button) => button.textContent === "Price");
   assert.ok(price);
   await act(async () => price.click());
   assert.match(heading() ?? "", /^Price/);

@@ -7,7 +7,7 @@ import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 
 type Balances = Readonly<Record<string, bigint>>;
 
-const Held = createContext<Balances>({});
+const Held = createContext<Readonly<{ wallet: string | null; balances: Balances }> | null>(null);
 const Publish = createContext<((coinType: string | null, atoms: bigint | null, wallet: string) => void) | null>(null);
 const NONE = BigInt(0);
 const EMPTY: Balances = {};
@@ -43,7 +43,7 @@ export function HeldBalanceProvider({ children }: Readonly<{ children: ReactNode
   const [store, setStore] = useState<Readonly<{ owner: Owner | null; wallet: string | null; balances: Balances }>>({ owner, wallet: null, balances: EMPTY });
   // Signing out forgets the account, so the next one to sign in never matches it while its callsign loads.
   if (!owner && store.owner) setStore({ owner: null, wallet: null, balances: EMPTY });
-  const balances = sameOwner(store.owner, owner) ? store.balances : EMPTY;
+  const held = sameOwner(store.owner, owner) ? store : null;
   // Rails publish from passive effects, after this layout effect: a read lands with the account it was made for.
   // A ref, not a dependency, so a new account does not make every rail publish its last account's balance again.
   const ownerRef = useRef(owner);
@@ -62,7 +62,7 @@ export function HeldBalanceProvider({ children }: Readonly<{ children: ReactNode
       return { owner: at, wallet, balances: { ...current.balances, [coinType]: atoms } };
     });
   });
-  return <Publish value={publish}><Held value={balances}>{children}</Held></Publish>;
+  return <Publish value={publish}><Held value={held}>{children}</Held></Publish>;
 }
 
 /**
@@ -79,11 +79,10 @@ export function usePublishHeldBalance(coinType: string | null, atoms: bigint | n
   }, [publish, key, atoms, address]);
 }
 
-/** Whether a rail on screen has seen the wallet holding `coinType`: "unknown" until one has read it. */
-export function useHeldCoin(coinType: string | null): "holds" | "none" | "unknown" {
-  const balances = useContext(Held);
+/** Pair the balance with the canonical address from the very same rail read. */
+export function useHeldCoin(coinType: string | null): Readonly<{ address: string; atoms: bigint }> | null {
+  const held = useContext(Held);
   const key = canonical(coinType);
-  const atoms = key ? balances[key] : undefined;
-  if (atoms === undefined) return "unknown";
-  return atoms > NONE ? "holds" : "none";
+  const atoms = held && key ? held.balances[key] : undefined;
+  return held?.wallet && atoms !== undefined && atoms > NONE ? { address: held.wallet, atoms } : null;
 }

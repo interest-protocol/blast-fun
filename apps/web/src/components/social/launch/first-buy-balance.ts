@@ -1,5 +1,4 @@
 import { hashKey, type QueryClient } from "@tanstack/react-query";
-import { amtExact } from "@blast/core/lib/exact-amount.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
@@ -12,7 +11,7 @@ function firstBuyBalance(portfolio: SocialPortfolio | undefined, quote: string) 
   const atoms = quote === SUI_COIN_TYPE ? portfolio.balances?.sui.atoms
     : quote === USDC_COIN_TYPE ? portfolio.balances?.usdc.atoms
     : portfolio.coins?.find(coin => coin.coin_type === quote)?.balance;
-  return atoms == null ? null : amtExact({ n: BigInt(atoms), scale: currency.decimals }, "floor");
+  return atoms == null ? null : BigInt(atoms);
 }
 
 export type WalletSource = Readonly<{
@@ -38,7 +37,7 @@ export function balanceSource(client: QueryClient, { address, checkSigner, quote
       if (signer) {
         const verified = client.getQueryState(signer);
         if (!verified?.data || verified.status !== "success" || verified.isInvalidated || verified.fetchStatus !== "idle") return null;
-        return amtExact({ n: verified.data.atoms, scale: 9 }, "floor");
+        return verified.data.atoms;
       }
       const read = client.getQueryState(scoped) ?? (fallback && client.getQueryState(fallback));
       if (read?.status !== "success" || read.isInvalidated) return null;
