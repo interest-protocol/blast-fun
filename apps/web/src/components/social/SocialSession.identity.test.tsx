@@ -254,6 +254,55 @@ test("the shared client reads and acts as the chosen account while both sign-ins
   }
 });
 
+test("only the verified principal's first pending account can warm the portfolio", async (t) => {
+  const { useWalletSession } = await import("./WalletSession");
+  const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
+  const auth = { ...privy, user: { id: "principal-A", linkedAccounts: [] } };
+  Object.assign(globalThis, {
+    window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true, t013Privy: auth,
+  });
+  const root = createRoot(document.getElementById("mount")!);
+  const client = new QueryClient();
+  const response = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, "fetch", () => response.promise);
+  let current!: ReturnType<typeof useSocialAccount>;
+  let wallet!: ReturnType<typeof useWalletSession>;
+  function Probe() {
+    current = useSocialAccount();
+    wallet = useWalletSession();
+    return null;
+  }
+  const render = () => act(async () => root.render(
+    <QueryProvider client={client}><SocialSession><Probe /></SocialSession></QueryProvider>,
+  ));
+  const candidate = { address: `0x${"a".repeat(64)}`, sessionIdentity: "principal-A" };
+  try {
+    await render();
+    assert.equal(current.pendingPortfolioWallet, undefined);
+    await act(async () => wallet.activateVerified!("privy", candidate));
+    assert.equal(current.status, "loading");
+    assert.equal(current.pendingPortfolioWallet, candidate.address);
+    auth.user.id = "principal-B";
+    await render();
+    assert.equal(current.sessionIdentity, "principal-B");
+    assert.equal(current.pendingPortfolioWallet, undefined);
+    auth.user.id = "principal-A";
+    await render();
+    assert.equal(current.pendingPortfolioWallet, undefined, "a discarded hint never returns");
+    await act(async () => wallet.activateVerified!("privy", candidate));
+    assert.equal(current.pendingPortfolioWallet, candidate.address);
+    await act(async () => response.resolve(Response.json({}, { status: 503 })));
+    await waitFor(() => current.status === "error", "account refusal");
+    assert.equal(current.pendingPortfolioWallet, undefined);
+    assert.equal(current.account, null);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    dom.window.close();
+    Reflect.deleteProperty(globalThis, "t013Privy");
+  }
+});
+
 const privySeedDid = "did:privy:seed-a";
 const seededAccount = {
   account_id: ACCOUNT_A,

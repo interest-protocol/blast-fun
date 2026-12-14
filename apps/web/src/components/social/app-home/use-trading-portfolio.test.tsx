@@ -188,27 +188,35 @@ const embedded = `0x${"a".repeat(64)}`;
 const external = `0x${"b".repeat(64)}`;
 const second = `0x${"c".repeat(64)}`;
 
-for (const [scenario, session, candidate, signer] of [
+for (const [scenario, session, candidate, signer, switching = false] of [
   ["Privy with a linked wallet", "did:privy:test", embedded, embedded],
   ["direct wallet", "wallet", external, external],
+  ["switch to Privy", "did:privy:test", embedded, embedded, true],
+  ["switch to direct wallet", "wallet", external, external, true],
   ["expired summary", "wallet", external, external],
-  ["a different listed signer", "wallet", external, embedded],
-  ["an unlisted signer", "wallet", external, second],
+  ["a different listed signer", "wallet", external, embedded, true],
+  ["an unlisted signer", "wallet", external, second, true],
+  ["switch with two external wallets", "wallet", external, external, true],
   ["two external wallets", "wallet", undefined, second],
 ] as const) {
   test(`summary during signer verification: ${scenario}`, async (t) => {
     const { fixtureWallet } = await import("../../../../test/fixtures/social/trade/trade-fixtures.ts");
     const { useHomeWalletPortfolio } = await import("./use-trading-portfolio");
     const { portfolioQuery, PORTFOLIO_STALE_MS } = await import("../queries");
-    const client = createTestQueryClient();
+    const { GC_MS } = await import("#web/lib/query/client.ts");
+    // Match the real client while an early prefetch has no active observers.
+    const client = createTestQueryClient({ queries: { gcTime: GC_MS } });
+    const slowSummary = scenario === "switch with two external wallets";
+    const summary = Promise.withResolvers<void>();
     const gate = Promise.withResolvers<void>();
     const reads: (string | null)[] = [];
+    let aborts = 0;
     let verifying = false;
     const wallets = [
       { kind: "embedded", address: embedded }, { kind: "external", address: external },
-      ...(candidate ? [] : [{ kind: "slush", address: second }]),
+      ...(candidate && !slowSummary ? [] : [{ kind: "slush", address: second }]),
     ];
-    t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), "https://blast.test");
       if (url.pathname === "/api/social/me/wallet") {
         verifying = true;
@@ -218,6 +226,10 @@ for (const [scenario, session, candidate, signer] of [
       if (url.pathname !== "/api/social/me/portfolio") return Response.json({});
       const wallet = url.searchParams.get("wallet");
       reads.push(wallet);
+      if (slowSummary) {
+        init?.signal?.addEventListener("abort", () => { aborts++; });
+        await summary.promise;
+      }
       return Response.json({
         balances: { sui: { atoms: wallet === external ? "1" : "2", usd: null }, usdc: { atoms: "0", usd: null } },
         positions: [], commitments: null, coins: [], vesting: null, totals: null, trend: null, prices_as_of_ms: null,
@@ -232,17 +244,27 @@ for (const [scenario, session, candidate, signer] of [
       return null;
     }
     const root = createRoot(document.createElement("div"));
-    t.after(async () => { gate.resolve(); await act(async () => root.unmount()); client.clear(); });
+    t.after(async () => { gate.resolve(); summary.resolve(); await act(async () => root.unmount()); client.clear(); });
     const token = async () => session === "wallet" ? null : "token";
     const account = { account_id: "acct", wallets };
-    await act(async () => root.render(withQueryClient(client,
-      <SocialViewerProvider signedIn sessionIdentity={session} callsign="kai" getAccessToken={token}>
-        <SocialAccountContext value={{ status: "ready", account: account as never, refresh() {} }}>
+    const render = (loading: boolean) => act(async () => root.render(withQueryClient(client,
+      <SocialViewerProvider signedIn sessionPending={loading} sessionIdentity={session} callsign={loading ? null : "kai"} getAccessToken={token}>
+        <SocialAccountContext value={loading
+          ? { status: "loading", account: null, pendingPortfolioWallet: candidate, refresh() {} }
+          : { status: "ready", account: account as never, refresh() {} }}>
           <Probe /><Probe />
         </SocialAccountContext>
       </SocialViewerProvider>)));
     const key = portfolioQuery(token, undefined, true, candidate).queryKey;
-    await waitFor(() => verifying && (!candidate || client.getQueryState(key)?.status === "success"), "overlapping reads", 5000);
+    if (switching) {
+      await render(true);
+      await waitFor(() => slowSummary ? reads.length : client.getQueryState(key)?.status === "success", "summary while account is pending", 3000);
+      assert.deepEqual(reads, [candidate]);
+      assert.equal(verifying, false, "signer validation still needs the account");
+      assert.deepEqual([...output], [JSON.stringify([null, null, false])]);
+    }
+    await render(false);
+    await waitFor(() => verifying && (slowSummary || !candidate || client.getQueryState(key)?.status === "success"), "overlapping reads", 5000);
     const expected = candidate ? [candidate] : [];
     assert.deepEqual(reads, expected);
     const hidden = JSON.stringify([null, null, false]);
@@ -252,13 +274,18 @@ for (const [scenario, session, candidate, signer] of [
       expected.push(signer);
     }
     gate.resolve();
+    if (slowSummary) {
+      await waitFor(() => output.has(JSON.stringify([signer, null, false])), "signer while portfolio is pending", 3000);
+      assert.equal(aborts, 0, "the account response must not cancel the verified wallet read");
+      summary.resolve();
+    }
     await act(async () => settleQueries(client));
     const listed = wallets.some(({ address }) => address === signer);
     if (listed && signer !== candidate) expected.push(signer);
     assert.deepEqual(reads, expected);
     const ready = JSON.stringify([signer, signer === external ? "1" : "2", true]);
     // When the verified signer differs, its own summary may still be loading.
-    if (listed && signer !== candidate) output.delete(JSON.stringify([signer, null, false]));
+    if (listed && (slowSummary || signer !== candidate)) output.delete(JSON.stringify([signer, null, false]));
     assert.deepEqual([...output], listed ? [hidden, ready] : [hidden]);
   });
 }
