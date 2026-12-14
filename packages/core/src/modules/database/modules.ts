@@ -171,6 +171,8 @@ export const TABLE_OWNERSHIP = {
   "presale-lifecycle": ["presale_lifecycle_records"],
   social: [
     "presale_reward_blacklists",
+    "social_telegram_links",
+    "social_telegram_updates",
     "social_blast_workspaces",
     "social_blast_workspace_writers",
     "social_presale_pins",

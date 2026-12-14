@@ -255,6 +255,11 @@ export class PostgresSocialAccounts implements SocialAccountLoader {
     this.#createId = options.createId ?? randomUUID;
   }
 
+  /** Read an existing account without provisioning a Mission Control member's social row. */
+  async resolveExisting(did: string): Promise<SocialAccount | null> {
+    return account(await this.#read(did));
+  }
+
   async resolve(did: string): Promise<SocialAccount | null> {
     const first = await this.#read(did);
     if (first.account_id || !first.member_profile_id) return account(first);

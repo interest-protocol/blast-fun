@@ -1,3 +1,4 @@
+import { telegramConfig } from "@blast/server/modules/social/telegram/config.ts";
 import { z } from "zod";
 
 import { parseBlastTradeFee, type BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
@@ -71,6 +72,7 @@ type Environment = Readonly<Record<string, string | undefined>>;
 export type RuntimeConfig = Readonly<{
   siteOrigin: string;
   /** Null keeps account telemetry off; invalid enabled settings refuse requests. */
+  telegram: ReturnType<typeof telegramConfig>;
   accountActivity: AccountActivitySettings;
   /** `RATE_LIMIT_SUBJECT_PEPPER`: keys every rate-limit subject hash. */
   subjectPepper: string;
@@ -169,6 +171,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
 
   return {
     siteOrigin: requiredSiteOrigin(environment),
+    telegram: telegramConfig(environment),
     accountActivity: accountActivityConfig(environment),
     subjectPepper: requiredSecret(environment, "RATE_LIMIT_SUBJECT_PEPPER"),
     launchpadSubjectPepper: requiredSecret(environment, "LAUNCHPAD_SUBJECT_PEPPER"),

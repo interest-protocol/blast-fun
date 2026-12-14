@@ -152,6 +152,8 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_referral_events: ["blast_social:SELECT", "blast_watcher:INSERT,SELECT", "blast_web:SELECT"],
   social_referral_payments: [],
   social_product_feedback: ["blast_web:SELECT"],
+  social_telegram_links: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
+  social_telegram_updates: ["blast_web:DELETE,INSERT,SELECT"],
   social_blast_workspaces: ["blast_web:INSERT,SELECT,UPDATE"],
   social_blast_workspace_writers: ["blast_web:INSERT,SELECT,UPDATE"],
   social_accounts: ["blast_replica:SELECT", "blast_watcher:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
