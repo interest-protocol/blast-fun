@@ -114,3 +114,19 @@ for (const width of [390, 1414]) {
     assert.equal(chart.getOverlays({ groupId: "graduation" }).length, 0, "an inactive migration interval is not pinned to a different candle");
   });
 }
+
+test("chart navigation respects Data Saver and exposes the resolved canvas for the first render", async () => {
+  const { warmCoinChart, warmedCoinChart } = await import("./warm-coin-chart.ts");
+  const connection = Object.getOwnPropertyDescriptor(navigator, "connection");
+  try {
+    Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: true } });
+    await warmCoinChart();
+    assert.equal(warmedCoinChart(), undefined);
+    Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: false } });
+    await warmCoinChart();
+    assert.equal(warmedCoinChart(), KLineCoinChart);
+  } finally {
+    if (connection) Object.defineProperty(navigator, "connection", connection);
+    else Reflect.deleteProperty(navigator, "connection");
+  }
+});

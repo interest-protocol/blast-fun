@@ -50,13 +50,14 @@ import { CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, rangeInterval, rangeInt
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
+import { warmedCoinChart } from "#web/components/charts/kline/warm-coin-chart.ts";
 import klineStyles from "#web/components/charts/kline/KLineCoinChart.module.css";
 import { HIDDEN_AMOUNT, NO_VALUE, venueName } from "@blast/core/lib/format.ts";
 
 export const PRICE_HISTORY_UNAVAILABLE = "Price history couldn’t load.";
 
 /** The coin page's chart library loads only when a chart is on screen. */
-const KLineCoinChart = dynamic(() => import("#web/components/charts/kline/KLineCoinChart.tsx"), {
+const LazyCoinChart = dynamic(() => import("#web/components/charts/kline/KLineCoinChart.tsx"), {
   ssr: false,
   loading: () => <div data-timing-state="pending"><CompactPlotLoading /></div>,
 });
@@ -547,6 +548,8 @@ function ChartFigure({ contextFrom, drawn, migrationAt, venuePoolKey, geometry, 
   tradeUsd?: string | null;
   marketCap?: boolean;
 }>) {
+  // Keep the chosen component stable so a late import cannot remount a chart under inspection.
+  const [KLineCoinChart] = useState(() => warmedCoinChart() ?? LazyCoinChart);
   const deployer = useLaunchWallet();
   const activity = useWalletTrades();
   const liveTrade = useCandleTrade();

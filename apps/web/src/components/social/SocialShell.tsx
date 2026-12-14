@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
 
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
+import { warmCoinChart } from "#web/components/charts/kline/warm-coin-chart.ts";
 import { useWarmProfile } from "./use-warm-profile";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import { HeaderExtrasProvider } from "#web/components/blast-ui/header-extras.tsx";
@@ -82,17 +83,11 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
   return <ToastProvider><CurveTradeSetupContext value={curveTrade}><PresetPrefsProvider initial={initialPreset}><SocialShellContent {...props} /></PresetPrefsProvider></CurveTradeSetupContext></ToastProvider>;
 }
 
-function warmCoinChart() {
-  // Overlap chart code with the route and history. Only a committed navigation pays for it.
-  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
-  void import("#web/components/charts/kline/KLineCoinChart.tsx").catch(() => undefined);
-}
-
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
   return <RouteFeedback onBegin={pathname => {
     if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
-    warmCoinChart();
+    void warmCoinChart();
   }}>{children}</RouteFeedback>;
 }
 
