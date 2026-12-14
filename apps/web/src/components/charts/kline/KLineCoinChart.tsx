@@ -127,7 +127,11 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     // The library's own high and low are over [realFrom, realTo): the same bars.
     const visible = current.getDataList().slice(Math.max(0, realFrom), realTo).map((bar) => ({ ...bar, volume: bar.volume ?? 0 }));
     const y = (value: number) => (current.convertToPixel({ value }, { paneId: "candle_pane" }) as Partial<{ y: number }>).y ?? null;
-    const next = priceMarks(visible, tag.current, y, current.getSize("candle_pane", "yAxis")?.height ?? 0);
+    // Adding the volume pane can shrink the price axis after the host's
+    // resize callback. Measure the settled axis before reserving readout space.
+    const height = current.getSize("candle_pane", "yAxis")?.height;
+    if (height && height !== pricePane) setPricePane(height);
+    const next = priceMarks(visible, tag.current, y, height ?? 0);
     setMarks((shown) => shown.high === next.high && shown.low === next.low ? shown : next);
   });
   // The library lays out in microtasks after a change; the next frame is after all of them.
@@ -200,7 +204,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       width = element.clientWidth;
       // The library lays out in a microtask; read the pane after it.
       queueMicrotask(() => {
-        setPricePane(created.getSize("candle_pane")?.height ?? null);
+        readMarksAfterLayout();
         if (widened && !moved.current && chart.current === created) { fitBars(created, element, created.getDataList().length, true); moved.current = false; }
       });
     });
