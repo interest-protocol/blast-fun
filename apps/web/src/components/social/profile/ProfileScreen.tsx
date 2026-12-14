@@ -65,7 +65,7 @@ function Actions({ own, callsign, onEdit, onShare }: Readonly<{
   return (
     <>
       {own
-        ? <KitButton icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
+        ? <KitButton aria-label="Edit profile" icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
         : <ProfileFollow callsign={callsign} />}
       <KitButton icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
       <CopyButton label="Copy profile link" onCopy={() => copyProfileLink(callsign)} size="chip" />

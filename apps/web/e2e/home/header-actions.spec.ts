@@ -417,6 +417,11 @@ for (const frame of ["desktop", "phone"] as const) {
     const link = page.locator(`a[href="/@${VIEWER.callsign}"]:visible`).filter({ hasText: "Profile" });
     assert.equal(await link.count(), 0, "the closed menu keeps the profile link off the board");
     await home.row("MOON").waitFor();
+    if (frame === "phone") {
+      // A small scroll keeps the destination in the viewport, but under the sticky bar.
+      await page.evaluate(() => window.scrollTo({ top: 48, behavior: "instant" }));
+      assert.ok(await page.evaluate(() => window.scrollY > 0), "the board starts scrolled");
+    }
     const documents: string[] = [];
     page.on("request", (request) => {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents.push(request.url());
@@ -424,6 +429,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const tile = page.locator("[data-header-launch]:visible > span.tab-ln-c");
     const launchBox = frame === "phone" ? await tile.boundingBox() : null;
     const faceBox = frame === "phone" ? await page.locator(account + " > span:first-child").boundingBox() : null;
+    await page.locator(account + ":enabled").waitFor({ timeout: 30_000 });
     const positions = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === "/api/social/me/presales" && url.searchParams.get("view") === "positions";
@@ -434,6 +440,9 @@ for (const frame of ["desktop", "phone"] as const) {
     await page.getByRole("button", { name: "Edit profile" }).waitFor({ timeout: 30_000 });
     assert.equal(new URL(page.url()).pathname, `/@${VIEWER.callsign}`);
     if (frame === "phone") {
+      const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
+      const title = await page.getByRole("heading", { level: 1, name: VIEWER.displayName }).boundingBox();
+      assert.ok(header && title && title.y >= header.y + header.height, "Profile title clears the sticky header");
       assertBox(await tile.boundingBox(), launchBox, "Launch tile on Profile");
       assertBox(await page.locator('[data-shell-tabbar] a[aria-label="Your profile"] > span:first-child').boundingBox(), faceBox, "Account face on Profile");
     }
