@@ -33,21 +33,28 @@ async function guarded<T>(read: () => Promise<T>): Promise<T | Readonly<{ kind: 
   }
 }
 
+const FEE_PROBE_INTERVAL_MS = 5 * 60_000;
+
+/** Keep compatibility local to one mounted feed. Server reads always start fresh. */
+export function createActivityReader(launchId: string, now = Date.now) {
+  let retryFeesAt = 0;
+  return (cursor: string | null, dependencies: MarketDataDependencies): Promise<PageOutcome<ActivityRow>> =>
+    guarded(async () => {
+      const request = { cursor, walletLabels: true };
+      const tradeFees = now() >= retryFeesAt;
+      let read = await readClassifiedActivity(launchId, { ...request, tradeFees }, dependencies);
+      if (tradeFees && read.status !== "unavailable" && read.data.kind === "refused" && read.data.error.code === "invalid_parameter") {
+        // The flag is optional on older relays. Only a successful retry proves the rest of the query was valid.
+        read = await readClassifiedActivity(launchId, request, dependencies);
+        if (read.status !== "unavailable" && read.data.kind !== "refused") retryFeesAt = now() + FEE_PROBE_INTERVAL_MS;
+      }
+      return outcome(read, (page) => ({ rows: page.activity, next: page.nextCursor }));
+    });
+}
+
 /** The classified activity page after `cursor` (the newest when null). */
-export async function readActivityPage(
-  launchId: string,
-  cursor: string | null,
-  dependencies: MarketDataDependencies,
-): Promise<PageOutcome<ActivityRow>> {
-  return guarded(async () => {
-    const request = { cursor, walletLabels: true };
-    let read = await readClassifiedActivity(launchId, { ...request, tradeFees: true }, dependencies);
-    if (read.status !== "unavailable" && read.data.kind === "refused" && read.data.error.code === "invalid_parameter") {
-      // Older relays refuse the optional flag during a staggered deployment.
-      read = await readClassifiedActivity(launchId, request, dependencies);
-    }
-    return outcome(read, (page) => ({ rows: page.activity, next: page.nextCursor }));
-  });
+export function readActivityPage(launchId: string, cursor: string | null, dependencies: MarketDataDependencies) {
+  return createActivityReader(launchId)(cursor, dependencies);
 }
 
 /** The curve summary's windowed flow. */
