@@ -3,6 +3,8 @@
 import { dispose, init, type AxisRange, type Chart, type DeepPartial, type IndicatorCreate, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
+import { bxAgo } from "@blast/core/lib/format.ts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
@@ -19,6 +21,7 @@ import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CA
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
+import { EarlierCandlesFrom } from "./chart-coin.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { bubbleHeadroom } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
@@ -453,13 +456,16 @@ function Readout({ latestAvailable, bars, hovered, interval, precision, marketCa
   /** Read out each change, while the keyboard steps through the bars. */
   spoken: boolean;
 }>) {
+  const contextFrom = useContext(EarlierCandlesFrom);
   const at = useSignal(hovered);
   const index = at === null ? bars.length - 1 : bars.findIndex((bar) => bar.timestamp === at);
   const bar = at === null && !latestAvailable ? undefined : bars[index];
   const dateTime = useMemo(() => readoutDate(interval), [interval]);
+  const context = at === null ? earlierCandles(bars, contextFrom) : null;
   // The live region stays while the card comes and goes, so a screen reader hears each step.
   return <div className={styles.readoutRegion} aria-live={spoken ? "polite" : "off"}>
-    {bar && <p className={styles.readout} data-kline-readout={at === null ? undefined : ""} data-latest-bar={at === null || undefined} data-no-trades={bar.volume === 0 || undefined}>
+    {context}
+    {!context && bar && <p className={styles.readout} data-kline-readout={at === null ? undefined : ""} data-latest-bar={at === null || undefined} data-no-trades={bar.volume === 0 || undefined}>
       <span className={styles.readoutLine}>
         <span className={styles.readoutTime}>
           <time dateTime={new Date(bar.timestamp).toISOString()}>{dateTime.format(bar.timestamp)}</time>
@@ -471,6 +477,20 @@ function Readout({ latestAvailable, bars, hovered, interval, precision, marketCa
       <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
     </p>}
   </div>;
+}
+
+/** Historical volume stays available on inspection without reading as current activity. */
+function earlierCandles(bars: readonly Bar[], from?: number) {
+  const last = bars.at(-1);
+  if (from === undefined || !last) return null;
+  return <p className={styles.readout} data-earlier-candles="">
+    {last.timestamp < from ? <LastCandle at={last.timestamp} /> : "Includes earlier candles"}
+  </p>;
+}
+
+function LastCandle({ at }: Readonly<{ at: number }>) {
+  const now = useChartClock(60_000, true);
+  return <time dateTime={new Date(at).toISOString()}>Last candle{now !== null && ` · ${bxAgo(at, now)} ago`}</time>;
 }
 
 const direction = (delta: number) => delta > 0 ? "up" : delta < 0 ? "down" : undefined;

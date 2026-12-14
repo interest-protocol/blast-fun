@@ -16,6 +16,7 @@ const { document, window } = dom;
 const { init } = await import("klinecharts");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { ChartCoin } = await import("#web/components/charts/kline/chart-coin.ts");
 const { PoolChart } = await import("./PoolChart.tsx");
 const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
 
@@ -31,7 +32,7 @@ const CONTROLS = { range: "24h", interval: "1m" } as const;
 
 type Price = ChartPriceUpdate | null;
 
-async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS }: { initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin"; wait?: boolean; retry?: typeof shouldRetry | false } = {}) {
+async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS }: { initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin" | "legacy"; wait?: boolean; retry?: typeof shouldRetry | false } = {}) {
   t.mock.method(Date, "now", () => AT);
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
@@ -60,7 +61,7 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
     {...price === undefined ? {} : { price }}
   />;
   const render = (enabled = false) => act(async () => {
-    root.render(withQueryClient(client, <LiveScreen enabled={enabled}>{view}</LiveScreen>));
+    root.render(withQueryClient(client, <LiveScreen enabled={enabled}>{kind === "legacy" ? <ChartCoin value="test::coin::KSTL">{view}</ChartCoin> : view}</LiveScreen>));
   });
   await render();
   if (wait) await act(async () => settleQueries(client));
@@ -268,3 +269,20 @@ for (const width of [320, 1414]) {
     assert.match(chart.container.querySelector('[aria-label^="Chart range and interval"]')?.getAttribute("aria-label") ?? "", /15m/);
   });
 }
+
+test("a legacy coin keeps the venue tail on an explicitly selected quiet range", async t => {
+  const before = window.location.href;
+  window.history.replaceState(null, "", "/coin/test?range=1h&interval=1m");
+  t.after(() => window.history.replaceState(null, "", before));
+  const history = {
+    ...CANDLES, migration: null, interval: "1m",
+    provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 },
+    candles: [4, 3, 2].map(hours => ({
+      ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, interval: "1m",
+      bucket_start: candleBucketStart("1m", AT - hours * 3_600_000),
+    })),
+  };
+  const chart = await mount(t, () => Response.json(history), { kind: "legacy", initialControls: { range: "1h", interval: "1m" } });
+  await waitFor(() => chart.container.querySelector("[data-earlier-candles]"), "legacy venue history", 2_000);
+  assert.match(chart.text(), /Last candle · 2h ago/);
+});

@@ -6,7 +6,7 @@ import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
 import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
-import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "./chart-model";
+import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, sparseVenue, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { burstInterval, overviewInterval } from "./chart-overview.ts";
 import { contextImproves } from "./chart-context.ts";
 import { ContextRetry, openingHistory, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
@@ -29,11 +29,12 @@ function coversRoute(candidate: ChartSnapshot, pools: readonly string[], marker:
   return pools.every(pool => returnedPools.has(pool)) && (!marker || sameChartMigration(marker, route.migration));
 }
 
-function plotForControls(state: ReturnType<typeof initialChart>, source: ChartSource, controls: ChartControls, committed: ChartSource["migration"], venuePoolKey: string | null, requestAt: number) {
+function plotForControls(state: ReturnType<typeof initialChart>, source: ChartSource, controls: ChartControls, committed: ChartSource["migration"], venuePoolKey: string | null, requestAt: number, compact?: boolean) {
   const key = chartKey(controls);
   const shown = state.key === key ? state : initialChart(key, venuePoolKey !== null, committed ?? state.migration);
   const plotCurve = chartPoolKeys({ ...source, venuePoolKey, migration: shown.migration }, controls, requestAt).includes(source.curvePoolKey);
-  return { shown, plotCurve };
+  const curveContext = compact && sparseVenue(shown.venue) && shown.curve.state !== "unavailable";
+  return { shown, plotCurve: plotCurve || curveContext };
 }
 
 /** HTTP history plus the tab's bounded same-origin market stream. */
@@ -174,6 +175,23 @@ export function CoinChart({
     const plotted = checkpoints.current?.key === key ? checkpoints.current.pools : new Map<string, number>();
     checkpoints.current = { key, pools: plotted };
     const densityReads = new Map<string, Section<ChartCandlePage>>();
+    // A short range after graduation usually reads only the venue. Until it has
+    // enough candles of its own, reuse the finished curve without opening a stream.
+    let requestedCurve = false;
+    let retryCurve: ReturnType<typeof setTimeout> | undefined;
+    const showCurveHistory = async (marker: NonNullable<ChartSource["migration"]>, venue: Section<ChartCandlePage>, retry = true) => {
+      requestedCurve = true;
+      const checkpoint = venue.provenance?.checkpoint ?? null;
+      const read = await readChartPool(curvePoolKey, controls, atCheckpoint(dependencies, checkpoint), Date.now(), marker).catch(() => null);
+      if (stream.current !== client) return;
+      if (read?.page && sameChartMigration(marker, read.page.migration) && canWidenPool(read.section, venue)) {
+        setState(shown => afterChartSourceRead(shown, key, "curve", read.section, marker));
+      } else if (retry && !(read?.section.state === "unavailable" && read.section.reason.startsWith("refused:"))) {
+        retryCurve = setTimeout(() => void showCurveHistory(marker, venue, false), 600);
+      } else {
+        setState(shown => afterChartSourceRead(shown, key, "curve", { state: "unavailable", reason: "curve-history-unavailable" }, marker));
+      }
+    };
     const inspectDensity = () => { void stepToDensity(densityReads, pools, () => stream.current === client); };
     // The tab's market stream hub keeps the connection through short hides and closes it after longer ones.
     const client = new ChartStream({
@@ -192,6 +210,9 @@ export function CoinChart({
         const marker = committed ?? migration ?? known.current;
         known.current = marker;
         if (section.state !== "unavailable" && section.provenance.checkpoint !== null) plotted.set(pool, section.provenance.checkpoint);
+        if (compact && !requestedCurve && marker && pool === venuePoolKey && !pools.includes(curvePoolKey) && sparseVenue(section)) {
+          void showCurveHistory(marker, section);
+        }
         densityReads.set(pool, retainChartHistory(densityReads.get(pool), section));
         inspectDensity();
         if (seed?.pools.some(([key, read]) => key === pool && read.section === section)) return;
@@ -208,10 +229,11 @@ export function CoinChart({
     if (pendingRange.current) densityChecked.current = false;
     client.start(seed?.pools);
     return () => {
+      clearTimeout(retryCurve);
       client.stop();
       if (stream.current === client) stream.current = null;
     };
-  }, [coinType, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef, contextRetry]);
+  }, [coinType, compact, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef, contextRetry]);
 
   const refresh = () => {
     setPending(true);
@@ -219,7 +241,7 @@ export function CoinChart({
   };
 
   const key = chartKey(controls);
-  const { shown, plotCurve } = plotForControls(state, source, controls, committed, venuePoolKey, requestAt);
+  const { shown, plotCurve } = plotForControls(state, source, controls, committed, venuePoolKey, requestAt, compact);
 
   return (
     <ChartCoin.Provider value={coinType}>
@@ -229,6 +251,7 @@ export function CoinChart({
     >
     <ChartView
       compact={compact}
+      keepContext={compact}
       state={holding || unitHolding ? initialChart(key, shown.venue !== null, shown.migration) : shown}
       currentPrice={currentPrice}
       source={source}

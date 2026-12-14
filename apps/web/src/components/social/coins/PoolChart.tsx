@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -55,6 +55,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const entryRange = useEntryRange();
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
   const liveScreen = useLiveScreen();
+  const coinPage = useContext(ChartCoin) !== null;
   const key = chartKey(controls);
   const stream = useRef<ChartStream | null>(null);
   const recoveryCheckpoint = useRef<number | null>(null);
@@ -177,6 +178,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   if (unknown) return frame(uncovered);
   const view = <div ref={host} className={styles.chartHost} {...gestures}><ChartView
     compact
+    keepContext={coinPage}
     source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol }}
     // While the dollar rate is still being read, the chart holds its loading frame rather than plot in the quote coin first.
     state={state.key === key && !holding ? state : initialChart(key, true)}

@@ -4,7 +4,7 @@ import test from "node:test";
 import { candleBucketStart, type Candle, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
-import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, fitControls, initialChart, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals } from "./chart-model.ts";
+import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, fitControls, initialChart, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue } from "./chart-model.ts";
 
 import { ContextRetry, openingHistory } from "./chart-context-read.ts";
 import { canWidenPool, chartPoolKeys, type ChartSnapshot } from "./chart-client.ts";
@@ -271,4 +271,17 @@ test("missing and unavailable sources do not masquerade as retryable cache lag",
   const shown = checkpointSnapshot(100).pools[0]![1].section;
   assert.equal(retry.defer(checkpointSnapshot(99).pools, new Map(), NOW), false);
   assert.equal(retry.defer([[CURVE_KEY, { section: down("offline"), page: null }]], new Map([[CURVE_KEY, shown]]), NOW), false);
+});
+
+test("the first venue swaps retain the curve through a disconnect and release it after recovery", () => {
+  const key = "1m|1h";
+  const first = { curve: answered(CURVE_PAGE), venue: answered(VENUE_PAGE), migration: MIGRATION };
+  const swapped = afterChartRead(initialChart(key, true, MIGRATION), key, first, MIGRATION);
+  assert.equal(sparseVenue(swapped.venue), true);
+  const offline = afterChartRead(swapped, key, { ...first, venue: down("not_ready") }, MIGRATION);
+  assert.equal(sparseVenue(offline.venue), true);
+  const recovered = afterChartRead(offline, key, { ...first, venue: answered({
+    ...VENUE_PAGE, candles: [...VENUE_PAGE.candles, candle(T0 + 300_000, "6", "7"), candle(T0 + 360_000, "7", "8")],
+  }) }, MIGRATION);
+  assert.equal(sparseVenue(recovered.venue), false);
 });

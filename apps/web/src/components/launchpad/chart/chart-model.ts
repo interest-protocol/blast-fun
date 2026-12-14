@@ -82,6 +82,17 @@ export function quietRange(controls: ChartControls, reads: readonly Section<Pick
   if (from === undefined || controls.range === "live" || reads.length === 0) return false;
   if (!reads.every((read) => read.state === "available" || read.state === "empty")) return false;
   const candles = reads.flatMap((read) => read.state === "available" ? read.data.candles : []);
+  return needsEarlierCandles(candles, from);
+}
+
+/** A graduated venue can have fewer candles in total than make a useful window. */
+export function sparseVenue(section: SourceState | null) {
+  return section?.state === "empty" || ((section?.state === "available" || section?.state === "stale") &&
+    new Set(tradedBuckets(section.data.candles)).size < QUIET_RANGE_CANDLES);
+}
+
+/** The range stays selected. Older activity gives an otherwise empty or isolated candle context. */
+export function needsEarlierCandles(candles: ChartCandlePage["candles"], from: number): boolean {
   const times = tradedBuckets(candles);
   const traded = new Set(times.filter(at => at >= from));
   const older = times.some(at => at < from);
