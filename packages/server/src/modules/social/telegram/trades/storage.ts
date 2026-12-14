@@ -8,6 +8,7 @@ import {
   type ModuleTransaction,
 } from "@blast/core/modules/database/transaction.ts";
 import type { Order, OrderInput } from "../manual-store.ts";
+import { validCheckpoint, type Outcome, type Receipt } from "../execution-receipt.ts";
 import type { TelegramLink } from "../store.ts";
 
 export interface OrderStore {
@@ -25,9 +26,10 @@ export interface OrderStore {
   canSubmit(link: TelegramLink, order: Order, digest?: string): Promise<boolean>;
   persist(link: TelegramLink, order: Order, digest: string): Promise<boolean>;
   cancel(link: TelegramLink, id: string): Promise<boolean>;
-  finish(id: string, status: "confirmed" | "failed", digest: string | null): Promise<boolean>;
+  failSigning(id: string): Promise<boolean>;
+  settle(order: Order, proof: Outcome): Promise<boolean>;
   recent(link: TelegramLink): Promise<Order[]>;
-  pending(afterId?: string): Promise<Order[]>;
+  pending(afterId?: string, limit?: number): Promise<Order[]>;
 }
 
 type Access = {
@@ -52,6 +54,10 @@ const ORDER = `(${INPUT} || jsonb_build_object('id',o.id, 'status',o.status, 'di
   'expiresAtMs',floor(extract(epoch FROM o.expires_at) * 1000))
   || CASE WHEN o.status='simulated' THEN jsonb_build_object('simulation',
        jsonb_build_object('output',o.simulation_output,'checkpoint',o.simulation_checkpoint))
+     WHEN o.status='confirmed' AND to_jsonb(o)->>'settled_checkpoint' IS NOT NULL THEN
+       jsonb_build_object('settlement',jsonb_build_object(
+         'output',to_jsonb(o)->>'settled_output','checkpoint',to_jsonb(o)->>'settled_checkpoint',
+         'eventIndex',to_jsonb(o)->'settled_event_index'))
      ELSE '{}'::jsonb END)`;
 const SAME_GRANT = `o.bot_id = l.bot_id AND o.account_id = l.account_id AND o.grant_id = l.grant_id
   AND o.telegram_id = l.telegram_id`;
@@ -103,6 +109,28 @@ function signing(order: Order) {
     order.mode === "live" &&
     order.status === "signing" &&
     order.digest === null
+  );
+}
+
+function matches(order: Order, receipt: Receipt) {
+  const amount = exactDecimal(receipt.amount);
+  const input = exactDecimal(order.amount);
+  const output = exactDecimal(receipt.output);
+  const minimum = exactDecimal(order.minimum);
+  return (
+    receipt.side === order.side &&
+    receipt.address === order.walletAddress &&
+    receipt.launchId === order.launchId &&
+    receipt.coinType === order.coinType &&
+    amount &&
+    input &&
+    compareExact(amount, input) === 0 &&
+    output &&
+    minimum &&
+    compareExact(output, minimum) >= 0 &&
+    Number.isSafeInteger(receipt.eventIndex) &&
+    receipt.eventIndex >= 0 &&
+    receipt.eventIndex <= 2147483647
   );
 }
 
@@ -305,38 +333,68 @@ export function createOrderStore(
       }
     },
 
-    // A verified terminal outcome remains recordable after unlink. Never
-    // release a submitted wallet on timeout, an absent digest or a mismatch.
-    async finish(id, status, digest) {
-      if (
-        !UUID.test(id) ||
-        (status !== "confirmed" && status !== "failed") ||
-        (digest === null ? status !== "failed" : !DIGEST.test(digest))
-      )
-        return false;
+    async failSigning(id) {
+      if (!UUID.test(id)) return false;
       const result = await autocommitWrite(
         pool,
         "social",
         TABLE,
-        `
-        UPDATE social_telegram_orders SET status = $3 WHERE bot_id = $1 AND id = $2 AND mode = 'live'
-          AND ((status='signing' AND $3='failed' AND $4::text IS NULL)
-            OR (status='submitted' AND digest=$4))`,
-        [botId, id, status, digest],
+        `UPDATE social_telegram_orders SET status='failed'
+         WHERE bot_id=$1 AND id=$2 AND mode='live' AND status='signing' AND digest IS NULL`,
+        [botId, id],
       );
       return result.rowCount === 1;
     },
 
-    async pending(afterId) {
+    // Reconcile exactly the saved snapshot even after unlink. A timeout,
+    // stale copy or competing worker cannot release a submitted wallet.
+    async settle(order, proof) {
+      if (
+        order.mode !== "live" ||
+        order.status !== "submitted" ||
+        !UUID.test(order.id) ||
+        !order.digest ||
+        !DIGEST.test(order.digest) ||
+        proof.digest !== order.digest ||
+        (proof.status !== "confirmed" && proof.status !== "failed")
+      )
+        return false;
+      const receipt = proof.status === "confirmed" ? proof.receipt : null;
+      const checkpoint =
+        proof.status === "confirmed" ? proof.receipt?.checkpoint : proof.checkpoint;
+      if (!validCheckpoint(checkpoint) || (receipt && !matches(order, receipt))) return false;
+      const result = await autocommitWrite(
+        pool,
+        "social",
+        TABLE,
+        `UPDATE social_telegram_orders o SET status=$4,
+           settled_output=$5, settled_checkpoint=$6, settled_event_index=$7
+         WHERE o.bot_id=$1 AND o.id=$2 AND o.mode='live'
+           AND o.status='submitted' AND ${ORDER}=$3::jsonb`,
+        [
+          botId,
+          order.id,
+          order,
+          proof.status,
+          receipt?.output ?? null,
+          checkpoint,
+          receipt?.eventIndex ?? null,
+        ],
+      );
+      return result.rowCount === 1;
+    },
+
+    async pending(afterId, limit = 100) {
       if (afterId !== undefined && !UUID.test(afterId)) return [];
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) return [];
       const result = await autocommitRead<Row>(
         pool,
         "social",
         `
         SELECT ${ORDER} AS receipt FROM social_telegram_orders o
         WHERE o.bot_id = $1 AND o.status='submitted' AND ($2::uuid IS NULL OR o.id > $2)
-        ORDER BY o.id LIMIT 100`,
-        [botId, afterId ?? null],
+        ORDER BY o.id LIMIT $3`,
+        [botId, afterId ?? null, limit],
       );
       return result.rows.map((row) => row.receipt);
     },

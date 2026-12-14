@@ -140,6 +140,28 @@ node test/hosted-smoke.mjs staging-agent.example.org deepseek
 
 Check aggregate usage against the provider account. A failed run can incur cost. Reconcile uncertain calls before any retry. The probe verifies draft frames and final metering. Keep invitations disabled until a separate linked private staging chat verifies those paths, disconnect and cleanup.
 
+## Recover submitted trades
+
+Receipt recovery defaults off. Keep it off for the pilot. It requires migration
+`0197_social_telegram_settlement` and a separately approved rollout.
+`BLAST_TELEGRAM_SETTLEMENT=true` starts a read-only Sui lookup in the bot process.
+`BLAST_TELEGRAM_SETTLEMENT_CONCURRENCY` bounds one page per process (default 4,
+maximum 8). The first page runs at startup. The next starts five seconds after
+the previous page finishes. Each page shares one market read per launch and
+performs at most one transaction lookup per saved digest after checking chain identity.
+
+Recovery never signs, resubmits, creates orders or sends Telegram messages. It
+can finish a submitted digest after unlink without restoring access. Uncertain
+results keep the wallet locked. A verified on-chain failure records its checkpoint.
+A verified fill also records the event index and net output separately from the quote.
+Concurrent workers can read the same page. Only the matching submitted snapshot
+can transition once.
+
+Inspect `telegram.trade.settlement` for confirmed, failed, pending, unchanged
+and error counts on nonempty pages. A page read failure logs
+`telegram_settlement_read_failed`. To stop recovery, disable the flag and drain
+the worker. Preserve the additive columns once any chain outcome is recorded.
+
 ## Friends pilot
 
 The invite list only controls free inference. Use the numeric ID shown in the linked private chat under `/status`. Never use handles, link codes or group IDs. Restart the single poller after changing the list. Removing an ID stops new free requests. Re-adding it restores the original trial clock and spend. Paid accounts use their own funds.

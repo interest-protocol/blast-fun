@@ -14,6 +14,7 @@ import {
   paperWallet,
 } from "@blast/server/modules/social/telegram/wallet/refresh.ts";
 import { createTradeGuide } from "@blast/server/modules/social/telegram/trades/guide.ts";
+import { startSettlement } from "@blast/server/modules/social/telegram/trades/settlement.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { mainnetNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
 import { createTelegramBalanceReader } from "@blast/server/modules/social/telegram/balance.ts";
@@ -137,13 +138,15 @@ export async function runTelegram(signal: AbortSignal, agent = createAgentClient
           revocations = undefined;
         });
     }
+    let stopSettlement: ReturnType<typeof startSettlement>;
     try {
+      stopSettlement = startSettlement(process.env, baseUrl, subscriptions, market, signal);
       console.info("telegram_polling");
       await bot.poll(handle, maintain, concurrency);
     } finally {
       stopRoutines();
       stopAlerts();
-      await Promise.all([stopSignals(), revocations]);
+      await Promise.all([stopSignals(), revocations, stopSettlement?.()]);
     }
   } finally {
     await pool.end();

@@ -411,7 +411,8 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
         ...["bot_id", "account_id", "telegram_id", "grant_id", "request_id", "mode", "wallet_id", "wallet_address", "activation_id",
             "side", "launch_id", "symbol", "coin_type", "slippage_bps", "limit_price", "amount", "minimum", "output"]
           .map((column) => `blast_web:social_telegram_orders:${column}:INSERT`),
-        ...["status", "digest", "simulation_output", "simulation_checkpoint"].map((column) => `blast_web:social_telegram_orders:${column}:UPDATE`),
+        ...["status", "digest", "simulation_output", "simulation_checkpoint", "settled_output", "settled_checkpoint", "settled_event_index"]
+          .map((column) => `blast_web:social_telegram_orders:${column}:UPDATE`),
         ...["account_id", "trial_telegram_id", "paid_model"].map((column) => `blast_web:social_telegram_ai_access:${column}:INSERT`),
         "blast_web:social_telegram_ai_access:paid_model:UPDATE",
         ...["payment_id", "account_id", "amount_usd", "buffer_bps"].map((column) => `blast_web:social_telegram_ai_credits:${column}:SELECT`),
