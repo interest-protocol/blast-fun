@@ -169,14 +169,13 @@ function useFeeUpdate({ config, launchId, open }: Props) {
     getAccessToken: getAccessToken ?? (async () => null), signal: AbortSignal.timeout(10_000),
   }));
 
-  async function openDraft() {
+  function openDraft() {
     const signer = signers.current();
     if (!signer || !walletIdentity || running.current || receipt) return;
     running.current = true;
     setBusy("Checking fee rights");
     setMessage("");
-    try {
-      const fresh = await query.refetch();
+    void query.refetch().then(async (fresh) => {
       const active = await readActive();
       if (currentIdentity.current !== walletIdentity) return;
       if (!fresh.isSuccess || !controlsPoolFees(fresh.data.owner, signer.address) ||
@@ -187,11 +186,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
       if (fresh.data.vault.pendingFeeSplit) return;
       const current = fresh.data.vault.feeSplit;
       setDraft({ identity: walletIdentity, current, value: bpsPercent(splitShare(current, "HolderRewards")).slice(0, -1) });
-    } catch {
-      setMessage("Couldn’t verify fee rights for this wallet.");
-    } finally {
-      clearBusy();
-    }
+    }).catch(() => setMessage("Couldn’t verify fee rights for this wallet.")).finally(clearBusy);
   }
 
   function submit(input: FeeSplitAction) {
