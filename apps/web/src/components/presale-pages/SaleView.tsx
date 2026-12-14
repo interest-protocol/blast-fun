@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderLead } from "#web/components/blast-ui/header-extras.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
@@ -14,7 +15,7 @@ import { pageLabel, PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
 import { Button, ButtonLink, DisclosureButton, DisclosureSummary, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { CoinCover, CoinHeaderLead, CoinIdentityHeader, CoinTradingActivity } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { CoinCover, CoinIdentityHeader, CoinTradingActivity } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useTabBarAutoHide } from "#web/components/blast-ui/use-tabbar-autohide.ts";
@@ -155,7 +156,7 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
       </Link>
     </div>
   );
-  return listed ? <><CoinHeaderLead>{bar}</CoinHeaderLead>{bar}</> : bar;
+  return listed ? <><HeaderLead>{bar}</HeaderLead>{bar}</> : bar;
 }
 
 function FollowSale({ detail, compact }: Readonly<{ detail: SocialPresaleDetail; compact: boolean }>) {

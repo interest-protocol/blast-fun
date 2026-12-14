@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderLead } from "#web/components/blast-ui/header-extras.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
 import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 
@@ -99,7 +100,7 @@ import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/pan
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
-import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinHeaderLead, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, CoinPageRanges, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -624,7 +625,7 @@ function CoinBackLink({ origin, place = "home" }: Readonly<{ origin: string | nu
       * above the chart, which cost 46px of plot for one line of text, and the wallet beside it
       * repeated the pill the shell's header now carries on every page.
       */}
-    <CoinHeaderLead>{link}</CoinHeaderLead>
+    <HeaderLead>{link}</HeaderLead>
     <div className={styles.back}>
       {link}
       <CoinPageWallet />

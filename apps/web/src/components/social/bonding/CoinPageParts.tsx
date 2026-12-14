@@ -1,6 +1,5 @@
 "use client";
 
-import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
@@ -23,12 +22,6 @@ import { formatChange } from "#web/components/presale-pages/sale-market-format.t
 import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
-
-/** Lends the shell's header this page's back link, and takes it back when the page goes. */
-export function CoinHeaderLead({ children }: Readonly<{ children: ReactNode }>) {
-  usePublishHeaderExtras({ buy: null, lead: children });
-  return null;
-}
 
 export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; width: number; height: number }> }>) {
   const [failed, setFailed] = useState<string | null>(null);
