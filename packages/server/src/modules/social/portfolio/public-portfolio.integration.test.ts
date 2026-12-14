@@ -364,6 +364,22 @@ test("a bonding-curve coin has a gain; a trade of a coin Blast never launched se
     assert.deepEqual(coin(other), ["500.00", null, false, null, null]);
   }));
 
+test("receipt lag uses an earlier verified balance for every linked wallet or withholds basis", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    await seedTradeReceipts(admin, 80001);
+    await admin.query("UPDATE public.watermarks SET checkpoint_hi_inclusive=80002 WHERE pipeline IN ('market','presale')");
+    await admin.query("UPDATE blast_infra_fixture.wallet_sync SET checkpoint=80002");
+    const result = async () => (await portfolio(await own(KAI), "private, no-store")).coins?.find(c => c.coin_type === AGED_COIN);
+    assert.equal((await result())?.basis_usd, null);
+    await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_wallets
+      SELECT owner, 80001, timestamp_ms - 1000 FROM blast_infra_fixture.wallet_sync`);
+    const aligned = await result();
+    assert.equal(aligned?.basis_complete, true);
+    assert.ok(aligned?.basis_usd);
+    await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_wallets WHERE owner=$1", [KAI_EMBEDDED]);
+    assert.equal((await result())?.basis_usd, null);
+  }));
+
 test("a raw synthetic buy before the PnL period names its missing classification", { skip }, () =>
   withFixture(async ({ admin, own, settings, read }) => {
     await admin.query(`

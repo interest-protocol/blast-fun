@@ -26,6 +26,14 @@ function wallet(balance: string, price: string | null = "2", age = 0): WalletHol
 }
 const pnl = (rows: readonly CostBasisRow[], balance: string, price: string | null = "2") => lifetimePnl({ rows, truncated: false }, wallet(balance, price), metadata, NOW);
 
+test("PnL reports the verified observation without restamping the original holdings", () => {
+  const snapshot = wallet("100");
+  const observation = { checkpoint: "9", as_of_ms: NOW - 1500 };
+  const result = lifetimePnl({ rows: [row("trade_buy", "100", "120")], truncated: false, observation }, snapshot, metadata, NOW);
+  assert.deepEqual(result.wallet_sync, { status: "ready", ...observation });
+  assert.equal(snapshot.sync.checkpoint, "10");
+});
+
 test("opening holdings retain unknown cost through mixed buys, partial sales and linked-wallet transfers", () => {
   const opening = row("pnl_opening_balance", "100", null);
   const bought = row("trade_buy", "100", "100", { actor: "wallet-b" });

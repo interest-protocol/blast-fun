@@ -24,13 +24,13 @@ const activity = (actor: string, timestamp_ms: number, extra: Partial<StoredRow>
  * up to the bound the read passes, every pair of the `unnest` evaluated on its
  * own, the whole answer ordered by owner and then chain order.
  */
-function indexedActivity(history: readonly StoredRow[]) {
+function indexedActivity(history: readonly StoredRow[], unchanged?: string[], checkpoint = "100") {
   const counts = { period: 0, activity: 0, receipts: 0 };
   const db: ReadableDatabase = {
     async read<Row extends QueryResultRow>(sql: string, values: readonly unknown[] = []) {
       if (sql.includes("blast_pnl_period")) {
         counts.period++;
-        return { rows: [{ first_checkpoint: "100", market_checkpoint: "150", presale_checkpoint: "150" }] as unknown as Row[], rowCount: 1, command: "SELECT", oid: 0, fields: [] };
+        return { rows: [{ first_checkpoint: "100", market_checkpoint: "150", presale_checkpoint: "150", unchanged, receipt: "149", receipt_ms: "11000" }] as unknown as Row[], rowCount: 1, command: "SELECT", oid: 0, fields: [] };
       }
       if (sql.includes("blast_pnl_receipt_movements")) {
         counts.receipts++;
@@ -42,13 +42,24 @@ function indexedActivity(history: readonly StoredRow[]) {
         .filter((row) => row.actor === addresses[index] && kinds.includes(row.kind))
         .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.part - b.part)
         .slice(0, limit)
-        .map((row) => ({ owner_key, ...row, checkpoint: "100", tx_slot: String(row.part), coin_type: row.asset_id })));
+        .map((row) => ({ owner_key, ...row, checkpoint, tx_slot: String(row.part), coin_type: row.asset_id })));
       rows.sort((a, b) => a.owner_key.localeCompare(b.owner_key) || a.timestamp_ms - b.timestamp_ms || a.part - b.part);
       return { rows: rows as unknown as Row[], rowCount: rows.length, command: "SELECT", oid: 0, fields: [] };
     },
   };
   return { db, counts: () => ({ ...counts }) };
 }
+
+test("an earlier receipt requires every wallet and cannot hide newer trades", async () => {
+  const addresses = ["wallet-a", "wallet-b"];
+  const read = async (unchanged: string[], checkpoint: string) => {
+    const { db } = indexedActivity([activity("wallet-a", 1)], unchanged, checkpoint);
+    return (await readPnlLedger(db, addresses, snapshot)).observation;
+  };
+  assert.deepEqual(await read(addresses, "149"), { checkpoint: "149", as_of_ms: 11000 });
+  assert.equal(await read(["wallet-a"], "149"), undefined);
+  assert.equal(await read(addresses, "150"), undefined);
+});
 
 test("batched reads cover every account, and each account gets the rows its own read returns", async () => {
   const history = [
