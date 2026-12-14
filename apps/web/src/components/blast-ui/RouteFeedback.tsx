@@ -1,14 +1,17 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import styles from "./RouteFeedback.module.css";
 
 const RouteFeedbackContext = createContext<((href: string) => void) | null>(null);
 const ABANDONED_NAVIGATION_MS = 15_000;
 
-export function RouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
+export function RouteFeedback({ children, onBegin }: Readonly<{ children: ReactNode; onBegin?: (pathname: string) => void }>) {
+  // A new viewer must not resubscribe every link on the board.
+  const notify = useRef(onBegin);
+  useLayoutEffect(() => { notify.current = onBegin; }, [onBegin]);
   const pathname = usePathname();
   const [pendingFrom, setPendingFrom] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -35,6 +38,7 @@ export function RouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
 
     window.clearTimeout(timer.current);
     setPendingFrom(window.location.pathname);
+    notify.current?.(destination.pathname);
     timer.current = window.setTimeout(clear, ABANDONED_NAVIGATION_MS);
   }, [clear]);
 

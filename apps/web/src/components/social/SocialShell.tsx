@@ -5,6 +5,9 @@ import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
 
+import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
+import { useOnPhone } from "./app-home/use-home-board";
+import { useWarmProfile } from "./use-warm-profile";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import { HeaderExtrasProvider } from "#web/components/blast-ui/header-extras.tsx";
 import { PRESET_DEFAULT_PREFS, type PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
@@ -79,6 +82,21 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
   return <ToastProvider><CurveTradeSetupContext value={curveTrade}><PresetPrefsProvider initial={initialPreset}><SocialShellContent {...props} /></PresetPrefsProvider></CurveTradeSetupContext></ToastProvider>;
 }
 
+export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
+  const warmProfile = useWarmProfile();
+  return <RouteFeedback onBegin={warmProfile}>{children}</RouteFeedback>;
+}
+
+function isLaunchOrProfile(pathname: string | null) {
+  return pathname === LAUNCH_PATH || (pathname !== null && profileCallsignOf(pathname) !== null);
+}
+
+/** Home reads the selected wallet. On Launch and Profile only the phone bar shows the combined total. */
+function needsCombinedTotal(pathname: string | null, onPhone: boolean | null) {
+  if (isHomePath(pathname)) return false;
+  return !isLaunchOrProfile(pathname) || onPhone === true;
+}
+
 function useSocialHeader({
   pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message,
 }: Readonly<{
@@ -91,7 +109,7 @@ function useSocialHeader({
   message?: string;
   sessionIdentity: ReturnType<typeof useSocialAccount>["sessionIdentity"];
 }>) {
-  const stable = pathname === LAUNCH_PATH || (pathname !== null && profileCallsignOf(pathname) !== null);
+  const stable = isLaunchOrProfile(pathname);
   const state = useHeaderAccountState();
   const switchingWallet = useAccountSwitchPending();
   const headerSession = useHeaderSession(stable ? null : initialSession, {
@@ -137,10 +155,9 @@ function SocialShellContent({
   const { desktopSession, headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message });
   const warmSettings = useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
   const setSound = useSoundSwitch();
-  // Home has its own verified-wallet summary. Keep the shared invalidation
-  // callback, but wait for a route that displays the all-wallet total to read it.
+  const onPhone = useOnPhone();
   const portfolio = useShellPortfolio({
-    enabled: viewer.signedIn && !isHomePath(pathname),
+    enabled: viewer.signedIn && needsCombinedTotal(pathname, onPhone),
     accountId: shellViewer?.accountId ?? null,
     getAccessToken: viewer.getAccessToken,
   });
