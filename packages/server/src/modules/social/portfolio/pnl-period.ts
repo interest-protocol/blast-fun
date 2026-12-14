@@ -56,6 +56,9 @@ function samplesOf(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[],
     },
   });
   while (samples.length < days) snapshot(book.coins);
+  // The latest wallet price may be later than the final provable receipt.
+  // Request the closing mark in the same bounded batch as the opening marks.
+  if (ledger.observation) snapshot(book.coins);
   return { book, samples, realized, acquired, known };
 }
 
@@ -95,23 +98,33 @@ function endingUnrealized(book: ReturnType<typeof costBasisBook>, wallet: Wallet
   return net;
 }
 
+function closingGain(values: readonly (bigint | null)[], samples: Sample[], days: number,
+  book: ReturnType<typeof costBasisBook>, wallet: WalletHoldings, end: number) {
+  const close = samples[days];
+  if (!close) return endingUnrealized(book, wallet, end);
+  const mark = values[days];
+  return mark == null ? null : mark - close.basis;
+}
+
 export async function periodResult(db: ReadableDatabase, ledger: CostBasisLedger, wallet: WalletHoldings,
-  assets: readonly PnlAssetMetadata[], end: number, period: PeriodPnl["period"]): Promise<PeriodPnl> {
+  assets: readonly PnlAssetMetadata[], now: number, period: PeriodPnl["period"]): Promise<PeriodPnl> {
+  const end = ledger.observation?.as_of_ms ?? now;
   const days = period === "1w" ? 7 : 30;
   const start = end - days * DAY;
   const base = { period, start_ms: start, end_ms: end };
-  const current = lifetimePnl(ledger, wallet, assets, end);
+  const current = lifetimePnl(ledger, wallet, assets, now);
   if (!current.history_complete) return { ...base, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [] };
   const { book, samples, realized, acquired, known } = samplesOf(ledger, assets, start, days);
   const values = await marksOf(db, samples);
   const opening = values[0] ?? null;
   const initial = opening === null ? null : opening - samples[0]!.basis;
-  const daily = samples.map((point, index) => {
+  const daily = samples.slice(0, days).map((point, index) => {
     const mark = values[index];
     return mark == null || initial === null || point.realized === null ? null : usd(mark - point.basis - initial + point.realized);
   });
-  const net = endingUnrealized(book, wallet, end);
-  const delta = known && net !== null && initial !== null && current.totals.unrealized_usd !== null ? net - initial : null;
+  const net = closingGain(values, samples, days, book, wallet, end);
+  const priced = ledger.observation !== undefined || current.totals.unrealized_usd !== null;
+  const delta = known && priced && net !== null && initial !== null ? net - initial : null;
   const change = delta === null ? null : usd(delta);
   const booked = realized === null ? null : usd(realized);
   const total = realized === null || delta === null ? null : usd(realized + delta);

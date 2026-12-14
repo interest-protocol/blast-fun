@@ -95,6 +95,7 @@ export type CostBasisRow = Readonly<{
 
 /** The account's rows in chain order, and whether some wallet had more than the read takes. */
 export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncated: boolean;
+  observation?: Readonly<{ checkpoint: string; as_of_ms: number }>;
   uncoveredAssets?: ReadonlySet<string>; heldAssets?: readonly string[];
 }>;
 

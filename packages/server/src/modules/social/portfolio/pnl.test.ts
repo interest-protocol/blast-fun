@@ -26,6 +26,14 @@ function wallet(balance: string, price: string | null = "2", age = 0): WalletHol
 }
 const pnl = (rows: readonly CostBasisRow[], balance: string, price: string | null = "2") => lifetimePnl({ rows, truncated: false }, wallet(balance, price), metadata, NOW);
 
+test("PnL reports the verified observation without restamping the original holdings", () => {
+  const snapshot = wallet("100");
+  const observation = { checkpoint: "9", as_of_ms: NOW - 1500 };
+  const result = lifetimePnl({ rows: [row("trade_buy", "100", "120")], truncated: false, observation }, snapshot, metadata, NOW);
+  assert.deepEqual(result.wallet_sync, { status: "ready", ...observation });
+  assert.equal(snapshot.sync.checkpoint, "10");
+});
+
 test("opening holdings retain unknown cost through mixed buys, partial sales and linked-wallet transfers", () => {
   const opening = row("pnl_opening_balance", "100", null);
   const bought = row("trade_buy", "100", "100", { actor: "wallet-b" });
@@ -270,6 +278,23 @@ const openingBuy = (usd: string) => row("trade_buy", "1", usd, { timestamp_ms: S
 function historical(price?: string) {
   return { read: async () => ({ rows: price ? [{ coin: COIN, cut: String(NOW - week), price }] : [] }) } as unknown as ReadableDatabase;
 }
+
+test("weekly PnL ends at the receipt timestamp and excludes a newer wallet price", async () => {
+  const observation = { checkpoint: "9", as_of_ms: NOW - 1000 };
+  const end = observation.as_of_ms;
+  const rows = [row("trade_buy", "1", "100", { timestamp_ms: String(end - week - 1) })];
+  const prices = { read: async () => ({ rows: [
+    { coin: COIN, cut: String(end - week), price: "150" },
+    { coin: COIN, cut: String(end), price: "170" },
+  ] }) } as unknown as ReadableDatabase;
+  const result = await periodResult(prices, { rows, truncated: false, observation }, wallet("1", "200"), metadata, NOW, "1w");
+  assert.deepEqual([result.start_ms, result.end_ms, result.total_usd], [end - week, end, "20.00"]);
+  assert.equal(result.daily_usd.length, 8);
+  const unpriced = await periodResult(prices, { rows, truncated: false, observation }, wallet("1", null), metadata, NOW, "1w");
+  assert.deepEqual(unpriced, result);
+  const noClose = await periodResult(historical(), { rows, truncated: false, observation }, wallet("1", "200"), metadata, NOW, "1w");
+  assert.equal(noClose.total_usd, null);
+});
 
 test("weekly realized gains include original cost while the total counts only in-period gains", async () => {
   const rows = [openingBuy("100"), row("trade_sell", "1", "200", { timestamp_ms: String(NOW - 1) })];
