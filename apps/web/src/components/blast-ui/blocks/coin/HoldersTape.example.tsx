@@ -15,8 +15,8 @@ const holder = {    actor: { type: "address", address: `0x${"a".repeat(64)}`, sh
 } as const;
 
 const examples: KitExample[] = [
-  { id: "coin-holders", title: "Accounted position", frame: "both", render: () => <HoldersTape holders={[holder]} nowMs={0} emptyNote="No holders reported." /> },
-  { id: "coin-holders-stale", title: "Previous snapshot", frame: "both", render: () => <HoldersTape holders={[holder]} stale nowMs={0} emptyNote="No holders reported." /> },
+  { id: "coin-holders", title: "Accounted position", frame: "both", render: () => <HoldersTape supply={{ atoms: "1000000000", decimals: 0 }} holders={[holder]} nowMs={0} emptyNote="No holders reported." /> },
+  { id: "coin-holders-stale", title: "Previous snapshot", frame: "both", render: () => <HoldersTape supply={{ atoms: "1000000000", decimals: 0 }} holders={[holder]} stale nowMs={0} emptyNote="No holders reported." /> },
   { id: "coin-holders-empty", title: "No holders", frame: "both", render: () => <HoldersTape holders={[]} nowMs={0} emptyNote="No holders reported." /> },
 ];
 

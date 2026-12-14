@@ -33,14 +33,10 @@ function PostButton({ signer, label, pending, onPost }: Readonly<{ signer: Signe
   );
 }
 
-/**
- * The post form: kind, stance, inert text, evidence links and an optional
- * disclosure, each with its limit, then one button per credential this app
- * supports. Posting is the author's own claim under the identity that signs.
- */
 export function ComposerForm({
   draft,
-  signers,
+  signer,
+  creator,
   pending,
   problems,
   result,
@@ -50,7 +46,8 @@ export function ComposerForm({
 }: Readonly<{
   draft: ComposerDraft;
   /** The credentials offered: a Privy session and/or a wallet's Wallet Proof. */
-  signers: readonly SignerKind[];
+  signer: SignerKind;
+  creator: boolean;
   /** The credential a post is waiting on; null when idle. */
   pending: SignerKind | null;
   /** What to fix before anything is sent. */
@@ -68,27 +65,18 @@ export function ComposerForm({
   return (
     <form className={styles.composer} aria-labelledby={`${id}-heading`} onSubmit={(event) => event.preventDefault()}>
       <h3 className={styles.composerHeading} id={`${id}-heading`}>Post a thesis</h3>
-      <p className={styles.note}>
-        Signing in with Privy or signing a free wallet message posts under that identity. A wallet message is not a transaction.
-      </p>
-
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor={`${id}-kind`}>Kind</label>
+      {creator && <div className={styles.field}>
+        <label className={styles.label} htmlFor={`${id}-kind`}>Post type</label>
         <SelectField
           id={`${id}-kind`}
           value={draft.kind}
-          aria-describedby={`${id}-kind-hint`}
           onChange={(event) => update({ kind: event.target.value as PostKind })}
         >
           {KINDS.map((kind) => (
             <option key={kind} value={kind}>{KIND_LABELS[kind]}</option>
           ))}
         </SelectField>
-        <p className={styles.hint} id={`${id}-kind-hint`}>
-          A creator thesis or update stays one only when posted from this launch&apos;s creator wallet; otherwise it is posted as a
-          community thesis.
-        </p>
-      </div>
+      </div>}
 
       <fieldset className={styles.stances}>
         <legend className={styles.label}>Stance{draft.kind === "creator_update" ? " (optional for a creator update)" : ""}</legend>
@@ -116,13 +104,15 @@ export function ComposerForm({
         <textarea
           className={styles.textarea}
           id={`${id}-body`}
-          rows={5}
+          rows={3}
           value={draft.body}
           aria-describedby={`${id}-body-count`}
           onChange={(event) => update({ body: event.target.value })}
         />
       </div>
 
+      <details className={styles.extras}>
+        <summary>Add links or disclosure</summary>
       <div className={styles.field}>
         <div className={styles.labelRow}>
           <label className={styles.label} htmlFor={`${id}-links`}>Evidence links</label>
@@ -163,6 +153,8 @@ export function ComposerForm({
         </label>
       </div>
 
+      </details>
+      {draft.discloseWallet && <p className={styles.note}>Your wallet and holding status will be public.</p>}
       {problems.length > 0 ? (
         <div className={styles.problems} role="alert">
           <ul>
@@ -172,8 +164,8 @@ export function ComposerForm({
       ) : null}
 
       <div className={styles.actions}>
-        {signers.includes("privy") ? <PostButton signer="privy" label="Post with Privy" pending={pending} onPost={onPost} /> : null}
-        {signers.includes("wallet") ? <PostButton signer="wallet" label="Post with wallet" pending={pending} onPost={onPost} /> : null}
+        <PostButton signer={signer} label={draft.kind === "creator_update" ? "Post update" : "Post thesis"} pending={pending} onPost={onPost} />
+        {signer === "wallet" && <span className={styles.hint}>Requires a free wallet signature</span>}
       </div>
       {pending !== null ? (
         <article className={styles.post} aria-label="Your post, posting" data-kind={draft.kind} data-pending="">

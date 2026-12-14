@@ -1,9 +1,9 @@
 "use client";
 
 import { useKitSheetHandle } from "#web/components/blast-ui/kit/KitSheet.tsx";
-import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
@@ -308,6 +308,15 @@ function launchReadState(hasRows: boolean, status: ReturnType<ReturnType<typeof 
   return { loading: !status.current, error: null };
 }
 
+// Swipe frames change the thumb only. Reconcile the lanes once the swipe settles.
+type MoveThumb = (position: number | null) => void;
+
+function SwipePill({ lane, onLane, ref }: Readonly<{ lane: AppHomeColumn; onLane: (next: AppHomeColumn) => void; ref: Ref<MoveThumb> }>) {
+  const [position, setPosition] = useState<number | null>(null);
+  useImperativeHandle(ref, () => setPosition, []);
+  return <LanePill lane={lane} onLane={onLane} position={position} />;
+}
+
 function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio, quickSell, tabMotion, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
   personal: LaunchSelection;
   initial: AppHomeRead | null;
@@ -327,7 +336,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
 
   const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);
   useVisibleArrivals(live.arrivals, shown);
-  const [position, setPosition] = useState<number | null>(null);
+  const moveThumb = useRef<MoveThumb>(null);
   const handle = useKitSheetHandle();
   const [sheet, setSheet] = useState(false);
 
@@ -344,7 +353,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
       empty: column === lane && rows?.length === 0 && status.current && !status.failed
         ? <LaunchEmpty column={column} filtered={status.active} home={home} personal={personal} /> : null,
       rows: rows?.length ? <RankMotion
-        className={home.view === "grid" ? styles.gridRank : undefined}
+        className={home.view === "grid" ? styles.gridRank : styles.listRank}
         group={JSON.stringify(["launches", column, home.view, choices[column], personal.key])}
         order={JSON.stringify(rows.map(homeCoinKey))}
         anchor={ranks[column].anchor} {...ranks[column].controls}
@@ -370,7 +379,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const rows = shown[lane];
   const status = filtered.status(lane);
   const { loading, error } = launchReadState(Boolean(rows?.length), status);
-  const pick = (next: AppHomeColumn) => { setPosition(null); home.pickLane(next); };
+  const pick = (next: AppHomeColumn) => { moveThumb.current?.(null); home.pickLane(next); };
 
   // `health` is about what to tell the trader, so it stays "live" while the lane is connecting,
   // recovering or parked by an offline phone. Motion needs the strict state, which `laneReady` is.
@@ -383,7 +392,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
     priceStatus={priceStatus}
-    pill={<LanePill lane={lane} onLane={pick} position={position} />}
+    pill={<SwipePill lane={lane} onLane={pick} ref={moveThumb} />}
     sheet={<PhoneFilterSheet handle={handle}
       onOpenChange={setSheet}
       onReset={on ? () => choose(NO_CHOICE) : null}
@@ -404,7 +413,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     {!personal.failed && <div className={styles.lanes}>
       <PhoneListCard
         flush empty={personal.waiting ? null : error} heading="Launches" loading={loading || !!personal.waiting}
-        onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={setPosition}
+        onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={(position) => moveThumb.current?.(position)}
         page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />
     </div>}
@@ -463,7 +472,7 @@ type TrendingListProps = Readonly<{
 /** Every trending coin: ten rows, ten more as the reader reaches the end; a new timeframe or order starts again at ten. */
 function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, window, sort, live }: TrendingListProps & Readonly<{ live: boolean }>) {
   const order = `${window}:${sort}`;
-  const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
+  const [more, setMore] = useState(() => initialListContent("home-phone-trending", { order, limit: HOME_PAGE_DEFAULT }));
   useListContent("home-phone-trending", more, setMore);
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const page = useTrendingPage(window, sort, limit, live, trading);
@@ -501,7 +510,7 @@ const FOLLOWED_STEP = 10;
  */
 function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, window, sort }: TrendingListProps) {
   const order = `${window}:${sort}`;
-  const [more, setMore] = useState({ order, want: FOLLOWED_FIRST });
+  const [more, setMore] = useState(() => initialListContent("home-phone-following", { order, want: FOLLOWED_FIRST }));
   useListContent("home-phone-following", more, setMore);
   const want = more.order === order ? more.want : FOLLOWED_FIRST;
   const read = useFollowingRows(followingWindow(window));

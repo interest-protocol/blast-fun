@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { EASE_OUT } from "#web/components/blast-ui/motion-tokens.ts";
 
@@ -68,6 +69,7 @@ export function useTablePageMotion(root: RefObject<HTMLDivElement | null>) {
       cancel();
     };
     const animate = (element: HTMLElement, frames: Keyframe[]) => {
+      if (behindModal(element)) return;
       const animation = element.animate(frames, TIMING);
       animations.set(element, animation);
       animation.onfinish = () => { if (animations.get(element) === animation) animations.delete(element); };

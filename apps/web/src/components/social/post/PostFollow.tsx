@@ -20,7 +20,7 @@ import styles from "./PostFollow.module.css";
  * through the follow routes; the label changes once the route accepts; a
  * toast explains a failed action.
  */
-export function PostFollow({ callsign, iconOnly = false }: Readonly<{ callsign: string; iconOnly?: boolean }>) {
+export function PostFollow({ callsign, iconOnly = false, persistent = false }: Readonly<{ callsign: string; iconOnly?: boolean; persistent?: boolean }>) {
   const viewer = useSocialViewer();
   const store = useViewerStateStore();
   const following = useViewerFollow({ kind: "account", callsign });
@@ -28,7 +28,7 @@ export function PostFollow({ callsign, iconOnly = false }: Readonly<{ callsign: 
   const [shown, setShown] = useState(false);
   // Derived while rendering: the button appears the first time the viewer is known not to follow.
   if (!shown && following === false) setShown(true);
-  if (!viewer.signedIn || !store || !shown || viewer.callsign === callsign) return null;
+  if (!viewer.signedIn || !store || (persistent ? following === undefined : !shown) || viewer.callsign === callsign) return null;
 
   const on = following === true;
   async function toggle() {
@@ -53,7 +53,7 @@ export function PostFollow({ callsign, iconOnly = false }: Readonly<{ callsign: 
         </svg>
       )) : <>
       <span aria-hidden="true" className={styles.lOff}>Follow</span>
-      <span aria-hidden="true" className={styles.lOn}>Following</span>
+      <span aria-hidden="true" className={styles.lOn}>{persistent ? "Unfollow" : "Following"}</span>
       <span aria-hidden="true" className={styles.lHover}>Unfollow</span>
       </>}
     </ButtonBase>

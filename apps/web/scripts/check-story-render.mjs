@@ -1,3 +1,4 @@
+import { checkModalFocus } from './check-modal-focus.mjs';
 import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
 import { readFileSync } from 'node:fs';
@@ -52,6 +53,33 @@ async function checkLaunchOverview(page) {
   }
 }
 
+async function checkPortfolioHeader(page, id) {
+  const phone = id === 'blocks-home-phone-phoneheader--story-phone-header-down';
+  const desktop = id === 'blocks-home-desktop-desktopheader--story-desktop-header-portfolio-down';
+  if (!phone && !desktop) return;
+  await page.evaluate(() => document.fonts.ready);
+  const controls = phone ? 'header [data-header-wallet], header .mp'
+    : 'header [data-header-balance], header [data-header-preset], header [data-header-wallet], header [data-header-profile]';
+  const row = await page.locator(controls).evaluateAll(buttons => buttons.map(button => {
+    const { top, height } = button.getBoundingClientRect();
+    return { top, height };
+  }));
+  if (row.length !== (phone ? 2 : 4) || row.some(box => box.top !== row[0].top || box.height !== (phone ? 44 : 36))) {
+    throw new Error('Uneven header controls ' + JSON.stringify(row));
+  }
+  if (desktop) {
+    const box = await page.locator('[data-header-balance="ready"]').boundingBox();
+    if (!box || Math.abs(box.width - 148) > 3) throw new Error('Unexpected portfolio dimensions ' + JSON.stringify(box));
+  } else {
+    const fits = await page.locator('header .mp').evaluate(button => {
+      const amount = button.querySelector('.mp-v');
+      const move = button.querySelector('.mp-d');
+      return amount.scrollWidth <= amount.clientWidth && move.getBoundingClientRect().top >= button.getBoundingClientRect().bottom;
+    });
+    if (!fits) throw new Error('The long phone balance must displace the percentage before it truncates');
+  }
+}
+
 async function checkGuestHeader(page, id) {
   if (id === 'blocks-home-desktop-desktopheader--story-desktop-home-frame-guest') {
     await page.locator('[data-header-sign-in]').waitFor();
@@ -86,6 +114,8 @@ async function worker() {
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
+      await checkPortfolioHeader(page, id);
+      await checkModalFocus(page, id);
       if (launchStates.has(id)) {
         await checkLaunchStory(page, id);
         await page.goto(page.url() + '&globals=theme:light', { waitUntil: 'domcontentloaded' });

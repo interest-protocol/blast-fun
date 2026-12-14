@@ -4,6 +4,7 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { MIST_PER_SUI, toBase64 } from "@mysten/sui/utils";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
+import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
 import { launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, requestLaunchStep, saveLaunchDraft } from "./launch-client.ts";
 import { publishLaunch } from "./launch-publish-flow.ts";
@@ -35,7 +36,19 @@ test("launch reads accept unfinished stored drafts and reject malformed nested r
   assert.ok(!launchDraftResponseSchema.safeParse({ ...draft, draft: { ...draft.draft, first_buy: 0.00001 } }).success);
 });
 
-test("every draft call says this client renders a creator-fee recipient, so the server shows and saves drafts that have one", async () => {
+test("a BLUB raise above a billion survives both save and reopen responses", async () => {
+  const blub = CREATE_QUOTES.find((quote) => quote.symbol === "BLUB")!;
+  const value = { ...draft.draft, quote_type: blub.quote_type, graduation_target: 1_100_000_000_000.01, virtual_quote: 388_200_000_000 };
+  const response = { ...draft, draft: value, rules: { ...rules, quotes: [blub.quote_type] } };
+  const saved = await saveLaunchDraft(api(response), id, 0, value, {});
+  const reopened = await fetchLaunchDraft(api(response), id);
+  for (const result of [saved, reopened]) {
+    assert.equal(result.status, "ok");
+    if (result.status === "ok") assert.deepEqual(result.body.draft, value);
+  }
+});
+
+test("draft requests opt into both creator-fee recipients and catalog quote coins", async () => {
   const urls: string[] = [];
   const seen = (body: unknown) => ({ getAccessToken: async () => "token", fetch: async (url: RequestInfo | URL) => { urls.push(String(url)); return Response.json(body); } });
   await fetchLaunchDrafts(seen({ drafts: [] }));
@@ -44,7 +57,11 @@ test("every draft call says this client renders a creator-fee recipient, so the 
   await abandonLaunchDraft(seen({}), id);
   await requestLaunchStep(seen({}), id, 1, address, "publish_coin", null, "wallet");
   assert.equal(urls.length, 5);
-  for (const url of urls) assert.equal(new URL(url, "https://blast.test").searchParams.get("creator_fee_recipient"), "1", url);
+  for (const url of urls) {
+    const params = new URL(url, "https://blast.test").searchParams;
+    assert.equal(params.get("creator_fee_recipient"), "1", url);
+    assert.equal(params.get("catalog_quotes"), "1", url);
+  }
 });
 
 test("launch step keeps byte decoding in the signing verifier and accepts additive plan fields", async () => {

@@ -85,7 +85,7 @@ function form(overrides: Partial<Parameters<typeof ComposerForm>[0]> = {}) {
   return renderToStaticMarkup(
     <ComposerForm
       draft={EMPTY_DRAFT}
-      signers={["privy", "wallet"]}
+      creator signer="wallet"
       pending={null}
       problems={[]}
       result={null}
@@ -96,21 +96,20 @@ function form(overrides: Partial<Parameters<typeof ComposerForm>[0]> = {}) {
   );
 }
 
-test("the composer labels every field with its limit and offers each credential the app supports", () => {
+test("the composer labels every field with its limit and uses only the active signer", () => {
   const html = form();
   const words = text(html);
   assert.match(html, /<select[^>]*id="[^"]+"/);
-  assert.match(words, /Kind Community thesis Creator thesis Creator update/);
-  assert.match(words, /A creator thesis or update stays one only when posted from this launch's creator wallet; otherwise it is posted as a community thesis\./);
+  assert.match(words, /Post type Community thesis Creator thesis Creator update/);
   assert.match(html, /<fieldset[^>]*><legend[^>]*>Stance<\/legend>/);
   assert.equal(html.match(/type="radio"/g)?.length, 3);
   assert.match(words, /Thesis 0 \/ 1,000/);
   assert.match(words, /Evidence links https only, up to 3, separated by spaces or lines/);
   assert.match(words, /Disclosure \(optional\) 0 \/ 280/);
   assert.match(words, /Share the wallet I post with and whether it held this coin when Blast checked\./);
-  assert.match(words, /Post with Privy Post with wallet/);
-  assert.match(words, /Signing in with Privy or signing a free wallet message posts under that identity\. A wallet message is not a transaction\./);
-  assert.doesNotMatch(text(form({ signers: ["wallet"] })), /Post with Privy/);
+  assert.match(words, /Post thesis/);
+  assert.match(words, /Requires a free wallet signature/);
+  assert.doesNotMatch(text(form({ signer: "privy", creator: false })), /Post with|Creator update|free wallet/);
 });
 
 test("a creator update needs no stance; problems, progress and the result are announced", () => {

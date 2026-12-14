@@ -1,3 +1,6 @@
+import { FeeSummary } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
+import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
+import { CoinActivity } from "./CoinActivity.jsx";
 import { capturedLanes } from './home-snapshot.mjs';
 import { capNumber } from '#web/components/blast-ui/blocks/home/dollar-text.ts';
 import { useState } from 'react';
@@ -96,4 +99,24 @@ export const Coin = {
         </div>
       </div>
     </div>,
+};
+
+export const CoinActivityTabs = {
+  args: { tab: 'trades' },
+  argTypes: { tab: { control: 'select', options: ['holders', 'trades', 'top', 'posts'] } },
+  render: args => <div style={{maxWidth:840}}><CoinActivity {...args} /></div>,
+};
+
+const creatorFees = {
+  meme: { accrued: 461200000000n, claimed: 10000000000n, outstanding: 451200000000n },
+  quote: { accrued: 3400000000n, claimed: 2400000000n, outstanding: 1000000000n },
+};
+
+export const CreatorRewards = {
+  args: { graduated: true },
+  render: ({ graduated }) => <section className={coinStyles.creatorFees}>
+    <h2>Creator</h2>
+    <FeeSummary creator={creatorFees} pool={graduated ? creatorFees : undefined}
+      units={{ symbol: "PICO", memeDecimals: 6, iconUrl: "/blast-star-eyes-logo.png", quoteSymbol: "SUI", quoteDecimals: 9, quoteType: "0x2::sui::SUI" }} />
+  </section>,
 };

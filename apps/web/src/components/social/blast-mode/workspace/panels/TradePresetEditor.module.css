@@ -2,7 +2,7 @@
 .edit:disabled { opacity:.5; cursor:not-allowed; }
 .edit:focus-visible { outline:0.125rem solid var(--workspace-focus,var(--ink)); outline-offset:0.125rem; }
 .editor { --field:var(--bg); }
-:global([data-sheet-scrim]):has(.editor) { background:color-mix(in srgb,var(--scrim) 65%,transparent); -webkit-backdrop-filter:blur(0.25rem); backdrop-filter:blur(0.25rem); }
+:global([data-sheet-scrim]):has(.editor) { background:color-mix(in srgb,var(--scrim) 65%,transparent); -webkit-backdrop-filter:blur(0.25rem) saturate(25%); backdrop-filter:blur(0.25rem) saturate(25%); }
 .fields { display:grid; gap:1.5rem; }
 .group { margin:0; padding:0; min-width:0; border:0; }
 .group legend { padding:0; margin-bottom:0.75rem; color:var(--ink); font-size:0.875rem; font-weight:600; }

@@ -35,39 +35,41 @@
     --blast-cursor-busy: url("/blast-ui/cursors/busy-dark.svg") 8 7, progress;
   }
 
+  /* Cursor inherits. Override a child's own cursor only under the pointer.
+     :where keeps the priority of the old universal descendant selector. */
   [data-blast-ui] :where([draggable="true"], [data-handle], [data-mode="sheet"] [data-grab]),
-  [data-blast-ui] :where([draggable="true"], [data-handle], [data-mode="sheet"] [data-grab]) * {
+  [data-blast-ui] :where([draggable="true"], [data-handle], [data-mode="sheet"] [data-grab]) :where(:hover) {
     cursor: var(--blast-cursor-grab, grab) !important;
   }
 
   [data-blast-ui] :where(button, a[href], select, summary, label[for], [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="switch"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="file"]),
-  [data-blast-ui] :where(button, a[href], select, summary, label[for], [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="switch"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="file"]) * {
+  [data-blast-ui] :where(button, a[href], select, summary, label[for], [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="switch"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="file"]) :where(:hover) {
     cursor: var(--blast-cursor-hand, pointer) !important;
   }
 
   [data-blast-ui] :where(button, a[href], summary, [role="button"], [role="tab"]):active,
-  [data-blast-ui] :where(button, a[href], summary, [role="button"], [role="tab"]):active * {
+  [data-blast-ui] :where(button, a[href], summary, [role="button"], [role="tab"]):active :where(:hover) {
     cursor: var(--blast-cursor-pressed, pointer) !important;
   }
 
   [data-blast-ui] :where(input:not([type]), input[type="text"], input[type="password"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"], input[type="number"], textarea, [contenteditable=""], [contenteditable="true"], [role="textbox"]),
-  [data-blast-ui] :where([contenteditable=""], [contenteditable="true"]) * {
+  [data-blast-ui] :where([contenteditable=""], [contenteditable="true"]) :where(:hover) {
     cursor: var(--blast-cursor-text, text) !important;
   }
 
   [data-blast-ui] [data-dragging],
-  [data-blast-ui] [data-dragging] * {
+  [data-blast-ui] [data-dragging] :where(:hover) {
     cursor: var(--blast-cursor-grabbing, grabbing) !important;
   }
 
   [data-blast-ui] :is(:disabled, [aria-disabled="true"], :where(button)[data-unavailable="true"]),
-  [data-blast-ui] :is(:disabled, [aria-disabled="true"], :where(button)[data-unavailable="true"]) * {
+  [data-blast-ui] :is(:disabled, [aria-disabled="true"], :where(button)[data-unavailable="true"]) :where(:hover) {
     cursor: var(--blast-cursor-blocked, not-allowed) !important;
   }
 
   /* shortcut: native cursor images are static; use an overlay if animated loading is needed. */
   [data-blast-ui] :is([aria-busy="true"], [data-cursor-busy="true"]),
-  [data-blast-ui] :is([aria-busy="true"], [data-cursor-busy="true"]) * {
+  [data-blast-ui] :is([aria-busy="true"], [data-cursor-busy="true"]) :where(:hover) {
     cursor: var(--blast-cursor-busy, progress) !important;
   }
 

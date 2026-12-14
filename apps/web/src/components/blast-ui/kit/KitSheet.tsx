@@ -1,5 +1,6 @@
 "use client";
 
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import clsx from "clsx";
 import { createContext, use, useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
@@ -106,7 +107,7 @@ export function KitSheetPopup({ variant, className, children, container: own, ..
   }, [sheet, scrim, actions]);
 
   return (
-    <Dialog.Portal container={container}>
+    <Dialog.Portal container={container} ref={focusModal}>
       <Dialog.Backdrop
         className={clsx("k-scrim fixed", scrimStyles.scrim)}
         data-kit=""

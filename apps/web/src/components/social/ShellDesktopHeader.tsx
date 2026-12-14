@@ -96,7 +96,7 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
         },
         onLogOut: logOut,
       } : null}
-      accountState={accountState}
+      accountState={viewer.signingOut ? "loading" : accountState}
       buy={extras.buy}
       lead={extras.lead}
       money={home ? extras.money : live ? <ShellMoney trading={trading} /> : null}

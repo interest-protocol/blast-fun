@@ -1,5 +1,6 @@
 "use client";
 
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import styles from "./FullscreenPanel.module.css";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
@@ -23,10 +24,12 @@ export function useFullscreenPanel(selector: string) {
     if (!expanded || !button || !frame || !parent) return;
     expanded.showModal();
     expanded.append(frame);
+    const release = focusModal(expanded);
     button.focus({ preventScroll: true });
     return () => {
       parent.insertBefore(frame, expanded);
       expanded.close();
+      release?.();
     };
   }, [expanded, selector]);
   const toggle = () => setExpanded(expanded ? null : dialog.current);

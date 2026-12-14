@@ -6,12 +6,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
+import { formatAmountShort } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { FeeSummary } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
 import { CollectIcon, CreatorIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import type { FeeUnits } from "#web/components/launchpad/fees/FeesView.tsx";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { ClaimButton, useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
@@ -25,7 +26,8 @@ import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { readLaunchRewards, type VaultParty } from "#web/modules/launchpad-contract/browser-rewards.ts";
+import { useCreatorRewards, TRADE_REFRESH_MS, FEE_FALLBACK_MS } from "./creator-rewards.ts";
+import type { VaultParty } from "#web/modules/launchpad-contract/browser-rewards.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
@@ -38,8 +40,6 @@ type Fees = Readonly<{ launch: Launch; expected: ExpectedDeployment | null; unit
 
 const noToken = async () => null;
 const ZERO = BigInt(0);
-const TRADE_REFRESH_MS = 5_000;
-const FEE_FALLBACK_MS = 30_000;
 
 function ClaimRights({ launch }: Readonly<{ launch: Launch }>) {
   const viewer = useSocialViewer();
@@ -74,7 +74,7 @@ function ClaimRights({ launch }: Readonly<{ launch: Launch }>) {
   return <ClaimButton quiet claims={claims} target={creatorCapsClaimTarget(launch)} label="Claim rights" />;
 }
 
-type Withdrawal = Readonly<{ launch: Launch; visible: boolean; curve: VaultParty; pool?: VaultParty; refresh: () => void }>;
+type Withdrawal = Readonly<{ launch: Launch; units: FeeUnits; visible: boolean; curve: VaultParty; pool?: VaultParty; refresh: () => void }>;
 
 function OwnedFees({ capId, ...fees }: Withdrawal & Readonly<{ capId: string }>) {
   const viewer = useSocialViewer();
@@ -98,18 +98,35 @@ function OwnedFees({ capId, ...fees }: Withdrawal & Readonly<{ capId: string }>)
   return <WithdrawFees {...fees} />;
 }
 
-function WithdrawFees({ launch, curve, pool, refresh }: Withdrawal) {
+function hasBalance({ meme, quote }: VaultParty) {
+  return meme.outstanding > ZERO || quote.outstanding > ZERO;
+}
+
+function WithdrawFees({ launch, units, curve, pool, refresh }: Withdrawal) {
+  const { amountsHidden } = useShellPrefs();
   const path = useShellClaimPath();
   const claims = useToastedClaims(path, { onSettled: refresh });
-  function action({ meme, quote }: VaultParty, vault: boolean, label: string) {
+  // Each non-empty source requires its own transaction. Only distinguish them
+  // when the owner actually has two withdrawals to make.
+  const both = pool && hasBalance(curve) && hasBalance(pool);
+  function action(party: VaultParty, vault: boolean) {
+    const { meme, quote } = party;
     const target = launchClaimTarget(launch, { vault, claimed: `${meme.claimed}:${quote.claimed}` });
     if (!claimPathSupports(path, target.kind)) return null;
-    return <div><ClaimButton quiet claims={claims} target={target} leadingIcon={pool ? undefined : <CollectIcon />} label={label}
-      disabled={meme.outstanding === ZERO && quote.outstanding === ZERO} keepVisible /></div>;
+    const amounts: string[] = [];
+    const knownUnits = (!quote.outstanding || units.quoteDecimals !== null) && (!meme.outstanding || units.memeDecimals !== null);
+    if (!amountsHidden && knownUnits) {
+      if (quote.outstanding && units.quoteDecimals !== null) amounts.push(`${formatAmountShort(quote.outstanding, units.quoteDecimals)} ${units.quoteSymbol}`);
+      if (meme.outstanding && units.memeDecimals !== null) amounts.push(`${formatAmountShort(meme.outstanding, units.memeDecimals)} ${units.symbol}`);
+    }
+    const source = both ? (vault ? " from pool" : " from curve") : "";
+    const label = `Claim ${amounts.join(" + ") || "fees"}${source}`;
+    return <div key={target.kind}><ClaimButton quiet claims={claims} target={target} leadingIcon={<CollectIcon />} label={label}
+      disabled={!hasBalance(party)} keepVisible /></div>;
   }
   return <div className={styles.creatorFeeActions}>
-    {action(curve, false, pool ? "Claim curve fees" : "Claim fees")}
-    {pool && action(pool, true, "Claim pool fees")}
+    {(!pool || hasBalance(curve) || !hasBalance(pool)) && action(curve, false)}
+    {pool && hasBalance(pool) && action(pool, true)}
   </div>;
 }
 
@@ -145,19 +162,7 @@ export function CreatorFees(props: FeePanel) {
 function FeeBalances({ launch, expected, units, recipientPending, capId, visible }: FeePanel & { visible: boolean }) {
   const viewer = useSocialViewer();
   const path = useShellClaimPath();
-  const client = useAppQueryClient();
-  const { data, isError, isFetching, refetch } = useQuery({
-    enabled: visible,
-    queryKey: [...queryKeys.public, "creator-fees", launch.launchId, expected?.network, expected?.deployment],
-    queryFn: async () => {
-      const result = await readLaunchRewards(launch.launchId, browserMarketDependencies(expected));
-      if (result.status !== "fresh" || result.data.kind === "refused") throw new Error("Creator fees unavailable");
-      const { creator, vault } = result.data.value;
-      return { creator, pool: vault?.creator };
-    },
-    staleTime: TRADE_REFRESH_MS,
-    refetchInterval: (query) => visible ? pollInterval(FEE_FALLBACK_MS, query) : false,
-  }, client);
+  const { data, isError, isFetching, refetch } = useCreatorRewards(launch.launchId, expected, visible, true);
 
   useEffect(() => {
     if (!visible || !units.coinType) return;
@@ -195,6 +200,6 @@ function FeeBalances({ launch, expected, units, recipientPending, capId, visible
     <FeeSummary units={units} creator={data.creator} pool={data.pool} />
     {rights}
     {signedIn && !recipientPending && capId && (claimPathSupports(path, "claim_launch_fees") || (data.pool && claimPathSupports(path, "claim_launch_lp_fees"))) &&
-      <OwnedFees key={key} visible={visible} capId={capId} launch={launch} curve={data.creator} pool={data.pool} refresh={() => void refetch()} />}
+      <OwnedFees key={key} visible={visible} capId={capId} launch={launch} units={units} curve={data.creator} pool={data.pool} refresh={() => void refetch()} />}
   </>;
 }

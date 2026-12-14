@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+
+export async function checkModalFocus(page, id) {
+  if (id === 'blocks-home-phone-phoneprofilemenu--story-phone-profile-menu') {
+    const menu = page.getByRole('menu', { name: 'Profile menu' });
+    await menu.waitFor();
+    const trigger = page.locator('[data-header-profile]');
+    assert.equal(await trigger.evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
+    assert.equal(await menu.evaluate(el => getComputedStyle(el).animationPlayState), 'running');
+    assert.match(await page.locator('.m-pm-scrim').evaluate(el => getComputedStyle(el).backdropFilter), /saturate/);
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('[data-modal-background]').count(), 0);
+  }
+  if (id === 'components-sheet--story-sheet-stack') {
+    await page.getByLabel('Filter activity').click();
+    await page.getByLabel('Filter by price').click();
+    const dialogs = page.locator('[data-sheet-scrim]');
+    await dialogs.nth(1).waitFor();
+    assert.equal(await page.locator('[data-modal-background] [data-sheet-scrim]').count(), 1);
+    await page.keyboard.press('Escape');
+    await dialogs.nth(1).waitFor({ state: 'detached' });
+    assert.equal(await dialogs.count(), 1);
+    assert.equal(await page.locator('[data-modal-background] [data-sheet-scrim]').count(), 0);
+    assert.equal(await page.locator('[data-example][data-modal-background]').count(), 1);
+    await page.keyboard.press('Escape');
+    await dialogs.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('[data-modal-background]').count(), 0);
+  }
+  if (id !== 'blocks-home-desktop-desktopheader--story-desktop-home-frame') return;
+  const trigger = page.locator('[data-header-balance="ready"]');
+  await trigger.click();
+  await page.locator('#pf-sheet').waitFor();
+  await page.locator('[data-modal-background] [data-home-live-trade]').waitFor({ state: 'attached' });
+  assert.equal(await page.locator('[data-home-live-trade]').isVisible(), false);
+  assert.match(await page.locator('.k-scrim').evaluate(el => getComputedStyle(el).backdropFilter), /saturate/);
+  const state = await page.evaluate(() => {
+    const pageLoop = document.querySelector('#lr-gold stop');
+    const panel = document.querySelector('#pf-sheet');
+    return [getComputedStyle(pageLoop).animationPlayState, getComputedStyle(panel).animationPlayState];
+  });
+  assert.deepEqual(state, ['paused', 'running']);
+  const arrival = await page.evaluateHandle(() => {
+    const row = document.createElement('span');
+    row.className = 'k-new';
+    row.style.animationDelay = '1s';
+    document.querySelector('[data-example]').append(row);
+    return row.getAnimations()[0];
+  });
+  assert.equal(await arrival.evaluate(animation => animation.playState), 'paused');
+  await page.keyboard.press('Escape');
+  await page.locator('#pf-sheet').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('[data-modal-background]').count(), 0);
+  assert.equal(await arrival.evaluate(animation => animation.playState), 'finished');
+  assert.equal(await page.locator('[data-home-live-trade]').isVisible(), true);
+  assert.equal(await trigger.evaluate(el => document.activeElement === el), true);
+}

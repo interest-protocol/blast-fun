@@ -6,14 +6,16 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import primitives from "../primitives/primitives.module.css";
 import styles from "./Activity.module.css";
 
-export function SmallTradeSwitch({ checked, onCheckedChange, ref }: Readonly<{
+export function SmallTradeSwitch({ checked, onCheckedChange, ref, compact }: Readonly<{
+  compact?: boolean;
   checked: boolean;
   ref?: Ref<HTMLButtonElement>;
   onCheckedChange: (checked: boolean) => void;
 }>) {
+  const label = compact ? "Hide under $1" : "Hide trades under $1";
   return <label className={styles.tradeFilter}>
-    Hide trades under $1
-    <Switch size="sm" aria-label="Hide trades under $1" ref={ref} checked={checked} onCheckedChange={onCheckedChange} />
+    {label}
+    <Switch size="sm" aria-label={label} ref={ref} checked={checked} onCheckedChange={onCheckedChange} />
   </label>;
 }
 

@@ -583,3 +583,45 @@ test("the Coin chart moves its existing plot in and out of full screen and can u
     container.remove();
   }
 });
+
+test("Coin keeps range controls usable while history changes and clears the skeleton on an empty answer", async () => {
+  const { CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const { chartKey } = await import("./chart-model.ts");
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const now = 1_790_341_260_000;
+  const provenance = { source: "blast-infra", network: "localnet", deployment: "fixture", checkpoint: 1, timestampMs: now, observedAt: now, lagMs: 0 } as const;
+  let controls: import("./chart-model.ts").ChartControls = { interval: "5m", range: "all" };
+  const render = (loading: boolean) => act(async () => root.render(
+    <AppRouterContext value={{ push() {} } as never}>
+      <CoinPageRanges value={{}}>
+        <ChartView compact
+          source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+          state={{ key: chartKey(controls), curve: loading ? { state: "loading" } : { state: "empty", provenance }, venue: null, migration: null }}
+          controls={controls} request={chartRequest(controls, now)} hidden={[]} pending={false}
+          onControls={next => { controls = next; }} onToggle={() => {}} onRefresh={() => {}} />
+      </CoinPageRanges>
+    </AppRouterContext>,
+  ));
+  try {
+    await render(false);
+    const strip = container.querySelector("[data-coin-returns]")!;
+    for (const range of ["7d", "24h", "6h"]) {
+      const tile = strip.querySelector<HTMLButtonElement>(`[data-return-window="${range}"]`)!;
+      await act(async () => { tile.focus(); tile.click(); });
+      await render(true);
+      assert.equal(controls.range, range);
+      assert.equal(document.activeElement, tile);
+      assert.equal(tile.getAttribute("aria-pressed"), "true");
+      assert.ok(container.querySelector('[aria-label="Loading price history"][aria-busy="true"] [data-chart-skeleton]'));
+      assert.doesNotMatch(container.textContent!, /Quiet in this range/);
+    }
+    await render(false);
+    assert.equal(container.querySelector("[data-chart-skeleton]"), null);
+    assert.match(container.textContent!, /Quiet in this range/);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});

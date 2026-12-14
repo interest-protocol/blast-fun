@@ -1276,3 +1276,15 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 @media (any-pointer: coarse) {
   [data-blast-ui] .coinPostQuantumLink[data-artwork] { --control-height: 44px; }
 }
+
+/* The active portal keeps its own motion. Pause ambient loops in place,
+   including generated content. modal-focus.ts consumes finite cues once. */
+:is([data-modal-background], [data-modal-background] *) {
+  &, &::before, &::after {
+    animation-play-state: paused !important;
+    transition: none !important;
+  }
+}
+[data-modal-background] :is([data-home-live-trade], [data-home-trade-flash], .hm-pop) {
+  visibility: hidden !important;
+}

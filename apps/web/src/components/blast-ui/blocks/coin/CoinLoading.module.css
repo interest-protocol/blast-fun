@@ -1,0 +1,7 @@
+.identity { display: flex; align-items: center; gap: .75rem; padding-block: .5rem; }
+.logo { inline-size: 2.5rem; block-size: 2.5rem; }
+.name { inline-size: min(45%, 14rem); block-size: 1.75rem; }
+.chart, .activity, .trade { inline-size: 100%; }
+.chart { block-size: clamp(18rem, 45dvh, 32rem); }
+.activity { block-size: 10rem; }
+.trade { block-size: 24rem; }

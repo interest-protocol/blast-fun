@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import { after, before, test } from "node:test";
 import { JSDOM } from "jsdom";
 import sharp from "sharp";
-import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { cloneElement, isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
@@ -129,7 +129,18 @@ before(async () => {
     BLAST_INFRA_ORIGIN: fixture.origin,
     BLAST_INFRA_API_KEY: TEST_BLAST_INFRA_KEY,
   });
-  ({ default: CoinPage, generateMetadata } = await import("#web/app/(app)/(social)/coin/[coinKey]/page.tsx"));
+  const route = await import("#web/app/(app)/(social)/coin/[coinKey]/page.tsx");
+  generateMetadata = route.generateMetadata;
+  CoinPage = async input => {
+    const page = await route.default(input);
+    if (page.type !== Suspense) return page;
+    // Inspect the resolved terminal. Routing failures must reject before this boundary.
+    const { children, fallback } = page.props as { children: Promise<typeof page>; fallback: ReactElement };
+    const pending = JSDOM.fragment(renderToStaticMarkup(fallback));
+    assert.ok(pending.querySelector('[aria-label="Opening coin"][aria-busy="true"]'));
+    assert.equal(pending.querySelector("a, button, input"), null);
+    return children;
+  };
   ({ GET: shareImage } = await import("#web/app/(app)/(social)/coin/[coinKey]/share-image/route.ts"));
 });
 
@@ -274,7 +285,14 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     assert.match(dom.querySelector('[aria-label="Market overview"]')?.textContent ?? "", /DEXBluefin/);
     assert.equal(dom.querySelector('[role="dialog"], [aria-label="Trading activity"]'), null);
     const tradeDetails = [...dom.querySelectorAll("#coin-trade button")].find((button) => button.textContent === "Trade details");
-    assert.equal(tradeDetails, undefined, "trade details appear after the inline swap has a quote");
+    assert.equal(tradeDetails?.getAttribute("aria-expanded"), "false", "details start collapsed before the first quote");
+    const costs = dom.querySelector('#coin-trade [aria-label="Trade costs"]');
+    assert.ok(costs);
+    assert.deepEqual([...costs.querySelectorAll("dt")].map(label => label.textContent), [
+      "Minimum received", "Blast fee", "Network fee",
+    ]);
+    assert.equal(costs.querySelector("dd")?.textContent, "—", "reserve the minimum without inventing a quote");
+    assert.equal(dom.querySelector("#coin-trade [data-trade]")?.textContent, "Sign in");
     assert.equal((await generateMetadata(input)).title, "OurBlastBot (BLAST)");
   } finally {
     if (previous === undefined) delete process.env.BLAST_TRADING_ENABLED;
@@ -639,8 +657,8 @@ test("the Blast coin page uses quote and venue icons, preserves cover and links,
   assert.equal(identity?.querySelector("h1 .ticker")?.textContent, "$FROGGY");
   const progress = document.querySelector('[role="progressbar"][aria-label="Bonding progress"]');
   assert.equal(progress?.getAttribute("aria-valuenow"), "8.66");
-  assert.match(words, /8[.]7% bonded 2,740 SUI left of 3,000 SUI to graduate/);
-  assert.match(words, /Created by creator\.sui/);
+  assert.match(words, /8[.]7% bonded 2,740 SUI left of 3,000 SUI/);
+  assert.match(words, /Creator creator\.sui/);
   assert.match(words, /A permanent launch/);
   assert.match(html, /https:\/\/example.com\/cover.webp/);
   assert.match(html, /href="https:\/\/example.com\/docs"/);

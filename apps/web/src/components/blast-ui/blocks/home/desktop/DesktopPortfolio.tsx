@@ -1,7 +1,7 @@
 "use client";
 
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useFeedbackReveal } from "../../../feedback-motion.ts";
-import { PieIcon } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import clsx from "clsx";
 import { Dialog } from "@base-ui/react/dialog";
@@ -10,13 +10,13 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, InfoIcon } from "../../../Icons.tsx";
+import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, InfoIcon, PanelRightIcon, PieIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { BackIcon } from "../../../kit/icons-overlay.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { ChevronDownIcon, SwapIcon, WalletIcon } from "../../../kit/icons.tsx";
+import { SwapIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import { QuickBuy, type QuickBuyTip } from "../../../kit/QuickBuy.tsx";
@@ -189,11 +189,13 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
           Deposit
         </KitButton>
       ) : (
-        <Dialog.Trigger {...pillName(portfolio, shown)} className={clsx("k-chip num", styles.pill)} data-header-balance="ready" ref={pill}>
-          <BalanceFace portfolio={portfolio} />
-        </Dialog.Trigger>
+        <HoverTip say="Open portfolio">
+          <Dialog.Trigger {...pillName(portfolio, shown)} className={clsx("k-chip num", styles.pill)} data-header-balance="ready" ref={pill}>
+            <BalanceFace portfolio={portfolio} />
+          </Dialog.Trigger>
+        </HoverTip>
       )}
-      <Dialog.Portal container={container}>
+      <Dialog.Portal container={container} ref={focusModal}>
         <Dialog.Backdrop className={clsx("k-scrim fixed", scrimStyles.scrim)} data-kit="" />
         <Drawer finalFocus={pill} onClose={() => setOpen(false)} portfolio={portfolio} />
       </Dialog.Portal>
@@ -240,14 +242,11 @@ function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
   const { total, today, todayUsd, hotkey, pricedSubtotal } = portfolio;
   return {
     "aria-keyshortcuts": hotkey ? keyShortcuts(hotkey) : undefined,
-    "aria-label": `Portfolio ${total}${todaySaid(today, todayUsd)}. ${shown ? "Close" : "Open"}. ${pricedSubtotal ? PARTIAL_BALANCE_NOTE : ""}`.trimEnd(),
+    "aria-label": `Portfolio ${total}${todaySaid(today, todayUsd)}. ${shown ? "Close" : "Open"} portfolio. ${pricedSubtotal ? PARTIAL_BALANCE_NOTE : ""}`.trimEnd(),
   };
 }
 
-/**
- * The pill's figures: the total with small grey cents, then the 24-hour move, each dropped in turn as the
- * header narrows. Below a dollar the cents are the balance, so they stay.
- */
+/** The full balance stays visible when the header drops the 24-hour move. */
 function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { total, today } = portfolio;
   const [whole, cents] = splitCents(total);
@@ -255,13 +254,13 @@ function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps 
   useFeedbackReveal(whole, amount);
   return (
     <>
-      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents} data-keep={/[1-9]/.test(whole) ? undefined : ""}>{cents}</small></span>
+      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents}>{cents}</small></span>
       {today ? (
         <span aria-hidden="true" className={clsx("k-delta num", styles.move)} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {today.amount}
         </span>
       ) : null}
-      <ChevronDownIcon className={styles.caret} />
+      <PanelRightIcon className={styles.panel} paneClassName={styles.pane} />
     </>
   );
 }

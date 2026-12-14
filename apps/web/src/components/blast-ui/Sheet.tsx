@@ -1,4 +1,5 @@
 "use client";
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { IconButton } from "./Button";
 
 import { Dialog } from "@base-ui/react/dialog";
@@ -287,7 +288,7 @@ function LiveSheet(props: SheetProps) {
   if (!mounted) return null;
   return (
     <Dialog.Root disablePointerDismissal modal="trap-focus" onOpenChange={onOpenChange} open={open}>
-      <Dialog.Portal container={container}>
+      <Dialog.Portal container={container} ref={focusModal}>
         <Dialog.Viewport
           className={styles.scrim}
           // Closing, it is no longer a layer: presses go through to the sheet under it.

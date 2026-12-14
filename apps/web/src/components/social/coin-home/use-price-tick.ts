@@ -1,3 +1,4 @@
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
@@ -14,7 +15,7 @@ export function usePriceTick(node: RefObject<HTMLSpanElement | null>, amount: st
     if (at !== null && previous.at !== null && at < previous.at) return;
     prior.current = { amount, display, at };
     const price = node.current;
-    if (!price?.animate || !display || !previous.display || amount === null || previous.amount === null || at === null ||
+    if (!price?.animate || behindModal(price) || !display || !previous.display || amount === null || previous.amount === null || at === null ||
       previous.at === null || document.visibilityState !== "visible" || instantFeedback()) {
       pulse.current?.cancel();
       return;
@@ -40,7 +41,7 @@ export function useTradeTick(node: RefObject<HTMLSpanElement | null>, display: s
     prior.current = { display, at: trade?.at ?? previous.at };
     const price = node.current;
     if (!trade || (previous.at !== null && trade.at <= previous.at) || (display !== null && display === previous.display) ||
-      !price?.animate || document.visibilityState !== "visible" || instantFeedback()) return;
+      !price?.animate || behindModal(price) || document.visibilityState !== "visible" || instantFeedback()) return;
     cue(price, pulse, trade.direction, "wash");
   }, [node, display, trade]);
 }

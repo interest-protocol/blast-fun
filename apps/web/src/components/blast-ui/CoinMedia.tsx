@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal, modalFocusChange } from "#web/components/ui-libraries/modal-focus.ts";
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentPropsWithRef } from "react";
 import { useMotionMode } from "../ui-libraries/motion-mode.ts";
 import { useReducedMotion } from "../ui-libraries/browser-prefs.ts";
@@ -39,7 +40,7 @@ function Playable({ src, loop, detail, ref, ...props }: Props & { loop: string }
     let arrival: Animation | undefined;
     function sync() {
       if (controller.signal.aborted) return;
-      const play = visible && !document.hidden && (detail || hover || focus || burst || arrival) &&
+      const play = visible && !document.hidden && !behindModal(node!) && (detail || hover || focus || burst || arrival) &&
         (playing.has(node!) || playing.size < 2);
       if (play) playing.add(node!);
       else playing.delete(node!);
@@ -83,9 +84,10 @@ function Playable({ src, loop, detail, ref, ...props }: Props & { loop: string }
     const leave = () => { hover = false; sync(); };
     const focused = (event: FocusEvent) => { focus = event.target instanceof Element && event.target.matches(":focus-visible"); sync(); };
     const blurred = () => { focus = false; sync(); };
-    const visibility = () => { if (document.hidden) stop(); else sync(); };
+    const visibility = () => { if (document.hidden || behindModal(node)) stop(); else sync(); };
     const options = { signal: controller.signal };
     document.addEventListener("visibilitychange", visibility, options);
+    document.addEventListener(modalFocusChange, visibility, options);
     target.addEventListener("pointerenter", enter, options);
     target.addEventListener("pointerleave", leave, options);
     target.addEventListener("pointerdown", touch, options);

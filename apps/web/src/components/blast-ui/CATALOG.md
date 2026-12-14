@@ -46,6 +46,32 @@ Give the amount the actual space left beside its coin and keep the native input 
 | `shell-home-guest` | Guest utilities with Home hotkeys | desktop |
 | `shell-account` | Account and utilities away from Home | desktop |
 
+### BlastMenu
+
+[BlastMenu.tsx](BlastMenu.tsx) · examples [BlastMenu.example.tsx](BlastMenu.example.tsx) · `/dev/ui#BlastMenu`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `blast-menu-docked` | Docked phone menu over the account trigger | phone |
+| `blast-menu-anchored` | Desktop menu leaves the page active | desktop |
+
+### CoinMedia
+
+[CoinMedia.tsx](CoinMedia.tsx) · examples [CoinMedia.example.tsx](CoinMedia.example.tsx) · `/dev/ui#CoinMedia`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-media-poster` | Static poster | both |
+
+### Disclosure
+
+[Disclosure.tsx](Disclosure.tsx) · examples [Disclosure.example.tsx](Disclosure.example.tsx) · `/dev/ui#Disclosure`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `disclosure-summary` | Load on open | both |
+| `disclosure-mounted` | Keep content mounted | both |
+
 ### EmptyState
 
 [EmptyState.tsx](EmptyState.tsx) · examples [EmptyState.example.tsx](EmptyState.example.tsx) · `/dev/ui#EmptyState`
@@ -77,6 +103,26 @@ The one empty, not-found and read-failure message (System board): a short title,
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-creator-icons` | Creator and claim | both |
+
+### LiveFigureCue
+
+[LiveFigureCue.tsx](LiveFigureCue.tsx) · examples [LiveFigureCue.example.tsx](LiveFigureCue.example.tsx) · `/dev/ui#LiveFigureCue`
+
+Mark trade-driven changes at most once per second.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `live-figure-cue` | Tap to advance the live price | both |
+
+### NavigationLink
+
+[NavigationLink.tsx](NavigationLink.tsx) · examples [NavigationLink.example.tsx](NavigationLink.example.tsx) · `/dev/ui#NavigationLink`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `navigation-primary` | Primary navigation | both |
+| `navigation-route` | Route with pending label | both |
+| `navigation-intent` | Prefetch on intent | both |
 
 ### NotFoundPanel
 
@@ -123,6 +169,14 @@ The optional sale key gives the Blast Feel animation its landing target.
 | `progress-50` | 50 percent | both |
 | `progress-99` | 99 percent | both |
 | `progress-100` | 100 percent | both |
+
+### Sheet
+
+[Sheet.tsx](Sheet.tsx) · examples [Sheet.example.tsx](Sheet.example.tsx) · `/dev/ui#Sheet`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `sheet-stack` | Open filters over a phone sheet | phone |
 
 ### TelegramPanel
 
@@ -685,6 +739,16 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | `coin-edit-check` | Previous transaction | both |
 | `coin-edit-failed` | Retry changes | both |
 
+### CoinLoading
+
+[blocks/coin/CoinLoading.tsx](blocks/coin/CoinLoading.tsx) · examples [blocks/coin/CoinLoading.example.tsx](blocks/coin/CoinLoading.example.tsx) · `/dev/ui#blocks/coin/CoinLoading`
+
+Reserve the market and execution columns without a quote, account or action.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-opening` | Opening coin | both |
+
 ### CoinMetadataRow
 
 [blocks/coin/CoinMetadataRow.tsx](blocks/coin/CoinMetadataRow.tsx) · examples [blocks/coin/CoinMetadataRow.example.tsx](blocks/coin/CoinMetadataRow.example.tsx) · `/dev/ui#blocks/coin/CoinMetadataRow`
@@ -703,6 +767,18 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | `coin-loss` | Open loss | both |
 | `coin-untracked` | Unknown cost basis | both |
 
+### CoinQuote
+
+[blocks/coin/CoinQuote.tsx](blocks/coin/CoinQuote.tsx) · examples [blocks/coin/CoinQuote.example.tsx](blocks/coin/CoinQuote.example.tsx) · `/dev/ui#blocks/coin/CoinQuote`
+
+Keep the three costs in the same place while the action requests a fresh price.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-quote-waiting` | Finding a price | both |
+| `coin-quote-buy` | Sponsored buy | both |
+| `coin-quote-sell` | Sell with wallet fees | both |
+
 ### CoinReturnStrip
 
 [blocks/coin/CoinReturnStrip.tsx](blocks/coin/CoinReturnStrip.tsx) · examples [blocks/coin/CoinReturnStrip.example.tsx](blocks/coin/CoinReturnStrip.example.tsx) · `/dev/ui#blocks/coin/CoinReturnStrip`
@@ -719,7 +795,7 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-fees-curve` | Public history | both |
-| `coin-fees-pool` | Curve and pool | both |
+| `coin-fees-pool` | Two reward tokens | both |
 | `coin-fees-claimed` | Fully claimed | both |
 
 ### HolderResults
@@ -782,6 +858,14 @@ The market cap stays in USD.
 | `coin-traders-retry` | Recover and show empty ranking | both |
 | `coin-buyers-missing` | Unavailable buyer share | both |
 | `coin-buyers` | New to Blast | both |
+
+### BuyLifetime
+
+[blocks/home/BuyLifetime.tsx](blocks/home/BuyLifetime.tsx) · examples [blocks/home/BuyLifetime.example.tsx](blocks/home/BuyLifetime.example.tsx) · `/dev/ui#blocks/home/BuyLifetime`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `buy-lifetime-modal` | Live ticker behind the portfolio drawer | desktop |
 
 ### BridgeView
 
@@ -877,6 +961,11 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-header` | Header: balance and ⚡ Preset, then address and you | desktop |
+| `desktop-header-portfolio-down` | Portfolio, small balance and a loss | desktop |
+| `desktop-header-portfolio-large` | Portfolio, large balance and gain | desktop |
+| `desktop-header-portfolio-flat` | Portfolio, no change over 24 hours | desktop |
+| `desktop-header-portfolio-unknown` | Portfolio, performance unavailable | desktop |
+| `desktop-header-portfolio-hidden` | Portfolio, hidden balance | desktop |
 | `desktop-header-menu` | Header, account menu open | desktop |
 | `desktop-header-empty` | Header, a trader at $0: the balance is a pink Deposit | desktop |
 | `desktop-header-loading` | Header, total still loading (the stand-in holds the pill's width) | desktop |
