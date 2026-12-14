@@ -25,6 +25,29 @@ async function localAsset(route) {
   return route.fulfill({ path }).catch(() => route.abort());
 }
 
+async function checkLaunchOverview(page) {
+  const overview = page.locator('dl[aria-label="Launch overview"]');
+  await overview.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 360, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const error = await overview.evaluate(row => {
+      const values = [...row.querySelectorAll('dd')];
+      const unit = row.querySelector('dd .sr-only');
+      if (!unit || unit.getBoundingClientRect().width > 1) return 'Currency label repeats beside its icon';
+      const size = parseFloat(getComputedStyle(values[0]).fontSize);
+      if (Math.round(size) !== (innerWidth < 360 ? 14 : innerWidth < 768 ? 15 : 18)) return 'Figure size differs from Launch';
+      if (values.some(value => value.scrollWidth > value.clientWidth)) return 'Amount exceeds its column';
+      const amounts = values[2].querySelectorAll(':scope > span[title]');
+      const line = parseFloat(getComputedStyle(values[2]).lineHeight);
+      if ([...amounts].some(amount => amount.getBoundingClientRect().height > line + 1)) return 'Currency wrapped below amount';
+      const top = values[0].getBoundingClientRect().top;
+      if (values.some(value => Math.abs(value.getBoundingClientRect().top - top) > 1)) return 'Misaligned values';
+    });
+    if (error) throw new Error(width + 'px ' + error);
+  }
+}
+
 async function worker() {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   page.setDefaultTimeout(6000);
@@ -41,6 +64,7 @@ async function worker() {
       // The decorator by itself is insufficient. A dialog can have a mounted but empty portal.
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await checkMarketStory(page, id);
+      if (id === 'blocks-launch-launchoverview--story-launch-overview-separate-minimum' || id === 'blocks-launch-launchoverview--story-launch-overview-large') await checkLaunchOverview(page);
       if (menuStories.has(id)) {
         const menu = page.getByRole('menu');
         await menu.waitFor({ state: 'visible', timeout: 4000 });

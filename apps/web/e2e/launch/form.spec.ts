@@ -3,6 +3,7 @@ import test from "node:test";
 import type { Locator, Page } from "playwright-core";
 
 import { openHome } from "../lib/home.ts";
+import { VIEWER } from "../stub/board.ts";
 
 const field = (page: Page, path: string) => page.locator(`[data-f="${path}"]`);
 const button = (page: Page, name: RegExp) => page.locator("[data-launch-page]").getByRole("button", { name });
@@ -360,6 +361,44 @@ test("keyboard and reduced motion: links, pair search, costs, reset and saved dr
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
 
+test("First buy keeps large and tiny balances on one line and reveals the exact amount without editing", async t => {
+  const { page, wallet } = await openHome(t, { frame: "phone", path: "/launch", signedIn: true, reducedMotion: true });
+  const input = field(page, "first_buy");
+  const balance = page.getByTitle("Wallet balance");
+  await balance.waitFor();
+  let atoms = "";
+  await page.route(url => url.searchParams.has("balance_coin"), route => route.fulfill({ json: {
+    address: VIEWER.address, coin_type: new URL(route.request().url()).searchParams.get("balance_coin"), atoms, as_of_ms: Date.now(),
+  } }));
+  for (const [raw, short, exact] of [
+    ["18446744073709551615", "18.44B", "18,446,744,073.709551615"],
+    ["1", "<0.01", "0.000000001"],
+  ]) {
+    atoms = raw;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await balance.getByText(short, { exact: false }).first().waitFor();
+    const before = await input.inputValue();
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 800 });
+      const rect = (await balance.boundingBox())!;
+      const box = (await input.boundingBox())!;
+      assert.ok(rect.x + rect.width <= box.x && rect.height <= 28, JSON.stringify({ width, rect, box }));
+      assert.ok(await balance.evaluate(node => node.scrollWidth <= node.clientWidth && document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.setViewportSize({ width: 320, height: 680 });
+    await balance.tap();
+    const detail = page.getByRole("dialog", { name: "Wallet balance" });
+    await detail.waitFor();
+    assert.equal(await detail.textContent(), exact + " SUI");
+    const bounds = (await detail.boundingBox())!;
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
+    await page.keyboard.press("Escape");
+    await detail.waitFor({ state: "hidden" });
+    assert.equal(await input.inputValue(), before);
+  }
+  assert.deepEqual(wallet.requests(), []);
+});
+
 test("hidden amounts stay private in the first buy row", async t => {
   const { page } = await openHome(t, { frame: "desktop", path: "/launch", signedIn: true, storage: { "blast.hideBal": "true" } });
   await field(page, "first_buy").waitFor();
@@ -405,9 +444,15 @@ for (const frame of ["phone", "desktop"] as const) {
     const { page } = await openHome(t, { frame, path: "/launch", signedIn: true, reducedMotion: true });
     const form = page.locator("[data-launch-page]");
     const action = form.locator("[data-launch]");
-    const sizes = frame === "phone" ? [[390, 844], [320, 680], [407, 850]] : [[1440, 900], [1280, 800], [1221, 656], [1049, 610], [1014, 572], [768, 1024]];
+    const sizes = frame === "phone" ? [[390, 844], [320, 680], [360, 800], [407, 850]] : [[1440, 900], [1280, 800], [1221, 656], [1049, 610], [1014, 572], [768, 1024]];
     const card = form.locator(".k-card:visible").filter({ has: page.locator("[data-launch]") });
     await card.getByTitle("Wallet balance").waitFor();
+    const overview = card.locator('dl[aria-label="Launch overview"]');
+    for (const mode of [{ contrast: "more" }, { forcedColors: "active" }] as const) {
+      await page.emulateMedia({ contrast: "no-preference", forcedColors: "none", ...mode });
+      assert.equal(await overview.evaluate(node => getComputedStyle(node).borderBottomWidth), "1px", JSON.stringify(mode));
+    }
+    await page.emulateMedia({ contrast: "no-preference", forcedColors: "none" });
     const hold = Promise.withResolvers<void>();
     const balance = Promise.withResolvers<void>();
     const requested = Promise.withResolvers<void>();

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { kitSlots } from "../../kit/board-slots.ts";
-import { PayMark } from "../trade/PayMark.tsx";
+import { requiredBalance, valuation } from "../../../social/launch/launch-values.tsx";
 import { LaunchOverview } from "./LaunchOverview.tsx";
 import styles from "./LaunchOverview.example.module.css";
 
@@ -9,14 +9,27 @@ function frame(children: ReactNode) {
   return <div className={kitSlots.card + " " + styles.frame}>{children}</div>;
 }
 
-function amount(value: string, pay: "sui" | "usdc" = "sui") {
-  return <span title={value + " " + pay.toUpperCase()}>{value} <PayMark pay={pay} size={16} /></span>;
+function required({ minimum = false, separate = false, paid = false, large = false } = {}) {
+  const own = large ? 1_234_460_000_000n : minimum ? 3_500_000_000n : 1_900_000_000n;
+  const quote = separate ? { symbol: "USDC", decimals: 6 } : { symbol: "SUI", decimals: 9 };
+  return requiredBalance({
+    finish: paid, restoring: false,
+    costs: { valid: true, own, required: own + 100_000_000n, minimum, separate, buy: separate ? 1_234_560_000n : 0n, quote },
+  }, true);
 }
+
+const sui = { opening: valuation(2200, "SUI"), graduation: valuation(32900, "SUI") };
+const usdc = { opening: valuation(123450, "USDC"), graduation: valuation(987650, "USDC") };
+const waiting = requiredBalance({ finish: false, restoring: true, costs: null }, true);
 
 const examples: KitExample[] = [
   {
     id: "launch-overview", title: "SUI launch", frame: "both",
-    render: () => frame(<LaunchOverview opening={amount("2.2K")} graduation={amount("32.9K")} required={amount("2")} />),
+    render: () => frame(<LaunchOverview {...sui} required={required()} />),
+  },
+  {
+    id: "launch-overview-large", title: "Large SUI first buy", frame: "both",
+    render: () => frame(<LaunchOverview {...sui} required={required({ large: true })} />),
   },
   {
     id: "launch-overview-loading", title: "Loading settings", frame: "both",
@@ -24,20 +37,31 @@ const examples: KitExample[] = [
   },
   {
     id: "launch-overview-unavailable", title: "Waiting for valid figures", frame: "both",
-    render: () => frame(<LaunchOverview opening="—" graduation="—" required="—" />),
+    render: () => frame(<LaunchOverview opening="—" graduation="—" required={waiting} />),
   },
   {
     id: "launch-overview-paid", title: "Already paid", frame: "both",
-    render: () => frame(<LaunchOverview opening={amount("2.2K")} graduation={amount("32.9K")} required="Paid" />),
+    render: () => frame(<LaunchOverview {...sui} required={required({ paid: true })} />),
   },
   {
     id: "launch-overview-minimum", title: "Minimum plus gas", frame: "both",
-    render: () => frame(<LaunchOverview opening={amount("2.2K")} graduation={amount("32.9K")} required={<>{amount("3")} + gas</>} />),
+    render: () => frame(<LaunchOverview {...sui} required={required({ minimum: true })} />),
   },
   {
     id: "launch-overview-separate", title: "Separate first buy and gas", frame: "both",
-    render: () => frame(<LaunchOverview opening={amount("123.45K", "usdc")} graduation={amount("987.65K", "usdc")}
-      required={<>{amount("2")} + {amount("1,234.56", "usdc")}</>} />),
+    render: () => frame(<LaunchOverview {...usdc} required={required({ separate: true })} />),
+  },
+  {
+    id: "launch-overview-separate-minimum", title: "First buy and minimum plus gas", frame: "both",
+    render: () => frame(<LaunchOverview {...usdc} required={required({ separate: true, minimum: true })} />),
+  },
+  {
+    id: "launch-overview-payment-pending", title: "Waiting for payment", frame: "both",
+    render: () => frame(<LaunchOverview {...sui} required={waiting} />),
+  },
+  {
+    id: "launch-overview-valuations-pending", title: "Waiting for valuations", frame: "both",
+    render: () => frame(<LaunchOverview opening="—" graduation="—" required={required()} />),
   },
 ];
 

@@ -131,7 +131,7 @@
   align-items: center;
 }
 .buy label, .quantumName { color: var(--ink); font-size: .9375rem; font-weight: 650; }
-.buy label span, .balance, .progress, .charge, .note {
+.buy label span, .progress, .charge, .note {
   font-size: .8125rem;
   font-weight: 500;
   color: var(--muted);
@@ -139,8 +139,6 @@
 .buy label span { margin-inline-start: .25rem; }
 .buyLabel { display: flex; flex-direction: column; min-width: 0; line-height: 1.25rem; }
 .buyLabel > span:empty { display: none; }
-.balance { display: flex; gap: .375rem; align-items: center; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.balance > svg { width: .875rem; height: .875rem; flex: none; }
 .buy > span:not(.waitInput) { grid-column: 1 / -1; }
 .progress { text-align: end; font-variant-numeric: tabular-nums; }
 .progress:not(:empty) { margin-top: .375rem; }
