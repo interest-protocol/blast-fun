@@ -106,10 +106,10 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
     <SheetHeading id={heading} title="Your PnL card" lead={<span className={styles.pnlCardLabel}>{cardLabel(card)}</span>} />
     <p className={styles.pnlNote}>Share on X creates a public card link. Your portfolio settings stay the same.</p>
     <CardPreview card={card} failed={status === "Card could not render. Try again."} image={image} />
-    <p className={styles.pnlNote}>
-      {card.days ? "Return on opening value plus purchases." : card.returnText ? "Return on total purchases." : "Percentage unavailable without a verified cost."}
+    {card.returnText ? <p className={styles.pnlNote}>
+      {card.days ? "Return on opening value plus purchases." : "Return on total purchases."}
       {card.values?.length ? " Line shows trading PnL over the selected period." : null}
-    </p>
+    </p> : null}
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === "Creating PnL card…" || sharing ? <span className="sr">{status}</span> : status}</p>
     <CardActions filename={filename} image={image} retry={() => { setStatus("Creating PnL card…"); setAttempt(attempt + 1); }} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} status={status} />
   </Sheet>;

@@ -49,16 +49,16 @@ export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; fonts?: 
   if (!canCreatePnlCard(card.figures)) throw new Error("PnL is incomplete. Wait for prices and history to update.");
   const total = pnlFigure(card.figures.total_usd);
   const color = total.tone === "up" ? pnlPaint.gain : total.tone === "down" ? pnlPaint.loss : pnlPaint.ink;
-  const pct = card.returnText ?? "—";
-  const size = Math.min(204, Math.floor((total.tone === "up" ? 840 : 490) / width(pct)));
+  const headline = card.returnText ?? total.text;
+  const size = Math.min(204, Math.floor((total.tone === "up" ? 840 : 490) / width(headline)));
   const dollars = Math.min(52, Math.floor(456 / (width(total.text) + .04 * total.text.length)));
   const line = card.asset ? executionSeries(card.asset, card.period, card.mark) : { portfolio: true, values: card.values ?? [] };
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" fill="${pnlPaint.ink}">
     <defs>${fontCss(options.fonts)}${CARD_DEFS}${card.asset ? COIN_FADE : PORTFOLIO_FADE}</defs>
-    ${FIELD}${chart(line, color, 44 + size * width(pct))}${LOCKUP}
+    ${FIELD}${chart(line, color, 44 + size * width(headline))}${LOCKUP}
     ${identity(card, options.coinIcon)}
-    <text x="40" y="398" font-size="${size}" font-weight="900" font-style="italic" letter-spacing="-.04em" fill="${color}">${escapeSvgText(pct)}</text>
-    <text x="44" y="486" font-size="${dollars}" letter-spacing="-.01em" font-weight="800">${total.text}</text>
+    <text x="40" y="398" font-size="${size}" font-weight="900" font-style="italic" letter-spacing="-.04em" fill="${color}">${escapeSvgText(headline)}</text>
+    ${card.returnText ? `<text x="44" y="486" font-size="${dollars}" letter-spacing="-.01em" font-weight="800">${total.text}</text>` : ""}
     <text x="44" y="629" font-size="24" font-weight="700">@${escapeSvgText(card.callsign)}</text>
   </svg>`;
 }

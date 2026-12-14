@@ -14,6 +14,12 @@ test("portfolio artwork uses the actual signed result and the supplied valuation
   assert.equal(canCreatePnlCard({ ...card.figures, realized_usd: null }), false);
 });
 
+test("a known dollar result stands alone when return on cost is unavailable", () => {
+  const svg = pnlCardSvg(card);
+  assert.equal(svg.split(">−$170.00</text>").length, 2);
+  assert.doesNotMatch(svg, />—<|>0%</);
+});
+
 test("coin artwork plots only confirmed actions and fits four-digit returns", () => {
   const trade = { invested_usd: "100.00", realized_usd: "120.00", prices: [1, 1.5, 2.2], bought: true };
   const asset = { ...PROFILE_PNL.assets[0]!, last_closed_trade: trade, open_trade: trade };

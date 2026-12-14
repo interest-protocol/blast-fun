@@ -1,8 +1,10 @@
 "use client";
 
+import Image from "next/image";
+import styles from "#web/components/social/profile/Profile.module.css";
 import type { ReactNode } from "react";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
-import { pnlCardDescription, type PnlCard } from "#web/components/social/profile/pnl-card.ts";
+import { pnlCardDescription, pnlCardSvg, type PnlCard } from "#web/components/social/profile/pnl-card.ts";
 import { pnl } from "./example-pnl.ts";
 import { PnlCardButton, PnlCardDialog } from "./PnlCardButton.tsx";
 
@@ -10,7 +12,8 @@ function Preview({ card, onClose }: Readonly<{ card: PnlCard; onClose: () => voi
   return <KitSheet defaultOpen onOpenChange={open => { if (!open) onClose(); }}>
     <KitSheetPopup>
       <KitSheetHeader title="Card preview" />
-      <p>{pnlCardDescription(card)}</p>
+      <Image unoptimized width={1200} height={675} alt={pnlCardDescription(card)} className={styles.pnlCardPreview}
+        src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(pnlCardSvg(card))} />
     </KitSheetPopup>
   </KitSheet>;
 }
