@@ -125,7 +125,7 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
 function ShellMoney({ trading }: Readonly<{ trading: boolean }>) {
   const run = useShellActions();
   const [presetOpen, setPresetOpen] = useState(false);
-  const { balances, portfolio, runner } = useShellMoney(trading);
+  const { balances, portfolio, runners } = useShellMoney(trading);
   return <>
     <ShellHeaderMoney
       balances={balances}
@@ -133,7 +133,7 @@ function ShellMoney({ trading }: Readonly<{ trading: boolean }>) {
       onCashSwap={() => run("openTrade")}
       preset={{ open: presetOpen, onOpenChange: setPresetOpen }}
     />
-    {runner}
+    {runners}
   </>;
 }
 
@@ -147,5 +147,5 @@ export function useShellMoney(trading: boolean) {
   // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
   // (`usePortfolioPrices`), and a board only ever supplied prices beside those.
   const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading });
-  return { balances, portfolio, runner: <>{portfolio.runner}{runner}</> };
+  return { balances, portfolio, runners: <>{portfolio.runner}{runner}</> };
 }

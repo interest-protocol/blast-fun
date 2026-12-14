@@ -27,7 +27,7 @@ export function CoinPhoneChrome({ trading }: Readonly<{ trading: boolean }>) {
 }
 
 function PhoneFrame({ trading }: Readonly<{ trading: boolean }>) {
-  const { portfolio, runner } = useShellMoney(trading);
+  const { portfolio, runners } = useShellMoney(trading);
   const viewer = useSocialViewer();
   const accountState = useHeaderAccountState(viewer.signedIn && portfolio.state.status === "loading");
   const switching = useAccountSwitchPending();
@@ -61,6 +61,6 @@ function PhoneFrame({ trading }: Readonly<{ trading: boolean }>) {
       </div>
     </div>
     <WalletHost frame="phone" portfolio={portfolio.phone} />
-    {runner}
+    {runners}
   </>;
 }

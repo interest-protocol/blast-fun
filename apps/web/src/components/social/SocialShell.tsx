@@ -19,9 +19,9 @@ import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-ava
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { ShellCorner } from "./ShellCorner.tsx";
 import { shellHeaderSession } from "./use-header-account-state.ts";
-import { CoinPhoneChrome } from "./CoinPhoneChrome";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
 
+import { CoinPhoneChrome } from "./CoinPhoneChrome";
 import { AccountAvatar } from "./AccountAvatar";
 import { AccountSwitchItems } from "./AccountSwitchItems";
 import type { RenderAvatar } from "#web/components/blast-ui/shell-avatar-renderer.ts";
