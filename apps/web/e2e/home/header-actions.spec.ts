@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { shortAddress } from "@blast/core/web/format.ts";
 import { socialMeResponseSchema } from "@blast/core/modules/social/contracts/me.ts";
 import type { Locator, Page, Request, Route } from "playwright-core";
 
@@ -646,7 +647,7 @@ for (const frame of ["desktop", "phone"] as const) {
         await route.fulfill({ json: alternate });
       });
       const identity = "**/api/social/me/wallet?identity=1";
-      const OK = { address: ALTERNATE_ADDRESS, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: Date.now() };
+      const OK = { address: ALTERNATE_ADDRESS, signer: "privy", fee: "sponsored", coins: null, as_of_ms: Date.now() };
       await page.route(identity, async (route) => {
         if ((await route.request().allHeaders()).authorization !== token) return route.fallback();
         await route.fulfill({ json: OK });
@@ -679,7 +680,7 @@ for (const frame of ["desktop", "phone"] as const) {
         const before = await settledFrame(page);
         const waiting = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
-        const holdSigner = target === "wallet" && frame === "desktop" && path === "/";
+        let checks = 0;
         const resumeAccount = Promise.withResolvers<void>();
         const address = target === "privy" ? ALTERNATE_ADDRESS : directAddress;
         let summaries = 0;
@@ -690,20 +691,10 @@ for (const frame of ["desktop", "phone"] as const) {
         };
         const record = (request: Request) => { if (targetSummary(request)) summaries++; };
         page.on("request", record);
-        const signer = Promise.withResolvers<void>();
-        const resumeSigner = Promise.withResolvers<void>();
-        let held = false;
         const pause = async (route: Route) => {
           const bearer = (await route.request().allHeaders()).authorization;
           if ((bearer === token) !== (target === "privy")) return route.fallback();
-          if (held) {
-            if (holdSigner) {
-              signer.resolve();
-              await resumeSigner.promise;
-            }
-            return route.fallback();
-          }
-          held = true;
+          if (++checks > 1) return route.fallback();
           waiting.resolve();
           await release.promise;
           if (result === "mismatch") return route.fulfill({ json: { ...OK, address: directAddress } });
@@ -725,19 +716,31 @@ for (const frame of ["desktop", "phone"] as const) {
             resumeAccount.resolve();
           }
           await accountRead;
-          if (holdSigner) {
-            await assertRequest(signer.promise, "GET", "signer after switch");
-            await nextPaint(page);
-            const money = page.locator("[data-header-money]:visible");
-            assert.equal(await money.locator('[data-header-wallet="loading"], [data-header-preset="loading"], [data-header-balance="loading"]').count(), 3);
-            assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
-            resumeSigner.resolve();
-          }
           await settledFrame(page);
           assertStable(await framesOf(page), initial, { signedInReload: true });
           await verifySelection(target);
+          assert.equal(checks, 1, "verified identity reused by the new viewer");
           if (summary) assert.equal(summaries, 1, "the verified header shares the early read");
           assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart, "switch kept the same document");
+        }
+        async function clickAndCheckPreview() {
+          const row = page.getByRole("menuitemradio").and(page.locator(`[title="${address}"]`));
+          if (summary && result === "success" && target === "wallet") {
+            if (frame === "desktop") await row.hover();
+            else await row.focus();
+            await summary;
+            assert.equal(checks, 0, "intent only warms the summary");
+          }
+          await row.click();
+          await assertRequest(waiting.promise, "GET", target);
+          await nextPaint(page);
+          const pendingWallet = page.locator('[data-header-wallet="loading"]:visible');
+          assertBox(await pendingWallet.boundingBox(), before.wallet, "Wallet verifying");
+          assert.equal(await pendingWallet.getAttribute("data-switch-address"), address);
+          assert.ok((await pendingWallet.textContent())?.includes(shortAddress(address)));
+          if (process.env.E2E_WALLET_BENCH === "1" && path === "/" && result === "success") {
+            await page.screenshot({ path: `${process.env.E2E_STATE_DIR}/${frame}-${target}.png` });
+          }
         }
         await page.route(identity, pause);
         try {
@@ -745,12 +748,7 @@ for (const frame of ["desktop", "phone"] as const) {
             assertBox(await walletTrigger.boundingBox(), initial.wallet, "Wallet with picker open");
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
           }
-          const row = page.getByRole("menuitemradio").and(page.locator(`[title="${address}"]`));
-          await row.click();
-          await assertRequest(waiting.promise, "GET", target);
-          await nextPaint(page);
-          const pendingWallet = page.locator('[data-header-wallet="loading"]:visible');
-          assertBox(await pendingWallet.boundingBox(), before.wallet, "Wallet verifying");
+          await clickAndCheckPreview();
           assert.equal(await walletTrigger.count(), 0, "the previous wallet cannot be opened");
           assertBox(await profile.boundingBox(), before.profile, "Profile verifying");
           assert.equal(await page.locator(signIn).count(), 0);
@@ -761,6 +759,7 @@ for (const frame of ["desktop", "phone"] as const) {
             assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
             assertBox(await money.locator('[data-header-balance="loading"]').boundingBox(), before.balance, "Balance verifying");
             assertBox(await money.locator('[data-header-preset="loading"]').boundingBox(), before.preset, "Preset verifying");
+            assert.match(await money.locator('[data-header-preset="loading"]').innerText(), /SUI|USDC/);
             await page.locator("body").press("p");
             assert.equal(await page.locator("#pf-sheet, #wal-sheet").count(), 0);
           }
@@ -781,7 +780,6 @@ for (const frame of ["desktop", "phone"] as const) {
           }
         } finally {
           release.resolve();
-          resumeSigner.resolve();
           resumeAccount.resolve();
           holdAccount = undefined;
           page.off("request", record);
@@ -795,3 +793,76 @@ for (const frame of ["desktop", "phone"] as const) {
     });
   }
 }
+
+// Run against the same stub and viewport before and after a switch change. Never use a real wallet.
+test("benchmark wallet switching on Home", { skip: process.env.E2E_WALLET_BENCH !== "1" }, async (t) => {
+  const { page, wallet } = await openHome(t, {
+    frame: "desktop", path: "/", signedIn: true, reducedMotion: true,
+    cookies: { "privy-session": "e2e", [ALTERNATE_COOKIE]: "1", blast_active_account: "wallet" },
+  });
+  const direct = viewerAccount();
+  const alternate = socialMeResponseSchema.parse({ account: {
+    ...direct, account_id: "00000000-0000-4000-8000-000000000022", callsign: alternateCallsign,
+    wallets: [{ ...direct.wallets[0], address: ALTERNATE_ADDRESS, kind: "embedded" }],
+  } });
+  const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const trigger = page.locator("button[data-header-wallet]:visible");
+  await trigger.waitFor({ timeout: 60_000 });
+  await page.route("**/api/social/me", async (route) => {
+    await delay(300);
+    if ((await route.request().allHeaders()).authorization !== token) return route.fallback();
+    await route.fulfill({ json: alternate });
+  });
+  let identities = 0;
+  let summaries = 0;
+  await page.route("**/api/social/me/wallet?identity=1", async (route) => {
+    identities++;
+    await delay(350);
+    if ((await route.request().allHeaders()).authorization !== token) return route.fallback();
+    await route.fulfill({ json: { address: ALTERNATE_ADDRESS, signer: "privy", fee: "sponsored", coins: null, as_of_ms: Date.now() } });
+  });
+  await page.route("**/api/social/me/portfolio?*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("view") === "summary" && params.has("wallet")) {
+      summaries++;
+      await delay(650);
+    }
+    await route.fallback();
+  });
+  for (let i = 0; i < 10; i++) {
+    await trigger.click();
+    const address = i % 2 ? wallet.address : ALTERNATE_ADDRESS;
+    const row = page.getByRole("menuitemradio").and(page.locator(`[title="${address}"]`));
+    await row.waitFor();
+    identities = 0;
+    summaries = 0;
+    if (i % 4 < 2) {
+      await row.hover();
+      await delay(450);
+    }
+    await row.evaluate((node, target) => {
+      node.addEventListener("click", () => {
+        const start = performance.now();
+        const sample = () => {
+          const slot = document.querySelector<HTMLElement>("[data-header-money] [data-header-wallet]");
+          const ready = slot?.tagName === "BUTTON" && slot.title === target;
+          if (!performance.getEntriesByName("target").length && (slot?.dataset.switchAddress === target || ready)) {
+            performance.measure("target", { start });
+          }
+          if (ready) performance.measure("usable", { start });
+          else requestAnimationFrame(sample);
+        };
+        performance.clearMeasures("target");
+        performance.clearMeasures("usable");
+        requestAnimationFrame(sample);
+      }, { once: true, capture: true });
+    }, address);
+    await row.click();
+    await trigger.and(page.locator(`[title="${address}"]`)).waitFor({ timeout: 15_000 });
+    await nextPaint(page);
+    const times = await page.evaluate(() => ["target", "usable"].map((key) => Math.round(performance.getEntriesByName(key)[0]?.duration ?? -1)));
+    assert.ok(times.every((ms) => ms >= 0));
+    console.log("switch-sample", JSON.stringify({ i, hover: i % 4 < 2, times, identities, summaries }));
+  }
+  assert.equal(wallet.requests().length, 0);
+});

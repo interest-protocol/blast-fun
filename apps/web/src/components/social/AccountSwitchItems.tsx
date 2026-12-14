@@ -5,7 +5,7 @@ import type { Menu } from "@base-ui/react/menu";
 import { useQuery } from "@tanstack/react-query";
 import { getWallets } from "@wallet-standard/app";
 import clsx from "clsx";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 
 import { usePrivySession } from "#web/components/auth/privy-session.ts";
@@ -37,7 +37,8 @@ import { usePrivySessionMounted } from "#web/components/presale/providers/PrivyS
 import { hasWalletSessionHint } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import { connectLinkedWallet, showUnavailableWallet } from "./wallet-switch-recovery";
 import { PublicError } from "#web/lib/errors.ts";
-import { makeQueryClient, unwrapApiResult } from "#web/lib/query/client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import {
@@ -64,7 +65,8 @@ import {
 import { fetchWalletIdentity } from "./coins/coins-client";
 import { openLinkedWallet } from "./settings/settings-client";
 import { withdrawalSwitchBlock, type WithdrawalSwitchBlock } from "./coins/withdraw-attempt";
-import { stageWalletReads, switchTokenSource, SwitchWalletChanged } from "./wallet-switch-reads";
+import { previewWallet, rememberWallet } from "./wallet-switch-preview";
+import { createWalletWarmup, stageWalletReads, switchTokenSource, SwitchWalletChanged } from "./wallet-switch-reads";
 import { walletIdentityQuery, walletIdentityScope } from "./queries";
 import { loadWalletSigner, useExternalWalletApp } from "./use-external-wallet-app";
 import { useCaptureViewerScope, useSocialViewer } from "./SignInGate";
@@ -262,6 +264,20 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   const ending = useSyncExternalStore(subscribeAccountSwitch, walletEndPending, notEnding);
   usePreloadWalletSigner(outside.length > 0);
 
+  const warmup = useMemo(() => createWalletWarmup(client), [client]);
+  const user = privy.user?.id;
+  useEffect(() => warmup.clear, [warmup, user, wallet.active, viewer.sessionIdentity, account?.account_id, ending]);
+  function warm(value: RowValue, address: string) {
+    if (pending || ending || activeValue === value || !wallet.activateVerified) return;
+    // A summary GET can provision a first-time member. Only warm sessions
+    // resolved by the cookie identity read or a recent verified visit.
+    if (value === liveValue && wallet.active && walletRead.isSuccess && walletRead.data.signer === "wallet"
+      && walletRead.data.address === address) warmup.schedule(address, "wallet", walletCookie);
+    if (value === "privy" && user && privy.authenticated && previewWallet(client, user, user, address).snapshot) {
+      warmup.schedule(address, user, () => requirePrivyAccessToken(privy.getAccessToken));
+    }
+  }
+
   function reportWithdrawalBlock(): boolean {
     const block = withdrawalSwitchBlock();
     if (!block) {
@@ -315,20 +331,29 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   /** A session this browser already holds: verify it before replacing the account scope. */
   function verifyAndSwitch(value: RowValue, session: AccountSession, expected?: string) {
     setPendingValue(value);
-    setAccountSwitchVerifying(true);
     const getAccessToken = session === "wallet" ? walletCookie : switchTokenSource(() => requirePrivyAccessToken(privy.getAccessToken));
     const sameViewer = captureViewer();
     const activate = wallet.activateVerified;
     const sessionIdentity = session === "wallet" ? "wallet" : privy.user?.id;
     const candidate = activate && expected && sessionIdentity
-      ? { address: expected, sessionIdentity, client: makeQueryClient() } : undefined;
+      ? { address: expected, sessionIdentity, client: warmup.take(expected, sessionIdentity) } : undefined;
+    const outgoing = active === "wallet" ? walletRead.data?.address : privyAddress;
+    if (candidate && outgoing && user && viewer.sessionIdentity && account?.wallets.some(row => row.address === outgoing)) {
+      rememberWallet(client, candidate.client, user, viewer.sessionIdentity, outgoing);
+    }
+    setAccountSwitchVerifying(true, candidate && viewer.sessionIdentity && account ? {
+      ...previewWallet(client, user, candidate.sessionIdentity, candidate.address),
+      source: client, sourceSession: viewer.sessionIdentity, sourceAccount: account.account_id,
+      target: candidate.client, user,
+    } : undefined);
     async function verifyIdentity(signal: AbortSignal) {
       const identity = unwrapApiResult(await fetchWalletIdentity({ getAccessToken, signal }));
-      if (expected && identity.address !== expected) throw new SwitchWalletChanged();
+      if (identity.signer !== session || (expected && identity.address !== expected)) throw new SwitchWalletChanged();
+      return { wallet: identity, verifiedAt: Date.now() };
     }
     const verified = verifyAccountSwitch((signal) => {
       const identity = verifyIdentity(signal);
-      return candidate ? stageWalletReads(client, candidate, getAccessToken, signal, identity) : identity;
+      return candidate ? stageWalletReads(client, candidate, getAccessToken, signal, identity) : identity.then(() => undefined);
     });
     void verified.then(() => {
       if (!sameViewer()) {
@@ -340,6 +365,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
       candidate?.client.clear();
       settle();
       if (!sameViewer()) return;
+      if (candidate && user) client.removeQueries({ queryKey: queryKeys.me.walletPreview(user, candidate.sessionIdentity, candidate.address) });
       // Another tab may have replaced the wallet cookie before either GET.
       if (session === "wallet" && cause instanceof SwitchWalletChanged) void walletRead.refetch();
       if (session === "wallet" && cause instanceof PublicError && cause.httpStatus === 401) {
@@ -397,6 +423,9 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
       const ended = await endSession(wallet.end);
       setWalletEnding(false);
       if (!ended) notifyError(DISCONNECT_FAILED);
+      else if (user && walletRead.data?.address) {
+        client.removeQueries({ queryKey: queryKeys.me.walletPreview(user, "wallet", walletRead.data.address) });
+      }
       return;
     }
     setPendingValue("privy");
@@ -409,7 +438,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     notifyError(DISCONNECT_FAILED);
   }
 
-  const rowProps = { home, pending: pending || ending, pendingValue, onChoose: choose, disconnectSlot, disconnectHidden: privyLoading } as const;
+  const rowProps = { home, onIntent: warm, cancelIntent: warmup.cancelIntent, pending: pending || ending, pendingValue, onChoose: choose, disconnectSlot, disconnectHidden: privyLoading } as const;
   const choices = (
     <>
       <BlastMenuRadioGroup value={activeValue}>
@@ -493,7 +522,7 @@ async function verifyAccountSwitch(verify: (signal: AbortSignal) => Promise<void
   }
 }
 
-export function AccountRow({ value, name, address, home, pending, pendingValue, onChoose, onDisconnect, disconnectHidden = false, disconnectSlot = false, knownSuiName }: Readonly<{
+export function AccountRow({ value, name, address, home, pending, pendingValue, onChoose, onIntent, cancelIntent, onDisconnect, disconnectHidden = false, disconnectSlot = false, knownSuiName }: Readonly<{
   value: RowValue;
   name: string;
   address?: string | null;
@@ -503,6 +532,8 @@ export function AccountRow({ value, name, address, home, pending, pendingValue, 
   pendingValue: RowValue | null;
   onChoose: (value: RowValue, address: string | undefined) => void;
   /** Ends this browser's wallet session (the live wallet session's row only). */
+  onIntent?: (value: RowValue, address: string) => void;
+  cancelIntent?: () => void;
   onDisconnect?: () => void;
   /** Disconnect hides (its column stays) while it cannot work yet. */
   disconnectHidden?: boolean;
@@ -514,7 +545,13 @@ export function AccountRow({ value, name, address, home, pending, pendingValue, 
   const suiName = useRowSuiName(address, knownSuiName);
   const label = suiName ?? name;
 
-  const pick: PickProps = { value, name, address, suiName, label, pending, switching: pendingValue === value, onChoose };
+  function intent() {
+    if (!pending && address) onIntent?.(value, address);
+  }
+  const pick: PickProps = {
+    value, name, address, suiName, label, pending, switching: pendingValue === value, onChoose,
+    intent: { onFocus: intent, onBlur: cancelIntent, onPointerEnter: e => { if (e.pointerType !== "touch") intent(); }, onPointerLeave: cancelIntent },
+  };
   const row = home ? <HomeWalletPick {...pick} /> : <ShellAccountPick {...pick} />;
   if (!home) return row;
   return (
@@ -532,6 +569,7 @@ export function AccountRow({ value, name, address, home, pending, pendingValue, 
 }
 
 type PickProps = Readonly<{
+  intent: Pick<React.HTMLAttributes<HTMLElement>, "onFocus" | "onBlur" | "onPointerEnter" | "onPointerLeave">;
   value: RowValue;
   name: string;
   address?: string | null;
@@ -546,9 +584,9 @@ type PickProps = Readonly<{
  * Home's pick: one line, the provider's mark and the short address. The provider's name and any SuiNS name are for
  * screen readers (the mark already shows the provider); the wallet you are on is bright, and aria-checked says it.
  */
-function HomeWalletPick({ value, name, address, suiName, label, pending, switching, onChoose }: PickProps) {
+function HomeWalletPick({ value, name, address, suiName, label, pending, switching, onChoose, intent }: PickProps) {
   return (
-    <BlastMenuRadioItem className={clsx(kitSlots.menuItem, walletStyles.choice)} closeOnClick={false} disabled={pending}
+    <BlastMenuRadioItem {...intent} className={clsx(kitSlots.menuItem, walletStyles.choice)} closeOnClick={false} disabled={pending}
       onClick={() => onChoose(value, address ?? undefined)} title={address ?? undefined} value={value}>
       {switching ? <span className={walletStyles.mark}><LoadingIndicator label={`Switching to ${label}`} /></span> : <ProviderMark name={name} />}
       {address ? <span className="sr-only">{suiName ? `${name}, ${suiName}` : name}</span> : null}
@@ -558,9 +596,9 @@ function HomeWalletPick({ value, name, address, suiName, label, pending, switchi
 }
 
 /** The V1 account submenu's pick: name over address, with a check on the account you are on. */
-function ShellAccountPick({ value, name, address, suiName, label, pending, switching, onChoose }: PickProps) {
+function ShellAccountPick({ value, name, address, suiName, label, pending, switching, onChoose, intent }: PickProps) {
   return (
-    <BlastMenuRadioItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending}
+    <BlastMenuRadioItem {...intent} className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending}
       onClick={() => onChoose(value, address ?? undefined)} title={address ?? undefined} value={value}>
       <span className={styles.mtext}>
         <b><span className="nm">{label}</span></b>

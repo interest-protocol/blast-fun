@@ -1,8 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
+import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { displayPriceCoinSchema, type DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -588,11 +589,17 @@ function useHoldings(input: Readonly<{
   }, client);
   const holdings = address && summary ? data ?? (isError ? summary : null) : null;
   const holdingsReady = !isError && currentWalletSync(data) && dataUpdatedAt >= (summaryUpdatedAt ?? 0);
+  // Only the visual Positions filter can use previous coin membership.
+  // Sell amounts and the portfolio drawer always require current holdings.
+  const preview = useContext(HeaderWalletPreview);
   const positions = useMemo<Positions>(() => {
     if (isError || summary?.wallet_sync?.status === "stale" || holdings?.wallet_sync?.status === "stale" || (summary?.wallet_sync?.status === "ready" && !wanted)) return "unavailable";
+    if (!holdings && demand.read && address && preview?.address === address && preview.positions) {
+      return new Set(preview.positions.map(type => statKey(type)));
+    }
     if (!holdings || !holdingsReady) return "pending";
     return new Set((holdings.coins ?? []).filter(coin => BigInt(coin.balance) > BigInt(0)).map(coin => statKey(coin.coin_type)));
-  }, [holdings, holdingsReady, isError, summary, wanted]);
+  }, [holdings, holdingsReady, isError, summary, wanted, demand.read, address, preview]);
   return { holdings, owned: demand.prices ? holdings ?? summary : null, dataUpdatedAt, holdingsReady, positions };
 }
 

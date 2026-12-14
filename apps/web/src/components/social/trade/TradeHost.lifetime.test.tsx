@@ -9,6 +9,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SocialViewerProvider } = await import("../SignInGate");
+const { setAccountSwitchVerifying } = await import("../account-selection.ts");
 const { useTradeHost } = await import("./TradeHost");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const router = { bfcacheId: "test", push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {}, hmrRefresh() {} };
@@ -36,6 +37,13 @@ test("the shell shares an already submitted quote across panel remounts and publ
   t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
   await act(async () => render(true));
   const input = { quote, coins: { in: { symbol: "USDC", decimals: 6 }, out: { symbol: "KSTL", decimals: 9 } } };
+  setAccountSwitchVerifying(true);
+  try {
+    assert.equal((await kit!.send(input)).status, "refused");
+    assert.equal(creates, 0, "the pending address cannot submit an order");
+  } finally {
+    setAccountSwitchVerifying(false);
+  }
   let first: ReturnType<TradeKit["send"]>;
   let second: ReturnType<TradeKit["send"]>;
   await act(async () => { first = kit!.send(input); await new Promise((r) => setTimeout(r, 0)); });
@@ -43,8 +51,12 @@ test("the shell shares an already submitted quote across panel remounts and publ
   await act(async () => render(true));
   await act(async () => { second = kit!.send(input); await new Promise((r) => setTimeout(r, 0)); });
   const observedCreates = creates;
+  // A submitted order may settle while the next selection is still verifying.
+  setAccountSwitchVerifying(true);
+  t.after(() => setAccountSwitchVerifying(false));
   pending.resolve(Response.json({ trade_id: "00000000-0000-4000-8000-000000000015", status: "confirmed", side: quote.side, in_coin: quote.in_coin, out_coin: quote.out_coin, amount_in: quote.amount_in, amount_out: quote.amount_out, min_out: quote.min_out, amount_out_filled: quote.amount_out, route_label: quote.route_label, network_fee: quote.network_fee && { payer: quote.network_fee.payer, label: quote.network_fee.label }, reservation_id: null, transaction_bytes: null, digest: null, expires_at_ms: null, failure_code: null, created_at_ms: Date.now(), settled_at_ms: Date.now() }));
   await act(async () => { await Promise.allSettled([first!, second!]); });
+  setAccountSwitchVerifying(false);
   assert.equal(observedCreates, 1, "reopening cannot start the quote again while its shell owner is running");
   assert.equal(moved, 1, "the shared outcome invalidates balances once");
   await kit!.send(input);

@@ -1,6 +1,6 @@
 "use client";
 
-import { accountSwitchSignal } from "../account-selection.ts";
+import { accountSwitchPending, accountSwitchSignal } from "../account-selection.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
@@ -124,6 +124,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
       route: findBrowserRoute,
       wallet: () => (signedIn ? walletReads.get() : Promise.resolve(null)),
       send(input) {
+        if (accountSwitchPending()) return Promise.resolve({ status: "refused" as const, code: null, message: "Switching wallets." });
         if (readyViewer === null || readyViewer !== latest.current.readyViewer) return Promise.resolve({ status: "refused" as const, code: "sign_in", message: "Sign in before trading." });
         const quoteId = input.quote.quote_id === null ? null : `${viewerKey}:${input.quote.quote_id}`;
         const existing = quoteId === null ? undefined : submitted.get(quoteId);

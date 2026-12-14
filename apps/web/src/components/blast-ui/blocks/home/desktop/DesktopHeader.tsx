@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { HeaderPendingProfile, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
+import { HeaderPendingProfile, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
 import { SkeletonRegion } from "../../../Skeleton.tsx";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
@@ -143,12 +143,13 @@ export function DesktopHeader({
 }
 
 /** Same three slots from the server frame through verification and the first portfolio read. */
-export function DesktopMoneySkeleton({ switching }: Readonly<{ switching: boolean }>) {
+export function DesktopMoneySkeleton({ switching, preset }: Readonly<{ switching: boolean; preset?: string }>) {
+  const preview = useWalletPreview();
   return (
     <SkeletonRegion className={styles.money} label={switching ? "Switching wallets" : "Loading wallet"}>
-      <span data-header-balance="loading"><HeaderWalletSkeleton /></span>
-      <span data-header-preset="loading"><HeaderWalletSkeleton /></span>
-      <span data-header-wallet="loading"><HeaderWalletSkeleton /></span>
+      <span data-header-balance="loading"><HeaderWalletSkeleton text={preview.balance} /></span>
+      <span data-header-preset="loading"><HeaderWalletSkeleton text={preview.address && !preview.amountsHidden ? preset : undefined} /></span>
+      <span data-header-wallet="loading" data-switch-address={preview.address}><HeaderWalletSkeleton text={preview.label} /></span>
     </SkeletonRegion>
   );
 }
