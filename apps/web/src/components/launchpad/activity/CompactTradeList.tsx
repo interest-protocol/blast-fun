@@ -1,7 +1,7 @@
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ChartLineIcon, ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { bxAgo, countWords } from "@blast/core/lib/format.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -124,11 +124,10 @@ export function useTradeVisibility<Row extends { position: string }>(
 
 /** Both launch types use the same motion, focus hold and row spacing. */
 export function CompactTradeList<Row extends { position: string }>({
-  visibility, entering, leaving, slide, hold, heading, externalFilter, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
+  visibility, entering, leaving, slide, hold, market, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
 }: Readonly<{
+  market?: boolean;
   visibility: ReturnType<typeof useTradeVisibility<Row>>;
-  heading?: ReactNode;
-  externalFilter?: RefObject<HTMLButtonElement | null>;
   /** With the switch on, the read leaves trades under $1 out of the rows, so an empty list proves nothing about them. */
   filteredRead?: boolean;
   /** The read proves every trade in the window is under $1, though it left them out of the rows. */
@@ -168,11 +167,13 @@ export function CompactTradeList<Row extends { position: string }>({
   const lastFailure = useHeldFailure(failure, switching);
   const empty = emptyTrades({ switching, failed: failure !== undefined, onlySmall: onlySmall || (hideSmallTrades && allSmall), hidden: hideSmallTrades && filteredRead });
   return <>
-    {!externalFilter && <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />}
+    {market ? <div className={styles.tradeColumns}>
+      <span>Side</span><span>Age</span><span>Trader</span><span>Value</span>
+      <SmallTradeSwitch compact ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
+    </div> : <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />}
     {visibleRows.length ? (
       <TradeInspectContext value={onInspect}>
-        <div className={styles.tradeViewport} data-market-table={heading ? "" : undefined}>
-          {heading && <div className={styles.tradeColumns}>{heading}</div>}
+        <div className={styles.tradeViewport} data-market-table={market ? "" : undefined}>
           <ol ref={list} className={styles.tradeList} aria-label="Recent trades"
             onFocusCapture={(event) => {
               keyboardFocus.current = event.target.matches(":focus-visible");
@@ -190,7 +191,7 @@ export function CompactTradeList<Row extends { position: string }>({
           </ol>
         </div>
       </TradeInspectContext>
-    ) : <NoVisibleTrades state={empty} filter={externalFilter ?? filterSwitch} onShow={() => changeFilter(false)} failure={lastFailure} emptyTitle={emptyTitle} />}
+    ) : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={lastFailure} emptyTitle={emptyTitle} />}
   </>;
 }
 
@@ -264,11 +265,8 @@ function filteredTrades<Row extends { position: string }>(
   return visible;
 }
 
-export function CompactTradeRow({
-  side, trader, profile, figures, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving,
-}: TradeRowState & Readonly<{
+type RowProps = TradeRowState & Readonly<{
   side: "buy" | "sell";
-  figures?: Readonly<{ usd: string; price: string }>;
   sellReturn?: SellResult;
   trader: ReactNode;
   profile: TraderProfile | null;
@@ -279,7 +277,48 @@ export function CompactTradeRow({
   quote: ReactNode;
   digest: string | null;
   explorer: TradeExplorer;
+}>;
+
+export function MarketTradeRow({ side, trader, profile, figures, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving }: RowProps & Readonly<{
+  figures: Readonly<{ value: string; identity: ReactNode; price: string }>;
 }>) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const onInspect = useTradeInspector();
+  useEffect(() => {
+    if (!open) return;
+    onInspect(true);
+    return () => onInspect(false);
+  }, [open, onInspect]);
+  return <li className={styles.tradeRow} data-live-trade={entering ? side : undefined} data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
+    <KitButton variant="text" className={styles.tradeSummary} aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <b data-side={side}>{side === "sell" ? "Sell" : "Buy"}</b>
+      <MarketAge at={timestampMs} />
+      {figures.identity}
+      <span title={figures.value}>{figures.value}</span>
+      <ChevronIcon />
+    </KitButton>
+    <div id={id} hidden={!open} className={styles.receipt}>
+      <div><span className={styles.trader}><TraderAvatar profile={profile} wallet={wallet} />{trader}</span>
+        {digest && <Transaction digest={digest} explorer={explorer} />}</div>
+      <div><span>{side === "sell" ? "Sold" : "Bought"}</span>{tokens}</div>
+      <div><span>{side === "sell" ? "Received" : "Paid"}</span>{quote}</div>
+      <div><span>Price</span><span>{figures.price}</span></div>
+      {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
+      <div><span>Time</span><span>{new Date(timestampMs).toISOString().slice(0, 19).replace("T", " ")} UTC</span></div>
+    </div>
+  </li>;
+}
+
+function MarketAge({ at }: Readonly<{ at: number }>) {
+  const now = useCommitClock();
+  const age = now === 0 ? undefined : bxAgo(at, now);
+  return <time dateTime={new Date(at).toISOString()} aria-label={tradeTimeButtonLabel(age)}>{age ?? "—"}</time>;
+}
+
+export function CompactTradeRow({
+  side, trader, profile, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving,
+}: RowProps) {
   const onInspect = useTradeInspector();
   return <li className={styles.tradeRow} data-live-trade={entering ? side : undefined} data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
     <span className={styles.tradeType}>
@@ -290,16 +329,11 @@ export function CompactTradeRow({
       <TraderAvatar profile={profile} wallet={wallet} />
       <span className={styles.traderText}>{trader}</span>
     </span>
-    {figures ? <>
-      <span className={styles.usd} data-side={side}>{figures.usd}{side === "sell" && sellReturn && <SellReturn value={sellReturn} />}</span>
-      <span className={styles.tradeLeg}>{tokens}</span>
-      <span className={styles.tradeLeg}>{quote}</span>
-      <span className={styles.unitPrice}>{figures.price}</span>
-    </> : <span className={styles.tradeAmount}>
+    <span className={styles.tradeAmount}>
       <span className={styles.tradeLeg}>{tokens}</span>
       {quote != null && <>{" "}<span className={styles.tradeLeg}>for{" "}{quote}</span></>}
       {side === "sell" && sellReturn && <>{" "}<SellReturn value={sellReturn} /></>}
-    </span>}
+    </span>
     {digest ? <span className={styles.tradeLink}><Transaction digest={digest} explorer={explorer} /></span> : null}
   </li>;
 }
@@ -323,10 +357,10 @@ function tradeTimeButtonLabel(age?: string) {
 const ZERO_ATOMS = 0n;
 const DECIMAL_BASE = 10n;
 
-export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUrl, compact, numeric, iconOnly, signed, mark, onInspect }: Readonly<{
+export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUrl, compact, iconOnly, signed, mark, onInspect }: Readonly<{
   amount?: bigint; decimals: number | null; symbol: string; coinType?: string | null; iconUrl?: string | null;
   fee?: bigint;
-  numeric?: boolean; compact?: boolean; iconOnly?: boolean; signed?: boolean; mark?: ReactNode;
+  compact?: boolean; iconOnly?: boolean; signed?: boolean; mark?: ReactNode;
   onInspect?: (open: boolean) => void;
 }>) {
   if (amount == null || decimals === null) return <span className={styles.muted}>{NO_VALUE}</span>;
@@ -334,14 +368,6 @@ export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUr
   const magnitude = amount < ZERO_ATOMS ? -amount : amount;
   const millions = compact && magnitude >= DECIMAL_BASE ** BigInt(decimals + 6);
   const display = millions ? `${formatAmountShort(magnitude, decimals + 6)}M` : formatAmountShort(magnitude, decimals);
-  const formatted = iconOnly ? (
-        <CoinAmount amount={sign + display} symbol={symbol} coinType={coinType} iconUrl={iconUrl} />
-      ) : (
-        <span className={mark ? styles.markedAmount : undefined}>
-          {mark}
-          <span>{sign}{display}{"\u00a0"}<Ticker symbol={symbol} bare /></span>
-        </span>
-      );
   return (
     <InspectValue
       value={`${sign}${atomsGrouped(magnitude, decimals)} ${symbol}`}
@@ -350,7 +376,14 @@ export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUr
       openOnHover={fee !== undefined}
       onOpenChange={onInspect}
     >
-      {numeric ? sign + display : formatted}
+      {iconOnly ? (
+        <CoinAmount amount={sign + display} symbol={symbol} coinType={coinType} iconUrl={iconUrl} />
+      ) : (
+        <span className={mark ? styles.markedAmount : undefined}>
+          {mark}
+          <span>{sign}{display}{"\u00a0"}<Ticker symbol={symbol} bare /></span>
+        </span>
+      )}
     </InspectValue>
   );
 }

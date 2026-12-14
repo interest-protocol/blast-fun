@@ -326,8 +326,8 @@ test("compact trades preserve delayed-data warnings and keep lifecycle records i
   const preview = html.match(/<ol[^>]*aria-label="Recent trades"[^>]*>(.*?)<\/ol>/s)?.[1] ?? "";
   assert.equal((preview.match(/<li\b/g) ?? []).length, 4);
   assert.doesNotMatch(text(html), /Launch activity/);
-  assert.match(text(html), /Swaps Events Flow/);
-  assert.match(text(html), /Type · Age Trader USD/);
+  assert.match(text(html), /Events Flow/);
+  assert.match(text(html), /Side Age Trader Value/);
   assert.doesNotMatch(text(html), /Lifecycle:|Migration allocation|Net SUI flow/);
 });
 
@@ -471,8 +471,8 @@ test("recent buys and sells show both amounts in their own units", () => {
     { ...sell, amounts: { meme: 2_500_000n, quote: 370_000_000n } },
   ];
   const html = render({ compact: true, activity: { ...state, view: { ...state.view!, rows } } });
-  assert.match(text(html), /9\.51M 100/);
-  assert.match(text(html), /2\.5 0\.37/);
+  assert.match(text(html), /9\.51M FROGGY Paid 100 SUI/);
+  assert.match(text(html), /2\.5 FROGGY Received 0\.37 SUI/);
   assert.match(html, /Inspect full FROGGY amount: 9,510,000 FROGGY/);
 });
 
@@ -519,8 +519,17 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
   assert.deepEqual(errors, []);
   assert.deepEqual(labels(), ["6s", "59s", "6h"]);
   const first = container.querySelector('[aria-label="Recent trades"] li')?.firstElementChild;
-  assert.match(first?.textContent ?? "", /^(Buy|Sell) · 6s$/);
-  assert.ok(first?.querySelector('button[aria-label="Trade time, 6 seconds ago"]'));
+  assert.ok(first instanceof window.HTMLElement);
+  assert.match(first.textContent ?? "", /^(Buy|Sell)6s/);
+  assert.doesNotMatch(first.textContent ?? "", /FROGGY|Paid|Received|Price/);
+  const receipt = document.getElementById(first.getAttribute("aria-controls")!);
+  assert.equal(receipt?.hidden, true);
+  await act(async () => first.click());
+  assert.equal(receipt?.hidden, false);
+  assert.equal(first.getAttribute("aria-expanded"), "true");
+  await act(async () => first.click());
+  assert.equal(receipt?.hidden, true);
+  assert.ok(first?.querySelector('time[aria-label="Trade time, 6 seconds ago"]'));
   assert.deepEqual(
     [...container.querySelectorAll('[aria-label="Recent trades"] time')].map((time) => time.getAttribute("datetime")),
     dates.map((date) => date.toISOString()),
@@ -639,8 +648,8 @@ test("trade columns use exact USDC fills and keep events separate", () => {
   const rows = [{ ...buy, amounts: { meme: 2_000_000n, quote: 4_000_000n } }];
   const output = text(render({ compact: true, units: { ...UNITS, quoteType: CREATE_QUOTE_TYPE, quoteSymbol: "USDC", quoteDecimals: 6 },
     activity: { ...state, view: { ...state.view!, rows } } }));
-  assert.match(output, /Swaps Events Flow/);
-  assert.match(output, /Type · Age Trader USD FROGGY USDC Price Txn/);
-  assert.match(output, /\$4(?:\.00)? 2 4 \$2/);
+  assert.match(output, /Events Flow/);
+  assert.match(output, /Side Age Trader Value/);
+  assert.match(output, /\$4(?:\.00)?.*Bought 2 FROGGY Paid 4 USDC Price \$2/);
   assert.doesNotMatch(output, /Launch activity/);
 });

@@ -489,17 +489,22 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   );
 }
 
+function poolFeeShares({ coin, identity }: View) {
+  const policy = coin?.feePolicy;
+  return policy?.lp ? [
+    { unit: "quote", symbol: identity.quoteSymbol, bps: BigInt(policy.lp.quote_bps) },
+    { unit: "meme", symbol: identity.symbol, bps: BigInt(policy.lp.meme_bps) },
+  ] : [];
+}
+
 function FeesCard({ view, liveSplit }: Readonly<{ view: View; liveSplit: ReactNode }>) {
-  const { curve, coin, identity } = view;
+  const { curve, coin } = view;
   const policy = coin?.feePolicy;
   const graduated = view.lifecycle === "migrated";
   const curvePolicy = graduated ? null : policy?.curve;
   if (!curve && !liveSplit) return null;
   const poolFeeRate = curve?.launch.launch.poolFeeRate ?? null;
-  const poolShares = !liveSplit && policy?.lp ? [
-    { unit: "quote", symbol: identity.quoteSymbol, bps: BigInt(policy.lp.quote_bps) },
-    { unit: "meme", symbol: identity.symbol, bps: BigInt(policy.lp.meme_bps) },
-  ] : [];
+  const poolShares = liveSplit ? [] : poolFeeShares(view);
   return (
     <Card title={graduated ? "Pool fees" : "Fee breakdown"}>
       <dl className={styles.facts}>

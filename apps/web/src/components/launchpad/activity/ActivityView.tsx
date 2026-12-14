@@ -8,20 +8,21 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { ActivityAmount, CompactTradeList, CompactTradeRow, Transaction, useTradeInspector, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
+import { ActivityAmount, CompactTradeList, MarketTradeRow, Transaction, useTradeInspector, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
 import { WalletAddress } from "./WalletAddress";
 import { recentTrades } from "./recent-trades";
 import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
 import { recordedTradeUsd } from "../chart/last-trade-usd";
-import { usePublishWalletSellReturns } from "./wallet-trades";
+import { useLaunchWallet, usePublishWalletSellReturns } from "./wallet-trades";
 import { useTraderProfiles } from "./trader-profiles";
 import { divideExact, exactAtoms, exactDecimal, exactText } from "@blast/core/web/exact-amount.ts";
 import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
-import { SmallTradeSwitch } from "./SmallTradeSwitch";
+import { tradeWalletLabels, WALLET_LABELS } from "./wallet-labels";
+import { WalletLabelIcon } from "./WalletLabelIcon";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { memo, useRef, useState, type RefObject, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 
 import { Fact, Facts } from "../coin/Facts";
 import { useCoinPriceCurrency } from "../chart/CoinPriceCurrency";
@@ -433,11 +434,8 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
 
 /** Trades use the same paged feed; lifecycle records remain in the detailed ledger. */
 function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
-  const filterSwitch = useRef<HTMLButtonElement>(null);
-  const [mode, setMode] = useState<"Trades" | "Events" | "Flow">("Trades");
   const [expanded, setExpanded] = useState(false);
   const filter = useState(true);
-  const [small, setSmall] = props.smallTradeFilter ?? filter;
   const display = listDisplay(props.activity);
   const tape = props.tape;
   if (!tape?.recent.rows.length) {
@@ -445,43 +443,47 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
     if (display.kind === "unavailable") return <EmptyState title="Trades couldn’t load" role="alert" action={<KitButton size="sm" onClick={props.onRefresh}>Try again</KitButton>} />;
   }
   return <>
-    <div className={styles.tradeTools}>
-      <div role="group" aria-label="Trade view">
-        {(["Trades", "Events", "Flow"] as const).map(item =>
-          <KitButton key={item} size="xs" variant="text" aria-pressed={mode === item} onClick={() => {
-            setMode(item);
-            props.onHistoryOpen?.(item !== "Trades" || expanded);
-          }}>{item === "Trades" ? "Swaps" : item}</KitButton>)}
-      </div>
-      {mode === "Trades" && <SmallTradeSwitch ref={filterSwitch} compact checked={small} onCheckedChange={setSmall} />}
-    </div>
-    {mode === "Events" ? <LaunchActivity props={props} eventsOnly /> : mode === "Flow" ?
-      <DataState state={sectionOf(flowDisplay(props.flow))} subject="flow" loading="Loading trade flow…" recovery="Refresh to try again.">
-        {view => <FlowSummary view={view} window={props.window} units={props.units} onWindow={props.onWindow} />}
-      </DataState> : <SwapRows props={props} expanded={expanded} expand={() => setExpanded(true)}
-        filterSwitch={filterSwitch} filter={[small, setSmall]} />}
-    {mode !== "Trades" && <KitButton variant="text" size="sm" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Refresh</KitButton>}
+    <TradeRows props={props} expanded={expanded} expand={() => setExpanded(true)} filter={props.smallTradeFilter ?? filter} />
+    <TradeExtras props={props} expanded={expanded} />
   </>;
 }
 
-function SwapRows({ props, expanded, expand, filterSwitch, filter }: Readonly<{
-  props: ActivityViewProps; expanded: boolean; expand: () => void;
-  filterSwitch: RefObject<HTMLButtonElement | null>; filter: SmallTradeFilter;
+function TradeExtras({ props, expanded }: Readonly<{ props: ActivityViewProps; expanded: boolean }>) {
+  const [mode, setMode] = useState<"Events" | "Flow" | null>(null);
+  return <>
+    <div className={styles.tradeExtras}>
+      {(["Events", "Flow"] as const).map(item =>
+        <KitButton key={item} size="sm" variant="text" aria-expanded={mode === item} onClick={() => {
+          const next = item === mode ? null : item;
+          setMode(next);
+          props.onHistoryOpen?.(next !== null || expanded);
+        }}>{item}</KitButton>)}
+      {mode && <KitButton variant="text" size="sm" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Refresh</KitButton>}
+    </div>
+    {mode === "Events" && <LaunchActivity props={props} eventsOnly />}
+    {mode === "Flow" && <DataState state={sectionOf(flowDisplay(props.flow))} subject="flow" loading="Loading trade flow…" recovery="Refresh to try again.">
+      {view => <FlowSummary view={view} window={props.window} units={props.units} onWindow={props.onWindow} />}
+    </DataState>}
+  </>;
+}
+
+function TradeRows({ props, expanded, expand, filter }: Readonly<{
+  props: ActivityViewProps; expanded: boolean; expand: () => void; filter: SmallTradeFilter;
 }>) {
   const display = listDisplay(props.activity);
   const page = display.kind === "rows" ? display : null;
   const tape = props.tape;
-  const available = page?.view.rows.filter(isActivityTrade);
+  const available = page ? page.view.rows.filter(isActivityTrade) : [];
   const recent = tape?.recent.rows ?? recentTrades(page?.view.rows ?? []);
-  const rows = expanded && available ? available : recent;
+  const rows = expanded && page ? available : recent;
   const profileSource = props.confirmedActivity ? { launchId: props.launchId, activity: props.confirmedActivity } : undefined;
   return <>
     {page?.stale ? <p className={styles.note} role="status">Trade updates delayed.</p> : null}
     {props.activity.newer ? <Newer subject="trades" onShow={props.onShowNewerActivity} /> : null}
-    <TradeList key={props.launchId} rows={rows} availableRows={available} externalFilter={filterSwitch}
+    <TradeList key={props.launchId} rows={rows} availableRows={page ? available : undefined}
       units={props.units} explorer={props.explorer} profileSource={profileSource} next={page?.view.next ?? null}
       entering={tape?.recent.entering} leaving={tape?.recent.leaving} slide={!expanded && tape?.recent.slide} hold={tape?.hold} filter={filter} />
-    {page && !expanded && (available?.length ?? 0) > recent.length ?
+    {page && !expanded && available.length > recent.length ?
       <KitButton variant="text" size="sm" onClick={() => { expand(); props.onHistoryOpen?.(true); }}>Show more trades</KitButton> :
       page && <More view={page.view} failed={props.activity.moreFailed} pending={props.pending === "more-activity"} subject="trades"
         onMore={() => { expand(); props.onHistoryOpen?.(true); props.onMoreActivity(); }} />}
@@ -491,7 +493,6 @@ function SwapRows({ props, expanded, expand, filterSwitch, filter }: Readonly<{
 type TradeListProps = Readonly<{
   units: ActivityUnits;
   explorer: TradeExplorer;
-  externalFilter?: RefObject<HTMLButtonElement | null>;
   profileSource?: Readonly<{ launchId: string; activity: ListState<ActivityRow> }>;
   next: string | null;
 }>;
@@ -503,7 +504,7 @@ function tradeUnits(units: ActivityUnits, quote?: TradeQuoteUnits): ActivityUnit
   return { ...units, ...quote, quoteUsd: null };
 }
 
-export const TradeList = memo(function TradeList({ rows, availableRows, units, explorer, profileSource, next, entering, leaving, slide, hold, filter, quotes, externalFilter }: TradeListProps & Readonly<{
+export const TradeList = memo(function TradeList({ rows, availableRows, units, explorer, profileSource, next, entering, leaving, slide, hold, filter, quotes }: TradeListProps & Readonly<{
   rows: readonly ActivityRow[];
   availableRows?: readonly ActivityRow[];
   entering?: string | null;
@@ -526,32 +527,35 @@ export const TradeList = memo(function TradeList({ rows, availableRows, units, e
   const { profiles, sellReturns } = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, visibility.rows.slice(0, RECENT_TRADES_LIMIT), leaving);
   usePublishWalletSellReturns(sellReturns);
   if (!rows.length) return <EmptyState icon={<SwapIcon />} title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} />;
-  return <CompactTradeList visibility={visibility} externalFilter={externalFilter} heading={<>
-    <span>Type · Age</span><span>Trader</span><span>USD</span>
-    <span>{units.symbol}</span><span>{quotes ? "Paid" : units.quoteSymbol}</span><span>Price</span><span>Txn</span>
-  </>} entering={entering} leaving={leaving} slide={slide} hold={hold}>
-    {(row, state) => <LaunchTradeRow key={row.position} {...state} multipleQuotes={!!quotes} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
+  return <CompactTradeList visibility={visibility} market entering={entering} leaving={leaving} slide={slide} hold={hold}>
+    {(row, state) => <LaunchTradeRow key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
       sellReturn={row.kind === "curve_sell" ? sellReturns[row.position] : undefined}
       profile={row.actor ? profiles[traderProfileKey({ address: row.actor, timestampMs: row.timestampMs })] ?? null : null}
     />}
   </CompactTradeList>;
 });
 
-const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, multipleQuotes, explorer, profile, sellReturn, ...state }: TradeRowState & Readonly<{
+const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, profile, sellReturn, ...state }: TradeRowState & Readonly<{
   row: ActivityRow;
-  multipleQuotes: boolean;
   units: ActivityUnits;
   explorer: TradeExplorer;
   profile: TraderProfile | null;
   sellReturn?: SellReturn;
 }>) {
   const onInspect = useTradeInspector();
-  const quote = dustQuoteUsd(units.quoteType, null) === "1" ? exactAtoms(row.amounts.quote, units.quoteDecimals) : null;
+  const label = tradeWalletLabels(row, useLaunchWallet())[0];
+  const paid = exactAtoms(row.amounts.quote, units.quoteDecimals);
+  const quote = dustQuoteUsd(units.quoteType, null) === "1" ? paid : null;
   const usd = recordedTradeUsd(row.volumeUsd) ?? (quote?.n ? exactText(quote) : null);
   const amount = exactAtoms(row.amounts.meme, units.memeDecimals);
   const price = usd && amount?.n ? divideExact(exactDecimal(usd)!, amount) : null;
-  return <CompactTradeRow
-    figures={{ usd: usd ? readableUsd(usd) : "—", price: price ? readableUsdPrice(exactText(price)) : "—" }}
+  return <MarketTradeRow
+    figures={{
+      value: usd ? readableUsd(usd) : paid ? `${exactText(paid)} ${units.quoteSymbol}` : "—",
+      price: price ? readableUsdPrice(exactText(price)) : "—",
+      identity: <TradeIdentity profile={profile} address={row.actor} badge={label &&
+        <span role="img" aria-label={WALLET_LABELS[label].name}><WalletLabelIcon label={label} /></span>} />,
+    }}
     {...state}
     side={row.kind === "curve_sell" || row.kind === "venue_sell" ? "sell" : "buy"}
     trader={row.actor ? <WalletAddress address={row.actor} row={row} label="trader address" onInspect={onInspect}>{profile ? `@${profile.callsign}` : shortId(row.actor)}</WalletAddress> : <span>Unknown trader</span>}
@@ -559,9 +563,18 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, multipleQuotes
     sellReturn={sellReturn}
     wallet={row.actor}
     timestampMs={row.timestampMs}
-    tokens={<ActivityAmount amount={row.amounts.meme} fee={row.fees?.meme} {...unitOf(units, "meme")} compact numeric onInspect={onInspect} />}
-    quote={<ActivityAmount amount={row.amounts.quote} fee={row.fees?.quote} {...unitOf(units, "quote")} compact numeric={!multipleQuotes} iconOnly onInspect={onInspect} />}
+    tokens={<ActivityAmount amount={row.amounts.meme} fee={row.fees?.meme} {...unitOf(units, "meme")} compact onInspect={onInspect} />}
+    quote={<ActivityAmount amount={row.amounts.quote} fee={row.fees?.quote} {...unitOf(units, "quote")} compact onInspect={onInspect} />}
     digest={row.digest}
     explorer={explorer}
   />;
 });
+
+
+function TradeIdentity({ profile, address, badge }: Readonly<{ profile: TraderProfile | null; address: string | null; badge: ReactNode }>) {
+  const name = profile ? `@${profile.callsign}` : "Unknown";
+  return <span className={styles.tradeIdentity}>{badge}{address && !profile ? <>
+    <span className={styles.address}>{address.slice(0, 5)}…{address.slice(-3)}</span>
+    <span className={styles.suffix}>…{address.slice(-4)}</span>
+  </> : <span>{name}</span>}</span>;
+}

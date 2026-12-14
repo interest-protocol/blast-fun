@@ -12,8 +12,10 @@ export function SmallTradeSwitch({ checked, onCheckedChange, ref, compact }: Rea
   ref?: Ref<HTMLButtonElement>;
   onCheckedChange: (checked: boolean) => void;
 }>) {
+  if (compact) return <KitButton variant="text" size="sm" ref={ref} role="switch" aria-checked={checked}
+    aria-label="Hide trades under $1" title="Hide trades under $1" onClick={() => onCheckedChange(!checked)}><span>$1+</span></KitButton>;
   return <label className={styles.tradeFilter}>
-    {compact ? "$1+" : "Hide trades under $1"}
+    Hide trades under $1
     <Switch size="sm" aria-label="Hide trades under $1" ref={ref} checked={checked} onCheckedChange={onCheckedChange} />
   </label>;
 }

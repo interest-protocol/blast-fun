@@ -1,11 +1,19 @@
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import type { SignerKind } from "../transaction/action-machine.ts";
+import type { LaunchpadSigner } from "../transaction/signer.ts";
 import type { SignerSource } from "../transaction/controller.ts";
 import { publishThesis, type PostCredential } from "./theses-client.ts";
 import { draftInput, publishedNote, type ComposerDraft, type ComposerResult } from "./theses-model.ts";
 
 export type PostAttempt = Readonly<{ problems: string[]; published: boolean; result: ComposerResult | null }>;
+
+type ActiveAuthor = Readonly<{ address: string; current(): boolean }>;
+
+function currentSigner(signer: LaunchpadSigner, kind: SignerKind, active?: ActiveAuthor) {
+  return signer.kind === kind && signer.isConnectedAccount?.() !== false &&
+    (!active || (active.address === signer.address && active.current()));
+}
 
 const NOTHING = "Nothing was posted.";
 
@@ -32,7 +40,7 @@ export async function postThesis({
   draft: ComposerDraft;
   launchId: string;
   signer: SignerKind;
-  active?: Readonly<{ address: string; current(): boolean }>;
+  active?: ActiveAuthor;
   signers: SignerSource;
   /** Kept for one draft, so Retry cannot post it twice. */
   idempotencyKey?: string;
@@ -46,8 +54,7 @@ export async function postThesis({
   try {
     const signer = await signers.connect(kind);
     address = signer.address;
-    const matches = () => signer.kind === kind && signer.isConnectedAccount?.() !== false &&
-      (!active || (active.address === address && active.current()));
+    const matches = () => currentSigner(signer, kind, active);
     const changed = "Your active wallet changed. Nothing was posted.";
     if (!matches()) return problem(changed);
     if (kind === "privy") {
