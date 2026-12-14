@@ -296,6 +296,11 @@ export async function readHomeMarket(db: ReadableDatabase, coinType: string, con
     price_as_of_ms: row.price_as_of_ms === null ? null : Number(row.price_as_of_ms),
     windows,
     ...(context.returns ? {
+      // Preserve exact observations so the chart can update on each close
+      // without reconstructing the opening prices from rounded percentages.
+      open_6h_usd: row.six_open_usd ?? null,
+      open_7d_usd: row.week_open_usd ?? null,
+      launch_usd: row.first_usd ?? null,
       change_6h_bps: changeBps(row.price_usd, row.six_open_usd ?? null),
       change_7d_bps: changeBps(row.price_usd, row.week_open_usd ?? null),
       // Launch uses the first indexed USD observation, never a theoretical listing price.

@@ -305,7 +305,9 @@ test("chart returns are opt-in, use the cutoff price and leave daily pressure un
     const normal = await (await cachedMarket(coin)).json();
     const extended = await cachedMarket(returns);
     assert.equal(extended.status, 200);
-    const { change_6h_bps, change_7d_bps, change_launch_bps, ...rest } = await extended.json();
+    const { open_6h_usd, open_7d_usd, launch_usd, change_6h_bps, change_7d_bps, change_launch_bps, ...rest } = await extended.json();
+    assert.deepEqual([open_6h_usd, open_7d_usd, launch_usd], ["0.025", "0.04", "0.02"]);
+    assert.equal("launch_usd" in normal, false);
     assert.equal(change_6h_bps, 10000);
     assert.equal(change_7d_bps, 2500);
     assert.equal(change_launch_bps, 15000);

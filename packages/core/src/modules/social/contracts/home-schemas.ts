@@ -843,6 +843,9 @@ export const homeCoinMarketReadModelSchema = homeCoinMarketSchema.extend({
   change_6h_bps: homeIntegerSchema.nullable().optional(),
   change_7d_bps: homeIntegerSchema.nullable().optional(),
   change_launch_bps: homeIntegerSchema.nullable().optional(),
+  open_6h_usd: homeMarketWindowSchema.shape.open_usd.optional(),
+  open_7d_usd: homeMarketWindowSchema.shape.open_usd.optional(),
+  launch_usd: homeMarketWindowSchema.shape.open_usd.optional(),
   pool: z.xor([
     z.null(),
     homeCoinMarketSchema.shape.pool.options[1].extend({ venue: z.string() }),
