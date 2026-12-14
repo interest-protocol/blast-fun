@@ -542,7 +542,7 @@ test("presale exits respect the wallet snapshot and the pool accounting cutoff",
   }));
 
 test("a curve coin's holders have their entry and exits, filling and graduated, by the portfolio's rule", { skip }, () =>
-  withFixture(async ({ admin, now, holders }) => {
+  withFixture(async ({ admin, now, holders, cachedHolders }) => {
     const [trader, keeper, gifted] = [hex("cc01"), hex("cc02"), hex("cc03")];
     const tokens = (count: number) => String(count * 1_000_000_000);
     const balance = (owner: string, count: number) => ({ coin_type: CURVE, owner, balance: tokens(count), updated_checkpoint: 50_000 });
@@ -577,7 +577,29 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
       [gifted]: [null, false, null, "0", "0.00"], // a transfer in: no known cost, and nothing sold
     };
     assert.deepEqual(await figures(), filling);
-    const tradesHidden = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1`, false), "home-holders-page", "public, s-maxage=10");
+    const prices = async () => {
+      const path = `?coin=${encodeURIComponent(CURVE)}&limit=10&avg_buy=1`;
+      const page = await ok<HomeHoldersPage>(await holders(path), "home-holders-page", "public, s-maxage=10");
+      return Object.fromEntries(page.holders.map(holder => [
+        holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, holder.average_buy_usd,
+      ]));
+    };
+    const plain = `?coin=${encodeURIComponent(CURVE)}&limit=10`;
+    const cached = async (suffix = "") => {
+      const page = await cachedOk(await cachedHolders(plain + suffix));
+      return page.holders.find(holder => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
+    };
+    assert.equal("average_buy_usd" in await cached(), false);
+    assert.equal((await cached("&avg_buy=1")).average_buy_usd, "0.04");
+    assert.equal("average_buy_usd" in await cached(), false);
+    const before = await prices();
+    assert.deepEqual([before[trader], before.maya, before.leo, before[gifted]], ["0.04", "0.04", null, null]);
+    await setBalance(trader, 175);
+    assert.equal((await figures())[trader]![2], null);
+    assert.equal((await prices())[trader], "0.04");
+    await setBalance(trader, 150);
+    const tradesHidden = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1&avg_buy=1`, false), "home-holders-page", "public, s-maxage=10");
+    assert.ok(tradesHidden.holders.every(holder => holder.average_buy_usd === null));
     assert.ok(tradesHidden.holders.every((holder) => holder.sold_atoms === null && holder.proceeds_usd === null), "trading hidden: no exits");
     // A trade committed after the read took its bounds may be in a balance but not in the ledger: that holder is
     // unknown, the others stand. Maya's B wallet holds nothing, so only the trade can show her sale.
@@ -609,6 +631,8 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     // A pool buy in one transaction with a curve sell: the net amounts cannot say what was paid, so nothing is claimed.
     await seedChainRead(admin, { activity: [onCurve(now - 4 * HOUR, "sell", keeper, 1, 57_012), offCurve(now - 4 * HOUR, "buy", keeper, 1, 57_012)] });
     assert.deepEqual((await figures())[keeper], unknown);
+    await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - HOUR), A.maya]);
+    assert.equal((await prices()).maya, null, "the buy predates public sharing");
     // A trade the indexer could not resolve.
     await seedChainRead(admin, { activity: [offCurve(now - 3 * HOUR, "buy", W.mayaB, 0, 57_013, { kind: "trade_unresolved", coin_amount: null, usd_value: null })] });
     assert.deepEqual((await figures()).maya, unknown);
