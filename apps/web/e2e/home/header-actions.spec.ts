@@ -426,10 +426,10 @@ for (const frame of ["desktop", "phone"] as const) {
     page.on("request", (request) => {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents.push(request.url());
     });
+    await page.locator(account + ":enabled").waitFor({ timeout: 30_000 });
     const tile = page.locator("[data-header-launch]:visible > span.tab-ln-c");
     const launchBox = frame === "phone" ? await tile.boundingBox() : null;
     const faceBox = frame === "phone" ? await page.locator(account + " > span:first-child").boundingBox() : null;
-    await page.locator(account + ":enabled").waitFor({ timeout: 30_000 });
     const positions = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === "/api/social/me/presales" && url.searchParams.get("view") === "positions";
