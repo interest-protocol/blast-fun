@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CREATE_QUOTES, createDraftSchema } from "./create.ts";
+import { CREATE_QUOTES, PRESALE_QUOTES, createDraftSchema } from "./create.ts";
 import {
   homeLaneLaunchOf, EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
   homeLaneLaunchId, homeLaneStatOf, mergeHomeLaneStat, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
@@ -140,7 +140,7 @@ test("a snapshot must keep its part count, and a delta waits while one is pendin
   assert.ok(applyHomeLaneFrame(whole, parse(delta!)), "with nothing pending the delta applies");
 });
 
-test("new bonding quotes reach older Home tabs as complete tags without opening presales", () => {
+test("catalog quotes keep full tags for older Home tabs and stay outside the legacy presale list", () => {
   for (const quote of CREATE_QUOTES.slice(7)) {
     const row = homeLaneLaunchOf({
       launchId: `0x${hex(1)}`, coinType: coin(1).coin, quoteType: quote.quote_type, lifecycle: "live",
@@ -148,6 +148,7 @@ test("new bonding quotes reach older Home tabs as complete tags without opening 
       quoteRemaining: null, quoteDecimals: quote.decimals, progressBps: 0, partner: null,
     }, 0, 1);
     assert.deepEqual(row?.q, { t: quote.quote_type, s: quote.symbol, d: quote.decimals });
-    assert.equal(createDraftSchema.shape.quote_type.safeParse(quote.quote_type).success, false);
+    assert.equal(PRESALE_QUOTES.some((legacy) => legacy.quote_type === quote.quote_type), false);
+    assert.equal(createDraftSchema.shape.quote_type.safeParse(quote.quote_type).success, true);
   }
 });
