@@ -17,6 +17,7 @@ test("disabled Telegram ignores staged credentials while enabled configuration f
     BLAST_TELEGRAM_CLIENT_ID: "12345678",
     BLAST_TELEGRAM_BOT_USERNAME: "PilotBot",
     BLAST_TELEGRAM_AI_WALLET: "true",
+    BLAST_TELEGRAM_WALLET_REFRESH: "true",
     BLAST_TELEGRAM_AI_DEPOSITS: "true",
     BLAST_TELEGRAM_TRIAL_IDS: "invalid",
     BLAST_TELEGRAM_SIGNER_ID: "staged",
@@ -32,6 +33,20 @@ test("disabled Telegram ignores staged credentials while enabled configuration f
   const on = { ...staging, BLAST_TELEGRAM_ENABLED: "true" };
   assert.throws(() => parseRuntimeConfig(on), /INVALID_TELEGRAM_TRIAL_IDS/);
   assert.throws(() => parseRuntimeConfig({ ...on, BLAST_TELEGRAM_TRIAL_IDS: "1234" }), /AGENT/);
+});
+
+test("Telegram wallet refresh is a separate opt-in", () => {
+  const telegram = {
+    ...base,
+    BLAST_TELEGRAM_ENABLED: "true",
+    BLAST_TELEGRAM_CLIENT_ID: "12345678",
+    BLAST_TELEGRAM_BOT_USERNAME: "PilotBot",
+    BLAST_TELEGRAM_AI_WALLET: "true",
+  };
+  assert.equal(parseRuntimeConfig(telegram).telegramAiWallet?.refreshEnabled, false);
+  const enabled = parseRuntimeConfig({ ...telegram, BLAST_TELEGRAM_WALLET_REFRESH: "true" });
+  assert.equal(enabled.telegramAiWallet?.refreshEnabled, true);
+  assert.equal(enabled.telegramAiWallet?.depositEnabled, false);
 });
 
 test("a missing required value stops boot and names only the variable", () => {

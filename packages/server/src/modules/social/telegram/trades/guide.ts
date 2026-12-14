@@ -27,7 +27,10 @@ type Options = {
   >;
   market: Markets;
   access: Pick<TrialStore, "canUse">;
-  wallet?: (link: TelegramLink) => Promise<AiWallet | null>;
+  wallet?: (
+    link: TelegramLink,
+    initial: boolean,
+  ) => Promise<Pick<AiWallet, "address" | "network"> | null>;
 };
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -35,8 +38,8 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 // Only the trusted private Telegram button handler can enter this flow. There
 // is deliberately no signer, model tool or live order claim in this interface.
 export function createTradeGuide({ store, market, access, wallet }: Options) {
-  async function address(link: TelegramLink) {
-    const ai = await wallet?.(link).catch(() => null);
+  async function address(link: TelegramLink, initial = false) {
+    const ai = await wallet?.(link, initial).catch(() => null);
     return ai?.network === "sui:mainnet" && isSuiAddress(ai.address) && ai.address !== link.address
       ? ai.address
       : null;
@@ -71,7 +74,7 @@ export function createTradeGuide({ store, market, access, wallet }: Options) {
     if (!terms) {
       return unavailable;
     }
-    const walletAddress = await address(link);
+    const walletAddress = await address(link, true);
     if (!(await access.canUse(link)) || !fresh(coin.asOf)) {
       return unavailable;
     }

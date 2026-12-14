@@ -79,6 +79,7 @@ export type RuntimeConfig = Readonly<{
   telegram: ReturnType<typeof telegramConfig>;
   telegramAiWallet?: Readonly<{
     enabled: boolean;
+    refreshEnabled: boolean;
     depositEnabled: boolean;
     invites: ReadonlySet<string>;
   }>;
@@ -189,6 +190,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     telegramAiWallet: telegram
       ? {
           enabled: environment.BLAST_TELEGRAM_AI_WALLET === "true",
+          refreshEnabled: environment.BLAST_TELEGRAM_WALLET_REFRESH === "true",
           depositEnabled: environment.BLAST_TELEGRAM_AI_DEPOSITS === "true",
           invites: trialInvites(environment.BLAST_TELEGRAM_TRIAL_IDS),
         }

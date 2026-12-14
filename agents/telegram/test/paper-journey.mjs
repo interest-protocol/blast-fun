@@ -12,7 +12,10 @@ import { createSignalStore } from "@blast/server/modules/social/telegram/signals
 import { createTelegramStore } from "@blast/server/modules/social/telegram/store.ts";
 import { createTradeGuide } from "@blast/server/modules/social/telegram/trades/guide.ts";
 import { createTrialStore } from "@blast/server/modules/social/telegram/trial-store.ts";
-import { createBotWalletReader } from "@blast/server/modules/social/telegram/wallet/index.ts";
+import {
+  createWalletRefresh,
+  paperWallet,
+} from "@blast/server/modules/social/telegram/wallet/refresh.ts";
 import {
   createWalletProjection,
   createWalletProjectionReader,
@@ -55,10 +58,23 @@ async function paired(t) {
   assert.equal((await access.activate(link)).plan, "trial");
   const publish = await createWalletProjection(pool, botId).begin(link);
   assert.ok(publish && (await publish(did, ai)));
-  const wallet = createBotWalletReader(createWalletProjectionReader(pool, botId), async () => ({
-    total: "0",
-  }));
-  return { pool, store, link, wallet, access };
+  await admin.query(
+    "UPDATE social_telegram_wallet_projection SET verified_at = now() - interval '6 minutes' WHERE grant_id = $1",
+    [link.grantId],
+  );
+  const reader = createWalletProjectionReader(pool, botId);
+  assert.equal(await reader.address(link), null);
+  const refresh = createWalletRefresh(pool, botId);
+  const recover = t.mock.fn(async (id, owner, main) => {
+    assert.deepEqual([id, owner, main], [account, did, primary]);
+    return { address: ai, walletId: "paper" };
+  });
+  const wallet = paperWallet(reader, async (current) => {
+    const queued = await refresh.request(current);
+    if (queued) await refresh.drain({ canUse: access.canUse, recover }, 1);
+    return queued;
+  });
+  return { pool, store, link, wallet, access, recover };
 }
 
 function telegram({ store, pool, access, wallet }, market, assistant) {
@@ -71,7 +87,7 @@ function telegram({ store, pool, access, wallet }, market, assistant) {
     messages.push({ text, buttons, message_id: messages.length + 2, date: now() });
   }
   const orders = createManualStore(pool, botId);
-  const trade = createTradeGuide({ store: orders, market, access, wallet: wallet.read });
+  const trade = createTradeGuide({ store: orders, market, access, wallet });
   const services = { market, access, catalog: { find: async () => [], latest: async () => [] } };
   const signals = createSignals({ ...services, send, store: createSignalStore(pool, botId) });
   const desk = createDesk({
@@ -144,7 +160,9 @@ test("signed Blast opening alert to one simulated buy on a distinct projected wa
 
   await tap("Preview paper buy");
   await tap("0.5 SUI");
+  assert.equal(pairing.recover.mock.callCount(), 0);
   const review = await tap("0.5%");
+  assert.equal(pairing.recover.mock.callCount(), 1);
   assert.match(review.text, /Spend 0.5 SUI/);
   assert.match(review.text, /Max slippage 0.5%/);
   assert.match(review.text, /Expires /);
@@ -178,6 +196,7 @@ test("signed Blast opening alert to one simulated buy on a distinct projected wa
   assert.deepEqual(order.simulation, { output: order.output, checkpoint: "103" });
   assert.ok(receipt.text.includes(order.output + " TOAD"));
   assert.equal(assistant.mock.callCount(), 0);
+  assert.equal(pairing.recover.mock.callCount(), 1);
   assert.equal((await access.status(link)).remaining, before.remaining);
   const reads = fixture.transport.mock.calls;
   assert.ok(reads.length > 0, "the native quote must read the fixture");

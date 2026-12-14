@@ -8,9 +8,10 @@ import {
   sharedSocialRouteKit,
   socialAccounts,
 } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
-import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
+import { runtimeConfig, type RuntimeConfig } from "@blast/server/config/runtime-config.ts";
 import { createAiWallet } from "./wallet/index.ts";
 import { createWalletProjection } from "./wallet/projection.ts";
+import { createWalletRefresh } from "./wallet/refresh.ts";
 import { createTelegramBalanceReader } from "./balance.ts";
 import { createManualStore } from "./manual-store.ts";
 import { createManualPrivy } from "./privy-manual.ts";
@@ -30,18 +31,32 @@ async function resolveWallet(did: string, fresh: boolean): Promise<string | null
   return resolver.resolveExistingEmbeddedSuiWallet(did);
 }
 
-function aiWallet() {
-  const { telegram, telegramAiWallet, privy, suiNodeUrl } = runtimeConfig();
+function aiWallet(config = runtimeConfig()) {
+  const { telegram, telegramAiWallet, privy, suiNodeUrl } = config;
   if (!telegram || !telegramAiWallet?.enabled) return;
-  return createAiWallet({
-    ...telegramAiWallet,
-    appId: privy.appId,
-    appSecret: privy.appSecret,
-    maxConcurrency: privy.maxConcurrency,
-    ownerDid: createManualStore(primaryPool(), telegram.clientId).ownerDid,
-    projection: createWalletProjection(primaryPool(), telegram.clientId),
-    balance: createTelegramBalanceReader(suiNodeUrl),
-  });
+  return processSingleton("social.telegram-ai-wallet", () =>
+    createAiWallet({
+      ...telegramAiWallet,
+      appId: privy.appId,
+      appSecret: privy.appSecret,
+      maxConcurrency: privy.maxConcurrency,
+      ownerDid: createManualStore(primaryPool(), telegram.clientId).ownerDid,
+      projection: createWalletProjection(primaryPool(), telegram.clientId),
+      balance: createTelegramBalanceReader(suiNodeUrl),
+    }),
+  );
+}
+
+export function walletRefreshPass(config: RuntimeConfig) {
+  const { telegram, telegramAiWallet, privy } = config;
+  if (!telegram || !telegramAiWallet?.enabled || !telegramAiWallet.refreshEnabled) return;
+  const wallet = aiWallet(config);
+  if (!wallet) return;
+  const pool = primaryPool();
+  const queue = createWalletRefresh(pool, telegram.clientId);
+  const { canUse } = createTrialStore(pool, telegram.clientId, telegramAiWallet.invites);
+  const limit = Math.max(1, Math.min(8, Math.floor(privy.maxConcurrency / 2)));
+  return () => queue.drain({ canUse, recover: wallet.recover }, limit);
 }
 
 function manualAccess() {
