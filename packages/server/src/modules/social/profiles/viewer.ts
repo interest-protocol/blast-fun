@@ -4,7 +4,8 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import type { MeHoldingCoin, MePresalePosition, MeVesting, ProfileMutual, SocialMePresales, SocialProfileMutuals } from "@blast/core/modules/social/contracts/profile-page.ts";
 import { vestedAtoms, vestingSteps } from "@blast/core/modules/social/contracts/vesting.ts";
 import { readCreatedPresaleIds } from "@blast/server/modules/social/profiles/created-presales.ts";
-import { costBasisFiguresOf, readCostBasisLedgerOrNull } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import { readSettledBasis } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
+import { costBasisFiguresOf } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { readSaleCoinHoldings, readVestingSchedules, saleCoinValueUsd } from "@blast/server/modules/social/portfolio/holdings.ts";
 import { readAccountAddresses } from "@blast/server/modules/social/accounts/read-wallet-addresses.ts";
 import { readWatchlistEntries } from "@blast/server/modules/social/watchlist/store.ts";
@@ -108,7 +109,7 @@ export async function readMePresales(db: ReadableDatabase, accountId: string, no
     addresses.length ? step("positions", () => db.read<PositionRow>(POSITIONS_SQL, [addresses])).then((result) => result.rows) : [],
     addresses.length ? step("coins", () => readSaleCoinHoldings(db, addresses)) : [],
     addresses.length ? step("vestings", () => readVestingSchedules(db, addresses)) : [],
-    addresses.length ? step("cost_basis", () => readCostBasisLedgerOrNull(db, addresses)) : { rows: [], truncated: false },
+    addresses.length ? step("cost_basis", () => readSettledBasis(db, addresses)) : { rows: [], truncated: false },
     step("created", () => readCreatedPresaleIds(db, accountId, addresses)),
   ]));
   // R3-32: the same figures `/me/portfolio` answers for each position and coin.

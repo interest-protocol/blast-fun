@@ -26,8 +26,12 @@ function fixture(count: number, publicCount = count) {
     }
     if (sql.includes("blast_pnl_receipt_movements")) {
       custody++;
-      return [{ asset_id: "c", owner: null }, { asset_id: "c", owner: (values[1] as string[])[0],
-        received: "1", sent: "0", checkpoint: "1", tx_slot: "1", timestamp_ms: "1000", counterparty: null, custody_ambiguous: false }];
+      const owners = JSON.parse(values[0] as string) as { owner_key: string; wallets: string[] }[];
+      return owners.flatMap(({ owner_key, wallets }) => [
+        { owner_key, asset_id: "c", owner: null },
+        { owner_key, asset_id: "c", owner: wallets[0], received: "1", sent: "0", checkpoint: "1", tx_slot: "1",
+          timestamp_ms: "1000", counterparty: null, custody_ambiguous: false },
+      ]);
     }
     if (sql.includes("WHERE asset_id = ANY")) return [{ coin_type: "0x1::c::C", presale_id: "c", symbol: "C", decimals: 0, icon_url: null }];
     if (sql.includes("FROM chain_read_v1.watermark")) return [{ market_checkpoint: "1", market_timestamp_ms: "1000", presale_checkpoint: "1", presale_timestamp_ms: "1000", observed_ms: "1000" }];
@@ -48,8 +52,9 @@ function fixture(count: number, publicCount = count) {
       peak = Math.max(peak, active);
       await setImmediate();
       active--;
-      return [{ kind: "trade_buy", accounting_complete: true, asset_id: "c", presale_id: "c", coin_type: "0x1::c::C", presale_origin: true,
-        actor: (values[0] as string[])[0], coin_amount: "1", quote_amount: "1", usd_value: "1", checkpoint: "1", tx_slot: "1", timestamp_ms: "1000" }];
+      return (values[0] as string[]).map((owner_key, i) => ({ owner_key, kind: "trade_buy", accounting_complete: true,
+        asset_id: "c", presale_id: "c", coin_type: "0x1::c::C", presale_origin: true, actor: (values[1] as string[])[i],
+        coin_amount: "1", quote_amount: "1", usd_value: "1", checkpoint: "1", tx_slot: "1", timestamp_ms: "1000" }));
     }
     if (sql.includes("wallet_balances")) {
       holdingsReads++;
@@ -76,11 +81,11 @@ test("100 public candidates holding a coin keep the same top ten while bounding 
   const page = await readHomeTraders(f.db, "24h", { nowMs: 1000, hiddenKinds: [], terms: null, portfolios: { db: f.db, wallets: f.wallets } }, { search: "", page: 1, limit: 10 });
   assert.deepEqual(page.traders.map((trader) => [trader.key, trader.rank, trader.portfolio.pnl_usd]), Array.from({ length: 10 }, (_, index) => [`c:trader${String(index).padStart(3, "0")}`, 1, "0.00"]));
   const metrics = f.metrics();
-  assert.equal(metrics.ledgerReads, 100, "all candidates still participate in ranking");
+  assert.equal(metrics.ledgerReads, 25, "all candidates still participate in ranking");
   assert.equal(metrics.holdingsReads, 25, "holdings are batched four accounts per statement");
   assert.equal(metrics.boundaries, 25, "one committed boundary per four wallets");
-  assert.equal(metrics.custody, 100, "one bounded custody query per public candidate");
-  assert.equal(metrics.peak, 4, "the account workers bound concurrent ledger queries");
+  assert.equal(metrics.custody, 25, "one bounded custody query per four accounts");
+  assert.equal(metrics.peak, 1, "the next batch waits for the current group");
   assert.equal(metrics.detailReads, 1);
   assert.deepEqual(metrics.detailAccounts, f.ids.slice(0, 10));
 });
@@ -123,15 +128,15 @@ test("concurrent Home requests share accounting, but opt-out is checked again be
   const cache = createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(10_000, 64, () => now);
   const ledger = { db: f.db, wallets: f.wallets, cache };
   const results = await Promise.all(Array.from({ length: 20 }, () => readTraderPortfolios(f.db, ledger, f.ids, now)));
-  assert.equal(f.metrics().ledgerReads, 100, "twenty requests share one accounting pass");
+  assert.equal(f.metrics().ledgerReads, 25, "twenty requests share one accounting pass");
   assert.ok(results.every((result) => result.get(f.ids[0]!)?.public));
   f.setPublic(0);
   assert.ok([...(await readTraderPortfolios(f.db, ledger, f.ids, now)).values()].every((value) => !value.public));
-  assert.equal(f.metrics().ledgerReads, 100);
+  assert.equal(f.metrics().ledgerReads, 25);
   f.setPublic(100);
   now += 10_001;
   await readTraderPortfolios(f.db, ledger, f.ids, now);
-  assert.equal(f.metrics().ledgerReads, 200, "expired accounting is recomputed");
+  assert.equal(f.metrics().ledgerReads, 50, "expired accounting is recomputed");
 });
 
 
