@@ -36,15 +36,18 @@
  * content box, so a lane's padding comes out of the width its rows read.
  */
 @container launches (width < calc(3 * 21.75rem + 1rem)) {
-  .laneList { --lane-header-top: calc(var(--pin-top) + 2.75rem); }
+  .laneList {
+    --lane-switch-height: 3.25rem;
+    --lane-header-top: calc(var(--pin-top) + var(--lane-switch-height));
+  }
   .lanes { grid-template-columns: minmax(0, 1fr); }
   .lane:not([data-current="true"]), .wideEnd { display: none; }
   .compactEnd { display: block; }
   .laneList .compactSwitch {
     display: flex;
     align-items: center;
-    min-block-size: 2.75rem;
-    padding-block: 0;
+    min-block-size: var(--lane-switch-height);
+    padding-block: 0 .5rem;
     /* The lane panel is `bare` here, so the switch covers the page, not a card surface. */
     background: var(--bg);
   }
@@ -60,10 +63,6 @@
   z-index: 18;
   padding-block: .25rem;
   background: var(--bg);
-}
-/* The kit already uses muted ink. Keep enabled lane choices readable in both themes. */
-[data-blast-ui] .laneSwitch:global(.gc-tabs) :global(.k-seg) > button[aria-checked="false"]:enabled {
-  opacity: 1;
 }
 /* Cards fade in under the switch instead of meeting a hard edge. */
 .laneSwitch::after {

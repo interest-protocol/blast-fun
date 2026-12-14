@@ -53,6 +53,9 @@ FONTS = [("'Bricolage Grotesque'", "var(--font-bricolage,'Bricolage Grotesque')"
 # portalled components read these roles from blast-ui.css at the same theme root.
 SHARED_PALETTE = {
     '--c-bg': 'var(--bg)',
+    '--c-seg-track': 'var(--seg-track)',
+    '--c-seg-edge': 'var(--seg-edge)',
+    '--c-selection': 'var(--thumb)',
     '--c-card': 'var(--card)',
     '--c-raised': 'var(--raised)',
     '--c-fill': 'var(--chip)',
