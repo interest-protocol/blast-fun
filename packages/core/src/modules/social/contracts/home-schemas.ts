@@ -404,6 +404,14 @@ export const homePositionHolderSchema = z.strictObject({
     .xor([z.null(), homeIntegerSchema.min(0)])
     .describe("Rockets on the why's post; null without a why.")
     .optional(),
+  sold_atoms: z
+    .xor([z.null(), z.string().regex(/^(0|[1-9][0-9]*)$/)])
+    .describe("With exits=1: every token atom the holder sold; \"0\" when it never sold, null when any sale is unknown.")
+    .optional(),
+  proceeds_usd: z
+    .xor([z.null(), z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/)])
+    .describe("With exits=1: the dollars those sales brought, each at its own time; null exactly when sold_atoms is.")
+    .optional(),
   basis_usd: portfolioBasisUsdSchema,
   basis_complete: portfolioBasisCompleteSchema,
   pnl_usd: portfolioPnlUsdSchema,
@@ -819,6 +827,23 @@ export const homeCoinMarketReadModelSchema = homeCoinMarketSchema.extend({
   ]),
 });
 
+const coinDollars = z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/);
+export const coinInsightsSchema = z.strictObject({
+  through_ms: homeIntegerSchema.min(0),
+  buyers_today: z.strictObject({
+    since_ms: homeIntegerSchema.min(0),
+    wallets: homeIntegerSchema.min(0),
+    new_to_blast: homeIntegerSchema.min(0),
+  }).nullable(),
+  public_traders: z.array(z.strictObject({
+    actor: feedItemDefinitions.accountActor,
+    bought_usd: coinDollars,
+    sold_usd: coinDollars,
+    holding_usd: coinDollars,
+    pnl_usd: z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/),
+  })).max(20).nullable(),
+});
+
 export const homeHoldersPageSchema = z
   .strictObject({
     coin_type: z.string().min(8).max(512),
@@ -830,6 +855,7 @@ export const homeHoldersPageSchema = z
     ]),
     price_as_of_ms: homeIntegerSchema.min(0).nullable(),
     holders: z.array(homePositionHolderSchema).max(100),
+    insights: coinInsightsSchema.nullable().optional(),
     as_of: socialAsOfSchema,
   })
   .describe(
