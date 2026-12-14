@@ -124,6 +124,28 @@ The optional sale key gives the Blast Feel animation its landing target.
 | `progress-99` | 99 percent | both |
 | `progress-100` | 100 percent | both |
 
+### TelegramPanel
+
+[TelegramPanel.tsx](TelegramPanel.tsx) · examples [TelegramPanel.example.tsx](TelegramPanel.example.tsx) · `/dev/ui#TelegramPanel`
+
+Private Telegram pairing, restricted to balance reads.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `telegram-start` | Existing account | both |
+| `telegram-busy` | Signing in | both |
+| `telegram-loading` | Loading | both |
+| `telegram-consent` | Read-only access | both |
+| `telegram-pending` | Enter bot code | both |
+| `telegram-verifying` | Connecting | both |
+| `telegram-invalid` | Code refused | both |
+| `telegram-unconfirmed` | Unknown outcome | both |
+| `telegram-cancelling` | Cancelling | both |
+| `telegram-cancel-retry` | Retry cancellation | both |
+| `telegram-linked` | Connected | both |
+| `telegram-retry` | Unavailable | both |
+| `telegram-missing` | Wallet missing | both |
+
 ### Ticker
 
 [Ticker.tsx](Ticker.tsx) · examples [Ticker.example.tsx](Ticker.example.tsx) · `/dev/ui#Ticker`

@@ -111,6 +111,7 @@ function decideSocialPage(pathname: string): MissionControlRouteDecision | null 
   // Profiles live at `/@<callsign>`; the page's own path redirects there.
   if (PROFILE_ALIAS.test(pathname)) return "rewrite-profile";
   if (PROFILE_PAGE.test(pathname)) return "redirect-profile";
+  if (pathname === "/telegram") return "allow";
   if (SOCIAL_PAGE_NAMESPACES.some((prefix) => isWithin(pathname, prefix))) return "allow";
   return null;
 }

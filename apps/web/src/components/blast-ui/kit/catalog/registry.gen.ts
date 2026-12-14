@@ -10,6 +10,7 @@ import notFoundPanel from "#web/components/blast-ui/NotFoundPanel.example.tsx";
 import pageHeader from "#web/components/blast-ui/PageHeader.example.tsx";
 import pendingPanel from "#web/components/blast-ui/PendingPanel.example.tsx";
 import progressBar from "#web/components/blast-ui/ProgressBar.example.tsx";
+import telegramPanel from "#web/components/blast-ui/TelegramPanel.example.tsx";
 import ticker from "#web/components/blast-ui/Ticker.example.tsx";
 import walletMenuFrame from "#web/components/blast-ui/WalletMenuFrame.example.tsx";
 import headerExtras from "#web/components/blast-ui/header-extras.example.tsx";
@@ -115,6 +116,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(pageHeader, { component: "PageHeader", path: "src/components/blast-ui/PageHeader.tsx", layer: 2 }),
   ...withSource(pendingPanel, { component: "PendingPanel", path: "src/components/blast-ui/PendingPanel.tsx", layer: 2 }),
   ...withSource(progressBar, { component: "ProgressBar", path: "src/components/blast-ui/ProgressBar.tsx", layer: 2 }),
+  ...withSource(telegramPanel, { component: "TelegramPanel", path: "src/components/blast-ui/TelegramPanel.tsx", layer: 2 }),
   ...withSource(ticker, { component: "Ticker", path: "src/components/blast-ui/Ticker.tsx", layer: 2 }),
   ...withSource(walletMenuFrame, { component: "WalletMenuFrame", path: "src/components/blast-ui/WalletMenuFrame.tsx", layer: 2 }),
   ...withSource(headerExtras, { component: "header-extras", path: "src/components/blast-ui/header-extras.tsx", layer: 2 }),
