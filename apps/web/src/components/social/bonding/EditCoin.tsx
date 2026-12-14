@@ -7,10 +7,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LAUNCH_DESCRIPTION_MAX, LAUNCH_NAME_MAX } from "@blast/core/modules/social/launch/model.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PencilIcon } from "#web/components/blast-ui/Icons.tsx";
-import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
+import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { KitDialogPopup, KitDialogHeader } from "#web/components/blast-ui/kit/KitDialog.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { TextArea, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
@@ -57,7 +59,7 @@ function EditAccess({ setup: { config }, target, visible, symbol }: Props) {
 function Editor(props: EditorProps) {
   const { chain, target, address } = props;
   const [open, setOpen] = useState(false);
-  const title = useId();
+  const phone = usePhoneLayout();
   const query = useQuery({
     queryKey: ["coin-edit-fields", chain.network, target.launchId, target.capId, address],
     queryFn: async ({ signal }) => {
@@ -70,19 +72,22 @@ function Editor(props: EditorProps) {
     enabled: open, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false, retry: false,
   }, useAppQueryClient());
   const close = () => setOpen(false);
-  return <>
-    <Button variant="ghost" aria-haspopup="dialog" aria-label="Edit coin details" onClick={() => setOpen(true)}>
+  const body = query.isFetching ? <p role="status">Checking coin details…</p> : query.isSuccess ?
+    <EditForm {...props} before={query.data} close={close} /> :
+    <div><p role="alert">Couldn’t verify this coin and wallet.</p>
+      <KitButton onClick={() => void query.refetch()}>Check again</KitButton></div>;
+  return <KitSheet open={open} onOpenChange={setOpen}>
+    <KitSheetTrigger aria-label="Edit coin details" render={<KitButton variant="text" size="lg" />}>
       <PencilIcon />Edit
-    </Button>
-    <Sheet open={open} labelledBy={title} onRequestClose={close} hasCta>
-      <SheetClose onClick={close} />
-      <SheetHeading id={title} title="Edit coin" />
-      {query.isFetching ? <p role="status">Checking coin details…</p> : query.isSuccess ?
-        <EditForm {...props} before={query.data} close={close} /> :
-        <div><p role="alert">Couldn’t verify this coin and wallet.</p>
-          <Button onClick={() => void query.refetch()}>Check again</Button></div>}
-    </Sheet>
-  </>;
+    </KitSheetTrigger>
+    {phone ? <KitSheetPopup>
+      <KitSheetHeader title="Edit coin" />
+      {body}
+    </KitSheetPopup> : <KitDialogPopup>
+      <KitDialogHeader title="Edit coin" />
+      {body}
+    </KitDialogPopup>}
+  </KitSheet>;
 }
 
 type FormProps = EditorProps & { before: CoinFields; close: () => void };
@@ -200,8 +205,8 @@ function EditForm(props: FormProps) {
     </fieldset>
     <p role="status" className={styles.note}>{error || (pending ? "Check the previous transaction before editing again." :
       problem || "Your wallet will ask you to approve the changes on Sui.")}</p>
-    <SheetCta><Button type="submit" variant="primary" size="lg" disabled={disabled} loading={!!status} loadingLabel={status}>
+    <KitButton type="submit" variant="primary" size="xl" block disabled={disabled} loading={!!status} loadingLabel={status}>
       {status || (pending ? "Check transaction" : "Save changes")}
-    </Button></SheetCta>
+    </KitButton>
   </form>;
 }

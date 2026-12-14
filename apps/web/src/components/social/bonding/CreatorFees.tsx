@@ -8,7 +8,8 @@ import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CollectIcon, CreatorIcon } from "#web/components/blast-ui/Icons.tsx";
-import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { Button } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
