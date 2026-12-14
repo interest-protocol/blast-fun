@@ -1,3 +1,4 @@
+import { NO_VALUE } from "@blast/core/web/format.ts";
 import { useState } from "react";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
@@ -12,8 +13,13 @@ import styles from "./Profile.module.css";
 const FILTERS = [["all", "All"], ["open", "Open"], ["closed", "Closed"]] as const;
 
 function positionStatus(asset: SocialPnl["assets"][number], complete: boolean) {
-  if (!complete || asset.basis_usd === null) return "Unknown";
+  if (!complete || asset.basis_usd === null) return "";
   return asset.tracked_balance === "0" ? "Closed" : "Open";
+}
+
+function resultFigure(label: string, value: string | null) {
+  const { text } = pnlFigure(value);
+  return text === NO_VALUE ? null : <span>{label} <b>{text}</b></span>;
 }
 
 /** Keep fully sold assets discoverable even when they no longer have a balance. */
@@ -28,13 +34,12 @@ export function AssetResults({ assets, complete, owner }: Readonly<{ owner?: str
         <Segmented label="PnL positions" options={FILTERS} value={filter} onChange={setFilter} />
         <span>Since launch</span>
       </div>
-      {!complete ? <div className={styles.profilePair}>Some trades are missing from this history.</div> : null}
       {!rows.length ? <div className={styles.profilePair}>No matching trades.</div> : null}
       {rows.map(asset => <div className={styles.assetRow} key={asset.coin_type}>
         <Link className={styles.assetName} href={asset.launch_id ? coinPagePath(asset.coin_type) : presalePath(asset.presale_id!)}><b>{asset.symbol}</b><span>{positionStatus(asset, complete)}</span></Link>
-        <span>Realized <b>{pnlFigure(asset.realized_usd).text}</b></span>
-        <span>Unrealized <b>{pnlFigure(asset.unrealized_usd).text}</b></span>
-        <span>Total <b>{pnlFigure(asset.total_usd).text}</b></span>
+        {resultFigure("Realized", asset.realized_usd)}
+        {resultFigure("Unrealized", asset.unrealized_usd)}
+        {resultFigure("Total", asset.total_usd)}
         {owner && complete && asset.basis_usd !== null && canCreatePnlCard(asset) ? <PnlCardButton coin label={"Coin card for " + asset.symbol} snapshot={() => ({
           callsign: owner, asset, figures: asset, period: "Since launch",
           returnText: asset.invested_usd ? tradeReturn(BigInt(asset.total_usd!.replace(".", "")), BigInt(asset.invested_usd.replace(".", ""))) : null,

@@ -105,3 +105,14 @@ test("only the owner can make a lifetime coin card, and uncertain balances stay 
   assert.match(partial.textContent!, /No matching trades/);
   assert.doesNotMatch(partial.textContent!, /LUMN|Coin card/);
 });
+
+test("coin results keep verified zeroes and omit unknown amounts", async (t) => {
+  const { AssetResults } = await import("./AssetResults");
+  const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
+  const asset = { ...PROFILE_PNL.assets[0]!, realized_usd: "0.00", unrealized_usd: null, total_usd: null, basis_usd: null };
+  const panel = await mount(<AssetResults assets={[asset]} complete={false} owner="kai" />, t);
+  await act(async () => { panel.querySelector("details")!.open = true; });
+  await waitFor(() => button(panel, /^All$/), "PnL filters");
+  assert.match(panel.textContent!, /KSTLRealized \$0\.00/);
+  assert.doesNotMatch(panel.textContent!, /Unrealized|Total|Unknown|—|Coin card/);
+});

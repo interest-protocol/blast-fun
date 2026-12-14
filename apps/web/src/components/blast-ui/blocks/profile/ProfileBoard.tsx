@@ -117,7 +117,7 @@ export function ProfileRecord({
       <div className={styles.recTop}>
         <div>
           <div className={styles.lab}>{label}</div>
-          <div className={styles.big} data-tone={tone ?? undefined}>{amount}</div>
+          {amount != null ? <div className={styles.big} data-tone={tone ?? undefined}>{amount}</div> : null}
         </div>
         {range ?? action}
       </div>

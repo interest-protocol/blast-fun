@@ -31,21 +31,6 @@ function claimText(total: string | null, subcent?: number): string | null {
   return amount && amount.n > 0n ? `$${groupDigits(fixedExact(amount, 2))}` : null;
 }
 
-/**
- * The one line under the figure, when there is something to say: the read failed, the wallet's
- * history is still arriving, or part of it is still missing, in that order.
- */
-function RecordNote({ failed, syncing, partial, retry }: Readonly<{
-  failed: string | null;
-  syncing: boolean;
-  partial: boolean;
-  retry?: () => void;
-}>) {
-  if (failed) return <><DiagnosticText message={failed} /> {retry ? <KitButton onClick={retry} size="xs" variant="text">Try again</KitButton> : "Refresh the page to try again."}</>;
-  if (syncing) return <>Syncing wallet history…</>;
-  return partial ? <>Waiting for complete wallet history.</> : null;
-}
-
 function canShare(value: SocialPnl | null): value is SocialPnl {
   return value !== null && value.assets.length > 0 && value.history_complete && value.wallet_sync.status === "ready" && canCreatePnlCard(value.totals);
 }
@@ -95,10 +80,15 @@ function recordLabel(own: boolean, period?: Period) {
   return "PnL · Blast launches · " + (period.range === "1w" ? "7 days" : "30 days") + " · All wallets";
 }
 
-function recordNote({ slice, value, syncing, failed }: ReturnType<typeof recordState>, retry?: () => void, period?: Period) {
+function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void, period?: Period) {
   if (period && period.range !== "all" && period.result.status === "none") return "Select All or connect a wallet to see period results.";
-  if (slice && slice.total_usd === null) return "Missing price, cost or transfer history.";
-  return <RecordNote failed={failed} partial={value !== null && !value.history_complete} retry={retry} syncing={syncing} />;
+  if (failed) return <><DiagnosticText message={failed} /> {retry ? <KitButton onClick={retry} size="xs" variant="text">Try again</KitButton> : "Refresh the page to try again."}</>;
+  return syncing ? "Syncing wallet history…" : null;
+}
+
+function headline({ waiting, total }: ReturnType<typeof recordState>) {
+  if (waiting) return <SkeletonText>••••••</SkeletonText>;
+  return total.text === NO_VALUE ? null : total.text;
 }
 
 function periodControls(period: Period | undefined, share: ReturnType<typeof cardAction>) {
@@ -148,7 +138,7 @@ export function ProfileRecordCard({ pnl, period, hidden, own, ownerCallsign, cla
     <ProfileRecord
       action={share}
       range={periodControls(own ? period : undefined, share)}
-      amount={waiting ? <SkeletonText>••••••</SkeletonText> : total.text}
+      amount={headline(record)}
       claim={claim ? (
         <ProfileClaimRow
           action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={openProfileTool} size="sm" variant="primary">Claim</KitButtonLink>}
