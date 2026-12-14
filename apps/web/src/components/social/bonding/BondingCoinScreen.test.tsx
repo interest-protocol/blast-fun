@@ -1,3 +1,4 @@
+import { PriceCurrencySelect } from "../../launchpad/chart/CoinPriceCurrency.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act } from "react";
@@ -21,7 +22,7 @@ import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 
 function coinScreen(page: CoinPage, verified = false, charted = true, postQuantum?: string, activityAnchored = false) {
   return <BondingCoinScreen page={page} verified={verified} activityAnchored={activityAnchored} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [], postQuantum }} slots={{
-    chart: charted ? <p>Chart fixture</p> : null, execution: <CoinExecution page={page} />,
+    chart: charted ? <><PriceCurrencySelect /><p>Chart fixture</p></> : null, execution: <CoinExecution page={page} />,
     activity: <p>Recent trades fixture</p>, holders: <p>Top holders fixture</p>,
     theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
   }} />;

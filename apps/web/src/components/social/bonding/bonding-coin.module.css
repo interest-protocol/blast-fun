@@ -369,7 +369,6 @@
     position: fixed;
     z-index: 49;
     inset-inline: 0;
-    /* 0 on a coin page (AppShell); a browser without :has() keeps the tab bar, so the dock stays over it. */
     bottom: var(--shell-phone-nav-height, 5.25rem);
     padding: 1.3125rem max(var(--page-gutter), env(safe-area-inset-right, 0px)) calc(0.5rem + env(safe-area-inset-bottom, 0px)) max(var(--page-gutter), env(safe-area-inset-left, 0px));
     background: linear-gradient(to bottom, transparent, var(--bg) 1.3125rem);
@@ -777,17 +776,17 @@
   .page[data-bonding-coin]:has(.tradeDock) .back { display: none; }
   .page[data-bonding-coin] .tradeDock {
     display: grid;
-    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+    grid-template-columns: minmax(0, 1fr) 2.75rem;
     align-items: center;
     gap: .5rem;
     inset-inline: max(.75rem, env(safe-area-inset-left, 0px)) max(.75rem, env(safe-area-inset-right, 0px));
-    bottom: calc(var(--shell-phone-nav-height, 0px) + env(safe-area-inset-bottom, 0px) + .75rem);
+    bottom: calc(var(--shell-phone-nav-height, 4.5rem) + .5rem);
     padding: .375rem;
     border-radius: var(--r-sm);
     background: var(--card);
     box-shadow: var(--sh-pop);
   }
-  .tradeDock .backLink, .dockDetails {
+  .dockDetails {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -796,7 +795,7 @@
     color: var(--ink);
     background: var(--raised);
   }
-  .dockDetails svg, .tradeDock .backLink svg { width: 1.25rem; height: 1.25rem; }
+  .dockDetails svg { width: 1.25rem; height: 1.25rem; }
 
   .details[id] { scroll-margin-block-start: 5rem; }
 }
@@ -933,7 +932,7 @@
     .page[data-bonding-coin] .layout { grid-template-columns: minmax(0, 1fr) 21.5rem; gap: 1.5rem; }
   }
   @container (width >= 46rem) {
-    .page[data-bonding-coin] .marketChart:has([data-range-tools]) .headerPrice { margin-inline-end: 14rem; }
+    .page[data-bonding-coin] .marketChart:has([data-range-tools]) .headerPrice { margin-inline-end: 17rem; }
   }
   @container (width < 55rem) {
     .page[data-bonding-coin] .headerMetadata .createdDate { display: none; }
@@ -950,7 +949,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "identity price" "metadata metadata" "trade unit" "position position";
     gap: .25rem .375rem;
-    padding: .375rem .625rem .625rem;
+    padding: .375rem .625rem .25rem;
   }
   .page[data-bonding-coin] .terminalHeader .heroMark > span { width: 3rem; height: 3rem; }
   .page[data-bonding-coin] .terminalHeader .identity h1 { font-size: 1.3125rem; }
@@ -1001,9 +1000,26 @@
   .page[data-bonding-coin] .marketChart .marketStats .stats > div { padding: 0; grid-column: auto; }
   .page[data-bonding-coin] .marketChart .marketStats .stats { margin: 0; gap: 1rem .25rem; }
   .page[data-bonding-coin] .marketChart .progressCard { margin-block-start: 1rem; padding: .75rem; }
-  .page[data-bonding-coin] .tradeDock { background: var(--raised); border-radius: var(--r-button); padding-block: .3125rem; }
-  .page[data-bonding-coin] .tradeDock button { --control-radius: 3rem; --control-height: 3rem; }
-  .page[data-bonding-coin] .tradeDock .backLink, .page[data-bonding-coin] .dockDetails { background: var(--chip); }
+  .page[data-bonding-coin] .tradeDock {
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .page[data-bonding-coin] .tradeDock::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -.5rem -.75rem calc(-1 * var(--shell-phone-nav-height, 4.5rem) - .5rem);
+    background: linear-gradient(transparent, var(--bg) .5rem);
+    pointer-events: none;
+  }
+  .page[data-bonding-coin] .tradeDock button[data-ui-button] {
+    --control-radius: var(--rd-l);
+    --control-height: 2.75rem;
+    font-size: 1rem;
+    font-weight: 650;
+  }
+  .page[data-bonding-coin] .tradeDock .dockDetails { background: var(--raised); border-radius: var(--rd-l); }
 }
 
 .page[data-bonding-coin] :global(.seg) { border-radius: var(--rd-m); }
@@ -1101,18 +1117,30 @@
   .page[data-bonding-coin] .headerPrice { margin-block-start: 2.375rem; }
   .page[data-bonding-coin] .headerPrice .quote strong { font-size: 2.375rem; }
   .page[data-bonding-coin] .details [role="tablist"] { max-width: 25rem; }
-  @container (46rem <= width < 51rem) {
+  .page[data-bonding-coin] .curveMetrics { display: flex; flex-direction: column; }
+  .page[data-bonding-coin] .marketChart .curveMetrics .progressCard {
+    order: -1;
+    margin-block: .75rem .5rem;
+    padding: 0;
+    background: transparent;
   }
-  @container (width < 51rem) {
-    .page[data-bonding-coin] .headerMetadata .projectLink { display: none; }
-  }
+  .page[data-bonding-coin] .bond { gap: .5rem; }
+  .page[data-bonding-coin] .bondTop { align-items: baseline; }
+  .page[data-bonding-coin] .bondPercent { font-size: 1.125rem; }
+  .page[data-bonding-coin] .bondBar { height: .375rem; }
+  .page[data-bonding-coin] .bondLeft > * { display: inline; }
+  .page[data-bonding-coin] .bondLeft > span { margin-inline-start: .5rem; }
+  .page[data-bonding-coin] .headerMetadata .coinActions > [data-ui-button] { background: transparent; box-shadow: none; }
+  .page[data-bonding-coin] .headerMetadata .projectLink { color: var(--ink-2); }
+  .page[data-bonding-coin] .headerMetadata:has(.projectLink) .headerExtra { margin-inline-end: auto; }
   @container (width < 46rem) {
     .page[data-bonding-coin] .headerMetadata .headerExtra:has(.creator) { display: none; }
   }
 }
 @media (max-width: 760px) {
   .page[data-bonding-coin] .headerMetadata > a[data-ui-button]:not(.projectLink) { display: none; }
-  .page[data-bonding-coin] .coinActions { gap: .25rem; }
+  .page[data-bonding-coin] .headerMetadata > .projectLink { margin: 0; }
+  .page[data-bonding-coin] .headerMetadata:has(.projectLink) .coinActions { margin-inline-start: 0; }
   .page[data-bonding-coin] .coinActions [data-feel-follow] {
     inline-size: 44px;
     block-size: 44px;
@@ -1120,15 +1148,20 @@
     background: transparent;
   }
   .coinActions [data-feel-follow] svg { width: 1.25rem; height: 1.25rem; }
-  /* The details sheet retains all the actions when only the first link fits. */
-  .page[data-bonding-coin] .headerMetadata:has(.projectLink) .coinActions > [data-ui-button],
-  .page[data-bonding-coin] .headerMetadata:has([data-feel-follow]) > [data-coin-type-tag] { display: none; }
-  @media (max-width: 459px) {
-    .page[data-bonding-coin] .headerMetadata > .projectLink ~ .projectLink { display: none; }
+  .page[data-bonding-coin] .headerMetadata { gap: 0; }
+  .page[data-bonding-coin] .headerMetadata > .projectLink {
+    order: -3;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
   }
+  .page[data-bonding-coin] .headerMetadata:has(.projectLink) .headerExtra { display: none; }
+  .page[data-bonding-coin] .headerMetadata:has(.projectLink) > [data-coin-type-tag] { margin-inline-start: auto; }
+  .page[data-bonding-coin] .headerMetadata:has(.projectLink):not(:has([data-coin-type-tag])) .coinActions { margin-inline-start: auto; }
+  .page[data-bonding-coin] .headerMetadata:has(.projectLink) > .stage { display: none; }
+  .page[data-bonding-coin] .coinActions { gap: 0; }
   @media (max-width: 359px) {
-    .page[data-bonding-coin] .headerMetadata:has([data-feel-follow]) .coinActions > [data-ui-button],
-    .page[data-bonding-coin] .headerMetadata > .projectLink { display: none; }
+    .page[data-bonding-coin] .headerMetadata:has(.projectLink) > [data-coin-type-tag] { display: none; }
+    .page[data-bonding-coin] .headerMetadata:has(.projectLink) .coinActions { margin-inline-start: auto; }
   }
   .page[data-bonding-coin] .headerMetadata .coinActions > [data-ui-button] { --control-height: max(44px, 2.75rem); }
   .page[data-bonding-coin] .details .card:has(> .detailPanel) { padding: 1rem; }

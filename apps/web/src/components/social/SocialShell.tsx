@@ -19,6 +19,7 @@ import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-ava
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { ShellCorner } from "./ShellCorner.tsx";
 import { shellHeaderSession } from "./use-header-account-state.ts";
+import { CoinPhoneChrome } from "./CoinPhoneChrome";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
 
 import { AccountAvatar } from "./AccountAvatar";
@@ -173,6 +174,7 @@ function SocialShellContent({
     <HeaderProfilePreview value={previewAvatar}>
     <HeaderExtrasProvider>
     <AppShell
+      phoneChrome={pathname?.startsWith("/coin/") ? <CoinPhoneChrome trading={trading} /> : null}
       desktopHeader={
         <ShellDesktopHeader
           home={isHomePath(pathname)}

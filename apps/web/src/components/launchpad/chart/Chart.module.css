@@ -353,9 +353,9 @@
   .chart[data-compact-chart]:has(.returns) { --coin-plot-min: 128px; }
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
     /* Show the first row of market figures above Trade when height permits. */
-    --coin-chart-dock-gap: clamp(.5rem, 100svh - 734px, 4.5rem);
+    --coin-chart-dock-gap: clamp(.5rem, 100svh - 850px, 4.5rem);
     /* Reserve an initial height before the trade bar and preceding rows are measured. */
-    --coin-chart-dock-chrome: calc(25rem + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+    --coin-chart-dock-chrome: calc(29rem + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -386,7 +386,7 @@
 
 .filterUnit { grid-column: 1 / -1; }
 .compactHead:has([data-phone-tools]) { padding-inline: .5rem; min-inline-size: 0; }
-.compactHead .compactTools[data-phone-tools] { gap: .25rem; align-items: center; flex-wrap: nowrap; padding-inline: 0; }
+.compactHead .compactTools[data-phone-tools] { padding-block: 0; gap: .25rem; align-items: center; flex-wrap: nowrap; padding-inline: 0; }
 .chart[data-compact-chart]:has([data-phone-tools]) { grid-template-columns: minmax(0, 1fr); }
 .chart:has([data-phone-tools]) .alertCard { box-sizing: border-box; inline-size: 100%; justify-content: space-between; }
 .chart:has([data-phone-tools]) .alertCard button { min-block-size: 44px; }
@@ -488,7 +488,20 @@
 
 .interval { display: inline-flex; gap: .375rem; align-items: center; }
 .interval svg, .timeframe svg:first-child { inline-size: 1rem; block-size: 1rem; }
+.compactTools[data-phone-tools] .priceCurrency,
 .compactTools[data-phone-tools] .expand { margin-inline-start: auto; }
+.compactTools[data-phone-tools] .priceCurrency + .expand { margin-inline-start: 0; }
+.priceCurrency[data-ui-select] > select[data-ui-input][data-ui-size] {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+  color: var(--ink-2);
+  font-weight: 600;
+  --control-height: 2.75rem;
+  cursor: pointer;
+}
+.priceCurrency[data-ui-select] option { background: var(--card); color: var(--ink); }
+.priceCurrency[data-ui-select] > select:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .returns {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

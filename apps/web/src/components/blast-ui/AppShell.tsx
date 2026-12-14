@@ -121,6 +121,7 @@ export type AppShellProps = Readonly<{
    * became the shell's.
    */
   desktopHeader?: ReactNode;
+  phoneChrome?: ReactNode;
   /**
    * The right-edge dock (`social/ShellCorner.tsx`): Sound, X, Telegram, Docs and the services dot,
    * from 761px up. Home was the only page that drew it, so the right gutter every other page keeps
@@ -513,6 +514,7 @@ function ShellFrame({
   home: homeOverride,
   homeHeader = false,
   desktopHeader,
+  phoneChrome,
   desktopDock,
   currentItem,
   overlays,
@@ -620,6 +622,7 @@ function ShellFrame({
 
         {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
         <ShellChrome dock={desktopDock} header={desktopHeader} />
+        {phoneChrome}
         <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
           <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
             <BrandMark />

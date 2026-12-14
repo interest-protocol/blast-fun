@@ -17,7 +17,7 @@ import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
-import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
+import { PriceCurrencySelect, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
 import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
@@ -181,13 +181,13 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
       {activity}
     </div> : null}
     {quoteSymbol != null && <div className={styles.priceControls} aria-hidden={currencyHeld || undefined}>
-      <Segmented
+      {coinHeader && currency ? <PriceCurrencySelect /> : <Segmented
         label="Price currency" size="sm"
         options={[["usd", "USD"], ["quote", quoteSymbol]]}
         value={currency?.currency ?? "usd"} onChange={(choice) => currency?.setCurrency(choice)}
         disabled={currencyHeld}
         optionDisabled={(choice) => choice === "usd" && currency?.rate === null && !currency.reading}
-      />
+      />}
     </div>}
   </div>;
 }
@@ -274,15 +274,6 @@ export function MarketOverview({
   </section>;
 }
 
-function CoinPriceCurrencyControl() {
-  const currency = useCoinPriceCurrency();
-  if (!currency) return null;
-  return <Segmented label="Price currency" size="sm"
-    options={[["usd", "USD"], ["quote", currency.quoteSymbol]]}
-    value={currency.currency} onChange={currency.setCurrency}
-    optionDisabled={(choice) => choice === "usd" && currency.rate === null && !currency.reading} />;
-}
-
 /** One terminal header: identity, live figures and market facts, with copyable metadata below. */
 export function CoinChartHeader({ identity, price, stats, pressure, metadata, showCurrency = true }: Readonly<{
   identity: ReactNode; price: ReactNode; stats?: ReactNode; pressure?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
@@ -291,7 +282,7 @@ export function CoinChartHeader({ identity, price, stats, pressure, metadata, sh
     <div className={styles.headerIdentity}>{identity}</div>
     <div className={styles.headerMetadata}>{metadata}<span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span></div>
     <div className={styles.headerPrice}>{price}</div>
-    {showCurrency && <div className={styles.headerCurrency}><CoinPriceCurrencyControl /></div>}
+    {showCurrency && <div className={styles.headerCurrency}><PriceCurrencySelect /></div>}
     {/* The facts and the bar under them share the one area, so the board's reading order holds at
         every width and a coin with no facts row still gets its pressure. */}
     {(stats || pressure) && <div className={styles.headerStats}>{stats}{pressure}</div>}
@@ -303,12 +294,12 @@ function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadat
   const [open, setOpen] = useState(false);
   const title = useId();
   return <>
-    <IconButton variant="ghost" size="touch" aria-label="Token details and price currency" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><InfoIcon /></IconButton>
+    <IconButton variant="ghost" size="touch" aria-label={showCurrency ? "Token details and price currency" : "Token details"} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><InfoIcon /></IconButton>
     <Sheet labelledBy={title} open={open} onRequestClose={() => setOpen(false)}>
       <SheetClose onClick={() => setOpen(false)} />
       <SheetHeading id={title} title="Token details" />
       <div className={styles.headerDetails}>
-        {showCurrency && <div className={styles.detailsCurrency}><span>Price currency</span><CoinPriceCurrencyControl /></div>}
+        {showCurrency && <div className={styles.detailsCurrency}><span>Price currency</span><PriceCurrencySelect /></div>}
         <div className={styles.detailsStats}>{stats}</div>
         <div className={styles.detailsMetadata}>{metadata}</div>
       </div>

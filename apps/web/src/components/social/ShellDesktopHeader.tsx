@@ -124,15 +124,8 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
  */
 function ShellMoney({ trading }: Readonly<{ trading: boolean }>) {
   const run = useShellActions();
-  const [preset] = usePresetPrefs();
-  const quickBuys = useQuickBuys();
-  const balances = usePayBalances();
   const [presetOpen, setPresetOpen] = useState(false);
-  const { tap, runner } = useQuickBuy(quickBuys);
-  // No board off Home, so no clock either: the clock is only read against a board row. The
-  // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
-  // (`usePortfolioPrices`), and a board only ever supplied prices beside those.
-  const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading });
+  const { balances, portfolio, runner } = useShellMoney(trading);
   return <>
     <ShellHeaderMoney
       balances={balances}
@@ -140,7 +133,19 @@ function ShellMoney({ trading }: Readonly<{ trading: boolean }>) {
       onCashSwap={() => run("openTrade")}
       preset={{ open: presetOpen, onOpenChange: setPresetOpen }}
     />
-    {portfolio.runner}
     {runner}
   </>;
+}
+
+/** Mount once, in the visible frame only. Both headers use the active wallet. */
+export function useShellMoney(trading: boolean) {
+  const [preset] = usePresetPrefs();
+  const quickBuys = useQuickBuys();
+  const balances = usePayBalances();
+  const { tap, runner } = useQuickBuy(quickBuys);
+  // No board off Home, so no clock either: the clock is only read against a board row. The
+  // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
+  // (`usePortfolioPrices`), and a board only ever supplied prices beside those.
+  const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading });
+  return { balances, portfolio, runner: <>{portfolio.runner}{runner}</> };
 }

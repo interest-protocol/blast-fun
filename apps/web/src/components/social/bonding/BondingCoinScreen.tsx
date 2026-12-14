@@ -25,6 +25,7 @@ import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/soci
 import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { listOriginHistoryState, useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
 
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
@@ -60,7 +61,7 @@ import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { ExternalIcon, GridIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { ExternalIcon, GlobeIcon, GridIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
@@ -552,7 +553,7 @@ function AboutLinks({ links }: Readonly<{ links: LaunchPageDetails["links"] }>) 
 }
 
 /** `place`: a graduated coin goes back to Home's Graduated tab, every other coin to Home. */
-function BackAnchor({ origin, place, iconOnly = false }: Readonly<{ origin: string | null; place: BackPlace; iconOnly?: boolean }>) {
+function BackAnchor({ origin, place }: Readonly<{ origin: string | null; place: BackPlace }>) {
   const from = coinBackOrigin(origin);
   const href = from ? `${from.pathname}${from.search}${from.hash}` : BACK_PLACES[place].href;
 
@@ -573,13 +574,9 @@ function BackAnchor({ origin, place, iconOnly = false }: Readonly<{ origin: stri
       event.preventDefault();
       window.history.back();
     }}>
-      <PreviousIcon strokeWidth="2" /><span className={iconOnly ? "sr" : undefined}>{from ? originLabel(from) : BACK_PLACES[place].label}</span>
+      <PreviousIcon strokeWidth="2" /><span>{from ? originLabel(from) : BACK_PLACES[place].label}</span>
     </Link>
   );
-}
-
-function DockBack({ launchId, graduated }: Readonly<{ launchId: string; graduated: boolean }>) {
-  return <BackAnchor origin={useListOrigin(launchId)} place={graduated ? "graduated" : "home"} iconOnly />;
 }
 
 function CoinBackLink({ origin, tradeJump = true, place = "home" }: Readonly<{ origin: string | null; tradeJump?: boolean; place?: BackPlace }>) {
@@ -739,7 +736,7 @@ function CoinActions({ links, callsign }: Readonly<{ links: LaunchPageDetails["l
   const label = copied ? "Coin link copied" : "Copy coin link";
   return <>
     {links.map(({ label, url }) => <IconButtonLink className={styles.projectLink} key={label} aria-label={label} title={label} href={url} target="_blank" rel="noopener noreferrer" size="sm">
-      {label === "X" ? <XLogo /> : label === "Telegram" ? <TelegramIcon /> : <ExternalIcon />}
+      {label === "X" ? <XLogo /> : label === "Telegram" ? <TelegramIcon /> : <GlobeIcon />}
     </IconButtonLink>)}
     <span className={styles.coinActions}>
       {callsign && <PostFollow key={callsign} callsign={callsign} iconOnly={phone} />}
@@ -754,7 +751,7 @@ function CoinActions({ links, callsign }: Readonly<{ links: LaunchPageDetails["l
 function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null }>) {
   const callsign = useLaunchAuthor(coinCreatorAddress(page), view.curve?.launch.createdAtMs);
   const status = statusLabel(view.lifecycle, page.confirmed);
-  return <><span className={styles.stage}>{status}{status === "Bonding" && view.progress !== null ? ` ${bondPercent(view.progress)}` : null}</span>
+  return <>{status !== "Bonding" && <span className={styles.stage}>{status}</span>}
     <HeaderMetadata coinType={view.identity.coinType} createdAt={view.curve?.launch.createdAtMs}
     description={details?.tagline || view.curve?.launch.metadata?.description} creator={coinCreatorAddress(page)}
     byline={<CreatorByline callsign={callsign} handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />} />
@@ -824,7 +821,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
         <div className={styles.progressCard}><RaiseProgress view={view} tradeId={tradeId} /></div>
       </section> : pressure;
   return <>
-    {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} metadata={metadata} />} foot={foot}>
+    {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false} metadata={metadata} />} foot={foot}>
       <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
       {overview}
     </ChartCard> : <>{price}{overview}</>}
@@ -1177,8 +1174,9 @@ function CoinChecks({ view, page, poolKey, expected }: Readonly<{
 }
 
 
-function CoinTradePlacement({ execution, checks, symbol, back }: Readonly<{ back?: ReactNode; execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
+function CoinTradePlacement({ execution, checks, symbol, markets = false }: Readonly<{ markets?: boolean; execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
   const phone = usePhoneLayout();
+  const run = useShellActions();
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -1194,12 +1192,11 @@ function CoinTradePlacement({ execution, checks, symbol, back }: Readonly<{ back
     {phone ? (
       <>
         <div className={styles.tradeDock} data-coin-trade-dock="">
-          {back}
           <Button aria-haspopup="dialog" onClick={(event) => {
             event.currentTarget.focus({ preventScroll: true });
             setOpen(true);
-          }} size="lg" variant="primary">Trade</Button>
-          {back && <a className={styles.dockDetails} href="#coin-details" aria-label="Coin details"><GridIcon /></a>}
+          }} size="md" variant="primary">Trade</Button>
+          {markets && <IconButton className={styles.dockDetails} aria-label="Browse markets" aria-haspopup="dialog" onClick={() => run("openSearch", "markets")} variant="ghost" size="touch"><GridIcon /></IconButton>}
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => setOpen(false)}>
           <div ref={placeExecution} data-coin-execution="" />
@@ -1394,7 +1391,7 @@ export function BondingCoinScreen({ page, details, poolFees, verified = false, s
             />
           </CoinPriceCurrencyProvider>
         ) : null}
-        <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol} back={<DockBack launchId={page.launchId} graduated={graduated} />}
+        <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol} markets
           checks={<CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />} />
         <div className={styles.details} id="coin-details" tabIndex={-1}>
           <CoinDetails key={page.launchId} launchId={page.launchId} poolFees={poolFees} view={view} graduated={graduated} details={details} />

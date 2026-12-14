@@ -11,6 +11,21 @@ import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 
 installTestDom();
+const { PriceCurrencySelect } = await import("../../launchpad/chart/CoinPriceCurrency.tsx");
+
+function priceCurrency(container: HTMLElement) {
+  const selector = () => container.querySelector<HTMLSelectElement>('select[aria-label="Price currency"]')!;
+  return {
+    selector,
+    async choose(value: "usd" | "quote") {
+      await act(async () => {
+        selector().value = value;
+        selector().dispatchEvent(new window.Event("change", { bubbles: true }));
+      });
+    },
+  };
+}
+
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { coinKey, MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
@@ -196,7 +211,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
     else Reflect.deleteProperty(globalThis, "WebSocket");
     client.clear();
   });
-  const slots = { activity: null, chart: <><ChartLastTrade /><ChartCurrencyProbe /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <><ChartLastTrade /><PriceCurrencySelect /><ChartCurrencyProbe /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   const render = (data: CoinPage) => act(async () => root.render(
     <QueryProvider client={client}>
       <BondingCoinScreen page={data} details={null} slots={slots} />
@@ -228,11 +243,11 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   });
   assert.equal(observing, false);
   await render(page);
-  const findCurrency = (unit: string) => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent === unit)!;
+  const { selector, choose } = priceCurrency(container);
   const chartCurrency = () => container.querySelector('[aria-label="Chart currency"]')?.textContent?.trim();
   assert.equal(chartCurrency(), "USD 2");
   assert.equal(price(), "—");
-  await act(async () => findCurrency("SUI").click());
+  await choose("quote");
   assert.equal(chartCurrency(), "SUI");
   assert.equal(price(), "—");
   const baseline = figures();
@@ -244,7 +259,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(status(), "");
   assert.equal(tradeAge(), null);
   assert.equal(tradeCue(), null);
-  assert.equal(container.querySelectorAll('[role="group"][aria-label="Price currency"]').length, 1);
+  assert.equal(container.querySelectorAll('select[aria-label="Price currency"]').length, 1);
   await send(9, summary);
   assert.equal(tradeCue()?.textContent, "Buy 1\u00a0SUI", "the first receipt is immediate");
   await send(10, after);
@@ -340,10 +355,10 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(tradeAge(), null, "an unrelated venue trade stays silent");
   await swap(21, "sell");
   assert.deepEqual(headlines(), ["—", "$37.2K"]);
-  await act(async () => findCurrency("USD").click());
+  await choose("usd");
   assert.equal(chartCurrency(), "USD 2");
   assert.equal(price(), "—");
-  await act(async () => findCurrency("SUI").click());
+  await choose("quote");
   const sellAge = tradeAge();
   assert.equal(sellAge?.getAttribute("datetime"), tradeIso);
   const sellCue = tradeCue();
@@ -368,12 +383,12 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await act(async () => listener.live(false));
   assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso, "the latest venue trade stays readable across the disconnect");
   assert.equal(tradeCue()?.textContent, "BluefinBuy 1\u00a0SUI", "the latest venue trade stays readable across the disconnect");
-  await act(async () => findCurrency("USD").click());
+  await choose("usd");
   await act(async () => {
     client.setQueryData(priceQuery(ask).queryKey, null);
   });
-  await waitFor(() => findCurrency("USD").disabled, "USD is unavailable when its rate disappears");
-  assert.equal(findCurrency("SUI").getAttribute("aria-pressed"), "true");
+  await waitFor(() => selector().querySelector<HTMLOptionElement>('option[value="usd"]')!.disabled, "USD is unavailable when its rate disappears");
+  assert.equal(selector().value, "quote");
   assert.equal(chartCurrency(), "SUI");
   assert.equal(price(), "—");
 });
@@ -570,8 +585,7 @@ test("the market cap leads in USD whichever currency the price line shows", asyn
   assert.equal(small(), "Price $0.002");
   const fdv = () => [...container.querySelectorAll("dt")].find(label => label.textContent === "FDV")?.nextElementSibling?.textContent;
   assert.equal(fdv(), "$2M", "the chart close also prices total supply");
-  const sui = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent === "SUI")!;
-  await act(async () => sui.click());
+  await priceCurrency(container).choose("quote");
   assert.equal(lead(), "$2M");
   assert.match(small()!, /^Price 0\.001\s*SUI$/);
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, poolKey: CURVE_POOL_KEY, cursor: null, price: "1.5" }));

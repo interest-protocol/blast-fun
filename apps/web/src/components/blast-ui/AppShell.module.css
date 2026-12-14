@@ -801,10 +801,11 @@
   .rail { display: none; }
   /* Reserve the floating tab bar's height. */
   .main, .shell[data-no-aside] .main { padding: 0 0 calc(var(--shell-phone-nav-height) + 1rem); }
-  /* A coin page has no tab bar: its chart takes the room, back is on the page, and its docked bar sits on the bottom edge. */
-  .shell:has([data-coin-page]) { --shell-phone-nav-height: 0px; }
-  .shell:has([data-coin-page]) .main { padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
-  .shell:has([data-coin-page]) .tabbar { display: none; }
+  /* Coin uses Home's phone navigation. The trading controls sit one level above it. */
+  .shell:has([data-coin-phone]) {
+    --shell-phone-nav-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  .shell:has([data-coin-phone]) > :is(.topbar, .tabbar) { display: none; }
 
   /* Keep discovery content in a scrollport above the navigation, at every scroll position. */
   .shell:has(:global(.presale-discovery)) {
@@ -840,9 +841,7 @@
   /* Keep the tap targets around the bare bell and avatar. */
   .topbar .nb[data-ui-size] { --control-height: max(44px, 2.75rem); --control-radius: 50%; margin-inline-start: 0.5rem; color: var(--ink-2); }
   .topbar .nb[data-ui-size], .topbar button.topbarAvatar[aria-haspopup] { background: transparent; box-shadow: none; }
-  /* Search lives in the tab bar; the pill sits beside the bell (a coin page shows its own).
-     A coin page hides the tab bar, so its header keeps Search. */
-  .shell:not(:has([data-coin-page])) .topbar .searchTool { display: none; }
+  .topbar .searchTool { display: none; }
   .topbar .accountBalance { min-width: 0; height: max(44px, 2.75rem); margin-inline-end: 0.25rem; }
   .topbar .balancePlaceholder { width: 4.5rem; }
   .shell:has([data-coin-page]) .topbar .accountBalance { display: none; }
