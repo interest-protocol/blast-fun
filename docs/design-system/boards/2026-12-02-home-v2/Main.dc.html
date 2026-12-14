@@ -821,7 +821,8 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-field:is([readonly],:has(> input[readonly])):focus-within{box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,245,245,247),0.3)}
 .k-field[aria-invalid="true"],.k-field:has(> [aria-invalid="true"]),.k-amt:has([aria-invalid="true"]){box-shadow:inset 0 1px 1px rgba(0,0,0,calc(0.35*var(--c-sh,1))),inset 0 0 0 1px var(--c-down,#FF6B7E)}
 .k-field:is(:disabled,:has(> :disabled)),.k-field[aria-disabled="true"]{cursor:not-allowed;color:var(--c-muted,#98989F);background:transparent;box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.06)}
-.k-field:is(:disabled,:has(> :disabled)) > *{cursor:not-allowed}
+/* Keep the disabled cursor on the control and both sides of it without a :has() ancestor targeting every child. */
+.k-field:disabled>*,.k-field>:disabled,.k-field>:disabled~*,.k-field>:has(~ :disabled){cursor:not-allowed}
 @media (pointer:coarse){
 .k-field,.k-field.mono,.k-field .mono{font-size:17px}
 }
