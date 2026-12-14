@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+function fixture(t) {
+  const cwd = mkdtempSync(join(tmpdir(), 'contributor-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  for (const dir of ['scripts', 'apps/web']) mkdirSync(join(cwd, dir), { recursive: true });
+  for (const file of ['contributor-checks.sh', 'contributor-summary.mjs', 'install-contributor-hook.sh', 'contributor-pre-push.sh']) {
+    copyFileSync(new URL(file, import.meta.url), join(cwd, 'scripts', file));
+  }
+  for (const name of ['npm', 'npx']) {
+    const file = join(cwd, name);
+    writeFileSync(file, `#!/usr/bin/env bash
+echo "$@"
+if [ "$*" = test ]; then
+  for i in {1..30}; do echo "✔ rejects validation error $i"; done
+  echo "✖ spacing scale"
+  echo "test at example.ts:42"
+  echo "AssertionError: design rule"
+  for i in {1..12}; do echo "footer $i"; done
+  exit 1
+fi
+`);
+    chmodSync(file, 0o755);
+  }
+  const summary = join(cwd, 'summary');
+  const env = { ...process.env, PATH: cwd + ':' + process.env.PATH, GITHUB_STEP_SUMMARY: summary, CONTRIBUTOR_BASE: 'HEAD' };
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
+  env.GIT_CONFIG_GLOBAL = '/dev/null';
+  const run = (command, ...args) => spawnSync(command, args, { cwd, env, encoding: 'utf8' });
+  assert.equal(run('git', 'init', '-q').status, 0);
+  assert.equal(run('git', '-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'base').status, 0);
+  return { run, cwd, summary };
+}
+
+test('a failed unit suite is summarized, partner checks still run and the job fails', t => {
+  const { run, summary } = fixture(t);
+  const result = run('bash', 'scripts/contributor-checks.sh', 'tests');
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /run test:partner-live/);
+  assert.match(readFileSync(summary, 'utf8'), /Unit tests[\s\S]*spacing scale[\s\S]*example.ts:42[\s\S]*AssertionError: design rule/);
+});
+
+test('main runs React and types without the build or unit suites', t => {
+  const { run, cwd } = fixture(t);
+  writeFileSync(join(cwd, 'scripts/react-doctor-gate.mjs'), 'console.log("ledger")');
+  const result = run('bash', 'scripts/contributor-checks.sh', 'main');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /run lint[\s\S]*--scope lines --base [a-f0-9]+[\s\S]*ledger[\s\S]*run typecheck/);
+  assert.doesNotMatch(result.stdout, /build|Unit tests/i);
+});
+
+test('installing a hook preserves an existing pre-push check', t => {
+  const { run, cwd } = fixture(t);
+  const hook = join(cwd, '.git/hooks/pre-push');
+  assert.equal(run('bash', 'scripts/install-contributor-hook.sh').status, 0);
+  writeFileSync(hook, 'existing');
+  assert.notEqual(run('bash', 'scripts/install-contributor-hook.sh').status, 0);
+  assert.equal(readFileSync(hook, 'utf8'), 'existing');
+});
