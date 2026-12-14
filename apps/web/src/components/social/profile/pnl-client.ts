@@ -9,6 +9,6 @@ export function fetchPnl(options: SocialApiOptions) {
   return callSocialApi(options, SOCIAL_PNL_PATH, { method: "GET" }, socialPnlSchema);
 }
 
-export function fetchPublicPnl(callsign: string) {
-  return callSocialApi({ getAccessToken: async () => null }, socialPublicPnlPath(callsign), { method: "GET" }, socialPnlSchema);
+export function fetchPublicPnl(callsign: string, signal?: AbortSignal) {
+  return callSocialApi({ getAccessToken: async () => null, signal }, socialPublicPnlPath(callsign), { method: "GET" }, socialPnlSchema);
 }

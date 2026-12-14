@@ -139,7 +139,7 @@ export function publicPortfolioQuery(callsign: string) {
 export function profilePnlQuery(getAccessToken: Token, callsign: string, own: boolean) {
   return queryOptions({
     queryKey: own ? queryKeys.me.pnl() : queryKeys.profiles.read(callsign, "pnl"),
-    queryFn: async () => unwrapApiResult(await (own ? fetchPnl({ getAccessToken }) : fetchPublicPnl(callsign))),
+    queryFn: async ({ signal }) => unwrapApiResult(await (own ? fetchPnl({ getAccessToken, signal }) : fetchPublicPnl(callsign, signal))),
     staleTime: own ? VIEWER_STALE_MS : PUBLIC_STALE_MS,
     refetchInterval: (query) => pollInterval(60_000, query),
   });
