@@ -143,6 +143,8 @@ export function socialHomeMarketPath(coinType: string, returns = false): string 
  * refuse a whole page carrying fields it does not know, so only a caller that asks for them gets them.
  */
 export const HOME_HOLDER_WHY_PARAM = "why";
+export const HOME_HOLDER_EXITS_PARAM = "exits";
+export const HOME_COIN_INSIGHTS_PARAM = "insights";
 
 /** `GET /api/social/home/holders` for one coin. */
 export function socialHomeHoldersPath(
@@ -153,10 +155,12 @@ export function socialHomeHoldersPath(
    * so a positional `true` would mean one thing here and another there with no type error. An
    * object makes that mistake fail to compile when the two branches are unified.
    */
-  options: { readonly why?: boolean } = {},
+  options: { readonly why?: boolean; readonly exits?: boolean; readonly insights?: boolean } = {},
 ): string {
   const params = new URLSearchParams({ coin: coinType });
   if (limit !== HOME_HOLDERS_DEFAULT) params.set("limit", String(limit));
+  if (options.exits) params.set(HOME_HOLDER_EXITS_PARAM, "1");
+  if (options.insights) params.set(HOME_COIN_INSIGHTS_PARAM, "1");
   if (options.why === true) params.set(HOME_HOLDER_WHY_PARAM, "1");
   return `${SOCIAL_HOME_HOLDERS_PATH}?${params.toString()}`;
 }
