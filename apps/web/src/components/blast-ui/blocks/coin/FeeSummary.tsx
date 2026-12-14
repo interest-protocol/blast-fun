@@ -9,39 +9,29 @@ import { useShellPrefs } from "../../use-shell-prefs.ts";
 import { formatAmountShort, type FeeUnits } from "./fee-amount.ts";
 import styles from "./bonding-coin.module.css";
 
-const ZERO = BigInt(0);
 type FeeTotals = Readonly<{ units: FeeUnits; creator: VaultParty; pool?: VaultParty }>;
+type Metric = "accrued" | "claimed" | "outstanding";
 
-function FeeToken({ units, creator, pool, token, expanded }: FeeTotals & Readonly<{ token: "quote" | "meme"; expanded: boolean }>) {
+function FeeTotal({ units, creator, pool, metric, label }: FeeTotals & Readonly<{ metric: Metric; label: string }>) {
   const { amountsHidden } = useShellPrefs();
-  const quote = token === "quote";
-  const decimals = quote ? units.quoteDecimals : units.memeDecimals;
-  const symbol = quote ? units.quoteSymbol : units.symbol;
-  const coinType = quote ? units.quoteType : units.coinType;
-  const iconUrl = quote ? null : units.iconUrl ?? null;
-  const amount = (atoms: bigint) => amountsHidden ? HIDDEN_AMOUNT : decimals === null ? NO_VALUE : formatAmountShort(atoms, decimals);
-  // Only like-denominated amounts are added. Each claim still uses its own source.
-  const unclaimed = creator[token].outstanding + (pool?.[token].outstanding ?? ZERO);
-  function history(share: VaultParty, source: string) {
-    const { accrued, claimed, outstanding } = share[token];
-    return <p key={source}>
-      {pool && <strong>{source} {amount(outstanding)}</strong>}{" "}
-      <span>Earned {amount(accrued)}</span> <span>Claimed {amount(claimed)}</span>
-    </p>;
+  // Combine sources in atomic units before rounding. Never add unlike tokens.
+  function balance(token: "quote" | "meme") {
+    const quote = token === "quote";
+    const decimals = quote ? units.quoteDecimals : units.memeDecimals;
+    const symbol = quote ? units.quoteSymbol : units.symbol;
+    const coinType = quote ? units.quoteType : units.coinType;
+    const iconUrl = quote ? null : units.iconUrl ?? null;
+    const value = creator[token][metric] + (pool?.[token][metric] ?? BigInt(0));
+    const amount = amountsHidden ? HIDDEN_AMOUNT : decimals === null ? NO_VALUE : formatAmountShort(value, decimals);
+    return <span className={styles.feeToken}>
+      <CoinMark coin={{ key: coinType || symbol, coinType: coinType ?? undefined, symbol, iconUrl }} size={18} />
+      <strong>{amount}</strong>{" "}<span title={symbol}>{symbol}</span>
+    </span>;
   }
-  return <li>
-    <div className={styles.feeToken}>
-      <span className={styles.feeMark} data-initial={Array.from(symbol)[0]} aria-hidden="true">
-        <CoinMark coin={{ key: coinType || symbol, coinType: coinType ?? undefined, symbol, iconUrl }} size={22} />
-      </span>
-      <span>{symbol}</span>
-      <strong data-zero={unclaimed === ZERO && !amountsHidden}>{amount(unclaimed)}</strong>
-    </div>
-    {expanded && <div className={styles.feeHistory}>
-      {history(creator, "Curve")}
-      {pool && history(pool, "Pool")}
-    </div>}
-  </li>;
+  return <div>
+    <dt>{label}</dt>
+    <dd>{balance("quote")}{(creator.meme.accrued > 0n || (pool && pool.meme.accrued > 0n)) && balance("meme")}</dd>
+  </div>;
 }
 
 export function FeeSummary(props: FeeTotals) {
@@ -49,14 +39,13 @@ export function FeeSummary(props: FeeTotals) {
   const [expanded, setExpanded] = useState(false);
   return <>
     <div className={styles.feeHeading}>
-      <p id={id + "-label"}>Unclaimed fees</p>
+      <p id={id + "-label"}>Rewards</p>
       <DisclosureButton variant="ghost" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>Details</DisclosureButton>
     </div>
-    <div id={id} className={styles.feeSummary}>
-      <ul aria-labelledby={id + "-label"}>
-        <FeeToken {...props} token="quote" expanded={expanded} />
-        <FeeToken {...props} token="meme" expanded={expanded} />
-      </ul>
-    </div>
+    <dl id={id} className={styles.feeSummary} aria-labelledby={id + "-label"}>
+      <FeeTotal {...props} metric="accrued" label="Total earned" />
+      <FeeTotal {...props} metric="claimed" label="Total claimed" />
+      {expanded && <FeeTotal {...props} metric="outstanding" label="Available" />}
+    </dl>
   </>;
 }

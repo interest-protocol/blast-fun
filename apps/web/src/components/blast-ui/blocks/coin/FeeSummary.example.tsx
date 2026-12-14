@@ -9,7 +9,7 @@ const pool = { quote: zero, meme: { accrued: 123000000n, claimed: 3000000n, outs
 
 const examples: KitExample[] = [
   { id: "coin-fees-curve", title: "Public history", frame: "both", render: () => <section className={styles.creatorFees}><FeeSummary units={units} creator={curve} /></section> },
-  { id: "coin-fees-pool", title: "Curve and pool", frame: "both", render: () => <section className={styles.creatorFees}><FeeSummary units={units} creator={curve} pool={pool} /></section> },
+  { id: "coin-fees-pool", title: "Two reward tokens", frame: "both", render: () => <section className={styles.creatorFees}><FeeSummary units={units} creator={curve} pool={pool} /></section> },
   { id: "coin-fees-claimed", title: "Fully claimed", frame: "both", render: () => <section className={styles.creatorFees}><FeeSummary units={units} creator={{ quote: { ...zero, accrued: 2500000000n, claimed: 2500000000n }, meme: zero }} /></section> },
 ];
 
