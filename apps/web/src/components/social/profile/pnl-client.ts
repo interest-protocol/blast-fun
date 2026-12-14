@@ -5,10 +5,6 @@ export function isSocialPnl(value: unknown): value is SocialPnl {
   return socialPnlSchema.safeParse(value).success;
 }
 
-export function fetchPnl(options: SocialApiOptions) {
-  return callSocialApi(options, SOCIAL_PNL_PATH, { method: "GET" }, socialPnlSchema);
-}
-
 export function fetchPortfolioPnl(options: SocialApiOptions) {
   return callSocialApi(options, SOCIAL_PNL_PATH + "?card=portfolio", { method: "GET" }, portfolioPnlSchema);
 }
@@ -22,6 +18,10 @@ export function fetchWalletPnl(options: SocialApiOptions, address: string) {
   return callSocialApi(options, path, { method: "GET" }, walletPnlSchema.refine((pnl) => pnl.wallet === address));
 }
 
-export function fetchPublicPnl(callsign: string) {
-  return callSocialApi({ getAccessToken: async () => null }, socialPublicPnlPath(callsign), { method: "GET" }, socialPnlSchema);
+export function fetchPnl(options: SocialApiOptions) {
+  return callSocialApi(options, SOCIAL_PNL_PATH, { method: "GET" }, socialPnlSchema);
+}
+
+export function fetchPublicPnl(callsign: string, signal?: AbortSignal) {
+  return callSocialApi({ getAccessToken: async () => null, signal }, socialPublicPnlPath(callsign), { method: "GET" }, socialPnlSchema);
 }
