@@ -59,7 +59,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
   try {
     const { default: Home } = await import("./page.tsx");
     const { SEED_BUDGET_MS } = await import("#web/components/social/app-home/home-seeds.ts");
-    const first = await Home();
+    const first = await Home({});
     const newest = "/api/app/home?window=24h&dex_swaps=1&dex_sides=1&live_metrics=1";
     assert.deepEqual(state.requests.splice(0), [newest], "every reader shares one URL");
     assert.equal(screen(first).trading, true);
@@ -74,22 +74,22 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.deepEqual(state.requests.splice(0), [newest], "inactive filters still seed the board");
 
     state.mode = "legacy";
-    await Home();
+    await Home({});
     assert.deepEqual(state.requests.splice(0), [newest, "/api/app/home?window=24h&dex_swaps=1&live_metrics=1", "/api/app/home?window=24h&dex_swaps=1", "/api/app/home?window=24h"]);
     state.legacyBoard = true;
-    await Home();
+    await Home({});
     assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=24h"], "Dev's current backend supports the base board");
     state.publisher = true;
-    await Home();
+    await Home({});
     assert.deepEqual(state.requests.splice(0), [newest], "the page leaves the single fallback to the publisher relay");
     state.mode = "missing";
-    await Home();
+    await Home({});
     assert.deepEqual(state.requests.splice(0), [newest], "the publisher's request shape comes first while configured");
     state.publisher = false;
     state.legacyBoard = false;
 
     state.cookie = saved({ window: "5m", view: "grid" });
-    const grid = await Home();
+    const grid = await Home({});
     assert.deepEqual(state.requests.splice(0), [newest], "a saved window does not change the board read");
     assert.equal((screen(grid).initialPrefs as { view: string }).view, "grid");
 
@@ -97,7 +97,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     // read: a signed-out visitor sees every coin, and the followed list is the viewer's own browser read.
     const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true }));
     state.cookie = saved({ tab: "following" });
-    const following = await Home();
+    const following = await Home({});
     assert.deepEqual(state.requests.splice(0), [trendingSeed]);
     assert.deepEqual(pick(screen(following).initialPrefs), { tab: "trending", following: true });
     state.cookie = saved({ tab: "posts" });
@@ -111,16 +111,16 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     // Trending reads the desktop's first page (12 rows) of the saved timeframe; a saved "volume" order reads as Trending
     // (the same order), presales and traded curves included. The phone's ten come from it.
     state.cookie = saved({ tab: "trending", trendingWindow: "24h", sort: "volume" });
-    await Home();
+    await Home({});
     assert.deepEqual(state.requests.splice(0), [withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true }))]);
 
     state.cookie = saved({ tab: "posts" });
-    await Home();
+    await Home({});
     assert.deepEqual(state.requests.splice(0), ["/api/social/feed?tab=for_you"]);
 
     state.cookie = undefined;
     state.mode = "fail";
-    const failed = await Home();
+    const failed = await Home({});
     assert.equal(screen(failed).initial, null);
     state.metrics.splice(0);
 
@@ -128,7 +128,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     state.cookie = saved({ tab: "posts" });
     state.mode = "hang";
     const started = Date.now();
-    const hung = await Home();
+    const hung = await Home({});
     const waited = Date.now() - started;
     assert.ok(waited >= SEED_BUDGET_MS - 50 && waited < SEED_BUDGET_MS + 1_000, `waited ${waited} ms`);
     assert.equal(screen(hung).seeds, null, "nothing to seed");
