@@ -90,14 +90,16 @@ const toRow = (row: RawRow): LaunchDraftRow => ({
   updatedAtMs: Number(row.updated_at_ms),
 });
 
-/** A pre-release draft stays out of clients that cannot display its fee recipient. */
-const acceptedRecipient = (param: number) => `($${param}::boolean OR NOT (body ? 'creator_fee_recipient'))`;
+/** Hide incompatible drafts before pagination and protect them against writes by stale tabs. */
+export type LaunchDraftClient = Readonly<{ recipient: boolean; hiddenQuotes: readonly string[] }>;
+const acceptedDraft = (param: number) => `(($${param}::jsonb->>'recipient')::boolean OR NOT (${TABLE}.body ? 'creator_fee_recipient'))
+    AND NOT (($${param}::jsonb->'hiddenQuotes') ? lower(COALESCE(${TABLE}.body->>'quote_type', '')))`;
 
 const READ_SQL = `SELECT ${COLUMNS} FROM ${TABLE} WHERE draft_id = $1 AND account_id = $2`;
 const READ_ACTIVE_SQL = `${READ_SQL} AND abandoned_at IS NULL`;
 
-export async function readLaunchDraft(db: ReadableDatabase, accountId: string, draftId: string, supportsRecipient = true, includeAbandoned = false): Promise<LaunchDraftRow | null> {
-  const { rows } = await db.read<RawRow>(`${includeAbandoned ? READ_SQL : READ_ACTIVE_SQL} AND ${acceptedRecipient(3)}`, [draftId, accountId, supportsRecipient]);
+export async function readLaunchDraft(db: ReadableDatabase, accountId: string, draftId: string, client: LaunchDraftClient, includeAbandoned = false): Promise<LaunchDraftRow | null> {
+  const { rows } = await db.read<RawRow>(`${includeAbandoned ? READ_SQL : READ_ACTIVE_SQL} AND ${acceptedDraft(3)}`, [draftId, accountId, client]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
@@ -125,12 +127,12 @@ export async function readLaunchCreatorXRecipient(db: ReadableDatabase, launchId
 
 const LIST_SQL = `SELECT draft_id::text AS id, version, COALESCE(body->>'name', '') AS name, COALESCE(body->>'symbol', '') AS symbol, logo_url,
     (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_at_ms
-  FROM ${TABLE} WHERE account_id = $1 AND published_launch_id IS NULL AND abandoned_at IS NULL AND ${acceptedRecipient(3)}
+  FROM ${TABLE} WHERE account_id = $1 AND published_launch_id IS NULL AND abandoned_at IS NULL AND ${acceptedDraft(3)}
   ORDER BY updated_at DESC, draft_id DESC LIMIT $2`;
 
 /** The account's unpublished drafts, most recently saved first. */
-export async function listLaunchDrafts(db: ReadableDatabase, accountId: string, limit: number, supportsRecipient: boolean): Promise<LaunchDraftSummary[]> {
-  const { rows } = await db.read<{ id: string; version: number; name: string; symbol: string; logo_url: string | null; updated_at_ms: string }>(LIST_SQL, [accountId, limit, supportsRecipient]);
+export async function listLaunchDrafts(db: ReadableDatabase, accountId: string, limit: number, client: LaunchDraftClient): Promise<LaunchDraftSummary[]> {
+  const { rows } = await db.read<{ id: string; version: number; name: string; symbol: string; logo_url: string | null; updated_at_ms: string }>(LIST_SQL, [accountId, limit, client]);
   return rows.map((row) => ({ draft_id: row.id, version: row.version, name: row.name, symbol: row.symbol, logo_url: row.logo_url, updated_at_ms: Number(row.updated_at_ms) }));
 }
 
@@ -141,7 +143,7 @@ const COUNT_SQL = `SELECT count(*)::int AS drafts FROM ${TABLE} WHERE account_id
 
 /** Reset abandons the editor draft. A pinned worker publication remains available to resume. */
 /** Answers whether a row was abandoned (or reserved): false when the guards kept it. */
-export async function abandonLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, stamp?: string): Promise<boolean> {
+export async function abandonLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, stamp: string | undefined, client: LaunchDraftClient): Promise<boolean> {
   if (stamp === undefined) {
     // A lost first-save response can leave the browser without a creation stamp.
     // Reserve its draft ID so even a late first insert cannot bring it back.
@@ -150,14 +152,14 @@ export async function abandonLaunchDraft(social: ModuleTransaction<"social">, ac
       WHERE NOT EXISTS (SELECT 1 FROM social_presale_drafts WHERE draft_id = $1::uuid)
       ON CONFLICT (draft_id) DO UPDATE SET abandoned_at = EXCLUDED.abandoned_at
       WHERE ${TABLE}.account_id = EXCLUDED.account_id AND ${TABLE}.published_launch_id IS NULL AND ${TABLE}.coin_type IS NULL AND ${TABLE}.abandoned_at IS NULL
-        AND NOT COALESCE(${TABLE}.publication ? 'postQuantum', false)`,
-    [draftId, accountId]);
+        AND NOT COALESCE(${TABLE}.publication ? 'postQuantum', false) AND ${acceptedDraft(3)}`,
+    [draftId, accountId, client]);
     return (reserved.rowCount ?? 0) > 0;
   }
   const updated = await social.write(TABLE, `UPDATE ${TABLE} SET abandoned_at = clock_timestamp()
     WHERE draft_id = $1 AND account_id = $2 AND published_launch_id IS NULL AND coin_type IS NULL AND abandoned_at IS NULL
       AND NOT COALESCE(publication ? 'postQuantum', false)
-      AND ${creationStamp} = $3::numeric`, [draftId, accountId, stamp]);
+      AND ${creationStamp} = $3::numeric AND ${acceptedDraft(4)}`, [draftId, accountId, stamp, client]);
   return (updated.rowCount ?? 0) > 0;
 }
 /**
@@ -203,7 +205,7 @@ const updateSql = (editImages: boolean) => `UPDATE ${TABLE} SET body = $4::jsonb
     AND (version = $3 OR ($7::uuid IS NOT NULL AND version::bigint = $3::int::bigint + 1
       AND reset_receipt = jsonb_build_object('id', $7::uuid, 'version', version)))
     AND coin_type IS NULL AND publication IS NULL AND published_launch_id IS NULL AND abandoned_at IS NULL
-    AND ${acceptedRecipient(5)}${editImages ? `
+    AND ${acceptedDraft(5)}${editImages ? `
     AND NOT ($10::boolean AND cover_key IS NULL AND reset_media->>'cover_key' IS NOT NULL AND NOT ${currentDetachedCover})` : ""}
   RETURNING ${COLUMNS}`;
 
@@ -218,14 +220,14 @@ export type LaunchSaveOutcome =
  */
 export async function saveLaunchDraft(
   social: ModuleTransaction<"social">,
-  input: Readonly<{ accountId: string; draftId: string; version: number; draft: LaunchDraft; limit: number; supportsRecipient: boolean; showImages?: LaunchShowImages; resetReceipt?: string; afterReset?: string; creationStamp?: string }>,
+  input: Readonly<{ accountId: string; draftId: string; version: number; draft: LaunchDraft; limit: number; client: LaunchDraftClient; showImages?: LaunchShowImages; resetReceipt?: string; afterReset?: string; creationStamp?: string }>,
 ): Promise<LaunchSaveOutcome> {
   const body = JSON.stringify(input.draft);
   // A continuation at version zero may only update the row its receipt
   // created. It must not create one in a replacement session.
   if (input.version === 0 && !input.afterReset) {
     await social.read(LOCK_ACCOUNT, [input.accountId]);
-    const existing = await readLaunchDraft(social, input.accountId, input.draftId, input.supportsRecipient);
+    const existing = await readLaunchDraft(social, input.accountId, input.draftId, input.client);
     if (existing) return { kind: "conflict", stored: existing };
     const { rows: counted } = await social.read<{ drafts: number }>(COUNT_SQL, [input.accountId]);
     if ((counted[0]?.drafts ?? 0) >= input.limit) throw new SocialRouteError("draft_limit");
@@ -234,11 +236,11 @@ export async function saveLaunchDraft(
   }
   const { showImages } = input;
   const { rows } = await social.write<RawRow>(TABLE, updateSql(Boolean(showImages)), [
-    input.draftId, input.accountId, input.version, body, input.supportsRecipient, input.resetReceipt ?? null, input.afterReset ?? null,
+    input.draftId, input.accountId, input.version, body, input.client, input.resetReceipt ?? null, input.afterReset ?? null,
     input.creationStamp ?? null, ...(showImages ? [showImages.logo, showImages.cover] : []),
   ]);
   if (rows[0]) return { kind: "saved", row: toRow(rows[0]) };
-  const stored = await readLaunchDraft(social, input.accountId, input.draftId, input.supportsRecipient);
+  const stored = await readLaunchDraft(social, input.accountId, input.draftId, input.client);
   return stored ? { kind: "conflict", stored } : { kind: "not_found" };
 }
 
@@ -296,7 +298,7 @@ export async function changeLaunchFirstBuy(
 const LOGO_SQL = `UPDATE ${TABLE} SET logo_url = $3, reset_media = NULLIF(reset_media - 'logo_url', '{}'::jsonb),
   ${carryDetachedCover} version = version + 1, updated_at = clock_timestamp()
   WHERE draft_id = $1 AND account_id = $2 AND version = $5 AND abandoned_at IS NULL
-    AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(4)}
+    AND coin_type IS NULL AND publication IS NULL AND ${acceptedDraft(4)}
     AND ${creationStamp} = $6::numeric
     AND (NOT $7::boolean OR logo_url = $3 OR reset_media->>'logo_url' = $3)
   RETURNING ${COLUMNS}`;
@@ -304,10 +306,10 @@ const LOGO_SQL = `UPDATE ${TABLE} SET logo_url = $3, reset_media = NULLIF(reset_
 /** A delayed upload must still target the original draft; reuse also needs the same object. */
 export async function setLaunchLogo(
   social: ModuleTransaction<"social">,
-  input: { accountId: string; draftId: string; url: string; supportsRecipient: boolean; version: number; creationStamp: string; source: "reuse" | "upload" },
+  input: { accountId: string; draftId: string; url: string; client: LaunchDraftClient; version: number; creationStamp: string; source: "reuse" | "upload" },
 ): Promise<LaunchDraftRow | null> {
-  const { accountId, draftId, url, supportsRecipient, version, creationStamp, source } = input;
-  const { rows } = await social.write<RawRow>(TABLE, LOGO_SQL, [draftId, accountId, url, supportsRecipient, version, creationStamp, source === "reuse"]);
+  const { accountId, draftId, url, client, version, creationStamp, source } = input;
+  const { rows } = await social.write<RawRow>(TABLE, LOGO_SQL, [draftId, accountId, url, client, version, creationStamp, source === "reuse"]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
@@ -333,12 +335,12 @@ export async function setLaunchCover(
   accountId: string,
   draftId: string,
   change: LaunchCoverChange,
-  supportsRecipient: boolean,
+  client: LaunchDraftClient,
   version: number,
 ): Promise<LaunchCoverOutcome> {
   const { rows: before } = await social.read<RawRow>(
-    `${READ_ACTIVE_SQL} AND ${acceptedRecipient(3)} FOR UPDATE`,
-    [draftId, accountId, supportsRecipient],
+    `${READ_ACTIVE_SQL} AND ${acceptedDraft(3)} FOR UPDATE`,
+    [draftId, accountId, client],
   );
   if (!before[0]) return { kind: "not_found" };
   if (before[0].coin_type !== null || before[0].publication !== null) return { kind: "published" };
@@ -416,11 +418,11 @@ export async function reopenLaunchDraft(social: ModuleTransaction<"social">, acc
   return rows[0] ? toRow(rows[0]) : null;
 }
 
-const DELETE_SQL = `DELETE FROM ${TABLE} WHERE draft_id = $1 AND account_id = $2 AND coin_type IS NULL AND publication IS NULL AND abandoned_at IS NULL AND ${acceptedRecipient(3)}`;
+const DELETE_SQL = `DELETE FROM ${TABLE} WHERE draft_id = $1 AND account_id = $2 AND coin_type IS NULL AND publication IS NULL AND abandoned_at IS NULL AND ${acceptedDraft(3)}`;
 
 /** Removes a draft whose coin was never published; a published coin's draft stays as its record. */
-export async function deleteLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, supportsRecipient: boolean): Promise<boolean> {
-  return ((await social.write(TABLE, DELETE_SQL, [draftId, accountId, supportsRecipient])).rowCount ?? 0) > 0;
+export async function deleteLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, client: LaunchDraftClient): Promise<boolean> {
+  return ((await social.write(TABLE, DELETE_SQL, [draftId, accountId, client])).rowCount ?? 0) > 0;
 }
 
 /** Admit both allowances in the same transaction that pins the worker plan. */
