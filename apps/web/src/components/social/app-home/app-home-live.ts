@@ -765,7 +765,12 @@ export function extendTrail(trail: Trail | undefined, atMs: number, marketCapUsd
 }
 
 /** A new launch or migration that entered a lane. */
-export type Arrival = Readonly<{ key: string; column: AppHomeColumn }>;
+export type Arrival = Readonly<{
+  key: string; column: AppHomeColumn;
+  cue?: "spawn" | "graduation" | "milestone" | "activation";
+  threshold?: number;
+  signal?: AbortSignal;
+}>;
 
 /**
  * The arrivals a reader can see: each coin must be in that column's rows as shown (after filters).
@@ -898,6 +903,10 @@ function movedTo(lane: AppHomeColumn, was: HomeLaneCoin, coin: HomeLaneCoin): Ap
   return column && lane !== column ? column : null;
 }
 
+export function arrivalColumn(lane: AppHomeColumn, was: HomeLaneCoin | undefined, coin: HomeLaneCoin, newest: number, nowMs: number) {
+  return was ? movedTo(lane, was, coin) : joined(lane, coin, newest, nowMs);
+}
+
 /**
  * The arrivals between two views of one lane: a launch newer than any New coin seen (`newest`), a
  * graduation under a minute old, and a live migration. A coin
@@ -909,7 +918,7 @@ export function laneArrivals(lane: AppHomeColumn, before: HomeLaneView, after: H
   for (const coin of after.coins.values()) {
     const key = statKey(coin.coin);
     const was = old.get(key);
-    const column = was ? movedTo(lane, was, coin) : joined(lane, coin, newest, nowMs);
+    const column = arrivalColumn(lane, was, coin, newest, nowMs);
     if (column) out.push({ key, column });
   }
   return out;

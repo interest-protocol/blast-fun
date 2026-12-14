@@ -766,3 +766,43 @@ test("a trade the viewer's receipt claims stays theirs for every part of it", ()
   assert.equal(noteHomeTrade({ seen: list, groups }, "coin", residual).own, true, "the residual of the viewer's own buy is theirs too");
   assert.equal(asked, 1, "the receipt answers for the whole transaction, so it is asked once");
 });
+
+test("motion accepts only fresh live changes after a baseline and consumes hidden or restored progress", async () => {
+  const { laneMotion } = await import("./lane-motion.ts");
+  const collect = laneMotion();
+  const seed = laneCoin(11, 0, { born: NOW - 500 });
+  const next = laneCoin(12, 1, { born: NOW - 25 });
+  const base = view([seed]);
+  const added = view([next, seed], 2);
+  assert.deepEqual(collect("new", undefined, base, null, NOW), []);
+  assert.deepEqual(collect("new", base, added, NOW - 100, NOW).map(e => e.cue), ["spawn"]);
+  assert.deepEqual(collect("new", added, view([seed, next]), NOW - 100, NOW), []);
+  assert.deepEqual(collect("new", base, added, NOW - 100, NOW), []);
+  assert.deepEqual(laneMotion()("new", base, added, NOW, NOW), []);
+  assert.deepEqual(laneMotion()("new", base, added, null, NOW), []);
+  const sameCheckpoint = laneCoin(13, 2, { born: NOW - 25 });
+  const pair = laneMotion()("new", base, view([next, sameCheckpoint, seed]), NOW - 100, NOW);
+  assert.deepEqual(pair.map(item => item.cue), ["spawn", "spawn"]);
+  const stage = (k: number, p: number, buys: number, l: HomeLaneStat["l"] = "live") =>
+    view([{ ...seed, s: stat({ k, p, l, nt: NOW - 10 + k, n: { "24h": [buys, 0] } }) }]);
+  const movement = laneMotion();
+  const send = (a: HomeLaneView, b: HomeLaneView, since: number | null = NOW - 100) =>
+    movement("new", a, b, since, NOW).map(e => [e.cue, e.threshold]);
+  assert.deepEqual(send(stage(1, 0, 0), stage(2, 10, 1)), [["activation", undefined]]);
+  assert.deepEqual(send(stage(1, 0, 0), stage(2, 0, 1)), [["activation", undefined]], "a buy below one basis point");
+  const countOnly = (buys: number, nt: number) => view([{ ...seed, s: stat({ k: 1, t: NOW - 400, p: 0, nt, n: { "24h": [buys, 0] } }) }]);
+  const zero = countOnly(0, NOW - 400);
+  const first = countOnly(1, NOW - 20);
+  assert.deepEqual(send(zero, first), [["activation", undefined]], "a fresh count with an unchanged curve");
+  assert.deepEqual(send(first, first), [], "a duplicate count");
+  assert.deepEqual(send(zero, first, null), [], "restored counts");
+  assert.deepEqual(send(zero, countOnly(1, NOW - 200)), [], "a count from before the live session");
+  assert.deepEqual(send(view([{ ...seed, s: stat({ k: 1, p: 0 }) }]), stage(2, 10, 1)), [], "unknown counts are not zero");
+  assert.deepEqual(send(stage(1, 0, 0), stage(2, 10, 1), null), [], "a restored purchase stays quiet");
+  assert.deepEqual(send(stage(2, 10, 1), stage(3, 5100, 2)), [["milestone", 5000]]);
+  assert.deepEqual(send(stage(3, 4900, 2), stage(4, 5200, 3)), []);
+  assert.deepEqual(send(stage(4, 5200, 3), stage(5, 9300, 4), null), []);
+  assert.deepEqual(send(stage(5, 8800, 4), stage(6, 9400, 5)), []);
+  assert.deepEqual(send(stage(6, 9400, 5), stage(7, 10000, 6, "migration_ready")), [["milestone", 10000]]);
+  assert.deepEqual(send(stage(7, 10000, 6, "migration_ready"), stage(8, 10000, 6, "migrated")), [["graduation", undefined]]);
+});

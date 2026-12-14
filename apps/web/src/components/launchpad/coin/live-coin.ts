@@ -160,6 +160,7 @@ export function useLiveCoin(request: Readonly<{
   pool?: string;
   expected: ExpectedDeployment | null;
   enabled: boolean;
+  onMigration?: (coin: string) => void;
 }>): LiveCoin {
   const { coin, expected, enabled } = request;
   const poolList = request.pools.join(",");
@@ -169,6 +170,7 @@ export function useLiveCoin(request: Readonly<{
   useEffect(() => {
     const hub = enabled && coin && poolList ? tabMarketStream() : null;
     if (!hub || !coin) return;
+    let since = Date.now();
     let state: MarketStreamState | null = null;
     let stats: LiveCoinStats | null = null;
     let settled = false;
@@ -189,6 +191,7 @@ export function useLiveCoin(request: Readonly<{
     arm();
     // Shown again (from a background tab, offline or not): the trader now sees the slot, so the hold restarts.
     const shown = () => {
+      since = Date.now();
       if (document.visibilityState === "visible" && !settled) arm();
     };
     document.addEventListener("visibilitychange", shown);
@@ -198,14 +201,21 @@ export function useLiveCoin(request: Readonly<{
       // One pool's state: the other pool may recover or wait for a slot without the header saying so.
       pool: (poolKey, next) => {
         if (poolKey !== watched || next === state) return;
+        since = Date.now();
         state = next;
         if (!JOINING_STATES.has(next)) settled = true;
         publish();
       },
       stats: (frame) => {
         if (!expectedCoin || coinKey(frame.coin) !== expectedCoin) return;
+        const before = stats;
         stats = newerStats(stats, liveCoinStats(frame));
         publish();
+        if (state === "live" && before?.lifecycle && before.lifecycle !== "migrated" &&
+          stats?.lifecycle === "migrated" && stats.checkpoint > before.checkpoint &&
+          frame.timestamp_ms >= Math.max(since, Date.now() - 15_000) && frame.timestamp_ms <= Date.now() && !document.hidden) {
+          request.onMigration?.(coin);
+        }
       },
     };
     const subscription = hub.subscribe({ pools: poolList.split(","), expected, coin, listener });

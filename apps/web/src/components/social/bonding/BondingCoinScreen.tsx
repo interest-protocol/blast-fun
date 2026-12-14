@@ -1,5 +1,6 @@
 "use client";
 
+import { claimCue, detailCoins, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -682,6 +683,12 @@ function indexedMarketTiming(page: CoinPage, graduated: boolean) {
   };
 }
 
+function celebrateMigration(coin: string) {
+  const row = Array.from(document.querySelectorAll<HTMLElement>("[data-coin-identity]"))
+    .find(node => detailCoins.get(node) === coin && node.getClientRects().length);
+  if (row && claimCue(coinKey(coin) ?? coin, "graduation")) playCoinCue(row, "graduation");
+}
+
 /**
  * The coin's live stats, and whether the page is listening for them.
  *
@@ -693,7 +700,7 @@ function indexedMarketTiming(page: CoinPage, graduated: boolean) {
  */
 function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey: string | null, checkpoint: number | null, expected: ExpectedDeployment | null) {
   const liveOn = useLiveScreen() && expected !== null && confirmed;
-  const live = useLiveCoin({ coin, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn });
+  const live = useLiveCoin({ coin, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn, onMigration: celebrateMigration });
   useReportListening(live.live);
   return { liveOn, live, stats: statsAfterRead(live.stats, checkpoint) };
 }
