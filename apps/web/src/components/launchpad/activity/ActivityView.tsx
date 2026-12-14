@@ -8,7 +8,7 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { ActivityAmount, CompactTradeList, MarketTradeRow, Transaction, useTradeInspector, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
+import { ActivityAmount, CompactTradeList, CompactTradeRow, Transaction, useTradeInspector, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
 import { WalletAddress } from "./WalletAddress";
 import { recentTrades } from "./recent-trades";
 import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
@@ -549,7 +549,7 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, prof
   const usd = recordedTradeUsd(row.volumeUsd) ?? (quote?.n ? exactText(quote) : null);
   const amount = exactAtoms(row.amounts.meme, units.memeDecimals);
   const price = usd && amount?.n ? divideExact(exactDecimal(usd)!, amount) : null;
-  return <MarketTradeRow
+  return <CompactTradeRow
     figures={{
       value: usd ? readableUsd(usd) : paid ? `${exactText(paid)} ${units.quoteSymbol}` : "—",
       price: price ? readableUsdPrice(exactText(price)) : "—",

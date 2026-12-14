@@ -67,9 +67,7 @@ export async function postThesis({
       credential = { kind: "wallet", address, signPersonalMessage: checkedSign(signer.signPersonalMessage, matches, changed) };
     }
   } catch (error) {
-    if (isWalletRejection(error)) return problem(`Signing in was cancelled. ${NOTHING}`, undefined, "cancelled");
-    const reason = publicErrorMessage(error, "The sign-in could not start. Try again.", "authentication_unavailable");
-    return problem(`${reason} ${NOTHING}`);
+    return signInFailure(error);
   }
 
   const { input } = draftInput(draft, launchId, address);
@@ -87,4 +85,10 @@ function checkedSign(sign: (message: Uint8Array) => Promise<string>, matches: ()
     if (!matches()) throw new Error(changed);
     return signature;
   };
+}
+
+function signInFailure(error: unknown) {
+  if (isWalletRejection(error)) return problem(`Signing in was cancelled. ${NOTHING}`, undefined, "cancelled");
+  const reason = publicErrorMessage(error, "The sign-in could not start. Try again.", "authentication_unavailable");
+  return problem(`${reason} ${NOTHING}`);
 }

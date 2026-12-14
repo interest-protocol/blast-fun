@@ -279,8 +279,14 @@ type RowProps = TradeRowState & Readonly<{
   explorer: TradeExplorer;
 }>;
 
-export function MarketTradeRow({ side, trader, profile, figures, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving }: RowProps & Readonly<{
-  figures: Readonly<{ value: string; identity: ReactNode; price: string }>;
+type TradeFigures = Readonly<{ value: string; identity: ReactNode; price: string }>;
+
+export function CompactTradeRow({ figures, ...props }: RowProps & Readonly<{ figures?: TradeFigures }>) {
+  return figures ? <MarketTradeRow {...props} figures={figures} /> : <InlineTradeRow {...props} />;
+}
+
+function MarketTradeRow({ side, trader, profile, figures, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving }: RowProps & Readonly<{
+  figures: TradeFigures;
 }>) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -316,7 +322,7 @@ function MarketAge({ at }: Readonly<{ at: number }>) {
   return <time dateTime={new Date(at).toISOString()} aria-label={tradeTimeButtonLabel(age)}>{age ?? "—"}</time>;
 }
 
-export function CompactTradeRow({
+function InlineTradeRow({
   side, trader, profile, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving,
 }: RowProps) {
   const onInspect = useTradeInspector();

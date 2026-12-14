@@ -392,15 +392,15 @@ test("recent trades hide sub-dollar trades until the switch is turned off", asyn
   await act(async () => root.render(withQueryClient(client, element)));
   await act(async () => settleQueries(client));
 
-  const toggle = container.querySelector<HTMLButtonElement>('button[role="switch"]')!;
+  const toggle = container.querySelector<HTMLButtonElement>('button[aria-label="Hide trades under $1"]')!;
   const times = () => [...container.querySelectorAll('[aria-label="Recent trades"] time')].map((time) => time.getAttribute("datetime"));
   const dates = rows.map((row) => new Date(row.timestampMs).toISOString());
-  assert.equal(toggle.getAttribute("aria-checked"), "true");
+  assert.equal(toggle.getAttribute("aria-pressed"), "true");
   assert.deepEqual(times(), dates.slice(1));
   assert.deepEqual(requests.map((traders) => traders.map((trader) => trader.timestampMs)), [rows.slice(1).map((row) => row.timestampMs)]);
   assert.ok(container.querySelector('[aria-label="Recent trades"] a[href="/@alice"]'));
   await act(async () => toggle.click());
-  assert.equal(toggle.getAttribute("aria-checked"), "false");
+  assert.equal(toggle.getAttribute("aria-pressed"), "false");
   assert.deepEqual(times(), dates.slice(0, 4));
   assert.equal(requests.length, 1);
 });

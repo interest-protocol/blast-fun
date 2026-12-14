@@ -249,14 +249,14 @@
   font-size: .8125rem;
   border-block-end: 1px solid var(--hair);
 }
-.tradeColumns button[role="switch"] {
+.tradeColumns button[aria-pressed] {
   min-block-size: 2.75rem;
   padding: 0;
   color: var(--muted);
   font-size: .8125rem;
 }
-.tradeColumns button[role="switch"] > span { border-radius: .5rem; background: var(--raised); padding: .25rem .375rem; }
-.tradeColumns button[aria-checked="true"] > span { color: var(--pink-text); background: var(--pink-soft); }
+.tradeColumns button[aria-pressed] > span { border-radius: var(--rd-s); background: var(--raised); padding: .25rem .375rem; }
+.tradeColumns button[aria-pressed="true"] > span { color: var(--pink-text); background: var(--pink-soft); }
 .tradeSummary time { color: var(--muted); font-size: .8125rem; }
 .tradeSummary b[data-side="buy"] { color: var(--up); }
 .tradeSummary b[data-side="sell"] { color: var(--down); }
