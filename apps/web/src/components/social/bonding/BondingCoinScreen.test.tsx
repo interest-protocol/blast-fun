@@ -5,7 +5,7 @@ import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
-import { signedWithdrawal } from "./CreatorFees.tsx";
+import { signedWithdrawal } from "./creator-rewards.ts";
 import { BondingCoinScreen } from "./BondingCoinScreen.tsx";
 import { originLabel } from "./coin-back-place.ts";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
