@@ -56,6 +56,7 @@ export type SocialRewardsPage = Readonly<z.infer<typeof socialRewardsPageSchema>
 /** The path one page is read from. */
 export function socialRewardsPath(
   query: Readonly<{
+    currentUsd?: boolean;
     limit?: number;
     cursor?: string | null;
     presale?: string | null;
@@ -63,6 +64,7 @@ export function socialRewardsPath(
   }> = {},
 ): string {
   const params = new URLSearchParams();
+  if (query.currentUsd) params.set("valuation", "current");
   if (query.vault) params.set("vault", query.vault);
   if (query.presale) params.set("presale", query.presale);
   if (query.limit !== undefined) params.set("limit", String(query.limit));
@@ -73,6 +75,7 @@ export function socialRewardsPath(
 
 // Scoped metadata retains this document's definitions and descriptions during generation.
 export const rewardsSchemaMetadata = z.registry<z.core.JSONSchemaMeta>();
+const rewardUsd = z.string().regex(/^[0-9]+(?:\.[0-9]+)?$/).nullable();
 
 export const rewardsAtomsSchema = z
   .string()
@@ -93,6 +96,7 @@ export const rewardsAmountsSchema = z
 
 export const socialRewardsPageSchema = z
   .strictObject({
+    waiting_complete: z.boolean().optional(),
     coins: z.xor([
       z.null(),
       z
@@ -145,6 +149,11 @@ export const socialRewardsPageSchema = z
                 .refine(Number.isInteger)
                 .register(rewardsSchemaMetadata, { type: "integer" }),
               received: rewardsAmountsSchema,
+              current_usd: z.strictObject({
+                received: rewardUsd,
+                next: rewardUsd,
+                unpayable: rewardUsd,
+              }).optional(),
               last_payout_ms: z
                 .number()
                 .min(0)

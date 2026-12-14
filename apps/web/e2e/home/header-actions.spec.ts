@@ -4,6 +4,7 @@ import test from "node:test";
 import { socialMeResponseSchema } from "@blast/core/modules/social/contracts/me.ts";
 import type { Locator, Page, Route } from "playwright-core";
 
+import { PROFILE_PNL } from "../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { openHome, VIEWER } from "../lib/home.ts";
 import { viewerAccount } from "../stub/social.ts";
 import { ALTERNATE_ADDRESS, ALTERNATE_COOKIE, ALTERNATE_NAME, ALTERNATE_TOKEN, HEADER_AVATAR } from "../stub/header-account.ts";
@@ -410,6 +411,27 @@ test("Home: keyboard menus restore focus and a long wallet label stays in its sl
   assert.ok(await label.evaluate((node) => node.scrollWidth > node.clientWidth));
 });
 
+function combinedSummary(url: URL) {
+  return url.pathname === "/api/social/me/portfolio" && url.searchParams.get("view") === "summary" && !url.searchParams.has("wallet");
+}
+
+test("Launch loads the combined portfolio only when the phone header becomes visible", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  let summaries = 0;
+  page.on("request", (request) => {
+    if (combinedSummary(new URL(request.url()))) summaries += 1;
+  });
+  await page.goto("/launch", { waitUntil: "domcontentloaded", timeout: 30_000 });
+  await page.locator("button[data-header-wallet]:visible").waitFor({ timeout: 30_000 });
+  assert.equal(summaries, 0);
+  const [response] = await Promise.all([
+    page.waitForResponse((response) => combinedSummary(new URL(response.url())), { timeout: 30_000 }),
+    page.setViewportSize({ width: 390, height: 844 }),
+  ]);
+  assert.equal(response.status(), 200);
+  assert.equal(summaries, 1);
+});
+
 for (const frame of ["desktop", "phone"] as const) {
   test(frame + ": Home: the account menu opens the verified profile and returns without a reload", async (t) => {
     const home = await openHome(t, { frame, signedIn: true });
@@ -422,23 +444,43 @@ for (const frame of ["desktop", "phone"] as const) {
       await page.evaluate(() => window.scrollTo({ top: 48, behavior: "instant" }));
       assert.ok(await page.evaluate(() => window.scrollY > 0), "the board starts scrolled");
     }
-    const documents: string[] = [];
-    page.on("request", (request) => {
-      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents.push(request.url());
-    });
+    await page.locator(account + ":enabled").waitFor({ timeout: 30_000 });
     const tile = page.locator("[data-header-launch]:visible > span.tab-ln-c");
     await page.locator(account + ":enabled").waitFor({ timeout: 30_000 });
     const launchBox = frame === "phone" ? await tile.boundingBox() : null;
     const faceBox = frame === "phone" ? await page.locator(account + " > span:first-child").boundingBox() : null;
+    const documents: string[] = [];
+    let combinedSummaries = 0;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents.push(request.url());
+      if (combinedSummary(new URL(request.url()))) combinedSummaries += 1;
+    });
+    let pnlReads = 0;
+    await page.route("**/api/social/me/pnl", async (route) => {
+      pnlReads += 1;
+      await route.fulfill({ json: PROFILE_PNL });
+    });
     const positions = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === "/api/social/me/presales" && url.searchParams.get("view") === "positions";
+    }, { timeout: 30_000 });
+    const [response] = await Promise.all([positions, page.locator(account).click({ timeout: 30_000 })]);
+    assert.equal(response.status(), 200, "the menu starts the owner's profile read before navigation");
+    assert.equal(pnlReads, 0, "opening a menu alone does not fetch private PnL");
+    // Hold the destination so a request started only on profile mount cannot pass.
+    const release = Promise.withResolvers<void>();
+    await page.route((url) => url.pathname === `/@${VIEWER.callsign}`, async (route) => {
+      await release.promise;
+      await route.continue();
     });
-    await page.locator(account).click();
-    assert.equal((await positions).status(), 200, "the menu starts the owner's profile read before navigation");
-    await link.click();
+    try {
+      await Promise.all([page.waitForRequest("**/api/social/me/pnl"), link.click()]);
+    } finally {
+      release.resolve();
+    }
     await page.getByRole("button", { name: "Edit profile" }).waitFor({ timeout: 30_000 });
     assert.equal(new URL(page.url()).pathname, `/@${VIEWER.callsign}`);
+    assert.equal(pnlReads, 1, "the destination reuses the owner's navigation read");
     if (frame === "phone") {
       const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
       const title = await page.getByRole("heading", { name: "Profile", exact: true }).boundingBox();
@@ -450,6 +492,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await home.row("MOON").waitFor();
     assert.equal(new URL(page.url()).pathname, "/");
     assert.deepEqual(documents, [], "neither journey requests a new document");
+    assert.equal(combinedSummaries, frame === "phone" ? 1 : 0, "only the visible phone header reads the combined portfolio");
   });
 }
 
