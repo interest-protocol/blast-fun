@@ -744,7 +744,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
               </span>}
             </IconButton>
             <FileField
-              accept="image/png,image/jpeg,image/webp"
+              accept="image/png,image/jpeg,image/webp,image/gif"
               disabled={state.saveConflict}
               hidden
               onChange={(event) => {

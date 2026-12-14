@@ -6,7 +6,8 @@ import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social
 import type { HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { tabMarketStream, type MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 
-import { extendTrail, laneArrivals, laneHealth, laneStat, statKey, type Arrival, type LaneViews, type StreamHealth, type Trail } from "./app-home-live";
+import { laneMotion } from "./lane-motion.ts";
+import { extendTrail, laneHealth, laneStat, statKey, type Arrival, type LaneViews, type StreamHealth, type Trail } from "./app-home-live";
 
 export type { Arrival, StreamHealth } from "./app-home-live";
 
@@ -35,8 +36,7 @@ const EMPTY_FLUSH: Flush = { views: {}, trails: new Map(), arrivals: { items: []
 /**
  * The app Home's live layer: the shared lane feed for `lanes` (one topic per lane on the tab's market
  * stream; the relay sends each lane whole, then one delta per change at most every `HOME_LANE_FLUSH_MS`). It reports
- * each real arrival: a launch newer than any seen, a graduation under a minute old, a curve whose live
- * numbers cross 40 % or migrate. Joining the top 20 or moving rank is not an arrival.
+ * fresh launches, graduations and observed curve milestones from committed lane deltas. Joining the top 20 or moving rank is not an arrival.
  *
  * A relay that serves no lanes says so (`unavailable`, `laneless`): then Home runs `useHomePools`, the
  * per-tab pool path it used before the lane feed. The lanes' last batch of arrivals is cleared then,
@@ -61,8 +61,9 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
     if (!hub) return;
     const followed = laneKey.split(",") as AppHomeColumn[];
     const views = new Map<AppHomeColumn, HomeLaneView>();
-    // The newest launch New has shown: the first view of New is the baseline, not arrivals.
-    let newest = -1;
+    const collect = laneMotion();
+    let since = Date.now();
+    let generation = new AbortController();
     let pending: Arrival[] = [];
     const trails = trailsRef.current;
     let trailed = false;
@@ -90,6 +91,13 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
         }));
       }, FLUSH_MS);
     };
+    const reset = () => {
+      generation.abort();
+      generation = new AbortController();
+      pending = [];
+      since = Date.now();
+    };
+    document.addEventListener("visibilitychange", reset);
     const listener = hub.subscribe({
       pools: [],
       homeLanes: followed,
@@ -98,6 +106,7 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
         state: (state) => {
           if (state === "unavailable") setLaneless(true);
           if (state === "live" || state === "stale") setLaneless(false);
+          if (!connected || state !== "live") reset();
           connected = state === "live";
           if (!connected) {
             // A reconnect must not replay arrivals accumulated before the gap.
@@ -110,12 +119,16 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
             schedule();
           }
         },
-        homeLane: (lane, view, datedMetrics) => {
+        homeLane: (lane, view, datedMetrics, delta) => {
           legacyMetrics = !datedMetrics;
           const before = views.get(lane);
           views.set(lane, view);
-          if (published && before) pending.push(...laneArrivals(lane, before, view, newest, Date.now()));
-          if (lane === "new") for (const coin of view.coins.values()) newest = Math.max(newest, coin.born ?? -1);
+          if (!delta) pending = pending.filter(event => event.column !== lane);
+          const live = delta && published && connected && !document.hidden;
+          const now = Date.now();
+          for (const event of collect(lane, before, view, live ? since : null, now)) {
+            pending.push({ ...event, signal: generation.signal });
+          }
           // Each streamed market cap extends its coin's line (at most one point per step).
           for (const coin of view.coins.values()) {
             const stat = laneStat(coin.s);
@@ -132,6 +145,8 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
       },
     });
     return () => {
+      generation.abort();
+      document.removeEventListener("visibilitychange", reset);
       listener.stop();
       if (timer !== null) window.clearTimeout(timer);
     };

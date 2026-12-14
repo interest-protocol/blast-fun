@@ -1,5 +1,7 @@
 "use client";
 
+import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
+
 import { coinArtworkIdentity } from "./coin-artwork-identity";
 import { coinBrand } from "./coin-brand";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
@@ -7,8 +9,8 @@ import { IdentityGradient } from "./IdentityGradient";
 import { coinLogoUrl, useCoinImages } from "./coin-images";
 
 /** One image policy and deterministic fallback across every coin surface. */
-export function CoinArtwork({ coinType, fallbackId, network = "mainnet", src, size = 34 }: Readonly<{
-  coinType?: string; fallbackId: string; network?: string; src: string | null; size?: number;
+export function CoinArtwork({ coinType, fallbackId, network = "mainnet", src, detail, size = 34 }: Readonly<{
+  coinType?: string; fallbackId: string; network?: string; src: string | null; size?: number; detail?: boolean;
 }>) {
   const images = useCoinImages();
   const brand = coinBrand(coinType ?? fallbackId, network);
@@ -25,8 +27,7 @@ export function CoinArtwork({ coinType, fallbackId, network = "mainnet", src, si
     // Public metadata can use any HTTPS host; image dimensions are reserved by the mark.
     // The image stays transparent until it has decoded (`data-coin-img` in blast-ui.css): a failure the
     // browser reports late, or not at all, leaves an empty mark instead of the broken-image glyph.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img alt="" data-coin-img="" decoding="async" height={size} key={url} width={size} src={url} referrerPolicy="no-referrer"
+    <CoinMedia alt="" detail={detail} data-coin-img="" decoding="async" height={size} key={url} width={size} src={url} referrerPolicy="no-referrer"
       onError={() => images.fail(url)} onLoad={event => { event.currentTarget.dataset.ready = ""; }} ref={image => { if (image?.complete) imageSettled(image, url, images.fail); }} />
   );
   if (identity === coinArtworkIdentity(CREATE_TEST_SUI_QUOTE_TYPE, "", "mainnet"))
