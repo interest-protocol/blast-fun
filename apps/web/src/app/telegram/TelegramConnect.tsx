@@ -73,11 +73,11 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
           return { step: "retry", error: diagnosticMessage("Check the connection before trying again.", { code: "telegram_link_failed" }) };
         });
       }
-    } finally {
-      if (current.current === controller) {
-        current.current = null;
-        setBusy(false);
-      }
+    }
+    // An abort hands ownership to the replacement request or unmounts the panel.
+    if (current.current === controller) {
+      current.current = null;
+      setBusy(false);
     }
   }, [getAccessToken]);
 
@@ -120,6 +120,24 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
     });
   }
 
+  function cancel() {
+    if (!challenge || !status) return;
+    current.current?.abort();
+    current.current = null;
+    setBusy(true);
+    setState({ step: "cancel", challenge, status });
+    void run(async (api) => {
+      try {
+        await api.cancel(challenge);
+      } catch (reason) {
+        // The link may have expired or a newer grant may have won the race.
+        if (!(reason instanceof Error) || reason.message !== "invalid_request") throw reason;
+      }
+      const next = await api.status();
+      return { status: next, step: next.linked ? "linked" : "consent" };
+    });
+  }
+
   function act(code?: string) {
     if (step === "consent") return begin();
     if (step === "cancel") return cancel();
@@ -147,24 +165,6 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
       }
       if (step === "linked" && status.grantId) {
         return disconnect(api, status.grantId);
-      }
-      const next = await api.status();
-      return { status: next, step: next.linked ? "linked" : "consent" };
-    });
-  }
-
-  function cancel() {
-    if (!challenge || !status) return;
-    current.current?.abort();
-    current.current = null;
-    setBusy(true);
-    setState({ step: "cancel", challenge, status });
-    void run(async (api) => {
-      try {
-        await api.cancel(challenge);
-      } catch (reason) {
-        // The link may have expired or a newer grant may have won the race.
-        if (!(reason instanceof Error) || reason.message !== "invalid_request") throw reason;
       }
       const next = await api.status();
       return { status: next, step: next.linked ? "linked" : "consent" };

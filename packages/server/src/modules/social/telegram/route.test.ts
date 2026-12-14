@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 
-import { exportSPKI, generateKeyPair, SignJWT } from "jose";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { privateRoute } from "@blast/core/modules/backend-api/private-routes.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
+import { privyTokenFixture } from "../../../../../core/test/fixtures/lib/privy-adapter/token.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import { createSocialRouteKit } from "../route-kit/route.ts";
 import { createSocialTelegramRoute } from "./route.ts";
@@ -42,16 +42,8 @@ const confirm = {
   code: "0123456789abcdef",
   challenge,
 };
-const { publicKey, privateKey } = await generateKeyPair("ES256");
-const sign = (subject = did, audience = appId) =>
-  new SignJWT({ sid: "test-session" })
-    .setProtectedHeader({ alg: "ES256" })
-    .setSubject(subject)
-    .setIssuer("privy.io")
-    .setAudience(audience)
-    .setIssuedAt()
-    .setExpirationTime("5m")
-    .sign(privateKey);
+const privy = await privyTokenFixture();
+const sign = (subject = did, audience = appId) => privy.sign(subject, audience);
 
 const main = {
   walletId: "primary",
@@ -82,7 +74,7 @@ async function fixture(
     expectedOrigin: origin,
     verifyAccessToken: createPrivyTokenVerifier({
       appId,
-      verificationKey: await exportSPKI(publicKey),
+      verificationKey: privy.verificationKey,
     }),
     accounts: {
       resolve: async () => assert.fail("account provisioning is not permitted"),
