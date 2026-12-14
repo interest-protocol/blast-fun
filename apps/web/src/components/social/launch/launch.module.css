@@ -94,8 +94,8 @@
 :global([data-blast-ui]) .lc-page .lc-token-bar :global(.cr-color[title^="Unsold, "]) { background: var(--track); }
 @media (max-width: 760px) {
   :global([data-blast-ui]) .lc-page :global(.cr-ident) { flex-direction: column; }
-  :global([data-blast-ui]) .lc-page :global(.cr-logo-col) { display: grid; grid-template-columns: 5rem minmax(0, 1fr); column-gap: 1rem; width: 100%; align-items: center; text-align: left; }
-  :global([data-blast-ui]) .lc-page :global(.cr-logo-col) > :first-child { grid-row: 1 / 4; }
+  :global([data-blast-ui]) .lc-page :global(.cr-ident > .cr-logo-col) { display: grid; grid-template-columns: 5rem minmax(0, 1fr); column-gap: 1rem; width: 100%; align-items: center; text-align: left; }
+  :global([data-blast-ui]) .lc-page :global(.cr-ident > .cr-logo-col) > :first-child { grid-row: 1 / 4; }
   :global([data-blast-ui]) .lc-page :global(.cr-logo-title) { align-self: end; }
   :global([data-blast-ui]) .lc-page :global(.cr-logo-note) { max-width: none; align-self: start; }
   :global([data-blast-ui]) .lc-page :global(.cr-ident-fields) { width: 100%; }

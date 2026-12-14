@@ -96,16 +96,17 @@ type Fixture = Readonly<{
   activity: readonly ChainActivityRow[];
   market(query: string, trades?: boolean): Promise<Response>;
   holders(query: string, trades?: boolean): Promise<Response>;
+  setNow(ms: number): void;
   cachedMarket(query: string): Promise<Response>;
   cachedHolders(query: string): Promise<Response>;
   trades(query: string, shown?: boolean): Promise<Response>;
   mine(callsign: string | null, query: string): Promise<Response>;
 }>;
 
-async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource: PresaleTermsReader = terms): Promise<void> {
+async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource: PresaleTermsReader = terms, now = Date.now()): Promise<void> {
   const database = await freshTestDatabase();
   const admin = createPool(database.url, { max: 4 });
-  const now = Date.now();
+  let routeNow = now;
   checkpoint = 60_000;
   const rows: ChainActivityRow[] = [
     // Maya's own history: a commit and its claim (1,000 tokens for $40), then trades on both wallets.
@@ -185,7 +186,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
       accounts,
       primary: () => webPool,
     });
-    const common = { database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: () => now, terms: termsSource };
+    const common = { database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: () => routeNow, terms: termsSource };
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     /* The production runtime gives HOLDERS a 10 s in-process cache (runtime.ts). With no cache here the
@@ -193,6 +194,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     const cached = createSocialHomeRoutes({ ...common, kit: kitWith(true), caches: { market: createReadCache<HomeCoinMarket>(10_000, 128), holders: createReadCache<HomeHoldersPage>(10_000, 128) } });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
+      setNow(ms) { routeNow = ms; },
       now,
       admin,
       activity: rows,
@@ -417,6 +419,22 @@ test("exits=1 adds what each holder sold; unknown proceeds, a private portfolio 
     // Open tabs from before the fields refuse a holder that carries them.
     const plain = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
     assert.ok(plain.holders.every((holder) => !("sold_atoms" in holder) && !("proceeds_usd" in holder)));
+  }));
+
+test("presale exits respect the wallet snapshot and the pool accounting cutoff", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    await settle(admin);
+    const read = async () => (await cachedOk(await holders(`${coin}&limit=10&exits=1`))).holders
+      .find(holder => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
+    const lateWallet = hex("bf17");
+    await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, $3)",
+      [lateWallet, A.maya, new Date(now + HOUR).toISOString()]);
+    await seedChainRead(admin, { activity: [{ ...trade("sell", lateWallet, 1, now - HOUR), checkpoint: 57_010 }] });
+    assert.equal((await read()).proceeds_usd, "10.00");
+    await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 57012");
+    await seedChainRead(admin, { activity: [{ ...trade("sell", W.mayaA, 1, now - HOUR), checkpoint: 57_011, event_slot: 4_294_967_295 }] });
+    const guarded = await read();
+    assert.deepEqual([guarded.basis_usd, guarded.sold_atoms, guarded.proceeds_usd], [null, null, null]);
   }));
 
 test("a curve coin's holders have their entry and exits, filling and graduated, by the portfolio's rule", { skip }, () =>
@@ -659,7 +677,7 @@ test("the holders cache keeps why=1 and a plain read apart, so neither answer re
   }));
 
 test("coin insights count distinct first-day buyers and rank public accounts even after a complete exit", { skip }, () =>
-  withFixture(async ({ admin, now, cachedHolders, holders }) => {
+  withFixture(async ({ admin, now, setNow, cachedHolders, holders }) => {
     const start = Math.floor(now / DAY) * DAY;
     const fresh = hex("f001");
     const path = `?coin=${encodeURIComponent(CURVE)}&limit=1`;
@@ -690,7 +708,12 @@ test("coin insights count distinct first-day buyers and rank public accounts eve
     assert.deepEqual((await read())?.public_traders, page.insights?.public_traders);
     await seedChainRead(admin, { coin_balances: [{ coin_type: CURVE, owner: W.mayaA, balance: "1", updated_checkpoint: 57_006 }] });
     assert.deepEqual((await read())?.public_traders, []);
-  }));
+    setNow(start + DAY - 1);
+    assert.equal((await cachedHolders(query)).headers.get("cache-control"), "no-store");
+    setNow(start + DAY);
+    const next = await cachedOk(await cachedHolders(query));
+    assert.deepEqual(next.insights?.buyers_today, { since_ms: start + DAY, wallets: 0, new_to_blast: 0 });
+  }, terms, Date.UTC(2026, 0, 15, 12)));
 
 test("public trader totals include live holdings and omit missing costs, unclassified fills and hidden portfolios", { skip }, () =>
   withFixture(async ({ admin, now, holders }) => {
@@ -715,4 +738,4 @@ test("public trader totals include live holdings and omit missing costs, unclass
     await admin.query("UPDATE blast_infra_fixture.activity SET usd_value = 10, event_slot = 4294967295, venue = 'cetus' WHERE checkpoint = 57000");
     await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 57001");
     assert.deepEqual(await read(), []);
-  }));
+  }, terms, Date.UTC(2026, 0, 15, 12)));

@@ -23,3 +23,6 @@ apps/workers/loadtest/results/
 # Mutation testing (stryker.config.mjs)
 /.stryker-tmp/
 /reports/mutation/
+/apps/web/.storybook/generated/
+/apps/web/storybook-static/
+/apps/web/.storybook-cache/

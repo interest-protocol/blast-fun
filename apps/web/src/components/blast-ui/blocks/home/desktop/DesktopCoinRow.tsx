@@ -56,7 +56,7 @@ export function DesktopCoinRow({ coin, lane, quickBuy, quickSell, busy = false, 
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
     : undefined;
   return (
-    <div className={clsx("k-qb", tradeStyles.dock, quickSell && tradeStyles.row)} data-t={coin.symbol}>
+    <div className={clsx("k-qb", quickBuy && tradeStyles.dock, quickSell && tradeStyles.row)} data-t={coin.symbol}>
       <CoinRow pop={pop} arrived={arrived} before={before} coin={coin} firstBuy={firstBuy} lane={lane} tick={tick} />
       <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />
     </div>
@@ -67,10 +67,10 @@ function RowQuickBuy({ busy, coin, onQuickBuy, quickBuy, quickSell }: Pick<Deskt
   if (!quickBuy) return null;
   return (
     <QuickBuyDock place="row">
-      <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
+      <QuickBuy belowQuote amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
         disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} onIntent={quickBuy.onIntent}
         tip={quickBuyTip(quickBuy, true)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
-      {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
+      {quickSell ? <PortfolioSell belowQuote compact name={coin.name} {...quickSell} /> : null}
     </QuickBuyDock>
   );
 }
@@ -108,7 +108,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
           pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
       </span>
       {graduated && hasSpark(coin.spark) ? <Sparkline form="row" trend={coin.sparkTrend} values={coin.spark} /> : null}
-      <span aria-hidden="true" className="num lr-end">
+      <span aria-hidden="true" className="num lr-end" data-cap={coin.marketCap} data-change={Boolean(coin.change)}>
         {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
         {coin.marketCap ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.emphasis)}><RollText before={pop ? undefined : before.marketCap} text={coin.marketCap} tick={tick} /></span> : null}
         {coin.change ? <Delta before={pop ? undefined : before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash text={coin.change.text} tick={tick} /> : null}

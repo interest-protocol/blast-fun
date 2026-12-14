@@ -78,9 +78,9 @@
   min-block-size: 2.5rem;
 }
 [data-blast-ui] .row .figures > :global(.lr-mc) {
-  font-size: .875rem;
+  font-size: .9375rem;
   line-height: 1.25rem;
-  font-weight: 660;
+  font-weight: 565;
   letter-spacing: -.025em;
 }
 [data-blast-ui] .row .figures > :global(.k-delta) {
@@ -90,7 +90,7 @@
 [data-blast-ui] .row :global(.k-row-sub) { font-size: .75rem; }
 [data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title)) {
   font-size: .875rem;
-  font-weight: 690;
+  font-weight: var(--market-symbol-weight);
   letter-spacing: -.02em;
 }
 
