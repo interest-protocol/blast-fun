@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -9,15 +11,13 @@ import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx"
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { ProfilePresale, SocialProfileCalls } from "@blast/core/web/contracts/profile-page.ts";
-import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
-import { CallsSkeleton } from "./CallsSkeleton";
-import { sparkOf, usePrice } from "../prices/price-client";
-import styles from "./Profile.module.css";
-import { PresaleMark, StatusChip } from "./parts";
-import { callRow } from "./profile-model";
-import type { Loadable } from "./use-profile-data";
+import { CallsSkeleton } from "#web/components/social/profile/CallsSkeleton.tsx";
+import styles from "#web/components/social/profile/Profile.module.css";
+import { PresaleMark, StatusChip } from "#web/components/social/profile/parts.tsx";
+import { callRow } from "#web/components/social/profile/profile-model.ts";
+import type { Loadable } from "#web/lib/query/seed.ts";
 
-export function CallsList({ calls, hidden, onRetry }: Readonly<{ hidden: boolean; calls: Loadable<SocialProfileCalls>; onRetry?: () => void }>) {
+export function CallsList({ calls, hidden, onRetry, spark }: Readonly<{ hidden: boolean; calls: Loadable<Pick<SocialProfileCalls, "calls">>; spark?: (presaleId: string, up: boolean) => ReactNode; onRetry?: () => void }>) {
   if (calls.status === "loading" || calls.status === "none") {
     return <CallsSkeleton />;
   }
@@ -41,7 +41,7 @@ export function CallsList({ calls, hidden, onRetry }: Readonly<{ hidden: boolean
               {!hidden ? <span>{row.sub}</span> : null}
               {row.why ? <span className={styles.why} title={hoverExcerpt(row.why)}>{row.why}</span> : null}
             </span>
-            {row.result ? <CallSpark presaleId={row.presale.presale_id} up={row.result.tone === "up"} /> : null}
+            {row.result ? spark?.(row.presale.presale_id, row.result.tone === "up") : null}
             <span className={styles.v}>
               {row.result ? (
                 <>
@@ -88,13 +88,4 @@ export function CreatedPresalesList({ presales, onRetry }: Readonly<{ presales: 
       ))}
     </div>
   );
-}
-/**
- * A trading call's line since launch, read with the rest of the page's calls
- * in one request. Its 89×28 place is kept while the line loads or when the
- * coin has no history, so the row never moves.
- */
-function CallSpark({ presaleId, up }: Readonly<{ presaleId: string; up: boolean }>) {
-  const price = usePrice({ presaleId, window: "launch" });
-  return <Sparkline className={styles.spark} height={28} points={sparkOf(price)} slot="profile-call-sparkline" up={up} width={89} />;
 }

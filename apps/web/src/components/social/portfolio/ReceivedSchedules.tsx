@@ -1,4 +1,4 @@
-import { ClaimsLoadError } from "./ClaimsLoadError";
+import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";

@@ -20,7 +20,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { statKey } from "../app-home-live";
 import type { Positions } from "../LaunchFilters";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
-import { usePortfolioSales } from "./PortfolioSales";
+import { usePortfolioSales } from "#web/app/(app)/(social)/_providers/PortfolioSales.tsx";
 import type { SellJob } from "./SellRunner";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";

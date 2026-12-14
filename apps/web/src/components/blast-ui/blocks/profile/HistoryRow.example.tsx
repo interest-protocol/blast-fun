@@ -1,0 +1,16 @@
+import { HistoryRow } from "./HistoryRow.tsx";
+const trade = {
+  id: "1", digest: "example", kind: "trade_buy", venue: "Curve", wallet: "0x" + "a".repeat(64), timestamp_ms: "1789448400000",
+  coin_type: "0x2::kite::KITE", symbol: "KITE", decimals: 6, coin_atoms: "20000000", quote_type: "0x3::usdc::USDC",
+  quote_atoms: "9500000", quote_decimals: 6, quote_symbol: "USDC", refund_atoms: null, usd_value: "9.50",
+} as const;
+const transfer = { ...trade, venue: null, counterparty: "0x" + "b".repeat(64), usd_value: null };
+import type { KitExample } from "../../kit/catalog/example.ts";
+
+const examples: KitExample[] = [
+  { id: "history-trades", title: "Trading activity", frame: "both", height: 320, render: () => <ul><HistoryRow event={trade} /><HistoryRow event={{ ...trade, kind: "trade_sell", settlement: "gross" }} /></ul> },
+  { id: "history-movement", title: "Sent and received", frame: "both", height: 350, render: () => <ul><HistoryRow event={{ ...transfer, kind: "transfer_out" }} /><HistoryRow event={{ ...transfer, kind: "transfer_in" }} /></ul> },
+  { id: "history-rewards", title: "Reward and presale claim", frame: "both", height: 360, render: () => <ul><HistoryRow event={{ ...trade, kind: "reward_paid", coin_atoms: null, venue: null }} /><HistoryRow event={{ ...trade, kind: "presale_claim", refund_atoms: "4000000", venue: null }} /></ul> },
+];
+
+export default examples;

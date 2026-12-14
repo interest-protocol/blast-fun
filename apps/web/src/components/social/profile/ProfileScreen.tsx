@@ -1,10 +1,12 @@
 "use client";
 
+import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/PnlCardButton.tsx";
+
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { copyProfileLink } from "./share-profile";
 import { personName } from "@blast/core/web/format.ts";
 import clsx from "clsx";
-import { use, type ReactNode } from "react";
+import { lazy, use, type ReactNode } from "react";
 
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
@@ -16,23 +18,25 @@ import { BoltIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { GearIcon, MailIcon, PenIcon, ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
 import { ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { ProfileCrewCard } from "./ProfileCrewCard";
-import { ProfileTools } from "./ProfileTools";
+import { ProfileTools } from "#web/app/(app)/(social)/crew/_profile/ProfileTools.tsx";
 import { openProfileTool, useProfileTool } from "./profile-tool";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 
 import { WarmAccountSettingsContext } from "../settings/use-account-settings-sync";
-import type { PositionPortfolio } from "./ProfilePositions";
+import type { PositionPortfolio } from "#web/app/(app)/(social)/crew/_profile/ProfilePositions.tsx";
 import { useMutuals } from "./use-profile-data";
 import { mutualsLine } from "./profile-model";
 import { LockIcon } from "./ProfileIcons";
-import { ProfileConnectionStats } from "./ProfileConnectionStats";
-import { ProfileFollow } from "./ProfileFollow";
-import { ProfileRecordCard } from "./ProfileRecordCard";
-import { ProfileSectionsCard, type ProfileHoldings } from "./ProfileTabs";
+import { ProfileConnectionCounts } from "./ProfileConnectionCounts";
+import { ProfileFollow } from "#web/app/(app)/(social)/crew/_profile/ProfileFollow.tsx";
+import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
+import { ProfileTabs, type ProfileHoldings } from "./ProfileTabs";
 import styles from "./Profile.module.css";
 import type { Loadable, usePeriodPnl } from "./use-profile-data";
+
+const CardSheet = lazy(() => import("./PnlCardSheet"));
 
 export type ProfileScreenProfile = Omit<SocialProfile, "as_of">;
 
@@ -119,7 +123,7 @@ function Identity({ loading, onEdit, onShare, own, profile }: Readonly<{
         mark={profile.verified && !squatting ? <AccountCheck /> : null}
         name={loading ? name || "…" : name}
         stats={<>
-          <ProfileConnectionStats own={own} profile={profile} />
+          <ProfileConnectionCounts inline own={own} profile={profile} />
           {loading ? null : <ActivityStatus own={own} profile={profile} />}
         </>}
         tag={!loading && squatting ? <Tag>Unverified</Tag> : null}
@@ -164,10 +168,10 @@ export function ProfileScreen({
       {closed ? (
         <PrivateNote />
       ) : (
-        <>
+        <PnlCardDialog value={CardSheet}>
           <div hidden={!!tool} className={styles.overview}>
-            {recordAllowed ? <ProfileRecordCard period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
-            <ProfileSectionsCard
+            {recordAllowed ? <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
+            <ProfileTabs
               callsign={profile.callsign}
               holdings={holdingsFor(profile, data, pnl)}
               loading={loading}
@@ -175,7 +179,7 @@ export function ProfileScreen({
               own={own}
             />
           </div>
-        </>
+        </PnlCardDialog>
       )}
       {sheet}
     </ProfileBoard>

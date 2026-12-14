@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { connection } from "next/server";
-import { ClaimsScreen } from "#web/components/social/portfolio/ClaimsScreen.tsx";
+import { ClaimsScreen } from "./ClaimsScreen.tsx";
 
 export const metadata = { title: "Claims", robots: { index: false, follow: false } };
 

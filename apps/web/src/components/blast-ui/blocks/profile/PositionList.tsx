@@ -4,10 +4,10 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useShellPrefs, setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ProfileListEnd, ProfileListNote, ProfilePositionRow } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ProfileListEnd, ProfileListNote, ProfilePositionRow } from "./ProfileBoard.tsx";
 import type { DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 
-import type { Position } from "./use-marked-holdings";
+export type Position = DesktopPortfolioCoin & { usd: number | null; small: boolean };
 
 const PAGE = 20;
 function split(coins: readonly Position[]) {

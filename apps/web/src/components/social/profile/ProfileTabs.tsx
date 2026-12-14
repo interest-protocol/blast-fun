@@ -1,6 +1,6 @@
 "use client";
 
-import { ProfileHistory } from "./ProfileHistory";
+import { ProfileHistory } from "#web/app/(app)/(social)/crew/_profile/ProfileHistory.tsx";
 import { lazy, Suspense, useSyncExternalStore } from "react";
 
 import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -11,15 +11,15 @@ import { socialProfileItemsPath } from "@blast/core/web/contracts/profiles.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
-import type { PositionPortfolio } from "./ProfilePositions";
+import type { PositionPortfolio } from "#web/app/(app)/(social)/crew/_profile/ProfilePositions.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { useHomeHeaderWallet } from "../app-home/use-trading-portfolio.ts";
 import { OwnProfileActivity } from "../post/own-profile-activity";
 import { FeedList } from "../FeedList";
-import { OwnPositions, PublicPositions } from "./ProfilePositions";
+import { OwnPositions, PublicPositions } from "#web/app/(app)/(social)/crew/_profile/ProfilePositions.tsx";
 import type { Loadable } from "./use-profile-data";
 
-const Presales = lazy(() => import("./ProfilePresales"));
+const Presales = lazy(() => import("#web/app/(app)/(social)/crew/_profile/ProfilePresales.tsx"));
 const PANEL = "profile-section";
 const TABS = [
   { value: "positions", label: "Positions", id: "profile-tab-positions", "aria-controls": PANEL },
@@ -47,7 +47,7 @@ function PositionsAddress() {
   return wallet ? <CopyAddress copyLabel="Copy your address" inline value={wallet.address} /> : null;
 }
 
-export function ProfileSectionsCard({ callsign, holdings, nowMs, own, loading = false }: Readonly<{
+export function ProfileTabs({ callsign, holdings, nowMs, own, loading = false }: Readonly<{
   callsign: string;
   holdings: ProfileHoldings | null;
   nowMs: number;

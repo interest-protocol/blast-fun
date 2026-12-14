@@ -6,7 +6,7 @@ import type { SellJob } from "./SellRunner";
 const { document } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { PortfolioSales, usePortfolioSales } = await import("./PortfolioSales");
+const { PortfolioSales, usePortfolioSales } = await import("#web/app/(app)/(social)/_providers/PortfolioSales.tsx");
 const { saleKey, unsold } = await import("./portfolio-model");
 
 test("a drawer sale stays reserved across Profile navigation until settlement", async () => {

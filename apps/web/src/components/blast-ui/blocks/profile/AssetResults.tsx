@@ -1,3 +1,5 @@
+"use client";
+
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { useState } from "react";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
@@ -5,10 +7,10 @@ import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import { PnlCardButton } from "./PnlCardButton";
-import { tradeReturn } from "./trade-result";
-import { canCreatePnlCard, pnlFigure } from "./pnl-model";
-import styles from "./Profile.module.css";
+import { PnlCardButton } from "./PnlCardButton.tsx";
+import { tradeReturn } from "#web/components/social/profile/trade-result.ts";
+import { canCreatePnlCard, pnlFigure } from "#web/components/social/profile/pnl-model.ts";
+import styles from "#web/components/social/profile/Profile.module.css";
 
 const FILTERS = [{ value: "all", label: "All" }, { value: "open", label: "Open" }, { value: "closed", label: "Closed" }] as const;
 

@@ -1,25 +1,25 @@
 "use client";
 
-import { PublicSchedule } from "./PublicSchedule";
+import { PublicSchedule } from "#web/components/blast-ui/blocks/profile/PublicSchedule.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
-import { ClaimsLoadError } from "./ClaimsLoadError";
+import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useQuery } from "@tanstack/react-query";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { useHomeWalletPortfolio } from "../app-home/use-trading-portfolio";
+import { useHomeWalletPortfolio } from "#web/components/social/app-home/use-trading-portfolio.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { useAmountsHidden, useHydrated, useMePresales } from "../profile/use-profile-data";
-import { creatorCommitmentQuery, walletQuery } from "../queries";
-import { useSignInGate, useSocialViewer } from "../SignInGate";
-import { useCreatorEarnings } from "../creator-earnings/use-creator-earnings";
-import { usePayoutToasts, useRewards } from "../rewards/use-rewards";
-import { useSocialAccount, type UseSocialAccount } from "../use-social-account";
-import type { CreatorAccountRead, CreatorWalletRead } from "../launch-rewards/LaunchRewards";
-import { RewardRoundsProvider } from "../rewards/RewardsPage";
+import { useAmountsHidden, useHydrated, useMePresales } from "#web/components/social/profile/use-profile-data.ts";
+import { creatorCommitmentQuery, walletQuery } from "#web/components/social/queries.ts";
+import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useCreatorEarnings } from "#web/components/social/creator-earnings/use-creator-earnings.ts";
+import { usePayoutToasts, useRewards } from "#web/components/social/rewards/use-rewards.ts";
+import { useSocialAccount, type UseSocialAccount } from "#web/components/social/use-social-account.ts";
+import type { CreatorAccountRead, CreatorWalletRead } from "#web/components/social/launch-rewards/LaunchRewards.tsx";
+import { RewardRoundsProvider } from "#web/components/social/rewards/RewardsPage.tsx";
 import { ClaimsView, type ClaimsMode } from "./ClaimsView";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
-import { BackBar } from "../profile/BackBar.tsx";
+import { BackBar } from "#web/components/social/profile/BackBar.tsx";
 
 const noToken = async () => null;
 

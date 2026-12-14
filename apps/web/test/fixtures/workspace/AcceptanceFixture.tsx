@@ -6,7 +6,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { QueryProvider } from "../../../src/lib/query/provider.tsx";
 import { queryKeys } from "../../../src/lib/query/keys.ts";
 import { SocialViewerProvider } from "../../../src/components/social/SignInGate.tsx";
-import { ClaimsView } from "../../../src/components/social/portfolio/ClaimsView.tsx";
+import { ClaimsView } from "#web/app/(app)/(social)/claims/ClaimsView.tsx";
 import { LaunchRewardsSkeleton } from "../../../src/components/social/launch-rewards/LaunchRewardsSkeleton.tsx";
 import { AppShell } from "../../../src/components/blast-ui/AppShell.tsx";
 import { Button } from "../../../src/components/blast-ui/Button.tsx";

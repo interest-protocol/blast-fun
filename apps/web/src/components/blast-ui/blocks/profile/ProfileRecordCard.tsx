@@ -7,16 +7,16 @@ import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amo
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { AssetResults } from "./AssetResults";
-import { openProfileTool } from "./profile-tool";
-import { ProfileClaimRow, ProfileRecord } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { AssetResults } from "./AssetResults.tsx";
+import type { MouseEventHandler } from "react";
+import { ProfileClaimRow, ProfileRecord } from "./ProfileBoard.tsx";
+import type { PeriodPnl, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
-import styles from "./Profile.module.css";
-import { PnlCardButton } from "./PnlCardButton";
-import { portfolioReturn, tradeReturn } from "./trade-result";
-import { canCreatePnlCard, pnlFigure } from "./pnl-model";
-import type { Loadable, usePeriodPnl } from "./use-profile-data";
+import styles from "#web/components/social/profile/Profile.module.css";
+import { PnlCardButton } from "./PnlCardButton.tsx";
+import { portfolioReturn, tradeReturn } from "#web/components/social/profile/trade-result.ts";
+import { canCreatePnlCard, pnlFigure } from "#web/components/social/profile/pnl-model.ts";
+import type { Loadable } from "#web/lib/query/seed.ts";
 
 /** What the figure counts, said on the label rather than left for the reader to assume. */
 const LABEL = "PnL · Blast launches, since launch";
@@ -35,7 +35,13 @@ function canShare(value: SocialPnl | null): value is SocialPnl {
   return value !== null && value.assets.length > 0 && value.history_complete && value.wallet_sync.status === "ready" && canCreatePnlCard(value.totals);
 }
 
-type Period = ReturnType<typeof usePeriodPnl>;
+type Range = "1w" | "1m" | "all";
+type Period = Readonly<{
+  range: Range;
+  setRange: (value: Range) => void;
+  result: Loadable<PeriodPnl>;
+  retry: () => void;
+}>;
 const ranges = [{ value: "1w", label: "1W" }, { value: "1m", label: "1M" }, { value: "all", label: "All" }] as const;
 
 function readFailure(read: Loadable<unknown>) {
@@ -116,7 +122,8 @@ function results(value: SocialPnl | null, owner?: string) {
     <AssetResults owner={owner} assets={value.assets} complete={value.history_complete} /> : null;
 }
 
-export function ProfileRecordCard({ pnl, period, hidden, own, ownerCallsign, claimable, subcent, retry }: Readonly<{
+export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCallsign, claimable, subcent, retry }: Readonly<{
+  onClaim?: MouseEventHandler<HTMLAnchorElement>;
   pnl: Loadable<SocialPnl>;
   period?: Period;
   hidden: boolean;
@@ -141,7 +148,7 @@ export function ProfileRecordCard({ pnl, period, hidden, own, ownerCallsign, cla
       amount={headline(record)}
       claim={claim ? (
         <ProfileClaimRow
-          action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={openProfileTool} size="sm" variant="primary">Claim</KitButtonLink>}
+          action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={onClaim} size="sm" variant="primary">Claim</KitButtonLink>}
           total={claim}
         />
       ) : null}

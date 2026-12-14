@@ -13,16 +13,16 @@ import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { trendFrom, type PortfolioTrendView } from "./portfolio-trend";
+import { trendFrom, type PortfolioTrendView } from "#web/components/social/profile/portfolio-trend.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
-import type { AccessTokenSource } from "../social-fetch";
+import type { AccessTokenSource } from "#web/components/social/social-fetch.ts";
 
 import { lazy, Suspense, useState } from "react";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
-import { ClaimsLoadError } from "../portfolio/ClaimsLoadError";
-import styles from "./Profile.module.css";
+import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
+import styles from "#web/components/social/profile/Profile.module.css";
 
 type ValueRead =
   | { status: "loading" }
@@ -58,7 +58,7 @@ function rangeChange(read: ValueRead | undefined, hidden: boolean): Readonly<{ t
 }
 
 const PERIODS = [{ value: "1w", label: "1W" }, { value: "1m", label: "1M" }, { value: "all", label: "All" }] as const;
-const TrendPlot = lazy(() => import("./TrendPlot"));
+const TrendPlot = lazy(() => import("#web/components/social/profile/TrendPlot.tsx"));
 
 export default function ValueHistory({ scope, token }: Readonly<{ scope: string; token: AccessTokenSource }>) {
   const [range, setRange] = useState<PortfolioHistoryRange>("1w");

@@ -8,7 +8,7 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { NO_COST_BASIS } = await import("@blast/core/modules/social/contracts/portfolio.ts");
-const { PublicPositions } = await import("./ProfilePositions");
+const { PublicPositions } = await import("#web/app/(app)/(social)/crew/_profile/ProfilePositions.tsx");
 
 /**
  * The profile's Positions list, from an account's opt-in public portfolio. The page size and the
@@ -85,7 +85,7 @@ test("a syncing or stale public wallet cannot show empty or outdated holdings", 
 });
 
 test("only the owner can make a lifetime coin card, and uncertain balances stay out of Closed", async (t) => {
-  const { AssetResults } = await import("./AssetResults");
+  const { AssetResults } = await import("#web/components/blast-ui/blocks/profile/AssetResults.tsx");
   const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
   async function results(complete: boolean, owner?: string) {
     const panel = await mount(<AssetResults assets={PROFILE_PNL.assets} complete={complete} owner={owner} />, t);
@@ -107,7 +107,7 @@ test("only the owner can make a lifetime coin card, and uncertain balances stay 
 });
 
 test("coin results keep verified zeroes and omit unknown amounts", async (t) => {
-  const { AssetResults } = await import("./AssetResults");
+  const { AssetResults } = await import("#web/components/blast-ui/blocks/profile/AssetResults.tsx");
   const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
   const asset = { ...PROFILE_PNL.assets[0]!, realized_usd: "0.00", unrealized_usd: null, total_usd: null, basis_usd: null };
   const panel = await mount(<AssetResults assets={[asset]} complete={false} owner="kai" />, t);

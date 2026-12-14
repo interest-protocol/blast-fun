@@ -1,28 +1,27 @@
 "use client";
 
-import { ClaimsLoadError } from "./ClaimsLoadError";
-import details from "../profile/Profile.module.css";
+import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
-import { ContinueSetup } from "../SignInGate.tsx";
+import { ContinueSetup } from "#web/components/social/SignInGate.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import type { ReactNode } from "react";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { PortfolioVesting } from "@blast/core/web/contracts/portfolio.ts";
 import type { SocialMePresales } from "@blast/core/web/contracts/profile-page.ts";
-import { CreatorEarnings } from "../creator-earnings/CreatorEarnings";
-import type { CreatorEarningsRead } from "../creator-earnings/use-creator-earnings";
-import { RewardsSection } from "../rewards/RewardsPage";
-import { waitingTotal, type RewardCoinView, type RewardPayoutView } from "../rewards/rewards-model";
-import { positionView, vestingView } from "../profile/profile-model";
+import { CreatorEarnings } from "#web/components/social/creator-earnings/CreatorEarnings.tsx";
+import type { CreatorEarningsRead } from "#web/components/social/creator-earnings/use-creator-earnings.ts";
+import { RewardsSection } from "#web/components/social/rewards/RewardsPage.tsx";
+import { waitingTotal, type RewardCoinView, type RewardPayoutView } from "#web/components/social/rewards/rewards-model.ts";
+import { positionView, vestingView } from "#web/components/social/profile/profile-model.ts";
 import { useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
-import { projectClaimPosition, walletClaims } from "../claim/claim-projection";
-import { useShellClaimPath } from "../feed-ui/shell-bridge";
-import { WalletLaunches } from "../../launchpad/discovery/WalletLaunches";
-import { LaunchRewards, type CreatorAccountRead, type CreatorWalletRead } from "../launch-rewards/LaunchRewards";
-import { ReceivedSchedules } from "./ReceivedSchedules.tsx";
-import { PositionsList, VestingsList } from "./HoldingsLists";
-import styles from "./Claims.module.css";
+import { projectClaimPosition, walletClaims } from "#web/components/social/claim/claim-projection.ts";
+import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
+import { WalletLaunches } from "#web/components/launchpad/discovery/WalletLaunches.tsx";
+import { LaunchRewards, type CreatorAccountRead, type CreatorWalletRead } from "#web/components/social/launch-rewards/LaunchRewards.tsx";
+import { ReceivedSchedules } from "#web/components/social/portfolio/ReceivedSchedules.tsx";
+import { PositionsList, VestingsList } from "#web/components/social/portfolio/HoldingsLists.tsx";
+import { ClaimsSection, WaitingAmounts } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
+import styles from "#web/components/social/portfolio/Claims.module.css";
 
 export type ClaimsMode = "loading" | "visitor" | "no-account" | "ready";
 
@@ -110,12 +109,7 @@ function WaitingTotals({ coins, complete }: Readonly<{ coins: readonly RewardCoi
   if (complete === false) return null;
   const queued = waitingTotal(coins, "next");
   const manual = waitingTotal(coins, "unpayable");
-  if (!queued && !manual) return null;
-  return <div className={styles.claimsPart}>
-    {queued ? <span>Queued for automatic delivery · <b>{queued}</b></span> : null}
-    {manual ? <span>Delivery failed · <b>{manual}</b></span> : null}
-    <small>Estimated at current prices across linked wallets</small>
-  </div>;
+  return <WaitingAmounts queued={queued} manual={manual} />;
 }
 
 function ClaimsVesting({ data, nowMs, claims, organize }: Readonly<{ data: ClaimsViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims>; organize: boolean }>) {
@@ -142,20 +136,6 @@ function ClaimsVesting({ data, nowMs, claims, organize }: Readonly<{ data: Claim
       {allocations}
     </section>}
   </>;
-}
-
-function ClaimsSection({ fold, title, count, heading, children }: Readonly<{ fold: boolean; title: string; count?: number; heading?: string; children: ReactNode }>) {
-  if (fold) {
-    return <details className={details.breakdown}>
-      <summary>{title}{count == null ? null : <span className={styles.claimsCount}> · {count}</span>}</summary>
-      {children}
-    </details>;
-  }
-  if (!heading) return children;
-  return <section aria-labelledby={heading} className={styles.claimsPart}>
-    <h3 className={styles.claimsH} id={heading}>{title}</h3>
-    {children}
-  </section>;
 }
 
 function presaleAllocations(data: ClaimsViewData, nowMs: number, claims: ReturnType<typeof useToastedClaims>, allocations: NonNullable<ClaimsViewData["holdings"]>["vestings"]) {

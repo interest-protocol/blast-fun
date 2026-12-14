@@ -11,20 +11,20 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
-import { useAccountWallets } from "../account-wallets";
-import type { AccessTokenSource } from "../social-fetch";
+import { useAccountWallets } from "#web/components/social/account-wallets.ts";
+import type { AccessTokenSource } from "#web/components/social/social-fetch.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
-import { portfolioTrend, trendCaption } from "./portfolio-trend";
-import { useSocialAccount } from "../use-social-account";
-import { portfolioQuery, walletIdentityQuery } from "../queries";
-import { figureText, heroFigures, todayChange } from "../portfolio/portfolio-model";
-import { ClaimsLoadError } from "../portfolio/ClaimsLoadError";
-import { PositionList } from "./PositionList";
-import { useMarkedHoldings } from "./use-marked-holdings";
-import styles from "./Profile.module.css";
+import { portfolioTrend, trendCaption } from "#web/components/social/profile/portfolio-trend.ts";
+import { useSocialAccount } from "#web/components/social/use-social-account.ts";
+import { portfolioQuery, walletIdentityQuery } from "#web/components/social/queries.ts";
+import { figureText, heroFigures, todayChange } from "#web/components/social/portfolio/portfolio-model.ts";
+import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
+import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
+import { useMarkedHoldings } from "#web/components/social/profile/use-marked-holdings.ts";
+import styles from "#web/components/social/profile/Profile.module.css";
 
 const ValueHistory = lazy(() => import("./ValueHistory"));
-const TrendPlot = lazy(() => import("./TrendPlot"));
+const TrendPlot = lazy(() => import("#web/components/social/profile/TrendPlot.tsx"));
 
 function label(summary: PortfolioSummary, hidden: boolean) {
   const amount = figureText(summary.total_usd, hidden, true);

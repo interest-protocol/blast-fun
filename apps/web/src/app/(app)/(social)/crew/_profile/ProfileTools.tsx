@@ -5,14 +5,14 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { unstable_rethrow } from "next/navigation";
 import { Component, lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
-import type { useProfileTool } from "./profile-tool";
+import type { useProfileTool } from "#web/components/social/profile/profile-tool.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 
-const Wallet = lazy(() => import("../settings/WalletCard").then(m => ({ default: m.SettingsWalletCard })));
-const Settings = lazy(() => import("../settings/SettingsScreen").then(m => ({ default: m.SettingsScreen })));
-const Invites = lazy(() => import("../referrals/InvitesPage").then(m => ({ default: m.InvitesPage })));
-const Claims = lazy(() => import("../portfolio/ClaimsScreen").then(m => ({ default: m.ClaimsScreen })));
+const Wallet = lazy(() => import("#web/components/social/settings/WalletCard.tsx").then(m => ({ default: m.SettingsWalletCard })));
+const Settings = lazy(() => import("#web/components/social/settings/SettingsScreen.tsx").then(m => ({ default: m.SettingsScreen })));
+const Invites = lazy(() => import("#web/components/social/referrals/InvitesPage.tsx").then(m => ({ default: m.InvitesPage })));
+const Claims = lazy(() => import("#web/app/(app)/(social)/claims/ClaimsScreen.tsx").then(m => ({ default: m.ClaimsScreen })));
 
 class ToolBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };

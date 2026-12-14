@@ -11,14 +11,14 @@ import type { SocialMePresales } from "@blast/core/modules/social/contracts/prof
 
 import type { ClaimPath } from "../claim/claims";
 import { FeedOverlaysProvider } from "../feed-ui/shell-bridge";
-import type { ClaimsViewData } from "./ClaimsView";
+import type { ClaimsViewData } from "#web/app/(app)/(social)/claims/ClaimsView.tsx";
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
 const vestingHooks = registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier === "./use-vesting-wallet") return { url: 'data:text/javascript,export function useVestingWallet() { return { wallet: null, walletLoading: false, walletError: false, busy: false, node: null }; }', shortCircuit: true };
   return nextResolve(specifier, context);
 } });
-const { ClaimsView } = await import("./ClaimsView");
+const { ClaimsView } = await import("#web/app/(app)/(social)/claims/ClaimsView.tsx");
 vestingHooks.deregister();
 const HOLDINGS: SocialMePresales = { created: [], positions: [], watchlist: [], coins: [], vestings: [] };
 const DATA: ClaimsViewData = {

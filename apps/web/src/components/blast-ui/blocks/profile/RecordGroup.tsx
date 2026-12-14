@@ -4,9 +4,9 @@ import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import styles from "./Profile.module.css";
-import { PresaleMark, StatusChip } from "./parts";
-import type { SideRow } from "./profile-model";
+import styles from "#web/components/social/profile/Profile.module.css";
+import { PresaleMark, StatusChip } from "#web/components/social/profile/parts.tsx";
+import type { SideRow } from "#web/components/social/profile/profile-model.ts";
 
 function Row({ row }: Readonly<{ row: SideRow }>) {
   return (

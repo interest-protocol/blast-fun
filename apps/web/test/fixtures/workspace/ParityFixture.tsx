@@ -43,9 +43,9 @@ import { createStore } from "../../../src/components/social/create/create-store.
 import { SaleView } from "../../../src/components/presale-pages/SaleView.tsx";
 import { SaleAside } from "../../../src/components/presale-pages/SaleAside.tsx";
 import { PresalesList } from "../../../src/components/presale-pages/PresalesList.tsx";
-import { ProfileSectionsCard } from "../../../src/components/social/profile/ProfileTabs.tsx";
+import { ProfileTabs } from "../../../src/components/social/profile/ProfileTabs.tsx";
 import { InvitesPage } from "../../../src/components/social/referrals/InvitesPage.tsx";
-import { ProfileFollow } from "../../../src/components/social/profile/ProfileFollow.tsx";
+import { ProfileFollow } from "#web/app/(app)/(social)/crew/_profile/ProfileFollow.tsx";
 import { CompetitionHero } from "../../../src/components/social/competitions/CompetitionHeader.tsx";
 import competitionStyles from "../../../src/components/social/competitions/CompetitionScreen.module.css";
 import { LaunchRewards } from "../../../src/components/social/launch-rewards/LaunchRewards.tsx";
@@ -362,7 +362,7 @@ function Surface({ surface, variant, snapshot }: Readonly<{ surface: string; var
   }
   if (surface === "home") return <Home empty={variant === "empty"} />;
   if (surface === "create") return <SignedIn><CreateView onList={noop} onLogo={noop} onRetry={noop} signIn={<a href="/sign-in">Sign in</a>} state={variant === "blank-review" ? (createStore.reset({ ...raiseState(""), draft: blankDraft(), step: "review" }), createStore.get()) : raiseState(variant)} /></SignedIn>;
-  if (surface === "sections") return <ProfileSectionsCard callsign="kaimoreno" holdings={null} nowMs={NOW} own />;
+  if (surface === "sections") return <ProfileTabs callsign="kaimoreno" holdings={null} nowMs={NOW} own />;
   if (surface === "competitions") return <SignedIn><div className={competitionStyles.screen}><PageHeader title="Competitions" /><CompetitionHero competition={snapshot?.competition ?? COMPETITION} membersTotal={MEMBERS_TOTAL} nowMs={snapshot?.nowMs ?? NOW} /></div></SignedIn>;
   if (surface === "rewards") return <SignedIn><PageHeader title="Rewards" /><LaunchRewards active addresses={[FIXTURE_WALLET]} hidden={false} /></SignedIn>;
   return <p>Unknown surface.</p>;

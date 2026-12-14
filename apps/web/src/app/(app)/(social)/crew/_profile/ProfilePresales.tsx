@@ -1,19 +1,22 @@
 "use client";
 
+import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
+import { sparkOf, usePrice } from "#web/components/social/prices/price-client.ts";
+
 import { useState } from "react";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { BackedPresales } from "#web/components/presale-pages/BackedPresales.tsx";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { PositionsList } from "../portfolio/HoldingsLists";
-import { useSocialAccount } from "../use-social-account";
-import { ClaimsLoadError } from "../portfolio/ClaimsLoadError";
+import { PositionsList } from "#web/components/social/portfolio/HoldingsLists.tsx";
+import { useSocialAccount } from "#web/components/social/use-social-account.ts";
+import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
-import { WatchlistCard } from "../watchlist/WatchlistCard";
-import { CallsList, CreatedPresalesList } from "./PresaleRows";
-import { RecordGroup } from "./RecordGroup";
-import { backedTogether, inRightNowOf, ownInRightNow, trackTiles } from "./profile-model";
-import { useAmountsHidden, useMePresales, useProfileCalls } from "./use-profile-data";
-import styles from "./Profile.module.css";
+import { WatchlistCard } from "#web/components/social/watchlist/WatchlistCard.tsx";
+import { CallsList, CreatedPresalesList } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
+import { RecordGroup } from "#web/components/blast-ui/blocks/profile/RecordGroup.tsx";
+import { backedTogether, inRightNowOf, ownInRightNow, trackTiles } from "#web/components/social/profile/profile-model.ts";
+import { useAmountsHidden, useMePresales, useProfileCalls } from "#web/components/social/profile/use-profile-data.ts";
+import styles from "#web/components/social/profile/Profile.module.css";
 
 const VIEWS = [{ value: "backed", label: "Backed" }, { value: "created", label: "Created" }, { value: "record", label: "Record" }, { value: "saved", label: "Saved" }] as const;
 
@@ -59,7 +62,7 @@ function RecordList({ callsign, nowMs, own }: Readonly<{ callsign: string; nowMs
     {!hidden && !own && calls.status === "ready" && me.status === "ready" ?
       <RecordGroup title="Backed together" rows={backedTogether("@" + callsign, me.value.positions, calls.value.calls, false)} /> : null}
     <div className={styles.profilePair}><b>Public activity</b></div>
-    <CallsList calls={calls} onRetry={calls.retry} hidden={hidden} />
+    <CallsList spark={(presaleId, up) => <CallSpark presaleId={presaleId} up={up} />} calls={calls} onRetry={calls.retry} hidden={hidden} />
   </>;
 }
 
@@ -75,4 +78,14 @@ export default function ProfilePresales({ callsign, nowMs, own }: Readonly<{ cal
     {view === "saved" ? <WatchlistCard nowMs={nowMs} /> : null}
     {view === "backed" ? <Backings nowMs={nowMs} /> : null}
   </>;
+}
+
+/**
+ * A trading call's line since launch, read with the rest of the page's calls
+ * in one request. Its 89×28 place is kept while the line loads or when the
+ * coin has no history, so the row never moves.
+ */
+function CallSpark({ presaleId, up }: Readonly<{ presaleId: string; up: boolean }>) {
+  const price = usePrice({ presaleId, window: "launch" });
+  return <Sparkline className={styles.spark} height={28} points={sparkOf(price)} slot="profile-call-sparkline" up={up} width={89} />;
 }

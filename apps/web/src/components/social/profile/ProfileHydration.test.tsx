@@ -11,7 +11,7 @@ const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-cont
 const { renderToString } = await import("react-dom/server");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
-const { PortfolioSales } = await import("../app-home/portfolio/PortfolioSales");
+const { PortfolioSales } = await import("#web/app/(app)/(social)/_providers/PortfolioSales.tsx");
 const { HeaderExtrasProvider } = await import("#web/components/blast-ui/header-extras.tsx");
 const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
 const { PORTFOLIO } = await import("../../../../test/fixtures/workspace/parity-fixtures.ts");
@@ -92,7 +92,7 @@ test("session restoration goes from the shared skeleton directly to owner contro
   assert.equal(client.getQueryState(queryKeys.me.presales()), undefined);
   const presales = container.querySelector<HTMLButtonElement>("#profile-tab-presales");
   assert.ok(presales);
-  await act(async () => { presales.click(); await import("./ProfilePresales"); });
+  await act(async () => { presales.click(); await import("#web/app/(app)/(social)/crew/_profile/ProfilePresales.tsx"); });
   const created = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Created");
   assert.ok(created, "the owner can reach created presales from Profile");
   await act(async () => created.click());

@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   ClaimsView,
   type ClaimsViewData,
-} from "../portfolio/ClaimsView";
+} from "#web/app/(app)/(social)/claims/ClaimsView.tsx";
 import { RewardsSection, type RewardsPageData } from "./RewardsPage";
 import { staticRounds } from "../../../../test/fixtures/social/rewards/static-rounds.ts";
 import {

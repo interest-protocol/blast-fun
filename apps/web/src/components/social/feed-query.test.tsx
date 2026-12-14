@@ -62,7 +62,7 @@ const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { feedItem, feedPage, FIXTURE_NOW } = await import("../../../test/fixtures/social/feed-fixtures.ts");
 const { FeedList } = await import("./FeedList");
-const { ProfileSectionsCard } = await import("./profile/ProfileTabs");
+const { ProfileTabs } = await import("./profile/ProfileTabs");
 const { feedItems, feedQuery, restartFeed } = await import("./feed-query");
 
 const ENDPOINT = "/api/social/feed?tab=for_you";
@@ -267,7 +267,7 @@ test("a profile tab keeps its cached empty answer while a stale read refreshes",
 });
 
 test("a profile revisit remembers the selected tab and its answered empty result", async () => {
-  const node = <ProfileSectionsCard callsign="tab-audit" holdings={{ kind: "public", name: "Tab", portfolio: { status: "none" } }} nowMs={FIXTURE_NOW} own={false} />;
+  const node = <ProfileTabs callsign="tab-audit" holdings={{ kind: "public", name: "Tab", portfolio: { status: "none" } }} nowMs={FIXTURE_NOW} own={false} />;
   const first = await mount(node);
   // The board's sections: Positions first, and Posts is the feed-backed one.
   await press(first.container, "Posts");

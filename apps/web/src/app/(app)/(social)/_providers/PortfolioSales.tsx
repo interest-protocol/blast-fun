@@ -4,15 +4,15 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { useShellPortfolioContext } from "../../shell-portfolio-context";
-import { NOT_SOLD } from "../quick-swap";
-import { useTradeReceiptToast } from "../use-trade-receipt-toast";
+import { useShellPortfolioContext } from "#web/components/social/shell-portfolio-context.tsx";
+import { NOT_SOLD } from "#web/components/social/app-home/quick-swap.ts";
+import { useTradeReceiptToast } from "#web/components/social/app-home/use-trade-receipt-toast.tsx";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { saleKey, spend, type Spent } from "./portfolio-model";
-import type { SellJob, SellOutcome, SellRunner } from "./SellRunner";
-import type { TradeSettlement } from "../../trade/trade-kit";
+import { saleKey, spend, type Spent } from "#web/components/social/app-home/portfolio/portfolio-model.ts";
+import type { SellJob, SellOutcome, SellRunner } from "#web/components/social/app-home/portfolio/SellRunner.tsx";
+import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
 
-const importSellRunner = () => import("./SellRunner");
+const importSellRunner = () => import("#web/components/social/app-home/portfolio/SellRunner.tsx");
 type PendingSale = Readonly<{ job: SellJob; digest: string | null; recheck: () => Promise<TradeSettlement> }>;
 const pendingStatus = async (): Promise<TradeSettlement> => "pending";
 

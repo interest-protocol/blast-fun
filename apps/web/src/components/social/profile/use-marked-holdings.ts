@@ -1,15 +1,13 @@
 "use client";
 
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
-import type { DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
+import type { Position } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import { holdingUsd, portfolioCoinOf } from "../app-home/desktop/desktop-home-model.ts";
 import { priceOf, usePortfolioPrices } from "../app-home/portfolio/use-portfolio";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { shellPortfolioSummary } from "../use-shell-portfolio";
 import { liveCoin, liveSummary } from "../app-home/portfolio/portfolio-model";
-
-export type Position = DesktopPortfolioCoin & { usd: number | null; small: boolean };
 
 export function position(coin: PortfolioCoin, hidden: boolean): Position {
   const view = portfolioCoinOf(coin, hidden);

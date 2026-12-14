@@ -5,18 +5,18 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { ProfileBalance, PublicBalance } from "./ProfileBalance";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { encodeTradeAction } from "../coins/swap-model";
+import { encodeTradeAction } from "#web/components/social/coins/swap-model.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import { ProfileListEnd, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
-import type { Portfolio } from "../app-home/portfolio";
+import type { Portfolio } from "#web/components/social/app-home/portfolio/index.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
-import { PositionCards } from "./PositionCards";
-import type { Loadable } from "./use-profile-data";
-import { PositionList } from "./PositionList";
-import { position, useMarkedHoldings } from "./use-marked-holdings";
+import { PositionCards } from "#web/components/blast-ui/blocks/profile/PositionCards.tsx";
+import type { Loadable } from "#web/components/social/profile/use-profile-data.ts";
+import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
+import { position, useMarkedHoldings } from "#web/components/social/profile/use-marked-holdings.ts";
 
 export type PositionPortfolio = Pick<Portfolio, "coins" | "positions" | "hidden" | "retryHoldings" | "quickSell" | "holdingsMessage"> & Partial<Pick<Portfolio, "state" | "address">>;
 
