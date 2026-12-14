@@ -58,7 +58,7 @@ export const PRICE_HISTORY_UNAVAILABLE = "Price history couldn’t load.";
 /** The coin page's chart library loads only when a chart is on screen. */
 const KLineCoinChart = dynamic(() => import("#web/components/charts/kline/KLineCoinChart.tsx"), {
   ssr: false,
-  loading: () => <span className={klineStyles.loadingFrame} data-timing-state="pending"><SkeletonBox className={klineStyles.loading} /></span>,
+  loading: () => <div data-timing-state="pending"><CompactPlotLoading /></div>,
 });
 
 export type ChartSourceName = "curve" | "venue";
@@ -818,9 +818,23 @@ export function CompactChartLoading({ controls }: Readonly<{ controls: ChartCont
   return <CompactChartFrame head={head} timing={{ "data-timing-state": "pending" }}><CompactPlotLoading /></CompactChartFrame>;
 }
 
+/** Preserve the price grid and axes without implying trades before the range answers. */
 function CompactPlotLoading() {
+  const coinPage = useContext(CoinPageRanges) !== null;
   return <SkeletonRegion label="Loading price history">
-    <SkeletonBox className={klineStyles.loading} />
+    {coinPage ? (
+      <div aria-hidden="true" data-chart-skeleton="" className={clsx(klineStyles.loading, styles.plotSkeleton)}>
+        <div className={styles.readoutSkeleton}>
+          <SkeletonBox /><SkeletonBox /><SkeletonBox /><SkeletonBox />
+        </div>
+        <div className={styles.priceSkeleton}>
+          <SkeletonBox /><SkeletonBox /><SkeletonBox /><SkeletonBox /><SkeletonBox />
+        </div>
+        <div className={styles.timeSkeleton}>
+          <SkeletonBox /><SkeletonBox /><SkeletonBox /><SkeletonBox />
+        </div>
+      </div>
+    ) : <SkeletonBox className={klineStyles.loading} />}
   </SkeletonRegion>;
 }
 
