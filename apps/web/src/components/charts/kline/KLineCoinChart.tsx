@@ -384,7 +384,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
-        {traders && <PeopleBubbles chart={chart} people={people} allVenues={coinTrades !== null} topInset={coinTrades === null ? 32 : 0} subscribePriceRange={view.priceRange.subscribe} />}
+        {people.length > 0 && <PeopleBubbles chart={chart} people={people} allVenues={coinTrades !== null} topInset={coinTrades === null ? 32 : 0} subscribePriceRange={view.priceRange.subscribe} />}
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
     </div>

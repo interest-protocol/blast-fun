@@ -2,6 +2,8 @@
 
 import { useState, type RefObject } from "react";
 import Link from "next/link";
+import { EmptyState } from "../../EmptyState.tsx";
+import { ChartLineIcon } from "../../Icons.tsx";
 import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
@@ -52,8 +54,11 @@ export function TraderResults({ data, hidden }: Readonly<{ data: Insights; hidde
   const traders = data.public_traders;
   const [count, setCount] = useState(7);
   if (!traders) return null;
+  if (!traders.length) return <EmptyState icon={<ChartLineIcon />} title="No ranked traders yet">
+    Rankings include public traders with a complete trade history and at least $1 bought.
+  </EmptyState>;
   return <div className={styles.board}>
-    {traders.length === 0 ? <p>No qualifying traders yet</p> : <>
+    <>
       <div className={styles.columns} aria-hidden="true">
         <span>#</span><span>Trader</span><span>Bought</span><span>Sold</span><span>Holding</span><span>Profit</span>
       </div>
@@ -61,7 +66,7 @@ export function TraderResults({ data, hidden }: Readonly<{ data: Insights; hidde
         {traders.slice(0, count).map((trader, i) => <TraderRow key={trader.actor.callsign} trader={trader} rank={i + 1} hidden={hidden} />)}
       </ol>
       {traders.length > count && <KitButton variant="text" size="lg" onClick={() => setCount(n => n + 8)}>Show more</KitButton>}
-    </>}
+    </>
     <p className={styles.coverage}>Public traders · Fully tracked · $1+ bought</p>
   </div>;
 }

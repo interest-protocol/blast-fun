@@ -42,9 +42,9 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.match(overview.textContent!, /Liquidity.*24h volume.*Buyers.*Holders.*Top.*FDV/);
   assert.doesNotMatch(overview.textContent!, /Supply1B/);
   assert.ok(page.coin.state === "available");
-  const tag = doc.querySelector("[data-coin-chart-header] [data-coin-type-tag]");
-  assert.equal(tag?.querySelector("code")?.textContent, "0x3f1e…8b2c::FROGGY");
-  assert.match(tag?.parentElement?.textContent ?? "", /Address.*Created by.*Created.*Explorer.*Description/);
+  const tag = doc.querySelector('[data-coin-chart-header] button[aria-label$="Copy full coin address"]')?.parentElement;
+  assert.match(tag?.textContent ?? "", /0x3f1e…8b2c/);
+  assert.match(tag?.parentElement?.textContent ?? "", /0x3f1e…8b2c.*Created by.*Created.*Suiscan.*Description/);
   assert.ok(tag?.querySelector('button[aria-label$="Copy full coin address"]'));
   const header = doc.querySelector("[data-coin-chart-header]")!;
   assert.match(header.querySelector('a[target="_blank"]')!.getAttribute("href")!, /^https:\/\/suiscan\.xyz\/mainnet\/coin\//);
@@ -183,7 +183,7 @@ test("graduated reading order puts market stats between the chart and the holder
   assert.equal(text.split("Recent trades fixture").length - 1, 1);
   assert.equal(text.split("Top holders fixture").length - 1, 1);
   assert.match(text, /Pool fees.*Pool trading fee/);
-  assert.match(text, /Pool fee split at launch/);
+  assert.match(text, /Pool fees after Blast’s share at launch/);
   assert.doesNotMatch(text, /Curve fees|Trade fee · Quote/);
 });
 
@@ -204,7 +204,7 @@ test("coin fee splits show only funded shares, with exact percentages", () => {
       { destination: { kind: "Burn" }, bps: 100n },
     ] } } },
   });
-  const title = [...doc.querySelectorAll("h2")].find((heading) => heading.textContent === "Where money goes");
+  const title = [...doc.querySelectorAll("h2")].find((heading) => heading.textContent === "Fee breakdown");
   assert.ok(title);
   const fees = title.parentElement!;
   const value = (label: string) => fees.querySelector(`[data-market-fact="${label}"] dd`)?.textContent;
@@ -420,7 +420,7 @@ test("known TSUI decimals fill missing indexed fields and unknown quote amounts 
   assert.match(text, /Graduates toBluefin/);
   assert.doesNotMatch(text, /8000000000000/);
   const unknown = missingScale("0x123::test_sui::TEST_SUI").body.textContent!;
-  assert.match(unknown, /Raise target—/);
+  assert.match(unknown, /Graduation target—/);
   assert.doesNotMatch(unknown, /8000000000000/);
 });
 
@@ -516,7 +516,7 @@ test("details offer supply, lifecycle, fees and metadata on both sides of gradua
   for (const page of [coinScreenFixture("live"), coinScreenFixture()]) {
     const doc = render(page);
     const tabs = doc.querySelectorAll('[role="tablist"][aria-label="Coin details"] [role="tab"]');
-    assert.deepEqual(Array.from(tabs, tab => tab.textContent), ["Supply", "Curve", "Fees", "About"]);
+    assert.deepEqual(Array.from(tabs, tab => tab.textContent), ["Supply", "Curve", "Fees"]);
     for (const tab of tabs) {
       const panel = doc.getElementById(tab.getAttribute("aria-controls")!);
       assert.equal(panel?.getAttribute("aria-labelledby"), tab.id);

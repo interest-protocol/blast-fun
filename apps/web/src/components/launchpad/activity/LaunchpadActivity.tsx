@@ -15,7 +15,7 @@ import { browserAnchorPorts, keepAnchorInView } from "./anchor-keeper";
 import { createActivityFeed, linkTarget, listStart, shownActivity } from "./activity-feed";
 import { followLiveTrades } from "./activity-live";
 import type { PageOutcome } from "./activity-model";
-import { usePublishWalletTrades } from "./wallet-trades";
+import { useLaunchWallet, usePublishWalletTrades } from "./wallet-trades";
 import { dustQuoteUsd, isTradeUnderDollar, tradeFloor } from "./small-trades";
 import { recordedTradeUsd } from "../chart/last-trade-usd";
 import { useCoinPriceCurrency } from "../chart/CoinPriceCurrency";
@@ -48,6 +48,7 @@ export type ActivitySource = Readonly<{
    * Absent, the list only polls.
    */
   livePools?: readonly string[];
+  publicStartMs?: number;
 }>;
 
 type CoinActivityProps = Readonly<{
@@ -116,7 +117,10 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const [hideSmallTrades, setHideSmallTrades] = useState(true);
   const following = useRef<ReturnType<typeof followLiveTrades> | null>(null);
   const historyOpen = useRef(false);
-  const hidesLive = useEffectEvent((row: ActivityRow) => showTape && isUnder(row, tradeFloor(hideSmallTrades)));
+  // Only the table filters small Dev trades. Keep the chart and its marks in sync.
+  const launcher = useLaunchWallet();
+  const hidesLive = useEffectEvent((row: ActivityRow) => showTape &&
+    isUnder(row, tradeFloor(hideSmallTrades && (!launcher || row.actor !== launcher))));
   const smallTradeFilter = useMemo(() => [hideSmallTrades, (hide: boolean) => {
     setHideSmallTrades(hide);
     if (!hide) following.current?.showHidden();
@@ -140,6 +144,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
       feed,
       recentOnly,
       historyOpen: historyOpen.current,
+      publicStartMs: source.publicStartMs,
       hides: (row) => hidesLive(row),
       onState: (state) => setStream({ key: poolsKey, live: state === "live" }),
       schedule: (run, ms) => {
@@ -154,7 +159,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
       following.current = null;
       follow();
     };
-  }, [feed, launchId, network, deployment, poolsKey, recentOnly]);
+  }, [feed, launchId, network, deployment, poolsKey, recentOnly, source.publicStartMs]);
   useMarketPoll({
     live,
     stopWhileLive: liveScreen,

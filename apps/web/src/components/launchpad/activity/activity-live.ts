@@ -88,6 +88,7 @@ export type LiveTradesOptions = Readonly<{
   /** The compact live tape can evict old rows until the reader opens its detailed history. */
   recentOnly?: boolean;
   historyOpen?: boolean;
+  publicStartMs?: number;
   /** A row the shown list leaves out (dust under its filter): it takes no row and asks no read until `showHidden`. */
   hides?: (row: ActivityRow) => boolean;
   onState: (state: MarketStreamState) => void;
@@ -174,7 +175,11 @@ export function followLiveTrades(options: LiveTradesOptions): (() => void) & Rea
         if (!row) {
           want(frame.checkpoint);
         } else if (feed.addLive(row, frame.historical)) {
-          if (keepHistory) want(frame.checkpoint);
+          // A frame has no Sniper classification. Coalesce reads for eligible buys only.
+          const start = options.publicStartMs;
+          const early = row.kind === "curve_buy" && start != null &&
+            row.timestampMs >= start && row.timestampMs - start < 60_000;
+          if (keepHistory || early) want(frame.checkpoint);
           else truncated = Math.max(truncated ?? frame.checkpoint, frame.checkpoint);
         }
       },

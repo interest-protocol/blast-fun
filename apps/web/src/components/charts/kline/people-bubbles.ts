@@ -74,6 +74,11 @@ export function includeCreatorTrades(activity: PersonTrade[], history: readonly 
   return [...merged.values()];
 }
 
+/** Dev trades belong to the launch chart independently of the optional trader layer. */
+export function visibleTrades(trades: readonly PersonTrade[], showTraders: boolean) {
+  return showTraders ? trades : trades.filter(trade => trade.labels.includes("deployer"));
+}
+
 /** A trader's dollars as the bubbles print them; under a cent by `dollarsText`, so a real trade never reads `$0`. */
 export function tradeUsd(value: number | null): string {
   if (value === null) return "—";

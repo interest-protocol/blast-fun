@@ -124,9 +124,11 @@ export function useTradeVisibility<Row extends { position: string }>(
 
 /** Both launch types use the same motion, focus hold and row spacing. */
 export function CompactTradeList<Row extends { position: string }>({
-  visibility, entering, leaving, slide, hold, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
+  visibility, entering, leaving, slide, hold, heading, externalFilter, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
 }: Readonly<{
   visibility: ReturnType<typeof useTradeVisibility<Row>>;
+  heading?: ReactNode;
+  externalFilter?: RefObject<HTMLButtonElement | null>;
   /** With the switch on, the read leaves trades under $1 out of the rows, so an empty list proves nothing about them. */
   filteredRead?: boolean;
   /** The read proves every trade in the window is under $1, though it left them out of the rows. */
@@ -166,10 +168,11 @@ export function CompactTradeList<Row extends { position: string }>({
   const lastFailure = useHeldFailure(failure, switching);
   const empty = emptyTrades({ switching, failed: failure !== undefined, onlySmall: onlySmall || (hideSmallTrades && allSmall), hidden: hideSmallTrades && filteredRead });
   return <>
-    <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
+    {!externalFilter && <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />}
     {visibleRows.length ? (
       <TradeInspectContext value={onInspect}>
-        <div className={styles.tradeViewport}>
+        <div className={styles.tradeViewport} data-market-table={heading ? "" : undefined}>
+          {heading && <div className={styles.tradeColumns}>{heading}</div>}
           <ol ref={list} className={styles.tradeList} aria-label="Recent trades"
             onFocusCapture={(event) => {
               keyboardFocus.current = event.target.matches(":focus-visible");
@@ -187,7 +190,7 @@ export function CompactTradeList<Row extends { position: string }>({
           </ol>
         </div>
       </TradeInspectContext>
-    ) : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={lastFailure} emptyTitle={emptyTitle} />}
+    ) : <NoVisibleTrades state={empty} filter={externalFilter ?? filterSwitch} onShow={() => changeFilter(false)} failure={lastFailure} emptyTitle={emptyTitle} />}
   </>;
 }
 
@@ -262,9 +265,10 @@ function filteredTrades<Row extends { position: string }>(
 }
 
 export function CompactTradeRow({
-  side, trader, profile, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving,
+  side, trader, profile, figures, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving,
 }: TradeRowState & Readonly<{
   side: "buy" | "sell";
+  figures?: Readonly<{ usd: string; price: string }>;
   sellReturn?: SellResult;
   trader: ReactNode;
   profile: TraderProfile | null;
@@ -286,11 +290,16 @@ export function CompactTradeRow({
       <TraderAvatar profile={profile} wallet={wallet} />
       <span className={styles.traderText}>{trader}</span>
     </span>
-    <span className={styles.tradeAmount}>
+    {figures ? <>
+      <span className={styles.usd} data-side={side}>{figures.usd}{side === "sell" && sellReturn && <SellReturn value={sellReturn} />}</span>
+      <span className={styles.tradeLeg}>{tokens}</span>
+      <span className={styles.tradeLeg}>{quote}</span>
+      <span className={styles.unitPrice}>{figures.price}</span>
+    </> : <span className={styles.tradeAmount}>
       <span className={styles.tradeLeg}>{tokens}</span>
       {quote != null && <>{" "}<span className={styles.tradeLeg}>for{" "}{quote}</span></>}
       {side === "sell" && sellReturn && <>{" "}<SellReturn value={sellReturn} /></>}
-    </span>
+    </span>}
     {digest ? <span className={styles.tradeLink}><Transaction digest={digest} explorer={explorer} /></span> : null}
   </li>;
 }
@@ -314,10 +323,10 @@ function tradeTimeButtonLabel(age?: string) {
 const ZERO_ATOMS = 0n;
 const DECIMAL_BASE = 10n;
 
-export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUrl, compact, iconOnly, signed, mark, onInspect }: Readonly<{
+export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUrl, compact, numeric, iconOnly, signed, mark, onInspect }: Readonly<{
   amount?: bigint; decimals: number | null; symbol: string; coinType?: string | null; iconUrl?: string | null;
   fee?: bigint;
-  compact?: boolean; iconOnly?: boolean; signed?: boolean; mark?: ReactNode;
+  numeric?: boolean; compact?: boolean; iconOnly?: boolean; signed?: boolean; mark?: ReactNode;
   onInspect?: (open: boolean) => void;
 }>) {
   if (amount == null || decimals === null) return <span className={styles.muted}>{NO_VALUE}</span>;
@@ -333,7 +342,7 @@ export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUr
       openOnHover={fee !== undefined}
       onOpenChange={onInspect}
     >
-      {iconOnly ? (
+      {numeric ? sign + display : iconOnly ? (
         <CoinAmount amount={sign + display} symbol={symbol} coinType={coinType} iconUrl={iconUrl} />
       ) : (
         <span className={mark ? styles.markedAmount : undefined}>

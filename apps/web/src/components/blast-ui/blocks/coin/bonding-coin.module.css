@@ -878,7 +878,7 @@
   }
   .page[data-bonding-coin] .tradeDock {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 2.75rem minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: center;
     gap: .5rem;
   }
@@ -1045,10 +1045,25 @@
     padding: .5rem .5rem .25rem;
   }
   .page[data-bonding-coin] .terminalHeader .heroMark > span { width: 3rem; height: 3rem; }
-  .page[data-bonding-coin] .terminalHeader .identity h1 { font-size: 1.3125rem; }
+  .page[data-bonding-coin] .terminalHeader .identity h1 { font-size: 1.0625rem; line-height: 1.375rem; }
   .page[data-bonding-coin] .terminalHeader .coinName[data-has-symbol] .coinNameText { display: block; }
   .page[data-bonding-coin] .terminalHeader .mobileCoinSymbol { display: none; }
-  .page[data-bonding-coin] .terminalHeader .coinName { flex-wrap: nowrap; align-items: center; }
+  .page[data-bonding-coin] .terminalHeader .coinName {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: center;
+    column-gap: .375rem;
+  }
+  .terminalHeader .headerIdentity, .terminalHeader .identity h1 { min-inline-size: 0; }
+  .terminalHeader .coinName > [data-inspect-value],
+  .terminalHeader .coinName > :global(.ticker),
+  .terminalHeader .coinName .coinNameText, .terminalHeader .coinName .mobileCoinSymbol {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   .page[data-bonding-coin] .headerPrice .quote { display: grid; grid-template-columns: auto auto; align-items: baseline; }
   .page[data-bonding-coin] .headerPrice .quote strong { font-size: 1.625rem; }
   .page[data-bonding-coin] .headerPrice .quote .priceChange { grid-column: 1 / -1; }
@@ -1064,25 +1079,7 @@
   .page[data-bonding-coin] .headerPrice .marketPrice .capPrice { align-self: center; }
   .page[data-bonding-coin] .headerMetadata { gap: 0 .25rem; }
   .page[data-bonding-coin] .stage { order: -2; }
-  .page[data-bonding-coin] .headerMetadata .headerExtra {
-    display: flex;
-    order: -1;
-    flex: 1 1 0;
-    min-inline-size: 0;
-  }
-  .page[data-bonding-coin] .headerExtra .createdDate, .page[data-bonding-coin] .headerExtra .creator > a { display: none; }
-  .page[data-bonding-coin] .headerExtra .creator { display: flex; min-inline-size: 0; }
-  .page[data-bonding-coin] .headerExtra .creator button { min-block-size: 2.75rem; --control-gap: .25rem; }
-  .page[data-bonding-coin] .headerExtra .creator button > span:last-child {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-inline-size: 0;
-    font-size: 0;
-  }
-  .page[data-bonding-coin] .headerExtra .creator button > span:last-child code { font-size: .75rem; }
-  .page[data-bonding-coin] .headerExtra .creator button > span:last-child:not(:has(code)) { font-size: .75rem; }
-  .page[data-bonding-coin] .headerExtra .creator button > span[aria-hidden] { display: none; }
+
   .page[data-bonding-coin] .marketChart .marketStats .stats > div { padding: 0; grid-column: auto; }
   .page[data-bonding-coin] .marketChart .marketStats .stats { margin: 0; gap: 1rem .25rem; }
   .page[data-bonding-coin] .marketChart .progressCard { margin-block-start: 1rem; padding: .75rem; }
@@ -1166,7 +1163,7 @@
 .positionCard dd { margin: .125rem 0 0; font-size: .875rem; font-weight: 600; }
 .page[data-bonding-coin] .headerPrice .holderLine[aria-hidden] { display: none; }
 .page[data-bonding-coin] .detailPanel > .card { box-shadow: none; background: transparent; }
-.detailPanel[data-kind="supply"] .facts { grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: 1rem .75rem; }
+.detailPanel[data-kind="supply"] .facts { grid-template-columns: repeat(auto-fit, minmax(min(8rem, 45%), 1fr)); gap: 1rem .75rem; }
 .detailPanel[data-kind="supply"] .facts > div { flex-direction: column; align-items: start; justify-content: start; gap: .25rem; }
 .detailPanel[data-kind="supply"] .facts dd { text-align: start; max-inline-size: 100%; font-size: .9375rem; }
 
@@ -1203,43 +1200,24 @@
   .page[data-bonding-coin] .bondLeft > * { display: inline; }
   .page[data-bonding-coin] .bondLeft > span { margin-inline-start: .5rem; }
   .page[data-bonding-coin] .headerMetadata .projectLink { color: var(--ink-2); }
-  .page[data-bonding-coin] .headerMetadata:has(.projectLink) .headerExtra { margin-inline-end: auto; }
-  @container (width < 46rem) {
-    .page[data-bonding-coin] .headerMetadata .headerExtra:has(.creator) { display: none; }
-  }
-}
-@media (max-width: 760px) {
-  .page[data-bonding-coin] .headerMetadata > a[data-ui-button]:not(.projectLink) { display: none; }
-  .page[data-bonding-coin] .headerMetadata > .projectLink { margin: 0; }
-  .page[data-bonding-coin] .headerMetadata:has(.projectLink) .coinActions { margin-inline-start: 0; }
-  .page[data-bonding-coin] .coinActions [data-feel-follow] {
-    inline-size: 44px;
-    block-size: 44px;
-    padding: 0;
-    background: transparent;
-  }
-  .coinActions [data-feel-follow] svg { color: var(--ink-2); width: 1.25rem; height: 1.25rem; }
   .page[data-bonding-coin] .headerMetadata {
     grid-area: auto;
-    margin-block-start: .75rem;
+    inline-size: 100%;
+    flex-wrap: wrap;
+    gap: 0 .25rem;
     padding-block: .5rem;
     border-block-start: 1px solid var(--hair);
-    gap: 0;
   }
-  .page[data-bonding-coin] .headerMetadata > .projectLink {
-    order: -3;
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
-  }
-  .page[data-bonding-coin] .headerMetadata:has(.projectLink) .headerExtra { display: none; }
-  .page[data-bonding-coin] .headerMetadata:has(.projectLink) > [data-coin-type-tag] { margin-inline-start: auto; }
-  .page[data-bonding-coin] .headerMetadata:has(.projectLink):not(:has([data-coin-type-tag])) .coinActions { margin-inline-start: auto; }
-  .page[data-bonding-coin] .headerMetadata:has(.projectLink) > .stage { display: none; }
-  .page[data-bonding-coin] .coinActions { gap: 0; }
-  @media (max-width: 359px) {
-    .page[data-bonding-coin] .headerMetadata:has(.projectLink) > [data-coin-type-tag] { display: none; }
-    .page[data-bonding-coin] .headerMetadata:has(.projectLink) .coinActions { margin-inline-start: auto; }
-  }
+  .page[data-bonding-coin] .headerMetadata .headerExtra,
+  .page[data-bonding-coin] .headerMetadata .stage { display: none; }
+  .page[data-bonding-coin] .headerMetadata .explorerLabel { display: inline; }
+  .page[data-bonding-coin] .headerMetadata .mobileDetails { order: -1; margin-inline-start: auto; }
+  .page[data-bonding-coin] .headerMetadata .coinAddress,
+  .page[data-bonding-coin] .headerMetadata > a:not(.projectLink) { order: -2; }
+  .page[data-bonding-coin] .headerMetadata .projectLink,
+  .page[data-bonding-coin] .headerMetadata button,
+  .page[data-bonding-coin] .headerMetadata > a { min-block-size: 2.75rem; min-inline-size: 2.75rem; }
+  .page[data-bonding-coin] .headerMetadata .coinActions { margin-inline-start: auto; }
   .page[data-bonding-coin] .details .card:has(> .detailPanel) { padding: 1rem; }
   .detailsMetadata .coinActions > button, .detailsMetadata .projectLink { min-block-size: 2.75rem; min-inline-size: 2.75rem; }
 }
@@ -1342,3 +1320,43 @@
     text-align: start;
   }
 }
+
+.coinAddress { display: inline-flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.coinActions .copyLink { min-inline-size: 4.5rem; padding-inline: .25rem; font-size: .8125rem; }
+@media (min-width: 761px) {
+  .page[data-bonding-coin] .headerMetadata {
+    grid-column: 2 / -1;
+    margin-inline-end: -1rem;
+    flex-wrap: wrap;
+  }
+  .page[data-bonding-coin] .headerMetadata .explorerLabel { display: inline; }
+}
+
+.tapeHead th { text-transform: none; letter-spacing: normal; }
+.tapeRow + .tapeRow { border-block-start: 1px solid var(--hair); }
+.tapeRow { min-block-size: 3.25rem; border-radius: 0; font-size: .875rem; }
+.holderName { display: inline-flex; gap: .5rem; align-items: center; min-block-size: 2.75rem; }
+.holderName > span, .holderName > svg, .holderName > img { flex: none; }
+.holderName > span:not(:first-child) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.walletMark { flex: none; color: var(--muted); inline-size: 1.25rem; block-size: 1.25rem; }
+.shareTrack { max-inline-size: 4rem; block-size: .25rem; }
+@container (max-width: 30rem) {
+  .holdersTape[data-columns^="figures"] .holderGrid,
+  .holdersTape[data-columns^="entry"] .holderGrid {
+    grid-template-areas: "rank who value" "rank share profit" "rank entry entry" "rank thesis thesis";
+    row-gap: .25rem;
+  }
+  .holdersTape .tapeRow .cEntry { display: flex; grid-area: entry; justify-content: space-between; font-size: .8125rem; }
+  .tapeRow .cEntry::before { content: "Avg buy"; color: var(--muted); }
+}
+
+.tradeDock > button:only-child { grid-column: 1 / -1; }
+.allocation { display: block; inline-size: 100%; block-size: .5rem; border-radius: 1rem; overflow: hidden; fill: var(--muted); }
+.allocation rect:first-child { fill: var(--up); }
+.allocation rect:nth-child(2) { fill: var(--ink); }
+.allocation rect:nth-child(3) { fill: var(--accent); }
+.splitTitle, .projectDescription { margin: 1rem 0 0; border-top: 1px solid var(--hair); padding-top: 1rem; }
+.splitTitle { font-size: .875rem; font-weight: 600; }
+.projectDescription { display: grid; gap: .75rem; font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.projectDescription p { margin: 0; font-size: inherit; }
+.detailPanel .facts dd { font-variant-numeric: tabular-nums; }

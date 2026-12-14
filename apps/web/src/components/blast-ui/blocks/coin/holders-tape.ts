@@ -16,6 +16,7 @@ export type HolderRow = Readonly<{
   key: string;
   rank: number;
   name: string;
+  avatar: string | null;
   /** The full value to copy, where the name on screen is a shortened address; null for an account. */
   address: string | null;
   /** `/@callsign`, or null for a wallet with no account. */
@@ -112,6 +113,7 @@ function holderWho(actor: HomeHolderPosition["actor"]) {
   if (actor.type === "account") {
     return {
       key: actor.callsign,
+      avatar: actor.avatar_url,
       name: actor.display_name ?? `@${actor.callsign}`,
       address: null,
       path: actor.path,
@@ -121,6 +123,7 @@ function holderWho(actor: HomeHolderPosition["actor"]) {
   // `short` is the read's own shortening; `shortAddress` only covers a row that arrives without one.
   return {
     key: actor.address,
+    avatar: null,
     name: actor.short || shortAddress(actor.address),
     address: actor.address,
     path: null,

@@ -1,16 +1,13 @@
-.icon {
-  display: inline-block;
-  flex: none;
-  width: 1.25em;
-  height: 1.25em;
-  vertical-align: middle;
-  background: center / contain no-repeat;
+.icon { display: inline-flex; flex: none; align-items: center; vertical-align: middle; color: var(--ink-2); }
+.icon svg { inline-size: 1.25em; block-size: 1.25em; }
+.icon[data-wallet-label="deployer"] {
+  padding: .125em .375em;
+  border-radius: .375em;
+  font-size: .875em;
+  font-weight: 650;
+  line-height: 1.25;
+  background: var(--raised);
+  color: var(--ink);
 }
-
-.icon[data-wallet-label="deployer"] { background-image: url("/blast-helmet.svg"); }
-.icon[data-wallet-label="whale"] { background-image: url("/wallet-labels/whale.webp"); }
-.icon[data-wallet-label="sniper"] { background-image: url("/wallet-labels/sniper.webp"); }
-
-.icon:not([data-wallet-label="deployer"]) {
-  filter: var(--wallet-label-filter);
-}
+.icon[data-wallet-label="sniper"] { color: var(--warn); }
+.icon[data-wallet-label="whale"] { color: var(--ink); }

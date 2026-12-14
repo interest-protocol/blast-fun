@@ -108,3 +108,14 @@ test("a draft with problems asks nothing of any signer; signer failures and refu
   const proofDeclined = publisher({ status: "cancelled", message: "The wallet did not sign the proof. Nothing was posted." });
   assert.equal((await postThesis({ draft: DRAFT, launchId: FIXTURE_LAUNCH_ALPHA, signer: "privy", signers: idle, publish: proofDeclined.publish })).result?.tone, "cancelled");
 });
+
+test("a different connected wallet cannot publish the active wallet’s draft", async () => {
+  for (const kind of ["wallet", "privy"] as const) {
+    const attempt = await postThesis({
+      draft: DRAFT, launchId: FIXTURE_LAUNCH_ALPHA, signer: kind, signers: source(async () => signerOf(kind)),
+      active: { address: "another", current: () => true }, publish: async () => assert.fail("unexpected publish"),
+    });
+    assert.equal(attempt.published, false);
+    assert.match(attempt.result!.message, /wallet changed/);
+  }
+});

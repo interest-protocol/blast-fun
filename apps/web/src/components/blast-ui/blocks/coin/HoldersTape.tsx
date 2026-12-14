@@ -7,7 +7,8 @@ import clsx from "clsx";
 import Link from "next/link";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
+import { VerifiedBadge, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { RocketIcon } from "#web/components/blast-ui/blocks/home/posts/post-icons.tsx";
 import { holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
@@ -91,7 +92,7 @@ function HolderRowView({ row, columns, hidden }: Readonly<{ hidden: boolean; row
     {/* A figure the read did not answer is a dash, never a zero: a holder whose value is unknown
         has not been measured at nothing. */}
     <td className={clsx(styles.cValue, styles.num, styles.toEnd)}>{hidden ? HIDDEN_AMOUNT : row.value ?? dash}</td>
-    {columns.entry ? <td className={clsx(styles.cEntry, styles.num, styles.toEnd, styles.second)}>{hidden ? HIDDEN_AMOUNT : row.averageEntry ?? dash}</td> : null}
+    {columns.entry ? <td className={clsx(styles.cEntry, styles.num, styles.toEnd, styles.second)}>{hidden ? HIDDEN_AMOUNT : row.averageEntry ?? <span title="Private or incomplete history" aria-label="Average unavailable">—</span>}</td> : null}
     {columns.profit ? <td className={clsx(styles.cProfit, styles.num, styles.toEnd)} data-dir={hidden ? undefined : row.profit?.direction}>
       {hidden ? HIDDEN_AMOUNT : row.profit?.text ?? dash}
     </td> : null}
@@ -111,9 +112,9 @@ function HolderName({ row }: Readonly<{ row: HolderRow }>) {
   if (row.address !== null) {
     // "Copy address", not "Copy 0xab…cd": `CopyAddress` already reads the name first, so naming it
     // again in the action made the button announce the same address twice in a row.
-    return <CopyAddress value={row.address} name={row.name} copyLabel="Copy address" inline />;
+    return <><WalletIcon className={styles.walletMark} /><CopyAddress value={row.address} name={row.name} copyLabel="Copy address" inline /></>;
   }
-  const name = <>{row.name}{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
+  const name = <><Avatar accountId={row.key} avatarUrl={row.avatar} size={24} /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
   return row.path === null ? <span className={styles.holderName}>{name}</span>
     : <Link className={styles.holderName} href={row.path}>{name}</Link>;
 }

@@ -97,6 +97,7 @@ function activitySource(page: CoinPage, market: BrowserMarket | null, options: A
     explorer: options.explorer,
     anchor: options.anchor,
     livePools: marketPools(page),
+    publicStartMs: Number(sectionData(page.curve)?.launch.publicStartMs ?? NaN),
   };
 }
 

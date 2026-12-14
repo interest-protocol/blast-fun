@@ -3,7 +3,7 @@ import { isActivityTrade, type ActivityRow, type IndexedTradeLabel } from "@blas
 export type WalletLabel = "deployer" | IndexedTradeLabel;
 
 export const WALLET_LABELS = {
-  deployer: { name: "Deployer", detail: "This wallet launched the coin." },
+  deployer: { name: "Dev", detail: "This wallet launched the coin." },
   whale: { name: "Whale", detail: "This trade met Blast’s large-trade threshold or the wallet held a large share of this coin when it traded." },
   sniper: { name: "Sniper", detail: "This wallet bought on the curve in the first 60 seconds of public trading." },
 } as const;

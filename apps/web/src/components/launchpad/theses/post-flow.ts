@@ -24,6 +24,7 @@ export async function postThesis({
   draft,
   launchId,
   signer: kind,
+  active,
   signers,
   idempotencyKey,
   publish = publishThesis,
@@ -31,6 +32,7 @@ export async function postThesis({
   draft: ComposerDraft;
   launchId: string;
   signer: SignerKind;
+  active?: Readonly<{ address: string; current(): boolean }>;
   signers: SignerSource;
   /** Kept for one draft, so Retry cannot post it twice. */
   idempotencyKey?: string;
@@ -44,13 +46,24 @@ export async function postThesis({
   try {
     const signer = await signers.connect(kind);
     address = signer.address;
+    const matches = () => signer.kind === kind && signer.isConnectedAccount?.() !== false &&
+      (!active || (active.address === address && active.current()));
+    const changed = "Your active wallet changed. Nothing was posted.";
+    if (!matches()) return problem(changed);
     if (kind === "privy") {
       const accessToken = (await signer.accessToken?.()) ?? null;
+      if (!matches()) return problem(changed);
       if (!accessToken) return problem(`Privy returned no session for this sign-in. Sign in again. ${NOTHING}`, "unauthorized");
       credential = { kind: "privy", accessToken };
     } else {
       if (!signer.signPersonalMessage) return problem(`This wallet cannot sign a message, so it cannot prove itself to Blast. ${NOTHING}`, "signer-unavailable");
-      credential = { kind: "wallet", address, signPersonalMessage: signer.signPersonalMessage };
+      const sign = signer.signPersonalMessage;
+      credential = { kind: "wallet", address, async signPersonalMessage(message) {
+        if (!matches()) throw new Error(changed);
+        const signature = await sign(message);
+        if (!matches()) throw new Error(changed);
+        return signature;
+      } };
     }
   } catch (error) {
     if (isWalletRejection(error)) return problem(`Signing in was cancelled. ${NOTHING}`, undefined, "cancelled");

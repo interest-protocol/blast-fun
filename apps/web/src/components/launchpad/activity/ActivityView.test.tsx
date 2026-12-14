@@ -325,7 +325,9 @@ test("compact trades preserve delayed-data warnings and keep lifecycle records i
   assert.match(html, /aria-label="Recent trades"/);
   const preview = html.match(/<ol[^>]*aria-label="Recent trades"[^>]*>(.*?)<\/ol>/s)?.[1] ?? "";
   assert.equal((preview.match(/<li\b/g) ?? []).length, 4);
-  assert.match(text(html), /Launch activity/);
+  assert.doesNotMatch(text(html), /Launch activity/);
+  assert.match(text(html), /Swaps Events Flow/);
+  assert.match(text(html), /Type · Age Trader USD/);
   assert.doesNotMatch(text(html), /Lifecycle:|Migration allocation|Net SUI flow/);
 });
 
@@ -469,8 +471,8 @@ test("recent buys and sells show both amounts in their own units", () => {
     { ...sell, amounts: { meme: 2_500_000n, quote: 370_000_000n } },
   ];
   const html = render({ compact: true, activity: { ...state, view: { ...state.view!, rows } } });
-  assert.match(text(html), /9\.51M FROGGY for 100 SUI/);
-  assert.match(text(html), /2\.5 FROGGY for 0\.37 SUI/);
+  assert.match(text(html), /9\.51M 100/);
+  assert.match(text(html), /2\.5 0\.37/);
   assert.match(html, /Inspect full FROGGY amount: 9,510,000 FROGGY/);
 });
 
@@ -621,12 +623,24 @@ test("the trade address explains every matching wallet icon on buys and sells", 
   const history = { ...state, view: { ...state.view!, rows: [tagged, { ...row, kind: "venue_buy" as const, position: "1:0:0:0" }] } };
   for (const compact of [true, false]) {
     const html = render({ compact, activity: history }, row.actor);
-    assert.match(html, /Deployer\. This wallet launched the coin\./);
+    assert.match(html, /Dev\. This wallet launched the coin\./);
     assert.match(html, /Whale\. This trade met/);
     assert.match(html, /Sniper\. This wallet bought/);
     assert.match(html, /data-wallet-label="deployer".*data-wallet-label="whale".*data-wallet-label="sniper"/);
     const unknown = render({ compact, activity: history });
-    assert.doesNotMatch(unknown, /Deployer\.|data-wallet-label="deployer"/);
+    assert.doesNotMatch(unknown, /Dev\.|data-wallet-label="deployer"/);
     assert.match(unknown, /data-wallet-label="whale".*data-wallet-label="sniper"/);
   }
+});
+
+test("trade columns use exact USDC fills and keep events separate", () => {
+  const state = activity("migrated");
+  const buy = state.view!.rows.find(row => row.kind === "venue_buy")!;
+  const rows = [{ ...buy, amounts: { meme: 2_000_000n, quote: 4_000_000n } }];
+  const output = text(render({ compact: true, units: { ...UNITS, quoteType: CREATE_QUOTE_TYPE, quoteSymbol: "USDC", quoteDecimals: 6 },
+    activity: { ...state, view: { ...state.view!, rows } } }));
+  assert.match(output, /Swaps Events Flow/);
+  assert.match(output, /Type · Age Trader USD FROGGY USDC Price Txn/);
+  assert.match(output, /\$4(?:\.00)? 2 4 \$2/);
+  assert.doesNotMatch(output, /Launch activity/);
 });

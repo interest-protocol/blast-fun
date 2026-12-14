@@ -21,7 +21,7 @@ export function WalletAddress({ address, row, label, children, onInspect }: Read
   const tags = labels.map((key) => WALLET_LABELS[key]);
   const description = tags.map(({ name, detail }) => `${name}. ${detail}`).join(" ");
   return <InspectValue value={address} label={label} description={description} onOpenChange={onInspect}>
-    {children ?? shortAddress(address)}
+    <span className={styles.walletLabel}>{children ?? shortAddress(address)}</span>
     {tags.length > 0 && <span className={styles.walletIcons} aria-hidden="true">{labels.map(key => <WalletLabelIcon key={key} label={key} />)}</span>}
   </InspectValue>;
 }

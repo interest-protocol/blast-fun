@@ -519,3 +519,24 @@ test("provisional rows stay bounded: one page at most, none on a link's list, an
     [...Array.from({ length: 10 }, (_, index) => READ_THROUGH + 40 - index), READ_THROUGH + 30],
   );
 });
+
+test("the first minute of curve buys shares one classification read for Sniper badges", async () => {
+  const { hub, listener } = fakeHub();
+  const clock = fakeClock();
+  const reads: number[] = [];
+  let checkpoint = READ_THROUGH;
+  const feed: LiveActivityFeed = {
+    addLive: () => true, readThrough: () => checkpoint,
+    refresh: async (_manual, at) => { reads.push(checkpoint = at!); return true; },
+  };
+  const stop = followLiveTrades({ hub, launchId: LAUNCH, pools: [CURVE_POOL_KEY], expected: null,
+    feed, publicStartMs: NOW, recentOnly: true, onState: () => {}, schedule: clock.schedule, now: clock.now, random: () => 0 });
+  for (let i = 1; i <= 3; i++) listener().trade!(frame(CURVE_POOL_KEY, READ_THROUGH + i));
+  assert.equal(clock.timers.length, 1);
+  clock.fire();
+  await settle();
+  assert.deepEqual(reads, [READ_THROUGH + 3]);
+  listener().trade!(frame(CURVE_POOL_KEY, READ_THROUGH + 4, { timestampMs: NOW + 60_000 }));
+  assert.equal(clock.timers.length, 0);
+  stop();
+});
