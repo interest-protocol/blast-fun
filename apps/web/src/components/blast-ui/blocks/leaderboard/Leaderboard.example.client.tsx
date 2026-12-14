@@ -21,8 +21,13 @@ const loaders = {
   },
 };
 
+const exampleNames = new Map([
+  [players[1]!.wallet, "long-leaderboard-name.sui"],
+  [players[3]!.wallet, "blezzed.sui"],
+]);
+
 export function ExampleBoard({ state }: { state: keyof typeof loaders }) {
-  return <Leaderboard load={loaders[state]} />;
+  return <Leaderboard load={loaders[state]} exampleNames={exampleNames} />;
 }
 
 export function ExampleCard({ state }: { state: "owner" | "win" | "loss" }) {
@@ -39,7 +44,7 @@ export function ExampleCard({ state }: { state: "owner" | "win" | "loss" }) {
 export function ExampleHistory() {
   return (
     <div className={styles.page}>
-      <History p={{ ...players[1]!, wins: 0, losses: 0 }} checkpoint="1" />
+      <History suiName={exampleNames.get(players[1]!.wallet)} p={{ ...players[1]!, wins: 0, losses: 0 }} checkpoint="1" />
     </div>
   );
 }

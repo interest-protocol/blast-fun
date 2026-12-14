@@ -683,7 +683,12 @@
   gap: 0.25rem;
   min-width: 0;
 }
-.ownerName:has(a) strong {
+.ownerName > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ownerName:has(a, span) strong {
   font: 500 0.875rem/1rem var(--font);
   color: var(--muted);
 }

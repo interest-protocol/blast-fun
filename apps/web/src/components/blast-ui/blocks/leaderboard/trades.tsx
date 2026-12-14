@@ -36,7 +36,7 @@ import { SplitBar } from "#web/components/blast-ui/SplitBar";
 import { Seg } from "#web/components/blast-ui/kit/Seg";
 import { EmptyState } from "#web/components/blast-ui/EmptyState";
 import { circulation, details, publicX } from "./feed";
-import { sales, money, compactPnl, type Player } from "./scores";
+import { sales, money, compactPnl, nameOf, type Player } from "./scores";
 import { Face } from "./Face";
 import { TradeCard } from "./TradeCard";
 import type {
@@ -44,7 +44,15 @@ import type {
   SmartMoneyPage,
 } from "@blast/core/modules/social/contracts/smart-money.ts";
 
-function Trader({ p, checkpoint }: { p: Player; checkpoint: string }) {
+function Trader({
+  p,
+  checkpoint,
+  suiName,
+}: {
+  p: Player;
+  checkpoint: string;
+  suiName?: string;
+}) {
   const [handle, link] = useState<string>();
   useEffect(() => {
     const ctrl = new AbortController();
@@ -72,6 +80,7 @@ function Trader({ p, checkpoint }: { p: Player; checkpoint: string }) {
               @{p.callsign}
             </a>
           )}
+          {!p.callsign && suiName && <span title={suiName}>{suiName}</span>}
           <strong title={p.wallet}>{shortAddress(p.wallet)}</strong>
         </div>
         <CopyControl
@@ -333,13 +342,26 @@ function Placeholders({ count }: { count: number }) {
     </SkeletonRegion>
   );
 }
+// Hide profile attribution until the public history confirms it can still be shown.
+function traderIdentity(
+  p: Player,
+  suiName: string | undefined,
+  page: SmartMoneyPage | undefined,
+) {
+  return page
+    ? { p, suiName }
+    : { p: { ...p, callsign: null, avatarUrl: null }, suiName: undefined };
+}
+
 type Kind = "wins" | "losses";
 export function History({
   p,
+  suiName,
   checkpoint,
   onWithdrawn,
 }: {
   p: Player;
+  suiName?: string;
   checkpoint: string;
   onWithdrawn?: (wallet: string) => void;
 }) {
@@ -352,6 +374,7 @@ export function History({
   const [attempt, retry] = useState(0);
   const [more, setMore] = useState<"ready" | "loading" | "failed">("ready");
   const page = data[filter];
+  const trader = traderIdentity(p, suiName, page);
   const total = filter === "wins" ? p.wins : p.losses;
   const rows = Math.min(2, Math.max(1, p.wins, p.losses));
   const fills = sales(page?.trades ?? [], filter);
@@ -427,11 +450,11 @@ export function History({
   return (
     <section
       className={styles.detail}
-      aria-label={"Trades by " + shortAddress(p.wallet)}
+      aria-label={"Trades by " + nameOf(trader.p, trader.suiName)}
     >
       <Trader
-        key={page ? (p.callsign ?? p.wallet) : p.wallet}
-        p={page ? p : { ...p, callsign: null, avatarUrl: null }}
+        key={trader.p.callsign ?? p.wallet}
+        {...trader}
         checkpoint={checkpoint}
       />
       <div className={styles.tradeTools}>

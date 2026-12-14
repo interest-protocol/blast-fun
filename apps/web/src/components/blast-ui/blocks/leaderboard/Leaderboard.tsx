@@ -1,7 +1,10 @@
 "use client";
 import styles from "./Leaderboard.module.css";
 import clsx from "clsx";
-import { shortAddress } from "@blast/core/web/format.ts";
+import { useQueries } from "@tanstack/react-query";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
+import { confirmedNameQuery } from "./name-query";
 import {
   useCallback,
   useState,
@@ -44,7 +47,19 @@ type Select = {
   selected?: Player;
   select: (p: Player) => void;
 };
-function Podium({ players, selected, select }: Select) {
+type Names = ReadonlyMap<string, string>;
+type Observe = ReturnType<typeof useRowsInView>[1];
+
+function Podium({
+  players,
+  selected,
+  select,
+  names,
+  observe,
+}: Select & {
+  names: Names;
+  observe: Observe;
+}) {
   return (
     <Effects>
       <div className={styles.stage}>
@@ -60,7 +75,13 @@ function Podium({ players, selected, select }: Select) {
         </div>
         <div className={styles.stands}>
           {players.slice(0, 3).map((p) => (
-            <div className={styles.stand} key={p.wallet} data-place={p.rank}>
+            <div
+              className={styles.stand}
+              key={p.wallet}
+              ref={observe}
+              data-stat={p.wallet}
+              data-place={p.rank}
+            >
               <div className={styles.champ}>
                 <Helmet rank={p.rank} />
               </div>
@@ -68,8 +89,11 @@ function Podium({ players, selected, select }: Select) {
                 <span className={styles.place}>#{p.rank}</span>
                 <div className={styles.podiumName}>
                   <Face p={p} />
-                  <b className={styles.handle} title={nameOf(p)}>
-                    {nameOf(p)}
+                  <b
+                    className={styles.handle}
+                    title={nameOf(p, names.get(p.wallet))}
+                  >
+                    {nameOf(p, names.get(p.wallet))}
                   </b>
                 </div>
                 <strong title={money(p.realizedUsd)}>
@@ -83,7 +107,7 @@ function Podium({ players, selected, select }: Select) {
                   size="md"
                   variant="ghost"
                   aria-expanded={selected === p}
-                  aria-label={"Trades for " + nameOf(p)}
+                  aria-label={"Trades for " + nameOf(p, names.get(p.wallet))}
                   onPointerDown={(event) => {
                     if (
                       event.pointerType === "mouse" &&
@@ -116,10 +140,12 @@ function Podium({ players, selected, select }: Select) {
 // wallet’s measured content height without replaying the entrance.
 function PodiumHistory({
   p,
+  suiName,
   checkpoint,
   onWithdrawn,
 }: {
   p: Player;
+  suiName: string | undefined;
   checkpoint: string;
   onWithdrawn: (wallet: string) => void;
 }) {
@@ -138,6 +164,7 @@ function PodiumHistory({
     <div ref={box} className={styles.podiumHistory}>
       <History
         onWithdrawn={onWithdrawn}
+        suiName={suiName}
         key={identity}
         p={p}
         checkpoint={checkpoint}
@@ -152,7 +179,32 @@ function Standings({
   select,
   checkpoint,
   onWithdrawn,
-}: Select & { checkpoint: string; onWithdrawn: (wallet: string) => void }) {
+  exampleNames,
+}: Select & {
+  checkpoint: string;
+  onWithdrawn: (wallet: string) => void;
+  exampleNames?: Names;
+}) {
+  const [visible, observe] = useRowsInView(!exampleNames);
+  const lookups = useQueries(
+    {
+      queries: players.map((p) => ({
+        ...confirmedNameQuery(p.wallet),
+        enabled:
+          !exampleNames &&
+          !p.callsign &&
+          (visible?.has(p.wallet) || selected === p),
+        refetchInterval: interval,
+      })),
+    },
+    useAppQueryClient(),
+  );
+  const resolved = new Map<string, string>();
+  lookups.forEach((result, index) => {
+    if (result.isSuccess && result.data && !result.isStale)
+      resolved.set(players[index]!.wallet, result.data);
+  });
+  const names = exampleNames ?? resolved;
   const firstRow = 4;
   // Resolve the closing wallet against the latest public list. Base UI
   // unmounts its content as soon as the exit transition finishes.
@@ -164,6 +216,7 @@ function Standings({
       {shown && (
         <PodiumHistory
           onWithdrawn={onWithdrawn}
+          suiName={names.get(shown.wallet)}
           p={shown}
           checkpoint={checkpoint}
         />
@@ -172,12 +225,13 @@ function Standings({
   );
   return (
     <div className={styles.board}>
-      <Podium {...{ players, selected, select }} />
+      <Podium {...{ players, selected, select, names, observe }} />
       <div className={styles.split}>
         <div className={surface}>
           {/* Keep the same disclosure mounted across podium switches and rank changes. */}
           {players.flatMap((p) => {
             const open = selected === p;
+            const label = nameOf(p, names.get(p.wallet));
             const row = (
               <Fragment key={p.wallet}>
                 {p.rank === firstRow && (
@@ -197,18 +251,18 @@ function Standings({
                       styles.entry,
                       open && styles.selected,
                     )}
+                    ref={observe}
+                    data-stat={p.wallet}
                     data-place={p.rank}
                   >
                     <b className={styles.rank}>{p.rank}</b>
                     <div className={styles.identity}>
                       <Face p={p} />
                       <div>
-                        <b title={nameOf(p)}>
-                          <span className={styles.fullName}>{nameOf(p)}</span>
+                        <b title={label}>
+                          <span className={styles.fullName}>{label}</span>
                           <span className={styles.shortName}>
-                            {p.callsign
-                              ? nameOf(p)
-                              : shortAddress(p.wallet, 4, 3)}
+                            {nameOf(p, names.get(p.wallet), true)}
                           </span>
                         </b>
                         <span className={styles.mini}>
@@ -230,7 +284,7 @@ function Standings({
                       data-row-disclosure=""
                       size="sm"
                       iconOnly
-                      aria-label={"Trades for " + nameOf(p)}
+                      aria-label={"Trades for " + label}
                       onPointerDown={(event) => {
                         if (
                           event.pointerType === "mouse" &&
@@ -267,7 +321,9 @@ function Standings({
 
 export function Leaderboard({
   load = leaderboard,
+  exampleNames,
 }: {
+  exampleNames?: Names;
   load?: typeof leaderboard;
 }) {
   const [page, set] = useState<SmartMoneyPage>();
@@ -406,7 +462,7 @@ export function Leaderboard({
           </SkeletonRegion>
         ) : players.length ? (
           <Standings
-            {...{ players, selected, select }}
+            {...{ players, selected, select, exampleNames }}
             onWithdrawn={onWithdrawn}
             checkpoint={page.checkpoint}
           />

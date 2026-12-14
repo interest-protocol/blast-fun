@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { confirmedNameQuery } from "./name-query";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import styles from "./Leaderboard.module.css";
 import { useTradeOwner } from "./card-session";
@@ -219,26 +222,18 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
 }
 
 function useCardIdentity(wallet: string, callsignValue: string | null) {
-  const [identity, identify] = useState<{
-    wallet: string;
-    name: string | null;
-  }>();
-  useEffect(() => {
-    let current = true;
-
-    resolveCardName(wallet)
-      .then((name) => {
-        if (current) identify({ wallet: wallet, name });
-      })
-      .catch(() => {
-        if (current) identify({ wallet: wallet, name: null });
-      });
-    return () => {
-      current = false;
-    };
-  }, [wallet]);
-  const resolving = identity?.wallet !== wallet;
-  const name = resolving ? null : identity.name;
+  const lookup = useQuery(
+    {
+      ...confirmedNameQuery(wallet),
+      // Export checks the current mapping even if the board has a cached label.
+      refetchOnMount: "always",
+      refetchOnWindowFocus: false,
+    },
+    useAppQueryClient(),
+  );
+  const resolving = lookup.isFetching;
+  const name =
+    lookup.fetchStatus === "idle" && lookup.isSuccess ? lookup.data : null;
   const callsign = callsignValue ? "@" + callsignValue : null;
   const label = callsign ?? name ?? shortAddress(wallet);
   const sublabel = callsign && name ? name : null;
@@ -288,11 +283,6 @@ function supportsImageShare() {
       files: [new File([""], "blast-trade.png", { type: "image/png" })],
     }) ?? false
   );
-}
-
-async function resolveCardName(wallet: string) {
-  const { confirmedName } = await import("./names");
-  return confirmedName(wallet);
 }
 
 function ExportActions({

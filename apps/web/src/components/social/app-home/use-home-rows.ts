@@ -18,7 +18,8 @@ import { useHomeTradingPortfolio } from "./use-trading-portfolio";
 import { followingPools } from "./app-home-following";
 import { rowPool, statKey } from "./app-home-live";
 import { liveFigures, type LiveInputs, type QuickPay, type TrendingWindow } from "./app-home-model";
-import { type HomeTradeHistory, useHomeTrades, useRowsInView } from "./use-home-board";
+import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
+import { type HomeTradeHistory, useHomeTrades } from "./use-home-board";
 import { poolLive, usePoolStats } from "./use-following-live";
 
 /** Live figures for a list of Home rows outside the board: curve pools in view and graduated prices. */
