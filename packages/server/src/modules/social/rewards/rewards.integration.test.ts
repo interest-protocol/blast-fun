@@ -348,12 +348,12 @@ const LEAVES: readonly Leaf[] = [
 function relayReader(state: {
   failing: boolean;
   calls: string[][];
-}): RewardsWaitingReader {
+}, leaves: readonly Leaf[] = LEAVES): RewardsWaitingReader {
   return async (wallets) => {
     state.calls.push([...wallets]);
     if (state.failing) throw new Error("Daily waiting reader is unavailable");
     const byPresale = new Map<string, WaitingAllocation[]>();
-    for (const leaf of LEAVES.filter((row) =>
+    for (const leaf of leaves.filter((row) =>
       wallets.includes(row.beneficiary),
     )) {
       const list = byPresale.get(leaf.presale) ?? [];
@@ -433,6 +433,7 @@ type Fixture = Readonly<{
 async function withFixture(
   run: (fixture: Fixture) => Promise<void>,
   network: string | null = FIXTURE_NETWORK,
+  leaves: readonly Leaf[] = LEAVES,
 ): Promise<void> {
   const database = await freshTestDatabase();
   const { url } = database;
@@ -481,7 +482,7 @@ async function withFixture(
       wallets: accounts,
       database: () => primary,
       network,
-      waiting: () => relayReader(relay),
+      waiting: () => relayReader(relay, leaves),
       now: () => NOW,
     });
     await run({
@@ -523,6 +524,36 @@ async function refused(
 
 const digestsOf = (body: SocialRewardsPage) =>
   body.payouts.map((row) => row.digest);
+
+test("current reward estimates require every waiting source and both nonzero legs", { skip }, async () => {
+    await withFixture(async ({ get, admin }) => {
+      const body = await page(await get());
+      const priceBoth = () => admin.query(`INSERT INTO blast_infra_fixture.prices(coin_type, usd_price, as_of_ms, source)
+        SELECT coin_type, 1, $1, 'pool' FROM blast_infra_fixture.coin_metadata
+        ON CONFLICT (coin_type) DO UPDATE SET usd_price=1, as_of_ms=$1`, [NOW]);
+      await priceBoth();
+      const valued = await page(await get("?valuation=current"));
+      assert.deepEqual(valued.payouts, body.payouts);
+      assert.equal(valued.waiting_complete, true);
+      assert.ok(valued.coins?.length);
+      assert.ok(valued.coins.every(coin => coin.current_usd));
+      const values = (result: typeof valued, id: string) => result.coins?.find(coin => coin.presale_id === id)?.current_usd;
+      assert.deepEqual(values(valued, MIGR), { received: "2819.3", next: "410", unpayable: null });
+      assert.deepEqual(values(valued, AGED), { received: "257.35", next: "95.14", unpayable: "0.000005005" });
+      await admin.query("DELETE FROM blast_infra_fixture.prices WHERE coin_type IN (SELECT meme_type FROM blast_infra_fixture.vaults)");
+      const quoteOnly = await page(await get("?valuation=current"));
+      assert.deepEqual(values(quoteOnly, AGED), { received: null, next: null, unpayable: null });
+      await priceBoth();
+      await admin.query("DELETE FROM blast_infra_fixture.prices WHERE coin_type IN (SELECT quote_type FROM blast_infra_fixture.vaults)");
+      const memeOnly = await page(await get("?valuation=current"));
+      assert.deepEqual(values(memeOnly, AGED), { received: null, next: null, unpayable: null });
+      assert.equal(values(memeOnly, MIGR)?.next, "410");
+      await admin.query("DELETE FROM blast_infra_fixture.coin_metadata WHERE coin_type IN (SELECT meme_type FROM blast_infra_fixture.vaults)");
+      const missing = await page(await get("?valuation=current"));
+      assert.equal(missing.waiting_complete, false);
+    }, FIXTURE_NETWORK, LEAVES.filter(leaf => VAULT_IDS.has(leaf.presale)).map(leaf =>
+      leaf.roundId === ROUND.migr3 ? { ...leaf, quote: "0" } : leaf));
+});
 
 test(
   "OA-45: the first page — every wallet's payouts newest first by chain position, who sent each, and the per-sale summary",
