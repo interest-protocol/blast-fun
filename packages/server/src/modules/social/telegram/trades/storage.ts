@@ -10,12 +10,13 @@ import {
 import type { Order, OrderInput } from "../manual-store.ts";
 import { validCheckpoint, type Outcome, type Receipt } from "../execution-receipt.ts";
 import type { TelegramLink } from "../store.ts";
+import { VERIFIED } from "../wallet/projection.ts";
 
 export interface OrderStore {
   create(link: TelegramLink, input: OrderInput, requestId: string): Promise<Order | null>;
   get(link: TelegramLink, id: string): Promise<Order | null>;
   claim(link: TelegramLink, id: string): Promise<Order | null>;
-  reviewPaper(link: TelegramLink, id: string): Promise<boolean>;
+  reviewPaper(link: TelegramLink, id: string, expected?: "open" | "reviewed"): Promise<boolean>;
   claimPaper(link: TelegramLink, id: string): Promise<Order | null>;
   finishPaper(
     link: TelegramLink,
@@ -61,10 +62,19 @@ const ORDER = `(${INPUT} || jsonb_build_object('id',o.id, 'status',o.status, 'di
      ELSE '{}'::jsonb END)`;
 const SAME_GRANT = `o.bot_id = l.bot_id AND o.account_id = l.account_id AND o.grant_id = l.grant_id
   AND o.telegram_id = l.telegram_id`;
-const ACTIVE = `((o.mode = 'paper' AND o.wallet_address <> l.address) OR
-  (o.mode = 'live' AND EXISTS (SELECT 1 FROM social_telegram_wallets w
+// The grant lock serializes paper transitions with projection replacement.
+// Fetching a card may see an expired check so confirmation can close it as
+// failed. Every positive transition also requires a fresh check at the write.
+const FRESH = `p.verified_at <= clock_timestamp()
+  AND p.verified_at > clock_timestamp() - interval '5 minutes'`;
+const PAPER_BINDING = `SELECT 1 FROM social_telegram_wallet_projection p
+  WHERE p.grant_id = l.grant_id AND p.generation = o.paper_wallet_generation
+    AND p.address = o.wallet_address AND ${VERIFIED}`;
+const PAPER_ACTIVE = `EXISTS (${PAPER_BINDING} AND ${FRESH})`;
+const LIVE_ACTIVE = `(o.mode = 'live' AND EXISTS (SELECT 1 FROM social_telegram_wallets w
     WHERE w.bot_id = o.bot_id AND w.account_id = o.account_id AND w.grant_id = o.grant_id
-      AND w.wallet_id = o.wallet_id AND w.address = o.wallet_address AND w.activation_id = o.activation_id)))`;
+      AND w.wallet_id = o.wallet_id AND w.address = o.wallet_address AND w.activation_id = o.activation_id))`;
+const ACTIVE = `((o.mode = 'paper' AND ${PAPER_ACTIVE}) OR ${LIVE_ACTIVE})`;
 
 function validQuote(link: TelegramLink, input: OrderInput, requestId: string) {
   if (
@@ -139,7 +149,8 @@ export function createOrderStore(
   { botId, current, keys, withGrant }: Access,
 ): OrderStore {
   const owned = `${current} AND ${SAME_GRANT}`;
-  const authorized = `${owned} AND o.id = $6 AND ${ACTIVE} AND o.expires_at > clock_timestamp()`;
+  const unexpired = `${owned} AND o.id = $6 AND o.expires_at > clock_timestamp()`;
+  const authorized = `${unexpired} AND ${ACTIVE}`;
   async function claim(link: TelegramLink, id: string, mode: Order["mode"]) {
     if (!UUID.test(id)) return null;
     const reviewed = mode === "paper" ? "reviewed" : "open";
@@ -159,12 +170,16 @@ export function createOrderStore(
         const claimed = await db.write<Row>(
           TABLE,
           `
-          UPDATE social_telegram_orders o SET status = CASE WHEN o.mode='paper' THEN 'simulating' ELSE 'signing' END
-          FROM social_telegram_links l WHERE ${authorized} AND o.status=$8 AND o.mode = $7
+          UPDATE social_telegram_orders o SET status = CASE
+            WHEN o.mode='live' THEN 'signing'
+            WHEN ${PAPER_ACTIVE} THEN 'simulating' ELSE 'failed' END
+          FROM social_telegram_links l WHERE ${unexpired} AND o.status=$8 AND o.mode = $7
+            AND (o.mode='paper' OR ${LIVE_ACTIVE})
           RETURNING ${ORDER} AS receipt`,
           [...keys(link), id, mode, reviewed],
         );
-        return claimed.rows[0]?.receipt ?? null;
+        const order = claimed.rows[0]?.receipt;
+        return order && order.status !== "failed" ? order : null;
       });
     } catch (error) {
       if (
@@ -186,13 +201,16 @@ export function createOrderStore(
           `
           INSERT INTO social_telegram_orders AS o (bot_id, account_id, telegram_id, grant_id,
             request_id, mode, wallet_id, wallet_address, activation_id, side, launch_id, symbol,
-            coin_type, slippage_bps, limit_price, amount, minimum, output)
+            coin_type, slippage_bps, limit_price, amount, minimum, output, paper_wallet_generation)
           SELECT l.bot_id, l.account_id, l.telegram_id, l.grant_id, $6, $7, $8, $9, w.activation_id,
-            $10, $11, $12, $13, $14, $15, $16, $17, $18
+            $10, $11, $12, $13, $14, $15, $16, $17, $18, p.generation
           FROM social_telegram_links l LEFT JOIN social_telegram_wallets w
             ON $7 = 'live' AND w.bot_id = l.bot_id AND w.account_id = l.account_id AND w.grant_id = l.grant_id
               AND w.wallet_id = $8 AND w.address = $9
-          WHERE ${current} AND (($7 = 'paper' AND l.address <> $9) OR w.activation_id IS NOT NULL)
+          LEFT JOIN social_telegram_wallet_projection p
+            ON $7 = 'paper' AND p.grant_id = l.grant_id AND p.address = $9
+          WHERE ${current} AND (w.activation_id IS NOT NULL OR
+            (p.generation IS NOT NULL AND ${VERIFIED} AND ${FRESH}))
           ON CONFLICT (grant_id, request_id) DO NOTHING RETURNING ${ORDER} AS receipt`,
           [
             ...keys(link),
@@ -231,7 +249,8 @@ export function createOrderStore(
         "social",
         `
         SELECT ${ORDER} AS receipt FROM social_telegram_orders o, social_telegram_links l
-        WHERE ${authorized} AND o.status IN ('open','reviewed')`,
+        WHERE ${unexpired} AND o.status IN ('open','reviewed')
+          AND ((o.mode='paper' AND EXISTS (${PAPER_BINDING})) OR ${LIVE_ACTIVE})`,
         [...keys(link), id],
       );
       return result.rows[0]?.receipt ?? null;
@@ -240,9 +259,17 @@ export function createOrderStore(
     claim: (link, id) => claim(link, id, "live"),
     claimPaper: (link, id) => claim(link, id, "paper"),
 
-    async reviewPaper(link, id) {
+    async reviewPaper(link, id, expected = "open") {
       if (!UUID.test(id)) return false;
       return withGrant(link, false, async (db) => {
+        if (expected === "reviewed") {
+          const currentReview = await db.read(
+            `SELECT 1 FROM social_telegram_orders o, social_telegram_links l
+             WHERE ${authorized} AND o.mode='paper' AND o.status='reviewed'`,
+            [...keys(link), id],
+          );
+          return currentReview.rowCount === 1;
+        }
         const result = await db.write(
           TABLE,
           `
@@ -267,15 +294,23 @@ export function createOrderStore(
           return false;
       } else if (simulation !== undefined) return false;
       return withGrant(link, false, async (db) => {
-        const result = await db.write(
+        const result = await db.write<{ status: string }>(
           TABLE,
           `
-          UPDATE social_telegram_orders o SET status = $7, simulation_output=$8, simulation_checkpoint=$9
-          FROM social_telegram_links l WHERE ${authorized} AND o.mode='paper' AND o.status='simulating'
-          AND ($8::text IS NULL OR ($8::text)::numeric >= o.minimum::numeric)`,
+          UPDATE social_telegram_orders target SET
+            status = CASE WHEN d.accepted THEN 'simulated' ELSE 'failed' END,
+            simulation_output = CASE WHEN d.accepted THEN $8 END,
+            simulation_checkpoint = CASE WHEN d.accepted THEN $9 END
+          FROM (
+            SELECT o.id, ($7 = 'simulated' AND ${PAPER_ACTIVE}) AS accepted
+            FROM social_telegram_orders o, social_telegram_links l
+            WHERE ${unexpired} AND o.mode='paper' AND o.status='simulating'
+              AND ($8::text IS NULL OR ($8::text)::numeric >= o.minimum::numeric)
+            FOR UPDATE OF o
+          ) d WHERE target.id = d.id RETURNING target.status`,
           [...keys(link), id, status, simulation?.output ?? null, simulation?.checkpoint ?? null],
         );
-        return result.rowCount === 1;
+        return result.rows[0]?.status === status;
       });
     },
 

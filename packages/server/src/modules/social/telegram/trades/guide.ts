@@ -182,7 +182,7 @@ export function createTradeGuide({ store, market, access, wallet }: Options) {
       if (
         action === "wallet" &&
         (await recheck(link, order)) &&
-        (order.status === "reviewed" || (await store.reviewPaper(link, id)))
+        (await store.reviewPaper(link, id, order.status === "reviewed" ? "reviewed" : "open"))
       ) {
         return reviewCard(order, true);
       }
