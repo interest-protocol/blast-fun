@@ -547,3 +547,21 @@ test("WAL drafts retain explicit amounts across coin switches and publish with n
   const list: CreateAllowlistSummary = { allowlist_id: "00000000-0000-4000-8000-000000000001", root: "ab".repeat(32), leaf_count: 1_000, min_cap: 100, max_cap: 5_000, quote_type: CREATE_QUOTE_TYPE };
   assert.ok(messages({ ...draft, eligibility: "allowlist", allowlist_id: list.allowlist_id }, list).includes("join:allowlist:Upload the allowlist again, in WAL"));
 });
+
+test("catalog presales keep the quote and exact raise target through save and transaction preparation", () => {
+  for (const [symbol, target, atoms] of [
+    ["BLUB", 1_234_567_890_123.45, 123_456_789_012_345n],
+    ["LOFI", 1234.56, 1_234_560_000_000n],
+    ["MANIFEST", 1234.56, 1_234_560_000_000n],
+    ["ONE", 1234.56, 1_234_560_000n],
+  ] as const) {
+    const quote = CREATE_QUOTES.find((coin) => coin.symbol === symbol)!;
+    const perWallet = Math.ceil(target / 30_000);
+    const draft = parseDraft({ ...filled(), quote_type: quote.quote_type, target, min_commitment: perWallet, wallet_cap: perWallet });
+    assert.equal(draftQuote(draft).symbol, symbol);
+    assert.ok(!draftIssues(draft, context).some((issue) => issue.path === "target"), symbol);
+    const args = presaleArgs(draft, { ...context, creator: addr("c1"), logoUrl: null, nowMs: 1 });
+    assert.equal(args.quoteType, quote.quote_type);
+    assert.equal(args.raiseTarget, atoms, symbol);
+  }
+});

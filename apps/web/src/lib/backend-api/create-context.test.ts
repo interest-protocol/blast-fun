@@ -18,7 +18,7 @@ test("create SSR forwards the existing session and reads context exactly once", 
     origin: "https://frontend.test", headers: async () => new Headers({ cookie: "synthetic-session=retained", "x-request-id": "synthetic-id" }),
     relay: async (request) => {
       calls++;
-      assert.equal(request.method, "GET"); assert.equal(request.url, "https://frontend.test/api/social/create-context");
+      assert.equal(request.method, "GET"); assert.equal(request.url, "https://frontend.test/api/social/create-context?catalog_quotes=1");
       assert.equal(request.headers.get("cookie"), "synthetic-session=retained");
       assert.equal(request.headers.get("x-request-id"), "synthetic-id");
       return new Response(encodeCreateContext(context));

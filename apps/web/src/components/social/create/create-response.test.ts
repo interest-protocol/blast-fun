@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { blankDraft, CREATE_DEFAULT_FEE_POLICY } from "@blast/core/modules/social/create/model.ts";
-import { fetchDraft, fetchLatestDraftId, recordPublished } from "./create-client.ts";
+import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { deleteDraft, fetchDraft, fetchLatestDraftId, recordPublished, removeCover, requestPublish, saveDraft, uploadCover, uploadLogo } from "./create-client.ts";
 
 const id = "11111111-1111-4111-8111-111111111111";
 const draft = {
@@ -38,4 +39,31 @@ test("published metadata must satisfy the shared response contract", async () =>
   assert.deepEqual(await recordPublished(options({ presale_id: "invalid", metadata: {}, editable: true }), id, "sale"), {
     status: "error", code: "invalid_response", httpStatus: 200, requestId: "create-reference",
   });
+});
+
+test("every presale draft operation opts in to catalog quotes and keeps resume filters", async () => {
+  const urls: URL[] = [];
+  const blub = CREATE_QUOTES.find((coin) => coin.symbol === "BLUB")!;
+  const saved = { ...draft, quotes: [blub.quote_type], draft: { ...blankDraft(blub.quote_type), target: 1_234_567_890_123.45 } };
+  const client = {
+    getAccessToken: async () => "token",
+    fetch: (async (input) => {
+      urls.push(new URL(String(input), "https://blast.test"));
+      return Response.json(saved);
+    }) as typeof fetch,
+  };
+  await fetchLatestDraftId(client);
+  const loaded = await fetchDraft(client, id);
+  assert.deepEqual(loaded, { status: "ok", body: saved, httpStatus: 200 });
+  await saveDraft(client, id, 1, saved.draft);
+  await uploadLogo(client, id, new Blob());
+  await uploadCover(client, id, new Blob());
+  await removeCover(client, id);
+  await requestPublish(client, id, 1, "creator");
+  await recordPublished(client, id, "sale");
+  await deleteDraft(client, id);
+  assert.equal(urls.length, 9);
+  assert.equal(urls[0]!.searchParams.get("limit"), "1");
+  assert.equal(urls[0]!.searchParams.get("resume"), "true");
+  for (const url of urls) assert.deepEqual(url.searchParams.getAll("catalog_quotes"), ["1"], url.pathname);
 });

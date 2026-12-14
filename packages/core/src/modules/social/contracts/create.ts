@@ -219,6 +219,14 @@ export function createMaxSupply(decimals: number): number {
 }
 /** Product bound on dollars (target, caps, minimums): keeps USDC atoms exact and far inside u64. */
 export const CREATE_MAX_USD = 10_000_000_000;
+
+/** Two-decimal quotes such as BLUB need larger unit counts for the same dollar target.
+ * The draft already stores up to 10T units, or 10^15 atoms at this precision. */
+export function presaleMaxTarget(quoteType: string): number {
+  return createQuoteOf(quoteType)?.decimals === 2 ? CREATE_MAX_USD * 1_000 : CREATE_MAX_USD;
+}
+
+export const CREATE_CATALOG_QUOTES_CAPABILITY = "catalog_quotes";
 export const CREATE_NAME_MAX = 32;
 export const CREATE_SYMBOL_MAX = 10;
 export const CREATE_TAGLINE_MAX = SALE_TAGLINE_MAX;
