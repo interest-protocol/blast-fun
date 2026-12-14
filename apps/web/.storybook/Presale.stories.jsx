@@ -2,7 +2,7 @@ import { useLayoutEffect } from 'react';
 import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE } from '@blast/core/modules/social/contracts/create.ts';
 import { CreateForm } from '#web/components/social/create/CreateForm.tsx';
 import { QuotePicker } from '#web/components/social/create/QuoteSheet.tsx';
-import { createStore, useCreateState } from '#web/components/social/create/create-store.ts';
+import { createStore, issuesOf, useCreateState } from '#web/components/social/create/create-store.ts';
 import { cx } from '#web/components/social/create/cx.ts';
 
 export default { title: 'Presale/Raise' };
@@ -20,7 +20,7 @@ function Raise({ offered }) {
     return () => createStore.reset();
   }, [offered]);
   return <div className={cx('createPage')} data-create-page="">
-    <CreateForm state={state} issues={[]} onLogo={() => {}} onList={() => {}} />
+    <CreateForm state={state} issues={issuesOf(state)} onLogo={() => {}} onList={() => {}} />
     <QuotePicker state={state} />
   </div>;
 }
