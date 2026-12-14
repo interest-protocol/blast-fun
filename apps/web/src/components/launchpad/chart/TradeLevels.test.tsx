@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import type { MarketStreamListener, MarketTrade } from "../market-stream-hub.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { levelTape, withLevelHistory, tradeLevels, type Trade } from "../../charts/kline/trade-levels.ts";
 
@@ -9,6 +10,7 @@ const { act, useContext } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartLevels } = await import("../../charts/kline/chart-coin.ts");
 const { labelStart, levelLabels } = await import("../../charts/kline/level-study.ts");
+const { levelStream } = await import("./level-stream.ts");
 const { useTradeLevels } = await import("./use-trade-levels.ts");
 const { TradeLevelSettings } = await import("../../blast-ui/blocks/coin/TradeLevelSettings.tsx");
 const { createTestQueryClient, withQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
@@ -60,6 +62,38 @@ test("the labels separate at identical levels without moving the price or clampi
   assert.ok(b.center - a.center >= 20);
   assert.deepEqual(levelLabels(pair, () => -1, 190), []);
   assert.ok(labelStart(240, 90, [17, 69, 81], 5) > 81);
+});
+
+test("the stream follows only this pool, carries its recovery checkpoint and unsubscribes", () => {
+  const pool = "blast_curve:0x" + "1".repeat(64);
+  let stop = 0;
+  let listener: MarketStreamListener | undefined;
+  const stream = levelStream(pool, null, () => ({
+    subscribe(request) {
+      assert.deepEqual(request.pools, [pool]);
+      listener = request.listener;
+      return { ready: () => true, state: () => "live", stop: () => { stop++; } };
+    },
+  }));
+  const unsubscribe = stream.subscribe(() => {});
+  assert.ok(listener);
+  listener.state("live");
+  listener.fence?.(pool, 11, { lastEvent: 10 });
+  const frame: MarketTrade = { poolKey: pool, checkpoint: 12, summary: null, trade: {
+    ...buy("12:0:0:0", 10n), trader: null, volumeUsd: null, digest: "tx", venueSwap: null, timestampMs: 1,
+  } };
+  listener.trade?.({ ...frame, poolKey: "other" });
+  assert.equal(stream.snapshot().trades.length, 0);
+  listener.trade?.(frame);
+  assert.equal(stream.snapshot().trades.length, 1);
+  listener.state("reconnecting");
+  assert.equal(stream.snapshot().live, false);
+  listener.fence?.(pool, 19, { lastEvent: 18 });
+  listener.state("live");
+  assert.equal(stream.snapshot().through, 19);
+  assert.deepEqual(withLevelHistory([], 19, stream.snapshot().trades), []);
+  unsubscribe();
+  assert.equal(stop, 1);
 });
 
 function Study({ pool }: Readonly<{ pool: string }>) {

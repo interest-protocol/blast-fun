@@ -1,7 +1,7 @@
 .tradeLevels {
   grid-column: 1 / -1;
   display: grid;
-  gap: .375rem;
+  gap: .5rem;
   font-size: .8125rem;
   font-variant-numeric: tabular-nums;
 }
@@ -9,4 +9,4 @@
 .tradeLevels > div:first-child { min-block-size: 44px; font-size: .875rem; }
 .tradeLevels > span, .summary > span { color: var(--ink-2); }
 .levelLoading { block-size: 4rem; }
-.summary { display: grid; gap: .375rem; min-block-size: 4.5rem; align-content: start; }
+.summary { display: grid; gap: .5rem; min-block-size: 4.5rem; align-content: start; }
