@@ -52,7 +52,7 @@ test("the rail is the helmet, Launch, then Home, Swap, Portfolio and Search, the
   assert.ok(places.every((item) => item.classList.contains("navItem") && item.querySelector("svg") && item.querySelector('.navLabel[aria-hidden="true"]')?.textContent === item.getAttribute("aria-label")));
   assert.equal(rail.querySelector("[data-base-ui-tooltip-trigger], [data-popup-open]"), null);
   const foot = [...rail.querySelectorAll(".railFooter > *")];
-  assert.deepEqual(foot.map((item) => item.getAttribute("aria-label")), ["Send feedback", "Theme: switch light or dark", "Notifications"]);
+  assert.deepEqual(foot.map((item) => item.getAttribute("aria-label")), ["Send feedback", "Dark theme", "Notifications"]);
   assert.deepEqual(foot.map((item) => item.querySelector(".navLabel")?.textContent), ["Send feedback", "Theme", "Notifications"]);
   assert.equal(rail.getAttribute("data-open"), null, "the rail rests closed on the first paint");
   assert.equal(rail.querySelector('a[aria-label="Home"]')?.getAttribute("aria-current"), "page");

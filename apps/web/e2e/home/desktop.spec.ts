@@ -502,7 +502,7 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the rail
   const rail = page.getByRole("navigation", { name: "Primary" });
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Blast home", "Launch", "Home", "Swap", "Portfolio", "Search", "Hotkeys", "Send feedback", "Theme: switch light or dark", "Notifications",
+    "Blast home", "Launch", "Home", "Swap", "Portfolio", "Search", "Hotkeys", "Send feedback", "Dark theme", "Notifications",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await rail.getByRole("link", { name: "Portfolio" }).getAttribute("href"), "/portfolio");
@@ -516,16 +516,23 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the rail
   assert.equal(await account.locator("[data-header-wallet], [data-header-profile]").count(), 0, "no account skeleton is left beside Sign in");
 
   assert.equal(await account.getByRole("button", { name: "Preferences" }).count(), 0);
-  const theme = rail.getByRole("button", { name: "Theme: switch light or dark" });
+  const theme = rail.getByRole("button", { name: "Dark theme" });
   const scheme = () => theme.evaluate((button) => getComputedStyle(button).colorScheme);
   const before = await scheme();
+  assert.equal(await theme.getAttribute("aria-pressed"), String(before === "dark"));
   await theme.click();
   await assertEventually(async () => await scheme() !== before, "the rail switches theme");
+  assert.equal(await theme.getAttribute("aria-pressed"), String(before !== "dark"));
   const hotkeys = rail.getByRole("button", { name: "Hotkeys" });
+  assert.equal(await hotkeys.getAttribute("aria-keyshortcuts"), "Shift+?");
   await hotkeys.click();
-  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).waitFor();
+  const guide = page.getByRole("dialog", { name: "Hotkeys", exact: true });
+  await guide.getByRole("button", { name: "Shortcuts hotkey, ?. Change" }).click();
+  await page.keyboard.press("h");
+  await guide.getByRole("button", { name: "Shortcuts hotkey, H. Change" }).waitFor();
   await page.keyboard.press("Escape");
   await assertEventually(() => hotkeys.evaluate((button) => document.activeElement === button), "focus returns to Hotkeys");
+  assert.equal(await hotkeys.getAttribute("aria-keyshortcuts"), "H");
   await rail.getByRole("button", { name: "Send feedback" }).click();
   await page.getByRole("dialog", { name: "Send feedback" }).waitFor();
 });

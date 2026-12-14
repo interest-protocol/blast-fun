@@ -44,7 +44,7 @@ import { useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
 import { AccountBalance, type WalletActions } from "./AccountBalance";
 import type { PortfolioSummaryState } from "./portfolio";
-import { nextTheme, type ThemeSetting } from "./prefs";
+import { nextTheme } from "./prefs";
 import { ShellActionsProvider, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
 import { LaunchPlus, PersonGlyph, TabGlyph } from "./blocks/home/phone/phone-icons.tsx";
@@ -56,9 +56,10 @@ import { useToastAfterReload } from "./reload-toast";
 import { TooltipGroup } from "./TooltipGroup";
 import { useHeaderExtras } from "./header-extras.tsx";
 import { useRailOpen } from "./use-rail-open.ts";
-import { applyTheme, setShellPref, useShellPrefs } from "./use-shell-prefs";
+import { applyTheme, setShellPref, useIsDark, useShellPrefs } from "./use-shell-prefs";
 import { BoardAction } from "./kit/BoardAction.tsx";
 import { KeyboardIcon } from "./blocks/home/desktop/desktop-icons.tsx";
+import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
 
 /**
  * The canonical UI's app shell (the V2 Home boards, 2026-12-02): a flush rail
@@ -446,10 +447,11 @@ function RailLabel({ children, end = false }: Readonly<{ children: ReactNode; en
 
 function RailTools({ onFeedback }: Readonly<{ onFeedback: () => void }>) {
   const { onHotkeys, railKeys } = useHeaderExtras();
+  const dark = useIsDark();
   const className = clsx(styles.navItem, styles.railQuiet);
   return <>
     {onHotkeys && (
-      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={railKeys?.help} aria-label="Hotkeys" className={className} onClick={onHotkeys}>
+      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={railKeys?.help ? keyShortcuts(railKeys.help) : undefined} aria-label="Hotkeys" className={className} onClick={onHotkeys}>
         <KeyboardIcon />
         <RailLabel>Hotkeys</RailLabel>
       </BoardAction>
@@ -458,13 +460,18 @@ function RailTools({ onFeedback }: Readonly<{ onFeedback: () => void }>) {
       <PencilIcon />
       <RailLabel>Send feedback</RailLabel>
     </BoardAction>
+    <Button variant="nav" aria-label="Dark theme" aria-pressed={dark} className={className} onClick={(event) => applyTheme(dark ? "light" : "dark", event.currentTarget)}>
+      <MoonIcon className={styles.themeMoon} />
+      <SunIcon className={styles.themeSun} />
+      <RailLabel>Theme</RailLabel>
+      <RailLabel end>
+        <span className={styles.themeSeg}>
+          <span className={styles.segSun}><SunIcon /></span>
+          <span className={styles.segMoon}><MoonIcon /></span>
+        </span>
+      </RailLabel>
+    </Button>
   </>;
-}
-
-/** Light or dark, from what the trader sees now (an explicit choice, or the system's). */
-function themeAfter(theme: ThemeSetting): ThemeSetting {
-  const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  return dark ? "light" : "dark";
 }
 
 function shellHeaderViewer({
@@ -604,17 +611,6 @@ function ShellFrame({
           <div className={styles.railFooter}>
             <ServiceStatus />
             <RailTools onFeedback={() => setFeedbackOpen(true)} />
-            <Button variant="nav" aria-label="Theme: switch light or dark" className={clsx(styles.navItem, styles.railQuiet)} onClick={(event) => applyTheme(themeAfter(prefs.theme), event.currentTarget)}>
-              <MoonIcon className={styles.themeMoon} />
-              <SunIcon className={styles.themeSun} />
-              <RailLabel>Theme</RailLabel>
-              <RailLabel end>
-                <span className={styles.themeSeg}>
-                  <span className={styles.segSun}><SunIcon /></span>
-                  <span className={styles.segMoon}><MoonIcon /></span>
-                </span>
-              </RailLabel>
-            </Button>
             <NotificationsIconLink
               count={unreadCount}
               subscribeArrivals={subscribeNotificationArrivals}
