@@ -100,7 +100,7 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
       inDecimals: coins.in.decimals,
     },
   );
-  if (input.canSubmit?.() === false) return silentResult(result, client, input.trackPending);
+  if (deps.api.signal?.aborted || input.canSubmit?.() === false) return silentResult(result, client, input.trackPending);
   if (result.status === "fee_required") return walletFeeOffer(result, await deps.suiBalance(signer.address), input, refuse);
   // Filled, refused or sent, a log row was written and the balances may have moved.
   try { deps.moved(); } catch { /* Read refresh cannot change the execution outcome. */ }
