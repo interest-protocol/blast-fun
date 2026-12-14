@@ -42,7 +42,12 @@ const MEMBER = telegramWalletMemberSql("l.account_id", "l.address");
  * never an active link. A late revoke names the old grant and cannot affect a
  * later link, even when both identities are the same.
  */
-export function createTelegramStore(pool: Pool, botId: string): TelegramStore {
+export function createTelegramStore(pool: Pool, botId: string, agent?: { revoke(grant: string): Promise<boolean> }): TelegramStore {
+  async function clear(grant: string) {
+    // Cleanup is secondary. Local access has already been removed and relinking creates a fresh actor.
+    if (agent) await agent.revoke(grant).catch(() => console.error("telegram_agent_cleanup_failed"));
+  }
+
   return {
     async start(accountId, address) {
       const challenge = randomUUID();
@@ -121,15 +126,17 @@ export function createTelegramStore(pool: Pool, botId: string): TelegramStore {
     // If confirmation wins the row lock, the matching challenge still identifies
     // precisely that grant. A subsequent start or relink uses a fresh hash.
     async cancelPending(accountId, challenge) {
-      const result = await autocommitWrite(pool, "social", "social_telegram_links", `
+      const result = await autocommitWrite<"social", { grant_id: string | null }>(pool, "social", "social_telegram_links", `
         DELETE FROM social_telegram_links
-        WHERE bot_id = $1 AND account_id = $2 AND challenge_hash = $3`, [botId, accountId, hash(challenge)]);
+        WHERE bot_id = $1 AND account_id = $2 AND challenge_hash = $3 RETURNING grant_id`, [botId, accountId, hash(challenge)]);
+      if (result.rows[0]?.grant_id) await clear(result.rows[0].grant_id);
       return result.rowCount === 1;
     },
 
     async revoke(grantId) {
       const result = await autocommitWrite(pool, "social", "social_telegram_links",
         "DELETE FROM social_telegram_links WHERE bot_id = $1 AND grant_id = $2", [botId, grantId]);
+      if (result.rowCount) await clear(grantId);
       return result.rowCount === 1;
     },
 

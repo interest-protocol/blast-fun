@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { projectTelegramBalance } from "./balance.ts";
-import { createTelegramHandler, telegramTransport } from "./bot.ts";
+import { createTelegramHandler, telegramTransport, type ManualRequest } from "./bot.ts";
+import { createTelegramQueue } from "./bot-queue.ts";
 import type { TelegramLink } from "./store.ts";
 
 const code = "ab290ef001ab8356";
@@ -220,6 +222,7 @@ test("polling acknowledges processed updates, protects replies and disallows cre
   await bot.check(config);
   await bot.poll(createTelegramHandler({ ...options, send: bot.send }));
   assert.deepEqual(calls.map(c => c.method), ["getMe", "getWebhookInfo", "getUpdates", "sendMessage", "getUpdates"]);
+  assert.deepEqual(calls[2].body.allowed_updates, ["message", "callback_query"]);
   assert.equal(calls[3].body.chat_id, "42");
   assert.equal(calls[3].body.protect_content, true);
   assert.equal(calls[4].body.offset, 102);
@@ -303,4 +306,352 @@ test("poll refuses credential and ownership errors immediately and caps transien
     await assert.rejects(bot.poll(fixture().handle), /telegram_unavailable/);
     assert.deepEqual(waits, status === 503 ? [1000, 2000, 4000, 8000, 16000] : []);
   }
+});
+
+function tap(update_id = 1, props = {}, query = {}) {
+  return {
+    update_id,
+    callback_query: {
+      id: "query",
+      from: { id: 42, is_bot: false },
+      data: "launches",
+      message: {
+        chat: { id: 42, type: "private" },
+        from: me,
+        date: Math.floor(Date.now() / 1000),
+        message_id: 39,
+        reply_markup: { inline_keyboard: [[{ text: "Launches", callback_data: "launches" }]] },
+        ...props,
+      },
+      ...query,
+    },
+  };
+}
+
+test("manual input receives only private text, never codes or reserved commands", async () => {
+  const { options, messages, state } = fixture();
+  const inputs: ManualRequest[] = [];
+  const handle = createTelegramHandler({
+    ...options,
+    async manual(input) { inputs.push(input); return { text: "Menu" }; },
+  });
+  const send = (text: string, id: number) => handle(update(text, id, { message_id: 100 + id }));
+  await send("/start", 1);
+  await send(`/start ${challenge}`, 2);
+  state.active = link;
+  await send("/help", 3);
+  await send("some coin", 4);
+  await send("/balance", 5);
+  await send("/disconnect", 6);
+  await handle(update("forwarded", 7, { message_id: 107, forward_origin: {} }));
+  assert.deepEqual(inputs, [
+    { text: "/start", messageId: 101, callback: false, sender: "42", link: null },
+    { text: "/help", messageId: 103, callback: false, sender: "42", link },
+    { text: "some coin", messageId: 104, callback: false, sender: "42", link },
+    { text: "/balance", messageId: 105, callback: false, sender: "42", link },
+  ]);
+  assert.match(messages[1], /Blast code/);
+  assert.equal(messages[4], "Menu");
+  assert.match(messages[5], /^Disconnected/);
+});
+
+test("a private tap is acknowledged once before membership reads, then rechecked before delivery", async () => {
+  const { options, state } = fixture();
+  state.active = link;
+  const calls: unknown[] = [];
+  const buttons = [[{ text: "Refresh", data: "refresh" }]];
+  const handle = createTelegramHandler({
+    ...options,
+    botId: config.clientId,
+    store: { ...options.store, async bySender(id) { calls.push(id); return options.store.bySender(id); } },
+    async answerCallbackQuery(id) { calls.push(id); },
+    async manual(input) { calls.push(input); return { text: "New coins", buttons }; },
+    async send(...args) { calls.push(args); },
+  });
+  await handle(tap());
+  await handle(tap());
+  assert.deepEqual(calls, [
+    "query", "42", { text: "launches", callback: true, sender: "42", messageId: 39, link },
+    "42", ["42", "New coins", buttons],
+  ]);
+});
+
+test("ignore forged, ambiguous, inaccessible, forwarded, stale or pre-link taps", async () => {
+  const { options, state, messages, handle: legacy } = fixture();
+  state.active = link;
+  let calls = 0;
+  const manual = async () => { calls++; return { text: "Private" }; };
+  const handle = createTelegramHandler({ ...options, manual, botId: config.clientId });
+  await legacy(tap(1));
+  await createTelegramHandler({ ...options, manual })(tap(2));
+  await handle({ ...tap(3), message: update("/disconnect").message });
+  state.active = { ...link, linkedAtMs: 1 };
+  await handle(tap(4, { date: Math.floor(Date.now() / 1000) - 301 }));
+  state.active = link;
+  await handle(tap(5, { date: Math.floor(link.linkedAtMs / 1000) - 1 }));
+  let id = 6;
+  for (const props of [
+    { from: { ...me, id: 8 } }, { from: { ...me, is_bot: false } }, { chat: { id: 42, type: "group" } },
+    { chat: { id: 41, type: "private" } }, { forward_origin: {} }, { via_bot: {} }, { date: 0 },
+    { forward_from: me }, { reply_markup: undefined }, { message_id: 0 }, { business_connection_id: "1" },
+  ]) await handle(tap(id++, props));
+  for (const query of [
+    { from: { is_bot: true, id: 42 } }, { inline_message_id: "inline" }, { game_short_name: "test" },
+    { data: "different" }, { data: "/disconnect" }, { message: undefined },
+  ]) await handle(tap(id++, {}, query));
+  assert.equal(calls, 0);
+  assert.deepEqual(messages, []);
+  assert.equal(state.active, link);
+});
+
+test("suppress manual replies after a change in membership or grant", async () => {
+  for (const scenario of ["membership", "revoke", "relink", "first link"]) {
+    const { options, state, messages } = fixture();
+    state.active = scenario === "first link" ? null : link;
+    const handle = createTelegramHandler({
+      ...options,
+      botId: config.clientId,
+      async manual() {
+        if (scenario === "membership") state.member = false;
+        else state.active = scenario === "revoke" ? null : { ...link, grantId: "another" };
+        return { text: "Private" };
+      },
+    });
+    await handle(tap());
+    assert.deepEqual(messages, []);
+  }
+});
+
+test("transport configures private commands and posts protected native keyboards and empty acknowledgements", async () => {
+  const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
+  const bot = telegramTransport("token", new AbortController().signal, async (url, init) => {
+    calls.push({ method: String(url).split("/").at(-1)!, body: JSON.parse(String(init?.body)) });
+    return Response.json({ ok: true, result: true });
+  });
+  await bot.configureCommands();
+  await bot.answerCallbackQuery("query");
+  await bot.send("42", "Menu", [[{ text: "Launches", data: "launches" }]]);
+  await assert.rejects(bot.send("42", "Menu", [[{ text: "Invalid", data: "🎯".repeat(17) }]]));
+  assert.deepEqual(calls.map(c => c.method), ["setMyCommands", "answerCallbackQuery", "sendMessage"]);
+  assert.deepEqual(calls[0].body.scope, { type: "all_private_chats" });
+  assert.deepEqual((calls[0].body.commands as { command: string }[]).map(c => c.command), [
+    "start", "balance", "launches", "coin", "buy", "sell", "quote", "compare", "watch", "watchlist", "history", "stopbuys", "routines", "wallet", "alerts", "status", "forget", "disconnect", "help",
+  ]);
+  assert.deepEqual(calls[1].body, { callback_query_id: "query" });
+  assert.deepEqual(calls[2].body.reply_markup, tap().callback_query.message.reply_markup);
+  assert.equal(calls[2].body.protect_content, true);
+});
+
+test("linked drafts use one nonzero ID, bounded text and cadence, then one protected final reply", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const { options, state } = fixture();
+  state.active = link;
+  const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
+  const bot = telegramTransport("token", new AbortController().signal, async (url, init) => {
+    calls.push({ method: String(url).split("/").at(-1) ?? "", body: JSON.parse(String(init?.body)) });
+    return Response.json({ ok: true, result: true });
+  });
+  let captured: ManualRequest["draft"];
+  const handle = createTelegramHandler({
+    ...options,
+    sendMessageDraft: bot.sendMessageDraft,
+    send: bot.send,
+    async manual({ draft }) {
+      captured = draft;
+      await draft?.("");
+      await draft?.("dropped");
+      t.mock.timers.tick(1_000);
+      await draft?.("a".repeat(4095) + "🎯");
+      return { text: "Done" };
+    },
+  });
+  await handle(update("read this", 1, { message_id: 11 }));
+  t.mock.timers.tick(1_000);
+  await captured?.("too late");
+  assert.deepEqual(calls.map(c => c.method), ["sendMessageDraft", "sendMessageDraft", "sendMessage"]);
+  const draftId = calls[0].body.draft_id;
+  assert.ok(typeof draftId === "number" && draftId > 0);
+  assert.deepEqual(calls[0].body, { chat_id: 42, draft_id: draftId, text: "" });
+  assert.deepEqual(calls[1].body, { chat_id: 42, draft_id: draftId, text: "a".repeat(4095) });
+  assert.equal(calls[2].body.protect_content, true);
+});
+
+test("unlinked senders cannot stream and a changed membership blocks draft and final disclosure", async () => {
+  const { options, state, messages } = fixture();
+  const available: boolean[] = [];
+  const handle = createTelegramHandler({
+    ...options,
+    async sendMessageDraft(_id, _draft, text) { messages.push(text); },
+    async manual({ draft }) {
+      available.push(Boolean(draft));
+      state.member = false;
+      await draft?.("private preview");
+      return draft ? { text: "private reply" } : null;
+    },
+  });
+  await handle(update("/help", 1, { message_id: 1 }));
+  state.active = link;
+  state.member = true;
+  await handle(update("question", 2, { message_id: 2 }));
+  assert.deepEqual(available, [false, true]);
+  assert.deepEqual(messages, []);
+});
+
+test("an outstanding draft settles before the final reply even when delivery fails", async () => {
+  const { options, state, messages } = fixture();
+  state.active = link;
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const handle = createTelegramHandler({
+    ...options,
+    async sendMessageDraft() {
+      started.resolve();
+      await finish.promise;
+      messages.push("draft attempt");
+      throw new Error("sensitive upstream message");
+    },
+    async manual({ draft }) {
+      void draft?.("preview");
+      await started.promise;
+      return { text: "final" };
+    },
+  });
+  const response = handle(update("question", 1, { message_id: 1 }));
+  await started.promise;
+  assert.equal(messages.length, 0);
+  finish.resolve();
+  await response;
+  assert.deepEqual(messages, ["draft attempt", "final"]);
+});
+
+test("expired buttons explain how to recover without loading a wallet or running an action", async () => {
+  const { options, messages } = fixture();
+  const calls: unknown[] = [];
+  const bot = telegramTransport("token", new AbortController().signal, async (_url, init) => {
+    calls.push(JSON.parse(String(init?.body)));
+    return Response.json({ ok: true, result: true });
+  });
+  const handle = createTelegramHandler({
+    ...options,
+    botId: config.clientId,
+    answerCallbackQuery: bot.answerCallbackQuery,
+    store: { ...options.store, async bySender() { calls.push("lookup"); return null; } },
+    async manual() { calls.push("action"); return null; },
+  });
+  const stale = tap(211, { date: Math.floor(Date.now() / 1000) - 300 });
+  await handle(stale);
+  await handle(stale);
+  assert.deepEqual(calls, [{ callback_query_id: "query", text: "This button expired. Open /start for a fresh menu." }]);
+  assert.deepEqual(messages, []);
+});
+
+test("a later private disconnect revokes a slow request before followups or drafts can disclose", async () => {
+  const { options, state, claimed, messages } = fixture();
+  state.active = link;
+  const slow = Promise.withResolvers<void>();
+  const started: string[] = [];
+  const handle = createTelegramHandler({
+    ...options,
+    async sendMessageDraft(_id, _draft, text) { messages.push(text); },
+    async manual({ text, link: active, draft }) {
+      if (!active) return { text: "Please reconnect" };
+      started.push(text);
+      await slow.promise;
+      await draft?.("private preview");
+      return { text: "private answer" };
+    },
+  });
+  const queue = createTelegramQueue(new AbortController().signal, handle, 2);
+  const page = [update("question", 1, { message_id: 1 }), update("followup", 2, { message_id: 2 })];
+  queue.accept(page);
+  await setImmediate();
+  assert.deepEqual(started, ["question"]);
+  queue.accept([...page, update("/disconnect", 3, { message_id: 3 })]);
+  await setImmediate();
+  assert.equal(state.active, null);
+  assert.deepEqual(messages, ["Disconnected. Connect again on Blast."]);
+  slow.resolve();
+  assert.equal(await queue.nextOffset(), 4);
+  await queue.close();
+  assert.deepEqual(started, ["question"]);
+  assert.deepEqual(messages, ["Disconnected. Connect again on Blast.", "Please reconnect"]);
+  assert.deepEqual([...claimed], [1, 3, 2]);
+});
+
+test("forwarded, group, cross-sender, stale and unclaimed disconnects cannot invalidate pending work", async () => {
+  const { options, state, claimed, messages } = fixture();
+  state.active = link;
+  claimed.add(10);
+  const handle = createTelegramHandler({
+    ...options,
+    async manual({ text }) { return { text }; },
+  });
+  const queue = createTelegramQueue(new AbortController().signal, handle, 2);
+  const valid = Array.from({ length: 5 }, (_, i) => update("request" + i, 5 + i, { message_id: i + 1 }));
+  queue.accept([
+    update("/disconnect", 1, { forward_origin: {} }),
+    update("/disconnect", 2, { chat: { type: "group", id: 42 } }),
+    update("/disconnect", 3, { from: { id: 41, is_bot: false } }),
+    update("/disconnect", 4, { date: Math.floor(link.linkedAtMs / 1000) - 1 }),
+    ...valid,
+    update("/disconnect", 10),
+  ]);
+  assert.equal(await queue.nextOffset(), 11);
+  await queue.close();
+  assert.equal(state.active, link);
+  assert.deepEqual(messages, valid.map(value => value.message.text));
+  assert.deepEqual([...claimed], [10, 4, 5, 6, 7, 8, 9]);
+});
+
+test("one sender cannot queue a page of slow work, every excess update is claimed with a visible notice", async () => {
+  const { options, state, claimed, messages } = fixture();
+  state.active = link;
+  const slow = Promise.withResolvers<void>();
+  const started: number[] = [];
+  const handle = createTelegramHandler({
+    ...options,
+    botId: config.clientId,
+    async answerCallbackQuery(_id, text) { messages.push(text ?? ""); },
+    async manual({ messageId }) {
+      started.push(messageId);
+      await slow.promise;
+      return null;
+    },
+  });
+  const queue = createTelegramQueue(new AbortController().signal, handle, 2);
+  const page = Array.from({ length: 99 }, (_, i) => update("request", 1 + i, { message_id: i + 1 }));
+  queue.accept([...page, tap(100)]);
+  await setImmediate();
+  assert.deepEqual(started, [1]);
+  assert.equal(messages.length, 2);
+  assert.match(messages[0], /94 requests weren’t queued/);
+  assert.match(messages[1], /tap again/);
+  slow.resolve();
+  assert.equal(await queue.nextOffset(), 101);
+  await queue.close();
+  assert.deepEqual(started, [1, 2, 3, 4, 5]);
+  assert.equal(claimed.size, 100);
+});
+
+test("the transport prioritizes a valid disconnect in the same page before any queued reads", async () => {
+  const { options, state, claimed } = fixture();
+  state.active = link;
+  const grants: (string | null)[] = [];
+  const handle = createTelegramHandler({
+    ...options,
+    async manual({ link: active }) {
+      grants.push(active?.grantId ?? null);
+      return null;
+    },
+  });
+  const control = new AbortController();
+  const page = [update("request", 1, { message_id: 1 }), update("/disconnect", 2)];
+  const bot = telegramTransport("token", control.signal, async (_url, init) => {
+    const { offset } = JSON.parse(String(init?.body));
+    if (offset) control.abort();
+    return Response.json({ ok: true, result: offset ? [] : page });
+  });
+  await bot.poll(handle, undefined, 1);
+  assert.deepEqual([...claimed], [2, 1]);
+  assert.deepEqual(grants, [null]);
 });

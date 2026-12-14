@@ -2,6 +2,7 @@ import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { privyGateway } from "@blast/server/config/privy-gateway.ts";
 import { createPrivySessionVerifier } from "@blast/server/lib/privy-adapter/adapter.ts";
+import { PostgresEmbeddedWalletCache } from "@blast/server/modules/presale/embedded-wallets/repository.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 
@@ -25,6 +26,7 @@ export function launchpadRuntime(): LaunchpadRuntime {
   const verifier = createPrivySessionVerifier({
     appId: config.privy.appId,
     gateway: privyGateway(),
+    walletCache: new PostgresEmbeddedWalletCache(pool),
   });
   const identity = new LaunchpadIdentityService(pool, {
     limiter,

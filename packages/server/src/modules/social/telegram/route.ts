@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import { socialAddressSchema, socialRequestIdSchema } from "@blast/core/modules/social/contracts/primitives.ts";
+import {
+  socialAddressSchema,
+  socialRequestIdSchema,
+} from "@blast/core/modules/social/contracts/primitives.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import {
   isSameOriginRequest,
@@ -8,9 +11,22 @@ import {
   type SocialRequestContext,
   type SocialRouteKit,
 } from "@blast/server/modules/social/route-kit/route.ts";
-import type { TelegramStore } from "./store.ts";
+import type { createAiWallet } from "./wallet/index.ts";
+import type { BotWallet, ManualStore } from "./manual-store.ts";
+import type { TelegramLink, TelegramStore } from "./store.ts";
+
+const walletId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
+
+const createWallet = z.strictObject({
+  action: z.literal("create_ai_wallet"),
+  grantId: socialRequestIdSchema,
+  telegramId: z.string().regex(/^[1-9][0-9]{0,15}$/),
+  approved: z.literal(true),
+});
 
 const actionSchema = z.discriminatedUnion("action", [
+  createWallet,
+  z.strictObject({ action: z.literal("recover_ai_wallet") }),
   z.strictObject({ action: z.literal("start"), address: socialAddressSchema }),
   z.strictObject({
     action: z.literal("confirm"),
@@ -18,18 +34,65 @@ const actionSchema = z.discriminatedUnion("action", [
     code: z.string().regex(/^[0-9a-f]{16}$/),
     approved: z.literal(true),
   }),
-  z.strictObject({ action: z.literal("cancel"), challenge: socialRequestIdSchema }),
-  z.strictObject({ action: z.literal("disconnect"), grantId: socialRequestIdSchema }),
+  z.strictObject({
+    action: z.literal("cancel"),
+    challenge: socialRequestIdSchema,
+  }),
+  z.strictObject({
+    action: z.literal("disconnect"),
+    grantId: socialRequestIdSchema,
+  }),
+  z.strictObject({
+    action: z.literal("enable"),
+    grantId: socialRequestIdSchema,
+    walletId,
+    telegramId: z.string().regex(/^[1-9][0-9]{0,15}$/),
+    approved: z.literal(true),
+  }),
+  z.strictObject({
+    action: z.literal("disable"),
+    grantId: socialRequestIdSchema,
+    walletId,
+  }),
 ]);
 
+type Manual = Readonly<{
+  privy: Readonly<{
+    signerId: string | null;
+    policyId: string | null;
+    wallets(
+      did: string,
+    ): Promise<readonly (BotWallet & { delegated: boolean; otherSigners: boolean })[]>;
+  }>;
+  store(botId: string): Pick<ManualStore, "wallets" | "enable" | "disable">;
+}>;
+
 type RouteDependencies = Readonly<{
+  manual?: Manual;
+  aiWallet?: ReturnType<typeof createAiWallet>;
+  canProvision?(botId: string, link: TelegramLink): Promise<boolean>;
   kit: SocialRouteKit;
   config(): Readonly<{ clientId: string; botUsername: string }> | null;
   resolveAccount(did: string): Promise<Readonly<{ account_id: string }> | null>;
-  store(botId: string): Pick<TelegramStore, "start" | "confirm" | "cancelPending" | "byAccount" | "revoke">;
+  store(
+    botId: string,
+  ): Pick<TelegramStore, "start" | "confirm" | "cancelPending" | "byAccount" | "revoke">;
   resolveWallet(did: string, fresh: boolean): Promise<string | null>;
   member(accountId: string, address: string, did: string): Promise<boolean>;
 }>;
+
+/** Only Privy can supply wallet identities. Refuse ambiguous IDs or a missing primary wallet. */
+async function ownedWallets(manual: Manual, did: string, link: TelegramLink) {
+  const wallets = await manual.privy.wallets(did);
+  if (
+    !wallets.some((wallet) => wallet.address === link.address) ||
+    new Set(wallets.map((wallet) => wallet.walletId)).size !== wallets.length ||
+    new Set(wallets.map((wallet) => wallet.address)).size !== wallets.length
+  ) {
+    throw new SocialRouteError("blast_wallet_missing");
+  }
+  return wallets;
+}
 
 const spec = { auth: "account", account: "none", cache: "private" } as const;
 
@@ -38,7 +101,8 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
     if (caller?.kind !== "privy") throw new SocialRouteError("unauthorized");
     const url = new URL(request.url);
     if (url.search) throw new SocialRouteError("invalid_request");
-    if (request.method === "POST" && !isSameOriginRequest(request, url.origin)) throw new SocialRouteError("origin_invalid");
+    if (request.method === "POST" && !isSameOriginRequest(request, url.origin))
+      throw new SocialRouteError("origin_invalid");
     const config = deps.config();
     if (!config) throw new SocialRouteError("not_found");
     const { clientId, botUsername } = config;
@@ -49,42 +113,168 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
     const store = deps.store(clientId);
     async function wallet(fresh: boolean) {
       const address = await deps.resolveWallet(did, fresh);
-      if (!address || !await deps.member(accountId, address, did)) throw new SocialRouteError("blast_wallet_missing");
+      if (!address || !(await deps.member(accountId, address, did)))
+        throw new SocialRouteError("blast_wallet_missing");
       return address;
     }
-    return { clientId, botUsername, accountId, store, wallet };
+    return { clientId, botUsername, accountId, store, wallet, did };
+  }
+
+  type Owner = Awaited<ReturnType<typeof owner>>;
+
+  async function aiStatus(current: Owner, link: TelegramLink) {
+    const wallet = deps.aiWallet;
+    if (!wallet || !(await deps.member(current.accountId, link.address, current.did))) return;
+    const aiWallet = await wallet.read(link, current.did);
+    if (aiWallet?.address === link.address) return;
+    if (!aiWallet && !(await deps.canProvision?.(current.clientId, link))) return;
+    return { aiWallet };
+  }
+
+  async function provision(current: Owner, input: z.infer<typeof createWallet>) {
+    const aiWallet = deps.aiWallet;
+    if (!aiWallet) throw new SocialRouteError("not_found");
+    const link = await current.store.byAccount(current.accountId);
+    if (!link || link.grantId !== input.grantId || link.telegramId !== input.telegramId)
+      throw new SocialRouteError("invalid_request");
+    if ((await current.wallet(true)) !== link.address)
+      throw new SocialRouteError("blast_wallet_missing");
+    if (!(await deps.canProvision?.(current.clientId, link)))
+      throw new SocialRouteError("unauthorized");
+    await aiWallet.create(link, input, current.did);
+  }
+
+  async function recover(current: Owner) {
+    if (!deps.aiWallet) throw new SocialRouteError("not_found");
+    const { accountId, did } = current;
+    const main = await current.wallet(true);
+    const target = await deps.aiWallet.recover(accountId, did, main);
+    if (!target || target.address === main || !(await deps.member(accountId, main, did)))
+      throw new SocialRouteError("blast_wallet_missing");
+    return { walletId: target.walletId, address: target.address };
+  }
+
+  async function manualStatus(
+    manual: Manual,
+    { clientId, did, accountId }: Owner,
+    link: TelegramLink,
+  ) {
+    if (!(await deps.member(accountId, link.address, did))) return;
+    const { signerId, policyId } = manual.privy;
+    const [wallets, enabled] = await Promise.all([
+      ownedWallets(manual, did, link),
+      manual.store(clientId).wallets(link),
+    ]);
+    return {
+      telegramId: link.telegramId,
+      signerId,
+      policyId,
+      wallets: wallets.map(({ walletId, address, delegated, otherSigners }) => ({
+        walletId,
+        address,
+        delegated,
+        otherSigners,
+        enabled: enabled.some((saved) => saved.walletId === walletId && saved.address === address),
+      })),
+    };
+  }
+
+  async function changeWallet(
+    current: Owner,
+    input: Extract<z.infer<typeof actionSchema>, { action: "enable" | "disable" }>,
+  ) {
+    const { manual } = deps;
+    if (!manual) throw new SocialRouteError("not_found");
+    const link = await current.store.byAccount(current.accountId);
+    if (link?.grantId !== input.grantId) throw new SocialRouteError("invalid_request");
+    const grants = manual.store(current.clientId);
+    // Revocation only needs the authenticated owner and exact current grant.
+    if (input.action === "disable") return grants.disable(link, input.walletId);
+    if (link.telegramId !== input.telegramId || !manual.privy.signerId || !manual.privy.policyId)
+      return false;
+    if ((await current.wallet(true)) !== link.address)
+      throw new SocialRouteError("blast_wallet_missing");
+    const wallets = await ownedWallets(manual, current.did, link);
+    const selected = wallets.find((wallet) => wallet.walletId === input.walletId);
+    if (selected?.delegated !== true || selected.otherSigners !== false) return false;
+    return grants.enable(link, {
+      walletId: selected.walletId,
+      address: selected.address,
+    });
   }
 
   return {
-    GET: deps.kit.route({ ...spec, name: "GET /api/social/telegram", bucket: "social_me_read" }, async (ctx) => {
-      const { clientId, botUsername, accountId, store, wallet } = await owner(ctx);
-      const link = await store.byAccount(accountId);
-      // The owner must still be able to disconnect if the wallet disappears or Privy is down.
-      const address = link?.address ?? await wallet(false);
-      return ctx.json({ linked: !!link, address, clientId, botUsername, grantId: link?.grantId ?? null });
-    }),
-    POST: deps.kit.route({ ...spec, name: "POST /api/social/telegram", bucket: "social_me_read" }, async (ctx) => {
-      const { accountId, store, wallet } = await owner(ctx);
-      const input = await readSocialJsonWithSchema(ctx.request, actionSchema, 16_384);
-      if (input.action === "cancel") {
-        if (!await store.cancelPending(accountId, input.challenge)) throw new SocialRouteError("invalid_request");
-        return ctx.json({ ok: true });
-      }
-      if (input.action === "disconnect") {
+    GET: deps.kit.route(
+      { ...spec, name: "GET /api/social/telegram", bucket: "social_me_read" },
+      async (ctx) => {
+        const current = await owner(ctx);
+        const { clientId, botUsername, accountId, store, wallet } = current;
         const link = await store.byAccount(accountId);
-        if (link?.grantId !== input.grantId || !await store.revoke(link.grantId)) throw new SocialRouteError("invalid_request");
+        // The owner must still be able to disconnect if the wallet disappears or Privy is down.
+        const address = link?.address ?? (await wallet(false));
+        const manual =
+          link && deps.manual
+            ? await manualStatus(deps.manual, current, link).catch(() => undefined)
+            : undefined;
+        const ai = link ? await aiStatus(current, link).catch(() => undefined) : undefined;
+        // Disconnect or relink can finish while Privy is responding, including on failure.
+        if ((await store.byAccount(accountId))?.grantId !== link?.grantId)
+          throw new SocialRouteError("invalid_request");
+        return ctx.json({
+          linked: !!link,
+          address,
+          clientId,
+          botUsername,
+          grantId: link?.grantId ?? null,
+          telegramId: link?.telegramId,
+          ownerRecoveryEnabled: deps.aiWallet ? true : undefined,
+          manual,
+          ...ai,
+        });
+      },
+    ),
+    POST: deps.kit.route(
+      { ...spec, name: "POST /api/social/telegram", bucket: "social_me_read" },
+      async (ctx) => {
+        const current = await owner(ctx);
+        const { accountId, store, wallet } = current;
+        const input = await readSocialJsonWithSchema(ctx.request, actionSchema, 16_384);
+        if (input.action === "cancel") {
+          if (!(await store.cancelPending(accountId, input.challenge)))
+            throw new SocialRouteError("invalid_request");
+          return ctx.json({ ok: true });
+        }
+        if (input.action === "disconnect") {
+          const link = await store.byAccount(accountId);
+          if (link?.grantId !== input.grantId || !(await store.revoke(link.grantId)))
+            throw new SocialRouteError("invalid_request");
+          return ctx.json({ ok: true });
+        }
+        if (input.action !== "disable") await ctx.consume("social_account_update");
+        if (input.action === "recover_ai_wallet") return ctx.json(await recover(current));
+        if (input.action === "create_ai_wallet") {
+          await provision(current, input);
+          return ctx.json({ ok: true });
+        }
+        if (input.action === "enable" || input.action === "disable") {
+          if (!(await changeWallet(current, input))) throw new SocialRouteError("invalid_request");
+          return ctx.json({ ok: true });
+        }
+        if (input.action === "start") {
+          const address = await wallet(false);
+          if (input.address !== address) throw new SocialRouteError("invalid_request");
+          const challenge = await store.start(accountId, address);
+          return ctx.json({ challenge });
+        }
+        const confirmed = await store.confirm(
+          accountId,
+          await wallet(true),
+          input.challenge,
+          input.code,
+        );
+        if (!confirmed) throw new SocialRouteError("invalid_request");
         return ctx.json({ ok: true });
-      }
-      await ctx.consume("social_account_update");
-      if (input.action === "start") {
-        const address = await wallet(false);
-        if (input.address !== address) throw new SocialRouteError("invalid_request");
-        const challenge = await store.start(accountId, address);
-        return ctx.json({ challenge });
-      }
-      const confirmed = await store.confirm(accountId, await wallet(true), input.challenge, input.code);
-      if (!confirmed) throw new SocialRouteError("invalid_request");
-      return ctx.json({ ok: true });
-    }),
+      },
+    ),
   };
 }

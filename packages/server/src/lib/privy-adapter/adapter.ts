@@ -155,9 +155,13 @@ function canonicalSuiAddress(value: unknown): string | null {
   return address;
 }
 
-function existingSuiWallet(user: JsonRecord, privyDid: string): EmbeddedSuiWallet | null {
+function existingSuiWallet(
+  user: JsonRecord,
+  privyDid: string,
+  pinnedAddress?: string,
+): EmbeddedSuiWallet | null {
   const accounts = user.linked_accounts as unknown[];
-  const account = accounts.find(
+  const wallets = accounts.filter(
     (candidate): candidate is JsonRecord =>
       isRecord(candidate) &&
       candidate.type === "wallet" &&
@@ -165,12 +169,29 @@ function existingSuiWallet(user: JsonRecord, privyDid: string): EmbeddedSuiWalle
       candidate.wallet_client_type === "privy" &&
       candidate.connector_type === "embedded",
   );
+  // A separate AI wallet can appear before the main wallet. Never infer the
+  // main address from provider order, or create a third wallet on ambiguity.
+  const matches =
+    pinnedAddress === undefined
+      ? wallets
+      : wallets.filter((wallet) => canonicalSuiAddress(wallet.address) === pinnedAddress);
+  if (matches.length > 1) {
+    throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
+  }
+  const [account] = matches;
   if (!account) return null;
 
   const address = canonicalSuiAddress(account.address);
   const reference = nonEmptyString(account.id);
-  if (!address || !reference) {
+  if (
+    !address ||
+    !reference ||
+    wallets.some((other) => other !== account && other.id === reference)
+  ) {
     throw new PrivyAdapterError("PROVIDER_RESPONSE_INVALID");
+  }
+  if (pinnedAddress && (account.imported !== false || account.user_can_sign !== true)) {
+    return null;
   }
 
   return {
@@ -271,7 +292,9 @@ export function createPrivyOnboardingAdapter(
  * required and no other provider field leaves the adapter.
  */
 export function createPrivySessionVerifier(
-  options: PrivyOnboardingAdapterOptions,
+  options: PrivyOnboardingAdapterOptions & {
+    walletCache?: Pick<EmbeddedSuiWalletCache, "get">;
+  },
 ): PrivySessionVerifier {
   const now = options.now ?? (() => Math.floor(Date.now() / 1_000));
   if (!options.appId) {
@@ -288,9 +311,11 @@ export function createPrivySessionVerifier(
         await providerCall(() => options.gateway.getUser(claims.userId)),
         claims.userId,
       );
+      const pinned = await options.walletCache?.get(claims.userId);
       return {
         privyDid: claims.userId,
-        suiWalletAddress: existingSuiWallet(user, claims.userId)?.address ?? null,
+        suiWalletAddress:
+          existingSuiWallet(user, claims.userId, pinned ?? undefined)?.address ?? null,
       };
     },
   };
@@ -311,6 +336,8 @@ export type EmbeddedSuiWalletResolver = Readonly<{
    * wallet. A Privy failure on a miss throws a retryable PrivyAdapterError.
    */
   resolveEmbeddedSuiWallet(privyDid: string): Promise<string | null>;
+  /** Recheck a previously registered address against Privy without populating the cache. */
+  resolveExistingEmbeddedSuiWallet(privyDid: string): Promise<string | null>;
 }>;
 
 export function createEmbeddedSuiWalletResolver(
@@ -319,23 +346,35 @@ export function createEmbeddedSuiWalletResolver(
     gateway: Pick<PrivyProviderGateway, "getUser">;
   }>,
 ): EmbeddedSuiWalletResolver {
+  async function cachedAddress(privyDid: string) {
+    if (
+      !z
+        .string()
+        .regex(/^did:privy:[A-Za-z0-9_-]{1,128}$/)
+        .safeParse(privyDid).success
+    ) {
+      throw new PrivyAdapterError("INVALID_ACCESS_TOKEN");
+    }
+    return options.cache.get(privyDid);
+  }
+
+  async function lookup(privyDid: string, pinnedAddress?: string) {
+    const user = readUser(await providerCall(() => options.gateway.getUser(privyDid)), privyDid);
+    return existingSuiWallet(user, privyDid, pinnedAddress)?.address ?? null;
+  }
+
   return Object.freeze({
     async resolveEmbeddedSuiWallet(privyDid: string) {
-      if (
-        !z
-          .string()
-          .regex(/^did:privy:[A-Za-z0-9_-]{1,128}$/)
-          .safeParse(privyDid).success
-      ) {
-        throw new PrivyAdapterError("INVALID_ACCESS_TOKEN");
-      }
-      const cached = await options.cache.get(privyDid);
+      const cached = await cachedAddress(privyDid);
       if (cached) return cached;
-      const user = readUser(await providerCall(() => options.gateway.getUser(privyDid)), privyDid);
-      const wallet = existingSuiWallet(user, privyDid);
-      if (!wallet) return null;
-      await options.cache.put(privyDid, wallet.address);
-      return wallet.address;
+      const address = await lookup(privyDid);
+      if (!address) return null;
+      await options.cache.put(privyDid, address);
+      return address;
+    },
+    async resolveExistingEmbeddedSuiWallet(privyDid: string) {
+      const cached = await cachedAddress(privyDid);
+      return cached ? lookup(privyDid, cached) : null;
     },
   });
 }

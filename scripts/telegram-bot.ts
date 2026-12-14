@@ -1,17 +1,39 @@
 // Run from the repository root with node scripts/telegram-bot.ts. Use a dedicated
 // bot and the same database and client ID as the API. Never take over a webhook.
+import { concurrencyFromEnvironment } from "@blast/server/lib/concurrency.ts";
+import { createSignals } from "@blast/server/modules/social/telegram/signals/index.ts";
+import { createSignalStore } from "@blast/server/modules/social/telegram/signals/storage.ts";
+import { createRoutines } from "@blast/server/modules/social/telegram/routines/index.ts";
+import {
+  createBotWalletReader,
+  walletReply,
+} from "@blast/server/modules/social/telegram/wallet/index.ts";
+import { createWalletProjectionReader } from "@blast/server/modules/social/telegram/wallet/projection.ts";
+import { createTradeGuide } from "@blast/server/modules/social/telegram/trades/guide.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { mainnetNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
 import { createTelegramBalanceReader } from "@blast/server/modules/social/telegram/balance.ts";
-import { createTelegramHandler, telegramTransport } from "@blast/server/modules/social/telegram/bot.ts";
+import {
+  createTelegramHandler,
+  telegramTransport,
+} from "@blast/server/modules/social/telegram/bot.ts";
 import { telegramBotToken, telegramConfig } from "@blast/server/modules/social/telegram/config.ts";
 import { createTelegramStore } from "@blast/server/modules/social/telegram/store.ts";
 
-const shutdown = new AbortController();
-process.once("SIGINT", () => shutdown.abort());
-process.once("SIGTERM", () => shutdown.abort());
+import { runWorkerProcess } from "../apps/workers/src/lib/worker-process.ts";
+import { createAgentClient } from "@blast/server/modules/social/telegram/agent-client.ts";
+import { startLaunchAlerts } from "@blast/server/modules/social/telegram/alerts.ts";
+import { createAssistant } from "@blast/server/modules/social/telegram/assistant.ts";
+import { createLaunchCatalog } from "@blast/server/modules/social/telegram/catalog.ts";
+import { createDesk } from "@blast/server/modules/social/telegram/desk.ts";
+import { createManualStore } from "@blast/server/modules/social/telegram/manual-store.ts";
+import { createBlastMarket } from "@blast/server/modules/social/telegram/market.ts";
+import {
+  createTrialStore,
+  trialInvites,
+} from "@blast/server/modules/social/telegram/trial-store.ts";
 
-async function run() {
+export async function runTelegram(signal: AbortSignal, agent = createAgentClient(process.env)) {
   const config = telegramConfig(process.env);
   const token = telegramBotToken(process.env);
   const baseUrl = mainnetNodeUrl(process.env);
@@ -20,29 +42,104 @@ async function run() {
     process.exitCode = 1;
     return;
   }
-  const bot = telegramTransport(token, shutdown.signal);
+  const concurrency = concurrencyFromEnvironment(process.env, "BLAST_TELEGRAM_CONCURRENCY", 20, 50);
+  const bot = telegramTransport(token, signal);
   await bot.check(config);
   const pool = primaryPool();
   try {
-    const store = createTelegramStore(pool, config.clientId);
+    const store = createTelegramStore(pool, config.clientId, agent);
+    const balance = createTelegramBalanceReader(baseUrl);
+    const access = createTrialStore(
+      pool,
+      config.clientId,
+      trialInvites(process.env.BLAST_TELEGRAM_TRIAL_IDS),
+    );
+    const subscriptions = createManualStore(pool, config.clientId);
+    const catalog = createLaunchCatalog("https://graphql.mainnet.sui.io/graphql");
+    const assistant = agent ? createAssistant(process.env, fetch, agent) : null;
+    const market = createBlastMarket(baseUrl);
+    const wallet =
+      process.env.BLAST_TELEGRAM_AI_WALLET === "true"
+        ? createBotWalletReader(createWalletProjectionReader(pool, config.clientId), balance)
+        : undefined;
+    const trade = createTradeGuide({ store: subscriptions, market, access, wallet: wallet?.read });
+    const routines = createRoutines(pool, config.clientId, {
+      access,
+      catalog,
+      market,
+      send: bot.send,
+    });
+    const signals = createSignals({
+      env: process.env,
+      store: createSignalStore(pool, config.clientId),
+      access,
+      catalog,
+      market,
+      send: bot.send,
+    });
+    const desk = createDesk({
+      env: process.env,
+      routines: async (turn) =>
+        (await trade(turn)) ?? (await signals.handle(turn)) ?? routines.handle(turn),
+      wallet: (link) => walletReply(wallet, link),
+      access,
+      agent,
+      alerts: subscriptions.alerts,
+      balance,
+      catalog,
+      assistant,
+      market,
+    });
     const handle = createTelegramHandler({
       store,
-      balance: createTelegramBalanceReader(baseUrl),
+      balance,
+      manual: desk,
+      botId: config.clientId,
+      answerCallbackQuery: bot.answerCallbackQuery,
       send: bot.send,
+      sendMessageDraft: bot.sendMessageDraft,
       onDeliveryError: () => console.error("telegram_reply_failed"),
     });
-    console.info("telegram_polling");
-    await bot.poll(handle, () => store.cleanup());
+    if (process.env.BLAST_TELEGRAM_CONFIGURE_COMMANDS === "true") await bot.configureCommands();
+    const stopSignals = await signals.start(signal, baseUrl);
+    const stopAlerts = startLaunchAlerts({
+      catalog,
+      signal,
+      send: bot.send,
+      claimLaunch: agent?.launch,
+      store: {
+        subscribers: subscriptions.subscribers,
+        alerts: async (link) => (await access.canUse(link)) && (await subscriptions.alerts(link)),
+      },
+    });
+    const stopRoutines = routines.start(signal);
+    try {
+      console.info("telegram_polling");
+      await bot.poll(handle, () => store.cleanup(), concurrency);
+    } finally {
+      stopRoutines();
+      stopAlerts();
+      await stopSignals();
+    }
   } finally {
     await pool.end();
   }
 }
 
-try {
-  await run();
-} catch {
-  if (!shutdown.signal.aborted) {
-    console.error("telegram_polling_failed");
-    process.exitCode = 1;
+const secrets = [
+  process.env.BLAST_TELEGRAM_BOT_TOKEN,
+  process.env.BLAST_AGENT_SECRET,
+  process.env.BLAST_AGENT_ACCESS_CLIENT_ID,
+  process.env.BLAST_AGENT_ACCESS_CLIENT_SECRET,
+  process.env.PRIVY_APP_SECRET,
+  process.env.BLAST_TELEGRAM_MARKET_TOKEN,
+  process.env.BLAST_TELEGRAM_MARKET_SIGNING_KEY,
+  process.env.OPENROUTER_API_KEY,
+].filter((value): value is string => !!value);
+if (import.meta.main) await runWorkerProcess("social.worker", secrets, async (signal) => {
+  try {
+    await runTelegram(signal);
+  } catch {
+    if (!signal.aborted) throw new Error("telegram_polling_failed");
   }
-}
+});

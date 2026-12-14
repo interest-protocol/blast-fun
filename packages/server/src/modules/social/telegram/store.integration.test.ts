@@ -194,14 +194,22 @@ test("Telegram pairing as blast_web on a disposable migrated database", { skip }
   });
 
   await t.test("migration down and up remove both relations and restore the web-only grant", async () => {
-    const run = async (direction: string) => {
-      const file = new URL(`../../../../../core/src/modules/database/migrations/0185_social_telegram_links.${direction}.sql`, import.meta.url);
+    const run = async (migration: string, direction: string) => {
+      const file = new URL(`../../../../../core/src/modules/database/migrations/${migration}.${direction}.sql`, import.meta.url);
       await admin.query(await readFile(file, "utf8"));
     };
-    await run("down");
+    await run("0194_social_telegram_wallet_projection", "down");
+    await run("0193_social_telegram_signals", "down");
+    await run("0192_social_telegram_routines", "down");
+    await run("0190_social_telegram_manual", "down");
+    await run("0185_social_telegram_links", "down");
     assert.deepEqual((await admin.query("SELECT to_regclass('social_telegram_links') AS links, to_regclass('social_telegram_updates') AS updates")).rows,
       [{ links: null, updates: null }]);
-    await run("up");
+    await run("0185_social_telegram_links", "up");
+    await run("0190_social_telegram_manual", "up");
+    await run("0192_social_telegram_routines", "up");
+    await run("0193_social_telegram_signals", "up");
+    await run("0194_social_telegram_wallet_projection", "up");
     assert.equal(await createTelegramStore(pool, "105").claim(123), true);
   });
 });
