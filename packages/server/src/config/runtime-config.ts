@@ -1,4 +1,7 @@
-import { createAgentClient, type AgentClient } from "@blast/server/modules/social/telegram/agent-client.ts";
+import {
+  createRevocationClient,
+  type RevocationClient,
+} from "@blast/server/modules/social/telegram/agent-client.ts";
 import { telegramConfig } from "@blast/server/modules/social/telegram/config.ts";
 import { trialInvites } from "@blast/server/modules/social/telegram/trial-store.ts";
 import { z } from "zod";
@@ -74,8 +77,12 @@ type Environment = Readonly<Record<string, string | undefined>>;
 export type RuntimeConfig = Readonly<{
   siteOrigin: string;
   telegram: ReturnType<typeof telegramConfig>;
-  telegramAiWallet?: Readonly<{enabled:boolean;depositEnabled:boolean;invites?:ReadonlySet<string>}>;
-  telegramAgent?: Pick<AgentClient, "revoke">;
+  telegramAiWallet?: Readonly<{
+    enabled: boolean;
+    depositEnabled: boolean;
+    invites: ReadonlySet<string>;
+  }>;
+  telegramAgent?: RevocationClient;
   /** Public Privy delegation identifiers only. The API has no Telegram signing key. */
   telegramManual: Readonly<{ signerId?: string; policyId?: string }>;
   /** Null keeps account telemetry off; invalid enabled settings refuse requests. */
@@ -175,19 +182,24 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     () => parseBlastTradeFee(environment),
   );
 
+  const telegram = telegramConfig(environment);
   return {
     siteOrigin: requiredSiteOrigin(environment),
-    telegram: telegramConfig(environment),
-    telegramAiWallet: {
-      enabled: environment.BLAST_TELEGRAM_AI_WALLET === "true",
-      depositEnabled: environment.BLAST_TELEGRAM_AI_DEPOSITS === "true",
-      invites: trialInvites(environment.BLAST_TELEGRAM_TRIAL_IDS),
-    },
-    telegramAgent: createAgentClient(environment),
-    telegramManual: {
-      signerId: environment.BLAST_TELEGRAM_SIGNER_ID,
-      policyId: environment.BLAST_TELEGRAM_POLICY_ID,
-    },
+    telegram,
+    telegramAiWallet: telegram
+      ? {
+          enabled: environment.BLAST_TELEGRAM_AI_WALLET === "true",
+          depositEnabled: environment.BLAST_TELEGRAM_AI_DEPOSITS === "true",
+          invites: trialInvites(environment.BLAST_TELEGRAM_TRIAL_IDS),
+        }
+      : undefined,
+    telegramAgent: telegram ? createRevocationClient(environment) : undefined,
+    telegramManual: telegram
+      ? {
+          signerId: environment.BLAST_TELEGRAM_SIGNER_ID,
+          policyId: environment.BLAST_TELEGRAM_POLICY_ID,
+        }
+      : {},
     accountActivity: accountActivityConfig(environment),
     subjectPepper: requiredSecret(environment, "RATE_LIMIT_SUBJECT_PEPPER"),
     launchpadSubjectPepper: requiredSecret(environment, "LAUNCHPAD_SUBJECT_PEPPER"),

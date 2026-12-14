@@ -83,7 +83,8 @@ Public preview URLs and workers.dev are disabled. This checkout provisions no ho
 | BLAST_AGENT_URL | Telegram process and API | https://HOST/v1/wake with a lowercase hostname |
 | BLAST_AGENT_ACCESS_CLIENT_ID, BLAST_AGENT_ACCESS_CLIENT_SECRET | Telegram process and API | Matched Access service credentials for each process, separate from the HMAC secret |
 | BLAST_AGENT_ACCESS_AUD | Worker only | Exact Access application audience tag |
-| BLAST_AGENT_SECRET | Telegram process, API and worker | Same secret of 32 random bytes encoded as 64 lowercase hex characters |
+| BLAST_AGENT_SECRET | Telegram poller and Worker only | Poller signing key for model calls, state and revocation. Generate 32 random bytes encoded as 64 lowercase hex characters. |
+| BLAST_AGENT_REVOKE_SECRET | API and Worker only | Independent 32 random bytes encoded as 64 lowercase hex characters. Only the revoke command is permitted. |
 | OPENROUTER_API_KEY | Worker only | Dedicated restricted key with a spending cap |
 | BLAST_TELEGRAM_ENABLED, BLAST_TELEGRAM_CLIENT_ID, BLAST_TELEGRAM_BOT_USERNAME | Telegram process and API | Existing pilot settings for a dedicated bot |
 | BLAST_TELEGRAM_TRIAL_IDS | Telegram process and API | Same comma-separated numeric Telegram IDs of invited friends. No invites by default. |
@@ -97,9 +98,11 @@ Public preview URLs and workers.dev are disabled. This checkout provisions no ho
 | BLAST_TELEGRAM_SMART_WALLETS | Telegram process | Optional comma-separated canonical Sui addresses. Without them, tracked-wallet approval is blocked. |
 | BLAST_TELEGRAM_BOT_TOKEN | Telegram process only | Matching token, stored as a secret |
 
-Use the same migrated staging database for the API and bot, including 0185 and 0190 through 0194. Configure the existing Sui reader. The process entry point from the root is `node --import ./scripts/register-runtime-types.mjs scripts/telegram-bot.ts`. Run only one poller on a dedicated bot with no webhook. Keep wallet secrets out of the worker. Leaving all four client settings absent disables the agent. Partial configuration fails startup. Readiness checks authenticated dispatch, a SQLite query and provider key presence. It cannot verify the OpenRouter account or model availability.
+Use the same migrated staging database for the API and bot, including 0185 and 0190 through 0194. Configure the existing Sui reader. The process entry point from the root is `node --import ./scripts/register-runtime-types.mjs scripts/telegram-bot.ts`. Run only one poller on a dedicated bot with no webhook. Keep wallet secrets out of the worker. Each client takes the URL, its own Access pair and its own signing key. Leaving all four settings absent disables the agent. Partial configuration or supplying the other process’s key fails startup. The Worker refuses traffic if either signing key is missing or both are equal. Readiness checks authenticated dispatch, a SQLite query and provider key presence. It cannot verify the OpenRouter account or model availability.
 
-The HMAC covers the request body including a timestamp, event digest and opaque actor per link grant. The 30-second admission window requires synchronized clocks. The agent keeps a five-minute coin reference. Use /forget to clear it and /disconnect to revoke the link. Treat secret rotation as an actor identity change.
+Protocol v2 authenticates the scope and request body together, including a timestamp, event digest and opaque actor per link grant. Both clients hash the same random grant UUID with a fixed domain tag. Rotating a signing key preserves the actor. A new link gets a fresh UUID. The Worker checks the scope and command before contacting the Durable Object. The 30-second admission window requires synchronized clocks. The agent keeps a five-minute coin reference. Use /forget to clear it and /disconnect to revoke the link.
+
+Upgrade the Worker, API and poller together before admitting users. The Worker rejects v1 traffic. Its old test actors belong to a different namespace. Clear any pilot v1 links and state before cutover. Verify that disconnecting in the staging API revokes the poller’s actor and leaves a new link unaffected.
 
 ### Private loopback smoke test
 
@@ -111,7 +114,7 @@ Both [Haiku](https://openrouter.ai/api/v1/models/anthropic/claude-haiku-5.5/endp
 
 ### Restricted staging smoke test
 
-Run from agents/telegram with the four client settings injected securely into the process. Use a short-lived smoke service token and the staging HMAC. Give no production, Telegram, OpenRouter or Cloudflare management credentials to the runner. Replace the sample hostname with the exact configured staging hostname.
+Run from agents/telegram with the four client settings injected securely into the process. Use a short-lived smoke service token and the staging poller HMAC. Keep the API revocation secret out of the smoke runner. Give no production, Telegram, OpenRouter or Cloudflare management credentials to the runner. Replace the sample hostname with the exact configured staging hostname.
 
 ```sh
 node test/hosted-smoke.mjs staging-agent.example.org access

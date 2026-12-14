@@ -170,9 +170,10 @@ export function createMarketSource({ token, signingKey, accept, previous, baseUr
     busy = true;
     try {
       const { checkpoint, timestampMs: at } = data;
-      const gap = !decoded.complete || previous === undefined || checkpoint !== previous + 1;
-      const events = await project(decoded.rows);
-      await accept({ checkpoint, at, complete: decoded.complete, gap, events });
+      const projection = await project(decoded.rows);
+      const complete = decoded.complete && projection.complete;
+      const gap = !complete || previous === undefined || checkpoint !== previous + 1;
+      await accept({ checkpoint, at, complete, gap, events: projection.events });
       previous = checkpoint;
       previousAt = at;
       return status(202);

@@ -2,7 +2,8 @@ import { autoEligible } from "./schema.ts";
 import type { BotReply } from "../bot.ts";
 import type { LaunchRef } from "../catalog.ts";
 import { button, encode, home } from "../chat/cards.ts";
-import { padKey, padName, pads, signals, supported } from "./guide-input.ts";
+import type { Market } from "../market.ts";
+import { canStillTrigger, padKey, padName, pads, signals, supported } from "./guide-input.ts";
 import { describe } from "./review.ts";
 import type { SavedRule, Scope, Venue } from "./types.ts";
 
@@ -80,12 +81,24 @@ export function disambiguate(matches: LaunchRef[]): BotReply {
   };
 }
 
-export function chooseSignal(scope: Scope, coinType?: string): BotReply {
+export function chooseSignal(
+  scope: Scope,
+  coinType?: string,
+  lifecycle?: Market["lifecycle"],
+): BotReply {
   const { venues, launchId } = scope;
   const key = launchId ? encode(launchId) : padKey(venues);
   const choice = (label: string, type: keyof typeof signals) =>
-    supported(venues, signals[type].kind) ? button(label, "g:" + type + ":" + key) : null;
+    supported(venues, signals[type].kind) && canStillTrigger(signals[type].kind, lifecycle)
+      ? button(label, "g:" + type + ":" + key)
+      : null;
   const title = launchId ? "$" + scope.symbol + " · Blast\n" + coinType : venueNames(venues);
+  if (lifecycle === "MigrationReady") {
+    return {
+      text: title + "\n\nTrading on the curve has ended. I can alert you when migration completes.",
+      buttons: [[button("Migration confirmed", "g:migrate:" + key)], back],
+    };
+  }
   const heading = [title, "", "Which signal should I send? Add more after each review."];
   if (!launchId) heading.push("Every trade across a whole pad can get noisy.");
   const rows = [];

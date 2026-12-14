@@ -114,7 +114,13 @@ export async function review(
           : "Skipped attempts count toward the total.",
       ]
     : ["Telegram alerts only. You can mute this in /watchlist."];
-  if (!rule.scope.launchId && paper) notes.push("Only the first match starts this plan.");
+  if (!rule.scope.launchId && paper) {
+    notes.push(
+      rule.condition.kind === "open"
+        ? "First Blast coin to open trading after approval, even if created earlier. Your alert stays on."
+        : "Only the first match starts this plan.",
+    );
+  }
   if (["buyers", "volume"].includes(rule.condition.kind))
     notes.push("Measured from verified trading open. A wallet can make multiple purchases.");
   return {

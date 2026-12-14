@@ -68,7 +68,10 @@ function setup(subscriptions: Subscription[]) {
   };
   const engine = createSignalEngine({
     smart: new Set([wallet]),
-    access: { canUse: async (link) => link.telegramId !== "expired" },
+    access: {
+      deliveryAccess: async (link) =>
+        link.telegramId === "expired" ? "denied" : link.telegramId === "held" ? "held" : "ready",
+    },
     store: {
       subscriptions: async () => {
         calls.reads++;
@@ -106,6 +109,14 @@ test("50 matching chats receive one job each, excluding foreign scopes and expir
   assert.ok(calls.peak > 1 && calls.peak <= 8);
   assert.ok(!calls.grants.includes("51") && !calls.grants.includes("52"));
 });
+test("a temporary hold preserves matching events for later delivery", async () => {
+  const held = sub(1);
+  held.link = { ...held.link, telegramId: "held" };
+  const { accept, calls } = setup([held]);
+  await accept(batch(1, [event]));
+  assert.deepEqual(calls.grants, ["1"]);
+});
+
 test("no paper trigger on gaps or incomplete batches, reset first-ten-minute totals", async () => {
   const { accept, calls, healthy } = setup([
     sub(1, { kind: "volume", minutes: 10, minSui: "1" }),
@@ -160,9 +171,10 @@ test("only fresh trading notifications offer an explicit paper preview", async (
     store: {
       claim: async () => jobs,
       current: async () => true,
+      defer: async () => false,
       finish: async () => true,
     },
-    access: { canUse: async () => true },
+    access: { deliveryAccess: async () => "ready" },
     paper: async () => assert.fail(),
     async send(id, _, buttons) {
       if (buttons?.flat().some((button) => button.data.startsWith("t:buy:"))) offered.push(id);

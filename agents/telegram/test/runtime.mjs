@@ -14,6 +14,12 @@ export const env = {
   BLAST_AGENT_ACCESS_CLIENT_ID: randomBytes(16).toString("hex") + ".access",
   BLAST_AGENT_ACCESS_CLIENT_SECRET: randomBytes(32).toString("hex"),
 };
+export const apiEnv = {
+  BLAST_AGENT_REVOKE_SECRET: randomBytes(32).toString("hex"),
+  BLAST_AGENT_URL: env.BLAST_AGENT_URL,
+  BLAST_AGENT_ACCESS_CLIENT_ID: randomBytes(16).toString("hex") + ".access",
+  BLAST_AGENT_ACCESS_CLIENT_SECRET: randomBytes(32).toString("hex"),
+};
 const bundle = await build({
   entryPoints: ["src/index.ts"],
   write: false,
@@ -22,7 +28,11 @@ const bundle = await build({
   bundle: true,
   external: ["cloudflare:*"],
 });
-export function simulator(persist, outboundService, { aud = audience, key = "test-only" } = {}) {
+export function simulator(
+  persist,
+  outboundService,
+  { aud = audience, key = "test-only", revokeKey = apiEnv.BLAST_AGENT_REVOKE_SECRET } = {},
+) {
   return new Miniflare(
     convertV4MiniflareOptions({
       modules: true,
@@ -37,6 +47,7 @@ export function simulator(persist, outboundService, { aud = audience, key = "tes
       access: aud ? { aud } : undefined,
       bindings: {
         BLAST_AGENT_SECRET: secret,
+        BLAST_AGENT_REVOKE_SECRET: revokeKey,
         BLAST_AGENT_ACCESS_AUD: audience,
         OPENROUTER_API_KEY: key,
       },
@@ -50,7 +61,11 @@ export async function runtime(t, streamProvider) {
   const events = [];
   const calls = [];
   let worker;
-  async function restart({ aud = audience, key = "test-only" } = {}) {
+  async function restart({
+    aud = audience,
+    key = "test-only",
+    revokeKey = apiEnv.BLAST_AGENT_REVOKE_SECRET,
+  } = {}) {
     await worker?.dispose();
     worker = simulator(
       persist,
@@ -71,7 +86,7 @@ export async function runtime(t, streamProvider) {
           choices: [{ finish_reason: "stop", message: { role: "assistant", content } }],
         });
       },
-      { aud, key },
+      { aud, key, revokeKey },
     );
     await worker.ready;
   }

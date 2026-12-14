@@ -75,6 +75,32 @@ test("fresh approval and session verification match the registered main in eithe
   }
 });
 
+test("single pinned legacy wallets work for launchpad sessions but never prove fresh consent", async () => {
+  const { imported, user_can_sign, ...legacy } = main;
+  for (const wallet of [legacy, { ...legacy, imported }, { ...legacy, user_can_sign }]) {
+    const { session, resolver } = setup([wallet]);
+    assert.equal((await session.verifySession(accessToken)).suiWalletAddress, address);
+    assert.equal(await resolver.resolveExistingEmbeddedSuiWallet(did), null);
+    const multiple = setup([ai, wallet]);
+    assert.equal((await multiple.session.verifySession(accessToken)).suiWalletAddress, null);
+    assert.equal(await multiple.resolver.resolveExistingEmbeddedSuiWallet(did), null);
+  }
+});
+
+test("legacy compatibility does not accept a mismatched pin or invalid ownership fields", async () => {
+  for (const candidate of [
+    { ...ai, imported: undefined, user_can_sign: undefined },
+    { ...main, imported: null },
+    { ...main, imported: true },
+    { ...main, user_can_sign: false },
+    { ...main, user_can_sign: "true" },
+  ]) {
+    const { session, resolver } = setup([candidate]);
+    assert.equal((await session.verifySession(accessToken)).suiWalletAddress, null);
+    assert.equal(await resolver.resolveExistingEmbeddedSuiWallet(did), null);
+  }
+});
+
 test("a missing or unusable main does not switch a fresh check to the AI wallet", async () => {
   for (const candidate of [
     { ...main, connector_type: "injected" },

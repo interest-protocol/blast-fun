@@ -46,6 +46,9 @@ function fixture(enabled = true, depositEnabled = false) {
     quorum: {} as Record<string, unknown>,
     entries: [main, additional],
     balances: [] as string[],
+    beforeBalance: async () => {},
+    generation: 0,
+    projected: null as string | null,
     balanceDown: false,
     revoked: false,
     offline: false,
@@ -56,12 +59,24 @@ function fixture(enabled = true, depositEnabled = false) {
     depositEnabled,
     appId: "test",
     appSecret: "synthetic",
+    projection: {
+      async begin() {
+        const generation = ++state.generation;
+        state.projected = null;
+        return async (subject, value) => {
+          if (subject !== did || generation !== state.generation) return false;
+          state.projected = value;
+          return true;
+        };
+      },
+    },
     async ownerDid(current) {
       assert.equal(current.accountId, link.accountId);
       return state.did;
     },
     async balance(requested) {
       state.balances.push(requested);
+      await state.beforeBalance();
       if (state.revoked) {
         state.did = null;
       }
@@ -130,6 +145,33 @@ function fixture(enabled = true, depositEnabled = false) {
   });
   return { wallet, calls, state, posts };
 }
+
+test("a newer failed check invalidates a read or creation waiting for the balance", async () => {
+  for (const create of [false, true]) {
+    const { state, wallet } = fixture(true, true);
+    assert.ok(wallet);
+    if (create) {
+      state.exists = false;
+      state.entries = [main];
+    }
+    const waiting = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    state.beforeBalance = () => {
+      waiting.resolve();
+      return resume.promise;
+    };
+    const slow = create ? wallet.create(link, consent, did) : wallet.read(link, did);
+    await waiting.promise;
+    state.offline = true;
+    await assert.rejects(wallet.read(link, did));
+    resume.resolve();
+    await assert.rejects(slow);
+    assert.equal(state.projected, null);
+    state.offline = false;
+    assert.equal((await wallet.read(link, did))?.address, address);
+    assert.equal(state.projected, address);
+  }
+});
 
 test("owner lookup after unlink verifies the exact sole owner and never creates or exports", async () => {
   const { wallet, state, posts } = fixture();

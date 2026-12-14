@@ -8,6 +8,7 @@ import {
 } from "../../../packages/server/src/modules/social/telegram/answer-model.ts";
 import {
   envelope,
+  signatureDomain,
   type AnswerCommand,
   type AnswerFrame,
   type Wake,
@@ -17,6 +18,7 @@ import { classify } from "../../../packages/server/src/modules/social/telegram/a
 interface Env {
   ASSISTANTS: DurableObjectNamespace<BlastAssistant>;
   BLAST_AGENT_SECRET: string;
+  BLAST_AGENT_REVOKE_SECRET: string;
   BLAST_AGENT_ACCESS_AUD: string;
   OPENROUTER_API_KEY: string;
 }
@@ -40,10 +42,16 @@ const event = (frame: AnswerFrame) => "data: " + JSON.stringify(frame) + "\n\n";
 class WakeError extends Data.TaggedError("WakeError")<{ status: number }> {}
 const reject = (status: number) => new WakeError({ status });
 
-const authenticate = Effect.fnUntraced(function* (request: Request, secret: string) {
+const validKey = (key: string) => /^[a-f0-9]{64}$/.test(key);
+const authenticate = Effect.fnUntraced(function* (request: Request, env: Env) {
+  const scope = request.headers.get("x-blast-scope");
+  if (scope !== "poller" && scope !== "revoke") return yield* reject(401);
+  const poller = env.BLAST_AGENT_SECRET;
+  const revoke = env.BLAST_AGENT_REVOKE_SECRET;
+  if (!validKey(poller) || !validKey(revoke) || poller === revoke) return yield* reject(503);
+  const secret = scope === "poller" ? poller : revoke;
   const hex = request.headers.get("x-blast-signature");
-  if (!hex || !/^[a-f0-9]{64}$/.test(hex) || !secret || !/^[a-f0-9]{64}$/.test(secret))
-    return yield* reject(401);
+  if (!hex || !validKey(hex)) return yield* reject(401);
   const raw = yield* Effect.tryPromise({
     try: (signal) => readBoundedText(request, 4096, { signal, fatal: true }),
     catch: () => reject(400),
@@ -62,7 +70,7 @@ const authenticate = Effect.fnUntraced(function* (request: Request, secret: stri
         "HMAC",
         key,
         Buffer.from(hex, "hex"),
-        Buffer.from("wake-v1\n" + raw),
+        Buffer.from(signatureDomain(scope) + "\n" + raw),
       );
     },
     catch: () => reject(401),
@@ -72,6 +80,7 @@ const authenticate = Effect.fnUntraced(function* (request: Request, secret: stri
     try: () => envelope.parse(JSON.parse(raw)),
     catch: () => reject(400),
   });
+  if (scope === "revoke" && wake.command.kind !== "revoke") return yield* reject(403);
   if (Math.abs(Date.now() - wake.at) > 30_000) return yield* reject(401);
   return wake;
 });
@@ -255,7 +264,7 @@ export class BlastAssistant extends Agent<Env, Memory> {
 }
 
 const dispatch = Effect.fnUntraced(function* (request: Request, env: Env) {
-  const input = yield* authenticate(request, env.BLAST_AGENT_SECRET).pipe(Effect.timeout(2_000));
+  const input = yield* authenticate(request, env).pipe(Effect.timeout(2_000));
   const result = yield* Effect.tryPromise({
     try: async () => {
       const agent = await getAgentByName(env.ASSISTANTS, input.actor);

@@ -1,6 +1,7 @@
 import { exactDecimal, exactText, unitsAt } from "@blast/core/lib/exact-amount.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { encode } from "../chat/cards.ts";
+import type { Market } from "../market.ts";
 import type { Condition, Venue } from "./types.ts";
 
 export const pads: Venue[] = ["blast", "suipump", "popular"];
@@ -60,6 +61,15 @@ export function supported(venues: Venue[], kind: Condition["kind"]) {
     default:
       return true;
   }
+}
+
+// Only exact coin watches have a current lifecycle. A launchpad watch
+// remains eligible for events on future launches.
+export function canStillTrigger(kind: Condition["kind"], lifecycle?: Market["lifecycle"]) {
+  if (!lifecycle) return true;
+  if (lifecycle === "Migrated" || kind === "created") return false;
+  if (lifecycle === "MigrationReady") return kind === "migrated";
+  return kind !== "open" || lifecycle === "OpeningRound";
 }
 
 type Target = { venues: Venue[] } | { query: string };

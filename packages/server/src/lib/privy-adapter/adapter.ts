@@ -155,10 +155,24 @@ function canonicalSuiAddress(value: unknown): string | null {
   return address;
 }
 
+type WalletPin = Readonly<{ address: string; purpose: "session" | "consent" }>;
+
+function validPinnedWallet(account: JsonRecord, pin: WalletPin, count: number) {
+  // Older single-wallet profiles can lack ownership flags. Only session
+  // identification can tolerate absent flags, never consent or ambiguity.
+  if (pin.purpose === "session" && count === 1) {
+    return (
+      (account.imported === undefined || account.imported === false) &&
+      (account.user_can_sign === undefined || account.user_can_sign === true)
+    );
+  }
+  return account.imported === false && account.user_can_sign === true;
+}
+
 function existingSuiWallet(
   user: JsonRecord,
   privyDid: string,
-  pinnedAddress?: string,
+  pin?: WalletPin,
 ): EmbeddedSuiWallet | null {
   const accounts = user.linked_accounts as unknown[];
   const wallets = accounts.filter(
@@ -172,9 +186,9 @@ function existingSuiWallet(
   // A separate AI wallet can appear before the main wallet. Never infer the
   // main address from provider order, or create a third wallet on ambiguity.
   const matches =
-    pinnedAddress === undefined
+    pin === undefined
       ? wallets
-      : wallets.filter((wallet) => canonicalSuiAddress(wallet.address) === pinnedAddress);
+      : wallets.filter((wallet) => canonicalSuiAddress(wallet.address) === pin.address);
   if (matches.length > 1) {
     throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
   }
@@ -190,7 +204,7 @@ function existingSuiWallet(
   ) {
     throw new PrivyAdapterError("PROVIDER_RESPONSE_INVALID");
   }
-  if (pinnedAddress && (account.imported !== false || account.user_can_sign !== true)) {
+  if (pin && !validPinnedWallet(account, pin, wallets.length)) {
     return null;
   }
 
@@ -311,11 +325,12 @@ export function createPrivySessionVerifier(
         await providerCall(() => options.gateway.getUser(claims.userId)),
         claims.userId,
       );
-      const pinned = await options.walletCache?.get(claims.userId);
+      const address = await options.walletCache?.get(claims.userId);
+      const pin: WalletPin | undefined =
+        address == null ? undefined : { address, purpose: "session" };
       return {
         privyDid: claims.userId,
-        suiWalletAddress:
-          existingSuiWallet(user, claims.userId, pinned ?? undefined)?.address ?? null,
+        suiWalletAddress: existingSuiWallet(user, claims.userId, pin)?.address ?? null,
       };
     },
   };
@@ -358,9 +373,9 @@ export function createEmbeddedSuiWalletResolver(
     return options.cache.get(privyDid);
   }
 
-  async function lookup(privyDid: string, pinnedAddress?: string) {
+  async function lookup(privyDid: string, pin?: WalletPin) {
     const user = readUser(await providerCall(() => options.gateway.getUser(privyDid)), privyDid);
-    return existingSuiWallet(user, privyDid, pinnedAddress)?.address ?? null;
+    return existingSuiWallet(user, privyDid, pin)?.address ?? null;
   }
 
   return Object.freeze({
@@ -374,7 +389,7 @@ export function createEmbeddedSuiWalletResolver(
     },
     async resolveExistingEmbeddedSuiWallet(privyDid: string) {
       const cached = await cachedAddress(privyDid);
-      return cached ? lookup(privyDid, cached) : null;
+      return cached ? lookup(privyDid, { address: cached, purpose: "consent" }) : null;
     },
   });
 }

@@ -38,6 +38,7 @@ export async function smoke(env, args, transport = fetch) {
     {
       "content-type": "application/json",
       "x-blast-signature": headers["x-blast-signature"],
+      "x-blast-scope": headers["x-blast-scope"],
     },
     403,
   );

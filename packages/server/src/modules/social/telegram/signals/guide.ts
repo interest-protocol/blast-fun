@@ -15,9 +15,9 @@ import {
   guideHome,
   watchlist,
 } from "./guide-cards.ts";
-import { parseGuide, type GuideAction } from "./guide-input.ts";
+import { canStillTrigger, parseGuide, type GuideAction } from "./guide-input.ts";
 import { review } from "./review.ts";
-import type { Scope, SignalStore } from "./types.ts";
+import type { Scope, SignalStore, Rule } from "./types.ts";
 
 type Tools = {
   store: SignalStore;
@@ -37,7 +37,7 @@ const inactive = {
 async function resolve(
   tools: Tools,
   target: Select["target"],
-): Promise<{ scope: Scope; coinType?: string } | BotReply> {
+): Promise<{ scope: Scope; coinType?: string; lifecycle?: Market["lifecycle"] } | BotReply> {
   if ("venues" in target) return { scope: { venues: target.venues } };
   const id = parseLaunchId(target.query);
   const matches = id
@@ -61,7 +61,30 @@ async function resolve(
       buttons: back,
     };
   }
-  return { scope: { venues: ["blast"], launchId, symbol: coin.symbol }, coinType: coin.coinType };
+  return {
+    scope: { venues: ["blast"], launchId, symbol: coin.symbol },
+    coinType: coin.coinType,
+    lifecycle: coin.lifecycle,
+  };
+}
+
+// An exact coin can open or finish bonding while the user is reviewing a
+// draft or while a watch is paused. Verify again before enabling it.
+export async function checkLifecycle(
+  market: Tools["market"],
+  { scope, condition }: Rule,
+): Promise<BotReply | null> {
+  if (!scope.launchId) return null;
+  const coin = await market.read(scope.launchId).catch(() => null);
+  if (!coin || coin.launchId !== scope.launchId || coin.symbol !== scope.symbol) {
+    return { text: "I couldn’t verify the current Blast curve. Try again.", buttons: back };
+  }
+  return canStillTrigger(condition.kind, coin.lifecycle)
+    ? null
+    : {
+        text: "This event can no longer happen on this curve. Choose another watch.",
+        buttons: back,
+      };
 }
 
 export function createGuide(tools: Tools) {
@@ -71,8 +94,13 @@ export function createGuide(tools: Tools) {
     if (!(await access.canUse(link))) return inactive;
     const result = await resolve(tools, target);
     if ("text" in result) return result;
-    const { scope, coinType } = result;
-    if (!condition) return chooseSignal(scope, coinType);
+    const { scope, coinType, lifecycle } = result;
+    if (!condition || !canStillTrigger(condition.kind, lifecycle)) {
+      const picker = chooseSignal(scope, coinType, lifecycle);
+      if (condition?.kind === "open" && lifecycle === "Live")
+        return { ...picker, text: "Trading has already opened.\n\n" + picker.text };
+      return picker;
+    }
     return review(link, store, { scope, condition, action: { kind: "notify" } });
   }
 
@@ -85,8 +113,12 @@ export function createGuide(tools: Tools) {
       const { launchId, venues } = rule.scope;
       return select(link, { kind: "select", target: launchId ? { query: launchId } : { venues } });
     }
-    if (kind === "resume" && !(await access.canUse(link))) return inactive;
-    const next = kind === "pause" ? "paused" : kind === "resume" ? "active" : "cancelled";
+    if (kind === "resume") {
+      if (!(await access.canUse(link))) return inactive;
+      const issue = await checkLifecycle(tools.market, rule);
+      if (issue) return issue;
+    }
+    const next = ({ pause: "paused", resume: "active", stop: "cancelled" } as const)[kind];
     if (rule.state === next || !(await store.set(link, id, next))) return unavailable;
     if (next === "cancelled")
       return { text: "Watch stopped. Your other plans are unchanged.", buttons: back };

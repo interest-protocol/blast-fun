@@ -6,7 +6,7 @@ import type { TelegramBalance } from "../balance.ts";
 import type { BotReply } from "../bot.ts";
 import type { TelegramLink } from "../store.ts";
 import { createProvider, externalId } from "./provider.ts";
-import type { WalletProjection } from "./projection.ts";
+import type { PublishWallet, WalletProjection } from "./projection.ts";
 
 /** The only public projection. No signer, grant or transaction authority. */
 export type AiWallet = Readonly<{
@@ -30,7 +30,7 @@ type Options = Readonly<{
   appSecret: string;
   maxConcurrency?: number;
   transport?: typeof fetch;
-  projection?: Pick<WalletProjection, "remember" | "clear">;
+  projection?: Pick<WalletProjection, "begin">;
   ownerDid(link: TelegramLink): Promise<string | null>;
   balance(address: string): Promise<TelegramBalance>;
 }>;
@@ -53,11 +53,15 @@ export function createAiWallet(options: Options) {
     return did;
   }
 
-  async function project(link: TelegramLink, did: string, address: string): Promise<AiWallet> {
+  async function project(
+    link: TelegramLink,
+    did: string,
+    address: string,
+    publish?: PublishWallet,
+  ): Promise<AiWallet> {
     const balance = await options.balance(address).catch(() => null);
     await owner(link, did);
-    if (options.projection && !(await options.projection.remember(link, did, address)))
-      throw new SocialRouteError("unauthorized");
+    if (publish && !(await publish(did, address))) throw new SocialRouteError("unauthorized");
     return {
       address,
       network: "sui:mainnet",
@@ -72,17 +76,17 @@ export function createAiWallet(options: Options) {
     return provider.resolveIdentity(externalId(accountId), did, main);
   }
 
-  async function read(link: TelegramLink, did?: string): Promise<AiWallet | null> {
+  async function refresh(link: TelegramLink, did?: string) {
+    const publish = await options.projection?.begin(link);
+    if (publish === null) throw new SocialRouteError("unauthorized");
     const subject = await owner(link, did);
-    try {
-      const target = await recover(link.accountId, subject, link.address);
-      if (target) return await project(link, subject, target.address);
-    } catch (error) {
-      await options.projection?.clear(link);
-      throw error;
-    }
-    await options.projection?.clear(link);
-    return null;
+    const target = await recover(link.accountId, subject, link.address);
+    return { publish, subject, target };
+  }
+
+  async function read(link: TelegramLink, did?: string): Promise<AiWallet | null> {
+    const { publish, subject, target } = await refresh(link, did);
+    return target ? project(link, subject, target.address, publish) : null;
   }
 
   async function create(link: TelegramLink, consent: Consent, did: string): Promise<AiWallet> {
@@ -94,10 +98,8 @@ export function createAiWallet(options: Options) {
     ) {
       throw new SocialRouteError("invalid_request");
     }
-    const existing = await read(link, did);
-    if (existing) {
-      return existing;
-    }
+    const { publish, target } = await refresh(link, did);
+    if (target) return project(link, did, target.address, publish);
 
     const { addresses } = await provider.linked(did, link.address);
     await owner(link, did);
@@ -105,7 +107,7 @@ export function createAiWallet(options: Options) {
     if (addresses.includes(address)) {
       throw new SocialRouteError("invalid_request");
     }
-    return project(link, did, address);
+    return project(link, did, address, publish);
   }
 
   return { read, create, recover };

@@ -14,7 +14,7 @@ import {
 } from "./storage-grants.ts";
 import type { MarketEvent, SignalJob, SignalStore } from "./types.ts";
 
-type Jobs = Pick<SignalStore, "enqueue" | "claim" | "current" | "finish">;
+type Jobs = Pick<SignalStore, "enqueue" | "claim" | "current" | "defer" | "finish">;
 const JOB_COLUMNS = "(grant_id, rule_id, match_key, event, reason, tick, due_at)";
 const NOTIFY = "r.body #>> '{action,kind}' = 'notify'";
 // A due paper tick outranks any notification in the same chat, except
@@ -159,6 +159,24 @@ export function jobs(pool: Pool, grant: ReturnType<typeof grants>): Jobs {
         values(job),
       );
       return result.rowCount === 1;
+    },
+
+    // Leave the same match and tick pending. Invalidate this worker's
+    // lease instead of recording a receipt or starting the next interval.
+    async defer(job) {
+      if (!valid(job)) return false;
+      return grant.locked(job.link, false, async (db) => {
+        const deferred = await db.write(
+          "social_telegram_signal_jobs",
+          `
+          UPDATE social_telegram_signal_jobs AS j
+          SET due_at = clock_timestamp() + interval '5 seconds', lease_id = NULL, lease_until = NULL
+          FROM social_telegram_signal_rules r, social_telegram_links l
+          WHERE ${LEASE}`,
+          values(job),
+        );
+        return deferred.rowCount === 1;
+      });
     },
 
     // Commit the sole permission to deliver before any external send. A

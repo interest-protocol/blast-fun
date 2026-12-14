@@ -14,8 +14,10 @@ import {
   TRADE_LAUNCH_ID,
   TRADE_MEME_TYPE,
 } from "../../../../../../core/test/fixtures/launchpad/trade/trade-fixtures.ts";
+import { createSignalEngine } from "./engine.ts";
 import { mainnet, popular, pump } from "./source-codec.ts";
 import { createMarketSource, type MarketBatch } from "./source.ts";
+import type { SavedRule } from "./types.ts";
 
 const token = "fixture";
 const signingKey = "a".repeat(64);
@@ -142,12 +144,16 @@ const settle = blast(
 test("Blast exact reserve, net sale and collective purchase without false wallet attribution", async () => {
   const { receive, batches } = fixture();
   assert.equal((await receive(signed(checkpoint(10, [buy, settle, sell])))).status, 202);
-  const [purchase, open, sale] = batches[0].events;
+  assert.equal(batches[0].complete, false);
+  assert.deepEqual(
+    batches[0].events.map((event) => event.kind),
+    ["buy", "sell"],
+  );
+  const [purchase, sale] = batches[0].events;
   assert.equal(purchase.wallet, undefined);
   assert.equal(purchase.mist, "102");
   assert.equal(purchase.id, digest + ":0");
   assert.equal(purchase.liquidityMist, "9007199254740993");
-  assert.equal(open.kind, "open");
   assert.equal(sale.mist, "96");
   assert.equal(sale.wallet, sender);
   assert.equal(sale.coinType, coinType);
@@ -227,7 +233,7 @@ test("native SuiPump creation metadata survives across checkpoints but never ali
   assert.match(other.symbol, /^0x.*…/u);
 });
 
-function mockNode(t: TestContext, data: Uint8Array) {
+function mockNode(t: TestContext, data: Uint8Array | ((index: number) => Uint8Array)) {
   const headers = {
     "content-type": "application/grpc-web-text+proto",
     "x-sui-chain-id": mainnet.chainIdentifier,
@@ -238,13 +244,110 @@ function mockNode(t: TestContext, data: Uint8Array) {
     header.writeUInt32BE(bytes.length, 1);
     return Buffer.concat([header, bytes]);
   }
-  const body = Buffer.concat([chunk(0, data), chunk(128, Buffer.from("grpc-status: 0\r\n"))]);
-  return t.mock.method(
-    globalThis,
-    "fetch",
-    async () => new Response(body.toString("base64"), { headers }),
-  );
+  let index = 0;
+  return t.mock.method(globalThis, "fetch", async () => {
+    const bytes = typeof data === "function" ? data(index++) : data;
+    const body = Buffer.concat([chunk(0, bytes), chunk(128, Buffer.from("grpc-status: 0\r\n"))]);
+    return new Response(body.toString("base64"), { headers });
+  });
 }
+
+test("the ninth cold market marks the frame partial until its metadata is verified", async (t) => {
+  const ids = Array.from({ length: 9 }, (_, i) => "0x" + Buffer.alloc(32, i + 1).toString("hex"));
+  const trades = ids.map((id) => {
+    const bytes = Buffer.from(popularTrade.bcs, "base64");
+    address(id).copy(bytes);
+    return { ...popularTrade, bcs: bytes.toString("base64") };
+  });
+  const transport = mockNode(t, (index) =>
+    GrpcTypes.GetObjectResponse.toBinary({
+      object: {
+        objectId: ids[index],
+        objectType: popular + "::curve::Curve<" + coinType + ">",
+        owner: { kind: GrpcTypes.Owner_OwnerKind.SHARED, version: 4n },
+      },
+    }),
+  );
+  const { receive, batches } = fixture("https://node.invalid");
+  await receive(signed(checkpoint(1)));
+  await receive(signed(checkpoint(2, trades)));
+  assert.equal(transport.mock.callCount(), 8);
+  assert.equal(batches[1].events.length, 9);
+  assert.equal(batches[1].events.filter((e) => e.coinType === coinType).length, 8);
+  assert.equal(batches[1].complete, false);
+  assert.equal(batches[1].gap, true);
+  await receive(signed(checkpoint(3, trades)));
+  assert.equal(transport.mock.callCount(), 9);
+  assert.equal(batches[2].complete, true);
+  assert.equal(batches[2].gap, false);
+});
+
+test("failed hydration blocks opening, windows and paper while direct alerts survive", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("offline");
+  });
+  const shared = blast(
+    "LaunchShared",
+    launchpadEventBcs.LaunchShared.serialize({
+      launch_id: launchId,
+      public_start_ms: BigInt(now),
+    }).toBase64(),
+  );
+  const { receive, batches } = fixture("https://node.invalid");
+  await receive(signed(checkpoint(1)));
+  await receive(signed(checkpoint(2)));
+  await receive(signed(checkpoint(3, [shared])));
+  assert.equal(batches[2].complete, false);
+  assert.equal(batches[2].gap, true);
+  assert.deepEqual(batches[2].events, []);
+  await receive(signed(checkpoint(4, [created, buy, settle, buy])));
+  const hits: string[] = [];
+  const rule = (
+    id: string,
+    condition: SavedRule["condition"],
+    action: SavedRule["action"] = { kind: "notify" },
+  ): SavedRule => ({
+    id,
+    condition,
+    action,
+    scope: { venues: ["blast", "suipump"] },
+    createdAt: 1,
+    state: "active",
+  });
+  const rules = [
+    rule(
+      "paper",
+      { kind: "everyTrade" },
+      { kind: "paperBuy", amount: "1", slippageBps: 100, count: 1, intervalMinutes: 0 },
+    ),
+    rule("creator", { kind: "creatorBuy" }),
+    rule("volume", { kind: "volume", minutes: 1, minSui: "0.000000001" }),
+    rule("opening", { kind: "open" }),
+    rule("creation", { kind: "created" }),
+    rule("trade", { kind: "everyTrade" }),
+  ];
+  const link = { accountId: "1", telegramId: "1", grantId: "1", address: sender, linkedAtMs: 1 };
+  const engine = createSignalEngine({
+    smart: new Set(),
+    access: { deliveryAccess: async () => "ready" },
+    store: {
+      subscriptions: async () => rules.map((rule) => ({ rule, link })),
+      enqueue: async ({ rule }) => {
+        hits.push(rule.id);
+        return true;
+      },
+    },
+  });
+  await engine.accept(batches[0]);
+  await engine.accept(batches[1]);
+  assert.equal(engine.healthy(), true);
+  await engine.accept(batches[2]);
+  assert.equal(engine.healthy(), false);
+  await engine.accept(batches[3]);
+  assert.equal(engine.healthy(), false);
+  assert.deepEqual(hits, ["creation", "trade", "trade"]);
+});
+
 test("cold lookup binds Popular coin type to exact mainnet shared curve", async (t) => {
   const data = GrpcTypes.GetObjectResponse.toBinary({
     object: {
@@ -280,19 +383,21 @@ test("Blast prices use the trade reserves and known supply, and a bonded pot doe
     }),
   );
   const { receive, batches } = fixture("https://node.invalid");
-  const crossing = blast(
-    "Bought",
-    launchpadEventBcs.Bought.serialize({
-      ...reserves,
-      real_quote_reserve: 12_000_000_000_000n,
-      meme_reserve: 300_000_000_000_000n,
-      quote_in: 1_000_000_000n,
-      meme_out_gross: 9n,
-      meme_out_net: 9n,
-      quote_refund: 0n,
-    }).toBase64(),
-  );
-  await receive(signed(checkpoint(11, [crossing, settle])));
+  const purchase = (reserve: bigint) =>
+    blast(
+      "Bought",
+      launchpadEventBcs.Bought.serialize({
+        ...reserves,
+        real_quote_reserve: reserve,
+        meme_reserve: 300_000_000_000_000n,
+        quote_in: 1_000_000_000n,
+        meme_out_gross: 9n,
+        meme_out_net: 9n,
+        quote_refund: 0n,
+      }).toBase64(),
+    );
+  await receive(signed(checkpoint(11, [purchase(12_000_000_000_000n), settle])));
+  assert.equal(batches[0].complete, true);
   const events = batches[0].events;
   assert.equal(events[0].price, "0.00005");
   assert.deepEqual(
@@ -300,6 +405,13 @@ test("Blast prices use the trade reserves and known supply, and a bonded pot doe
     ["buy", "bonded"],
   );
   assert.equal(events[0].wallet, undefined);
+  const below = fixture("https://node.invalid");
+  await below.receive(signed(checkpoint(11, [purchase(1_000_000_000n), settle])));
+  assert.equal(below.batches[0].complete, true);
+  assert.deepEqual(
+    below.batches[0].events.map((row) => row.kind),
+    ["buy", "open"],
+  );
 });
 
 test("a failed delivery does not advance the checkpoint cursor", async () => {

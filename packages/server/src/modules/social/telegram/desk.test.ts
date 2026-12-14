@@ -38,6 +38,7 @@ function fixture(connected = true) {
       settle: async (id, receipt) => { events.push([id, receipt.tokens, receipt.cost].join("/")); },
       choose: denied, release: denied,
       canUse: denied,
+      deliveryAccess: denied,
     },
     alerts: async (_, enabled) => { events.push("alerts " + enabled); return !!enabled; },
     balance: denied,

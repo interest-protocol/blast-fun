@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 
 import type { Market } from "../market.ts";
+import { createMatcher } from "./matcher.ts";
 import { createStrategies } from "./strategies.ts";
 import type { SavedRule, SignalStore } from "./types.ts";
 
@@ -71,6 +72,9 @@ function fixture() {
       return [];
     },
     async current() {
+      return false;
+    },
+    async defer() {
       return false;
     },
     async finish() {
@@ -184,4 +188,37 @@ test("closed-curve signals cannot be converted into one-shot Blast buys", async 
     await ask("s:auto:" + state.source.id + ":50", true);
   }
   assert.equal(state.drafts.length, 0);
+});
+
+test("a new-launch alert stays on creation but its paper buy waits for a verified trading open", async () => {
+  const { ask, state } = fixture();
+  state.source.condition = { kind: "created" };
+  const chooser = await ask("s:auto:" + state.source.id, true);
+  assert.match(chooser?.text ?? "", /alerts at creation/);
+  assert.match(chooser?.text ?? "", /open after approval/);
+  const choice = chooser?.buttons?.flat().find((button) => button.data.endsWith(":100"));
+  assert.ok(choice);
+  const review = await ask(choice.data, true);
+  assert.match(review?.text ?? "", /Trading opens/);
+  assert.match(review?.text ?? "", /even if created earlier/);
+  const [draft] = state.drafts;
+  assert.equal(draft.state, "draft");
+  assert.equal(draft.action.kind, "paperBuy");
+  assert.equal(state.approvals, 0);
+  assert.equal(state.source.action.kind, "notify");
+
+  const matcher = createMatcher();
+  const base = { ...coin, venue: "blast" as const, at: Date.now(), checkpoint: 100 };
+  const created = matcher.observe({ ...base, kind: "created", id: "created" });
+  assert.ok(created(state.source.condition));
+  assert.equal(created(draft.condition), null);
+  const open = matcher.observe({
+    ...base,
+    kind: "open",
+    id: "open",
+    checkpoint: 101,
+    at: base.at + 60_000,
+  });
+  assert.ok(open(draft.condition));
+  assert.equal(open(state.source.condition), null);
 });

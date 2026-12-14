@@ -327,6 +327,33 @@ test("Telegram signals and durable delivery as blast_web", { skip }, async (t) =
     },
   );
 
+  await t.test(
+    "access holds defer the original job, fence old workers and preserve the tick",
+    async () => {
+      const user = await connect(b, y, "67890");
+      const plan = await approve(user, timer);
+      const [claimed] = await store.claim(1);
+      assert.equal(await other.defer(claimed), false);
+      assert.equal(await store.defer({ ...claimed, tick: 2 }), false);
+      assert.ok(await store.defer(claimed));
+      assert.equal(await second.defer(claimed), false);
+      assert.equal(await store.finish(claimed, "stale"), false);
+      assert.equal((await store.get(user, plan.rule.id))?.state, "active");
+      assert.deepEqual(await store.history(user), []);
+      assert.deepEqual(await second.claim(10), []);
+      await admin.query("UPDATE social_telegram_signal_jobs SET due_at = now() WHERE id = $1", [
+        claimed.id,
+      ]);
+      const [retry] = await second.claim(1);
+      assert.equal(retry.id, claimed.id);
+      assert.equal(retry.tick, 1);
+      assert.notEqual(retry.leaseId, claimed.leaseId);
+      assert.ok(await second.finish(retry, "First"));
+      assert.deepEqual(await second.history(user), ["First"]);
+      assert.ok(await pairing.revoke(user.grantId));
+    },
+  );
+
   await t.test("first match starts one paper schedule, never a burst of missed ticks", async () => {
     const plan = await approve(alice, paper);
     const matches = await Promise.all(

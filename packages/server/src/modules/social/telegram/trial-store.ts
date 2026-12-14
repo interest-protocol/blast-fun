@@ -11,6 +11,7 @@ import type { TelegramLink } from "./store.ts";
 
 export type { Model } from "./agent-model.ts";
 export type Reservation = Readonly<{ id: string; model: Model }>;
+export type DeliveryAccess = "ready" | "held" | "denied";
 
 export type Access = Readonly<{
   plan: "invite" | "eligible" | "trial" | "budget" | "expired" | "paid";
@@ -28,6 +29,7 @@ export interface TrialStore {
   settle(id: string, usage: Usage): Promise<void>;
   release(id: string): Promise<void>;
   canUse(link: TelegramLink): Promise<boolean>;
+  deliveryAccess(link: TelegramLink): Promise<DeliveryAccess>;
 }
 
 const DENIED: Access = { plan: "expired", untilMs: null, remaining: 0 };
@@ -69,6 +71,10 @@ const METER = `
     coalesce(a.paid_model, 'haiku') AS paid_model,
     greatest(0, ${TRIAL_LIMIT} - spent.tokens) AS tokens,
     greatest(0, funds.gross - spent.cost - funds.buffer) AS available,
+    ${TRIAL_LIMIT} - spent.settled_tokens >= 4096 AND
+      (spent.settled_trial_usd + ${TRIAL_HOLD_USD}) * ${STANDARD_FUNDING_FACTOR} <= ${FRIEND_BUDGET_USD}
+      AS trial_if_released,
+    funds.gross - spent.settled_cost - funds.buffer >= 0.001 AS paid_if_released,
     greatest(0, least(funds.buffer, funds.gross - spent.cost)) AS held
   FROM social_telegram_links l
   LEFT JOIN social_telegram_ai_access a ON a.account_id = l.account_id
@@ -81,6 +87,9 @@ const METER = `
   ) funds
   CROSS JOIN LATERAL (
     SELECT coalesce(sum(coalesce(u.tokens, r.held_tokens)) FILTER (WHERE r.plan = 'trial'), 0) AS tokens,
+      coalesce(sum(u.tokens) FILTER (WHERE r.plan = 'trial'), 0) AS settled_tokens,
+      coalesce(sum(u.cost_usd) FILTER (WHERE r.plan = 'trial'), 0) AS settled_trial_usd,
+      coalesce(sum(u.cost_usd) FILTER (WHERE r.plan = 'paid'), 0) AS settled_cost,
       coalesce(sum(coalesce(u.cost_usd, ${TRIAL_HOLD_USD})) FILTER (WHERE r.plan = 'trial'), 0) AS trial_usd,
       coalesce(sum(coalesce(u.cost_usd, r.held_usd)) FILTER (WHERE r.plan = 'paid'), 0) AS cost
     FROM social_telegram_ai_reservations r
@@ -95,7 +104,9 @@ const AFFORDABLE = "(plan = 'trial' AND tokens >= 4096) OR (plan = 'paid' AND av
 const STATUS = `
   SELECT plan, floor(extract(epoch FROM trial_end) * 1000)::float8 AS "untilMs",
     tokens::float8 AS tokens, available::float8 AS available, held::float8 AS held,
-    paid_model AS model, (${AFFORDABLE}) AS affordable
+    paid_model AS model, (${AFFORDABLE}) AS affordable,
+    CASE WHEN plan IN ('trial','budget') THEN trial_if_released
+         WHEN plan = 'paid' THEN paid_if_released ELSE false END AS recoverable
   FROM (${METER}) meter`;
 
 type Meter = {
@@ -106,6 +117,7 @@ type Meter = {
   held: number;
   model: Model;
   affordable: boolean;
+  recoverable: boolean;
 };
 
 function access(row?: Meter): Access {
@@ -181,6 +193,14 @@ export function createTrialStore(pool: Pool, botId: string, invited = trialInvit
 
     async canUse(link) {
       return (await meter(link))?.affordable === true;
+    },
+
+    // Unsettled reservations can temporarily consume the last available
+    // request. Only defer if releasing them could actually restore access.
+    async deliveryAccess(link) {
+      const state = await meter(link);
+      if (state?.affordable) return "ready";
+      return state?.recoverable ? "held" : "denied";
     },
 
     async activate(link) {

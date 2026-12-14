@@ -8,7 +8,7 @@ import type { MarketEvent, SignalStore, Subscription } from "./types.ts";
 
 type Tools = {
   store: Pick<SignalStore, "enqueue" | "subscriptions">;
-  access: Pick<TrialStore, "canUse">;
+  access: Pick<TrialStore, "deliveryAccess">;
   smart: ReadonlySet<string>;
 };
 
@@ -95,7 +95,7 @@ export function createSignalEngine({ store, access, smart }: Tools) {
   async function commit(frame: Frame) {
     await bounded([...frame.byGrant.values()], async ({ orders, alerts }) => {
       const hits = [...orders.values(), ...alerts];
-      if (!(await access.canUse(hits[0].subscription.link))) return;
+      if ((await access.deliveryAccess(hits[0].subscription.link)) === "denied") return;
       for (const { event, subscription, key, reason } of hits)
         await store.enqueue(subscription, event, key, reason);
     });

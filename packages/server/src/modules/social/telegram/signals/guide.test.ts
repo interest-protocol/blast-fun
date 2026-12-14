@@ -5,7 +5,8 @@ import test from "node:test";
 import { buttons } from "../bot-wire.ts";
 import type { BotReply } from "../bot.ts";
 import { encode } from "../chat/cards.ts";
-import { createGuide } from "./guide.ts";
+import type { Market } from "../market.ts";
+import { checkLifecycle, createGuide } from "./guide.ts";
 import type { Rule, SavedRule, SignalStore } from "./types.ts";
 
 const address = (c: string) => "0x" + c.repeat(64);
@@ -28,7 +29,12 @@ const alert: Rule = {
 };
 
 function setup() {
-  const state = { allowed: true, matches: [cat("a")], items: [] as SavedRule[] };
+  const state = {
+    allowed: true,
+    matches: [cat("a")],
+    items: [] as SavedRule[],
+    lifecycle: "Live" as Market["lifecycle"],
+  };
   const store: SignalStore = {
     async draft(owner, input) {
       assert.deepEqual(owner, link);
@@ -63,13 +69,17 @@ function setup() {
     current: async () => false,
     claim: async () => [],
     finish: async () => false,
+    defer: async () => false,
     history: async () => [],
+  };
+  const market = {
+    read: async (id: string) => ({ ...cat(id.slice(-1)), lifecycle: state.lifecycle }),
   };
   const guide = createGuide({
     store,
     access: { canUse: async () => state.allowed },
     catalog: { find: async () => state.matches },
-    market: { read: async (id) => ({ ...cat(id.slice(-1)), lifecycle: "Live" }) },
+    market,
   });
   const request = (text: string, callback = false, sender = link.telegramId) =>
     guide({ text, callback, messageId: 1, sender, link });
@@ -80,7 +90,7 @@ function setup() {
     assert.ok(reply.text.length <= 4096);
     return reply;
   }
-  return { state, store, request, send, tap: (text: string) => send(text, true) };
+  return { state, market, store, request, send, tap: (text: string) => send(text, true) };
 }
 
 function find(reply: BotReply, prefix: string) {
@@ -276,4 +286,59 @@ test("custom trade size and percentage changes keep exact thresholds", async () 
       { kind: "drop", bps: 125, minutes: 1 },
     ],
   );
+});
+
+test("an opening watch remains available for a pad but closes for a coin when trading starts", async () => {
+  const { state, market, send, tap } = setup();
+  state.lifecycle = "OpeningRound";
+  const opening = find(await send("watch " + address("a")), "g:open:");
+  await tap(opening);
+  const [draft] = state.items;
+  assert.equal(draft.condition.kind, "open");
+  assert.equal(await checkLifecycle(market, draft), null);
+
+  state.lifecycle = "Live";
+  const card = await send("watch CAT");
+  assert.equal(
+    card.buttons?.flat().some((b) => b.data.startsWith("g:open:")),
+    false,
+  );
+  assert.ok(find(card, "g:buy:"));
+  assert.match((await send("watch CAT for opened")).text, /already opened/);
+  assert.match((await tap(opening)).text, /already opened/);
+  assert.ok(await checkLifecycle(market, draft));
+  assert.equal(state.items.length, 1);
+  assert.ok(find(await send("watch Blast"), "g:open:"));
+});
+
+test("a bonded curve only offers migration and rejects stale trade callbacks, drafts and resumes", async () => {
+  const { state, market, send, tap, store } = setup();
+  const id = address("a");
+  const trade = find(await send("watch " + id), "g:buy:");
+  await tap(trade);
+  const [draft] = state.items;
+  await store.approve(link, draft.id);
+  await tap("g:pause:" + draft.id);
+
+  state.lifecycle = "MigrationReady";
+  const card = await send("watch " + id);
+  const migrate = find(card, "g:migrate:");
+  assert.deepEqual(
+    card.buttons?.flat().map((b) => b.data),
+    [migrate, "g:list", "g:examples"],
+  );
+  assert.deepEqual(await tap(trade), card);
+  assert.deepEqual(await send("watch " + id + " for creator sells"), card);
+  assert.match((await tap("g:resume:" + draft.id)).text, /no longer/);
+  assert.equal(draft.state, "paused");
+  assert.equal(state.items.length, 1);
+
+  await tap(migrate);
+  const migration = state.items[1];
+  assert.equal(migration.condition.kind, "migrated");
+  assert.equal(await checkLifecycle(market, migration), null);
+  state.lifecycle = "Migrated";
+  assert.ok(await checkLifecycle(market, migration));
+  await tap(migrate);
+  assert.equal(state.items.length, 2);
 });

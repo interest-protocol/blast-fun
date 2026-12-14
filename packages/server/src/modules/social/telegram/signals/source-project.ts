@@ -135,20 +135,27 @@ export function createProjection(baseUrl?: string) {
     }
     await Promise.all(lookups.values());
     const events: MarketEvent[] = [];
-    const bonded = new Set<string>();
+    let complete = true;
+    const suppressOpen = new Set<string>();
     for (const row of rows) {
       const k = key(row);
       const meta = { ...cache.get(k), ...row.meta, ...(await lookups.get(k)) };
       cache.delete(k);
       cache.set(k, meta);
       if (cache.size > 4096) cache.delete(cache.keys().next().value!);
-      // A collective buy reaching the target leaves the launch migration-ready.
-      if (row.kind === "open" && bonded.has(k)) continue;
+      // Check the merged evidence, including cache hits. A skipped or failed
+      // lookup may still leave useful trades, but cannot prove a full window.
+      if (!resolved(row, meta)) complete = false;
+      // A settled pot may already have reached the bonding target. Never
+      // infer ordinary trading opened when that comparison was unavailable.
+      if (row.venue === "blast" && row.kind === "buy" && meta.target === undefined)
+        suppressOpen.add(k);
+      if (row.kind === "open" && suppressOpen.has(k)) continue;
       for (const event of project(row, meta)) {
-        if (event.kind === "bonded") bonded.add(k);
+        if (event.kind === "bonded") suppressOpen.add(k);
         events.push(event);
       }
     }
-    return events;
+    return { events, complete };
   };
 }

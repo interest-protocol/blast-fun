@@ -21,8 +21,11 @@ const command = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("revoke") }),
 ]);
 
+export type WakeScope = "poller" | "revoke";
+export const signatureDomain = (scope: WakeScope) => "wake-v2/" + scope;
+
 export const envelope = z.strictObject({
-  version: z.literal(1),
+  version: z.literal(2),
   actor: digest,
   event: digest,
   at: z.int().positive(),

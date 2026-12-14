@@ -79,6 +79,7 @@ export interface SignalStore {
   ): Promise<boolean>;
   claim(limit: number): Promise<SignalJob[]>;
   current(job: SignalJob): Promise<boolean>;
+  defer(job: SignalJob): Promise<boolean>;
   finish(job: SignalJob, result: string, waitForMatch?: boolean): Promise<boolean>;
   history(link: TelegramLink): Promise<string[]>;
 }

@@ -2,10 +2,11 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import type { BotReply, ManualRequest } from "../bot.ts";
 import { button, home } from "../chat/cards.ts";
 import type { TelegramLink } from "../store.ts";
+import type { TrialStore } from "../trial-store.ts";
 import { createVenues } from "../venues/index.ts";
 import { createDelivery } from "./delivery.ts";
 import { createSignalEngine } from "./engine.ts";
-import { createGuide } from "./guide.ts";
+import { checkLifecycle, createGuide } from "./guide.ts";
 import { detail } from "./guide-cards.ts";
 import { supported } from "./guide-input.ts";
 import { startListener } from "./listener.ts";
@@ -14,7 +15,10 @@ import { createStrategies } from "./strategies.ts";
 import type { SignalStore } from "./types.ts";
 
 type Tools = Parameters<typeof createVenues>[0] &
-  Pick<Parameters<typeof createDelivery>[0], "send" | "access"> & { store: SignalStore };
+  Pick<Parameters<typeof createDelivery>[0], "send"> & {
+    store: SignalStore;
+    access: Pick<TrialStore, "canUse" | "deliveryAccess">;
+  };
 const back = [[button("Watchlist", "g:list"), button("New watch", "g:menu")], home];
 const unavailable = {
   text: "Draft unavailable. Check /watchlist for duplicates or the 10-plan limit.",
@@ -48,6 +52,8 @@ export function createSignals(tools: Tools) {
         text: "The tracked-wallet list is unavailable. Choose a different signal.",
         buttons: back,
       };
+    const issue = await checkLifecycle(tools.market, draft);
+    if (issue) return issue;
     const rule = await store.approve(link, id);
     if (!rule) return unavailable;
     engine.invalidate();

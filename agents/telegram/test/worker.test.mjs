@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
-import { createAgentClient } from "../../../packages/server/src/modules/social/telegram/agent-client.ts";
-import { env, runtime, secret } from "./runtime.mjs";
+import {
+  createAgentClient,
+  createRevocationClient,
+} from "../../../packages/server/src/modules/social/telegram/agent-client.ts";
+import { apiEnv, env, runtime, secret } from "./runtime.mjs";
 
 const coin = "0x" + "a".repeat(64);
 
@@ -45,9 +48,9 @@ test("reject public SDK routes, forged requests, stale signatures and unknown to
   const signed = (patch) => {
     const body = JSON.stringify({ ...JSON.parse(init.body), ...patch });
     const signature = createHmac("sha256", secret)
-      .update("wake-v1\n" + body)
+      .update("wake-v2/poller\n" + body)
       .digest("hex");
-    return { ...init, body, headers: { "x-blast-signature": signature } };
+    return { ...init, body, headers: { ...init.headers, "x-blast-signature": signature } };
   };
   assert.equal((await send(signed({ at: Date.now() - 90_000 }))).status, 401);
   assert.equal((await send(signed({ command: { kind: "sign" } }))).status, 400);
@@ -123,7 +126,7 @@ test("out of order intent cannot borrow newer focus or initiate usage", async (t
     command: { kind: "plan", text: "Buy it", model: "haiku" },
   });
   const signature = createHmac("sha256", secret)
-    .update("wake-v1\n" + body)
+    .update("wake-v2/poller\n" + body)
     .digest("hex");
   const response = await post(env.BLAST_AGENT_URL, {
     ...init,
@@ -159,4 +162,88 @@ test("hosted smoke pins the exact hostname and runs without Telegram, a database
     costUsd: 0.00012,
   });
   assert.equal(calls.length, 2);
+});
+
+test("the API has only revoke and cannot inherit poller credentials", () => {
+  assert.equal(createRevocationClient({}), undefined);
+  assert.deepEqual(Object.keys(createRevocationClient(apiEnv)), ["revoke"]);
+  for (const key of Object.keys(apiEnv)) {
+    assert.throws(
+      () => createRevocationClient({ ...apiEnv, [key]: undefined }),
+      /INVALID_AGENT_CONFIGURATION/,
+    );
+  }
+  for (const build of [createRevocationClient, createAgentClient]) {
+    assert.throws(() => build({ ...apiEnv, ...env }), /INVALID_AGENT_CONFIGURATION/);
+  }
+  assert.throws(() => createAgentClient(apiEnv), /INVALID_AGENT_CONFIGURATION/);
+  assert.throws(() => createRevocationClient(env), /INVALID_AGENT_CONFIGURATION/);
+});
+
+test("revoke-only signatures cannot reach any other command, even when valid", async (t) => {
+  const { client, post, events, calls, restart } = await runtime(t);
+  const api = createRevocationClient(apiEnv, post);
+  const grant = "0f96c3fe-95d2-406c-85cc-c4b600f77995";
+  assert.equal(await client.focus(grant, coin), true);
+  const init = events[0];
+  const actor = JSON.parse(init.body).actor;
+  const signed = async (
+    command,
+    scope = "revoke",
+    key = apiEnv.BLAST_AGENT_REVOKE_SECRET,
+    domain = scope,
+  ) => {
+    const body = JSON.stringify({
+      ...JSON.parse(init.body),
+      event: "b".repeat(64),
+      at: Date.now(),
+      command,
+    });
+    const signature = createHmac("sha256", key)
+      .update("wake-v2/" + domain + "\n" + body)
+      .digest("hex");
+    const headers = { "x-blast-scope": scope, "x-blast-signature": signature };
+    return (await post(env.BLAST_AGENT_URL, { ...init, headers, body })).status;
+  };
+  for (const command of [
+    { kind: "plan", text: "show latest launches", model: "haiku" },
+    { kind: "answer", text: "Explain slippage", model: "haiku", evidence: "" },
+    { kind: "ready" },
+    { kind: "launch" },
+    { kind: "focus", launch: null },
+  ]) {
+    assert.equal(await signed(command), 403);
+  }
+  assert.equal(await signed({ kind: "revoke" }, "poller"), 401);
+  assert.equal(await signed({ kind: "revoke" }, "revoke", secret), 401);
+  assert.equal(
+    await signed({ kind: "revoke" }, "revoke", apiEnv.BLAST_AGENT_REVOKE_SECRET, "poller"),
+    401,
+  );
+  assert.equal(await signed({ kind: "revoke" }, "unexpected"), 401);
+  assert.equal(calls.length, 0);
+  assert.equal((await client.plan(grant, 1, "show latest launches", "haiku")).lastCoin, coin);
+  assert.equal(await api.revoke(grant), true);
+  const revoke = events.at(-1);
+  assert.equal(revoke.headers["x-blast-scope"], "revoke");
+  assert.equal(revoke.headers["cf-access-client-id"], apiEnv.BLAST_AGENT_ACCESS_CLIENT_ID);
+  assert.equal(JSON.parse(revoke.body).actor, actor);
+  assert.ok(!JSON.stringify(events).includes(grant));
+  await restart();
+  assert.equal(await api.revoke(grant), false);
+  await assert.rejects(client.plan(grant, 2, "show latest launches", "haiku"));
+  assert.equal(calls.length, 1);
+  assert.equal(await client.focus("later-grant", coin), true);
+  assert.equal(await client.revoke("later-grant"), true);
+});
+
+test("the worker fails closed with missing or reused signing keys", async (t) => {
+  const { client, post, calls, restart } = await runtime(t);
+  const api = createRevocationClient(apiEnv, post);
+  for (const revokeKey of ["", secret]) {
+    await restart({ revokeKey });
+    await assert.rejects(client.ready(), /AGENT_UNAVAILABLE/);
+    await assert.rejects(api.revoke("grant"), /AGENT_UNAVAILABLE/);
+  }
+  assert.equal(calls.length, 0);
 });

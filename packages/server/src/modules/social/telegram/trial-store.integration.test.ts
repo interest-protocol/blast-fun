@@ -72,6 +72,7 @@ test(
         const link = await connect();
         const eligible = { plan: "eligible", untilMs: null, remaining: 0 };
         assert.deepEqual(await trial.status(link), eligible);
+        assert.equal(await trial.deliveryAccess(link), "denied");
         assert.deepEqual(await trial.choose(link, "deepseek"), eligible);
         assert.equal(await trial.canUse(link), false);
         assert.equal(await trial.reserve(link), null);
@@ -160,6 +161,7 @@ test(
         assert.equal(new Set(holds.map((r) => r.id)).size, 24);
         assert.deepEqual(await trial.activate(original), { ...before, remaining: 696 });
         assert.equal(await trial.canUse(original), false);
+        assert.equal(await trial.deliveryAccess(original), "held");
         assert.equal(await trial.reserve(original), null);
         const duplicate = { id: "gen-a", tokens: 1_000, cost: 0.000123456789 };
         await assert.rejects(trial.settle(holds[0].id, duplicate), /Conflicting/);
@@ -172,7 +174,9 @@ test(
         await trial.settle(holds[0].id, { id: "gen-b", tokens: 500, cost: 0 });
         assert.equal((await trial.status(original)).remaining, 4_292);
         assert.equal(await trial.canUse(original), true);
+        assert.equal(await trial.deliveryAccess(original), "ready");
         assert.equal(await pairing.revoke(original.grantId), true);
+        assert.equal(await trial.deliveryAccess(original), "denied");
       },
     );
 
@@ -188,6 +192,7 @@ test(
         assert.equal(await trial.reserve(link), null);
         assert.equal((await trial.activate(link)).plan, "expired");
         assert.equal(await trial.canUse(link), false);
+        assert.equal(await trial.deliveryAccess(link), "denied");
         await assert.rejects(
           pool.query("UPDATE social_telegram_ai_access SET created_at = now()"),
           { code: "42501" },
@@ -290,6 +295,7 @@ test(
         const holds = attempts.filter((r) => r !== null);
         assert.equal(holds.length, 4);
         assert.equal(await trial.canUse(link), false);
+        assert.equal(await trial.deliveryAccess(link), "held");
         assert.equal((await trial.status(link)).remaining, 0);
         await assert.rejects(
           trial.settle(holds[0].id, { id: "gen-f", tokens: 1_001, cost: 0.0015 }),
@@ -297,6 +303,16 @@ test(
         );
         assert.equal((await trial.status(link)).heldUsd, 0.001);
         assert.equal(await trial.reserve(link), null);
+        await trial.release(holds[0].id);
+        assert.equal(await trial.deliveryAccess(link), "ready");
+        const last = await trial.reserve(link);
+        assert.ok(last);
+        assert.equal(await trial.deliveryAccess(link), "held");
+        for (const hold of [...holds.slice(1), last]) {
+          await trial.settle(hold.id, { id: "gen-" + hold.id, tokens: 100, cost: 0.001 });
+        }
+        // The outstanding trial holds and payment buffer cannot restore paid access.
+        assert.equal(await trial.deliveryAccess(link), "denied");
         const rollback = new URL(
           "../../../../../core/src/modules/database/migrations/0191_social_telegram_ai_access.down.sql",
           import.meta.url,
@@ -365,14 +381,18 @@ test(
     assert.equal(holds.length, 1);
     assert.equal((await trial.status(alice)).plan, "budget");
     assert.equal(await trial.canUse(alice), false);
+    assert.equal(await trial.deliveryAccess(alice), "held");
+    assert.equal(await closed.deliveryAccess(alice), "denied");
     assert.equal((await trial.status(bob)).remaining, 100_000);
     assert.ok(await trial.reserve(bob));
     await trial.release(holds[0].id);
+    assert.equal(await trial.deliveryAccess(alice), "ready");
     const last = await trial.reserve(alice);
     assert.ok(last);
     await trial.settle(last.id, { id: "gen-final", tokens: 300, cost: 0.001 });
     assert.equal(await trial.reserve(alice), null);
     assert.equal((await trial.activate(alice)).plan, "budget");
+    assert.equal(await trial.deliveryAccess(alice), "denied");
     assert.equal(await trial.canUse(bob), true);
   },
 );

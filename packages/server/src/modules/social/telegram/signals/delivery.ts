@@ -7,8 +7,8 @@ import { padName } from "./guide-input.ts";
 import type { SignalJob, SignalStore } from "./types.ts";
 
 type Tools = {
-  store: Pick<SignalStore, "claim" | "current" | "finish">;
-  access: Pick<TrialStore, "canUse">;
+  store: Pick<SignalStore, "claim" | "current" | "defer" | "finish">;
+  access: Pick<TrialStore, "deliveryAccess">;
   paper: (job: SignalJob) => Promise<PaperResult>;
   send: (id: string, text: string, buttons?: BotReply["buttons"]) => Promise<void>;
 };
@@ -64,19 +64,26 @@ export function createDelivery({ store, access, paper, send }: Tools) {
       .join("\n");
     return { summary, retry };
   }
+  async function ready(job: SignalJob) {
+    const state = await access.deliveryAccess(job.link);
+    if (state === "ready") return true;
+    if (state === "held") await store.defer(job);
+    else await store.finish(job, "Skipped · access expired");
+    return false;
+  }
   async function deliver(job: SignalJob, signal?: AbortSignal) {
     const { link, rule, event } = job;
-    if (signal?.aborted || !(await store.current(job))) return;
-    if (!(await access.canUse(link))) {
-      await store.finish(job, "Skipped · access expired");
-      return;
-    }
+    if (signal?.aborted || !(await store.current(job)) || !(await ready(job))) return;
     const { summary, retry } = await summarize(job);
+    // Obtaining a paper quote can take long enough for a new reservation.
+    if (rule.action.kind !== "notify" && !(await ready(job))) return;
     // Record before sending. Telegram offers no idempotency key on sendMessage.
     if (signal?.aborted || !(await store.finish(job, summary, retry))) return;
     if (retry) return;
     if (event && rule.action.kind === "notify" && Date.now() - event.at > 300000) return;
-    if (!(await access.canUse(link)) || signal?.aborted) return;
+    // The receipt is already committed. A hold that started afterward
+    // must not suppress a delivery authorized before that hold.
+    if ((await access.deliveryAccess(link)) === "denied" || signal?.aborted) return;
     const { text, buttons } = card(job, summary);
     await send(link.telegramId, text, buttons);
   }

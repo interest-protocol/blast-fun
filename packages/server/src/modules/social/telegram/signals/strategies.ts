@@ -1,4 +1,4 @@
-import { autoEligible } from "./schema.ts";
+import { autoTrigger } from "./schema.ts";
 import { exactDecimal, unitsAt } from "@blast/core/lib/exact-amount.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import type { BotReply, ManualRequest } from "../bot.ts";
@@ -114,13 +114,22 @@ async function autoBuy(store: SignalStore, link: TelegramLink, text: string): Pr
     return missing;
   }
   const source = await store.get(link, match[1]);
-  if (!source || source.id !== match[1] || !autoEligible(source)) {
-    return missing;
-  }
+  if (!source || source.id !== match[1]) return missing;
+  const condition = autoTrigger(source);
+  if (!condition) return missing;
 
   if (!match[2]) {
+    const trigger =
+      source.condition.kind === "created"
+        ? "Your watch still alerts at creation. The simulation waits for the next Blast trading open after approval, even if the coin was created earlier."
+        : "Use the first matching Blast signal. Your watch stays on.";
     return {
-      text: "Paper auto-buy · 1 SUI once\nUse the first matching Blast launch. Your watch stays on.\n\nChoose maximum slippage, then review. No funds move.",
+      text: [
+        "Paper auto-buy · 1 SUI once",
+        trigger,
+        "",
+        "Choose maximum slippage, then review. No funds move.",
+      ].join("\n"),
       buttons: [
         [50, 100, 200].map((bps) => button(bps / 100 + "% max", text + ":" + bps)),
         [button("Back to watch", "g:view:" + source.id)],
@@ -129,7 +138,7 @@ async function autoBuy(store: SignalStore, link: TelegramLink, text: string): Pr
   }
   return review(link, store, {
     scope: source.scope,
-    condition: source.condition,
+    condition,
     action: {
       kind: "paperBuy",
       amount: "1",

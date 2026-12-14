@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import type { MarketEvent, Rule, SavedRule } from "./types.ts";
+import type { Condition, MarketEvent, Rule, SavedRule } from "./types.ts";
 
 const address = z.string().regex(SUI_OBJECT_ID_PATTERN);
 const venue = z.enum(["blast", "suipump", "popular"]);
@@ -71,6 +71,13 @@ export function autoEligible(rule: SavedRule) {
     !["timer", "bonded", "migrated"].includes(rule.condition.kind)
   );
 }
+// A creation alert can precede an opening round. Never spend the single
+// simulated attempt on a curve that has not opened for ordinary trades.
+export function autoTrigger(rule: SavedRule): Condition | null {
+  if (!autoEligible(rule)) return null;
+  return rule.condition.kind === "created" ? { kind: "open" } : rule.condition;
+}
+
 export function waitsForPrice({ action, condition }: Rule) {
   return (
     action.kind !== "notify" &&
