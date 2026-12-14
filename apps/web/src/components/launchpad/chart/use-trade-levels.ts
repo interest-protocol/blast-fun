@@ -1,29 +1,17 @@
-import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useMemo, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { readPoolTrades } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { indexedPoolPolling, readIndexedPool } from "#web/components/social/coins/indexed-pool-query.ts";
-import { TradeLevelSettings } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
-import { ChartLevels } from "#web/components/charts/kline/chart-coin.ts";
 import { LEVEL_WINDOW, withLevelHistory, tradeLevels, type LevelMarket } from "#web/components/charts/kline/trade-levels.ts";
 import { levelStream } from "./level-stream.ts";
 import { atCheckpoint, BEHIND_RETRY_MS } from "../blast-infra-browser.ts";
 import { LIVE_POLL_MS } from "../use-market-poll.ts";
 import { saveChartPreference, useChartPreference } from "./chart-preferences.ts";
 
-const LevelControls = createContext<ReactNode>(null);
-type Props = LevelMarket & Readonly<{ children: ReactNode; expected: ExpectedDeployment | null }>;
-
-export function ChartLevelControls() {
-  return <>{useContext(LevelControls)}</>;
-}
-
-export function TradeLevels({ enabled, pool, ...props }: Props & Readonly<{ enabled: boolean; pool: string | null }>) {
-  if (!enabled) return props.children;
-  return <CoinLevels {...props} pool={pool} />;
-}
+export const LevelControls = createContext<ReturnType<typeof useTradeLevels>>(null);
 
 async function levelHistory(pool: string, expected: ExpectedDeployment | null, signal: AbortSignal, through: number) {
   const message = "Trade averages unavailable";
@@ -33,7 +21,10 @@ async function levelHistory(pool: string, expected: ExpectedDeployment | null, s
   return { trades: read.data.value.trades, checkpoint: read.provenance.checkpoint };
 }
 
-function CoinLevels({ children, pool, expected, quoteUsd, quoteDecimals, memeDecimals, marketCap }: Props & Readonly<{ pool: string | null }>) {
+export function useTradeLevels({ pool, expected, quoteUsd, quoteDecimals, memeDecimals, marketCap }: LevelMarket & Readonly<{
+  pool: string | null;
+  expected: ExpectedDeployment | null;
+}>) {
   const saved = useChartPreference("large-trades");
   const [picked, setPicked] = useState<boolean>();
   const on = picked ?? saved === "on";
@@ -46,8 +37,7 @@ function CoinLevels({ children, pool, expected, quoteUsd, quoteDecimals, memeDec
     setPicked(value);
     saveChartPreference("large-trades", value ? "on" : "off");
   }
-  const settings = pool && <TradeLevelSettings on={on} toggle={toggle} result={result} pending={pending} />;
-  return <LevelControls value={settings}><ChartLevels value={result?.levels ?? null}>{children}</ChartLevels></LevelControls>;
+  return pool ? { on, toggle, result, pending } : null;
 }
 
 function useLevelHistory(pool: string | null, expected: ExpectedDeployment | null) {

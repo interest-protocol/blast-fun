@@ -9,7 +9,8 @@ const { act, useContext } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartLevels } = await import("../../charts/kline/chart-coin.ts");
 const { labelStart, levelLabels } = await import("../../charts/kline/level-study.ts");
-const { TradeLevels, ChartLevelControls } = await import("./TradeLevels.tsx");
+const { useTradeLevels } = await import("./use-trade-levels.ts");
+const { TradeLevelSettings } = await import("../../blast-ui/blocks/coin/TradeLevelSettings.tsx");
 const { createTestQueryClient, withQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
 
 const native = { quoteDecimals: 9, memeDecimals: 6, marketCap: false };
@@ -61,6 +62,11 @@ test("the labels separate at identical levels without moving the price or clampi
   assert.ok(labelStart(240, 90, [17, 69, 81], 5) > 81);
 });
 
+function Study({ pool }: Readonly<{ pool: string }>) {
+  const levels = useTradeLevels({ ...native, expected: null, pool });
+  return levels && <ChartLevels value={levels.result?.levels ?? null}><TradeLevelSettings {...levels} /><Values /></ChartLevels>;
+}
+
 function Values() {
   return <output>{useContext(ChartLevels)?.map(level => level.side).join(",")}</output>;
 }
@@ -82,9 +88,7 @@ test("opt in once, read the routed history and clear the study with the same swi
     return Response.json({ ...page, provenance });
   };
   try {
-    await act(async () => root.render(withQueryClient(client, <TradeLevels {...native} enabled expected={null} pool={pool}>
-      <ChartLevelControls /><Values />
-    </TradeLevels>)));
+    await act(async () => root.render(withQueryClient(client, <Study pool={pool} />)));
     const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
     assert.equal(paths.length, 0);
     await act(async () => toggle.click());
