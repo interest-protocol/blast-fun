@@ -53,7 +53,11 @@ current pass can finish before the database pool closes.
    Token rotation for the same bot preserves the binding.
 6. For a second group, apply `0187_telegram_general`, verify the bot can post
    there and set `TELEGRAM_GENERAL_CHAT_ID` to its distinct numeric supergroup
-   ID in live mode. This sends to General without a thread ID. The worker
+   ID in live mode. Set `TELEGRAM_GENERAL_THREAD_ID` to an independently verified
+   topic ID for this group, or omit it for General. The primary topic never
+   carries over. To move an existing feed, pause it, drain in-flight sends,
+   verify its old binding and update only that paused row to the new binding.
+   Verify the new worker advances its checkpoint before resuming. The worker
    collects new mainnet activity from first startup for this group, with
    independent receipts, pauses and retry limits. It never forwards private
    messages. Removing the variable disables this destination. Re-enabling

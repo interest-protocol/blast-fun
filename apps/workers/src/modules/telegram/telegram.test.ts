@@ -137,6 +137,15 @@ test("disabled by default, dry run cannot send, live requires a mainnet binding 
   const third = { ...both, TELEGRAM_COMMUNITY_CHAT_ID: "-1009988" };
   const three = settings(third)!.routes;
   assert.deepEqual(three.slice(0, 2), routes);
+  const moved = settings({ ...third, TELEGRAM_GENERAL_THREAD_ID: "42" })!.routes;
+  assert.deepEqual(moved[0], three[0]);
+  assert.deepEqual(moved[2], three[2]);
+  assert.deepEqual(moved[1].destination, { chat: "-1009876", token: destination.token, thread: 42 });
+  assert.notEqual(moved[1].config.binding, routes[1].config.binding);
+  assert.throws(() => settings({ ...live, TELEGRAM_GENERAL_THREAD_ID: "42" }));
+  for (const topic of ["", "0", "-1", "2.5", "1e2", "9007199254740992"]) {
+    assert.throws(() => settings({ ...both, TELEGRAM_GENERAL_THREAD_ID: topic }));
+  }
   assert.equal(three[2].config.feed, "community");
   assert.deepEqual(three[2].destination, { chat: "-1009988", token: destination.token });
   assert.throws(() => settings({ ...both, TELEGRAM_COMMUNITY_CHAT_ID: both.TELEGRAM_GENERAL_CHAT_ID }));

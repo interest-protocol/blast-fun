@@ -48,13 +48,17 @@ export function settings(env: Environment): { routes: Route[]; url: string } | u
   const routes = [route(feed, destination)];
   // Additional groups never inherit the primary topic. Only explicit numeric
   // destinations are allowed, even when the bot joins another group.
-  function addGroup(name: "general" | "community", chat: string | undefined) {
-    if (!destination || chat === undefined) return;
+  function addGroup(name: "general" | "community", chat: string | undefined, topic?: string) {
+    if (!destination) return;
+    if (topic !== undefined && (!chat || !/^[1-9]\d*$/.test(topic) || !Number.isSafeInteger(Number(topic)))) {
+      throw new Error("telegram.invalid_group_destination");
+    }
+    if (chat === undefined) return;
     if (!/^-100[0-9]+$/.test(chat) || !Number.isSafeInteger(Number(chat)) ||
         routes.some((entry) => entry.destination?.chat === chat)) throw new Error("telegram.invalid_group_destination");
-    routes.push(route(name, { chat, token: destination.token }));
+    routes.push(route(name, { chat, token: destination.token, ...(topic ? { thread: Number(topic) } : {}) }));
   }
-  addGroup("general", env.TELEGRAM_GENERAL_CHAT_ID);
+  addGroup("general", env.TELEGRAM_GENERAL_CHAT_ID, env.TELEGRAM_GENERAL_THREAD_ID);
   addGroup("community", env.TELEGRAM_COMMUNITY_CHAT_ID);
   return { routes, url };
 }
