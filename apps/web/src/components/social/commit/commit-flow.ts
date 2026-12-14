@@ -253,7 +253,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   const recorded = await register(digest, bytes);
 
   deps.onPhase?.("signing");
-  const signed = await signExactly(signer, bytes);
+  const signed = await signExactly(signer, bytes, deps.api.signal);
   if (signed.status === "unsigned") return notSigned(signed);
 
   deps.onPhase?.("executing");

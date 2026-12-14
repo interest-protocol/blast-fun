@@ -170,7 +170,7 @@ async function executeBridgeOut({ wallet, signer, current, signal, getAccessToke
   });
   onSubmit(receipt, transaction.digest);
   onStep("Sending");
-  const outcome = await sendSponsored({ getAccessToken }, sponsorship.reservation_id, signed.signature);
+  const outcome = await sendSponsored({ getAccessToken, signal }, sponsorship.reservation_id, signed.signature);
   return { status: "sent", digest: transaction.digest, receipt, outcome } as const;
 }
 

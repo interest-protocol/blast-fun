@@ -26,6 +26,7 @@ export type WalletSession = Readonly<{
   /** This browser holds the wallet session hint. */
   active: boolean;
   selection: AccountSession | null;
+  activateVerified?: (session: AccountSession) => void;
   keepAccount(session: AccountSession | null): boolean;
   /** Connects the wallet, signs the challenge and starts the session. */
   signIn(signer: WalletSigner): Promise<WalletSignInResult>;
@@ -66,9 +67,11 @@ const noHint = () => false;
 const loadWalletSigner = () => import("#web/components/sign-in/sui-wallet-signer.ts");
 
 /** Provides the wallet session to the viewer, the `me` read, the sign-in sheet and sign-out. */
-export function WalletSessionProvider({ children, initialSelection = null }: Readonly<{ children: ReactNode; initialSelection?: AccountSession | null }>) {
+export function WalletSessionProvider({
+  children, initialSelection = null, activateVerified,
+}: Readonly<{ children: ReactNode; initialSelection?: AccountSession | null; activateVerified?: WalletSession["activateVerified"] }>) {
   const active = useSyncExternalStore(subscribe, hintSnapshot, noHint);
-  // Keep this tab scoped to its loaded account until an explicit switch reloads the page.
+  // Keep this tab scoped to its loaded account until an explicit switch.
   const [selection, setSelection] = useState(initialSelection);
   const keepAccount = useCallback((session: AccountSession | null) => {
     if (!rememberAccountSession(session)) {
@@ -93,6 +96,6 @@ export function WalletSessionProvider({ children, initialSelection = null }: Rea
     await loadWalletSigner().then(({ forgetWalletConnection }) => forgetWalletConnection()).catch(() => undefined);
     changed();
   }, []);
-  const value = useMemo<WalletSession>(() => ({ available: true, active, selection, keepAccount, signIn, end, refresh: changed }), [active, selection, keepAccount, signIn, end]);
+  const value = useMemo<WalletSession>(() => ({ available: true, active, selection, activateVerified, keepAccount, signIn, end, refresh: changed }), [active, selection, activateVerified, keepAccount, signIn, end]);
   return <WalletSessionContext value={value}>{children}</WalletSessionContext>;
 }

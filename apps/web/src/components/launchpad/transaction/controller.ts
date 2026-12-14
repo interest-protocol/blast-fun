@@ -1,3 +1,4 @@
+import { accountSwitchSignal } from "#web/components/social/account-selection.ts";
 import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
 import {
@@ -101,6 +102,7 @@ export function createActionController<Input, Fresh>({
    */
   restart?: (input: Input) => Input;
 }>): ActionController<Input> {
+  const account = accountSwitchSignal;
   let state = initialActionState(input);
   let signer: LaunchpadSigner | null = null;
   let connectedForAttempt: number | null = null;
@@ -180,7 +182,7 @@ export function createActionController<Input, Fresh>({
       notifyReceipt = undefined;
     }
     const result = await signAndSubmitOnce({
-      canSubmit,
+      canSubmit: () => !account.aborted && canSubmit?.() !== false,
       client: chain.client,
       signer,
       review,

@@ -1,5 +1,6 @@
 "use client";
 
+import { accountSwitchSignal } from "../account-selection.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
@@ -80,7 +81,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
   }, []);
   const client = useRef<SuiGrpcClient | null>(null);
   const getAccessToken = viewer.getAccessToken;
-  const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null) }), [getAccessToken]);
+  const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null), signal: accountSwitchSignal }), [getAccessToken]);
   const signedIn = viewer.signedIn;
   const viewerKey = walletIdentityScope(viewer);
   // A panel can disappear and return while the same quote is still executing.
@@ -128,7 +129,8 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         const existing = quoteId === null ? undefined : submitted.get(quoteId);
         if (existing) return existing;
         const shell = latest.current;
-        const wallet = readViewerWallet(captureViewer(), () => queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)));
+        const sameViewer = captureViewer();
+        const wallet = readViewerWallet(sameViewer, () => queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)));
         // Overlap the embedded signer import with the wallet read and transaction build.
         if (privy.current) void loadPrivyKey().catch(() => undefined);
         const outcome = loadTrade().then(([{ sendTrade }, { walletCommitSigner }, { SuiGrpcClient }, flow]) => sendTrade(
@@ -159,7 +161,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
               shell.balances.changed();
             },
           },
-          input,
+          { ...input, canSubmit: () => sameViewer() && input.canSubmit?.() !== false },
         ), (): TradeSendResult => {
           // Nothing was sent: the code did not load, so the same quote may be pressed again.
           shell.feel.play({ kind: "error" });
