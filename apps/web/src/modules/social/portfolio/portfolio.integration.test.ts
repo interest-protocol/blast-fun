@@ -1293,7 +1293,7 @@ test("unpriced core coins precede other unpriced holdings and zero balances are 
   });
 });
 
-test("one statement reads the leaderboard's ledgers and gives each account the rows its own read returns", { skip }, async () => {
+test("batched receipt accounting reads the leaderboard's ledgers and gives each account the rows its own read returns", { skip }, async () => {
   await withFixture(async ({ admin, url }) => {
     await seedBasis(admin);
     await admin.query("DELETE FROM blast_infra_fixture.activity");
@@ -1307,6 +1307,7 @@ test("one statement reads the leaderboard's ledgers and gives each account the r
       tradeRow("buy", ONLY_CLAIM, "1000000000000", "50"),
       { ...tradeRow("buy", TRADED, "9000000000000", "900"), actor: W.anon, tx_sender: W.anon },
     ] });
+    await seedTradeReceipts(admin);
     // The leaderboard reads the group on the replica; the profile reads one
     // account on the primary. Both must see the same rows.
     const replica = createRuntimePool(urlAs(url, "blast_replica"), POOL, "ledger-batch-replica");
@@ -1319,9 +1320,11 @@ test("one statement reads the leaderboard's ledgers and gives each account the r
         [FEED_STORY_ACCOUNTS.nova, [W.nova]],
         [FEED_STORY_ACCOUNTS.ghost, []],
       ]);
-      const together = await readPnlLedgers(autocommitReader(replica, "social"), owners);
+      const { readWalletHoldings, readWalletHoldingsBatch } = await import("@blast/server/modules/social/portfolio/wallet-holdings.ts");
+      const reader = autocommitReader(replica, "social");
+      const together = await readPnlLedgers(reader, owners, await readWalletHoldingsBatch(reader, owners));
       for (const [id, wallets] of owners) {
-        assert.deepEqual(together.get(id), await readPnlLedger(db, wallets), `${id} reads the same ledger alone as in the group`);
+        assert.deepEqual(together.get(id), await readPnlLedger(db, wallets, await readWalletHoldings(db, wallets)), `${id} reads the same ledger alone as in the group`);
       }
       assert.deepEqual(together.get(FEED_STORY_ACCOUNTS.kai)!.rows.map((row) => [row.actor, row.kind, row.usd_value]),
         [[W.kai, "trade_buy", "100"], [KAI_SECOND_WALLET, "trade_buy", "200"], [W.kai, "trade_sell", "80"]],
