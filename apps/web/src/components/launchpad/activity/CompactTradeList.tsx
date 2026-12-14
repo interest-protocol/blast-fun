@@ -1,6 +1,9 @@
-import Link from "next/link";
+import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
+import { tradeAge } from "./trade-age.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ChartLineIcon, ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
+import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
@@ -18,7 +21,6 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { UserIcon } from "#web/components/blast-ui/Icons.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { SellReturn } from "#web/components/blast-ui/SellReturn.tsx";
-import { ShellAvatar } from "#web/components/blast-ui/ShellAvatar.tsx";
 import { SkeletonBox, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
@@ -72,7 +74,7 @@ function TraderAvatar({ profile, wallet }: Readonly<{ profile: TraderProfile | n
   const explorer = useWalletExplorer(profile ? null : wallet);
   if (profile) {
     return <IconButtonLink size="touch" className={styles.traderFace} href={profilePagePath(profile.callsign)} aria-label={`View @${profile.callsign}’s Blast profile`}>
-      <ShellAvatar viewer={{ accountId: profile.callsign, callsign: profile.callsign, avatarUrl: profile.avatarUrl }} size={32} />
+      <AvatarBall name={profile.callsign} src={profile.avatarUrl} tone={buyerTone(profile.callsign)} size="sm" decorative />
     </IconButtonLink>;
   }
   if (!explorer) return <span className={styles.defaultAvatar} role="img" aria-label="Wallet trader"><UserIcon /></span>;
@@ -280,7 +282,7 @@ type RowProps = TradeRowState & Readonly<{
   explorer: TradeExplorer;
 }>;
 
-type TradeFigures = Readonly<{ href?: string; value: string; identity: ReactNode; price: string }>;
+type TradeFigures = Readonly<{ href?: string; value: string; badge?: ReactNode; cap: string | null }>;
 
 export function CompactTradeRow({ figures, ...props }: RowProps & Readonly<{ figures?: TradeFigures }>) {
   return figures ? <MarketTradeRow {...props} figures={figures} /> : <InlineTradeRow {...props} />;
@@ -301,25 +303,27 @@ function MarketTradeRow({ side, trader, profile, figures, sellReturn, wallet = n
     <KitButton variant="text" className={styles.tradeSummary} aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
       <b data-side={side}>{side === "sell" ? "Sell" : "Buy"}</b>
       <MarketAge at={timestampMs} />
-      {figures.identity}
+      <TradeIdentity profile={profile} address={wallet} badge={figures.badge} />
       <span title={figures.value}>{figures.value}</span>
-      <ChevronIcon />
+      <ControlChevron />
     </KitButton>
     <div id={id} hidden={!open} className={styles.receipt}>
       <div><span className={styles.trader}><TraderAvatar profile={profile} wallet={wallet} />{trader}</span>
         {digest && <Transaction digest={digest} explorer={explorer} />}</div>
-      <div><span>{side === "sell" ? "Sold" : "Bought"}</span>{tokens}</div>
-      <div><span>{side === "sell" ? "Received" : "Paid"}</span>{quote}</div>
-      <div><span>Price</span><span>{figures.price}</span></div>
+      <dl className={styles.execution}>
+        <div><dt>{side === "sell" ? "Sold" : "Bought"}</dt><dd>{tokens}</dd></div>
+        <div><dt>{side === "sell" ? "Received" : "Paid"}</dt><dd>{quote}</dd></div>
+        <div title="Fill price × current circulating supply"><dt>Est. market cap</dt><dd>{figures.cap ?? "—"}</dd></div>
+        <div><dt>Time</dt><dd>{open && <TradeLink at={timestampMs} href={figures.href} />}</dd></div>
+      </dl>
       {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
-      <div><span>Time</span><TradeLink at={timestampMs} href={figures.href} /></div>
     </div>
   </li>;
 }
 
 function TradeLink({ at, href }: Readonly<{ at: number; href?: string }>) {
-  const time = new Date(at).toISOString().slice(0, 19).replace("T", " ") + " UTC";
-  return href ? <Link className={styles.link} href={href} prefetch={false}>{time}</Link> : <span>{time}</span>;
+  const now = useCommitClock();
+  return <DateStamp at={at} label="Trade time" className={styles.link} displayText={tradeAge(at, now)} href={href} />;
 }
 
 function MarketAge({ at }: Readonly<{ at: number }>) {
@@ -398,4 +402,15 @@ export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUr
       )}
     </InspectValue>
   );
+}
+
+function TradeIdentity({ profile, address, badge }: Readonly<{ profile: TraderProfile | null; address: string | null; badge: ReactNode }>) {
+  const name = profile ? `@${profile.callsign}` : "Unknown";
+  return <span className={styles.tradeIdentity}>
+    {profile ? <AvatarBall size="xs" decorative name={profile.callsign} src={profile.avatarUrl} tone={buyerTone(profile.callsign)} />
+      : !badge && address ? <WalletIcon aria-hidden="true" /> : null}
+    {badge}{address && !profile ? <>
+    <span className={styles.address}>{address.slice(0, 5)}…{address.slice(-3)}</span>
+    <span className={styles.suffix}>…{address.slice(-4)}</span>
+  </> : <span>{name}</span>}</span>;
 }

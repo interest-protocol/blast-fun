@@ -4,7 +4,7 @@ import { useState, type RefObject } from "react";
 import Link from "next/link";
 import { EmptyState } from "../../EmptyState.tsx";
 import { ChartLineIcon } from "../../Icons.tsx";
-import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
+import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -89,7 +89,7 @@ function TraderRow({ trader, rank, hidden }: Readonly<{ trader: Trader; rank: nu
     <Link className={styles.row} href={actor.path} prefetch={false}>
       <span className={styles.rank}>{rank}</span>
       <span className={styles.person}>
-        <span className={styles.avatar}><Avatar accountId={actor.callsign} avatarUrl={actor.avatar_url} size={24} /></span>
+        <span className={styles.avatar}><AvatarBall name={actor.callsign} src={actor.avatar_url} tone={buyerTone(actor.callsign)} size="xs" decorative /></span>
         <span className={styles.name} title={actor.callsign}>{actor.callsign}</span>
         <span className={styles.summary}>Put in {amount(trader.bought_usd)} · holds {amount(trader.holding_usd)}</span>
       </span>

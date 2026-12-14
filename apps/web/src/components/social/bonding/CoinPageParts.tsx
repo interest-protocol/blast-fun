@@ -2,7 +2,7 @@
 
 import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
-import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
+import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { useId, useState, type ReactNode } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
@@ -432,7 +432,7 @@ export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; 
   const judged = rows.filter(([, , state]) => state !== undefined);
   const states = judged.map(([, , state]) => state);
   const worst: CheckState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
-  return <section className={clsx(styles.card, styles.checks)} aria-labelledby="coin-checks">
+  return <section className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
       {worst ? <span role="group" aria-label={`${VERDICT[worst]} on ${listed(judged.map(([key]) => STAT_WORD[key].toLowerCase()))}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
@@ -451,7 +451,7 @@ export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; 
 }
 
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
-  return <section className={clsx(styles.card, styles.marketChart, fadeCard.surface)} data-coin-surface="" aria-label="Price chart">
+  return <section className={clsx(styles.card, styles.marketChart)} data-coin-surface="" aria-label="Price chart">
     {head}{children}
     {foot ? <div className={styles.chartFoot} data-chart-foot="">{foot}</div> : null}
   </section>;
@@ -465,7 +465,8 @@ type ActivityTab = "holders" | "trades" | "posts" | "top";
  *
  * The optional ranking comes from the full coin ledger, including complete exits.
  */
-const ACTIVITY_TABS = [["holders", "Holders"], ["trades", "Trades"], ["top", "Top traders"], ["posts", "Theses"]] as const;
+const ACTIVITY_NAMES: Record<ActivityTab, string> = { holders: "Holders", trades: "Trades", top: "Top traders", posts: "Theses" };
+const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => [key, ACTIVITY_NAMES[key]] as const);
 
 /**
  * Theses waits to be asked, always. Its slot reads the theses list *and* mounts the wallet-signing
@@ -488,16 +489,20 @@ const ACTIVITY_TABS = [["holders", "Holders"], ["trades", "Trades"], ["top", "To
  * on Holders. The sale page still opens on Trades; the presale board says Holders there too, and
  * that move lands with the presale screen and its own tests rather than silently here.
  */
-export function CoinTradingActivity({ trades, holders, posts, top, defaultTab, lazy = false, reserve = false }: Readonly<{
-  trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; lazy?: boolean; reserve?: boolean;
+export function CoinTradingActivity({ trades, holders, posts, top, defaultTab, coin = false, lazy = false, reserve = false }: Readonly<{
+  trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean; reserve?: boolean;
 }>) {
   const phone = usePhoneLayout();
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
   const id = useId();
   const panels = { holders, trades, posts, top };
   const tabs = ACTIVITY_TABS.filter(([key]) => (key !== "posts" && key !== "top") || panels[key] != null);
-  return <section className={styles.card} aria-label="Trading activity">
-    <Segmented label="Trading activity" size={phone && top ? "touch" : "md"} options={tabs.map(([key, label]) => [key, phone && key === "top" ? <>Top<span className="sr"> traders</span></> : label] as const)} value={tab} onChange={setTab} stretch={phone} wrap={top != null} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />
+  return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
+    {coin ? <UnderlineTabs<ActivityTab> label="Trading activity" instant panelGroup={id}
+      tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
+      shortNames={phone ? { top: "Top" } : undefined} tab={tab} onTab={setTab} />
+      : <Segmented label="Trading activity" size="md" options={tabs} value={tab} onChange={setTab}
+        stretch={phone} wrap={top != null} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />}
     {/*
       * Every panel reserves the same height, so switching tabs moves nothing under the card and the
       * column beside the rail grows no dead band. The board measured 436px for four tabs; the rule

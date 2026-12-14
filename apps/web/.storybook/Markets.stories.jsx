@@ -1,3 +1,4 @@
+import { CoinActivity } from "./CoinActivity.jsx";
 import { capturedLanes } from './home-snapshot.mjs';
 import { capNumber } from '#web/components/blast-ui/blocks/home/dollar-text.ts';
 import { useState } from 'react';
@@ -96,4 +97,10 @@ export const Coin = {
         </div>
       </div>
     </div>,
+};
+
+export const CoinActivityTabs = {
+  args: { tab: 'trades' },
+  argTypes: { tab: { control: 'select', options: ['holders', 'trades', 'top', 'posts'] } },
+  render: args => <div style={{maxWidth:840}}><CoinActivity {...args} /></div>,
 };

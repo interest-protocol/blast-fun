@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { useContext, useState } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
 import Link from "next/link";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
+import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { VerifiedBadge, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { RocketIcon } from "#web/components/blast-ui/blocks/home/posts/post-icons.tsx";
 import { holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
@@ -35,7 +36,7 @@ export function HoldersTape({ holders, nowMs, emptyNote, stale = false }: Readon
   stale?: boolean;
 }>) {
   const { amountsHidden } = useShellPrefs();
-  const rows = holderRows(holders, nowMs);
+  const rows = holderRows(holders, nowMs, useContext(ChartMarketCapSupply));
   /*
    * Held above the empty return, because hooks cannot sit behind one: a coin whose first read
    * answers no holders and whose second answers eight would change this component's hook order
@@ -66,9 +67,9 @@ export function HoldersTape({ holders, nowMs, emptyNote, stale = false }: Readon
         {/* "#" is a glyph, not a word: the column is called Rank where it is read aloud. */}
         <th className={styles.cRank} scope="col"><span aria-hidden="true">#</span><span className="sr">Rank</span></th>
         <th className={styles.cWho} scope="col">Holder</th>
-        <th className={styles.cShare} scope="col">Share</th>
+        <th className={clsx(styles.cShare, styles.toEnd)} scope="col" title="Share of supply">Share</th>
         <th className={clsx(styles.cValue, styles.toEnd)} scope="col">Value</th>
-        {columns.entry ? <th className={clsx(styles.cEntry, styles.toEnd)} scope="col" title="USD paid per token across verified buys">Avg buy</th> : null}
+        {columns.entry ? <th className={clsx(styles.cEntry, styles.toEnd)} scope="col" title="Average buy price × current circulating supply" aria-label="Estimated average buy market cap">Avg MC</th> : null}
         {columns.profit ? <th className={clsx(styles.cProfit, styles.toEnd)} scope="col">Profit</th> : null}
         {columns.thesis ? <th className={styles.cThesis} scope="col">Thesis</th> : null}
       </tr>
@@ -88,11 +89,11 @@ function HolderRowView({ row, columns, hidden }: Readonly<{ hidden: boolean; row
   return <tr className={clsx(styles.holderGrid, styles.tapeRow)}>
     <td className={clsx(styles.cRank, styles.rank)}>{row.rank}</td>
     <td className={clsx(styles.cWho, styles.who)}><HolderName row={row} /></td>
-    <HolderShare row={row} />
+    <td className={clsx(styles.cShare, styles.num, styles.toEnd)}>{row.share ?? dash}</td>
     {/* A figure the read did not answer is a dash, never a zero: a holder whose value is unknown
         has not been measured at nothing. */}
     <td className={clsx(styles.cValue, styles.num, styles.toEnd)}>{hidden ? HIDDEN_AMOUNT : row.value ?? dash}</td>
-    {columns.entry ? <td className={clsx(styles.cEntry, styles.num, styles.toEnd, styles.second)}>{hidden ? HIDDEN_AMOUNT : row.averageEntry ?? <span title="Private or incomplete history" aria-label="Average unavailable">—</span>}</td> : null}
+    {columns.entry ? <td className={clsx(styles.cEntry, styles.num, styles.toEnd, styles.second)}>{hidden ? HIDDEN_AMOUNT : row.averageEntry ?? <span title="Private or incomplete history" aria-label="Average market cap unavailable">—</span>}</td> : null}
     {columns.profit ? <td className={clsx(styles.cProfit, styles.num, styles.toEnd)} data-dir={hidden ? undefined : row.profit?.direction}>
       {hidden ? HIDDEN_AMOUNT : row.profit?.text ?? dash}
     </td> : null}
@@ -114,29 +115,9 @@ function HolderName({ row }: Readonly<{ row: HolderRow }>) {
     // again in the action made the button announce the same address twice in a row.
     return <><WalletIcon className={styles.walletMark} /><CopyAddress value={row.address} name={row.name} copyLabel="Copy address" inline /></>;
   }
-  const name = <><Avatar accountId={row.key} avatarUrl={row.avatar} size={24} /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
+  const name = <><AvatarBall name={row.key} src={row.avatar} tone={buyerTone(row.key)} size="xs" decorative /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
   return row.path === null ? <span className={styles.holderName}>{name}</span>
     : <Link className={styles.holderName} href={row.path}>{name}</Link>;
-}
-
-/** The share of supply as a bar and a figure: the bar is read without counting digits (LEAN-8). */
-function HolderShare({ row }: Readonly<{ row: HolderRow }>) {
-  if (row.share === null || row.shareFraction === null) {
-    return <td className={clsx(styles.cShare, styles.share)}>{dash}</td>;
-  }
-  return <td className={clsx(styles.cShare, styles.share)}>
-    {/*
-      * A rect on a 100-unit viewBox rather than the kit's `.k-prog`, which takes its length from an
-      * inline `--p`. Production sends `style-src-attr 'unsafe-hashes'` with one allowed hash
-      * (`web-security/browser-policy.ts`), so a per-row style attribute is dropped: the bar would be
-      * empty in the server's HTML and snap to length at hydration. `width` on a rect is a real
-      * attribute, so the bar is its true length in the first paint. The look is `.k-prog`'s.
-      */}
-    <svg aria-hidden="true" className={styles.shareTrack} viewBox="0 0 100 1" preserveAspectRatio="none">
-      <rect className={styles.shareFill} x="0" y="0" width={Math.max(1, Math.round(row.shareFraction * 100))} height="1" />
-    </svg>
-    <span className={styles.num}>{row.share}</span>
-  </td>;
 }
 
 /**

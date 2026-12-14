@@ -15,14 +15,15 @@ import { dustQuoteUsd, isTradeUnderDollar, tradeFloor, type SmallTradeFilter } f
 import { recordedTradeUsd } from "../chart/last-trade-usd";
 import { useLaunchWallet, usePublishWalletSellReturns } from "./wallet-trades";
 import { useTraderProfiles } from "./trader-profiles";
-import { divideExact, exactAtoms, exactDecimal, exactText } from "@blast/core/web/exact-amount.ts";
-import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
+import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
 import { tradeWalletLabels, WALLET_LABELS } from "./wallet-labels";
 import { WalletLabelIcon } from "./WalletLabelIcon";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { memo, useState, type ReactNode } from "react";
+import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
+import { memo, useContext, useState, type ReactNode } from "react";
 
 import { Fact, Facts } from "../coin/Facts";
 import { useCoinPriceCurrency } from "../chart/CoinPriceCurrency";
@@ -560,15 +561,18 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   </CompactTradeList>;
 });
 
-function executionFigures(row: ActivityRow, units: ActivityUnits) {
+function executionFigures(row: ActivityRow, units: ActivityUnits, supply: MarketCapSupply | null | undefined) {
   const paid = exactAtoms(row.amounts.quote, units.quoteDecimals);
   const quote = dustQuoteUsd(units.quoteType, null) === "1" ? paid : null;
   const usd = recordedTradeUsd(row.volumeUsd) ?? (quote?.n ? exactText(quote) : null);
   const amount = exactAtoms(row.amounts.meme, units.memeDecimals);
-  const price = usd && amount?.n ? divideExact(exactDecimal(usd)!, amount) : null;
+  // Same circulating supply as the chart. The feed has the fill, not a historical supply snapshot.
+  const circulating = supply && exactAtoms(supply.atoms, supply.decimals);
+  const cap = usd && amount?.n && circulating?.n
+    ? divideExact(multiplyExact(exactDecimal(usd)!, circulating), amount) : null;
   return {
     value: usd ? readableUsd(usd) : paid ? `${exactText(paid)} ${units.quoteSymbol}` : "—",
-    price: price ? readableUsdPrice(exactText(price)) : "—",
+    cap: cap ? readableUsd(exactText(cap)) : null,
   };
 }
 
@@ -582,12 +586,13 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, expl
 }>) {
   const onInspect = useTradeInspector();
   const label = tradeWalletLabels(row, useLaunchWallet())[0];
+  const supply = useContext(ChartMarketCapSupply);
   return <CompactTradeRow
     figures={{
       href: launchId ? `/coin/${launchId}?activity=${row.position}` : undefined,
-      ...executionFigures(row, units),
-      identity: <TradeIdentity profile={profile} address={row.actor} badge={label &&
-        <span role="img" aria-label={WALLET_LABELS[label].name}><WalletLabelIcon label={label} /></span>} />,
+      ...executionFigures(row, units, supply),
+      badge: label &&
+        <span role="img" aria-label={WALLET_LABELS[label].name}><WalletLabelIcon label={label} /></span>,
     }}
     {...state}
     side={row.kind === "curve_sell" || row.kind === "venue_sell" ? "sell" : "buy"}
@@ -602,12 +607,3 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, expl
     explorer={explorer}
   />;
 });
-
-
-function TradeIdentity({ profile, address, badge }: Readonly<{ profile: TraderProfile | null; address: string | null; badge: ReactNode }>) {
-  const name = profile ? `@${profile.callsign}` : "Unknown";
-  return <span className={styles.tradeIdentity}>{badge}{address && !profile ? <>
-    <span className={styles.address}>{address.slice(0, 5)}…{address.slice(-3)}</span>
-    <span className={styles.suffix}>…{address.slice(-4)}</span>
-  </> : <span>{name}</span>}</span>;
-}

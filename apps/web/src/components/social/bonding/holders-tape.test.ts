@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { holderProfit, holderRows, holderThesis, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { holderProfit, holderRows as positions, holderThesis, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
+
+const holderRows = (rows: readonly HomeHolderPosition[], now: number) =>
+  positions(rows, now, { atoms: 1_000_000_000_000_000n, decimals: 6 });
 
 const NOW = 1_770_000_000_000;
 
@@ -69,7 +72,7 @@ test("no profit without a figure", () => {
 
 test("a transfer leaves verified buys intact while open profit stays unknown", () => {
   const [row] = holderRows([holder({ basis_complete: false })], NOW);
-  assert.equal(row.averageEntry, "$0.0₄482");
+  assert.equal(row.averageEntry, "$48.2K");
   assert.equal(row.profit, null);
   // The rest of the row is unaffected: what it holds and what it is worth are still known.
   assert.equal(row.value, "$1.2K");
@@ -115,7 +118,6 @@ test("a wallet reads short on screen and keeps the full address to copy", () => 
 test("rows are ranked in the read's order and carry a bar fraction", () => {
   const rows = holderRows([holder({ share_bps: 4000 }), holder({ share_bps: 500, actor: { type: "address", address: `0x${"b".repeat(64)}`, short: "0xbbbb…bbbb" } })], NOW);
   assert.deepEqual(rows.map((row) => row.rank), [1, 2]);
-  assert.deepEqual(rows.map((row) => row.shareFraction), [0.4, 0.05]);
   assert.deepEqual(rows.map((row) => row.key), [`0x${"a".repeat(64)}`, `0x${"b".repeat(64)}`]);
 });
 
@@ -127,7 +129,6 @@ test("a share under a tenth of a percent never reads as zero", () => {
 test("a read with no share draws no bar rather than an empty one", () => {
   const [row] = holderRows([holder({ share_bps: null })], NOW);
   assert.equal(row.share, null);
-  assert.equal(row.shareFraction, null);
 });
 
 /**
@@ -172,9 +173,11 @@ test("the thesis column is independent of the figures", () => {
   assert.deepEqual(tapeColumns(spoken), { entry: false, profit: false, thesis: true });
 });
 
-test("average buy shows the reported dollar price per token", () => {
-  assert.equal(holderRows([holder()], NOW)[0]?.averageEntry, "$0.0₄482");
-  assert.equal(holderRows([holder({ average_buy_usd: "0.000000019" })], NOW)[0]?.averageEntry, "$0.0₇19");
+test("average market cap uses the chart supply and stays unknown without it", () => {
+  assert.equal(positions([holder()], NOW, null)[0]?.averageEntry, null);
+  assert.equal(positions([holder()], NOW, { atoms: 0n, decimals: 6 })[0]?.averageEntry, null);
+  assert.equal(holderRows([holder()], NOW)[0]?.averageEntry, "$48.2K");
+  assert.equal(holderRows([holder({ average_buy_usd: "0.000000019" })], NOW)[0]?.averageEntry, "$19");
 });
 
 /*

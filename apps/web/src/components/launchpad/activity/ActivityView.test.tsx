@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ChartMarketCapSupply } from "../chart/chart-market-cap.ts";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 
 import { classifiedActivityBody, fixtureDigest, FIXTURE_ALLOCATION_DESTINATION, FIXTURE_TREASURY } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -656,10 +657,12 @@ test("trade columns use exact USDC fills and keep events separate", () => {
   const state = activity("migrated");
   const buy = state.view!.rows.find(row => row.kind === "venue_buy")!;
   const rows = [{ ...buy, amounts: { meme: 2_000_000n, quote: 4_000_000n } }];
-  const output = text(render({ compact: true, units: { ...UNITS, quoteType: CREATE_QUOTE_TYPE, quoteSymbol: "USDC", quoteDecimals: 6 },
-    activity: { ...state, view: { ...state.view!, rows } } }));
+  const trades = activityElement({ compact: true, units: { ...UNITS, quoteType: CREATE_QUOTE_TYPE, quoteSymbol: "USDC", quoteDecimals: 6 },
+    activity: { ...state, view: { ...state.view!, rows } } });
+  assert.match(text(renderToStaticMarkup(trades)), /Est. market cap —/);
+  const output = text(renderToStaticMarkup(<ChartMarketCapSupply value={{ atoms: 12_500_000_000n, decimals: 6 }}>{trades}</ChartMarketCapSupply>));
   assert.match(output, /Events Flow/);
   assert.match(output, /Side Age Trader Value/);
-  assert.match(output, /\$4(?:\.00)?.*Bought 2 FROGGY Paid 4 USDC Price \$2/);
+  assert.match(output, /\$4(?:\.00)?.*Bought 2 FROGGY Paid 4 USDC Est. market cap \$25K/);
   assert.doesNotMatch(output, /Launch activity/);
 });

@@ -1,6 +1,8 @@
 import { ago, servedText, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
 import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
-import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
+import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
+import type { MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 /**
@@ -22,11 +24,9 @@ export type HolderRow = Readonly<{
   /** `/@callsign`, or null for a wallet with no account. */
   path: string | null;
   verified: boolean;
-  /** The share of supply as a fraction of 1, for the bar; null when the read has no share. */
-  shareFraction: number | null;
   share: string | null;
   value: string | null;
-  /** USD paid per token across verified buys. Transfers can leave open profit unknown. */
+  /** Verified average fill price × the circulating supply used on the chart. */
   averageEntry: string | null;
   profit: Profit | null;
   thesis: Thesis | null;
@@ -153,14 +153,17 @@ function holderShare(holder: HomeHolderPosition): string | null {
   return holder.share_bps === 0 ? "<0.01%" : shareText(holder.share_bps);
 }
 
-export function holderRows(holders: readonly HomeHolderPosition[], nowMs: number): readonly HolderRow[] {
+export function holderRows(holders: readonly HomeHolderPosition[], nowMs: number, supply: MarketCapSupply | null | undefined): readonly HolderRow[] {
+  function entryCap(price: string | null | undefined) {
+    const cap = marketCapRate(price, supply?.atoms, supply?.decimals);
+    return cap ? readableUsd(cap) : null;
+  }
   return holders.map((holder, index) => ({
     ...holderWho(holder.actor),
     rank: index + 1,
-    shareFraction: holder.share_bps === null ? null : Math.min(1, holder.share_bps / 10_000),
     share: holderShare(holder),
     value: holder.value_usd === null ? null : servedText(holder.value_usd, holder.balance, readableUsd(holder.value_usd)),
-    averageEntry: holder.average_buy_usd == null ? null : readableUsdPrice(holder.average_buy_usd),
+    averageEntry: entryCap(holder.average_buy_usd),
     profit: holder.basis_complete ? holderProfit(holder.pnl_multiple, holder.pnl_usd, holder.basis_usd) : null,
     thesis: holderThesis(holder, nowMs),
   }));

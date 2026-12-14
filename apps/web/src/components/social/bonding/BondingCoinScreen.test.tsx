@@ -395,6 +395,10 @@ test("active curve puts activity before tokenomics and opens on Holders beside T
   // tabs moves nothing under the card.
   const panels = [...card.querySelectorAll('[role="tabpanel"]')];
   assert.equal(panels.length, 4);
+  for (const panel of panels) {
+    const tab = doc.getElementById(panel.getAttribute("aria-labelledby")!);
+    assert.equal(tab?.getAttribute("aria-controls"), panel.id);
+  }
   assert.deepEqual(panels.filter((panel) => !panel.hasAttribute("hidden")).map((panel) => panel.textContent), ["Top holders fixture"]);
 });
 

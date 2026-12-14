@@ -434,7 +434,7 @@ function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<
     fees: <FeesCard view={view} liveSplit={liveSplit} />,
 
   };
-  return <section className={styles.card} aria-label="Coin details">
+  return <section className={styles.card} data-coin-surface="" aria-label="Coin details">
     <SegTabs aria-label="Coin details" size="lg" items={tabs.map(([value, label]) => ({
       value, label, id: id + value, "aria-controls": id + value + "-panel",
     }))} value={tab} onValueChange={(next) => {
@@ -1262,7 +1262,7 @@ function CoinTradePlacement({ execution, checks, symbol, splitSides = false }: R
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
         <div className={styles.pinZone}>
           {/* `tradeCard` is gone with the rule that pinned it: the block around it holds the pin now. */}
-          <section aria-label="Trade" className={styles.card} ref={hydrated ? placeExecution : undefined}>
+          <section aria-label="Trade" data-coin-surface="" className={styles.card} ref={hydrated ? placeExecution : undefined}>
             {hydrated ? null : execution}
           </section>
           <CoinPositionSlot />
@@ -1355,12 +1355,12 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 metadata={<HeaderMetadata coinType={coinType} createdAt={homeMarket.launchedAt} description={poolCoinMetadata(discovery.market?.description).description}
                   createdPending={homeMarket.launchPending} descriptionPending={discovery.isLoading} />} showCurrency={!major} />}
                 foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
+              <Card title="Trades">
+                <SectionBoundary subject="trades" key={poolKeys.join()}>
+                  <IndexedPoolTrades trades={trades} units={units} />
+                </SectionBoundary>
+              </Card>
             </ChartMarketCapSupply>
-            <Card title="Trades">
-              <SectionBoundary subject="trades" key={poolKeys.join()}>
-                <IndexedPoolTrades trades={trades} units={units} />
-              </SectionBoundary>
-            </Card>
           </div>
         </CoinPriceCurrencyProvider>
       </WalletTradesProvider>
@@ -1407,7 +1407,7 @@ function TradingActivity({ page, coinType, slots, slot, anchored }: Readonly<{
   slot: (name: keyof TerminalSlots) => ReactNode;
   anchored: boolean;
 }>) {
-  return <CoinTradingActivity key={page.launchId}
+  return <CoinTradingActivity coin key={page.launchId}
     holders={slot("holders")}
     top={coinType ? <CoinTopTraders coinType={coinType} /> : null}
     trades={slots.activity}
