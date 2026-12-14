@@ -104,7 +104,7 @@ export type LaunchState = Readonly<{
   selfAddress: string | null;
   networkFees: "blast" | "wallet" | null;
   step: LaunchStep;
-  /** Fields left once (their errors show) and whether Review was pressed (every error shows). */
+  /** Fields visited for amount defaults, and whether the creator requested validation. */
   touched: ReadonlySet<string>;
   reviewed: boolean;
   /**
@@ -547,13 +547,10 @@ export function visibleIssues(current: Pick<LaunchState, "amountsFor" | "draft" 
   return amountsPending(current) ? issues.filter((issue) => !DEFAULT_PATHS.includes(issue.path)) : issues;
 }
 
-/**
- * The error a field shows: after it was left once, or after Review was
- * pressed; never for an amount whose default is on its way.
- */
-export function shownIssue(current: Pick<LaunchState, "touched" | "reviewed" | "amountsFor" | "draft" | "rules">, issues: readonly LaunchIssue[], path: string): string {
-  const issue = visibleIssues(current, issues).find((one) => one.path === path);
-  return issue && (current.reviewed || current.touched.has(path)) ? issue.message : "";
+/** Show errors only after Launch or the missing-fields action, then update as the creator edits. */
+export function shownIssue(current: Pick<LaunchState, "reviewed" | "amountsFor" | "draft" | "rules">, issues: readonly LaunchIssue[], path: string): string {
+  if (!current.reviewed) return "";
+  return visibleIssues(current, issues).find(issue => issue.path === path)?.message ?? "";
 }
 
 // ---- steps in the URL (`#curve`) ----

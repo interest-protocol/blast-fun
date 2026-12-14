@@ -7,7 +7,7 @@ import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { Button } from "#web/components/blast-ui/Button.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { LaunchPair } from "#web/components/blast-ui/blocks/launch/LaunchPair.tsx";
@@ -148,7 +148,12 @@ export function LaunchCard({
   // Wallet signing is client-only. Keep uncontrolled edits intact on a blocked Enter.
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if ((payment.eligible || payment.finish) && !state.sheetOpen) launchPublishAction.get()?.();
+    if (state.sheetOpen) return;
+    if (payment.canReview) {
+      reviewLaunch(visibleIssues(state, form.issues));
+      return;
+    }
+    if (payment.eligible || payment.finish) launchPublishAction.get()?.();
   }
 
   return (
@@ -221,7 +226,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
       <div className={styles.identity}>
         <fieldset className={styles.settings} disabled={locked}>
           <div className={clsx(cx("cr-logo-col"), styles.logoCol)}>
-            <IconButton size="touch"
+            <KitButton
               aria-label={logoLabel}
               aria-describedby={logoError ? "cr-error-logo" : undefined}
               aria-invalid={Boolean(logoError) || undefined}
@@ -230,17 +235,16 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
               data-empty={!logo || undefined}
               className={clsx(cx(createSlots.logo), styles.logo)}
               data-f="logo"
-              disabled={state.saveConflict}
-              onBlur={() => launchStore.touch("logo")}
+              disabled={state.saveConflict || Boolean(state.logoPreview)}
               onClick={() => file.current?.click()}
-              variant="ghost"
+              variant="text"
             >
               {logo ? <CoinMark draft={draft} logo={logo} size="s112" /> : <span className={styles.uploadLabel}><UploadIcon />Upload logo<span>Required</span></span>}
               {state.logoPreview && <span className={styles.uploading}>Uploading…</span>}
               {logo && !state.logoPreview && <span aria-hidden="true" className={clsx(cx("cr-logo-badge"), styles.upload)}>
                 <UploadIcon />
               </span>}
-            </IconButton>
+            </KitButton>
             <FileField
               accept="image/png,image/jpeg,image/webp,image/gif"
               disabled={state.saveConflict}
@@ -280,7 +284,6 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
           aria-describedby={descriptionError ? "cr-error-description" : undefined}
           className={styles.about} data-f="description" disabled={locked}
           maxLength={LAUNCH_DESCRIPTION_MAX} placeholder="What’s your coin about?" rows={3}
-          onBlur={() => launchStore.touch("description")}
           onChange={(event) => edit({ description: event.currentTarget.value })} value={draft.description} />
         </CrField>
         <div className={styles.fields}>
@@ -402,7 +405,7 @@ function paymentAction(state: LaunchState, payment: LaunchPayment) {
   const retry = !locked && !fund && payment.costs ? payment.failed?.retry : null;
   const loading = payment.busy || (!fund && !retry && (payment.loading || state.checkingDraftEdit || !!state.pendingReset || !!state.pendingImages));
   const label = fund ? "Add funds" : retry ? "Retry balance" : launchButtonLabel(state);
-  const disabled = locked || (!fund && !retry && !payment.eligible);
+  const disabled = locked || (!fund && !retry && !payment.eligible && !payment.canReview);
   return { locked, fund, retry, loading, label, disabled };
 }
 

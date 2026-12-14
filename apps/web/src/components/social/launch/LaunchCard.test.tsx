@@ -152,10 +152,55 @@ test("waiting for default amounts never asks for a graduation correction", () =>
   assert.ok(issuesOf(pending).length > 0, "publishing still requires valid amounts");
 });
 
+test("leaving identity fields stays quiet until validation, then each correction clears its own error", () => {
+  const base = ready({ logoUrl: null, touched: new Set(["name", "symbol", "logo"]) });
+  const state = { ...base, draft: { ...base.draft, name: "", symbol: "" } };
+  const blank = card(state);
+  assert.doesNotMatch(blank, /aria-invalid="true"/);
+  const picker = blank.match(/<button[^>]*data-f="logo"[^>]*>/)?.[0];
+  assert.ok(picker);
+  assert.doesNotMatch(picker, /data-ui-icon/, "an icon button would constrain the upload tile to toolbar size");
+  const reviewed = { ...state, reviewed: true };
+  assert.equal(card(reviewed).match(/aria-invalid="true"/g)?.length, 3);
+  assert.equal(card({ ...reviewed, draft: { ...state.draft, name: "Pip" } }).match(/aria-invalid="true"/g)?.length, 2);
+  assert.match(text(card({ ...state, logoFailed: true })), /Upload the logo again/);
+});
+
+test("a failed allocation name lookup on blur stays quiet until validation", async t => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { SuiGrpcClient } = await import("@mysten/sui/grpc");
+  const lookup = t.mock.method(SuiGrpcClient.prototype, "resolveNameServiceAddress", async () => ({ address: null }));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const base = ready({ recipientOpen: true });
+  const draft = { ...base.draft, fee_recipients: [{ label: "Team", address: "missing.sui", bps: 100 }] };
+  const render = (reviewed: boolean) => act(async () => {
+    const state = { ...base, draft, reviewed };
+    root.render(<LaunchCard form={{ state, issues: issuesOf(state), rules: RULES }} onLogo={() => undefined} />);
+  });
+  await render(false);
+  const input = host.querySelector<HTMLInputElement>('[data-f="fee_recipients.0.address"]')!;
+  await act(async () => { input.focus(); input.blur(); });
+  assert.equal(lookup.mock.calls.length, 1);
+  assert.equal(input.getAttribute("aria-invalid"), null);
+  assert.doesNotMatch(host.textContent!, /no wallet address/);
+  await render(true);
+  assert.equal(input.getAttribute("aria-invalid"), "true");
+  assert.match(host.textContent!, /no wallet address/);
+});
+
 test("a fee split over the whole fee is marked, not silently accepted", () => {
   const over = ready();
-  const html = card({ ...over, draft: { ...over.draft, creator_fee_bps: 8_000, holders_fee_bps: 5_000 } });
+  const state = { ...over, draft: { ...over.draft, creator_fee_bps: 8_000, holders_fee_bps: 5_000 } };
+  const html = card(state);
   assert.match(text(html), /Adds up to 130%/);
+  assert.doesNotMatch(text(html), /Reduce by/);
+  assert.match(text(card({ ...state, reviewed: true })), /Reduce by 30%/);
   assert.match(html, /data-over="true"/);
 });
 

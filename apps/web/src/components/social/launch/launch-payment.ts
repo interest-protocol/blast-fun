@@ -4,7 +4,7 @@ import { INITIAL_LAUNCH_GAS_RESERVE_MIST, launchPostQuantumTermsSchema } from "@
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { roundedShortfall } from "./launch-funding";
 import { useWalletCoinBalance, walletCoinBalanceQuery, type WalletCoinBalance } from "../coins/use-wallet-coin-balance";
-import { amountsPending, issuesOf, validFirstBuy, selectedPostQuantum, type LaunchState } from "./launch-store";
+import { amountsPending, issuesOf, validFirstBuy, selectedPostQuantum, visibleIssues, type LaunchState } from "./launch-store";
 
 // The worker pays only for publishing. Registration may already be done.
 // create_launch always needs at least the minimum Sui gas budget. The actual
@@ -56,10 +56,13 @@ function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs
     && state.selfAddress && state.networkFees === "wallet" && !state.publishedLaunchId
     && !state.saveConflict && !state.staleDraft && !state.reopening && !state.checkingDraftEdit);
   const finish = active && state.publishing && !!state.receipt?.launchId;
-  const eligible = Boolean(active && !finish && costs?.valid && !failed && !loading && !shortfall
-    && !state.pendingReset && !state.pendingImages && !amountsPending(state) && state.logoUrl && !state.logoFailed
-    && !state.logoPreview && !state.coverPreview && issues.length === 0);
-  return { costs, available, other, shortfall, failed, loading, eligible, busy, finish, restoring, wrongWallet };
+  const ready = Boolean(active && !finish && costs && !failed && !loading && !shortfall
+    && !state.pendingReset && !state.pendingImages
+    && !state.logoPreview && !state.coverPreview && !state.logoFailed);
+  // An incomplete draft can reveal its errors, but can never reach signing.
+  const canReview = ready && !state.publishing && visibleIssues(state, issues).length > 0;
+  const eligible = Boolean(ready && costs?.valid && !amountsPending(state) && state.logoUrl && issues.length === 0);
+  return { costs, available, other, shortfall, failed, loading, canReview, eligible, busy, finish, restoring, wrongWallet };
 }
 
 export function checksSigner(state: LaunchState) {
