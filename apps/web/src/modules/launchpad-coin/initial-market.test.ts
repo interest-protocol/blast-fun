@@ -171,3 +171,27 @@ test("a slow cache refresh cannot hold up a usable chart and an expired one has 
   t.mock.timers.tick(150);
   assert.deepEqual(await (await pending).json(), cached);
 });
+
+test("late visitors sharing an expired seed keep the candles even when the refresh stalls", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const clock = t.mock.method(performance, "now", () => 0);
+  const late = initialMarketDependencies(null, new Headers());
+  clock.mock.mockImplementation(() => 1_000);
+  const joining = initialMarketDependencies(null, new Headers());
+  const url = new URL("/v1/pools/blast_curve/0x" + "3".repeat(64) + "/candles?interval=1m&limit=100", late.origin);
+  const then = Date.now() - 60_000;
+  const cached = { candles: [], interval: "1m", migration: null, provenance: { network: "mainnet",
+    deployment_fingerprint: "a".repeat(64), checkpoint: 42, timestamp_ms: then, observed_ms: then, lag_ms: 0 } };
+  cacheHarness.marketRefresh = () => new Promise(() => {});
+  cacheHarness.readInitialMarketCache = async load => {
+    void load();
+    clock.mock.mockImplementation(() => 1_100);
+    return JSON.stringify(cached);
+  };
+  t.after(() => { delete cacheHarness.readInitialMarketCache; delete cacheHarness.marketRefresh; });
+  const first = late.fetch(url);
+  const other = joining.fetch(url);
+  assert.deepEqual(await Promise.race([first.then(response => response.json()), new Promise(resolve => setImmediate(resolve, null))]), cached);
+  t.mock.timers.tick(150);
+  assert.deepEqual(await (await other).json(), cached);
+});

@@ -66,7 +66,7 @@ let abandonedTotal = 0;
  * 50 such lookups are ever written off, so a stall that never ends keeps the
  * work at 100 lookups at most.
  */
-function boundedLookup(path: string, lookup: () => Promise<string>): Promise<string> {
+function boundedLookup<T>(path: string, lookup: () => Promise<T>): Promise<T> {
   const running = runningLookups.get(path) ?? 0;
   if (running >= MAX_LOOKUPS_PER_PATH || runningTotal >= MAX_LOOKUPS) {
     return Promise.reject(new Error("Initial market cache is busy"));
@@ -138,7 +138,7 @@ async function refreshedChart(path: string, cached: string, pending: Promise<str
 }
 
 /** One public read's body, shared across viewers by path for 5 s. */
-async function sharedRead(path: string, ingress: Headers): Promise<string> {
+async function sharedRead(path: string, ingress: Headers): Promise<{ body: string; refresh?: Promise<string> }> {
   const load = async () => {
     const response = await backendFirstPartyRead(new Request(new URL(path, SITE_ORIGIN), {
       headers: ingress,
@@ -156,7 +156,7 @@ async function sharedRead(path: string, ingress: Headers): Promise<string> {
   const lookup = async () => {
     const body = await cached();
     // Only join an actual background revalidation. A hit or a cold fill needs no extra work.
-    return pending && body !== loaded ? refreshedChart(path, body, pending) : body;
+    return pending && body !== loaded ? { body, refresh: refreshedChart(path, body, pending) } : { body };
   };
   // Bound the cache lookup as well as its loader, so a stuck entry can be retried on a later visit.
   return share(path, () => withinMarketTimeout(boundedLookup(path, lookup), INITIAL_MARKET_TIMEOUT_MS), 0);
@@ -170,7 +170,11 @@ export function initialMarketDependencies(expected: ExpectedDeployment | null, r
     const remaining = deadline - performance.now();
     if (remaining <= 0) throw new Error("Initial market read timed out");
     // The chart ranges and activity share one visit budget. Other visits may still need the shared read.
-    const body = await withinMarketTimeout(sharedRead(String(input), ingress), remaining);
+    const seed = await withinMarketTimeout(sharedRead(String(input), ingress), remaining);
+    // Each viewer has a different deadline. Never spend the last part of it waiting
+    // for an optional refresh when we already have history to display.
+    const body = seed.refresh && deadline - performance.now() > CHART_REFRESH_BUDGET_MS + 10
+      ? await seed.refresh : seed.body;
     return new Response(body, { headers: { "content-type": "application/json" } });
   };
   return { ...browserMarketDependencies(expected, fetcher), timeoutMs: INITIAL_MARKET_TIMEOUT_MS };
@@ -196,7 +200,7 @@ export async function initialQuoteRate(quoteType: string | null, requestHeaders:
   if (!quoteType) return null;
   const path = socialPricesPath({ coins: [quotePriceType(quoteType)], window: "1h", points: PRICE_DEFAULT_POINTS });
   try {
-    const body = await withinMarketTimeout(sharedRead(path, ingressHeaders(requestHeaders)), QUOTE_SEED_BUDGET_MS);
+    const { body } = await withinMarketTimeout(sharedRead(path, ingressHeaders(requestHeaders)), QUOTE_SEED_BUDGET_MS);
     return quoteRateSeed(quoteType, JSON.parse(body), Date.now());
   } catch {
     return null;
