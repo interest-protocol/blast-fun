@@ -6,7 +6,9 @@ import { chromium } from 'playwright-core';
 
 const dir = fileURLToPath(new URL('../storybook-static/', import.meta.url));
 const index = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8'));
-const queue = Object.values(index.entries).filter(entry => entry.type === 'story');
+const queue = Object.values(index.entries)
+  .filter(entry => entry.type === 'story')
+  .map(({ id, tags }) => ({ id, width: tags.includes('blast-phone') ? 390 : 1440 }));
 const count = queue.length;
 const errors = [];
 const menuStories = new Set(['components-accountmenu--story-account-menu', 'components-accountmenu--story-account-menu-phone']);
@@ -30,11 +32,10 @@ async function worker() {
   await page.route('**/*', localAsset);
   const target = page.locator('.story-root [data-kit] > *, .story-root [role=dialog]').first();
   while (queue.length) {
-    const { id, tags } = queue.shift();
+    const { id, width } = queue.shift();
     const current = count - queue.length;
     if (current % 50 === 0) console.log('Loading story ' + current + ' of ' + count);
     try {
-      const width = tags.includes('blast-phone') ? 390 : 1440;
       await page.setViewportSize({ width, height: 900 });
       await page.goto(origin + '/iframe.html?viewMode=story&id=' + encodeURIComponent(id), {waitUntil:'domcontentloaded'});
       // The decorator by itself is insufficient. A dialog can have a mounted but empty portal.
