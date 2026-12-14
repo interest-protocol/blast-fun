@@ -7,7 +7,7 @@ const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { flushSync } = await import("react-dom");
-const { captureLists, savedList, saveListContent, useListContent, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
+const { captureLists, initialListContent, savedList, saveListContent, useListContent, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
 const frame = () => act(async () => { await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))); });
 
 test("history entries restore multiple expansions, loaded pages, focus and a nested scroll anchor once", async t => {
@@ -277,4 +277,27 @@ test("Home ignores an old snapshot on reload and restores its latest state on re
   });
   await frame();
   assert.equal(coin()?.getAttribute("aria-expanded"), "true");
+});
+
+test("a return starts at the saved list size only for the matching history entry", async (t) => {
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    window.history.replaceState(null, "", "/");
+  });
+  const isHome = (pathname: string) => pathname === "/";
+  function Shell() {
+    useListTraversal(isHome);
+    return null;
+  }
+  await act(async () => root.render(<Shell />));
+  const state = { blastListContent: { launches: 4 } };
+  window.history.replaceState(state, "", "/?board=1");
+  assert.equal(initialListContent("launches", 0), 0);
+  window.dispatchEvent(new window.PopStateEvent("popstate", { state }));
+  window.history.replaceState({ __NA: true }, "");
+  assert.equal(initialListContent("launches", 0), 4);
+  assert.equal(initialListContent("following", 0), 0);
+  window.history.replaceState(null, "", "/?board=2");
+  assert.equal(initialListContent("launches", 0), 0);
 });

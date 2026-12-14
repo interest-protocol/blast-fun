@@ -72,3 +72,11 @@
     scroll-padding-block: 7rem calc(9.5rem + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* The swipe pager needs the full list height. Let distant rows skip painting
+   while leaving the grid's shared tracks and the live rank anchors intact. */
+.lanes .listRank > [data-list-row] {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 4rem;
+  overflow-clip-margin: .5rem;
+}

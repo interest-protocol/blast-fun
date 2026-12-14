@@ -297,6 +297,16 @@ export function useListRestoration<T>(
   return root;
 }
 
+/** On Back, mount as many rows as the user left before measuring the list.
+ * Read only the pending traversal. A reload or a fresh Home link starts at page one. */
+export function initialListContent<T>(identity: string, fallback: T): T {
+  const entry = traversedEntry;
+  if (!entry?.snapshot || typeof window === "undefined" || entry.href !== window.location.href ||
+      entry.entry !== window.navigation?.currentEntry?.key) return fallback;
+  const content = entry.snapshot.content as Record<string, T> | undefined;
+  return content?.[identity] ?? fallback;
+}
+
 /** Ordered items belong to the same history entry as its controls and scroll anchor. */
 export function savedListContent<T>(identity: string): T | undefined {
   return typeof window === "undefined" ? undefined : window.history.state?.blastListContent?.[identity];
