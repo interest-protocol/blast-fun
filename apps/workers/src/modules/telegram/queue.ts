@@ -34,7 +34,7 @@ async function reserve(tx: Tx, feed: Feed, cursor: Cursor, now: number): Promise
     post=(post - 'level' - 'progress') || '{"kind":"trade"}'::jsonb WHERE feed=$1 AND source=ANY($2)`, [feed, downgraded]);
   const posts = choose(ready, now, cursor.trade_sends.map(Number));
   if (!posts.length) return;
-  if (posts.length === 1 && now - posts[0].ms < 120_000) await addDay(tx, posts[0]);
+  if (posts.length === 1) await addDay(tx, posts[0]);
   const id = randomUUID();
   const updated = await tx.write<{ attempts: number }>("telegram_posts", `UPDATE telegram_posts SET
     status='sending',claim=$3,claimed_ms=$4,attempts=attempts+1

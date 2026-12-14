@@ -67,13 +67,24 @@ export function settings(env: Environment): { routes: Route[]; url: string } | u
   const routes = [route(feed, destination)];
   // Additional groups never inherit the primary topic. Only explicit numeric
   // destinations are allowed, even when the bot joins another group.
-  function addGroup(name: "general" | "community", chat: string | undefined) {
-    if (!destination || chat === undefined) return;
+  function addGroup(name: "general" | "community", chat: string | undefined, topic?: string) {
+    if (!destination) return;
+    if (topic !== undefined && (!chat || !/^[1-9]\d*$/.test(topic) || !Number.isSafeInteger(Number(topic)))) {
+      throw new Error("telegram.invalid_group_destination");
+    }
+    if (chat === undefined) return;
     if (!/^-100[0-9]+$/.test(chat) || !Number.isSafeInteger(Number(chat)) ||
         routes.some((entry) => entry.destination?.chat === chat)) throw new Error("telegram.invalid_group_destination");
-    routes.push(route(name, { chat, token: destination.token }));
+    routes.push(route(name, { chat, token: destination.token, ...(topic ? { thread: Number(topic) } : {}) }));
   }
-  addGroup("general", env.TELEGRAM_GENERAL_CHAT_ID);
+  addGroup("general", env.TELEGRAM_GENERAL_CHAT_ID, env.TELEGRAM_GENERAL_THREAD_ID);
+  if (feed === "live" && env.TELEGRAM_PUBLIC_TOPIC_ONLY !== undefined) {
+    const topic = routes.find(({ config }) => config.feed === "general");
+    if (env.TELEGRAM_PUBLIC_TOPIC_ONLY !== "true" || !topic?.destination?.thread) {
+      throw new Error("telegram.invalid_public_topic");
+    }
+    return { routes: [topic], url };
+  }
   addGroup("community", env.TELEGRAM_COMMUNITY_CHAT_ID);
   return { routes, url };
 }
@@ -102,7 +113,7 @@ async function deliver(posts: Post[], now: number, destination: Destination | un
   env: Environment, log: (event: string) => void) {
   const body = message(posts, now);
   if (!destination) return { body, result: { status: "preview" as const } };
-  const single = posts.length === 1 && now - posts[0].ms < 120_000;
+  const single = posts.length === 1;
   const media = single && body.text.replace(/<[^>]*>/g, "").length <= 1024
     ? await decorate(posts[0], env, log) : undefined;
   return { body, result: await send(destination, body, fetch, media) };

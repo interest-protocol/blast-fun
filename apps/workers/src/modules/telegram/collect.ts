@@ -1,4 +1,5 @@
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { priority, progress, project, type Post, type Row, type State, type Trade } from "./events.ts";
 
@@ -9,43 +10,58 @@ export type Identity = { fingerprint: string; launchpad: string; logoHost?: stri
 // Limit by whole checkpoints so a page never splits a launch, a migration or
 // a multi-trade transaction. Native tape trades keep the chain event position.
 // Residual venue trades have their own positions and no curve reserve.
+// A presale vault proves migration on the same market watermark as its trades.
+// Its origin ID is the sale page key, independent of the venue used for a buy.
+const PRESALE_VAULT = `origin_kind='presale' AND quote_type <> ALL($5::text[])`;
 const EVENTS = `SELECT concat_ws(':',lpad(e.checkpoint::text,19,'0'),lpad(e.tx_slot::text,10,'0'),
     lpad(e.event_slot::text,10,'0'),lpad(e.part::text,10,'0')) AS source,
-    e.timestamp_ms::text AS ms, p.pool_id AS launch, m.symbol, m.icon_url AS logo, e.event, e.opening,
+    e.timestamp_ms::text AS ms, p.pool_id AS launch, e.presale_id IS NOT NULL AS presale, m.symbol, m.icon_url AS logo, e.event, e.opening,
     e.reserve, p.graduation_target::text AS target, e.side, e.amount, q.symbol AS quote,
     e.quote_type AS "quoteType", q.decimals, e.usd, e.actor, e.digest, e.venue, e.cap,
     e.coin_atoms AS "coinAtoms", m.decimals AS "coinDecimals", p.coin_type AS "coinType"
   FROM (
     SELECT checkpoint,tx_slot,event_slot,part,coalesce(l.timestamp_ms,t.timestamp_ms) AS timestamp_ms,
       coalesce(t.digest,l.tx_digest) AS digest,t.actor,t.venue,t.coin_atoms,t.cap,
-      l.launch,l.event,l.opening,l.reserve,t.coin_type,t.side,t.amount,t.quote_type,t.usd
+      l.launch,coalesce(l.presale_id,t.presale_id) AS presale_id,l.event,l.opening,l.reserve,
+      t.coin_type,t.side,t.amount,t.quote_type,t.usd
     FROM (
-      SELECT checkpoint,tx_slot,event_slot,part,timestamp_ms,tx_digest,payload->>'launch_id' AS launch,
+      SELECT checkpoint,tx_slot,event_slot,part,timestamp_ms,tx_digest,payload->>'launch_id' AS launch,NULL::text AS presale_id,
         split_part(split_part(event_type,'::',3),'<',1) AS event,
         coalesce((payload->>'opening_round_ms')::numeric > 0,false) AS opening,
         payload->>'real_quote_reserve' AS reserve
       FROM chain_read_v1.launch_activity
       WHERE checkpoint > $1 AND checkpoint <= $2 AND timestamp_ms >= $3
         AND split_part(event_type,'<',1) = ANY($4::text[])
+      UNION ALL
+      SELECT created_checkpoint,created_tx_slot,created_event_slot,0,created_timestamp_ms,
+        created_tx_digest,NULL,origin_id,'Migrated',false,NULL
+      FROM chain_read_v1.vaults
+      WHERE created_checkpoint > $1 AND created_checkpoint <= $2 AND created_timestamp_ms >= $3
+        AND ${PRESALE_VAULT}
     ) l FULL JOIN (
-      SELECT checkpoint,tx_slot,event_slot,part,timestamp_ms,coin_type,kind AS side,
+      SELECT checkpoint,tx_slot,event_slot,part,timestamp_ms,coin_type,presale_id,kind AS side,
         quote_amount::text AS amount,quote_type,
         digest,actor,venue,coin_amount::text AS coin_atoms,market_cap_usd::text AS cap,
         (${tradeUsdSql("a")})::text AS usd
       FROM chain_read_v1.activity a
       WHERE checkpoint > $1 AND checkpoint <= $2 AND timestamp_ms >= $3
-        AND presale_id IS NULL AND kind IN ('trade_buy','trade_sell')
+        AND product='market' AND kind IN ('trade_buy','trade_sell')
     ) t USING (checkpoint,tx_slot,event_slot,part)
   ) e
   JOIN LATERAL (
     SELECT candidates.*,count(*) OVER () AS matches FROM (
       SELECT pool_id,coin_type,graduation_target FROM chain_read_v1.pools
-      WHERE venue='blast_curve' AND pool_key='blast_curve:' || e.launch
+      WHERE e.presale_id IS NULL AND venue='blast_curve' AND pool_key='blast_curve:' || e.launch
         AND created_checkpoint <= e.checkpoint AND (e.coin_type IS NULL OR coin_type=e.coin_type)
       UNION ALL
       SELECT pool_id,coin_type,graduation_target FROM chain_read_v1.pools
-      WHERE e.launch IS NULL AND venue='blast_curve' AND coin_type=e.coin_type
+      WHERE e.launch IS NULL AND e.presale_id IS NULL AND venue='blast_curve' AND coin_type=e.coin_type
         AND created_checkpoint <= e.checkpoint
+      UNION ALL
+      SELECT origin_id,meme_type,NULL FROM chain_read_v1.vaults
+      WHERE e.launch IS NULL AND origin_id=e.presale_id AND ${PRESALE_VAULT}
+        AND (e.event='Migrated' OR meme_type=e.coin_type)
+        AND (created_checkpoint,created_tx_slot,created_event_slot) <= (e.checkpoint,e.tx_slot,e.event_slot)
     ) candidates
   ) p ON p.matches=1
   LEFT JOIN chain_read_v1.coin_metadata m ON m.coin_type=p.coin_type
@@ -69,7 +85,7 @@ async function priorStates(tx: Tx, feed: Feed, rows: Row[], checkpoint: number, 
   const states = new Map<string, State>(saved.rows.map((row) => [row.launch, row]));
   // Only for curves already running when we first connected. Seed their
   // historical high before treating a recross as a new milestone.
-  const existing = new Set(rows.filter((row) => !states.has(row.launch) && row.event !== "Migrated").map((row) => row.launch));
+  const existing = new Set(rows.filter((row) => !row.presale && !states.has(row.launch) && row.event !== "Migrated").map((row) => row.launch));
   for (const row of rows) if (row.event === "LaunchCreated") existing.delete(row.launch);
   if (existing.size) {
     const peaks = await tx.read<{ launch: string; reserve: string; target: string }>(
@@ -89,7 +105,7 @@ async function priorStates(tx: Tx, feed: Feed, rows: Row[], checkpoint: number, 
 export async function collect(tx: Tx, feed: Feed, identity: Identity, checkpoint: number, ms: number, end: number) {
   const types = ["Bought", "Sold", "LaunchCreated", "Migrated", "OpeningRoundDelivered"]
     .map((kind) => `${identity.launchpad}::events::${kind}`);
-  const { rows } = await tx.read<Row>(EVENTS, [checkpoint, end, ms, types]);
+  const { rows } = await tx.read<Row>(EVENTS, [checkpoint, end, ms, types, TEST_SUI_COIN_TYPES]);
   if (!rows.length) return 0;
   const states = await priorStates(tx, feed, rows, checkpoint, types[0]);
   const posts = project(rows, states, identity.logoHost);
@@ -119,14 +135,17 @@ export async function addDay(tx: Tx, post: Post) {
        coalesce(bool_or(kind='trade_buy' AND actor=$8 AND digest<>$9 AND usd >= 1 AND NOT fill),false) AS repeat
      FROM (
        SELECT ${tradeUsdSql("a")} AS usd, kind, actor, digest,
-         EXISTS (SELECT 1 FROM chain_read_v1.launch_activity l
+         a.presale_id IS NULL AND EXISTS (SELECT 1 FROM chain_read_v1.launch_activity l
            WHERE l.payload->>'launch_id'=$10 AND l.timestamp_ms=a.timestamp_ms
              AND (l.checkpoint,l.tx_slot,l.event_slot,l.part)=(a.checkpoint,a.tx_slot,a.event_slot,a.part)
              AND split_part(split_part(l.event_type,'::',3),'<',1)='OpeningRoundDelivered') AS fill
        FROM chain_read_v1.activity a
        WHERE coin_type=$1 AND timestamp_ms > $2 AND timestamp_ms <= $3
          AND (checkpoint,tx_slot,event_slot,part) <= ($4,$5,$6,$7)
-         AND presale_id IS NULL AND kind IN ('trade_buy','trade_sell')
+         AND product='market' AND kind IN ('trade_buy','trade_sell')
+         AND ${post.presale ? `presale_id=$10 AND (checkpoint,tx_slot,event_slot) >= (
+           SELECT created_checkpoint,created_tx_slot,created_event_slot FROM chain_read_v1.vaults
+           WHERE origin_id=$10 AND origin_kind='presale' AND meme_type=$1)` : "presale_id IS NULL"}
        LIMIT 10001
      ) recent HAVING count(*) BETWEEN 1 AND 10000`,
     [coinType, ms - 86_400_000, ms, ...position, trade.actor ?? null, post.digest ?? null, post.launch]);

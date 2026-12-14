@@ -1,10 +1,11 @@
 import { explorerAccountUrl, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { COIN_TYPE, isSuiAddress } from "@blast/core/lib/sui/ids.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { Post, Trade } from "./events.ts";
 
 export function coinUrl(post: Post) {
-  return new URL(coinPagePath(post.launch), "https://blast.fun").href;
+  return new URL(post.presale ? presalePath(post.launch) : coinPagePath(post.launch), "https://blast.fun").href;
 }
 
 export function money(raw?: string | null, compact = false) {

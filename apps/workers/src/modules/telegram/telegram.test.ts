@@ -107,6 +107,14 @@ test("100 trades in ten seconds make one silent recap, never merging currencies 
   assert.deepEqual(choose(posts.slice(0, 1), now + 9000, [now, now + 2000, now + 4000]), []);
 });
 
+test("delayed single buys keep their full caption, timestamp and button", () => {
+  const posts = project([buy(0, 1000)], new Map());
+  const late = message(posts, now + 240_000);
+  assert.match(late.text, /Earlier .* UTC.*Buy!.*Spent .*24 SUI.*\$12.00/s);
+  assert.ok(late.disable_notification);
+  assert.equal(late.reply_markup.inline_keyboard[0][0].url, `https://blast.fun/coin/${launch}`);
+});
+
 test("no token-controlled links, tags, mentions, untrusted units or invented progress", () => {
   const row: Row = { ...buy(0, 0), symbol: "t.me/phish", quote: "@foo", reserve: null };
   const rendered = message(project([row], new Map()), now);
@@ -148,6 +156,20 @@ test("disabled by default, dry run cannot send, live requires a mainnet binding 
   const third = { ...both, TELEGRAM_COMMUNITY_CHAT_ID: "-1009988" };
   const three = settings(third)!.routes;
   assert.deepEqual(three.slice(0, 2), routes);
+  const moved = settings({ ...third, TELEGRAM_GENERAL_THREAD_ID: "42" })!.routes;
+  const only = { ...third, TELEGRAM_GENERAL_THREAD_ID: "42", TELEGRAM_PUBLIC_TOPIC_ONLY: "true" };
+  assert.deepEqual(settings(only)!.routes, [moved[1]]);
+  assert.throws(() => settings({ ...only, TELEGRAM_GENERAL_THREAD_ID: undefined }), /invalid_public_topic/);
+  assert.throws(() => settings({ ...only, TELEGRAM_PUBLIC_TOPIC_ONLY: "typo" }), /invalid_public_topic/);
+  assert.deepEqual(settings({ ...only, TELEGRAM_MODE: "dry-run" })!.routes.map(r => r.destination), [undefined]);
+  assert.deepEqual(moved[0], three[0]);
+  assert.deepEqual(moved[2], three[2]);
+  assert.deepEqual(moved[1].destination, { chat: "-1009876", token: destination.token, thread: 42 });
+  assert.notEqual(moved[1].config.binding, routes[1].config.binding);
+  assert.throws(() => settings({ ...live, TELEGRAM_GENERAL_THREAD_ID: "42" }));
+  for (const topic of ["", "0", "-1", "2.5", "1e2", "9007199254740992"]) {
+    assert.throws(() => settings({ ...both, TELEGRAM_GENERAL_THREAD_ID: topic }));
+  }
   assert.equal(three[2].config.feed, "community");
   assert.deepEqual(three[2].destination, { chat: "-1009988", token: destination.token });
   assert.throws(() => settings({ ...both, TELEGRAM_COMMUNITY_CHAT_ID: both.TELEGRAM_GENERAL_CHAT_ID }));

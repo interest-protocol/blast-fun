@@ -59,7 +59,7 @@ function headline(post: Post, name: string, single: boolean): string {
       return `🚀 <b>${name} just launched!</b>` +
         (kind === "opening" ? "\n⚡ Opening round" : "") +
         (trade ? `\n\n${buyBurst(trade) || "🟢 "}First buy` + (single ? "" : ` · <b>${amount(trade) || "confirmed"}</b>`) : "");
-    case "graduated": return `🎓 <b>${name} graduated!</b>\n\n🏁 Bonding curve complete · Migration confirmed`;
+    case "graduated": return `🎓 <b>${name} graduated!</b>\n\n🏁 ${post.presale ? "Presale" : "Bonding curve"} complete · Migration confirmed`;
     case "level": return milestone(post, name, action);
     case "trade": return tradeHeadline(name, trade, progress);
   }
@@ -101,7 +101,7 @@ export function message(posts: Post[], now: number) {
   }
   const label = ({ symbol, launch }: Post) => names.get(symbol)!.size > 1
     ? `${symbol} · ${launch.slice(0, 6)}…${launch.slice(-4)}` : symbol;
-  const single = posts.length === 1 && !(trades && old);
+  const single = posts.length === 1;
   const title = (p: Post) => `<a href="${coinUrl(p)}">${label(p)}</a>`;
   const content = trades && !single ? recap(posts, label)
     : posts.map((p) => headline(p, title(p), single)).join("\n\n");
