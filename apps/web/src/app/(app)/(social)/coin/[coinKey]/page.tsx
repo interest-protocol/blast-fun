@@ -142,11 +142,15 @@ function observeDevCoinEntry(
   });
 }
 
-// Resolve status before streaming. A segment loading.tsx would commit an HTTP 200 early.
-export default async function CoinPage({ params, searchParams }: { params: Params; searchParams?: SearchParams }) {
+async function timedCoinRead(params: Params) {
   const started = performance.now();
   const resolved = await resolveCoinPage(params);
-  const canonicalWaitMs = Math.round(performance.now() - started);
+  return { resolved, started, canonicalWaitMs: Math.round(performance.now() - started) };
+}
+
+// Resolve status before streaming. A segment loading.tsx would commit an HTTP 200 early.
+export default async function CoinPage({ params, searchParams }: { params: Params; searchParams?: SearchParams }) {
+  const { resolved, started, canonicalWaitMs } = await timedCoinRead(params);
   if (resolved.kind === "not-found") notFound();
   if (resolved.kind === "presale") {
     const query = new URLSearchParams();
