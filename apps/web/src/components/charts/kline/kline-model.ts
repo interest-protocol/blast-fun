@@ -315,16 +315,31 @@ const FEW_BARS_SPACE = 24;
 
 /**
  * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane. Many bars fill it, newest
- * at the right with 12 px to spare. A phone overview can fit at 2 px per bar. Beyond that, start at 4 px on phones and 5 px on wider plots;
+ * at the right with 12 px to spare. Phone and four-hour overviews can fit at 2 px per bar. Beyond that, start at 4 px on phones and 5 px on wider plots;
  * older bars remain available by scrolling or zooming out. A few bars widen up to
  * `FEW_BARS_SPACE` and sit in the middle, so two weekly candles do not hide against the axis.
  */
-export function barFit(plot: number, count: number): Readonly<{ space: number; offset: number }> {
-  const minimum = plot <= 500 ? (count * 2 <= plot - 12 ? 2 : 4) : 5;
+export function barFit(plot: number, count: number, fourHour = false): Readonly<{ space: number; offset: number }> {
+  const dense = plot <= 500 || fourHour;
+  const minimum = dense && count * 2 <= plot - 12 ? 2 : plot <= 500 ? 4 : 5;
   const space = Math.max(minimum, Math.min(12, (plot - 12) / count));
   if (space < 12) return { space, offset: 12 };
   const wide = Math.min(FEW_BARS_SPACE, (plot - 12) / count);
   return { space: wide, offset: Math.max(12, (plot - wide * count) / 2) };
+}
+
+/** Keep the usual 12 px on each side unless the four-hour overview needs
+ * the smaller gutters budgeted by overviewInterval (72 px axis plus 12 px total). */
+export function chartBarFit(width: number, scale: number, count: number, period?: Readonly<{ type: string; span: number }> | null) {
+  const fourHour = period?.type === "hour" && period.span === 4;
+  const plot = width - scale;
+  // Wide price labels can exceed the 72 px estimate. Spend a fraction of
+  // a pixel per bar before letting a selected overview lose half its history.
+  if (fourHour && count * 2 <= width - 84 && plot - count * 2 < 24) {
+    const space = Math.min(2, (plot - 12) / count);
+    if (space >= 1.5) return { space, offset: (plot - space * count) / 2 };
+  }
+  return barFit(plot - 12, count, fourHour);
 }
 
 /** Show the last trade when the normal window would contain only inactive buckets. */

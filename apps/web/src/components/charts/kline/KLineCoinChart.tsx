@@ -12,7 +12,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  barChanges, barFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
@@ -127,7 +127,11 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     // The library's own high and low are over [realFrom, realTo): the same bars.
     const visible = current.getDataList().slice(Math.max(0, realFrom), realTo).map((bar) => ({ ...bar, volume: bar.volume ?? 0 }));
     const y = (value: number) => (current.convertToPixel({ value }, { paneId: "candle_pane" }) as Partial<{ y: number }>).y ?? null;
-    const next = priceMarks(visible, tag.current, y, current.getSize("candle_pane", "yAxis")?.height ?? 0);
+    // Adding the volume pane can shrink the price axis after the host's
+    // resize callback. Measure the settled axis before reserving readout space.
+    const height = current.getSize("candle_pane", "yAxis")?.height;
+    if (height && height !== pricePane) setPricePane(height);
+    const next = priceMarks(visible, tag.current, y, height ?? 0);
     setMarks((shown) => shown.high === next.high && shown.low === next.low ? shown : next);
   });
   // The library lays out in microtasks after a change; the next frame is after all of them.
@@ -200,7 +204,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       width = element.clientWidth;
       // The library lays out in a microtask; read the pane after it.
       queueMicrotask(() => {
-        setPricePane(created.getSize("candle_pane")?.height ?? null);
+        readMarksAfterLayout();
         if (widened && !moved.current && chart.current === created) { fitBars(created, element, created.getDataList().length, true); moved.current = false; }
       });
     });
@@ -297,7 +301,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const floor = layout.pane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
   // The presale chart shows the readout only on inspection and keeps its original margins.
-  const readoutSpace = coinTrades === null ? 38 : 12;
+  // Clear the 8 px inset, 24 px OHLC line and the high marker above the wick.
+  const readoutSpace = coinTrades === null ? 48 : 12;
   const traderRoom = people.length > 0 ? bubbleHeadroom(BUBBLE_SIZE) : 0;
   const axisGap = useEffectEvent(() => {
     // Manual bounds already include the margins from the axis the gesture began on.
@@ -581,7 +586,7 @@ function fitBars(chart: Chart, element: HTMLElement | null, count: number, showA
   // Fit to the rendered labels. A fixed desktop allowance wasted up to a fifth
   // of a phone plot. Keep the left gutter for precision changes at the launch low.
   const scale = Math.max(48, chart.getSize("candle_pane", "yAxis")?.width || 72);
-  const { space, offset } = barFit(element.clientWidth - scale - 12, count);
+  const { space, offset } = chartBarFit(element.clientWidth, scale, count, chart.getPeriod());
   chart.setBarSpace(space);
   chart.setOffsetRightDistance(offset);
   if (showActivity) {
