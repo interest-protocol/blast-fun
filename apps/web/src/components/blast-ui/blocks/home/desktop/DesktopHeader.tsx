@@ -83,10 +83,7 @@ export type DesktopHeaderProps = Readonly<{
    * back link here (the coin page). The buy pill stays centred on the bar whatever sits here.
    */
   lead?: ReactNode;
-  /**
-   * The balance pill, ⚡ Preset and wallet switcher (signed out, the
-   * Preset alone, beside Sign in).
-   */
+  /** The signed-in balance, Quick Buy preset and wallet switcher. */
   money?: ReactNode;
   accountState?: HeaderAccountState;
   switchingWallet?: boolean;
@@ -123,9 +120,11 @@ export function DesktopHeader({
           {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
         </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
-          <div className={styles.money} data-header-money="">
-            {money ?? <DesktopMoneySkeleton guest={accountState === "guest" || accountState === "guest-pending"} switching={switchingWallet} />}
-          </div>
+          {(accountState === "signed-in" || accountState === "loading") && (
+            <div className={styles.money} data-header-money="">
+              {money ?? <DesktopMoneySkeleton switching={switchingWallet} />}
+            </div>
+          )}
           <div className={styles.account} data-header-account={accountState}>
             {accountState === "loading" ? (
               <span data-header-profile=""><HeaderPendingProfile /></span>
@@ -144,12 +143,12 @@ export function DesktopHeader({
 }
 
 /** Same three slots from the server frame through verification and the first portfolio read. */
-export function DesktopMoneySkeleton({ guest = false, switching }: Readonly<{ guest?: boolean; switching: boolean }>) {
+export function DesktopMoneySkeleton({ switching }: Readonly<{ switching: boolean }>) {
   return (
     <SkeletonRegion className={styles.money} label={switching ? "Switching wallets" : "Loading wallet"}>
-      {guest ? null : <span data-header-balance="loading"><HeaderWalletSkeleton /></span>}
+      <span data-header-balance="loading"><HeaderWalletSkeleton /></span>
       <span data-header-preset="loading"><HeaderWalletSkeleton /></span>
-      {guest ? null : <span data-header-wallet="loading"><HeaderWalletSkeleton /></span>}
+      <span data-header-wallet="loading"><HeaderWalletSkeleton /></span>
     </SkeletonRegion>
   );
 }
