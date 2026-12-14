@@ -144,7 +144,7 @@ export type HeaderStart = Readonly<{
   open?: "portfolio" | "preset" | "shortcuts";
   /** The drawer's rows: the board's own by default; null while they load. */
   coins?: readonly DesktopPortfolioCoin[] | null;
-  total?: string;
+  total?: string | null;
   today?: DesktopMove | null;
   /** Replays sample buys every 3 s and moves the 24h figure every 2 s. */
   live?: boolean;
@@ -215,9 +215,9 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
   );
 }
 
-function exampleHoldings(total: string): readonly DesktopPortfolioCoin[] {
+function exampleHoldings(total: string | null): readonly DesktopPortfolioCoin[] {
   if (total === BOARD_TOTAL) return [...BOARD_CASH, ...BOARD_HELD.map(heldCoin)];
-  return [{ key: "STONE", symbol: "STONE", name: "Stone Cut", value: total, gain: null }];
+  return [{ key: "STONE", symbol: "STONE", name: "Stone Cut", value: total ?? "", gain: null }];
 }
 
 function presetBalances(who: HeaderStart["who"]) {
@@ -226,16 +226,17 @@ function presetBalances(who: HeaderStart["who"]) {
 
 /** The drawer's props for the example: the board's money, or a read $0 that offers Deposit. */
 function examplePortfolio(empty: boolean, view: Readonly<{
-  total: string; today: DesktopMove | null; coins: readonly DesktopPortfolioCoin[] | null; hotkey: string;
+  total: string | null; today: DesktopMove | null; coins: readonly DesktopPortfolioCoin[] | null; hotkey: string;
   trade: (key: string, side: "buy" | "sell") => void; open: boolean; onOpenChange: (open: boolean) => void;
   page: WalletTab | null; onPage: (page: WalletTab | null) => void; unpriced: boolean;
 }>): DesktopPortfolioProps {
   const { trade, unpriced, ...rest } = view;
   return {
     ...rest,
-    total: empty ? "$0.00" : unpriced ? null : view.total,
-    today: empty || unpriced ? null : view.today,
-    todayUsd: !empty && !unpriced && view.today && view.total === BOARD_TOTAL ? "$96.40" : null,
+    total: empty ? "$0.00" : view.total,
+    hasUnpricedAssets: unpriced && !empty,
+    today: empty ? null : view.today,
+    todayUsd: !empty && view.today && view.total === BOARD_TOTAL ? "$96.40" : null,
     empty,
     coins: empty ? [] : view.coins,
     pageBody: () => (view.page ? <WalletPanelExample onBridge={() => view.onPage("bridge")} tab={view.page} withdraw="list" /> : null),

@@ -1,5 +1,6 @@
 "use client";
 
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -79,10 +80,11 @@ export type DesktopPortfolioCoin = Readonly<{
 }>;
 
 export type DesktopPortfolioProps = Readonly<{
-  /** The whole portfolio in dollars ("$14,251.95"): the cents show small and grey. */
+  /** The total or priced subtotal in dollars. Null when no holdings can be priced. */
   total: string | null;
+  hasUnpricedAssets?: boolean;
   sellSlippagePct?: number;
-  /** The 24-hour move as a percent ("2.1%"); null while unknown (the figure stays out). */
+  /** The 24-hour move as a percent ("2.1%"); null while unknown. */
   today: DesktopMove | null;
   /** The same move in dollars ("$26.41", no sign), for the drawer's headline; null while unknown. */
   todayUsd?: string | null;
@@ -114,6 +116,7 @@ export type DesktopPortfolioProps = Readonly<{
   onOpenChangeComplete?: (open: boolean) => void;
 }>;
 
+const UNPRICED_NOTE = "Some assets are unpriced.";
 const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "" };
 const ARROW: Readonly<Record<DeltaDir, string>> = { up: "▲", down: "▼", flat: "" };
 
@@ -187,7 +190,7 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
           Deposit
         </KitButton>
       ) : (
-        <HoverTip say="Open portfolio">
+        <HoverTip say={portfolio.hasUnpricedAssets ? UNPRICED_NOTE : "Open portfolio"}>
           <Dialog.Trigger {...pillName(portfolio, shown)} className={clsx("k-chip num", styles.pill)} data-header-balance="ready" ref={pill}>
             <BalanceFace portfolio={portfolio} />
           </Dialog.Trigger>
@@ -234,29 +237,36 @@ function usePageReset(open: boolean, page: WalletTab | null, onPage: ((next: Wal
   return viaDepositRef;
 }
 
+function balanceSaid({ total, today, todayUsd, hasUnpricedAssets }: DesktopPortfolioProps) {
+  if (total === HIDDEN_AMOUNT) return "hidden.";
+  const note = hasUnpricedAssets ? `. ${UNPRICED_NOTE}` : ".";
+  return `${total ?? "value unavailable"}${todaySaid(today, todayUsd)}${note}`;
+}
+
 function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
-  const { total, today, todayUsd, hotkey } = portfolio;
-  const value = total === null ? "" : ` ${total}${todaySaid(today, todayUsd)}`;
+  const { hotkey } = portfolio;
   return {
     "aria-keyshortcuts": hotkey ? keyShortcuts(hotkey) : undefined,
-    "aria-label": `Portfolio${value}. ${shown ? "Close" : "Open"} portfolio.`,
+    "aria-label": `Portfolio ${balanceSaid(portfolio)} ${shown ? "Close" : "Open"} portfolio.`,
   };
 }
 
-/** The full balance stays visible when the header drops the 24-hour move. */
+/** Missing prices and missing history are independent. Never substitute zero for either. */
 function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { total, today } = portfolio;
-  const [whole, cents] = splitCents(total ?? "Portfolio");
+  const [whole, cents] = splitCents(total ?? "$—");
   const amount = useRef<HTMLSpanElement>(null);
   useFeedbackReveal(whole, amount);
   return (
     <>
-      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents}>{cents}</small></span>
+      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents}>{cents}</small>{portfolio.hasUnpricedAssets ? "*" : null}</span>
       {today ? (
         <span aria-hidden="true" className={clsx("k-delta num", styles.move)} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {today.amount}
         </span>
-      ) : null}
+      ) : total === HIDDEN_AMOUNT ? null : (
+        <span aria-hidden="true" className={clsx("k-delta num", styles.move)}>—%</span>
+      )}
       <PanelRightIcon className={styles.panel} paneClassName={styles.pane} />
     </>
   );
@@ -265,17 +275,16 @@ function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps 
 /** The drawer's headline: the total, big, and the 24-hour move in dollars and percent. */
 function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { total, today, todayUsd } = portfolio;
-  if (total === null) return <span aria-hidden="true" className={styles.big}>Portfolio</span>;
-  const [whole, cents] = splitCents(total);
+  const [whole, cents] = splitCents(total ?? "$—");
   return (
     <div className={styles.hero}>
-      <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small></span>
+      <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small>{portfolio.hasUnpricedAssets ? "*" : null}</span>
       {today ? (
         <span aria-hidden="true" className={clsx("k-delta num", styles.today)} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {todayUsd ? `${SIGN[today.dir]}${todayUsd} · ` : ""}{today.amount} 24h
         </span>
       ) : null}
-      <span className="vh">{`Worth ${total}${todaySaid(today, todayUsd)}.`}</span>
+      <span className="vh">{`Portfolio ${balanceSaid(portfolio)}`}</span>
     </div>
   );
 }

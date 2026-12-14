@@ -226,24 +226,28 @@ export function portfolioMove(pct: number | null): DesktopMove | null {
   return { amount: `${amount}%`, dir: rounded === 0 ? "flat" : pct > 0 ? "up" : "down" };
 }
 
+function balanceDollars(total: number): string {
+  return total > 0 && total < 0.005 ? "<$0.01" : MONEY.format(total);
+}
+
 /** The header balance's total and 24-hour move from the shell's portfolio read. */
-export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string | null; today: DesktopMove | null; todayUsd: string | null; empty: boolean }> | null {
+export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string | null; hasUnpricedAssets?: boolean; today: DesktopMove | null; todayUsd: string | null; empty: boolean }> | null {
   if (state.status !== "ready") return null;
   const { summary } = state;
-  const total = summary.total_usd;
-  if (hidden || summary.unpriced_assets) return { total: hidden ? HIDDEN_AMOUNT : null, today: null, todayUsd: null, empty: false };
-  if (total === null) return null;
-  const exact = total > 0 && total < 0.005 ? "<$0.01" : MONEY.format(total);
+  if (hidden) return { total: HIDDEN_AMOUNT, today: null, todayUsd: null, empty: false };
+  const total = summary.total_usd ?? summary.known_value_usd ?? null;
+  if (total === null && !summary.unpriced_assets) return null;
   const usd = summary.today?.usd ?? null;
   const move = portfolioMove(summary.today?.pct ?? null);
   // A move too small to show in percent still has a direction when its dollars show a cent or more.
   const shownUsd = usd !== null && Number.isFinite(usd) && Math.abs(usd) >= 0.005 ? usd : null;
   return {
-    total: exact,
+    total: total === null ? null : balanceDollars(total),
+    ...(summary.unpriced_assets ? { hasUnpricedAssets: true } : {}),
     today: move?.dir === "flat" && shownUsd !== null ? { ...move, dir: shownUsd > 0 ? "up" : "down" } : move,
     todayUsd: usd === null || !Number.isFinite(usd) ? null : MONEY.format(Math.abs(usd)),
     // Every balance is read and none is worth anything: the header offers Deposit instead.
-    empty: total === 0,
+    empty: summary.total_usd === 0 && !summary.unpriced_assets,
   };
 }
 

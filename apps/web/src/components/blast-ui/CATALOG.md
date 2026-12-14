@@ -1008,6 +1008,8 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-header-portfolio-down` | Portfolio, small balance and a loss | desktop |
 | `desktop-header-portfolio-large` | Portfolio, large balance and gain | desktop |
 | `desktop-header-portfolio-flat` | Portfolio, no change over 24 hours | desktop |
+| `desktop-header-portfolio-partial` | Portfolio, priced assets and 24-hour change | desktop |
+| `desktop-header-portfolio-unpriced` | Portfolio, no prices available | desktop |
 | `desktop-header-portfolio-unknown` | Portfolio, performance unavailable | desktop |
 | `desktop-header-portfolio-hidden` | Portfolio, hidden balance | desktop |
 | `desktop-header-menu` | Header, account menu open | desktop |

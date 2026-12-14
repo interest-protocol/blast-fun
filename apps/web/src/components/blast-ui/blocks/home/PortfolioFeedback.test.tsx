@@ -71,16 +71,41 @@ test("the desktop portfolio exposes the displayed quantity and the dollar balanc
   }
 });
 
+test("the portfolio button keeps the priced dollars, percentage and drawer icon together", async () => {
+  const { root, container, dispose } = mountHome();
+  const view = { page: null, onPage: noop, onSell: noop, onBuy: noop, coins: [] };
+  try {
+    await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
+      ...view, total: "$226.77", hasUnpricedAssets: true, today: { dir: "down", amount: "1%" },
+    }} />));
+    const pill = container.querySelector<HTMLButtonElement>('[data-header-balance="ready"]');
+    assert.equal(pill?.querySelector("[data-total]")?.textContent, "$226.77*");
+    assert.equal(pill?.querySelector(".k-delta")?.textContent, "▼ 1%");
+    assert.ok(pill?.querySelector("svg"));
+    assert.match(pill?.getAttribute("aria-label") ?? "", /down 1% over 24 hours\. Some assets are unpriced\./);
+    await act(async () => pill?.focus());
+    const tip = await waitFor(() => container.querySelector("[data-base-ui-portal] .tip"), "unpriced tooltip", 1_000);
+    assert.equal(tip.textContent, "Some assets are unpriced.");
+    await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{ ...view, total: "••••", today: null }} />));
+    assert.equal(container.querySelector('[data-header-balance="ready"]')?.textContent, "••••");
+  } finally {
+    await dispose();
+  }
+});
+
 test("a wallet without a total opens to quantities and funding actions", async () => {
   const { root, container, dispose } = mountHome();
   try {
     await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
-      total: null, today: null, hotkey: "P",
+      total: null, hasUnpricedAssets: true, today: null, hotkey: "P",
       coins: [{ key: "moon", symbol: "MOON", name: "Paper Moon", value: "", amount: "12 MOON", cost: "$13", gain: null, href: "/coin/moon" }],
       page: null, onPage: noop, onSell: noop, onBuy: noop,
     }} />));
     const pill = container.querySelector<HTMLButtonElement>('[data-header-balance="ready"]');
-    assert.equal(pill?.textContent, "Portfolio");
+    assert.equal(pill?.querySelector("[data-total]")?.textContent, "$—*");
+    assert.equal(pill?.querySelector(".k-delta")?.textContent, "—%");
+    assert.ok(pill?.querySelector("svg"));
+    assert.doesNotMatch(pill?.textContent ?? "", /Portfolio/);
     await act(async () => pill?.click());
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
     assert.equal(dialog.querySelector(".pf-val")?.textContent, "12 MOON");
