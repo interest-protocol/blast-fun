@@ -1,10 +1,12 @@
 "use client";
 
 import { type ReactNode, useRef, useState } from "react";
+import clsx from "clsx";
 import { Menu } from "@base-ui/react/menu";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { AudioMenu } from "../../../AudioMenu.tsx";
@@ -14,6 +16,7 @@ import { SoundIcon } from "../../../kit/icons.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { MenuBell, MenuBolt, PersonGlyph } from "./phone-icons.tsx";
+import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import styles from "./PhoneProfileMenu.module.css";
 
 export type PhoneProfileMenuProps = Readonly<{
@@ -55,8 +58,8 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
       <Menu.Trigger ref={trigger} aria-label={onSignIn ? "Profile menu" : ownProfileLabel(unread)} className={className} data-header-profile="">
         {face}
       </Menu.Trigger>
-      <Menu.Portal container={container ?? root}>
-        <Menu.Backdrop className="m-pm-scrim" />
+      <Menu.Portal container={container ?? root} ref={focusModal}>
+        <Menu.Backdrop className={clsx("m-pm-scrim", scrimStyles.menuScrim)} />
         <Menu.Positioner className={styles.place}>
           <Menu.Popup aria-label="Profile menu" className="k-glass-thick is-solid m-pm" data-kit="">
             {onSignIn ? (

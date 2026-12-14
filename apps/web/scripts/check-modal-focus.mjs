@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 
 export async function checkModalFocus(page, id) {
+  if (id === 'blocks-home-phone-phoneprofilemenu--story-phone-profile-menu') {
+    const menu = page.getByRole('menu', { name: 'Profile menu' });
+    await menu.waitFor();
+    const trigger = page.locator('[data-header-profile]');
+    assert.equal(await trigger.evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
+    assert.equal(await menu.evaluate(el => getComputedStyle(el).animationPlayState), 'running');
+    assert.match(await page.locator('.m-pm-scrim').evaluate(el => getComputedStyle(el).backdropFilter), /saturate/);
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('[data-modal-background]').count(), 0);
+  }
   if (id === 'components-sheet--story-sheet-stack') {
     await page.getByLabel('Filter activity').click();
     await page.getByLabel('Filter by price').click();
