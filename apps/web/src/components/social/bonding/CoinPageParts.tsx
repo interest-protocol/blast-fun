@@ -172,7 +172,6 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   const displayCurrency = useCoinPriceCurrency();
   const currency = showCurrency ? displayCurrency : null;
   const quoteSymbol = currency?.quoteSymbol ?? reserveCurrency;
-  const currencyHeld = !currency && quoteSymbol != null;
   const hasPrice = price != null;
   if (!hasPrice && quoteSymbol == null && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null, amountsHidden)}>
@@ -180,7 +179,15 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
       {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} />}
       {activity}
     </div> : null}
-    {quoteSymbol != null && <div className={styles.priceControls} aria-hidden={currencyHeld || undefined}>
+    {quoteSymbol != null && <CurrencyControls coinHeader={coinHeader} currency={currency} quoteSymbol={quoteSymbol} />}
+  </div>;
+}
+
+function CurrencyControls({ coinHeader, currency, quoteSymbol }: Readonly<{
+  coinHeader: boolean; currency: ReturnType<typeof useCoinPriceCurrency>; quoteSymbol: string;
+}>) {
+  const currencyHeld = !currency;
+  return <div className={styles.priceControls} aria-hidden={currencyHeld || undefined}>
       {coinHeader && currency ? <PriceCurrencySelect /> : <Segmented
         label="Price currency" size="sm"
         options={[["usd", "USD"], ["quote", quoteSymbol]]}
@@ -188,8 +195,7 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
         disabled={currencyHeld}
         optionDisabled={(choice) => choice === "usd" && currency?.rate === null && !currency.reading}
       />}
-    </div>}
-  </div>;
+    </div>;
 }
 
 /** Reserve a pending move beside a cap. A confirmed absence (null) needs no space. */

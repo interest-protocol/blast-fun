@@ -31,6 +31,7 @@ type ClaimButtonProps = Readonly<{
   ariaLabel?: string;
   describedBy?: string;
   small?: boolean;
+  quiet?: boolean;
   disabled?: boolean;
   keepVisible?: boolean;
 }>;
@@ -52,6 +53,7 @@ function ClaimAction({
   ariaLabel,
   describedBy,
   small = false,
+  quiet = false,
   disabled = false,
   view,
 }: Omit<ClaimButtonProps, "keepVisible"> & Readonly<{ view: ClaimView }>) {
@@ -68,7 +70,7 @@ function ClaimAction({
         aria-describedby={describedBy}
         aria-busy={busy ? true : undefined}
         aria-disabled={inactive ? true : undefined}
-        className={small ? actionClasses.smallPrimary : actionClasses.widePrimary}
+        className={small ? actionClasses.smallPrimary : quiet ? actionClasses.wideQuiet : actionClasses.widePrimary}
         data-claim={done ? undefined : target.kind}
         data-claim-complete={done ? target.kind : undefined}
         disabled={blocked}

@@ -187,12 +187,12 @@ function QuoteMark({ coinType, coinKey, symbol, markSymbol = symbol }: Readonly<
   return <><CoinMark coin={{ key: coinKey, coinType, round: true, iconUrl: null, symbol: markSymbol }} size={18} /><span>{symbol}</span></>;
 }
 
-type PriceUnits = Readonly<{ memeDecimals: number; quoteDecimals: number; quoteSymbol: string; quoteMark: ReactNode }>;
+type PriceUnits = Readonly<{ symbol: string; memeDecimals: number; quoteDecimals: number; quoteSymbol: string; quoteMark: ReactNode }>;
 
 function priceUnits(view: View): PriceUnits | null {
   const { memeDecimals, quoteDecimals, quoteMark, identity } = view;
   return memeDecimals === null || quoteDecimals === null ? null : {
-    memeDecimals, quoteDecimals, quoteSymbol: identity.quoteSymbol, quoteMark,
+    symbol: identity.symbol, memeDecimals, quoteDecimals, quoteSymbol: identity.quoteSymbol, quoteMark,
   };
 }
 
@@ -247,19 +247,30 @@ function useCoinReturns(coinType: string | null, day: number | null | undefined,
     refetchInterval: moveChipPoll(),
   }, useAppQueryClient());
   const market = !isError && coinType !== null && data?.coin_type === coinType ? data : null;
+  return marketReturns(market, stats, day, latestClose(market, units, rate, price));
+}
+
+type ReturnsMarket = Awaited<ReturnType<typeof fetchCoinMarket>> | null;
+
+function latestClose(market: ReturnsMarket, units: PriceUnits | null, rate: string | null | undefined, price: ChartPriceRead | null) {
   // The reader publishes short windows. For longer windows keep the indexed
   // open, and reprice it on each newer close without fetching per trade.
   const asOf = price?.provenance.timestampMs;
   const prices = units && rate ? poolPrices(units.memeDecimals, units.quoteDecimals, rate) : null;
-  const close = prices?.usd && price?.price != null && !price.behindFence && asOf != null && market
+  return prices?.usd && price?.price != null && !price.behindFence && asOf != null && market
     && asOf >= (market.price_as_of_ms ?? market.clock_ms) ? prices.price(price.price) : null;
-  const move = (open?: string | null) => priceChangeBps(close, open ?? null);
+}
+
+function marketReturns(market: ReturnsMarket, stats: LiveCoinStats | null, day: number | null | undefined, close: string | null): CoinReturns {
+  const move = (open?: string | null, indexed?: number | null) => priceChangeBps(close, open ?? null) ?? indexed ?? null;
+  const hourly = market?.windows["1h"];
+  const daily = market?.windows["24h"];
   return {
-    "1h": stats?.windows["1h"].changeBps ?? move(market?.windows["1h"].open_usd) ?? market?.windows["1h"].change_bps ?? null,
-    "6h": stats?.windows["6h"].changeBps ?? move(market?.open_6h_usd) ?? market?.change_6h_bps ?? null,
-    "24h": day ?? stats?.windows["24h"].changeBps ?? move(market?.windows["24h"].open_usd) ?? market?.windows["24h"].change_bps ?? null,
-    "7d": move(market?.open_7d_usd) ?? market?.change_7d_bps ?? null,
-    all: move(market?.launch_usd) ?? market?.change_launch_bps ?? null,
+    "1h": stats?.windows["1h"].changeBps ?? move(hourly?.open_usd, hourly?.change_bps),
+    "6h": stats?.windows["6h"].changeBps ?? move(market?.open_6h_usd, market?.change_6h_bps),
+    "24h": day ?? stats?.windows["24h"].changeBps ?? move(daily?.open_usd, daily?.change_bps),
+    "7d": move(market?.open_7d_usd, market?.change_7d_bps),
+    all: move(market?.launch_usd, market?.change_launch_bps),
   };
 }
 
@@ -276,7 +287,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   return <MarketPriceRow coinHeader priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
-    cap={cap} change={cap ? dayPriceChange(changeBps) : null} holder={<HolderLine coinType={coinType} capUsd={capUsd} />}
+    cap={cap} change={cap ? dayPriceChange(changeBps) : null} holder={<HolderLine coinType={coinType} capUsd={capUsd} units={units} />}
     activity={activity} showCurrency={showCurrency} />;
 }
 
@@ -710,6 +721,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
       <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<>
+          <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />
           {phone && <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />}
           {activity}
         </>}
@@ -1340,12 +1352,12 @@ function CoinCreatorFees({ launchId, view, details, expected }: Readonly<{
   launchId: string; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null;
 }>) {
   const { fresh, identity, memeDecimals, quoteDecimals } = view;
-  if (!fresh || (!fresh.creatorRecipient && !fresh.curveFeeCapId)) return null;
+  if (!fresh && !view.curve) return null;
   return (
     <CreatorFees
       launch={{ launchId, name: identity.name ?? identity.symbol }}
-      recipientPending={fresh.creatorRecipient !== null}
-      capId={fresh.curveFeeCapId}
+      recipientPending={fresh?.creatorRecipient != null}
+      capId={fresh?.curveFeeCapId ?? null}
       expected={expected}
       units={{ ...identity, iconUrl: identity.iconUrl || details?.iconUrl, memeDecimals, quoteDecimals }}
     />
@@ -1420,7 +1432,7 @@ export function BondingCoinScreen({ page, details, poolFees, verified = false, s
         <div className={styles.details} id="coin-details" tabIndex={-1}>
           <CoinDetails key={page.launchId} launchId={page.launchId} poolFees={poolFees} view={view} graduated={graduated} details={details} />
           {(!showMarket || marketOffline) && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
-          <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />
+          {!showMarket && <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />}
         </div>
       </div>
     </CoinPositionProvider>

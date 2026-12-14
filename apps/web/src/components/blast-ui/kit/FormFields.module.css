@@ -8,4 +8,4 @@
   cursor: pointer;
 }
 .inline option { background: var(--card); color: var(--ink); }
-.inline > select:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.inline > select:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }

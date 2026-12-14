@@ -26,4 +26,4 @@
 }
 .label { color: var(--ink-2); font-size: .75rem; font-weight: 500; }
 .metric[aria-pressed="true"] .label { color: var(--ink); }
-.metric:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.metric:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }

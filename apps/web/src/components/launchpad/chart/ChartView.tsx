@@ -640,17 +640,22 @@ function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
  * The coin page's chart: one row of controls, including the unit, range and Traders.
  * Status messages sit below the plot so they leave candles and volume visible.
  */
+function CompactChartTitle({ view }: Readonly<{ view: ChartViewControls }>) {
+  const { source, quoteUsd, marketCap, geometry } = view;
+  const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
+  return <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>;
+}
+
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const coin = useContext(ChartCoin);
   const phone = usePhoneLayout();
   const pageRanges = useContext(CoinPageRanges) !== null;
   const ranges = pageRanges || (phone && coin !== null);
   const [traders, setTraders] = useTradersShown();
-  const { source, quoteUsd, marketCap, geometry } = view;
-  const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
+  const { source, geometry } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   return <><CompactChartFrame head={<>
-      <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>
+      <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
         <CompactFilters view={view} ranges={ranges} phone={phone} portal={expanded} />
         {pageRanges && <PriceCurrencySelect />}

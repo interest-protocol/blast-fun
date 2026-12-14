@@ -22,14 +22,16 @@ export function CoinPositionSlot() {
   return place && <div ref={place} className={styles.positionSlot} />;
 }
 
-export function CoinPosition({ line, label, children }: Readonly<{ line: HolderLine; label: string; children: ReactNode }>) {
+export function CoinPosition({ line, label, balance, children }: Readonly<{ line: HolderLine; balance: string | null; label: string; children: ReactNode }>) {
   const host = useContext(PositionHost);
   const phone = usePhoneLayout();
   if (host === undefined) return children;
   if (!host) return null;
+  const heading = <>{phone && label === "Your position" ? "You hold" : label}
+    {balance && <span className={styles.positionBalance}> {balance}</span>}</>;
   if (line.basis === null) return createPortal(
     <section className={styles.positionCard} data-coin-position="" data-value-only="" aria-label={label}>
-      <h2>{phone ? "You hold" : label}</h2>
+      <h2>{heading}</h2>
       <span className={styles.positionValue}><strong>{line.value}</strong></span>
       <span className={styles.unknownCost}>Cost unavailable</span>
     </section>, host);
@@ -45,7 +47,7 @@ export function CoinPosition({ line, label, children }: Readonly<{ line: HolderL
   return createPortal(phone ? (
     <details className={styles.positionCard} data-coin-position="">
       <summary>
-        <span>{label === "Your position" ? "You hold" : label}</span>
+        <span>{heading}</span>
         <strong>{line.value}</strong>
         <span className={styles.priceChange} data-direction={line.tone}>{line.pnl} · {line.percent}</span>
       </summary>
@@ -53,7 +55,7 @@ export function CoinPosition({ line, label, children }: Readonly<{ line: HolderL
     </details>
   ) : (
     <section className={styles.positionCard} aria-label={label} data-coin-position="">
-      <h2>{label}</h2>
+      <h2>{heading}</h2>
       {headline}
       {facts}
     </section>

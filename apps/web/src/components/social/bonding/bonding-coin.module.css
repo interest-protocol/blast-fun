@@ -388,13 +388,64 @@
   .loadingWait { animation: loadingWait var(--t4) step-end !important; }
 }
 
+.creatorFees {
+  display: grid;
+  min-inline-size: 0;
+  gap: .75rem;
+  padding: 1rem;
+  border-radius: var(--rd-l);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  overflow-wrap: anywhere;
+}
+.feeDelay { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; color: var(--muted); font-size: .8125rem; }
+.creatorFees h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+.feeLedgers, .feeActions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem 2rem;
+}
+.feeActions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  gap: .5rem;
+  justify-self: end;
+  inline-size: min(100%, 22rem);
+}
+.feeActions:not(:has(> :nth-child(2))) { inline-size: min(100%, 10rem); }
+.creatorFees button[data-claim], .creatorFees button[data-claim-complete] {
+  min-block-size: 2.75rem;
+  padding-inline: .5rem;
+  white-space: normal;
+}
+.creatorFees button[data-claim]:disabled, .creatorFees button[data-claim-complete]:disabled {
+  color: var(--muted);
+  background: var(--track);
+  box-shadow: none;
+  cursor: not-allowed;
+}
 .creatorFeeAmounts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem 1rem;
-  margin-bottom: 1rem;
+  table-layout: fixed;
+  inline-size: 100%;
+  border-collapse: collapse;
+  text-align: end;
+  font-size: .875rem;
   font-variant-numeric: tabular-nums;
 }
+.creatorFeeAmounts th, .creatorFeeAmounts td { padding: .25rem 0; font-weight: 500; }
+.creatorFeeAmounts th:first-child { text-align: start; inline-size: 20%; }
+.creatorFeeAmounts th:last-child { inline-size: 31%; }
+.creatorFeeAmounts thead th { color: var(--muted); font-size: .75rem; font-weight: 450; }
+.creatorFeeAmounts td:last-child { font-weight: 650; }
+@media (max-width: 760px) {
+  .creatorFees { padding: .875rem; margin-inline: 0; }
+  .feeActions:not(:has(> :nth-child(2))) { inline-size: 100%; }
+  .creatorFeeAmounts { font-size: .8125rem; }
+}
+.positionCard h2:has(.positionBalance), .positionCard summary > span:has(.positionBalance) {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+}
+.positionBalance { margin-inline-start: auto; color: var(--ink); text-transform: none; letter-spacing: normal; }
 
 /* A terminal hierarchy: identity, price, chart, then supporting figures. */
 .page { max-width: none; --page-title-top: .5rem; --page-title-gap: .625rem; }
@@ -1220,12 +1271,13 @@
 
 /* Latest execution stays on the price baseline. Color identifies the side only. */
 .page[data-bonding-coin] .headerPrice [data-chart-last-trade="headline"] {
-  align-items: baseline;
+  align-items: center;
   font-variant-numeric: tabular-nums;
   line-height: 1.125rem;
+  font-weight: 500;
 }
 .page[data-bonding-coin] .headerPrice [data-solid-activity] {
-  align-self: baseline;
+  align-self: center;
   background: transparent;
   padding: 0;
   font-weight: 500;

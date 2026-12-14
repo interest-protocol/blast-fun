@@ -21,7 +21,7 @@ for (const phone of [false, true]) {
     const render = (cap: string | null, cost: string | null = "10") => {
       const line = holderLine({ tracked_balance: "10", basis_usd: cost }, "100", cap);
       return act(async () => root.render(<CoinPositionProvider>
-        <header>{line && <CoinPosition line={line} label="Your position">Inline</CoinPosition>}</header>
+        <header>{line && <CoinPosition line={line} balance="10 MOON" label="Your position">Inline</CoinPosition>}</header>
         <aside><CoinPositionSlot /></aside>
       </CoinPositionProvider>));
     };
@@ -29,6 +29,7 @@ for (const phone of [false, true]) {
     assert.equal(mount.querySelector("header")?.textContent, "");
     const card = mount.querySelector(phone ? "aside details" : "aside section");
     assert.ok(card);
+    assert.match(card.querySelector(phone ? "summary" : "h2")?.textContent ?? "", /10 MOON/);
     assert.equal(card.querySelector("strong")?.textContent, "$15");
     assert.equal(card.querySelectorAll("dd")[1]?.textContent, "+$5");
     if (phone) card.setAttribute("open", "");
@@ -36,7 +37,7 @@ for (const phone of [false, true]) {
     assert.equal(card.querySelectorAll("dd")[1]?.textContent, "−$5");
     assert.equal(card.hasAttribute("open"), phone);
     await render("150", null);
-    assert.match(mount.textContent ?? "", /\$15Cost unavailable/);
+    assert.match(mount.textContent ?? "", /10 MOON\$15Cost unavailable/);
     assert.equal(mount.querySelector("dd, summary"), null);
     assert.doesNotMatch(mount.textContent ?? "", /%|Profit|P&L/);
     await render(null);
