@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { parseSmartMoney, readSmartMoney } from "./smart-money.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { SMART_MONEY_PATH } from "@blast/core/modules/social/contracts/smart-money.ts";
+import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import {
+  createActivityStreamFixture,
+  activityWallets,
+  activityOrigin,
+  activityAssets,
+} from "../../../../test/fixtures/workspace/activity-stream-fixture.ts";
+
+const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
+
+test(
+  "Smart Money only publishes migrated presale cards, names and cursors to eligible public readers",
+  { skip: !databaseUrl },
+  async () => {
+    const fixture = await createActivityStreamFixture(databaseUrl!, Date.now());
+    const { admin, now } = fixture;
+    const request = (query: string, trading = true) =>
+      fixture.routes(trading).SMART_MONEY(
+        new Request(activityOrigin + SMART_MONEY_PATH + "?" + query, {
+          headers: { "x-forwarded-for": "203.0.113.94" },
+        }),
+        testClient("203.0.113.94"),
+      );
+    const read = async (query = "callsign=maya") => {
+      const response = await request(query);
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    try {
+      assert.equal((await request("callsign=maya")).status, 503);
+      assert.equal((await request("callsign=maya", false)).status, 404);
+      for (const bad of [
+        "",
+        "positions=malformed",
+        "leaderboard=0",
+        "leaderboard=1&wallet=bad",
+        "callsign=maya&outcome=bad",
+        "wallet=0x1",
+        "callsign=maya&coin=x",
+        "callsign=maya&before=999",
+        "positions=1:1:1:0&positions=2:2:2:2",
+      ]) {
+        assert.equal((await request(bad)).status, 400);
+      }
+      await admin.query(
+        `INSERT INTO social_worker_state(name,value,updated_at)
+      SELECT 'smart-money',jsonb_build_object('ready',true,'first','1','deployment',deployment_fingerprint,
+        'after',ARRAY['1000'],'asOfMs',$1::bigint),now() FROM chain_read_v1.watermark`,
+        [now],
+      );
+      await admin.query("UPDATE social_accounts SET portfolio_public=true");
+      await admin.query(
+        `INSERT INTO social_smart_positions
+      SELECT w,$1,$2,900,0,true,0,0,false,31e18,0,0,false,1,31,31,0 FROM unnest($3::text[]) w`,
+        [activityAssets.coin, now - 120000, [activityWallets.public, activityWallets.private, activityWallets.late]],
+      );
+      await admin.query(
+        `INSERT INTO social_smart_trades
+      SELECT '900:'||n||':0:0', ARRAY[900,n,0,0],$1,$2,$3,'tx','bluefin','sell',10,'SUI',20,2,1e18,1e18
+      FROM generate_series(1,31) n`,
+        [activityWallets.public, activityAssets.coin, now - 120000],
+      );
+      assert.deepEqual((await read()).trades, []);
+      await admin.query("UPDATE blast_infra_fixture.presales SET lifecycle='migrated'");
+      const page = await read();
+      assert.equal(page.wallets[0].wallet, null);
+      assert.equal(page.wallets[0].callsign, "maya");
+      assert.equal(page.wallets[0].smart, true);
+      const leaders = await read("leaderboard=1");
+      assert.deepEqual(
+        leaders.wallets.map((w: { wallet: string }) => w.wallet),
+        [activityWallets.public],
+      );
+      assert.equal(leaders.wallets[0].wins, 31);
+      assert.equal(leaders.wallets[0].losses, 0);
+      assert.deepEqual(leaders.trades, []);
+      const shared = await read("positions=" + page.trades[0].position);
+      assert.equal(shared.trades[0].profitUsd, "1");
+      assert.equal(shared.trades[0].callsign, "maya");
+      assert.equal(page.trades.length, 30);
+      assert.equal(page.trades[0].wallet, null);
+      assert.equal((await read("callsign=maya&before=" + page.next)).trades.length, 1);
+      for (const wallet of [activityWallets.private, activityWallets.late]) {
+        assert.deepEqual((await read("wallet=" + wallet)).wallets, []);
+      }
+      assert.ok(!("firstMs" in shared.trades[0]));
+      assert.ok(!("firstMs" in leaders.wallets[0]));
+      // Give Maya a second wallet and put its sale at the page boundary.
+      const moveWallet = (callsign: string) => admin.query(
+        "UPDATE social_account_wallets SET account_id=(SELECT account_id FROM social_accounts WHERE callsign=$1) WHERE address=$2",
+        [callsign, activityWallets.private],
+      );
+      await moveWallet("maya");
+      await admin.query("UPDATE social_smart_trades SET actor=$1 WHERE activity_id='900:2:0:0'", [activityWallets.private]);
+      // Freeze the read-side snapshot while the owner revokes sharing on the primary.
+      await withTransaction(
+        fixture.replica,
+        async (tx) => {
+          const stale = tx.forModule("social");
+          const primary = autocommitReader(fixture.web, "social");
+          const fromSnapshot = (q: string) => readSmartMoney(stale, primary, parseSmartMoney(new URLSearchParams(q)));
+          const both = await fromSnapshot("callsign=maya");
+          assert.equal(both.wallets.length, 2);
+          assert.ok(both.next?.endsWith(",900:2:0:0"));
+          await moveWallet("private");
+          const partial = await fromSnapshot("callsign=maya");
+          assert.equal(partial.wallets.length, 1);
+          assert.equal(partial.trades.length, 29);
+          assert.equal(partial.next, null);
+          assert.equal((await fromSnapshot("leaderboard=1")).wallets.length, 1);
+          await admin.query("UPDATE social_accounts SET portfolio_public=false");
+          assert.equal((await stale.read("SELECT 1 FROM social_accounts WHERE portfolio_public LIMIT 1")).rows.length, 1);
+          for (const q of ["leaderboard=1", "callsign=maya", "wallet=" + activityWallets.public, "positions=900:1:0:0"]) {
+            const revoked = await fromSnapshot(q);
+            assert.deepEqual(revoked.wallets, []);
+            assert.deepEqual(revoked.trades, []);
+            assert.equal(revoked.next, null);
+          }
+        },
+        { isolationLevel: "REPEATABLE READ" },
+      );
+      const hidden = await read("wallet=" + activityWallets.public);
+      assert.deepEqual(hidden.trades, []);
+      assert.equal(hidden.next, null);
+      assert.deepEqual((await read("leaderboard=1")).wallets, []);
+      assert.deepEqual((await read("positions=900:1:0:0")).trades, []);
+      await admin.query("UPDATE social_accounts SET portfolio_public=true");
+      await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1", [CREATE_TEST_SUI_QUOTE_TYPE]);
+      assert.deepEqual((await read()).wallets, []);
+      await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint=2");
+      assert.equal((await request("callsign=maya")).status, 503);
+    } finally {
+      await fixture.close();
+    }
+  },
+);

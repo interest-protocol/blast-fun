@@ -71,19 +71,20 @@ test("T-025: an alert waits for its grace, repeats hourly, is redacted, and clea
   assert.equal(await logged.raise("defaults_incomplete", { count: 3 }), "logged");
 });
 
-test("T-024/T-026, R3-63, T-027/T-029, OA-25 Q16: the worker runs the intent steps, the claim steps, the milestones, the notifications, then the daily portfolio snapshot", async () => {
+test("T-024/T-026, R3-63, T-027/T-029, OA-25 Q16: the default worker registers wallets and indexes Smart Money before intents, claims, milestones, notifications and the daily snapshot", async () => {
   const { openSocialWorker } = await import("./main.ts");
   const { worker, close } = openSocialWorker(
     { BLAST_SOCIAL_ENABLED: "true", WATCHER_DATABASE_URL: "postgresql://blast_watcher:unused@127.0.0.1:9/none" },
     { log: () => undefined },
   );
   try {
-    // The intent steps come first (T-026): an attribution raises the source
+    // Intents precede notifications (T-026): an attribution raises the source
     // post's "through" counts and a why joins the new item, and the
     // notification steps read both. The claim steps (R3-63) settle what a
     // browser left open; nothing later reads them.
     assert.deepEqual(worker.steps, [
       "wallet-registration",
+      "smart-money",
       "intent-resolve", "intent-expiry", "claim-settle", "claim-vesting-settle", "claim-creator-settle", "claim-launch-settle",
       "claim-expiry",
       "milestone-commits", "milestone-holders", "notify-activity", "notify-lifecycle", "notify-clock", "notify-calls", "notify-retention",
