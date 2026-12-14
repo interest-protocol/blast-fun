@@ -4,6 +4,9 @@ import type { PersonTrade } from "./people-bubbles.ts";
 /** The coin the chart draws, for its floating trades; null draws none. */
 export const ChartCoin = createContext<string | null>(null);
 
+/** Selected window start when the plot also shows earlier activity. */
+export const EarlierCandlesFrom = createContext<number | undefined>(undefined);
+
 export const CreatorMarks = createContext<readonly PersonTrade[]>([]);
 
 export { CoinPageRanges, type CoinReturns, RETURN_WINDOWS } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";

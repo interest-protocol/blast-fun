@@ -226,3 +226,59 @@ for (const { title, scenario } of cases) {
     assert.equal(new URLSearchParams(window.location.search).get("interval"), scenario === "manual" ? "1m" : null);
   });
 }
+
+for (const stage of ["bonding", "graduated", "preSwap", "firstSwap", "retry"] as const) {
+  test(`an explicit quiet hour shows real prior ${stage} candles without changing the selected range`, async t => {
+    t.mock.method(Date, "now", () => now);
+    const { CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+    const width = stage === "bonding" ? 320 : 960;
+    for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => width);
+    for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+    window.history.replaceState(null, "", "/coin/test?range=1h&interval=1m");
+    const controls = { range: "1h", interval: "1m" } as const;
+    const migrated = stage !== "bonding";
+    const venuePoolKey = migrated ? sample.migration.venue_pool_key : null;
+    const timestampMs = now - (stage === "graduated" ? 8 : 2) * hour;
+    const migration = migrated ? { cursor: sample.migration.cursor, timestampMs, curvePoolKey: source.curvePoolKey, venuePoolKey } : null;
+    const route = { ...source, venuePoolKey, migration };
+    const times = [now - 5 * hour, now - 4 * hour, now - 3 * hour];
+    const pools: string[] = [];
+    const fetcher = sameOriginFetch(testMarketRoutes("https://infra.test", { apiKey: null, fetch: async input => {
+      const url = new URL(String(input), window.location.origin);
+      const provenance = { ...sample.provenance, timestamp_ms: now, observed_ms: now, lag_ms: 0 };
+      if (url.pathname.endsWith("/status")) return Response.json({ provenance });
+      const venue = url.pathname.includes("/cetus/");
+      pools.push(venue ? "venue" : "curve");
+      if (stage === "retry" && !venue && pools.length === 2) return new Response(null, { status: 503 });
+      const venueTimes = stage === "firstSwap" ? [now - 60_000] : [];
+      const candles = (venue && stage !== "graduated" ? venueTimes : times).map(bucket_start => ({
+        ...sample.candles[0], open: sample.candles[0].close, interval: "1m", bucket_start,
+      }));
+      return Response.json({ provenance, candles, interval: "1m", migration: migrated ? { ...sample.migration, timestamp_ms: timestampMs } : null });
+    } }));
+    t.mock.method(globalThis, "fetch", fetcher);
+    const seed = await readChartSnapshot(route, controls, browserMarketDependencies(null, fetcher), now);
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+      <CoinPageRanges value={{}}><ChartPeopleTrades value={[]}>
+        <CoinChart compact initialSnapshot={seed} initialControls={controls} livePreset source={route} coinType="0x1::test::TEST" />
+      </ChartPeopleTrades></CoinPageRanges>
+    </AppRouterContext>));
+    const plot = await waitFor(() => container.querySelector<HTMLElement>("[data-kline-plot]"), "quiet plot", 2_000);
+    const chart = init(plot)!;
+    const expected = stage === "firstSwap" ? [...times, now - 60_000] : times;
+    await waitFor(() => chart.getDataList().length === expected.length, "real bars", 2_500);
+    assert.deepEqual(chart.getDataList().map(bar => bar.timestamp), expected);
+    const expectedPools = stage === "bonding" ? ["curve"] : stage === "graduated" ? ["venue"] : ["venue", "curve"];
+    if (stage === "retry") expectedPools.push("curve");
+    assert.deepEqual(pools, expectedPools);
+    assert.equal(container.querySelector('[data-return-window="1h"]')?.getAttribute("aria-pressed"), "true");
+    assert.match(container.textContent!, stage === "firstSwap" ? /Includes earlier candles/ : /Last candle · 3h ago/);
+    assert.doesNotMatch(container.textContent!, /Quiet in this range|Show all trades/);
+    await act(async () => plot.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+    await waitFor(() => container.querySelector("[data-kline-readout]"), "inspect old volume");
+    assert.doesNotMatch(container.textContent!, /Last candle/);
+  });
+}

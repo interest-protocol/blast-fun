@@ -619,7 +619,7 @@ test("Coin keeps range controls usable while history changes and clears the skel
     }
     await render(false);
     assert.equal(container.querySelector("[data-chart-skeleton]"), null);
-    assert.match(container.textContent!, /Quiet in this range/);
+    assert.match(container.textContent!, /Waiting for the first trade/);
   } finally {
     await act(async () => root.unmount());
     container.remove();
