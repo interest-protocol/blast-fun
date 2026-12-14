@@ -144,7 +144,7 @@ function prepare(wallet: WalletHoldings, cut: string, first: string, rows: Ledge
     return [{ ...row, asset_id: row.asset_id }];
   });
 
-  return { heldAssets: heldAssets.map(a => a.asset_id), assets: [...assets.values()], activity };
+  return { heldAssets: heldAssets.map(a => a.asset_id).sort(), assets: [...assets.values()], activity };
 }
 
 const empty: CostBasisLedger = { rows: [], truncated: false };
