@@ -7,6 +7,15 @@ import { openHome } from "../lib/home.ts";
 const field = (page: Page, path: string) => page.locator(`[data-f="${path}"]`);
 const button = (page: Page, name: RegExp) => page.locator("[data-launch-page]").getByRole("button", { name });
 
+async function choosePair(page: Page, symbol: string) {
+  await button(page, /^Trading pair,/).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("searchbox").fill(symbol);
+  await dialog.getByRole("button", { name: new RegExp("^" + symbol + "(?: |$)") }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await field(page, "quote_type").getAttribute("aria-label"), "Trading pair, " + symbol);
+}
+
 async function settled(control: Locator) {
   await control.evaluate(async node => {
     await new Promise(requestAnimationFrame);
@@ -28,14 +37,14 @@ async function checkComposition(card: Locator) {
     const first = finish.firstElementChild!.getBoundingClientRect();
     const last = action.previousElementSibling!.getBoundingClientRect();
     return {
-      oneRule: dividers.length === 1 && dividers[0] === finish && getComputedStyle(finish).borderTopWidth === "1px",
+      grouped: dividers.length >= 3 && dividers.includes(finish) && getComputedStyle(finish).borderTopWidth === "1px",
       cardGap: gap(node),
       optionsGap: gap(node.querySelector('[data-f="first_buy"]')!.closest("fieldset")!.parentElement!),
       beforeCosts: (first.top - finish.getBoundingClientRect().top - 1) / rem,
       beforeAction: (action.getBoundingClientRect().top - last.bottom) / rem,
     };
   });
-  assert.ok(layout.oneRule, "only the cost review has a structural hairline");
+  assert.ok(layout.grouped, "valuation, settings and payment have distinct boundaries");
   assert.ok(layout.cardGap >= 0.99 && layout.optionsGap >= 0.99, JSON.stringify(layout));
   assert.ok(layout.beforeCosts >= 1.49 && layout.beforeAction >= 0.99, JSON.stringify(layout));
 }
@@ -62,21 +71,13 @@ for (const frame of ["phone", "desktop"] as const) {
     const settings = page.locator("[data-launch-page]");
     await field(page, "name").waitFor();
     assert.equal(await page.locator("aside[data-shell-column]").count(), 0);
-    assert.ok(await button(page, /^Preview/).isDisabled());
+    assert.equal(await button(page, /^Preview|^Review/).count(), 0);
     await settings.getByText("Gas reserve", { exact: true }).waitFor();
     await button(page, /^Upload logo .*required/i).getByText("Required").waitFor();
     for (const path of ["name", "symbol"]) assert.equal(await field(page, path).getAttribute("aria-required"), "true");
     assert.equal(await field(page, "first_buy").getAttribute("aria-required"), null);
-    for (const symbol of ["SUI", "USDC"]) {
-      const pair = settings.getByRole("button", { name: symbol, exact: true });
-      assert.equal(await pair.getAttribute("title"), symbol);
-      assert.ok(await pair.locator("span svg").isVisible());
-      const selected = symbol === "SUI";
-      assert.equal(await pair.getAttribute("aria-pressed"), String(selected));
-      assert.equal(await pair.locator(":scope > svg").count(), selected ? 1 : 0, "the current pair also has a checkmark");
-      assert.equal(await pair.locator(".sr-only").textContent(), symbol);
-    }
-    const units = settings.locator('dl:not([aria-label]) dd [title="SUI"]');
+    assert.ok(await button(page, /^Trading pair, SUI/).isVisible());
+    const units = settings.locator('dl[aria-label="Launch overview"] > div:nth-child(-n+2) dd [title="SUI"]');
     await units.nth(1).waitFor();
     assert.equal(await units.locator("svg").count(), 2);
     assert.deepEqual(await units.locator(".sr-only").allTextContents(), ["SUI", "SUI"]);
@@ -98,22 +99,25 @@ for (const frame of ["phone", "desktop"] as const) {
     await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
     await button(page, /^Replace logo/).waitFor();
     await button(page, /^Advanced/).click();
-    const graduation = button(page, /^Graduation/);
-    const fees = button(page, /^Fees/);
-    await graduation.click();
+    const curve = settings.getByRole("tab", { name: "Curve" });
+    const fees = button(page, /^Creator fees/);
+    assert.equal(await curve.getAttribute("aria-selected"), "true");
+    await field(page, "virtual_quote").scrollIntoViewIfNeeded();
     await visibleAboveBar(field(page, "virtual_quote"));
     await settled(settings);
     await field(page, "graduation_target").fill("6000");
     await field(page, "graduation_target").blur();
-    await settings.getByText(/Target 6,000/).waitFor();
+    await button(page, /^Advanced.*6K/).waitFor();
+    await settings.getByRole("tab", { name: "Supply" }).click();
     await fees.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
     const before = (await fees.boundingBox())!;
     assert.ok(before.height >= 52 && before.height <= 56);
     await fees.click();
     await settled(settings);
     await checkComposition(settings.locator(".k-card").filter({ has: page.locator("[data-launch]") }));
-    assert.equal(await graduation.getAttribute("aria-expanded"), "true");
+    assert.equal(await settings.getByRole("tab", { name: "Supply" }).getAttribute("aria-selected"), "true");
     assert.ok(Math.abs((await fees.boundingBox())!.y - before.y) < 2, "opening Fees keeps the tapped row still");
+    await field(page, "creator_fee_bps").evaluate(el => el.scrollIntoView({ block: "center" }));
     await visibleAboveBar(field(page, "creator_fee_bps"));
     for (const path of ["curve_bps", "pool_bps", "creator_fee_bps", "holders_fee_bps", "auto_lp_fee_bps", "burn_fee_bps"]) {
       const input = field(page, path);
@@ -124,24 +128,36 @@ for (const frame of ["phone", "desktop"] as const) {
     await field(page, "creator_fee_bps").blur();
     if (frame === "phone") {
       await page.setViewportSize({ width: 320, height: 680 });
-      const label = (await settings.getByText("Adds up to", { exact: true }).boundingBox())!;
-      const total = (await settings.getByText("110%", { exact: true }).boundingBox())!;
-      assert.ok(Math.abs(label.y - total.y) < 3, "the fee total stays beside its label");
+      const total = settings.getByText("Adds up to 110%", { exact: true });
+      assert.ok(await total.isVisible());
+      assert.ok(await settings.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
     await fees.click();
     assert.match(await fees.innerText(), /110% total/);
-    const pool = button(page, /^Pool/);
+    const pool = settings.getByRole("tab", { name: "Pool" });
     await pool.click();
+    await field(page, "pool_fee").evaluate(el => el.scrollIntoView({ block: "center" }));
     await visibleAboveBar(field(page, "pool_fee"));
     assert.equal(await settings.locator('img[src*="bluefin"]').count() > 0, true);
-    await field(page, "pool_fee").selectOption({ index: 0 });
+    // Finish this draft's autosave before the next browser context resets the shared fixture.
+    const poolFee = field(page, "pool_fee");
+    const nextFee = await poolFee.locator("option:not(:checked)").first().getAttribute("value");
+    assert.ok(nextFee);
+    const savedPool = page.waitForResponse(response => {
+      const request = response.request();
+      return request.method() === "PUT" && request.url().includes("/me/launches/") &&
+        request.postDataJSON()?.draft?.pool_fee === Number(nextFee);
+    });
+    await poolFee.selectOption(nextFee);
     await button(page, /^Advanced/).click();
     await settled(settings);
-    assert.match(await button(page, /^Advanced/).innerText(), /110% total/);
-    // Only press on a verified invalid draft. This must reopen both nested panels.
+    assert.doesNotMatch(await button(page, /^Advanced/).innerText(), /110% total/);
+    // Only press on a verified invalid draft. This must only reopen Creator fees.
     assert.ok(await settings.locator("[data-launch]").isDisabled());
     await settings.getByText("Fix the fees to launch.").click();
     await visibleAboveBar(settings.locator('[data-err="fee_total"]'));
+    assert.equal(await button(page, /^Advanced/).getAttribute("aria-expanded"), "false");
+    assert.ok((await savedPool).ok());
     assert.deepEqual(wallet.requests(), []);
     await page.evaluate(() => window.scrollTo(0, 0));
     assert.equal(await settings.evaluate(node => document.documentElement.scrollWidth <= innerWidth && node.getBoundingClientRect().width <= 720), true);
@@ -154,12 +170,19 @@ test("creator fees offer X before Advanced and preserve a separate recipient acr
   const row = button(page, /^Creator fees/);
   const recipient = field(page, "creator_fee_recipient");
   await row.waitFor();
-  assert.match(await row.textContent() ?? "", /Your wallet or X account/);
+  assert.match(await row.textContent() ?? "", /Your wallet/);
   await row.press("Enter");
+  await settled(page.locator("[data-creator-destination]"));
   await visibleAboveBar(recipient);
-  await page.keyboard.press("Tab");
-  assert.ok(await recipient.evaluate(node => node === document.activeElement));
-  assert.equal(await recipient.getAttribute("placeholder"), "Your wallet");
+  const position = (await recipient.boundingBox())!.y;
+  // A locator click can scroll the segment to the viewport center before pointerdown.
+  // Tap the already visible button so the measurement covers only the app's movement.
+  const x = await button(page, /^X account$/).boundingBox();
+  assert.ok(x);
+  await page.mouse.click(x.x + x.width / 2, x.y + x.height / 2);
+  await field(page, "creator_fee_recipient").and(page.getByLabel("Creator X handle", { exact: true })).waitFor();
+  const moved = (await recipient.boundingBox())!.y - position;
+  assert.ok(Math.abs(moved) < 2, `Changing recipient mode moved the input by ${moved}px`);
   await recipient.fill("@bad-handle");
   await recipient.blur();
   assert.equal(await recipient.getAttribute("aria-invalid"), "true");
@@ -180,8 +203,8 @@ test("creator fees offer X before Advanced and preserve a separate recipient acr
   await page.reload({ waitUntil: "domcontentloaded" });
   await button(page, /^Creator fees.*@blastdotfun/).waitFor();
   await row.click();
-  assert.equal(await recipient.inputValue(), "@blastdotfun");
-  await recipient.fill("");
+  assert.equal(await recipient.inputValue(), "blastdotfun");
+  await button(page, /^Wallet$/).click();
   await row.click();
   assert.match(await row.textContent() ?? "", /Your wallet/);
   assert.deepEqual(wallet.requests(), []);
@@ -216,7 +239,7 @@ for (const changed of [false, true]) {
     await page.locator('[data-f="creator_fee_recipient"]:focus').waitFor({ timeout: 10000 });
     await visibleAboveBar(recipient);
     assert.equal(await page.locator("[data-sheet-scrim]:visible").count(), 0);
-    assert.equal(await recipient.inputValue(), changed ? "@bob" : "@alice");
+    assert.equal(await recipient.inputValue(), changed ? "bob" : "alice");
     assert.equal(await recipient.getAttribute("aria-invalid"), changed ? null : "true");
     assert.equal(await settings.getByText("X account @alice not found.").count(), changed ? 0 : 1);
     assert.equal(attempts, 1);
@@ -229,7 +252,7 @@ for (const changed of [false, true]) {
   });
 }
 
-test("keyboard and reduced motion: links, pair search, costs, preview and saved draft", async t => {
+test("keyboard and reduced motion: links, pair search, costs, reset and saved draft", async t => {
   const { page } = await openHome(t, { frame: "phone", path: "/launch", signedIn: true, theme: "light", reducedMotion: true });
   await page.setViewportSize({ width: 320, height: 680 });
   const settings = page.locator("[data-launch-page]");
@@ -240,21 +263,13 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
   await button(page, /^Description/).press("Enter");
   await field(page, "description").fill("Northern skies");
   await field(page, "description").press("Shift+Tab");
-  await button(page, /^Description/).click();
-  await button(page, /^Preview/).press("Enter");
-  await page.getByRole("dialog").waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await page.keyboard.press("Escape");
-  await button(page, /^Preview/).and(page.locator(":focus")).waitFor();
   await name.fill("Northern Lights");
   await field(page, "symbol").fill("GLOW");
   for (const [path, value] of [["x_handle", "northern"], ["telegram", "northern"], ["site", "example.org"]] as const) {
-    await field(page, path).click();
-    const editor = page.getByRole("dialog").getByRole("textbox");
-    await editor.fill(value);
-    await editor.press("Enter");
-    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await field(page, path).fill(value);
   }
+  await button(page, /^Description/).click();
   const balance = settings.getByTitle("Wallet balance");
   await balance.waitFor();
   const reads: string[] = [];
@@ -262,21 +277,31 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
     const url = new URL(request.url());
     if (url.pathname === "/api/social/me/portfolio" || url.searchParams.has("balance_coin")) reads.push(request.url());
   });
-  await button(page, /^USDC$/).click();
+  const overview = settings.locator('dl[aria-label="Launch overview"] dd');
+  const amounts = () => overview.evaluateAll(rows => rows.slice(0, 2).map(row => row.firstChild?.textContent?.trim()));
+  await overview.nth(1).locator('[title="SUI"]').waitFor();
+  const [opening, graduation] = await amounts();
+  await choosePair(page, "USDC");
+  await overview.nth(1).locator('[title="USDC"]').waitFor();
+  assert.equal(await overview.first().locator('[title="USDC"]').count(), 1);
+  const [newOpening, newGraduation] = await amounts();
+  assert.notEqual(newOpening, opening);
+  assert.notEqual(newGraduation, graduation);
+  assert.equal(await overview.last().locator('[title="SUI"]').count(), 1, "publishing still requires SUI");
   assert.match(await balance.textContent() ?? "", /25 USDC/);
   assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in USDC");
   for (const symbol of ["WAL", "DEEP"]) {
-    await settings.locator("[data-more]").click();
+    await field(page, "quote_type").click();
     const search = page.getByRole("searchbox");
     await search.fill("missing");
-    await page.getByText(/No coin matches/).waitFor();
+    await page.getByText(/No matching coins/).waitFor();
     await search.fill(symbol);
     await page.getByRole("dialog").getByRole("button", { name: symbol }).click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
-    assert.match(await settings.locator("[data-more]").innerText(), new RegExp(symbol));
+    assert.match(await field(page, "quote_type").innerText(), new RegExp(symbol));
     assert.equal(await balance.count(), 0, "an unknown holding must not show a zero or the last pair");
   }
-  await button(page, /^SUI$/).click();
+  await choosePair(page, "SUI");
   await field(page, "first_buy").fill("0.1");
   await settings.getByText(/<0\.1% of target/).waitFor();
   await field(page, "first_buy").fill("100");
@@ -295,17 +320,13 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
   await settings.getByText("Network gas", { exact: true }).waitFor();
   await settings.getByText("At signing", { exact: true }).waitFor();
   assert.doesNotMatch(await settings.innerText(), /Blast covers publishing gas|Your wallet pays registration/);
-  await button(page, /^Preview/).click();
-  const preview = page.getByRole("dialog");
-  await preview.getByText("GLOW").waitFor();
-  assert.equal(await preview.getByRole("link").count(), 3);
-  assert.equal(await preview.getByRole("img", { name: "Post-quantum publishing" }).count(), 1);
-  assert.doesNotMatch(await preview.innerText(), /Bonding|holders|MCap/);
-  await page.keyboard.press("Escape");
   await page.reload();
   await button(page, /^Replace logo/).waitFor();
   assert.equal(await name.inputValue(), "Northern Lights");
-  await button(page, /^Advanced/).click();
+  await button(page, /^Description/).click();
+  assert.equal(await field(page, "x_handle").inputValue(), "northern");
+  await button(page, /^Description/).click();
+  assert.equal(await button(page, /^Advanced/).getAttribute("aria-expanded"), "false");
   const reset = button(page, /^Reset draft/);
   await reset.click();
   await button(page, /^Upload logo/).waitFor();
@@ -335,7 +356,7 @@ test("hidden amounts stay private in the first buy row", async t => {
   const { page } = await openHome(t, { frame: "desktop", path: "/launch", signedIn: true, storage: { "blast.hideBal": "true" } });
   await field(page, "first_buy").waitFor();
   await page.locator('[data-blast-ui][data-amounts="hidden"]').first().waitFor();
-  await button(page, /^USDC$/).click();
+  await choosePair(page, "USDC");
   const form = page.locator("[data-launch-page]");
   assert.equal(await form.getByTitle("Wallet balance").count(), 0);
   assert.doesNotMatch(await form.textContent() ?? "", /140\.1 SUI|25 USDC/);
@@ -433,9 +454,38 @@ for (const frame of ["phone", "desktop"] as const) {
       assert.ok(await form.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await checkComposition(card);
       await action.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
-      const nav = await page.locator("[data-shell-tabbar]").boundingBox();
+      const nav = await page.locator("[data-shell-tabbar]").evaluateAll(nodes => nodes[0]?.getBoundingClientRect().top);
+      if (frame === "phone") assert.ok(nav, "Home navigation is present on mobile");
       const rect = (await action.boundingBox())!;
-      assert.ok(rect.y >= 0 && rect.y + rect.height <= (nav?.y ?? height), `${width}: Launch must clear the navigation`);
+      assert.ok(rect.y >= 0 && rect.y + rect.height <= (nav ?? height), `${width}: Launch must clear the navigation`);
     }
   });
 }
+
+test("phone Launch: both guest controls open sign-in with a return to Launch", async t => {
+  const { page, wallet } = await openHome(t, { frame: "phone", path: "/launch", reducedMotion: true });
+  const launch = page.url();
+  const sheet = page.getByRole("dialog", { name: "Join Blast" });
+  async function checkSignIn() {
+    if (process.env.E2E_HEADER_SIGN_IN === "1") {
+      await sheet.waitFor();
+      assert.equal(page.url(), launch);
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "hidden" });
+    } else {
+      await page.getByRole("region", { name: "Join Blast" }).waitFor();
+      const url = new URL(page.url());
+      assert.equal(url.pathname, "/sign-in");
+      assert.equal(url.searchParams.get("next"), "/launch");
+      await page.goBack();
+    }
+    assert.equal(page.url(), launch);
+  }
+  await page.locator("[data-shell-topbar] [data-header-sign-in]:visible").click();
+  await checkSignIn();
+  await page.getByRole("navigation", { name: "Main", exact: true })
+    .getByRole("button", { name: "Profile menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign in", exact: true }).click();
+  await checkSignIn();
+  assert.deepEqual(wallet.requests(), []);
+});

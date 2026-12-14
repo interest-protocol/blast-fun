@@ -23,6 +23,7 @@ import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { ShellCorner } from "./ShellCorner.tsx";
 import { shellHeaderSession } from "./use-header-account-state.ts";
 import { PortfolioSales } from "./app-home/portfolio/PortfolioSales";
+import { ShellPhone } from "./ShellPhone";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
 
 import { AccountAvatar } from "./AccountAvatar";
@@ -192,6 +193,7 @@ function SocialShellContent({
     <HeaderExtrasProvider>
     <PortfolioSales>
     <AppShell
+      phoneChrome={<ShellPhone trading={trading} />}
       desktopHeader={
         <ShellDesktopHeader
           home={isHomePath(pathname)}

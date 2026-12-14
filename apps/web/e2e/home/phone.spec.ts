@@ -372,15 +372,16 @@ for (const frame of ["phone", "desktop"] as const) {
 }
 
 test("phone: the bell shows the dot while notifications are unread", async (t) => {
-  const home = await openHome(t, { frame: "phone", signedIn: true });
-  let unread = 3;
-  await home.page.route(/\/api\/social\/me\/notifications\/unread(\?|$)/, (route) => route.fulfill({ json: { unread_count: unread } }));
+  const home = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
+  // The stub starts with three unread notifications.
+  const bell = home.page.getByRole("menuitem", { name: /^Notifications/ });
+  await home.page.getByRole("button", { name: "Your profile, unread notifications" }).tap({ timeout: 30_000 });
+  await home.page.getByRole("menuitem", { name: "Notifications, unread" }).waitFor();
+  await home.page.route("**/api/social/me/notifications/unread*", (route) =>
+    route.fulfill({ json: { unread_count: 0, ...(route.request().url().includes("newest=1") && { newest_unread_id: null }) } }));
   await home.page.reload({ waitUntil: "domcontentloaded" });
-  const bell = home.page.getByRole("link", { name: /^Notifications/ });
-  await home.page.getByRole("link", { name: "Notifications, unread" }).waitFor({ timeout: 15_000 });
-  unread = 0;
-  await home.page.reload({ waitUntil: "domcontentloaded" });
-  await home.page.getByRole("link", { name: "Notifications", exact: true }).waitFor({ timeout: 15_000 });
+  await home.page.getByRole("button", { name: "Your profile", exact: true }).tap({ timeout: 30_000 });
+  await home.page.getByRole("menuitem", { name: "Notifications", exact: true }).waitFor();
   assert.equal(await bell.getAttribute("href"), "/notifications");
 });
 
@@ -425,21 +426,26 @@ async function assertEventually(check: () => boolean, what: string | (() => stri
   }
 }
 
-test("phone: the shared header puts Sound in the account menu and keeps bare, tappable controls", async (t) => {
+test("phone: the profile menu opens Sound above the coin trade dock", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: `/coin/${encodeURIComponent(COINS.MOON!.coinType)}`, reducedMotion: true });
+  await page.locator("[data-coin-trade-dock] button").waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Profile menu", exact: true }).tap();
+  await page.getByRole("menuitem", { name: "Sound", exact: true }).tap();
+  await page.getByRole("dialog", { name: "Sound", exact: true }).waitFor();
+});
+
+test("phone: the shared header keeps Sound and notifications in the profile menu", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: "/settings", signedIn: true, reducedMotion: true });
   const header = page.locator("[data-shell-topbar]");
-  const profile = header.getByRole("button", { name: "Account menu" });
+  const profile = page.locator("[data-shell-tabbar]").getByRole("button", { name: /^Your profile/ });
   await profile.waitFor();
   assert.equal(await header.getByRole("button", { name: /^Sound,/ }).count(), 0);
-  for (const control of [profile, header.getByLabel(/^Notifications/)]) {
-    const appearance = await control.evaluate(node => {
-      const style = getComputedStyle(node);
-      const { width, height } = node.getBoundingClientRect();
-      return [style.backgroundColor, style.backgroundImage, style.boxShadow, width >= 44, height >= 44];
-    });
-    assert.deepEqual(appearance, ["rgba(0, 0, 0, 0)", "none", "none", true, true]);
-  }
+  assert.equal(await header.getByLabel(/^Notifications/).count(), 0);
+  const target = await profile.boundingBox();
+  assert.ok(target && target.width >= 44 && target.height >= 44);
   await profile.tap();
+  await page.getByRole("menuitem", { name: /^Notifications/ }).waitFor();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).waitFor();
   await page.getByRole("menuitem", { name: "Sound", exact: true }).tap();
   const sheet = page.getByRole("dialog", { name: "Sound", exact: true });
   await sheet.getByRole("switch", { name: "Sound effects" }).waitFor();
@@ -449,9 +455,8 @@ test("phone: the shared header puts Sound in the account menu and keeps bare, ta
 
 test("phone: the shared header offers guest Sound on narrow screens with a mouse", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", path: "/settings", reducedMotion: true });
-  const header = page.locator("[data-shell-topbar]");
   const speaker = page.getByRole("button", { name: /^Sound,/ });
-  const profile = header.getByRole("button", { name: "Profile menu" });
+  const profile = page.locator("[data-shell-tabbar]").getByRole("button", { name: "Profile menu" });
   await speaker.waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await profile.waitFor();

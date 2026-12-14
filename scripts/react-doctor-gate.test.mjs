@@ -85,9 +85,12 @@ test('the ledger never grows against the base, following renames', () => {
 test('react-doctor leaves complexity, and only complexity, to this ledger, on the same version', () => {
   assert.deepEqual(config.surfaces, { ciFailure: { excludeRules: [COMPLEXITY_RULE_KEY] } });
   const workflow = readFileSync(new URL('../.github/workflows/contributor.yml', import.meta.url), 'utf8');
+  const runner = readFileSync(new URL('./contributor-checks.sh', import.meta.url), 'utf8');
   const scripts = readFileSync(new URL('../apps/web/package.json', import.meta.url), 'utf8');
-  assert.deepEqual([...new Set(`${workflow}${scripts}`.match(/react-doctor@[\d.]+/g))], [REACT_DOCTOR]);
-  assert.match(workflow, /node scripts\/react-doctor-gate\.mjs --base "\$\(git rev-parse HEAD\^1\)"/);
+  assert.deepEqual([...new Set(`${runner}${scripts}`.match(/react-doctor@[\d.]+/g))], [REACT_DOCTOR]);
+  assert.match(workflow, /base=\$\(git rev-parse HEAD\^1\)/);
+  assert.match(workflow, /export CONTRIBUTOR_BASE="\$base"/);
+  assert.match(runner, /node scripts\/react-doctor-gate\.mjs --base "\$base"/);
 });
 
 test('the ledger changes only for files the pull request changes', () => {

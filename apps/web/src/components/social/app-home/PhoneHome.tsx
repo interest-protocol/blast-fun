@@ -16,58 +16,41 @@ import { LanePill } from "#web/components/blast-ui/blocks/home/phone/LanePill.ts
 import { PhoneCoinCard } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx";
 import { PhoneCoinRow } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinRow.tsx";
 import { PhoneFilterSheet } from "#web/components/blast-ui/blocks/home/phone/PhoneFilterSheet.tsx";
-import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
-import { useSoundSwitch } from "../settings/use-sound-switch";
-import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
-import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
-import { useViewerAvatar } from "./use-viewer-avatar.ts";
-import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
-import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
 import { useTabMotion, type TabMotion } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import { isQuickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import { TrendingBar } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
-import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
+import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
-import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
 import { homeCoinKey } from "../coin-home/home-model";
-import { useUnreadNotifications } from "../notifications/use-unread-notifications";
-import { useWarmProfile } from "../use-warm-profile";
-import { useOpenSignIn, useSignInGate, useSocialViewer } from "../SignInGate";
+import { useOpenSignIn } from "../SignInGate";
 import { useLaunchFilters, useLaunchSwitches, type LaunchSelection } from "./LaunchFilters";
 import { useFilteredLaunches } from "./use-filtered-launches";
 import { appHomeQuery } from "./app-home-client";
 import { followedOrder, followingColumn } from "./app-home-following";
 import { statKey, type Trail } from "./app-home-live";
 import {
-  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
+  APP_HOME_TABS, FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, TrendingDetailsNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
-  chipSort, filterLabel, launchHoldings, phoneWallet, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS_FRESH_MS, tickerMovers, tickerTrade, trendingRows,
+  chipSort, filterLabel, launchHoldings, rowBuy, rowSell, TICKER_MOVERS_FRESH_MS, tickerMovers, tickerTrade, trendingRows,
   type RowBuy,
 } from "./phone-home-model";
 import { FeedLive } from "#web/components/blast-ui/blocks/home/feed-live.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
 import { useCoinBuy, type HomeController, type QuickBuys } from "./use-home-controller";
-import { shellWallet } from "../use-shell-portfolio";
-import { useAccountSwitchPending, useHeaderAccountState } from "../use-header-account-state";
-import { HomeWalletSwitcher } from "../AccountSwitchItems";
 import { useTapeNames } from "../buy-alerts/tape-names";
 import { useKeptTrade } from "./use-kept-trade";
-import { useHomeTradingPortfolio, useHomeHeaderWallet } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import { quickBuyPill, type QuickBuyTap } from "./use-quick-buy";
@@ -79,7 +62,8 @@ import { SwapHost, useSwap } from "./swap";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
 import { HomePosts } from "./posts/index.ts";
-import { openWallet, useWalletSheetOpen, WalletHost } from "./wallet/index.ts";
+import { WalletHost } from "./wallet/index.ts";
+import { PhoneFrame, QuickBuySheet } from "./PhoneFrame";
 import styles from "./PhoneHome.module.css";
 
 const LANES: readonly PhoneLane[] = APP_HOME_COLUMNS;
@@ -174,58 +158,9 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
           <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={(buy, coin) => tap(buy, coin)} tradeHistory={postsHistory} trading={trading} />
         </PhoneScreen>}
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
-    <QuickBuySheet home={home} />
+    <QuickBuySheet />
     <WalletHost frame="phone" portfolio={portfolio.phone} />
   </>;
-}
-
-const PAY_OF = { SUI: "sui", USDC: "usdc" } as const;
-
-/**
- * The footer amount opens the Quick Buy sheet. It sets
- * the amount and pay coin every ⚡ spends, saved in Home's quick-buy choice the desktop dock also
- * uses. A good amount saves as it is typed; closing with none keeps the last good one.
- */
-function QuickBuySheet({ home }: Readonly<{ home: HomeController }>) {
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(home.quick.amount);
-  const { amountsHidden } = useShellPrefs();
-  const tradingPortfolio = useHomeTradingPortfolio();
-  const atoms = tradingPortfolio?.balances ? { sui: tradingPortfolio.balances.sui.atoms, usdc: tradingPortfolio.balances.usdc.atoms } : null;
-  const { pay } = home.quick;
-  useShellAction("openQuickBuy", () => {
-    setDraft(home.quick.amount);
-    setOpen(true);
-  });
-  const wallet = tradingPortfolio ? shellWallet(tradingPortfolio) ?? null : null;
-  const view = quickBuySheetView(draft, pay, wallet, atoms);
-  const coin = pay === "sui" ? "SUI" : "USDC";
-  const onAmount = (typed: string) => {
-    const amount = quickAmountOf(typed).replace(/[^0-9.]/g, "");
-    setDraft(amount);
-    if (isQuickAmount(amount)) home.setQuick({ ...home.quick, amount });
-  };
-  const onCoin = (next: "SUI" | "USDC") => {
-    const to = PAY_OF[next];
-    if (to === pay) return;
-    home.setPay(to);
-    setDraft(home.quick.amounts?.[to] ?? DEFAULT_QUICK_AMOUNT[to]);
-  };
-  return <PhoneQuickBuySheet
-    {...view}
-    amount={draft}
-    amountsHidden={amountsHidden}
-    balances={amountsHidden ? { SUI: view.balances.SUI && HIDDEN_AMOUNT, USDC: view.balances.USDC && HIDDEN_AMOUNT } : view.balances}
-    coin={coin}
-    onAmount={onAmount}
-    onCoin={onCoin}
-    onOpenChange={(next) => {
-      setOpen(next);
-      if (!next) setDraft(home.quick.amount);
-    }}
-    open={open}
-    receipt={amountsHidden ? null : view.receipt}
-  />;
 }
 
 type TabProps = Readonly<{
@@ -272,18 +207,6 @@ let tabFocusMoves = false;
 
 /** The frame every tab shares: header, ticker, tabs row (sticky), the tab's list, and the floating bar. */
 function PhoneScreen({ tabMotion, home, children, priceStatus, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
-  const viewer = useSocialViewer();
-  const warmProfile = useWarmProfile();
-  const avatar = useViewerAvatar();
-  const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
-  const accountState = useHeaderAccountState(walletPending || (viewer.signedIn && portfolio.status === "loading"));
-  const switchingWallet = useAccountSwitchPending();
-  const gate = useSignInGate();
-  const run = useShellActions();
-  const { amountsHidden } = useShellPrefs();
-  const walletOpen = useWalletSheetOpen();
-  const unread = useUnreadNotifications().count > 0;
-  const [over, setOver] = useState<HTMLDivElement | null>(null);
   const [stuck, stuckAt] = useStuck();
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -310,42 +233,20 @@ function PhoneScreen({ tabMotion, home, children, priceStatus, ticker, pill, she
     tabFocusMoves = tab !== home.tab && (section.current?.contains(document.activeElement) ?? false);
     home.openTab(tab);
   };
-  const signIn = useOpenSignIn();
-  const setSound = useSoundSwitch();
   return <div className={styles.screen} data-kit="" data-phone-home="">
     <KitDefs />
-    <PhoneHeader
-      status={<ServiceStatus corner prices={priceStatus} />}
-      homeHref={HOME_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }}
-      accountState={accountState} switchingWallet={switchingWallet}
-      walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
-      wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
-    />
-    {ticker}
-    <section className={styles.section} ref={section}>
-      <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
-      <PhoneTabs
-        filter={filter} motion={tabMotion} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}
-        tab={home.tab} tabs={APP_HOME_TABS} unread={{ posts: unreadPosts }} view={home.tab === "launches" ? home.view : null}
-      />
-      {children}
-    </section>
-    {sheet}
-    <div className={styles.over} ref={setOver}>
-      {pill}
-      <PhoneTabBar
-        current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
-        profile={<PhoneProfileMenu
-          container={over} notificationsHref={NOTIFICATIONS_PATH} unread={unread}
-          onOpenChange={(open) => { if (open) warmProfile(); }}
-          onQuickBuySettings={() => run("openQuickBuy")} onSoundToggle={setSound}
-          onSignIn={accountState === "guest" ? signIn : undefined}
-          avatar={avatar.src} avatarCard={avatar.card}
-          pending={accountState === "loading" || accountState === "guest-pending"} switchingWallet={switchingWallet}
-          profileHref={viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref}
-        />}
-      />
-    </div>
+    <PhoneFrame current="home" onSwap={onSwap} pill={pill} portfolio={portfolio} priceStatus={priceStatus}>
+      {ticker}
+      <section className={styles.section} ref={section}>
+        <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
+        <PhoneTabs
+          filter={filter} motion={tabMotion} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}
+          tab={home.tab} tabs={APP_HOME_TABS} unread={{ posts: unreadPosts }} view={home.tab === "launches" ? home.view : null}
+        />
+        {children}
+      </section>
+      {sheet}
+    </PhoneFrame>
   </div>;
 }
 

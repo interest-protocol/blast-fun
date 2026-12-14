@@ -31,7 +31,8 @@ function rows(menu: Element): string[] {
 
 test("the menu carries Notifications, the row the phone header's bell left to it", async () => {
   const { menu, root } = await open({ unread: true });
-  assert.deepEqual(rows(menu), ["Profile", "Notifications", "Quick Buy settings", "Sound"]);
+  assert.deepEqual(rows(menu), ["Profile", "Notifications", "Quick Buy settings", "Settings", "Sound"]);
+  assert.equal(menu.children[3]?.getAttribute("href"), "/settings");
   const alerts = menu.children[1]!;
   assert.equal(alerts.localName, "a", "it links to the notifications page");
   assert.equal(alerts.getAttribute("href"), "/notifications");
@@ -49,7 +50,7 @@ test("every row's glyph is drawn at the row size, so none can fill the menu", as
   // grew to fill the popup and pushed the label off the screen (seen on dev, 2026-12-11).
   const { menu, root } = await open({ unread: true });
   const glyphs = [...menu.children].map((row) => row.querySelector("svg")!);
-  assert.equal(glyphs.length, 4);
+  assert.equal(glyphs.length, 5);
   for (const glyph of glyphs) {
     assert.equal(glyph.getAttribute("width"), "20", `${glyph.parentElement?.textContent} has an unsized glyph`);
     assert.equal(glyph.getAttribute("height"), "20");
@@ -68,7 +69,7 @@ test("nothing unread leaves the row and the ball plain; no page means no row", a
   await act(async () => read.root.unmount());
 
   const bare = await open({ notificationsHref: undefined });
-  assert.deepEqual(rows(bare.menu), ["Profile", "Quick Buy settings", "Sound"]);
+  assert.deepEqual(rows(bare.menu), ["Profile", "Quick Buy settings", "Settings", "Sound"]);
   await act(async () => bare.root.unmount());
 });
 

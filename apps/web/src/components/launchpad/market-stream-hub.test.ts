@@ -2184,3 +2184,39 @@ test("background cues reserve enough joins for a full board of visible pools", a
   tape.stop();
   page.stop();
 });
+
+test("a missed final lane delta or snapshot part is repaired on the next heartbeat, even without trades", async () => {
+  for (const partial of [false, true]) {
+    const s = setup();
+    const states: MarketStreamState[] = [];
+    const sub = s.hub.subscribe({ pools: [], homeLanes: ["new"], expected: null, listener: { state: state => states.push(state) } });
+    await settle();
+    const connect = (source: Source) => {
+      source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_lanes: true, heartbeat: true, heartbeat_ms: MARKET_STREAM_BUDGET.heartbeatMs });
+      source.emit("set", { seq: source.sets().at(-1)!.seq, ok: true, held: { pools: [], price_coins: [], presale: null, home_lanes: ["new"] } });
+    };
+    const source = s.source();
+    connect(source);
+    const order = { "5m": [], "1h": [], "6h": [], "24h": [] };
+    source.emit("home_lane", { lane: "new", seq: 0, part: [0, 1], add: [], order });
+    for (let beat = 0; beat < 60; beat++) {
+      source.emit("heartbeat", { lane_seq: { new: 0, graduated: beat } });
+      s.advance(MARKET_STREAM_BUDGET.heartbeatMs);
+    }
+    source.emit("heartbeat");
+    assert.equal(states.at(-1), "live", "a quiet subscribed lane stays live");
+    if (partial) source.emit("home_lane", { lane: "new", seq: 1, part: [0, 2], add: [], order });
+    source.emit("heartbeat", { lane_seq: { new: 1 } });
+    assert.equal(states.at(-1), "reconnecting");
+    s.advance(RECONNECT_MIN_MS);
+    const next = s.source();
+    assert.notEqual(next, source);
+    connect(next);
+    next.emit("home_lane", { lane: "new", seq: 3, part: [0, 1], add: [], order });
+    source.emit("heartbeat", { lane_seq: { new: 9 } });
+    next.emit("heartbeat", { lane_seq: { new: 3 } });
+    assert.equal(states.at(-1), "live");
+    assert.equal(s.sources.length, 2);
+    sub.stop();
+  }
+});
