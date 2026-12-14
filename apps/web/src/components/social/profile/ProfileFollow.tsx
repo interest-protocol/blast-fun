@@ -24,6 +24,7 @@ function FollowReadStatus({ callsign, failed, onRetry }: Readonly<{ callsign: st
   return <KitButton
     aria-label={failed ? `Relationship unavailable. Retry status for @${callsign}` : `Checking follow status for @${callsign}`}
     aria-busy={!failed || undefined}
+    className={styles.follow}
     disabled={!failed}
     onClick={onRetry}
     size="sm"
@@ -56,7 +57,7 @@ export function ProfileFollowView({
 }>) {
   if (signInHref !== null) {
     return (
-      <KitButtonLink data-gated="sign-in" href={signInHref} onClick={onSignIn} prefetch={false} size="sm" variant="primary">
+      <KitButtonLink className={styles.follow} data-gated="sign-in" href={signInHref} onClick={onSignIn} prefetch={false} size="sm" variant="primary">
         Follow<span className="sr"> @{callsign}</span>
       </KitButtonLink>
     );
@@ -68,6 +69,7 @@ export function ProfileFollowView({
       <KitButton
         aria-label={followActionLabel(callsign, on, undo)}
         aria-pressed={on}
+        className={styles.follow}
         data-feel-follow=""
         data-state={on ? "following" : "not-following"}
         onClick={onToggle}
@@ -86,7 +88,7 @@ export function ProfileFollowView({
       </KitButton>
       {error ? (
         <p className={styles.followError} role="alert">
-          <DiagnosticText message={error} /> <KitButton size="xs" variant="text" className={styles.followRetry} aria-label={`Retry follow action for @${callsign}`} onClick={onToggle} type="button">Retry</KitButton>
+          <DiagnosticText message={error} /> <KitButton size="xs" variant="text" aria-label={`Retry follow action for @${callsign}`} onClick={onToggle} type="button">Retry</KitButton>
         </p>
       ) : null}
     </div>
