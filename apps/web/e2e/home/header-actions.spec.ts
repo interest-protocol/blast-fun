@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { socialMeResponseSchema } from "@blast/core/modules/social/contracts/me.ts";
-import type { Locator, Page, Route } from "playwright-core";
+import type { Locator, Page, Request, Route } from "playwright-core";
 
 import { PROFILE_PNL } from "../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { openHome, VIEWER } from "../lib/home.ts";
@@ -639,7 +639,9 @@ for (const frame of ["desktop", "phone"] as const) {
         callsign: alternateCallsign, display_name: "Alternate account",
         wallets: [{ ...direct.wallets[0], address: ALTERNATE_ADDRESS, kind: "embedded" }],
       } });
+      let holdAccount: Promise<void> | undefined;
       await page.route("**/api/social/me", async (route) => {
+        await holdAccount;
         if ((await route.request().allHeaders()).authorization !== token) return route.fallback();
         await route.fulfill({ json: alternate });
       });
@@ -678,6 +680,16 @@ for (const frame of ["desktop", "phone"] as const) {
         const waiting = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
         const holdSigner = target === "wallet" && frame === "desktop" && path === "/";
+        const resumeAccount = Promise.withResolvers<void>();
+        const address = target === "privy" ? ALTERNATE_ADDRESS : directAddress;
+        let summaries = 0;
+        const targetSummary = (request: Request) => {
+          const url = new URL(request.url());
+          return url.pathname === "/api/social/me/portfolio" && url.searchParams.get("view") === "summary"
+            && url.searchParams.get("wallet") === address;
+        };
+        const record = (request: Request) => { if (targetSummary(request)) summaries++; };
+        page.on("request", record);
         const signer = Promise.withResolvers<void>();
         const resumeSigner = Promise.withResolvers<void>();
         let held = false;
@@ -700,13 +712,41 @@ for (const frame of ["desktop", "phone"] as const) {
           }
           return route.fallback();
         };
+        async function finishSwitch() {
+          const documentStart = await page.evaluate(() => performance.timeOrigin);
+          const accountRead = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/social/me");
+          if (path === "/") holdAccount = resumeAccount.promise;
+          const summary = path === "/" ? page.waitForRequest(targetSummary, { timeout: 15_000 }) : undefined;
+          release.resolve();
+          if (summary) {
+            const request = await summary;
+            assert.equal((await request.allHeaders()).authorization, target === "privy" ? token : undefined);
+            await nextPaint(page);
+            assert.equal(await walletTrigger.count(), 0, "no controls while the account is unresolved");
+            resumeAccount.resolve();
+          }
+          await accountRead;
+          if (holdSigner) {
+            await assertRequest(signer.promise, "GET", "signer after switch");
+            await nextPaint(page);
+            const money = page.locator("[data-header-money]:visible");
+            assert.equal(await money.locator('[data-header-wallet="loading"], [data-header-preset="loading"], [data-header-balance="loading"]').count(), 3);
+            assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
+            resumeSigner.resolve();
+          }
+          await settledFrame(page);
+          assertStable(await framesOf(page), initial, { signedInReload: true });
+          await verifySelection(target);
+          if (summary) assert.equal(summaries, 1, "the verified header shares the early read");
+          assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart, "switch kept the same document");
+        }
         await page.route(identity, pause);
         try {
           if (frame === "phone") {
             assertBox(await walletTrigger.boundingBox(), initial.wallet, "Wallet with picker open");
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
           }
-          const row = page.getByRole("menuitemradio").and(page.locator(`[title="${target === "privy" ? ALTERNATE_ADDRESS : directAddress}"]`));
+          const row = page.getByRole("menuitemradio").and(page.locator(`[title="${address}"]`));
           await row.click();
           await assertRequest(waiting.promise, "GET", target);
           await nextPaint(page);
@@ -725,38 +765,23 @@ for (const frame of ["desktop", "phone"] as const) {
             await page.locator("body").press("p");
             assert.equal(await page.locator("#pf-sheet, #wal-sheet").count(), 0);
           }
+          assert.equal(summaries, 0, "no target portfolio before switch verification");
           if (result !== "success") {
             release.resolve();
             await page.getByText(/Could not switch accounts\. Try again\./).first().waitFor();
             assert.equal(await walletTrigger.getAttribute("aria-label"), previousLabel);
+            assert.equal(summaries, 0, "failed switches never start a portfolio read");
             assertStable(await framesOf(page), initial, { signedInReload: true });
             await page.keyboard.press("Escape");
           } else {
-            const documentStart = await page.evaluate(() => performance.timeOrigin);
-            const accountRead = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/social/me");
-            const summary = holdSigner ? page.waitForRequest((read) => {
-              const request = new URL(read.url());
-              return request.pathname === "/api/social/me/portfolio" && request.searchParams.get("view") === "summary"
-                && request.searchParams.get("wallet") === directAddress;
-            }, { timeout: 30_000 }) : undefined;
-            release.resolve();
-            await accountRead;
-            if (holdSigner) {
-              await Promise.all([assertRequest(signer.promise, "GET", "signer after switch"), summary]);
-              await nextPaint(page);
-              const money = page.locator("[data-header-money]:visible");
-              assert.equal(await money.locator('[data-header-wallet="loading"], [data-header-preset="loading"], [data-header-balance="loading"]').count(), 3);
-              assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
-              resumeSigner.resolve();
-            }
-            await settledFrame(page);
-            assertStable(await framesOf(page), initial, { signedInReload: true });
-            await verifySelection(target);
-            assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart, "switch kept the same document");
+            await finishSwitch();
           }
         } finally {
           release.resolve();
           resumeSigner.resolve();
+          resumeAccount.resolve();
+          holdAccount = undefined;
+          page.off("request", record);
           await page.unroute(identity, pause);
         }
       }

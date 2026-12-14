@@ -28,6 +28,8 @@ export type UseSocialAccount = SocialAccountState & Readonly<{
   sessionStatus?: SocialAccountSessionStatus;
   /** Auth principal is available before me resolves; wallet hint changes keep this identity. */
   sessionIdentity?: string;
+  /** Prefetch only. Never an identity, account membership or trading authorization. */
+  pendingPortfolioWallet?: string;
   /** Reads the account again, e.g. after editing the profile or retrying a failed creation. */
   refresh: () => void;
 }>;

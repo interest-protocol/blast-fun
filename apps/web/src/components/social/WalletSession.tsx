@@ -12,6 +12,9 @@ import {
 
 import { rememberAccountSession, type AccountSession } from "./account-selection";
 
+/** A verified switch can start a private read. Only the settled account can use it. */
+export type SwitchCandidate = Readonly<{ sessionIdentity: string; address: string }>;
+
 /**
  * The page's Sui wallet session (Sui wallet sign-in, OA-16). Privy is not
  * involved: the wallet signs one challenge, the web app sets its own
@@ -26,7 +29,7 @@ export type WalletSession = Readonly<{
   /** This browser holds the wallet session hint. */
   active: boolean;
   selection: AccountSession | null;
-  activateVerified?: (session: AccountSession) => void;
+  activateVerified?: (session: AccountSession, candidate?: SwitchCandidate) => void;
   keepAccount(session: AccountSession | null): boolean;
   /** Connects the wallet, signs the challenge and starts the session. */
   signIn(signer: WalletSigner): Promise<WalletSignInResult>;
