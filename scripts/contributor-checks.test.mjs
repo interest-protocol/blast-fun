@@ -14,7 +14,17 @@ function fixture(t) {
   }
   for (const name of ['npm', 'npx']) {
     const file = join(cwd, name);
-    writeFileSync(file, '#!/bin/sh\necho "$@"\nif [ "$*" = test ]; then echo "not ok 1 - design rule at example.ts:42"; exit 1; fi\n');
+    writeFileSync(file, `#!/usr/bin/env bash
+echo "$@"
+if [ "$*" = test ]; then
+  for i in {1..30}; do echo "✔ rejects validation error $i"; done
+  echo "✖ spacing scale"
+  echo "test at example.ts:42"
+  echo "AssertionError: design rule"
+  for i in {1..12}; do echo "footer $i"; done
+  exit 1
+fi
+`);
     chmodSync(file, 0o755);
   }
   const summary = join(cwd, 'summary');
@@ -32,7 +42,7 @@ test('a failed unit suite is summarized, partner checks still run and the job fa
   const result = run('bash', 'scripts/contributor-checks.sh', 'tests');
   assert.equal(result.status, 1);
   assert.match(result.stdout, /run test:partner-live/);
-  assert.match(readFileSync(summary, 'utf8'), /Unit tests[\s\S]*design rule at example.ts:42/);
+  assert.match(readFileSync(summary, 'utf8'), /Unit tests[\s\S]*spacing scale[\s\S]*example.ts:42[\s\S]*AssertionError: design rule/);
 });
 
 test('main runs React and types without the build or unit suites', t => {

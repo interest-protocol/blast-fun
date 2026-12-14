@@ -14,7 +14,7 @@ if [[ $mode != baseline && $mode != tests ]]; then
     echo "Fetch $target or set CONTRIBUTOR_BASE to the target commit." >&2
     exit 1
   }
-  export SSR_STYLE_BASE="$base"
+  export SSR_STYLE_BASE="$base" BLAST_UI_BASE="$base"
 fi
 
 log=$(mktemp)
@@ -48,7 +48,7 @@ if [[ $mode == quick ]]; then
   ui=false
   while IFS= read -r -d '' path; do
     case "$path" in
-      apps/web/*|scripts/react-doctor-*|scripts/lint-ui-kit.mjs) ui=true ;;
+      apps/web/*|scripts/react-doctor-gate.mjs|scripts/react-doctor-complexity-legacy.json|scripts/lint-ui-kit.mjs) ui=true ;;
     esac
     case "$path" in
       *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs) if [[ -f $path ]]; then files+=("./$path"); fi ;;
