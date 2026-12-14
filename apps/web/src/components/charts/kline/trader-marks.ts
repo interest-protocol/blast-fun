@@ -1,7 +1,7 @@
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 
-type Mark = { x: number; y: number; side: TradeLevel["side"]; smart: boolean; top: boolean };
+type Mark = { x: number; y: number; side: TradeLevel["side"]; smart: boolean; top: boolean; split?: boolean };
 
 /** Only attach a fill to its own candle. A compressed gap must never shift a marker to the next trade. */
 export function traderMarks(levels: readonly TradeLevel[], interval: CandleInterval, positions: Map<number, number>,
@@ -19,17 +19,26 @@ export function traderMarks(levels: readonly TradeLevel[], interval: CandleInter
       marks.set(key, mark);
     }
   }
-  // Separate opposite fills in the same candle without changing their prices.
-  const result = [...marks.values()];
-  return result.map(mark => {
-    const paired = result.some(other => other.x === mark.x && other.side !== mark.side && Math.abs(other.y - mark.y) < 14);
-    return paired ? { ...mark, x: mark.x + (mark.side === "buy" ? -8 : 8) } : mark;
-  });
+  return splitMarks(marks);
+}
+
+function splitMarks(marks: Map<string, Mark>) {
+  // Split overlapping glyphs down the middle. Neither half can move to a neighboring candle.
+  for (const mark of marks.values()) {
+    const row = Math.round(mark.y / 8);
+    const opposite = mark.side === "buy" ? "sell" : "buy";
+    for (let i = row - 2; i <= row + 2; i++) {
+      const match = marks.get([mark.x, i, opposite].join(":"));
+      if (match && Math.abs(match.y - mark.y) < 14) mark.split = true;
+    }
+  }
+  return [...marks.values()];
 }
 
 export function paintMarks(ctx: CanvasRenderingContext2D, marks: Mark[], colors: { up: string; down: string; card: string }) {
-  ctx.save();
-  for (const { x, y, side, top, smart } of marks) {
+  for (const { x, y, side, top, smart, split } of marks) {
+    ctx.save();
+    if (split) clipHalf(ctx, x, y, side);
     ctx.fillStyle = side === "buy" ? colors.up : colors.down;
     ctx.strokeStyle = colors.card;
     ctx.lineWidth = 1.5;
@@ -55,6 +64,12 @@ export function paintMarks(ctx: CanvasRenderingContext2D, marks: Mark[], colors:
       ctx.strokeStyle = ctx.fillStyle;
       ctx.stroke();
     }
+    ctx.restore();
   }
-  ctx.restore();
+}
+
+function clipHalf(ctx: CanvasRenderingContext2D, x: number, y: number, side: Mark["side"]) {
+  ctx.beginPath();
+  ctx.rect(side === "buy" ? x - 10 : x, y - 10, 10, 20);
+  ctx.clip();
 }

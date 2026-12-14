@@ -175,8 +175,8 @@ test("short plots retain all lines and distinguish opposite trades at the same p
     assert.ok(labels.some(l => l.center > 0) && labels.every(l => l.center <= height - 11));
   }
   const trade = { ...levels[0], group: "Smart" as const, marks: [{ value: 42, timestampMs: 120001 }] };
-  const pair = traderMarks([trade, { ...trade, side: "sell" }], "1m", new Map([[120000, 20]]), v => v, 79);
-  assert.deepEqual(pair.map(m => [m.x, m.y]), [[12, 42], [28, 42]]);
+  const pair = traderMarks([trade, { ...trade, side: "sell" }], "1m", new Map([[60000, 18], [120000, 20], [180000, 22]]), v => v, 79);
+  assert.deepEqual(pair.map(m => [m.x, m.y, m.split]), [[20, 42, true], [20, 42, true]]);
 });
 
 test("six nearby prices keep distinct labels inside the mobile plot", () => {
