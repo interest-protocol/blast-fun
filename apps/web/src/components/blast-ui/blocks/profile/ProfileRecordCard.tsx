@@ -12,10 +12,10 @@ import type { MouseEventHandler } from "react";
 import { ProfileClaimRow, ProfileRecord } from "./ProfileBoard.tsx";
 import type { PeriodPnl, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
-import styles from "#web/components/social/profile/Profile.module.css";
+import styles from "./Profile.module.css";
 import { PnlCardButton } from "./PnlCardButton.tsx";
-import { portfolioReturn, tradeReturn } from "#web/components/social/profile/trade-result.ts";
-import { canCreatePnlCard, pnlFigure } from "#web/components/social/profile/pnl-model.ts";
+import { portfolioReturn, tradeReturn } from "./trade-result.ts";
+import { canCreatePnlCard, pnlFigure } from "./pnl-model.ts";
 import type { Loadable } from "#web/lib/query/seed.ts";
 
 /** What the figure counts, said on the label rather than left for the reader to assume. */

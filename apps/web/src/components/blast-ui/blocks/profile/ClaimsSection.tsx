@@ -1,6 +1,6 @@
-import details from "#web/components/social/profile/Profile.module.css";
+import details from "./Profile.module.css";
 import type { ReactNode } from "react";
-import styles from "#web/components/social/portfolio/Claims.module.css";
+import styles from "./Claims.module.css";
 
 export function ClaimsSection({ fold, title, count, heading, children }: Readonly<{ fold: boolean; title: string; count?: number; heading?: string; children: ReactNode }>) {
   if (fold) {

@@ -3,7 +3,7 @@
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import styles from "#web/components/social/profile/Profile.module.css";
+import styles from "./Profile.module.css";
 import type { MouseEvent } from "react";
 
 function followActionLabel(callsign: string, following: boolean, undo: boolean) {

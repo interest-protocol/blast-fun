@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 
-import { ProfileView } from "#web/components/social/ProfileView.tsx";
+import { ProfileView } from "#web/app/(app)/(social)/crew/_profile/ProfileView.tsx";
 import { SocialProfileUnavailable } from "#web/components/social/SocialPlaceholders.tsx";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";

@@ -1470,6 +1470,7 @@ The list itself: the rows this page shows, then its own end.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `presale-mark-status` | Presale icon and status | both |
 | `presales-backed` | Backed presale | both |
 | `presales-hidden` | Amounts hidden | both |
 | `presales-created` | Created presale | both |

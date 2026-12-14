@@ -1,4 +1,4 @@
-import { CallsList, CreatedPresalesList } from "./PresaleRows.tsx";
+import { CallsList, CreatedPresalesList, PresaleMark, StatusChip } from "./PresaleRows.tsx";
 import { presale } from "./example-presale.ts";
 
 const call = {
@@ -8,6 +8,7 @@ const call = {
 import type { KitExample } from "../../kit/catalog/example.ts";
 
 const examples: KitExample[] = [
+  { id: "presale-mark-status", title: "Presale icon and status", frame: "both", render: () => <><PresaleMark presale={presale} /><StatusChip status={presale.status} /></> },
   { id: "presales-backed", title: "Backed presale", frame: "both", render: () => <CallsList calls={{ status: "ready", value: { calls: [call] } }} hidden={false} /> },
   { id: "presales-hidden", title: "Amounts hidden", frame: "both", render: () => <CallsList calls={{ status: "ready", value: { calls: [call] } }} hidden /> },
   { id: "presales-created", title: "Created presale", frame: "both", render: () => <CreatedPresalesList presales={{ status: "ready", value: [presale] }} /> },

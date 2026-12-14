@@ -12,8 +12,8 @@ import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 
 import { FIXTURE_NOW } from "../../../test/fixtures/social/feed-fixtures.ts";
-import { ProfileScreen, type ProfileScreenData } from "./profile/ProfileScreen";
-import { ProfileView } from "./ProfileView";
+import { ProfileScreen, type ProfileScreenData } from "#web/app/(app)/(social)/crew/_profile/ProfileScreen.tsx";
+import { ProfileView } from "#web/app/(app)/(social)/crew/_profile/ProfileView.tsx";
 import { SocialViewerProvider } from "./SignInGate";
 
 /**

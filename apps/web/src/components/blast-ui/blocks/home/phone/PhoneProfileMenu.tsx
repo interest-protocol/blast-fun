@@ -64,17 +64,7 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
                 <PersonGlyph size={20} />
                 <span className="t">Sign in</span>
               </Menu.Item>
-            ) : <>
-              {profileHref ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
-              {notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Notifications" unread={unread} /> : null}
-              {onQuickBuySettings ? (
-                <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
-                  <MenuBolt />
-                  <span className="t">Quick Buy settings</span>
-                </Menu.Item>
-              ) : null}
-              <MenuLink href={profileHref && profileCallsignOf(profileHref) ? profileHref + "#settings" : SETTINGS_PATH} icon={<SettingsIcon size={20} />} label="Settings" />
-            </>}
+            ) : <AccountLinks profileHref={profileHref} notificationsHref={notificationsHref} unread={unread} onQuickBuySettings={onQuickBuySettings} />}
             <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={() => setSoundOpen(true)}>
               <SoundIcon size={20} />
               <span className="t">Sound</span>
@@ -84,6 +74,20 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
       </Menu.Portal>
     </Menu.Root>
     <AudioMenu onToggle={onSoundToggle} profile={{ open: soundOpen, onOpenChange: setSoundOpen, trigger }} />
+  </>;
+}
+
+function AccountLinks({ profileHref, notificationsHref, unread, onQuickBuySettings }: Pick<PhoneProfileMenuProps, "profileHref" | "notificationsHref" | "unread" | "onQuickBuySettings">) {
+  return <>
+    {profileHref ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
+    {notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Notifications" unread={unread} /> : null}
+    {onQuickBuySettings ? (
+      <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
+        <MenuBolt />
+        <span className="t">Quick Buy settings</span>
+      </Menu.Item>
+    ) : null}
+    <MenuLink href={profileHref && profileCallsignOf(profileHref) ? profileHref + "#settings" : SETTINGS_PATH} icon={<SettingsIcon size={20} />} label="Settings" />
   </>;
 }
 

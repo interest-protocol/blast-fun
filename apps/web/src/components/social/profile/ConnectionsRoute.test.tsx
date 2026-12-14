@@ -6,7 +6,7 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PathnameContext, PathParamsContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime.js");
-const { ProfileRouteLoading } = await import("./ConnectionsRoute");
+const { ProfileRouteLoading } = await import("#web/app/(app)/(social)/crew/_profile/ConnectionsRoute.tsx");
 
 for (const tab of ["followers", "following"] as const) {
   test(`${tab} deep-link fallback uses the connections shell without profile actions`, async (t) => {

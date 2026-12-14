@@ -21,7 +21,7 @@ import { figureText, heroFigures, todayChange } from "#web/components/social/por
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { useMarkedHoldings, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
-import styles from "#web/components/social/profile/Profile.module.css";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
 const ValueHistory = lazy(() => import("./ValueHistory"));
 const TrendPlot = lazy(() => import("#web/components/social/profile/TrendPlot.tsx"));

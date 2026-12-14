@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 import { connectionsPagePath } from "@blast/core/web/contracts/connections.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import { ConnectionsView } from "./ConnectionsView";
-import { ConnectionsLoading } from "./ConnectionsLoading";
+import { ConnectionsLoading } from "#web/components/social/profile/ConnectionsLoading.tsx";
 
-export { ConnectionsLoading } from "./ConnectionsLoading";
+export { ConnectionsLoading } from "#web/components/social/profile/ConnectionsLoading.tsx";
 
 export function ConnectionsRoute({ profile, requestedCallsign }: Readonly<{ profile: SocialProfile; requestedCallsign: string }>) {
   const segment = useSelectedLayoutSegment();

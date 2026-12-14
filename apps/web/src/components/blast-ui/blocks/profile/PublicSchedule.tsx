@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import styles from "#web/components/social/profile/Profile.module.css";
+import styles from "./Profile.module.css";
 
 function scheduleLink(input: string) {
   try {

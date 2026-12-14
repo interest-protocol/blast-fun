@@ -16,7 +16,7 @@ import { linkedWalletScope } from "#web/components/social/queries.ts";
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { historyCsv, historyPage } from "#web/components/social/profile/history.ts";
 import { useAmountsHidden } from "#web/components/social/profile/use-profile-data.ts";
-import styles from "#web/components/social/profile/Profile.module.css";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
 const noToken = async () => null;
 

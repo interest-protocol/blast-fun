@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
-import { canCreatePnlCard } from "./pnl-model.ts";
-import { pnlCardDescription, pnlCardPng, pnlCardSvg } from "./pnl-card.ts";
+import { canCreatePnlCard } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
+import { pnlCardDescription, pnlCardPng, pnlCardSvg } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
 
 const card = { callsign: "nova", figures: PROFILE_PNL.totals };
 

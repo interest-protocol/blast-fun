@@ -16,7 +16,7 @@ import { CallsList, CreatedPresalesList } from "#web/components/blast-ui/blocks/
 import { RecordGroup } from "#web/components/blast-ui/blocks/profile/RecordGroup.tsx";
 import { backedTogether, inRightNowOf, ownInRightNow, trackTiles } from "#web/components/social/profile/profile-model.ts";
 import { useAmountsHidden, useMePresales, useProfileCalls } from "#web/components/social/profile/use-profile-data.ts";
-import styles from "#web/components/social/profile/Profile.module.css";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
 const VIEWS = [{ value: "backed", label: "Backed" }, { value: "created", label: "Created" }, { value: "record", label: "Record" }, { value: "saved", label: "Saved" }] as const;
 

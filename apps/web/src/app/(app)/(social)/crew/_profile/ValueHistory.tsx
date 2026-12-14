@@ -22,7 +22,7 @@ import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
-import styles from "#web/components/social/profile/Profile.module.css";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
 type ValueRead =
   | { status: "loading" }

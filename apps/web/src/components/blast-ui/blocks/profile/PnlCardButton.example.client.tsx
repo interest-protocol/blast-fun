@@ -1,10 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import styles from "#web/components/social/profile/Profile.module.css";
+import styles from "./Profile.module.css";
 import type { ReactNode } from "react";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
-import { pnlCardDescription, pnlCardSvg, type PnlCard } from "#web/components/social/profile/pnl-card.ts";
+import { pnlCardDescription, pnlCardSvg, type PnlCard } from "./pnl-card.ts";
 import { pnl } from "./example-pnl.ts";
 import { PnlCardButton, PnlCardDialog } from "./PnlCardButton.tsx";
 
@@ -19,7 +19,7 @@ function Preview({ card, onClose }: Readonly<{ card: PnlCard; onClose: () => voi
 }
 
 export function SampleDialog({ children }: Readonly<{ children: ReactNode }>) {
-  return <PnlCardDialog value={Preview}>{children}</PnlCardDialog>;
+  return <PnlCardDialog value={props => <Preview {...props} />}>{children}</PnlCardDialog>;
 }
 
 export function ExampleButton({ coin }: Readonly<{ coin?: boolean }>) {

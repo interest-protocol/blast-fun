@@ -21,8 +21,8 @@ import { useState } from "react";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { scheduleRows, type ScheduleFilter } from "./received-schedules.ts";
 // The row shape lives with the profile rows these mirror; the Claims section wrapper with the portfolio.
-import rowStyles from "../profile/Profile.module.css";
-import styles from "./Claims.module.css";
+import rowStyles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
+import styles from "#web/components/blast-ui/blocks/profile/Claims.module.css";
 
 const FILTERS = [{ value: "receiving", label: "Receiving" }, { value: "created", label: "Created" }, { value: "history", label: "History" }] as const;
 const TITLE = { receiving: "Schedules paying you", created: "Schedules you created", history: "Closed and canceled schedules" };

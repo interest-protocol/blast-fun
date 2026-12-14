@@ -8,9 +8,9 @@ import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { connectionsPagePath } from "@blast/core/web/contracts/connections.ts";
-import type { IdentityProfile } from "#web/app/(app)/(social)/crew/_profile/ProfileFollow.tsx";
-import { useConnectionCounts, usePrefetchConnections } from "./use-connections";
-import styles from "./Connections.module.css";
+import type { IdentityProfile } from "./ProfileFollow.tsx";
+import { useConnectionCounts, usePrefetchConnections } from "#web/components/social/profile/use-connections.ts";
+import styles from "#web/components/social/profile/Connections.module.css";
 
 /** "1,204 followers · 312 following" (the Profile board), each a link to its list. */
 export function ProfileConnectionCounts({ profile, own, inline, loading = false, className }: Readonly<{ profile: IdentityProfile; own: boolean; inline?: boolean; loading?: boolean; className?: string }>) {

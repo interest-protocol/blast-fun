@@ -10,8 +10,8 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { ViewerStateStore } = await import("../viewer-state-store");
-const { ConnectionsView } = await import("./ConnectionsView");
-const { ProfileConnectionCounts } = await import("./ProfileConnectionCounts");
+const { ConnectionsView } = await import("#web/app/(app)/(social)/crew/_profile/ConnectionsView.tsx");
+const { ProfileConnectionCounts } = await import("#web/app/(app)/(social)/crew/_profile/ProfileConnectionCounts.tsx");
 
 const profile: SocialProfile = { callsign: "kai", display_name: "Kai", avatar_url: null, verified: true, x_handle: null, private: false, portfolio_public: false, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
 const account = (callsign: string) => ({ callsign, display_name: callsign.toUpperCase(), avatar_url: null, verified: true, private: false });

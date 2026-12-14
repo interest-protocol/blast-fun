@@ -1,18 +1,18 @@
 "use client";
 
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { useShellPortfolioContext } from "#web/components/social/shell-portfolio-context.tsx";
+import type { ShellPortfolio } from "#web/components/social/shell-portfolio-context-model.ts";
 import { NOT_SOLD } from "#web/components/social/app-home/quick-swap.ts";
 import { useTradeReceiptToast } from "#web/components/social/app-home/use-trade-receipt-toast.tsx";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { saleKey, spend, type Spent } from "#web/components/social/app-home/portfolio/portfolio-model.ts";
-import type { SellJob, SellOutcome, SellRunner } from "#web/components/social/app-home/portfolio/SellRunner.tsx";
+import { saleKey, spend, type Spent } from "./portfolio-model.ts";
+import type { SellJob, SellOutcome, SellRunner } from "./SellRunner.tsx";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
 
-const importSellRunner = () => import("#web/components/social/app-home/portfolio/SellRunner.tsx");
+const importSellRunner = () => import("./SellRunner.tsx");
 type PendingSale = Readonly<{ job: SellJob; digest: string | null; recheck: () => Promise<TradeSettlement> }>;
 const pendingStatus = async (): Promise<TradeSettlement> => "pending";
 
@@ -66,8 +66,7 @@ function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: stri
 }
 
 // The shell owns submissions even while the header hands the drawer to a page.
-function useSaleQueue() {
-  const { refresh } = useShellPortfolioContext();
+export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
   const showReceipt = useTradeReceiptToast();
   // Header and page can overlap for one commit while the drawer changes hands.
   const surfaces = useRef(new Set<{ owner: string | null }>());
@@ -195,15 +194,10 @@ function useSaleQueue() {
   };
 }
 
-const Sales = createContext<ReturnType<typeof useSaleQueue>["actions"] | null>(null);
-
-export function PortfolioSales({ children }: Readonly<{ children: ReactNode }>) {
-  const { actions, runner } = useSaleQueue();
-  return <Sales value={actions}>{children}{runner}</Sales>;
-}
+export const Sales = createContext<ReturnType<typeof useSaleQueue>["actions"] | null>(null);
 
 export function usePortfolioSales() {
   const queue = useContext(Sales);
-  if (!queue) throw new Error("PortfolioSales must surround the trading surface.");
+  if (!queue) throw new Error("ShellPortfolioProvider must surround the trading surface.");
   return queue;
 }

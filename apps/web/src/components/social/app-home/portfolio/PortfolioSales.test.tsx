@@ -6,7 +6,9 @@ import type { SellJob } from "./SellRunner";
 const { document } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { PortfolioSales, usePortfolioSales } = await import("#web/app/(app)/(social)/_providers/PortfolioSales.tsx");
+const { ShellPortfolioProvider } = await import("#web/components/social/shell-portfolio-context.tsx");
+const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfolio-context-model.ts");
+const { usePortfolioSales } = await import("./use-portfolio-sales.tsx");
 const { saleKey, unsold } = await import("./portfolio-model");
 
 test("a drawer sale stays reserved across Profile navigation until settlement", async () => {
@@ -17,7 +19,7 @@ test("a drawer sale stays reserved across Profile navigation until settlement", 
     useLayoutEffect(() => { queue = current; });
     return null;
   }
-  const route = (page: string) => act(() => root.render(<PortfolioSales><Surface key={page} /></PortfolioSales>));
+  const route = (page: string) => act(() => root.render(<ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><Surface key={page} /></ShellPortfolioProvider>));
   const owner = saleKey("account", "signer");
   const key = saleKey(owner, "coin");
   try {

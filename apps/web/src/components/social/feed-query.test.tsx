@@ -62,7 +62,7 @@ const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { feedItem, feedPage, FIXTURE_NOW } = await import("../../../test/fixtures/social/feed-fixtures.ts");
 const { FeedList } = await import("./FeedList");
-const { ProfileTabs } = await import("./profile/ProfileTabs");
+const { ProfileTabs } = await import("#web/app/(app)/(social)/crew/_profile/ProfileTabs.tsx");
 const { feedItems, feedQuery, restartFeed } = await import("./feed-query");
 
 const ENDPOINT = "/api/social/feed?tab=for_you";

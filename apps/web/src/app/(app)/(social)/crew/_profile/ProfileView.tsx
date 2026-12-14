@@ -8,17 +8,17 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialProfileEdit } from "@blast/core/web/contracts/profile-page.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 
-import { EditProfileSheet, type ProfilePreview } from "./profile/EditProfileSheet";
-import { ProfileScreen, type ProfileScreenProfile } from "./profile/ProfileScreen";
-import { markWallet } from "./profile/wallet-mark";
-import { shareProfile } from "./profile/share-profile";
+import { EditProfileSheet, type ProfilePreview } from "#web/components/social/profile/EditProfileSheet.tsx";
+import { ProfileScreen, type ProfileScreenProfile } from "./ProfileScreen.tsx";
+import { markWallet } from "#web/components/social/profile/wallet-mark.ts";
+import { shareProfile } from "#web/components/social/profile/share-profile.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
-import { useAccountSwitchPending } from "./use-header-account-state";
-import { useShellMoney } from "./ShellDesktopHeader";
-import { useAccountRecord, usePeriodPnl, useAmountsHidden, useProfileOwnership, usePublicPortfolio, usePublicPnl, useWalletPnl } from "./profile/use-profile-data";
-import { ProfileSkeleton } from "./profile/ProfileSkeleton";
-import { useSocialViewer } from "./SignInGate";
-import { useSocialAccount } from "./use-social-account";
+import { useAccountSwitchPending } from "#web/components/social/use-header-account-state.ts";
+import { useShellMoney } from "#web/components/social/ShellDesktopHeader.tsx";
+import { useAccountRecord, usePeriodPnl, useAmountsHidden, useProfileOwnership, usePublicPortfolio, usePublicPnl, useWalletPnl } from "#web/components/social/profile/use-profile-data.ts";
+import { ProfileSkeleton } from "./ProfileSkeleton.tsx";
+import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 
 const noToken = async () => null;
 

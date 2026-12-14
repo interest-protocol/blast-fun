@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { useSocialViewer } from "../SignInGate";
+import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import type { ProfileScreenProfile } from "./ProfileScreen";
 import { ProfileSkeleton } from "./ProfileSkeleton";
 

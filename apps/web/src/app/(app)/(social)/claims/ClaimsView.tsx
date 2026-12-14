@@ -21,7 +21,7 @@ import { LaunchRewards, type CreatorAccountRead, type CreatorWalletRead } from "
 import { ReceivedSchedules } from "#web/components/social/portfolio/ReceivedSchedules.tsx";
 import { PositionsList, VestingsList } from "#web/components/social/portfolio/HoldingsLists.tsx";
 import { ClaimsSection, WaitingAmounts } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
-import styles from "#web/components/social/portfolio/Claims.module.css";
+import styles from "#web/components/blast-ui/blocks/profile/Claims.module.css";
 
 export type ClaimsMode = "loading" | "visitor" | "no-account" | "ready";
 

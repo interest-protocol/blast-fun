@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
-import { portfolioReturn, tradeResults, tradeReturn } from "./trade-result.ts";
-import { pnlCardSvg } from "./pnl-card.ts";
+import { portfolioReturn, tradeResults, tradeReturn } from "#web/components/blast-ui/blocks/profile/trade-result.ts";
+import { pnlCardSvg } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
 
 test("the current trade and previous exit keep separate returns even on the same coin", () => {
   const asset = {

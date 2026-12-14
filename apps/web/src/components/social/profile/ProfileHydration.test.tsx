@@ -11,11 +11,12 @@ const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-cont
 const { renderToString } = await import("react-dom/server");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
-const { PortfolioSales } = await import("#web/app/(app)/(social)/_providers/PortfolioSales.tsx");
+const { ShellPortfolioProvider } = await import("#web/components/social/shell-portfolio-context.tsx");
+const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfolio-context-model.ts");
 const { HeaderExtrasProvider } = await import("#web/components/blast-ui/header-extras.tsx");
 const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
 const { PORTFOLIO } = await import("../../../../test/fixtures/workspace/parity-fixtures.ts");
-const { ProfileView } = await import("../ProfileView");
+const { ProfileView } = await import("#web/app/(app)/(social)/crew/_profile/ProfileView.tsx");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
 const { PRESET_DEFAULT_PREFS } = await import("#web/components/blast-ui/preset-prefs.ts");
@@ -50,7 +51,7 @@ test("session restoration goes from the shared skeleton directly to owner contro
         <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
         <SocialAccountContext value={{ status: pending ? "loading" : "ready", account: pending ? null : account, refresh() {} }}>
           <SocialViewerProvider getAccessToken={async () => "test"} signedIn={!pending} sessionPending={pending} callsign={pending ? null : "kai"}>
-            <HeaderExtrasProvider><PortfolioSales><ProfileView nowMs={0} profile={profile} /></PortfolioSales></HeaderExtrasProvider>
+            <HeaderExtrasProvider><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><ProfileView nowMs={0} profile={profile} /></ShellPortfolioProvider></HeaderExtrasProvider>
           </SocialViewerProvider>
         </SocialAccountContext>
         </PresetPrefsProvider>

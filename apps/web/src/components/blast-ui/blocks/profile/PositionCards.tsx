@@ -5,9 +5,9 @@ import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { ProfileListEnd } from "./ProfileBoard.tsx";
-import { tradeResults } from "#web/components/social/profile/trade-result.ts";
-import { pnlFigure } from "#web/components/social/profile/pnl-model.ts";
-import styles from "#web/components/social/profile/Profile.module.css";
+import { tradeResults } from "./trade-result.ts";
+import { pnlFigure } from "./pnl-model.ts";
+import styles from "./Profile.module.css";
 import { PnlCardButton } from "./PnlCardButton.tsx";
 
 /** Never offer a closed card for a missing balance or for unaccounted transfers. */

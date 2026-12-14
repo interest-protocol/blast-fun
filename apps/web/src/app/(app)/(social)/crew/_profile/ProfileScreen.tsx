@@ -3,7 +3,7 @@
 import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/PnlCardButton.tsx";
 
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
-import { copyProfileLink } from "./share-profile";
+import { copyProfileLink } from "#web/components/social/profile/share-profile.tsx";
 import { personName } from "@blast/core/web/format.ts";
 import clsx from "clsx";
 import { lazy, use, type ReactNode } from "react";
@@ -17,26 +17,26 @@ import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import { BoltIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { GearIcon, MailIcon, PenIcon, ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
 import { ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { ProfileCrewCard } from "./ProfileCrewCard";
-import { ProfileTools } from "#web/app/(app)/(social)/crew/_profile/ProfileTools.tsx";
-import { openProfileTool, useProfileTool } from "./profile-tool";
+import { ProfileCrewCard } from "#web/components/social/profile/ProfileCrewCard.tsx";
+import { ProfileTools } from "./ProfileTools.tsx";
+import { openProfileTool, useProfileTool } from "#web/components/social/profile/profile-tool.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 
-import { WarmAccountSettingsContext } from "../settings/use-account-settings-sync";
-import type { PositionPortfolio } from "#web/app/(app)/(social)/crew/_profile/ProfilePositions.tsx";
-import { useMutuals } from "./use-profile-data";
-import { mutualsLine } from "./profile-model";
-import { LockIcon } from "./ProfileIcons";
+import { WarmAccountSettingsContext } from "#web/components/social/settings/use-account-settings-sync.ts";
+import type { PositionPortfolio } from "./ProfilePositions.tsx";
+import { useMutuals } from "#web/components/social/profile/use-profile-data.ts";
+import { mutualsLine } from "#web/components/social/profile/profile-model.ts";
+import { LockIcon } from "#web/components/social/profile/ProfileIcons.tsx";
 import { ProfileConnectionCounts } from "./ProfileConnectionCounts";
-import { ProfileFollow } from "#web/app/(app)/(social)/crew/_profile/ProfileFollow.tsx";
+import { ProfileFollow } from "./ProfileFollow.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
 import { ProfileTabs, type ProfileHoldings } from "./ProfileTabs";
-import styles from "./Profile.module.css";
-import type { Loadable, usePeriodPnl } from "./use-profile-data";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
+import type { Loadable, usePeriodPnl } from "#web/components/social/profile/use-profile-data.ts";
 
-const CardSheet = lazy(() => import("./PnlCardSheet"));
+const CardSheet = lazy(() => import("#web/components/social/profile/PnlCardSheet.tsx"));
 
 export type ProfileScreenProfile = Omit<SocialProfile, "as_of">;
 
@@ -168,7 +168,7 @@ export function ProfileScreen({
       {closed ? (
         <PrivateNote />
       ) : (
-        <PnlCardDialog value={CardSheet}>
+        <PnlCardDialog value={props => <CardSheet {...props} />}>
           <div hidden={!!tool} className={styles.overview}>
             {recordAllowed ? <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
             <ProfileTabs

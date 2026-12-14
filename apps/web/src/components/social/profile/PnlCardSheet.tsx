@@ -9,8 +9,8 @@ import { referralPath } from "@blast/core/modules/social/referrals/contracts.ts"
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useSocialViewer } from "../SignInGate";
 import { sharePnlCardOnX } from "./pnl-card-sharing";
-import { pnlCardDescription, pnlCardPng, type PnlCard } from "./pnl-card";
-import styles from "./Profile.module.css";
+import { pnlCardDescription, pnlCardPng, type PnlCard } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
 type RenderedCard = { url: string; file: File; card: PnlCard; attempt: number; };
 

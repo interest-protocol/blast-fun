@@ -2,7 +2,7 @@ import type { HistoryEvent } from "@blast/core/web/contracts/account-history.ts"
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { atomsGrouped } from "@blast/core/web/format.ts";
-import styles from "#web/components/social/profile/Profile.module.css";
+import styles from "./Profile.module.css";
 
 const labels = { trade_buy: "Bought", trade_sell: "Sold", presale_claim: "Claimed", presale_commit: "Committed", transfer_in: "Received", transfer_out: "Sent", reward_paid: "Reward paid" };
 

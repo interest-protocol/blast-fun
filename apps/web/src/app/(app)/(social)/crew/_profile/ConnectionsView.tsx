@@ -18,16 +18,16 @@ import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { PublicError, diagnosticMessage } from "#web/lib/errors.ts";
 import type { ConnectionAccount, ConnectionTab } from "@blast/core/web/contracts/connections.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
-import { useSocialViewer } from "../SignInGate";
-import { useViewerFollowsYou, useViewerStateStore } from "../ViewerState";
-import { BackBar } from "./BackBar";
-import { ProfileFollow } from "#web/app/(app)/(social)/crew/_profile/ProfileFollow.tsx";
-import { Avatar } from "./parts";
-import { useIsOwnProfile } from "./use-profile-data";
-import { useConnectionCounts, useConnections, usePrefetchConnections } from "./use-connections";
-import { ConnectionRowsLoading } from "./ConnectionsLoading";
-import { ConnectionTabs } from "./ConnectionTabs";
-import styles from "./Connections.module.css";
+import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useViewerFollowsYou, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
+import { BackBar } from "#web/components/social/profile/BackBar.tsx";
+import { ProfileFollow } from "./ProfileFollow.tsx";
+import { Avatar } from "#web/components/social/profile/parts.tsx";
+import { useIsOwnProfile } from "#web/components/social/profile/use-profile-data.ts";
+import { useConnectionCounts, useConnections, usePrefetchConnections } from "#web/components/social/profile/use-connections.ts";
+import { ConnectionRowsLoading } from "#web/components/social/profile/ConnectionsLoading.tsx";
+import { ConnectionTabs } from "#web/components/social/profile/ConnectionTabs.tsx";
+import styles from "#web/components/social/profile/Connections.module.css";
 
 export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProfile; tab: ConnectionTab }>) {
   const own = useIsOwnProfile(profile.callsign);

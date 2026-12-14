@@ -15,7 +15,7 @@ import { fixtureDetail, fixtureId } from "../../../../../packages/core/test/fixt
 import { PresalesLoading } from "#web/components/presale-pages/PresalesLoading.tsx";
 import { SaleLoading } from "#web/components/presale-pages/SaleLoading.tsx";
 import { HomeRailLoading } from "#web/components/social/happening/HomeRailLoading.tsx";
-import { ProfileLoading } from "#web/components/social/profile/ProfileLoading.tsx";
+import { ProfileLoading } from "#web/app/(app)/(social)/crew/_profile/ProfileLoading.tsx";
 import { FeedSkeleton } from "#web/components/social/FeedSkeleton.tsx";
 import { PostLoading } from "#web/components/social/post/PostLoading.tsx";
 

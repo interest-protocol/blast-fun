@@ -5,9 +5,9 @@ import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/a
 import { PathParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
-import { ProfileView } from "../ProfileView";
+import { ProfileView } from "#web/app/(app)/(social)/crew/_profile/ProfileView.tsx";
 import { SocialViewerProvider } from "../SignInGate";
-import { ProfileLoading } from "./ProfileLoading";
+import { ProfileLoading } from "#web/app/(app)/(social)/crew/_profile/ProfileLoading.tsx";
 
 const profile = { callsign: "kai", display_name: "Kai", avatar_url: null, x_handle: null, verified: false, private: false, portfolio_public: true };
 const router: AppRouterInstance = { bfcacheId: "loading-test", push() {}, replace() {}, refresh() {}, prefetch() {}, back() {}, forward() {} };
