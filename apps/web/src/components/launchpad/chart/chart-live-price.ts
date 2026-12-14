@@ -68,13 +68,6 @@ export function useChartPriceRead(poolKey: string | null, checkpoint: number | n
   return priceCoversHeader(read, checkpoint) ? read : null;
 }
 
-/** Source progress expires independently of transport liveness or the age of the last swap. */
-export function chartPriceRemaining(provenance: Provenance, maxLagMs: number, now: number): number {
-  const { checkpoint, timestampMs, lagMs } = provenance;
-  if (checkpoint === null || timestampMs === null || lagMs === null) return 0;
-  return maxLagMs - Math.max(lagMs, now - timestampMs);
-}
-
 /** Shares the chart's accepted prices with the coin header, without another connection. */
 export function subscribeChartPrice(poolKey: string, expected: ExpectedDeployment | null, onPrice: Listener["receive"]): () => void {
   const pool = listeners.get(poolKey) ?? new Set<Listener>();

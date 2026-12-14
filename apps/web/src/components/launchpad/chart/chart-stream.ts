@@ -1,12 +1,11 @@
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { MigrationMarker, PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { tabMarketStream, type MarketStreamHub, type MarketStreamState, type MarketStreamSubscription } from "../market-stream-hub.ts";
 import type { ChartPoolRead } from "./chart-client.ts";
-import { applyChartFrame, sameChartMigration, type ChartFrame } from "./chart-live-model.ts";
-import { chartPriceRead, chartPriceRemaining, publishChartPrice, type ChartPriceRead } from "./chart-live-price.ts";
+import { applyChartFrame, chartPriceRemaining, sameChartMigration, type ChartFrame } from "./chart-live-model.ts";
+import { chartPriceRead, publishChartPrice, type ChartPriceRead } from "./chart-live-price.ts";
 import type { ChartRequest } from "./chart-model.ts";
 
 export type ChartStreamStatus = "connecting" | "streaming" | "recovering" | "reconnecting" | "unavailable" | "paused";
@@ -562,7 +561,7 @@ export class ChartStream {
   }
 
   private priceRemaining(provenance: ChartPriceRead["provenance"]): number {
-    return chartPriceRemaining(provenance, WORKLOAD_ROUTES.market.maxLagMs, this.now());
+    return chartPriceRemaining(provenance, this.now());
   }
 
   private now(): number {
