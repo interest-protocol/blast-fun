@@ -139,7 +139,16 @@ for (const frame of ["phone", "desktop"] as const) {
     await field(page, "pool_fee").evaluate(el => el.scrollIntoView({ block: "center" }));
     await visibleAboveBar(field(page, "pool_fee"));
     assert.equal(await settings.locator('img[src*="bluefin"]').count() > 0, true);
-    await field(page, "pool_fee").selectOption({ index: 0 });
+    // Finish this draft's autosave before the next browser context resets the shared fixture.
+    const poolFee = field(page, "pool_fee");
+    const nextFee = await poolFee.locator("option:not(:checked)").first().getAttribute("value");
+    assert.ok(nextFee);
+    const savedPool = page.waitForResponse(response => {
+      const request = response.request();
+      return request.method() === "PUT" && request.url().includes("/me/launches/") &&
+        request.postDataJSON()?.draft?.pool_fee === Number(nextFee);
+    });
+    await poolFee.selectOption(nextFee);
     await button(page, /^Advanced/).click();
     await settled(settings);
     assert.doesNotMatch(await button(page, /^Advanced/).innerText(), /110% total/);
@@ -148,6 +157,7 @@ for (const frame of ["phone", "desktop"] as const) {
     await settings.getByText("Fix the fees to launch.").click();
     await visibleAboveBar(settings.locator('[data-err="fee_total"]'));
     assert.equal(await button(page, /^Advanced/).getAttribute("aria-expanded"), "false");
+    assert.ok((await savedPool).ok());
     assert.deepEqual(wallet.requests(), []);
     await page.evaluate(() => window.scrollTo(0, 0));
     assert.equal(await settings.evaluate(node => document.documentElement.scrollWidth <= innerWidth && node.getBoundingClientRect().width <= 720), true);
@@ -162,6 +172,7 @@ test("creator fees offer X before Advanced and preserve a separate recipient acr
   await row.waitFor();
   assert.match(await row.textContent() ?? "", /Your wallet/);
   await row.press("Enter");
+  await settled(page.locator("[data-creator-destination]"));
   await visibleAboveBar(recipient);
   const position = (await recipient.boundingBox())!.y;
   // A locator click can scroll the segment to the viewport center before pointerdown.
@@ -170,7 +181,8 @@ test("creator fees offer X before Advanced and preserve a separate recipient acr
   assert.ok(x);
   await page.mouse.click(x.x + x.width / 2, x.y + x.height / 2);
   await field(page, "creator_fee_recipient").and(page.getByLabel("Creator X handle", { exact: true })).waitFor();
-  assert.ok(Math.abs((await recipient.boundingBox())!.y - position) < 2);
+  const moved = (await recipient.boundingBox())!.y - position;
+  assert.ok(Math.abs(moved) < 2, `Changing recipient mode moved the input by ${moved}px`);
   await recipient.fill("@bad-handle");
   await recipient.blur();
   assert.equal(await recipient.getAttribute("aria-invalid"), "true");
@@ -266,13 +278,15 @@ test("keyboard and reduced motion: links, pair search, costs, reset and saved dr
     if (url.pathname === "/api/social/me/portfolio" || url.searchParams.has("balance_coin")) reads.push(request.url());
   });
   const overview = settings.locator('dl[aria-label="Launch overview"] dd');
-  const fdvs = overview.locator('[title="SUI"]');
-  await fdvs.nth(1).waitFor();
-  const opening = await overview.first().innerText();
+  const amounts = () => overview.evaluateAll(rows => rows.slice(0, 2).map(row => row.firstChild?.textContent?.trim()));
+  await overview.nth(1).locator('[title="SUI"]').waitFor();
+  const [opening, graduation] = await amounts();
   await choosePair(page, "USDC");
   await overview.nth(1).locator('[title="USDC"]').waitFor();
   assert.equal(await overview.first().locator('[title="USDC"]').count(), 1);
-  assert.notEqual(await overview.first().innerText(), opening);
+  const [newOpening, newGraduation] = await amounts();
+  assert.notEqual(newOpening, opening);
+  assert.notEqual(newGraduation, graduation);
   assert.equal(await overview.last().locator('[title="SUI"]').count(), 1, "publishing still requires SUI");
   assert.match(await balance.textContent() ?? "", /25 USDC/);
   assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in USDC");
