@@ -8,7 +8,7 @@
 }
 :global([data-blast-ui]) .lc-page > :global([data-page-head]) { align-items: center; flex-wrap: wrap; gap: .5rem; min-height: 4.25rem; }
 :global([data-blast-ui]) .lc-page > :global([data-page-head]) h1 { font-size: clamp(1.5rem, 5vw, 1.75rem); line-height: 1.15; }
-:global([data-blast-ui]) .lc-page .lc-reset { --control-height: 2.75rem; justify-self: start; margin-block: .5rem; }
+:global([data-blast-ui]) .lc-page .lc-reset { justify-self: start; margin-block: .25rem; }
 .lc-coin { display: flex; align-items: center; gap: .75rem; font-size: .9375rem; font-weight: 700; }
 .lc-coin > b { min-width: 0; overflow-wrap: anywhere; }
 .lc-coin a { display: grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; color: var(--muted); border-radius: var(--rd-m); }

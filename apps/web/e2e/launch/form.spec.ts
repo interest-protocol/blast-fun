@@ -164,7 +164,12 @@ test("creator fees offer X before Advanced and preserve a separate recipient acr
   await row.press("Enter");
   await visibleAboveBar(recipient);
   const position = (await recipient.boundingBox())!.y;
-  await button(page, /^X account$/).click();
+  // A locator click can scroll the segment to the viewport center before pointerdown.
+  // Tap the already visible button so the measurement covers only the app's movement.
+  const x = await button(page, /^X account$/).boundingBox();
+  assert.ok(x);
+  await page.mouse.click(x.x + x.width / 2, x.y + x.height / 2);
+  await field(page, "creator_fee_recipient").and(page.getByLabel("Creator X handle", { exact: true })).waitFor();
   assert.ok(Math.abs((await recipient.boundingBox())!.y - position) < 2);
   await recipient.fill("@bad-handle");
   await recipient.blur();
@@ -260,7 +265,15 @@ test("keyboard and reduced motion: links, pair search, costs, reset and saved dr
     const url = new URL(request.url());
     if (url.pathname === "/api/social/me/portfolio" || url.searchParams.has("balance_coin")) reads.push(request.url());
   });
+  const overview = settings.locator('dl[aria-label="Launch overview"] dd');
+  const fdvs = overview.locator('[title="SUI"]');
+  await fdvs.nth(1).waitFor();
+  const opening = await overview.first().innerText();
   await choosePair(page, "USDC");
+  await overview.nth(1).locator('[title="USDC"]').waitFor();
+  assert.equal(await overview.first().locator('[title="USDC"]').count(), 1);
+  assert.notEqual(await overview.first().innerText(), opening);
+  assert.equal(await overview.last().locator('[title="SUI"]').count(), 1, "publishing still requires SUI");
   assert.match(await balance.textContent() ?? "", /25 USDC/);
   assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in USDC");
   for (const symbol of ["WAL", "DEEP"]) {
@@ -427,9 +440,10 @@ for (const frame of ["phone", "desktop"] as const) {
       assert.ok(await form.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await checkComposition(card);
       await action.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
-      const nav = await page.locator("[data-shell-tabbar]").boundingBox();
+      const nav = await page.locator("[data-shell-tabbar]").evaluateAll(nodes => nodes[0]?.getBoundingClientRect().top);
+      if (frame === "phone") assert.ok(nav, "Home navigation is present on mobile");
       const rect = (await action.boundingBox())!;
-      assert.ok(rect.y >= 0 && rect.y + rect.height <= (nav?.y ?? height), `${width}: Launch must clear the navigation`);
+      assert.ok(rect.y >= 0 && rect.y + rect.height <= (nav ?? height), `${width}: Launch must clear the navigation`);
     }
   });
 }

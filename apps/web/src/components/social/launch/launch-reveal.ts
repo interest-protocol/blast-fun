@@ -30,10 +30,23 @@ export function revealControl(id: string) {
     const panel = document.getElementById(id);
     if (!panel || panel.closest("[inert]")) return;
     const first = panel.querySelector<HTMLElement>("input:not([type=hidden]), textarea, select, button");
-    if (first) afterPanelsOpen(first, () => first.scrollIntoView?.({
-      block: "nearest",
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    }));
+    if (first) afterPanelsOpen(first, () => {
+      const bounds = first.getBoundingClientRect();
+      if (!bounds.height) return;
+      const nav = document.querySelector("[data-shell-tabbar]")?.getBoundingClientRect();
+      const bottom = Math.min(window.innerHeight, nav?.height ? nav.top : window.innerHeight) - 16;
+      // The recipient selector and the address it edits should appear together.
+      const group = panel.querySelector("[data-creator-destination]");
+      // Leave room for two lines of validation below the wallet or handle.
+      const end = group ? group.getBoundingClientRect().bottom + 2.5 * parseFloat(getComputedStyle(group).fontSize) : bounds.bottom;
+      const top = bounds.top - 76;
+      const delta = Math.min(top, Math.max(0, end - bottom));
+      if (!delta) return;
+      window.scrollBy({
+        top: delta,
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    });
   });
 }
 

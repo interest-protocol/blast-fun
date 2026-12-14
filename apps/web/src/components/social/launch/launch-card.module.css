@@ -266,7 +266,7 @@
 }
 .fields, .poolFields, .feeFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1.5rem; align-items: start; }
 .provider { display: flex; min-height: 2.75rem; align-items: center; }
-.disclosures { border-block-start: 1px solid var(--hair); padding-block-start: .25rem; }
+.disclosures { overflow-anchor: none; border-block-start: 1px solid var(--hair); padding-block-start: .25rem; }
 .advanced + .advanced { margin-top: .25rem; padding-top: .25rem; border-top: 1px solid var(--hair); }
 .tabs { justify-content: space-around; border-bottom: 1px solid var(--hair); }
 .tabs [role="tab"] { flex: 1; min-height: 2.75rem; justify-content: center; }
@@ -316,6 +316,12 @@
   .advValue { font-size: .75rem; }
   .advanced [data-advanced-panel] { padding-inline: 0; }
 }
+@container (max-width: 18rem) {
+  .summary { grid-template-columns: 1fr 1.3fr .8fr; gap: .25rem; }
+  .buy label span { display: none; }
+  .disclosures .advanced .advToggle { gap: .5rem; padding-inline: .5rem; min-height: 3.5rem; }
+  .disclosures .waitRow { height: 3.5rem; }
+}
 @media (prefers-reduced-motion: reduce) {
   .coin, .advToggle [data-ui-chevron] { transition: none; }
   .coin:active { transform: none; }
@@ -324,12 +330,11 @@
   .finish { border-top-color: var(--ink-2); }
 }
 .waitLogo { width: 100%; aspect-ratio: 1; }
-.waitPair { height: 2.75rem; width: min(45%, 12rem); }
+.waitPair { height: 52px; width: min(45%, 12rem); }
 .waitRow { height: 3.375rem; width: 100%; }
-.waitAction { height: 3.25rem; width: 100%; }
+.waitAction { height: 48px; width: 100%; }
 @media (pointer: coarse) {
   /* Avoid iOS focus zoom while allowing larger text settings to scale. */
-  .card .waitAction { height: 52px; }
   .names .waitInput { height: 44px; }
 }
 .waitInput { width: 100%; height: 2.75rem; }
