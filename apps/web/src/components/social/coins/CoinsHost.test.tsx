@@ -2,6 +2,7 @@ import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { CoinTradeRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -91,14 +92,15 @@ async function mount(t: TestContext, {
     globalThis.fetch = originalFetch;
   });
   const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }) };
-  await act(async () => root.render(withQueryClient(client, <ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><EntryPoints inline={inline} showWalletCard={showWalletCard} /></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider>)));
+  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><EntryPoints inline={inline} showWalletCard={showWalletCard} /></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
+  await render(null);
   const click = async (label: string, selector = "button") => {
     const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find((element) => element.textContent.startsWith(label) || element.getAttribute("aria-label")?.startsWith(label));
     assert.ok(button, `${label} is available`);
     await act(async () => button.click());
     await act(async () => settleQueries(client));
   };
-  return { motion, click, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
+  return { motion, click, render, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
 }
 
 test("an unheld trending coin opens its trade without a balance", async (t) => {
@@ -254,7 +256,7 @@ test("an inline sale form keeps the global sheet actions and does not steal focu
   assert.match(panel.querySelector('[data-coin-pick="out"]')?.textContent ?? "", new RegExp(sale.symbol));
   assert.equal(panel.querySelector('[role="dialog"], dialog'), null);
   assert.equal(panel.contains(document.activeElement), false, "page load leaves keyboard focus in place");
-  const input = panel.querySelector<HTMLInputElement>("input")!;
+  const input = panel.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   await act(async () => { setInputValue(input, "12"); input.dispatchEvent(testEvent("input")); });
   await act(async () => {
     const picker = panel.querySelector<HTMLButtonElement>('[data-coin-pick="in"]')!;
@@ -264,10 +266,10 @@ test("an inline sale form keeps the global sheet actions and does not steal focu
   assert.equal(document.activeElement, panel.querySelector('[aria-label="Search coins"]'), "the page picker focuses search");
   await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click());
   assert.equal(document.activeElement, panel.querySelector('[data-coin-pick="in"]'), "Back restores focus in the page form");
-  assert.equal(panel.querySelector<HTMLInputElement>("input")!.value, "12", "the page picker preserves the amount");
+  assert.equal(panel.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value, "12", "the page picker preserves the amount");
   await click("Header Fund");
   assert.equal(document.querySelector('[role="dialog"] h2')?.textContent, "Fund");
-  assert.equal(panel.querySelector<HTMLInputElement>("input")!.value, "12", "opening another shell flow preserves the page draft");
+  assert.equal(panel.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value, "12", "opening another shell flow preserves the page draft");
   await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] [aria-label="Close"]')!.click());
   await act(async () => motion.finishAll());
   await click("Header Swap");
@@ -281,6 +283,22 @@ test("an inline sale form keeps the global sheet actions and does not steal focu
   assert.equal(document.activeElement, dialog.querySelector('[data-coin-pick="in"]'), "picker Back restores focus in the sheet");
 });
 
+
+test("a mobile Sell request selects the graduated coin once and never overrides manual changes", async (t) => {
+  const { render } = await mount(t, { inline: "graduated" });
+  const side = (name: string) => [...document.querySelectorAll<HTMLElement>('[aria-label="Trade direction"] [role="radio"]')]
+    .find(button => button.textContent === name);
+  await waitFor(() => side("Buy"), "initial trading side");
+  const sell = { side: "sell" } as const;
+  await render(sell);
+  assert.equal(side("Sell")?.getAttribute("aria-checked"), "true");
+  assert.match(document.querySelector('[data-inline-trade] [data-coin-pick="in"]')?.textContent ?? "", /GRAD/);
+  await act(async () => side("Buy")!.click());
+  await render(sell);
+  assert.equal(side("Buy")?.getAttribute("aria-checked"), "true");
+  await render({ side: "sell" });
+  assert.equal(side("Sell")?.getAttribute("aria-checked"), "true");
+});
 
 test("a graduated page uses the shared swap with both coin pickers, Buy and Sell, and independent shell actions", async (t) => {
   const { click } = await mount(t, { inline: "graduated" });
@@ -296,11 +314,11 @@ test("a graduated page uses the shared swap with both coin pickers, Buy and Sell
   await act(async () => sui.click());
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /SUI/);
   assert.match(panel.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /GRAD/);
-  const directions = panel.querySelectorAll<HTMLButtonElement>('[aria-label="Trade direction"] button');
+  const directions = panel.querySelectorAll<HTMLButtonElement>('[aria-label="Trade direction"] [role="radio"]');
   assert.deepEqual(Array.from(directions, button => button.textContent), ["Buy", "Sell"]);
-  assert.equal(directions[0]?.getAttribute("aria-pressed"), "true");
+  assert.equal(directions[0]?.getAttribute("aria-checked"), "true");
   await act(async () => directions[1]!.click());
-  assert.equal(directions[1]?.getAttribute("aria-pressed"), "true");
+  assert.equal(directions[1]?.getAttribute("aria-checked"), "true");
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /GRAD/);
   assert.match(panel.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /SUI/);
   await click("Header Swap");

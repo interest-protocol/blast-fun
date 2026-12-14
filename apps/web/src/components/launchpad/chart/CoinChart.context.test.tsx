@@ -185,7 +185,7 @@ for (const { title, scenario } of cases) {
       </WalletTradesProvider>
     </AppRouterContext>));
     const intervals = () => container.querySelector('[aria-label="Candle interval"]')!;
-    const selected = () => intervals()?.querySelector('[aria-pressed="true"]')?.textContent;
+    const selected = () => intervals()?.querySelector('[role="radio"][aria-checked="true"]')?.textContent;
     if (scenario === "expiredSeed") {
       const plot = await waitFor(() => container.querySelector<HTMLElement>("[data-kline-plot]"), "inspectable history");
       assert.ok(requested > 0);
