@@ -247,6 +247,8 @@ test("stale needs a reader whose pongs carry market_checkpoint, and clears on pr
   t.mock.timers.tick(4_000);
   sockets[0]!.receive({ type: "pong", market_checkpoint: 5 });
   assert.deepEqual(browser.statuses().at(-1), { state: "stale" });
+  const late = join("activity=true");
+  assert.deepEqual(late.statuses().at(-1), { state: "stale" }, "joining mid-outage cannot hide stale data");
   t.mock.timers.tick(4_000);
   sockets[0]!.receive({ type: "pong", market_checkpoint: 6 });
   assert.deepEqual(browser.statuses().at(-1), { state: "fresh" });
