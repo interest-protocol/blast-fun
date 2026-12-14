@@ -12,6 +12,7 @@ import type { LaunchpadChain } from "../transaction/preflight";
 import type { LaunchpadSigner } from "../transaction/signer";
 import { DEFAULT_SLIPPAGE_BPS, freshTrade } from "./amount";
 import { readCompletedTrade, type CompletedTrade } from "./completed-trade";
+import type { Curve } from "./curve-read";
 import { curveTradeAdapter, type CurveTradeInput, type TradeDirection } from "./curve-adapter";
 
 import { completionDiagnostics, createCurveDiagnosticsReporter, curveDiagnostics, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
@@ -50,6 +51,7 @@ export function createCurveTradeControllers({
   chain,
   signers,
   launchId,
+  onFreshCurve,
   commitOutcome = commitSignedOutcome,
   captureReceipt,
 }: Readonly<{
@@ -57,13 +59,22 @@ export function createCurveTradeControllers({
   chain: LaunchpadChain;
   signers: SignerSource;
   launchId: string;
+  onFreshCurve?: (curve: Curve) => void;
   commitOutcome?: (outcome: OutcomeReport) => void;
   captureReceipt?: (direction: TradeDirection, signer: LaunchpadSigner) => ReturnType<CaptureReceipt>;
 }>): Controllers {
-  const create = (direction: TradeDirection) =>
-    createActionController({
+  const create = (direction: TradeDirection) => {
+    const adapter = curveTradeAdapter(direction);
+    return createActionController({
       canSubmit,
-      adapter: curveTradeAdapter(direction),
+      adapter: onFreshCurve ? {
+        ...adapter,
+        async readFresh(context) {
+          const fresh = await adapter.readFresh(context);
+          if (fresh.value) onFreshCurve(fresh.value.curve);
+          return fresh;
+        },
+      } : adapter,
       chain,
       signers,
       input: { launchId, direction, amount: "", slippageBps: DEFAULT_SLIPPAGE_BPS },
@@ -71,6 +82,7 @@ export function createCurveTradeControllers({
       captureReceipt: (signer) => captureReceipt?.(direction, signer),
       ...(direction === "buy" ? { onSigned: commitSignedBuy(commitOutcome) } : {}),
     });
+  };
   return { buy: create("buy"), sell: create("sell") };
 }
 

@@ -101,6 +101,16 @@ test("quick trades read both balances while the fresh launch is still in flight"
   assert.equal(h.counts.signatures, 0);
 });
 
+test("a stale direct-buy quote token stops before simulation or signing", async () => {
+  const fixture = createTradeFixtureChain();
+  const h = harness({ balanceTypes: { quoteType: SOCIAL_TRADE_BASE_COINS.usdc, memeType: TRADE_MEME_TYPE } }, { fixture, kind: "privy" });
+  const state = await review(h);
+  assert.equal(state.phase, "blocked");
+  assert.equal(state.block.code, "fresh-read-unavailable");
+  assert.equal(fixture.calls.simulate, 0);
+  assert.equal(h.counts.signatures, 0);
+});
+
 test("a different coin on the fresh launch blocks a quick trade before signing", async () => {
   const fixture = createTradeFixtureChain();
   const h = harness({ balanceTypes: { quoteType: fixture.state.quoteType, memeType: SOCIAL_TRADE_BASE_COINS.usdc } }, { fixture, kind: "privy" });
