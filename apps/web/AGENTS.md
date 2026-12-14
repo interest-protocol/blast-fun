@@ -39,6 +39,11 @@ calmer wording here. Use the
 [design system](../../docs/design-system/BLAST-DESIGN-SYSTEM.md) for layout and
 other design decisions.
 
+Follow [Grouping and dividers](../../docs/design-system/BLAST-DESIGN-SYSTEM.md#grouping-and-dividers)
+on every route. Use space for hierarchy and let short screens scroll. Run
+`composition.test.ts` and check open and closed states in the browser. Explain
+any structural line or nested surface in review, including the boundary it marks.
+
 For inline address and creator bylines, use
 [`CopyAddress`](src/components/blast-ui/CopyAddress.tsx). Its leading icon, label,
 and shortened value are one copy button with shared hover, focus, and feedback.

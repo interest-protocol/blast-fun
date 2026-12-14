@@ -7,6 +7,7 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
 import type { ReactNode } from "react";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
+import { PendingStatus } from "../../../Skeleton.tsx";
 import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { HelmetLogo } from "./phone-icons.tsx";
@@ -57,18 +58,15 @@ export function PhoneHeader({ homeHref, wallet, walletSwitcher, status, accountS
       <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
         <HelmetLogo />
       </Link>
-      {status}
+      {status ?? (accountState === "loading" && <span aria-hidden="true" className={styles.statusSlot} />)}
       <span className={styles.spacer} />
       <div className={accountState ? styles.account : undefined} data-header-account={accountState}>
-        {accountState === "loading" ? (
-          <><span data-header-wallet=""><HeaderWalletSkeleton /></span><HeaderWalletSkeleton /></>
+        {accountState === "loading" || switchingWallet ? (
+          <PendingWallet switching={switchingWallet} />
         ) : wallet ? (
           <>
             {walletSwitcher}
-            <Button {...touchPress} disabled={switchingWallet} focusableWhenDisabled aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} className="mp press num" onClick={onWallet}>
-              <span className="mp-v">{wallet.value ?? "Wallet"}</span>
-              {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
-            </Button>
+            <WalletButton onWallet={onWallet} wallet={wallet} walletOpen={walletOpen} />
           </>
         ) : (
           <Button {...touchPress} className="mp press" data-header-sign-in="" disabled={accountState === "guest-pending"} focusableWhenDisabled onClick={onSignIn}>
@@ -80,3 +78,27 @@ export function PhoneHeader({ homeHref, wallet, walletSwitcher, status, accountS
   );
 }
 
+function PendingWallet({ switching }: Readonly<{ switching: boolean }>) {
+  return (
+    <>
+      <span data-header-wallet="loading">
+        <HeaderWalletSkeleton />
+        <PendingStatus label={switching ? "Switching wallets" : "Loading wallet"} />
+      </span>
+      <HeaderWalletSkeleton />
+    </>
+  );
+}
+
+function WalletButton({ wallet, walletOpen, onWallet }: Readonly<{
+  wallet: PhoneWallet;
+  walletOpen: boolean;
+  onWallet?: () => void;
+}>) {
+  return (
+    <Button {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} className="mp press num" onClick={onWallet}>
+      <span className="mp-v">{wallet.value ?? "Wallet"}</span>
+      {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
+    </Button>
+  );
+}

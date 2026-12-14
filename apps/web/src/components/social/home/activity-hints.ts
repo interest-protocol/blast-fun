@@ -51,7 +51,7 @@
  */
 
 import type { MetricFields } from "@blast/core/lib/metrics.ts";
-import { BALANCE_EVENT_SLOT, compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
+import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { parseInfraProvenance } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { DEPLOYMENT_NETWORKS } from "@blast/core/web/launchpad-read.ts";
 import { MARKET_STREAM_BUDGET, MARKET_STREAM_PATH } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -198,13 +198,12 @@ export class ActivityHints {
   /** The engine refused (not mainnet, no topic) or the browser did: no reconnect until the surfaces start over. */
   #refused = false;
   readonly #seen = new Set<string>();
-  readonly #dexBuys = new Set<string>();
   readonly #connectionListeners = new Set<() => void>();
   readonly #hintListeners = new Set<(hint: FreshnessHint) => void>();
 
   /**
-   * Every new cue after dropping repeats and mirrored balance residuals, before any surface coalesces reads.
-   * For decoration only. A surface subscription opens the socket.
+   * Every new hint as it arrives: after the repeat check, before any surface's filter or coalescer, so no hint in
+   * a burst is lost. For a cue only (Home's buy cue), never data. It does not open the socket: a surface does.
    */
   subscribeHints = (listener: (hint: FreshnessHint) => void): (() => void) => {
     this.#hintListeners.add(listener);
@@ -351,24 +350,6 @@ export class ActivityHints {
     this.#look("connect", { ...(catchUp ? { catchUp: true } : {}), ...(reconnect ? { reconnect: true } : {}) });
   }
 
-  // A routed buy can leave a token fee and the full intermediate quote after the
-  // indexer subtracts the DEX fill. Its later balance residual then looks like a
-  // sale. Ignore only that exact mirror for cues. Both rows still trigger reads.
-  #mirroredSell(trade: Selected["trade"]): boolean {
-    if (!trade?.actor || !trade.coinType || !trade.quoteType || !trade.quoteAtoms || !trade.timestampMs) return false;
-    const [checkpoint, tx, event, part] = trade.cursor.split(":");
-    const buy = trade.kind === "trade_buy" && (trade.venue === "cetus" || trade.venue === "bluefin")
-      && event !== BALANCE_EVENT_SLOT && part === "0";
-    const residual = trade.kind === "trade_sell" && event === BALANCE_EVENT_SLOT && part !== "0"
-      && !trade.venue && !trade.usd && !trade.fees;
-    if (!buy && !residual) return false;
-    const key = JSON.stringify([checkpoint, tx, trade.actor, trade.coinType, trade.quoteType, trade.quoteAtoms, trade.timestampMs]);
-    if (residual) return this.#dexBuys.has(key);
-    this.#dexBuys.add(key);
-    if (this.#dexBuys.size > REMEMBERED) this.#dexBuys.delete(this.#dexBuys.values().next().value as string);
-    return false;
-  }
-
   #hint(frame: Readonly<Record<string, unknown>>): void {
     const key = hintKey(frame);
     if (key !== null) {
@@ -379,7 +360,7 @@ export class ActivityHints {
     this.#metric({ event: "hint", kind: String(frame.type) });
     // A malformed hint is still a look; only a well-formed one selects reads.
     const selected = selectedBy(hintOf(frame));
-    if (this.#phase === "live" && this.#deps.visible() && this.#hintListeners.size > 0 && !this.#mirroredSell(selected.trade)) {
+    if (this.#phase === "live" && this.#deps.visible() && this.#hintListeners.size > 0) {
       const hint: FreshnessHint = Object.freeze({ atMs: this.#deps.now(), cause: "hint", ...selected });
       for (const listener of this.#hintListeners) {
         try { listener(hint); } catch { /* A cue's failure never costs a surface its look. */ }
@@ -487,7 +468,6 @@ export class ActivityHints {
     this.#connected = false;
     this.#catchUp = false;
     this.#seen.clear();
-    this.#dexBuys.clear();
   }
 }
 

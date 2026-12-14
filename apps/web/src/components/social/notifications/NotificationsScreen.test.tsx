@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
 import type { SocialNotification } from "@blast/core/modules/social/contracts/notifications.ts";
 import type { AccessTokenSource } from "../social-fetch.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { act, StrictMode } = await import("react");
@@ -148,7 +148,7 @@ test("the page is notifications and nothing else: no vesting reminder, and no ho
   assert.equal(page.unread(), 0);
   // Jose, 2026-12-11: V2 has no vesting, and notifications is notifications.
   assert.doesNotMatch(page.container.textContent ?? "", /vesting/i);
-  assert.match(page.container.textContent ?? "", /Nothing yet/);
+  assert.match(page.container.textContent ?? "", /No notifications yet/);
   // The screen no longer polls the holdings read for a reminder it does not draw: the
   // fetch stub answers the notification routes only, so any other read fails this test.
 
@@ -331,20 +331,19 @@ test("a seen answer from the previous account cannot write the new account's unr
 
 test("a revisit keeps a known empty notifications page through refresh and refresh failure", async (t) => {
   const page = await mount(t, true);
-  assert.match(page.container.textContent!, /Nothing yet/);
+  assert.match(page.container.textContent!, /No notifications yet/);
   await page.navigate();
   page.holdRefresh();
   await page.render("a", undefined, true, false);
-  assert.match(page.container.textContent!, /Nothing yet/);
+  assert.match(page.container.textContent!, /No notifications yet/);
   assert.equal(page.container.querySelector('[aria-label="Loading notifications"]'), null);
   await act(async () => {
     page.requests[0]!.answer(Response.json({ error: { code: "unavailable" } }, { status: 503 }));
   });
-  for (let attempt = 0; attempt < 50 && !page.container.textContent?.includes("Notifications couldn’t refresh"); attempt++) {
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-  }
-  assert.match(page.container.textContent!, /Nothing yet/);
-  assert.match(page.container.textContent!, /Code: unavailable/);
+  const error = await waitFor(() => [...page.container.querySelectorAll("[data-sonner-toast]")].find((row) =>
+    row.textContent?.includes("Review it and retry.")), "the failed refresh offers recovery");
+  assert.match(page.container.textContent!, /No notifications yet/);
+  assert.doesNotMatch(error.textContent!, /Code:|unavailable/);
 });
 
 test("a late seen answer after unmount cannot write the shared unread cache", async (t) => {

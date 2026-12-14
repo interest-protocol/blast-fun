@@ -5,7 +5,7 @@ import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../../../../test/fixtures/social/feed-fixtures.ts";
 import { presaleHref } from "../../feed-ui/shell-bridge-model.ts";
-import { homePost, newestAt, railCalls, railTalk, shownItems, sortPosts, type LiveCoin, type PostContext } from "./posts-model.ts";
+import { groupTrades, homePost, newestAt, railCalls, railTalk, shownItems, sortPosts, type LiveCoin, type PostContext } from "./posts-model.ts";
 
 const MIN = 60_000;
 const SALE = fixturePresale();
@@ -124,4 +124,26 @@ test("pins show only while pinnable, and new posts count from the newest unpinne
   const input = Object.freeze([...rows].reverse());
   assert.deepEqual(shownItems(input, FIXTURE_NOW), rows.slice(1), "only visible posts, newest first");
   assert.deepEqual(input, [...rows].reverse(), "sorting leaves the source feed intact");
+});
+
+test("only consecutive automatic trades of the same sale fold, in the chosen order", () => {
+  const other = fixturePresale({ presale_id: `0x${"cf".repeat(32)}`, symbol: SALE.symbol });
+  const trade = (n: number, patch: Partial<FeedItem> = {}) => post(feedItem({
+    kind: "trade_buy", why: null, entry_id: `a:${n}:1:0:0`, ...patch,
+  }));
+  const rows = [
+    trade(1), trade(2, { kind: "trade_sell" }), trade(3, { presale: other }),
+    trade(4), trade(5, { why: feedItem().why }), trade(6), trade(7, { pinned: true }),
+    trade(8), trade(9, { kind: "presale_commit", call: true }), trade(10), trade(11),
+  ];
+  const ids = rows.map((row) => row.view.id);
+  const closed = groupTrades(rows, new Set());
+  assert.deepEqual(closed.map((row) => row.id), ids.filter((_, n) => n !== 1 && n !== 10));
+  assert.deepEqual(closed[0]?.moreTrades, { count: 1, buys: 1, open: false });
+  const open = groupTrades(rows, new Set([ids[0]!]));
+  assert.deepEqual(open.map((row) => row.id), ids.slice(0, -1));
+  assert.deepEqual(open[0]?.moreTrades, { count: 1, buys: 1, open: true });
+  assert.equal(open[1], rows[1]?.view);
+  assert.equal(railTalk(rows)[0]?.trades, 7);
+  assert.match(railTalk(rows)[0]!.label, /3 posts · 7 trades/);
 });

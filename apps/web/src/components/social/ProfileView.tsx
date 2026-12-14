@@ -13,7 +13,7 @@ import { ProfileScreen, type ProfileScreenProfile } from "./profile/ProfileScree
 import { markWallet } from "./profile/wallet-mark";
 import { shareProfile } from "./profile/share-profile";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
-import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
+import { useAccountSwitchPending } from "./use-header-account-state";
 import { useShellMoney } from "./ShellDesktopHeader";
 import { useAccountRecord, usePeriodPnl, useAmountsHidden, useProfileOwnership, usePublicPortfolio, usePublicPnl, useWalletPnl } from "./profile/use-profile-data";
 import { ProfileSkeleton } from "./profile/ProfileSkeleton";
@@ -123,10 +123,7 @@ export function ProfileView({
 
 function OwnerProfile(props: ComponentProps<typeof ProfileScreen>) {
   const switchingWallet = useAccountSwitchPending();
-  const accountState = useHeaderAccountState();
-  const { portfolio, money, runners } = useShellMoney(props.data.trading === true, {
-    accountState, switchingWallet, signedIn: true,
-  }, true);
+  const { portfolio, money, runners } = useShellMoney(props.data.trading === true, true);
   usePublishHeaderExtras({ buy: null, money });
   const snapshot = useWalletPnl(portfolio.address);
   const pnl = snapshot.status === "ready" ? { ...snapshot, value: markWallet(snapshot.value, portfolio.liveMarks) } : snapshot;

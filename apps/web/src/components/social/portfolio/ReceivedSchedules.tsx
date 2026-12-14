@@ -9,6 +9,7 @@ import { walletVestingSchedulesSchema } from "@blast/core/modules/vesting/respon
 import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
+import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { displayVestingAmount } from "#web/components/vesting/amount-display.ts";
 import { scheduleState } from "#web/components/vesting/detail-schedule.ts";
@@ -55,7 +56,7 @@ export function ReceivedSchedules({ nowMs, hasSchedule, hidden, scope }: Readonl
     <Segmented label="Vesting schedules" options={FILTERS} value={filter} onChange={setFilter} />
     {read.isError ? <ClaimsLoadError compact message={publicErrorMessage(read.error)} retry={() => void read.refetch()} title="Your schedules could not load" /> : null}
     {read.isError || schedules !== undefined ? null : <PendingPanel label="Loading your schedules" />}
-    {schedules?.length === 0 ? <EmptyState compact heading={3} title="No matching schedules" /> : null}
+    {schedules?.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="No matching schedules">Schedules for the active wallet appear here.</EmptyState> : null}
     {read.data?.schedules.length === 200 ? <p>Showing matches from the latest 200 schedules.</p> : null}
     {schedules?.length ? <div className={rowStyles.pfList}>
       {schedules.map((schedule) => <ScheduleRow direction={filter === "history" ? roleOf(schedule, scope) : null} hidden={hidden} key={schedule.schedule_id} nowMs={nowMs} schedule={schedule} />)}

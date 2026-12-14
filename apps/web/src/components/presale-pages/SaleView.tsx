@@ -1,5 +1,6 @@
 "use client";
 
+import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { useCommitmentCues } from "./use-commitment-cues.ts";
@@ -670,6 +671,20 @@ function followedBackerRows(sale: SocialPresaleDetail["presale"], entry: SocialP
   }));
 }
 
+function BackersEmpty({ followingOnly, overOneK, onFilter }: Readonly<{
+  followingOnly: boolean;
+  overOneK: boolean;
+  onFilter: (key: "following" | "big") => void;
+}>) {
+  const filtered = followingOnly || overOneK;
+  const reset = () => {
+    if (followingOnly) onFilter("following");
+    if (overOneK) onFilter("big");
+  };
+  return <EmptyState compact icon={<PeopleIcon />} role="status" title={filtered ? "No backers fit these filters" : "No backers to show"}
+    action={filtered && <Button onClick={reset}>Show all backers</Button>} />;
+}
+
 function BackersTable({
   detail,
   entry,
@@ -727,7 +742,9 @@ function BackersTable({
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td className={cx("muted")} colSpan={7}>No backers match.</td></tr>
+              <tr><td colSpan={7}>
+                <BackersEmpty followingOnly={followingOnly} overOneK={overOneK} onFilter={onFilter} />
+              </td></tr>
             ) : shown.map((row, index) => (
               <BackerRow following={!!row.account && followed.has(row.account.callsign)} key={row.wallet} now={agoNow} rank={index + 1} row={row} sale={detail.presale} />
             ))}
@@ -793,7 +810,7 @@ function BackerRow({ following, now, rank, row, sale }: Readonly<{
 }
 
 function Theses({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  if (detail.theses.length === 0) return <EmptyState title="No thesis yet" />;
+  if (detail.theses.length === 0) return <EmptyState icon={<PeopleIcon />} title="No thesis yet">Be the first to share your take on this presale.</EmptyState>;
   return (
     <div className={cx("theses")}>
       {detail.theses.map((thesis) => (
@@ -851,7 +868,7 @@ function subline(item: FeedItem, detail: SocialPresaleDetail): string | null {
 function ActivityRows({ detail, now, items, empty = "No activity yet" }: Readonly<{ detail: SocialPresaleDetail; now: number; items?: readonly FeedItem[]; empty?: string }>) {
   const agoNow = useAgoClock(now);
   const activity = items ?? detail.activity;
-  if (activity.length === 0) return <EmptyState title={empty} />;
+  if (activity.length === 0) return <EmptyState icon={<PeopleIcon />} title={empty}>New updates for this presale will appear here.</EmptyState>;
   const sale = detail.presale;
   return (
     <div className={cx("fr-list act-list")}>

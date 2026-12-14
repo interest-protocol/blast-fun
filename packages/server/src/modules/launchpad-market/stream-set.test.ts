@@ -47,7 +47,7 @@ function harness(options: { maxClients?: number; prices?: DisplayPriceReader } =
     sockets.push(new Socket());
     return sockets.at(-1)!;
   }, { network: "mainnet", deployment: fingerprint }, options.prices, options.maxClients);
-  const join = (query: string) => {
+  const join = (query: string, wideSets = false) => {
     const events: Event[] = [];
     const sink = { full: false };
     const result = relay.subscribe(new Request(`https://frontend.test/api/launchpad/market/stream?${query}`), {
@@ -58,7 +58,7 @@ function harness(options: { maxClients?: number; prices?: DisplayPriceReader } =
         return true;
       },
       close: () => {},
-    });
+    }, { wideSets });
     assert.ok(!(result instanceof Response), "admitted");
     /** The browser stops reading: the next send is refused and the relay drops the client. */
     const fill = () => { sink.full = true; };
@@ -192,6 +192,40 @@ test("presale P1 -> P2 -> none moves the client and pongs the new presale", () =
   sockets[0]!.receive(swap(P2, 23));
   assert.deepEqual(presales(), [P1, P2]);
   assert.equal(pongs().length, before + 1, "no pong for a removal");
+  client.sub.stop();
+});
+
+test("only scoped sockets see wide sets before and after the reader comes online", () => {
+  const { sockets, join, hello } = harness();
+  const pair = () => [join("activity=true"), join("activity=true", true)];
+  const early = pair();
+  hello(sockets[0]!);
+  for (const clients of [early, pair()]) {
+    const flags = clients.map(({ events }) => events.find(({ data }) => data.type === "hello")?.data.wide_sets);
+    assert.deepEqual(flags, [undefined, true]);
+    for (const client of clients) client.sub.stop();
+  }
+});
+
+test("a full grid receives every visible price in bounded frames from one read", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const priceCoins = Array.from({ length: 52 }, (_, i) => `0x${i.toString(16).padStart(64, "0")}::coin::COIN`);
+  const prices = priceCoins.map((coin_type) => ({ coin_type, usd_price: "0.05", as_of_ms: 10_000 }));
+  let reads = 0;
+  const { sockets, join, hello } = harness({ prices: async () => ({ checkpoint: ++reads, prices }) });
+  const client = join("activity=true", true);
+  hello(sockets[0]!);
+  client.sub.set({ pools: [], priceCoins, presale: null });
+  t.mock.timers.tick(1);
+  await new Promise((resolve) => setImmediate(resolve));
+  const batches = client.events.filter(({ event }) => event === "prices").map(({ data }) => data.prices as typeof prices);
+  assert.equal(reads, 1);
+  assert.deepEqual(batches.map((batch) => batch.length), [20, 20, 12]);
+  assert.deepEqual(batches.flat(), prices);
+  const absent = prices.pop()!;
+  t.mock.timers.tick(1_001);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(client.events.filter(({ event }) => event === "price_status").at(-1)?.data, { missing: [absent.coin_type] });
   client.sub.stop();
 });
 

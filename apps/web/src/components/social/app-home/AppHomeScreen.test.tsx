@@ -5,11 +5,12 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 
 import { installTestDom, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { createQuickBuys, useCoinBuy } from "./use-home-controller";
 import { APP_HOME_DEFAULT_PREFS } from "./app-home-model";
 import { POSTS_SEEN_KEY, UNREAD_POSTS_GAP_MS } from "./posts/unread-posts.ts";
 
 const { document, window } = installTestDom();
-const { act } = await import("react");
+const { act, Profiler } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const reactUrl = import.meta.resolve("react");
 const hooks = registerHooks({
@@ -89,5 +90,34 @@ test("Home shares one unread count across first-frame layouts and phone tab swit
     window.localStorage.removeItem(POSTS_SEEN_KEY);
     delete document.body.dataset.width;
     Reflect.deleteProperty(document, "visibilityState");
+  }
+});
+
+test("starting and settling one Quick Buy leaves unrelated rows untouched", async () => {
+  const store = createQuickBuys();
+  const commits: string[] = [];
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  function Row({ coin }: Readonly<{ coin: string }>) {
+    const { busy, bought } = useCoinBuy(store, coin);
+    return <span aria-busy={busy}>{bought}</span>;
+  }
+  try {
+    await act(async () => root.render(<>
+      <Profiler id="moon" onRender={(id) => commits.push(id)}><Row coin="moon" /></Profiler>
+      <Profiler id="aug" onRender={(id) => commits.push(id)}><Row coin="aug" /></Profiler>
+    </>));
+    commits.length = 0;
+    await act(async () => store.buy({ type: "start", key: "moon" }));
+    assert.equal(container.firstElementChild?.getAttribute("aria-busy"), "true");
+    assert.equal(container.lastElementChild?.getAttribute("aria-busy"), "false");
+    assert.deepEqual(commits, ["moon"]);
+    await act(async () => store.buy({ type: "success", key: "moon" }));
+    assert.equal(container.firstElementChild?.getAttribute("aria-busy"), "false");
+    assert.equal(container.firstElementChild?.textContent, "1");
+    assert.deepEqual(commits, ["moon", "moon"]);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
   }
 });

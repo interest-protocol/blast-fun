@@ -15,10 +15,11 @@ import {
 } from "@mysten/wallet-standard";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
+import { connectLinkedWallet } from "../social/wallet-switch-recovery.ts";
 import { walletSessionSigner } from "../social/coins/signers-model.ts";
 import { walletCommitSigner } from "../social/commit/commit-signers.ts";
 import type { LinkWalletChoice } from "../social/settings/link-wallet-flow.ts";
-import { forgetWalletConnection, rememberWallet, socialDAppKit, subscribeSuiSignInWallets, subscribeWalletChoices, suiSigningAccount, suiWalletSigner, WALLET_SETTLE_CAP_MS, WALLET_SETTLE_MS } from "./sui-wallet-signer.ts";
+import { externalWalletApp, forgetWalletConnection, rememberWallet, socialDAppKit, subscribeExternalWalletApps, subscribeSuiSignInWallets, subscribeWalletChoices, suiSigningAccount, suiWalletSigner, WALLET_SETTLE_CAP_MS, WALLET_SETTLE_MS } from "./sui-wallet-signer.ts";
 import { SLUSH_WEB_WALLET_ID } from "./wallet-sign-in-client.ts";
 
 const ADDRESS = normalizeSuiAddress("0xa");
@@ -226,6 +227,19 @@ test("equivalent address formats do not cause a mismatch", async (t) => {
   assert.equal(f.connects(), 1);
 });
 
+test("switching offers unlink for the wrong address, never for a cancellation or temporary failure", async (t) => {
+  const f = walletFixture();
+  t.after(f.cleanup);
+  f.change([f.other]);
+  await f.kit.connectWallet({ wallet: f.uiWallet });
+  assert.equal(await connectLinkedWallet(ADDRESS, "slush"), "unavailable");
+  const connect = t.mock.method(f.kit, "connectWallet", async () => { throw new Error("User rejected the request"); });
+  assert.equal(await connectLinkedWallet(ADDRESS, "slush"), "rejected");
+  connect.mock.mockImplementation(async () => { throw new Error("Network timeout"); });
+  assert.equal(await connectLinkedWallet(ADDRESS, "slush"), "failed");
+  assert.deepEqual(f.signed, []);
+});
+
 test("an account not authorized by Slush is refused before signing", async (t) => {
   const f = walletFixture();
   t.after(f.cleanup);
@@ -286,12 +300,15 @@ test("a linked outside wallet this browser cannot name is never asked of Slush; 
   const { chains, features, publicKey } = nightly.primary;
   nightly.change([], [new ReadonlyWalletAccount({ address, chains, features, publicKey })]);
 
-  await assert.rejects(suiSigningAccount(address, "external"), /Pick this wallet's app once/);
+  assert.equal(externalWalletApp(address), null);
+  await assert.rejects(suiSigningAccount(address, "external"), /Choose Connect wallet/);
   assert.equal(slush.connects(), 0);
   assert.equal(nightly.connects(), 0);
 
   // The Settings link flow remembers the app that signed the link.
   rememberWallet(address, nightly.uiWallet);
+  assert.equal(externalWalletApp(address), "Nightly");
+  assert.equal(nightly.connects(), 0);
   assert.equal(normalizeSuiAddress((await suiSigningAccount(address, "external")).address), address);
   assert.equal(socialDAppKit().stores.$connection.get().wallet?.name, "Nightly");
   assert.equal(slush.connects(), 0);
@@ -451,6 +468,19 @@ test("wallets with the same name reconnect by the saved wallet ID", async (t) =>
   assert.equal(first.connects(), 0);
 });
 
+test("closing the switcher stops listening for wallet changes", (t) => {
+  let changes = 0;
+  const unsubscribe = subscribeExternalWalletApps(() => { changes++; });
+  t.after(unsubscribe);
+  assert.equal(changes, 1);
+  const app = walletFixture("Switcher test");
+  unsubscribe();
+  const before = changes;
+  app.cleanup();
+  assert.ok(before > 1);
+  assert.equal(changes, before);
+});
+
 test("discovery follows wallet registration and removal and skips wallets that cannot sign in", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const available: string[][] = [];
@@ -578,6 +608,9 @@ test("a wallet linked in another browser signs with the installed wallet that au
   const address = normalizeSuiAddress("0xd1");
   const { chains, features, publicKey } = f.primary;
   f.change([new ReadonlyWalletAccount({ address, chains, features, publicKey })]);
+  assert.equal(externalWalletApp(address), "Nightly");
+  assert.equal(f.connects(), 0);
+  assert.equal(stored.size, 0);
   await walletCommitSigner(address).signTransaction(bytes);
   assert.deepEqual(f.signed, [address]);
   assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${address}`), getWalletUniqueIdentifier(f.uiWallet));

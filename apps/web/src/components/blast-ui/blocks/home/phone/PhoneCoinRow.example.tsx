@@ -19,17 +19,22 @@ const launches = (lane: number, name: string) => (
   </PhoneStage>
 );
 
+const publication = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
+
 const STATES: readonly RowsExampleRow[] = [
   { coin: { ...MOON, key: "fresh", symbol: "FRESH", name: "Fresh Launch", priceUsd: null, marketCap: null, change: null, progress: 0, age: "now", young: true, links: {} }, lane: "new" },
   { coin: { ...EMBER, key: "long", symbol: "SUPERLONGTICKER", name: "A Very Long Coin Name Indeed", hot: true }, lane: "new" },
   { coin: { ...RAD, key: "busy" }, lane: "new", busy: true },
-  // Held: Sell sits left of the bolt; held with the longest name, and held while buying.
+  // Keep the publication link next to the ticker, with and without Sell.
+  { coin: { ...MOON, key: "bots", symbol: "AUTOBOTS", name: "Autobots", postQuantum: publication }, lane: "new" },
+  { coin: { ...EMBER, key: "long-held", symbol: "LONG", name: "Long", postQuantum: publication, change: null }, lane: "new", held: true },
   { coin: { ...MOON, key: "held" }, lane: "new", held: true },
   { coin: { ...EMBER, key: "held-long", symbol: "SUPERLONGTICKER", name: "A Very Long Coin Name Indeed", hot: true }, lane: "new", held: true },
   { coin: { ...RAD, key: "held-busy" }, lane: "new", busy: true, held: true },
   // Held but unsellable (no decimals yet): touch hides Sell and the bolt keeps its usual place.
   { coin: { ...MOON, key: "held-off" }, lane: "new", held: "disabled" },
-  // Held with the widest pill: the tightest end of the row.
+  // A full precision preset and Sell must still fit inside one row.
+  { coin: { ...MOON, key: "held-precise" }, lane: "new", held: true, quickBuy: { amount: "12345678901.123456789", coin: "SUI", enough: true, signs: true } },
   { coin: { ...EMBER, key: "held-usdc" }, lane: "new", held: true, quickBuy: { amount: "1930.12", coin: "USDC", enough: true, signs: true } },
   { coin: { ...MOON, key: "short" }, lane: "new", quickBuy: { amount: "500", coin: "SUI", enough: false, signs: true } },
   // A 75% share and a whole USDC wallet: the pill shows them cut short ("105", "1.9K"), clear of the market cap.
@@ -44,7 +49,7 @@ const STATES: readonly RowsExampleRow[] = [
     links: { x: "#x", web: "#web", telegram: "#tg" }, activity: HEAVY_ACTIVITY, hot: true }, lane: "new", held: true },
   // Nobody has bought it yet and it carries links: the First buy press and the links share the line,
   // which is the one case where the press is not the line's last part (2026-12-10).
-  { coin: { ...MOON, key: "first-buy-links", symbol: "FIRST", name: "First Buy With Links", age: "2m", young: true,
+  { coin: { ...MOON, key: "first-buy-links", symbol: "FIRST", name: "First Buy With Links", postQuantum: publication, age: "2m", young: true,
     links: { x: "#x", web: "#web", telegram: "#tg" }, activity: FIRST_BUY_ACTIVITY }, lane: "new" },
   { coin: { ...BOARD_NEW[12]!, key: "sui", symbol: "SUI", name: "Sui" }, lane: "graduating", quickBuy: null },
   { coin: { ...AUG, key: "gradv", verified: true, priceUsd: null, change: null }, lane: "graduated" },

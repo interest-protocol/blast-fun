@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "#web/components/blast-ui/Button.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
@@ -26,7 +28,9 @@ export function useHoldingSearch<Item>(items: readonly Item[], text: (item: Item
       <SearchIcon />
       <TextField aria-label="Search holdings" autoComplete="off" maxLength={200} onChange={event => { setControls({ search: event.target.value, page: 1 }); }} placeholder="Search name or ticker" type="search" value={search} />
     </FieldGroup>
-    {search.trim() ? <p className={styles.holdingMeta} role="status">{matching.length === 0 ? "No matching holdings." : `${matching.length} ${matching.length === 1 ? "holding" : "holdings"}`}</p> : null}
+    {search.trim() && (matching.length === 0
+      ? <EmptyState compact icon={<SearchIcon />} role="status" title="No matching holdings" action={<Button onClick={() => setControls({ search: "", page: 1 })}>Clear search</Button>} />
+      : <p className={styles.holdingMeta} role="status">{matching.length} {matching.length === 1 ? "holding" : "holdings"}</p>)}
   </div> : null;
   const pager = shown ? <Pager className={styles.coinPager} onPage={setPage} page={current} pages={pages} what="holdings" /> : null;
   return { rows: matching.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE), search: searchNode, pager, controls: <>{searchNode}{pager}</>, searching: !!search.trim() };

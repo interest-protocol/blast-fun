@@ -1,3 +1,4 @@
+import { SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
@@ -376,7 +377,7 @@ function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
         {(view) =>
           view.rows.length === 0 ? (
             // A list cut at a link is not the launch's whole activity; its note says what was cut.
-            anchor ? null : <p className={styles.note}>No completed launch activity yet.</p>
+            anchor ? null : <EmptyState compact icon={<SwapIcon />} title="No completed launch activity yet." />
           ) : (
             <div className={styles.body}>
 
@@ -486,7 +487,7 @@ export const TradeList = memo(function TradeList({ rows, availableRows, units, e
   );
   const { profiles, sellReturns } = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, visibility.rows, leaving);
   usePublishWalletSellReturns(sellReturns);
-  if (!rows.length) return <EmptyState title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} />;
+  if (!rows.length) return <EmptyState icon={<SwapIcon />} title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} />;
   return <CompactTradeList visibility={visibility} entering={entering} leaving={leaving} slide={slide} hold={hold}>
     {(row, state) => <LaunchTradeRow key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
       sellReturn={row.kind === "curve_sell" ? sellReturns[row.position] : undefined}

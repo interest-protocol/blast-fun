@@ -27,6 +27,7 @@ import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { coinTypeName } from "../coins/coin-model";
 import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
 import { AddIcon, WalletIcon } from "./settings-icons";
+import { useExternalWalletApp } from "../use-external-wallet-app";
 import { recordedWalletApp, walletApp } from "./wallet-app";
 import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
 
@@ -196,7 +197,8 @@ function noopSubscribe(): () => void {
   return () => {};
 }
 
-function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
+function WalletRow({ wallet, onCopy, onUnlink, unavailable }: Readonly<{
+  unavailable: boolean;
   wallet: SocialAccountWallet;
   onCopy(wallet: SocialAccountWallet): boolean | void | Promise<boolean | void>;
   onUnlink?: SettingsViewProps["onUnlinkWallet"];
@@ -211,6 +213,7 @@ function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
       <span className={styles.text}>
         <b>{name}</b>
         <InspectValue label={`${name} address · ${walletSince(wallet)}`} value={wallet.address}>{shortWallet(wallet.address)}</InspectValue>
+        {unavailable && onUnlink ? <span>Can’t open here. Reconnect or unlink it.</span> : null}
       </span>
       <div className={styles.walletActions}>
         <CopyButton label={`Copy ${name} address`} onCopy={() => onCopy(wallet)} size="md" />
@@ -392,6 +395,7 @@ function AccountOnly({ props, children }: Readonly<{ props: SettingsViewProps; c
 }
 
 function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; busy: boolean }>) {
+  const resolveExternal = useExternalWalletApp(props.mode === "account" && props.wallets.some(({ kind }) => kind === "external"));
   return (
     <Group busy={busy} id="settings-wallets" title="Wallets">
       {busy ? (
@@ -406,7 +410,13 @@ function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; bu
         </div>
       ) : (
         walletRows(props.wallets).map((wallet) => (
-          <WalletRow key={wallet.address} onCopy={props.onCopy} onUnlink={props.mode === "account" ? props.onUnlinkWallet : undefined} wallet={wallet} />
+          <WalletRow
+            key={wallet.address}
+            onCopy={props.onCopy}
+            onUnlink={props.mode === "account" ? props.onUnlinkWallet : undefined}
+            unavailable={wallet.kind === "external" && resolveExternal?.(wallet.address) === null}
+            wallet={wallet}
+          />
         ))
       )}
       <ButtonBase className={clsx(styles.row, styles.tall, styles.wallet, styles.action)} disabled={busy} id={LINK_WALLET_BUTTON_ID} onClick={props.onLinkWallet}>

@@ -86,7 +86,9 @@ test("the chart draws indexed history when at least two points are available", (
   for (const data of [undefined, null, { ...history, points: [] }, { ...history, points: [history.points[0]!] }]) {
     const html = chart(data);
     assert.doesNotMatch(html, /data-price-history="available"/);
-    assert.doesNotMatch(html, /recharts|<svg|<canvas/);
+    // The empty state has a decorative chart icon, never a plot of invented trades.
+    assert.doesNotMatch(html, /recharts|<svg(?![^>]*aria-hidden="true")|<canvas/);
+    assert.equal(html.match(/<svg/g)?.length, 1);
     assert.match(html, /Trade KSTL/);
   }
   assert.match(chart(undefined, true), /Loading price history/);

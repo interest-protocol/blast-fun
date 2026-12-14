@@ -19,11 +19,24 @@ export const viewerAccount = () => ({
   wallets: [{ address: VIEWER.address, kind: "external", linked_at_ms: Date.now() - 86_400_000 }],
 });
 
+const asOf = () => ({ checkpoint: 1000, timestamp_ms: Date.now() - 1000, lag_ms: 1000 });
 const challenges = new Map<string, string>();
 
 export function socialRoutes(): Route[] {
   return [
     { method: "GET", path: "/api/social/health", handle: () => json({ checkedAt: Date.now(), backend: "healthy", sui: { status: "healthy", checkpoint: "1000", timestampMs: Date.now() - 1_000 } }) },
+    {
+      method: "GET", path: `/api/social/profiles/${VIEWER.callsign}`, handle: () => {
+        const { callsign, display_name, avatar_url, x_handle, verified } = viewerAccount();
+        return json({ callsign, display_name, avatar_url, x_handle, verified, private: false, portfolio_public: false, as_of: asOf() });
+      },
+    },
+    {
+      method: "GET", path: `/api/social/profiles/${VIEWER.callsign}/calls`,
+      handle: () => json({ calls: [], track_record: { presales_backed: 0, launched: 0, pnl_usd: null }, as_of: asOf() }),
+    },
+    { method: "GET", path: "/api/social/me/presales", handle: (r) => sessionOf(r)
+      ? json({ positions: [], created: [], watchlist: [], coins: [], vestings: [] }) : unauthorized() },
     { method: "GET", path: "/api/social/me", handle: (r) => sessionOf(r) ? json({ account: viewerAccount() }) : unauthorized() },
     {
       method: "POST", path: "/api/social/sign-in/challenge", async handle(r) {

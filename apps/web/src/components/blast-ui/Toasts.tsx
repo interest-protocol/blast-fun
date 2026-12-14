@@ -10,7 +10,7 @@ import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon, InfoIcon } from ".
 import { LoadingIndicator } from "./LoadingIndicator";
 import styles from "./Toasts.module.css";
 import { serveShellToast } from "./kit/kit-toast-config.ts";
-import { DiagnosticText } from "./DiagnosticText";
+import { toastCopy } from "./toast-copy.ts";
 
 /**
  * Toasts (FEATURE-MAP §18), on sonner (OA-28): bottom right (centred above
@@ -205,8 +205,8 @@ export function ToastBody({
         {options.tone === "error" ? <AlertCircleIcon /> : options.tone === "neutral" ? <InfoIcon /> : <CheckIcon />}
       </span>
       <span className={styles.text}>
-        <b>{options.titleContent ?? title}</b>
-        {options.sub ? <span>{options.tone === "error" ? <DiagnosticText message={options.sub} /> : options.sub}</span> : null}
+        <b>{toastCopy(options.titleContent ?? title)}</b>
+        {options.sub ? <span>{toastCopy(options.sub)}</span> : null}
         {options.href ? <ToastLink href={options.href} label={options.link} /> : null}
       </span>
       {options.action ? (

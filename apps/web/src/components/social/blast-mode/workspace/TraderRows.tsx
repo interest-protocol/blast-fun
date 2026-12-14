@@ -1,6 +1,6 @@
 "use client";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { RefreshFailed } from "./DataStates";
+import { NothingHere, RefreshFailed } from "./DataStates";
 
 import { workspaceScrollOwner } from "./scroll-owner";
 
@@ -274,7 +274,7 @@ function TraderHoldings({
       ) : holdings === undefined ? (
         <p className={rowStyles.note}>Holdings unavailable.</p>
       ) : holdings.length === 0 ? (
-        <p className={rowStyles.note}>No holdings.</p>
+        <NothingHere title="No holdings to show">Public balances for this trader appear here.</NothingHere>
       ) : (
         <ul className={styles.holdings}>
           {holdings.map((holding) => (

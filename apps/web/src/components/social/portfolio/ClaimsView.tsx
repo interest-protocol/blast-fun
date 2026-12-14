@@ -2,6 +2,8 @@
 
 import { ClaimsLoadError } from "./ClaimsLoadError";
 import { DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ContinueSetup } from "../SignInGate.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import type { ReactNode } from "react";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
@@ -78,7 +80,7 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
   const wallets = launchWalletsOf(data);
   const organize = data.mode === "ready";
   if (data.mode === "visitor" || data.mode === "no-account") {
-    return <EmptyState title={data.mode === "visitor" ? "Sign in to see your claims" : "Finish setting up your account"} />;
+    return <EmptyState icon={<WalletIcon />} action={data.mode === "no-account" ? <ContinueSetup /> : null} title={data.mode === "visitor" ? "Sign in to see your claims" : "Finish setting up your account"} />;
   }
   const launches = wallets === null || wallets.length > 0;
   const earnings = data.creatorEarnings;
@@ -132,7 +134,7 @@ function ClaimsVesting({ data, nowMs, claims, organize }: Readonly<{ data: Claim
       <h3 className={styles.claimsH} id="pf-claimable">Available to claim</h3>
       {positions.length ? <PositionsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
       {ready.length ? <VestingsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} vestings={ready} /> : null}
-      {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} title="Nothing ready to claim yet" /> : null}
+      {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="Nothing ready to claim yet">Check your vesting schedules for upcoming unlocks.</EmptyState> : null}
       {known ? null : <PendingHoldings failed={data.holdingsFailed} message={data.holdingsErrorMessage} retry={data.retryHoldings} />}
     </section>
     {allocations === null ? null : <section aria-labelledby="pf-allocations" className={styles.claimsPart}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { rewardsHeadline } from "./rewards-headline.ts";
 
@@ -412,7 +413,7 @@ export function SummaryFigures({
 /** No payouts yet (the gate's `rwEmptyHTML`). */
 export function RewardsEmpty() {
   return (
-    <EmptyState action={<Link className="btn btn-line" href={HOME_PATH}>See what’s trending</Link>} title="No rewards yet" />
+    <EmptyState action={<Link className="btn btn-line" href={HOME_PATH}>Browse coins</Link>} icon={<BoltIcon />} title="No rewards yet">Your first payout will appear here.</EmptyState>
   );
 }
 
@@ -431,7 +432,7 @@ export function RewardsFailed({
 
 /** Signed out: the page asks to sign in. */
 export function RewardsSignedOut({ signIn }: Readonly<{ signIn: ReactNode }>) {
-  return <EmptyState action={signIn} framed title="Sign in to see your rewards" />;
+  return <EmptyState icon={<BoltIcon />} action={signIn} framed title="Sign in to see your rewards" />;
 }
 
 /* ---------------- right column ---------------- */

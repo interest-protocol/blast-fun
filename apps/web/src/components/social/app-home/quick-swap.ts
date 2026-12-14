@@ -4,6 +4,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuote, type SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
 
+import { warmTrade } from "../trade/load-trade";
 import type { TradeKit, TradeSendInput, TradeSettlement } from "../trade/trade-kit";
 import { isOffered } from "../trades/trade-quote-view";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
@@ -86,6 +87,7 @@ async function quickSwap(
   input: Pick<TradeSendInput, "coins" | "trackPending" | "walletAddress"> & Readonly<{ canSubmit: () => boolean }>,
 ): Promise<QuickSwapOutcome> {
   if (!kit?.signedIn || !input.canSubmit()) return { kind: "fallback" };
+  warmTrade(); // Load the sender alongside the quote even for a tap without hover.
   const selling = request.side === "sell";
   try {
     const answer = await kit.quote(request);

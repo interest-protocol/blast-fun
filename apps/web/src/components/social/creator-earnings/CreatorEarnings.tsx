@@ -1,5 +1,6 @@
 "use client";
 
+import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
@@ -410,7 +411,7 @@ export function CreatorEarnings({
       {read.status === "ready" ? (
         <>
           {read.earnings.length === 0 && read.vestings.length === 0 ? (
-            <EmptyState title="No creator earnings yet" />
+            <EmptyState icon={<BoltIcon />} title="No creator earnings yet">Fees from your launches will appear here.</EmptyState>
           ) : null}
           {read.earnings.map((row) => (
             <Earning claims={claims} hidden={hidden} key={row.vault_id} row={row} />

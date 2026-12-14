@@ -102,9 +102,9 @@ export function SwapIcon({ className }: IconProps) {
 }
 
 /** Sound on (desktop bottom bar). */
-export function SoundIcon({ className }: IconProps) {
+export function SoundIcon({ className, size }: IconProps & { size?: number }) {
   return (
-    <svg {...line} className={className} strokeWidth="1.8">
+    <svg {...line} className={className} width={size} height={size} strokeWidth="1.8">
       <path d="M11 5 6 9H3v6h3l5 4V5Z" />
       <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
     </svg>

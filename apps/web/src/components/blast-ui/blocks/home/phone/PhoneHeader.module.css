@@ -13,6 +13,9 @@
   gap: 8px;
 }
 
+/* Reserve the service-status button while the shell waits for the streamed phone board. */
+.statusSlot { flex: 0 0 44px; }
+
 [data-blast-ui] .spacer {
   flex: 1 1 0px;
 }
@@ -77,16 +80,17 @@
  * substitution time, and kit.css sets `.mp { flex: 0 1 auto }` at a specificity that beats a bare
  * class, which let the pill shrink 5px below its reserved width.
  */
-/* The address is the only slot that gives way, and only once the screen runs out of room. */
-[data-blast-ui] .bar.bar .account > :first-child {
+/* Only the address gives way. The open menu inserts focus guards around its trigger,
+   so the first child is no longer the address while the picker is open. */
+[data-blast-ui] .bar.bar .account > [data-header-wallet] {
   flex-grow: 0;
   flex-shrink: 1;
   flex-basis: var(--header-address-inline);
   min-inline-size: 2.5rem;
   overflow: hidden;
 }
-.account > span:first-child { display: grid; }
-[data-blast-ui] .bar.bar .account > span:first-child > * { block-size: var(--header-action-height); }
+.account > span[data-header-wallet] { display: grid; }
+[data-blast-ui] .bar.bar .account > span[data-header-wallet] > * { block-size: var(--header-action-height); }
 /* Holds a skeleton, Sign in, or the pill, and is the same width for all three. */
 [data-blast-ui] .bar.bar .account > :last-child {
   flex-grow: 0;
@@ -109,5 +113,5 @@
     --header-slot-gap: 0.25rem;
   }
 
-  [data-blast-ui] .bar.bar .account > :first-child { min-inline-size: 2.25rem; }
+  [data-blast-ui] .bar.bar .account > [data-header-wallet] { min-inline-size: 2.25rem; }
 }

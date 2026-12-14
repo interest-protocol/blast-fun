@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -239,7 +240,10 @@ function PairSearch({ form, onClose, search }: Readonly<{ form: Form; onClose: (
       </FieldGroup>
       <div className={styles.pickerList}>
         {matches.length === 0 ? (
-          <p className={styles.pickerNone} role="status">No coin matches “{query.trim()}”.</p>
+          <EmptyState className={styles.pickerNone} compact icon={<SearchIcon />} role="status" title="No matching coins"
+            action={query.trim() && <Button onClick={() => { setQuery(""); search.current?.focus(); }}>Clear search</Button>}>
+            {query.trim() ? null : "Available pairs will appear here."}
+          </EmptyState>
         ) : matches.map((quote) => (
             <Button
               aria-pressed={quote === form.state.draft.quote_type}
@@ -307,7 +311,7 @@ function AdvancedRow({ aside, children, locked, name, open, onToggle, value, war
 }>) {
   const id = useId();
   return (
-    <div className={styles.section} data-expanded={open || undefined}>
+    <div className={styles.section}>
       <Button aria-controls={id} aria-expanded={open} className={styles.advRow} size="lg" onClick={() => {
         onToggle();
         if (!open) revealControl(id);
@@ -813,7 +817,7 @@ function needsPublishReserve(state: LaunchState): boolean {
 
 function checksSigner(state: LaunchState): boolean {
   return state.networkFees === "wallet" && state.phase === "ready" && !state.saveConflict
-    && !state.publishedLaunchId && needsPublishReserve(state);
+    && !state.publishedLaunchId && !state.publishing;
 }
 
 /** Check the selected signer before the first publish. Keep per-step checks at signing. */
@@ -831,15 +835,16 @@ function useLaunchFunding({ state, rules }: Form) {
     return { rechecking: false, short: false, reason, retry: balance.retry };
   }
 
-  // Invalid edits belong to field validation. They must never reduce the reserve.
+  // Invalid edits belong to field validation. They must never reduce the required fees.
+  const quantum = selectedPostQuantum(state);
   const valid = draft.first_buy >= 0 && draft.first_buy <= launchMaxAmount(draft.quote_type);
   const own = launchOwnSui(valid ? draft : { ...draft, first_buy: 0 }, rules);
   if (balance.status === "loading") {
     // Use the previous read only to keep the deposit shortcut in place.
-    const short = balance.lastAtoms !== undefined && launchShortfall(balance.lastAtoms, own) !== null;
+    const short = balance.lastAtoms !== undefined && launchShortfall(balance.lastAtoms, own, quantum) !== null;
     return { rechecking: short || Boolean(balance.retrying), short, reason: "Checking SUI balance…", retry: null };
   }
-  const reason = launchShortfall(balance.atoms, own);
+  const reason = launchShortfall(balance.atoms, own, quantum);
   return reason ? { rechecking: false, short: true, reason, retry: () => void refreshWalletCoinBalance(queries, selfAddress, SUI_COIN_TYPE) } : null;
 }
 

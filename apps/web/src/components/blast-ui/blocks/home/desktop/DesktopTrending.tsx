@@ -49,6 +49,7 @@ const LIST_STAT_SPOKEN: Readonly<Record<ListStat, string>> = { net: "Net buy", t
 export type TrendingChange = Readonly<{ text: string; dir: "up" | "down" | "flat"; say: string; note?: string }>;
 
 export type DesktopTrendingRow = Readonly<{
+  watch?: Readonly<{ key: string; ref: (node: HTMLElement | null) => (() => void) | undefined }>;
   coin: DesktopCoin;
   rank: number;
   pop?: TradePop | null;
@@ -125,7 +126,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, rank
         : <RankMotion anchor={anchor} group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} role="rowgroup" {...controls}>
         {shown.map((row) => {
           const missing = inactive.has(row.coin.key);
-          return <div data-list-row={row.coin.key} inert={missing} key={row.coin.key} role="presentation">
+          return <div data-list-row={row.coin.key} data-stat={row.watch?.key} ref={missing ? undefined : row.watch?.ref} inert={missing} key={row.coin.key} role="presentation">
             <TrendingRow timeframe={timeframe} other={other} liquidity={liquidity} onQuickBuy={missing ? () => {} : onQuickBuy}
               row={row} />
           </div>;

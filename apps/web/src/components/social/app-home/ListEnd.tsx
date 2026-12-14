@@ -9,6 +9,7 @@ export type ListEndProps = Readonly<{
   more: boolean;
   /** The current page size, which re-arms the reach even when a fetched page has no matching rows. */
   shown: number;
+  marginPx?: number;
   /** What the hidden status says while the next rows are on their way ("Loading more coins"). */
   label: string;
   /** Keep displaying the loading row without requesting another page. */
@@ -31,9 +32,9 @@ export type ListEndProps = Readonly<{
  * answer. It comes back, as "Try again", for the one case the page cannot serve by itself - a read
  * that failed - because a list that quietly stops growing gives the reader nothing to do.
  */
-export function ListEnd({ more, shown, label, pending = false, retry, waiting = false, onMore }: ListEndProps) {
+export function ListEnd({ more, shown, marginPx, label, pending = false, retry, waiting = false, onMore }: ListEndProps) {
   const blocked = pending || waiting;
-  const end = useEndReached(more && !blocked && !retry ? onMore : null, shown);
+  const end = useEndReached(more && !blocked && !retry ? onMore : null, shown, marginPx);
   if (retry) {
     return <MoreButton aria-disabled={blocked || undefined} aria-label={waiting ? "Try again (waiting)" : undefined}
       busy={pending && !waiting} className={styles.delayedSpinner} label="Try again" onClick={blocked ? undefined : retry} />;

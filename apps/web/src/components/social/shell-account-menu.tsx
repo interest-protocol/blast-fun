@@ -39,7 +39,7 @@ export function shellAccountMenu({ dark, profileHref, onFeedback, hotkeys }: She
   // Profile is the only place the menu goes: Settings, Invites and Claims are doors on the profile
   // itself (the 2026-12-11 board), so the header stops being a second way in.
   const account: readonly DesktopAccountItem[] = [
-    ...(profileHref ? [{ label: "Profile", href: profileHref, icon: <ProfileIcon /> }] : [
+    ...(profileHref ? [{ label: "Profile", href: profileHref, prefetch: true, icon: <ProfileIcon /> }] : [
       { label: "Settings", href: SETTINGS_PATH, icon: <SettingsIcon /> },
       { label: "Invites", href: INVITES_PATH, icon: <InvitesIcon /> },
     ]),

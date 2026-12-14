@@ -33,6 +33,7 @@ export function AccountMenu({
   switchingWallet = false,
   theme,
   onProfile,
+  onSound,
   onCycleTheme,
   onFeedback,
   onLogOut,
@@ -44,36 +45,33 @@ export function AccountMenu({
   switchingWallet?: boolean;
   theme: ThemeSetting;
   onProfile: () => void;
+  onSound?: () => void;
   onCycleTheme: (origin: HTMLElement) => void;
   onFeedback: () => void;
   onLogOut: () => void;
   onOpen?: () => void;
 }>) {
-  if (viewer === null) return null;
-  const handleText = viewer.callsign ? `@${viewer.callsign}` : null;
+  if (!viewer && !onSound) return null;
   return (
     <BlastMenu
       className={clsx(styles.menu, styles.accountMenu)}
       handle={handle}
       id={ACCOUNT_MENU_ID}
       label="Account"
-      onOpenChange={onOpen ? (open) => { if (open) onOpen(); } : undefined}
+      onOpenChange={viewer && onOpen ? (open) => { if (open) onOpen(); } : undefined}
       placement={accountMenuPlacement}
       // Keyboard closes return to the avatar; pointer closes keep the clicked target's focus.
       finalFocus={(closeType) => closeType === "keyboard"}
     >
-      <BlastMenuItem nativeButton aria-label={handleText ? "View " + handleText + " profile" : "Settings"} className={clsx(styles.mitem, styles.acctMe)} disabled={switchingWallet} onClick={onProfile} render={<button type="button" />}>
-        <ShellAvatar size={40} viewer={viewer} />
-        <span className={styles.mtext}>
-          <b>
-            <span className="nm">{viewer.displayName ?? viewer.callsign ?? "Your account"}</span>
-            {viewer.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}
-          </b>
-          <span>{handleText ?? "Settings"}</span>
-        </span>
-        <ChevronIcon />
-      </BlastMenuItem>
-      {children}
+      {viewer ? <>
+        <ProfileItem viewer={viewer} disabled={switchingWallet} onClick={onProfile} />
+        {children}
+      </> : null}
+      {onSound ? (
+        <BlastMenuItem className={styles.mitem} onClick={onSound}>
+          <span className={styles.mtext}><b>Sound</b></span>
+        </BlastMenuItem>
+      ) : null}
       <BlastMenuItem
         nativeButton
         className={styles.mitem}
@@ -89,9 +87,26 @@ export function AccountMenu({
       <BlastMenuItem className={styles.mitem} onClick={onFeedback}>
         <span className={styles.mtext}><b>Send feedback</b></span>
       </BlastMenuItem>
-      <BlastMenuItem nativeButton className={clsx(styles.mitem, styles.danger)} disabled={switchingWallet} onClick={onLogOut} render={<button type="button" />}>
+      {viewer ? <BlastMenuItem nativeButton className={clsx(styles.mitem, styles.danger)} disabled={switchingWallet} onClick={onLogOut} render={<button type="button" />}>
         Log out
-      </BlastMenuItem>
+      </BlastMenuItem> : null}
     </BlastMenu>
+  );
+}
+
+function ProfileItem({ viewer, disabled, onClick }: Readonly<{ viewer: ShellViewer; disabled: boolean; onClick: () => void }>) {
+  const handleText = viewer.callsign ? `@${viewer.callsign}` : null;
+  return (
+    <BlastMenuItem nativeButton aria-label={handleText ? "View " + handleText + " profile" : "Settings"} className={clsx(styles.mitem, styles.acctMe)} disabled={disabled} onClick={onClick} render={<button type="button" />}>
+      <ShellAvatar size={40} viewer={viewer} />
+      <span className={styles.mtext}>
+        <b>
+          <span className="nm">{viewer.displayName ?? viewer.callsign ?? "Your account"}</span>
+          {viewer.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}
+        </b>
+        <span>{handleText ?? "Settings"}</span>
+      </span>
+      <ChevronIcon />
+    </BlastMenuItem>
   );
 }

@@ -15,7 +15,10 @@ function List({ latest, view }: { latest?: readonly HomeCoin[]; view: string }) 
   const coins = useLiveCoins(latest, view);
   const ref = useRankMotion(view);
   return <ol ref={ref}>{coins.map(coin => <li key={coin.presale_id} data-list-row={coin.presale_id} ref={row => {
-    if (row) Object.defineProperty(row, "offsetTop", { configurable: true, get: () => Array.from(row.parentElement!.children).indexOf(row) * 60 });
+    if (row) Object.defineProperty(row, "offsetTop", { configurable: true, get: () => {
+      assert.equal(dom.window.reducedMotion, false, "instant rank updates skip layout reads");
+      return Array.from(row.parentElement!.children).indexOf(row) * 60;
+    } });
   }}><ButtonBase>{coin.presale_id}:{coin.price_usd}</ButtonBase></li>)}</ol>;
 }
 

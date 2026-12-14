@@ -124,13 +124,20 @@ export function diagnosticMessage(message: string, diagnostic: ErrorDiagnostic =
   return `${message} Code: ${code}${reason}.${reference}`;
 }
 
+const DIAGNOSTIC = / Code: [\w/]+\.(?: Reference: [\w-]+\.)?/g;
+
+/** Keep recovery details that can follow a diagnostic, including a pending withdrawal's digest. */
+export function withoutDiagnostic(message: string): string {
+  return message.replace(DIAGNOSTIC, "");
+}
+
 /**
  * A diagnostic message split for display (docs/errors.md keeps the code and
  * reference visible): the plain sentence, and the "Code: …" tail for a muted
  * second line. Detail is null when the message carries no code.
  */
 export function splitDiagnostic(message: string): Readonly<{ text: string; detail: string | null }> {
-  const at = message.search(/ Code: [\w/]+\./);
+  const at = message.search(DIAGNOSTIC);
   return at < 0 ? { text: message, detail: null } : { text: message.slice(0, at), detail: message.slice(at + 1) };
 }
 

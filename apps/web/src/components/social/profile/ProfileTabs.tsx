@@ -4,6 +4,7 @@ import { ProfileHistory } from "./ProfileHistory";
 import { lazy, Suspense, useSyncExternalStore } from "react";
 
 import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
+import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ProfileListNote, ProfileSections } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { socialProfileItemsPath } from "@blast/core/web/contracts/profiles.ts";
@@ -93,7 +94,7 @@ function SectionContent({ callsign, holdings, loading, tab, nowMs, own }: Readon
   return (
     <OwnProfileActivity value={own}>
       <FeedList
-        empty={<EmptyState title="No posts yet" />}
+        empty={<EmptyState icon={<HelmetMark />} title="No posts yet">Public posts from this trader will appear here.</EmptyState>}
         endpoint={socialProfileItemsPath(callsign)}
         heading={`@${callsign}'s posts`}
         initial={null}

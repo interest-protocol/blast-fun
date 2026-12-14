@@ -89,10 +89,10 @@ test("phone: a row opens its own target", async (t) => {
 
 test("phone: no notifications: no dot, and the page's empty state", async (t) => {
   const { home } = await openSignedIn(t, "phone", []);
-  const plain = home.page.getByRole("link", { name: "Notifications", exact: true }).filter({ visible: true }).first();
-  await plain.waitFor({ timeout: 30_000 });
-  await plain.tap();
-  await home.page.getByText("Nothing yet").waitFor({ timeout: 90_000 });
+  const profile = home.page.getByRole("button", { name: "Your profile", exact: true });
+  await profile.tap({ timeout: 30_000 });
+  await home.page.getByRole("menuitem", { name: "Notifications", exact: true }).tap();
+  await home.page.getByText("No notifications yet").waitFor({ timeout: 90_000 });
 });
 
 test("desktop: the rail's bell opens the notifications page", async (t) => {

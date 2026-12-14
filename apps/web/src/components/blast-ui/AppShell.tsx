@@ -5,7 +5,7 @@ import { AudioMenu } from "./AudioMenu.tsx";
 import clsx from "clsx";
 import { Button, IconButton, IconButtonLink, type ControlSize } from "./Button";
 import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
 
 import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
@@ -42,7 +42,7 @@ import {
   XLogo,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { HOME_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { HOME_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
@@ -51,6 +51,8 @@ import type { PortfolioSummaryState } from "./portfolio";
 import { nextTheme, type ThemeSetting } from "./prefs";
 import { ShellActionsProvider, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
+import { LaunchPlus, PersonGlyph, TabGlyph } from "./blocks/home/phone/phone-icons.tsx";
+import { kitSlots } from "./kit/board-slots.ts";
 import { ShellAvatar } from "./ShellAvatar";
 import { ShellAvatarRenderer, type RenderAvatar } from "./shell-avatar-renderer.ts";
 import { ToastProvider, useToast } from "./Toasts";
@@ -256,13 +258,40 @@ function HeaderWalletFeedback({ error, accountError }: Readonly<{ error: boolean
   );
 }
 
+/** Desktop has its own dock. Guests on the phone need a profile trigger beside Sign in. */
+function PhoneHeaderSound({ home, guest, handle, onToggle, open, onOpenChange, profileRef }: Readonly<{
+  home: boolean;
+  guest: boolean;
+  handle: MenuHandle<undefined>;
+  onToggle: AppShellProps["onSoundToggle"];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  profileRef: RefObject<HTMLButtonElement | null>;
+}>) {
+  if (home) return null;
+  return <>
+    <AudioMenu onToggle={onToggle} profile={{ open, onOpenChange, trigger: profileRef }} />
+    {guest ? (
+      <BlastMenuTrigger
+        aria-label="Profile menu"
+        className={styles.topbarAvatar}
+        handle={handle}
+        render={<IconButton ref={profileRef} aria-label="Profile menu" size="touch" />}
+      >
+        <UserIcon />
+      </BlastMenuTrigger>
+    ) : null}
+  </>;
+}
+
 /** The top bar's right side: the wallet pill (or the account's state) and the account. Launch heads the rail. */
-function TopbarEnd({ account, current, error, handle, headerActions, loading, onRetry, onSignIn, signInHref, signedIn, wallet }: {
+function TopbarEnd({ profileRef, account, current, error, handle, headerActions, loading, onRetry, onSignIn, signInHref, signedIn, wallet }: {
   account: ShellViewer | null;
   current: ShellNavKey | null;
   headerActions?: AppShellProps["headerActions"];
   error: boolean;
   handle: ReturnType<typeof useMenuHandle<undefined>>;
+  profileRef: RefObject<HTMLButtonElement | null>;
   loading: boolean;
   onRetry?: () => void;
   onSignIn: (event: MouseEvent<HTMLAnchorElement>) => void;
@@ -272,6 +301,7 @@ function TopbarEnd({ account, current, error, handle, headerActions, loading, on
 }) {
   const profile = (
     <TopbarAccount
+      profileRef={profileRef}
       handle={handle}
       loading={headerActions ? false : loading}
       signedIn={signedIn && headerActions?.state !== "guest-pending"}
@@ -323,18 +353,18 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
     if ((signedIn && loading) || (headerActions && (loading || headerActions.switchingWallet))) event.preventDefault();
     else if (!signedIn && !loading) onSignIn(event);
   };
-  const face = <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : headerActions?.state === "loading" ? <HeaderPendingProfile /> : <UserIcon />}</span>;
+  const face = <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={24} viewer={account} /> : headerActions?.state === "loading" ? <HeaderPendingProfile /> : <PersonGlyph size={15} />}</span>;
   return (
     <nav aria-label="Tabs" className={clsx("k-glass-thick glass-bar", styles.tabbar)} data-shell-tabbar="">
-      <TabItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
+      <TabItem current={current} href={HOME_PATH} icon={<TabGlyph current={current === "home"} kind="home" />} item="home" label="Home" prefetch={current !== "home" ? true : undefined} />
       <button aria-haspopup="dialog" aria-label="Swap" className={styles.tabSwap} onClick={() => run("openTrade")} type="button">
-        <SwapIcon />
+        <TabGlyph kind="swap" />
       </button>
-      <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" data-header-launch={headerActions ? "" : undefined} className={styles.tabLaunch} href={LAUNCH_PATH}>
-        <span aria-hidden="true"><PlusIcon /></span>
+      <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" data-header-launch={headerActions ? "" : undefined} className={clsx(kitSlots.launchTab, styles.tabLaunch)} href={LAUNCH_PATH} prefetch>
+        <span aria-hidden="true" className="tab-ln-c"><LaunchPlus /></span>
       </Link>
       <button aria-haspopup="dialog" aria-label="Search" className={styles.tabSwap} onClick={() => run("openSearch")} type="button">
-        <SearchIcon />
+        <TabGlyph kind="search" />
       </button>
       {/* On Home the Profile tab is a small menu: your profile, and the ⚡ amount every quick buy spends. */}
       {home && account ? (
@@ -436,10 +466,12 @@ function themeAfter(theme: ThemeSetting): ThemeSetting {
 function shellHeaderViewer({
   viewer, signedIn, viewerLoading, headerActions, signInHref,
 }: Pick<AppShellProps, "viewer" | "signedIn" | "viewerLoading" | "headerActions" | "signInHref">) {
+  const phoneLoading = Boolean(viewerLoading) || headerActions?.state === "loading" || headerActions?.state === "guest-pending";
   return {
     account: signedIn && !viewerLoading && (!headerActions || headerActions.state === "signed-in") ? viewer : null,
-    ownProfile: viewer?.callsign ? profilePath(viewer.callsign) : signInHref,
-    phoneLoading: Boolean(viewerLoading) || headerActions?.state === "loading" || headerActions?.state === "guest-pending",
+    ownProfile: viewer?.callsign ? profilePath(viewer.callsign) : signedIn ? SETTINGS_PATH : signInHref,
+    phoneLoading,
+    guest: !signedIn && !phoneLoading,
   };
 }
 
@@ -493,12 +525,14 @@ function ShellFrame({
   useToastAfterReload();
   // Detached menu triggers share their shell handles.
   const accountMenu = useMenuHandle<undefined>();
+  const profileRef = useRef<HTMLButtonElement>(null);
+  const [soundOpen, setSoundOpen] = useState(false);
   const home = homeOverride ?? isHomePath(pathname);
   const noAside = pageHidesAside(pathname, home, aside);
   const [missingPage, setMissingPage] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const current = missingPage ? null : currentItem !== undefined ? currentItem : shellNavKeyFor(pathname, viewer?.callsign ?? null);
-  const { account, ownProfile, phoneLoading } = shellHeaderViewer({ viewer, signedIn, viewerLoading, headerActions, signInHref });
+  const { account, ownProfile, phoneLoading, guest } = shellHeaderViewer({ viewer, signedIn, viewerLoading, headerActions, signInHref });
 
   // Search shortcut: `/`.
   useEffect(() => {
@@ -582,8 +616,15 @@ function ShellFrame({
             <IconButton aria-keyshortcuts="/" aria-label="Search" className={clsx(styles.topbarTool, styles.searchTool)} onClick={runOr("openSearch")} size="chip" title="Search (/)">
               <SearchIcon />
             </IconButton>
-            {/* Home's dock carries its own sound control. */}
-            {home ? null : <AudioMenu className={clsx(styles.topbarTool, styles.desktopAudio)} onToggle={onSoundToggle} />}
+            <PhoneHeaderSound
+              home={home}
+              guest={guest}
+              handle={accountMenu}
+              onToggle={onSoundToggle}
+              open={soundOpen}
+              onOpenChange={setSoundOpen}
+              profileRef={profileRef}
+            />
           </span>
           <NotificationsIconLink
             count={unreadCount}
@@ -594,6 +635,7 @@ function ShellFrame({
             visible={signedIn}
           />
           <TopbarEnd
+            profileRef={profileRef}
             account={account}
             current={current}
             error={viewerError}
@@ -630,6 +672,7 @@ function ShellFrame({
         onFeedback={() => setFeedbackOpen(true)}
         onLogOut={logOut}
         onOpen={onAccountMenuOpen}
+        onSound={!home ? () => setSoundOpen(true) : undefined}
         onProfile={() => pushRoute(ownProfile)}
         theme={prefs.theme}
         viewer={account}
@@ -663,8 +706,9 @@ function AccountMessage({ error, loading, signedIn }: Readonly<{ error: boolean;
   return error || signedIn ? <p className={styles.accountMessage} role="status">Your account could not load.</p> : null;
 }
 
-function TopbarAccount({ handle, loading, signedIn, stable, signingIn, error, onRetry, onSignIn, profileCurrent, signInHref, viewer }: Readonly<{
+function TopbarAccount({ profileRef, handle, loading, signedIn, stable, signingIn, error, onRetry, onSignIn, profileCurrent, signInHref, viewer }: Readonly<{
   handle: MenuHandle<undefined>;
+  profileRef: RefObject<HTMLButtonElement | null>;
   loading: boolean;
   signedIn: boolean;
   stable?: boolean;
@@ -696,6 +740,7 @@ function TopbarAccount({ handle, loading, signedIn, stable, signingIn, error, on
       data-current={profileCurrent || undefined}
       data-header-profile={stable ? "" : undefined}
       handle={handle}
+      render={<button ref={profileRef} type="button" />}
       title="Account menu"
     >
       <ShellAvatar size={32} viewer={viewer} />

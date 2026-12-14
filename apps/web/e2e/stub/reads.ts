@@ -17,7 +17,7 @@ import { homeFollowingRequestSchema } from "@blast/core/modules/social/contracts
 import { socialFeedItemSchema, type FeedItem, type FeedItemAccountActor, type FeedItemPresale } from "@blast/core/modules/social/contracts/items.ts";
 import { notificationIdSchema, socialNotificationUnreadNewestSchema, socialNotificationUnreadSchema, socialNotificationWirePageSchema, type SocialNotification } from "@blast/core/modules/social/contracts/notifications.ts";
 import { PORTFOLIO_COINS_PAGE_SIZE, portfolioCoinPageSchema, socialPortfolioSchema } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { PRICE_WINDOWS, PRICE_WINDOW_MS, priceTierFor, socialPricesResponseSchema, type PriceWindow } from "@blast/core/modules/social/contracts/prices.ts";
+import { PRICE_MAX_POINTS, PRICE_WINDOWS, PRICE_WINDOW_MS, priceTierFor, socialPricesResponseSchema, type PriceWindow } from "@blast/core/modules/social/contracts/prices.ts";
 import { normalizeSearchQuery, socialSearchResponseSchema } from "@blast/core/modules/social/contracts/search.ts";
 import { DEFAULT_NOTIFICATION_PREFERENCES, SOCIAL_EXPLORERS, socialSettingsResponseSchema } from "@blast/core/modules/social/contracts/settings.ts";
 import { socialTradeCoinPageSchema } from "@blast/core/modules/social/contracts/trades.ts";
@@ -328,7 +328,14 @@ export function readRoutes(): Route[] {
         const from = now - (window === "launch" ? PRICE_WINDOW_MS["30d"] : PRICE_WINDOW_MS[window]);
         const history = (coinType: string, price: number, changeBps: number) => {
           const before = price / (1 + changeBps / 10_000);
-          return { presale_id: null, coin_type: coinType, tier: priceTierFor(now - from), from_ms: from, points: [[from, decimal(before)], [now - 5_000, decimal(price)]], price_usd: decimal(price), price_24h_usd: decimal(before), change_24h_bps: changeBps, day_open_usd: decimal(before), day_open_ms: now - (now % 86_400_000), price_as_of_ms: now - 5_000 };
+          // Launch asks for the full day to set its defaults. Two endpoints
+          // fail the median's coverage checks, so give that read hourly samples.
+          const points = [[from, decimal(before)]];
+          if (window === "24h" && r.url.searchParams.get("points") === String(PRICE_MAX_POINTS)) {
+            for (let hour = 1; hour < 24; hour++) points.push([from + hour * 3_600_000, decimal(price)]);
+          }
+          points.push([now - 5_000, decimal(price)]);
+          return { presale_id: null, coin_type: coinType, tier: priceTierFor(now - from), from_ms: from, points, price_usd: decimal(price), price_24h_usd: decimal(before), change_24h_bps: changeBps, day_open_usd: decimal(before), day_open_ms: now - (now % 86_400_000), price_as_of_ms: now - 5_000 };
         };
         const prices = r.url.searchParams.getAll("coin").flatMap((type) => {
           if (/::sui::SUI$/.test(type) && /^0x0*2::/.test(type)) return [history(type, SUI_USD, 120)];

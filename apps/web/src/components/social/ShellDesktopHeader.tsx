@@ -14,6 +14,7 @@
  * cash rows open Home's swap. Every other page draws the same money from the shell's own reads.
  */
 
+import { useWarmProfile } from "./use-warm-profile";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -27,7 +28,6 @@ import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useIsDark } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 
-import { HomeWalletSwitcher } from "./AccountSwitchItems";
 import { shellAccountMenu } from "./shell-account-menu.tsx";
 import { ShellHeaderMoney } from "./shell-header-money.tsx";
 import { useSocialViewer } from "./SignInGate";
@@ -35,7 +35,6 @@ import type { HeaderAccountState } from "./use-header-account-state";
 import { usePortfolio } from "./app-home/portfolio";
 import { useQuickBuys } from "./app-home/use-home-controller";
 import { usePayBalances } from "./app-home/use-home-rows";
-import { useHomeHeaderWallet } from "./app-home/use-trading-portfolio";
 import { useQuickBuy } from "./app-home/use-quick-buy";
 import { useViewerAvatar } from "./app-home/use-viewer-avatar.ts";
 import { useOnPhone } from "./app-home/use-home-board.ts";
@@ -51,12 +50,7 @@ export type ShellDesktopHeaderProps = Readonly<{
   signInHref: string;
   /** The viewer's own profile page; null before their callsign is known. */
   profileHref: string | null;
-  /**
-   * The session as the shell holds it, seeded from the server (`useSocialHeader`). The header reads
-   * it rather than the live client session, so a signed-in reader's wallet and avatar are in the
-   * first server-rendered frame instead of a skeleton that resolves a moment later -- which is what
-   * the thin bar this header replaced did, and what `SocialShell.session.test.tsx` holds us to.
-   */
+  /** The verified account can precede its wallet and trading balances. */
   session: Readonly<{ accountState: HeaderAccountState; switchingWallet: boolean; signedIn: boolean }>;
 }>;
 
@@ -78,6 +72,7 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
   const run = useShellActions();
   const router = useRouter();
   const viewer = useSocialViewer();
+  const warmProfile = useWarmProfile();
   const avatar = useViewerAvatar();
   const dark = useIsDark();
   const { accountState, switchingWallet, signedIn } = session;
@@ -102,7 +97,10 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
         avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
         onMenuOpenChange: (open) => {
           setMenuOpen(open);
-          if (open) onAccountMenuOpen?.();
+          if (open) {
+            if (profileHref) warmProfile();
+            onAccountMenuOpen?.();
+          }
         },
         onLogOut: logOut,
       } : null}
@@ -110,36 +108,13 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
       buy={extras.buy}
       guestMenu={preferences}
       lead={extras.lead}
-      money={home || extras.money ? extras.money : live
-        ? <ShellMoney session={session} trading={trading} />
-        : <ShellMoneyResting session={session} />}
+      money={home || extras.money ? extras.money : live ? <ShellMoney trading={trading} /> : null}
       names={extras.names}
       onSignIn={() => { if (!run("openSignIn")) router.push(signInHref); }}
       switchingWallet={switchingWallet}
-      walletSwitcher={<ShellWalletSwitcher />}
     />
     <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} />
   </>;
-}
-
-function ShellWalletSwitcher() {
-  const { wallet } = useHomeHeaderWallet();
-  return <HomeWalletSwitcher activeWallet={wallet} />;
-}
-
-/**
- * The money before the width is known: the same pill, drawn at rest. It reads no portfolio, holds no
- * quick buy and opens no price socket, so the frame a phone paints and then drops costs nothing. The
- * ⚡ Preset still works, since it only reads the stored preset.
- */
-function ShellMoneyResting({ session }: Readonly<{ session: ShellDesktopHeaderProps["session"] }>) {
-  const run = useShellActions();
-  const [presetOpen, setPresetOpen] = useState(false);
-  return <ShellHeaderMoney
-    balances={null} desktop={null} loading onCashSwap={() => run("openTrade")}
-    preset={{ open: presetOpen, onOpenChange: setPresetOpen }}
-    signedIn={session.signedIn} walletReady={false}
-  />;
 }
 
 /**
@@ -147,19 +122,17 @@ function ShellMoneyResting({ session }: Readonly<{ session: ShellDesktopHeaderPr
  * own reads. It is a component of its own so that its hooks -- a portfolio read and a quick buy --
  * never mount on Home, where Home's own are already running.
  */
-function ShellMoney({ trading, session }: Readonly<{ trading: boolean; session: ShellDesktopHeaderProps["session"] }>) {
-  const { money, runners } = useShellMoney(trading, session);
+function ShellMoney({ trading }: Readonly<{ trading: boolean }>) {
+  const { money, runners } = useShellMoney(trading);
   return <>{money}{runners}</>;
 }
 
 /** An owner profile lends this same drawer to the header and keeps its signer mounted across tabs. */
-export function useShellMoney(trading: boolean, session: ShellDesktopHeaderProps["session"], positions = false) {
+export function useShellMoney(trading: boolean, positions = false) {
   const run = useShellActions();
   const [preset] = usePresetPrefs();
   const quickBuys = useQuickBuys();
   const balances = usePayBalances();
-  const { accountState, switchingWallet, signedIn } = session;
-  const walletReady = accountState === "signed-in" && !switchingWallet;
   const [presetOpen, setPresetOpen] = useState(false);
   const { tap, runner } = useQuickBuy(quickBuys);
   // No board off Home, so no clock either: the clock is only read against a board row. The
@@ -167,13 +140,10 @@ export function useShellMoney(trading: boolean, session: ShellDesktopHeaderProps
   // (`usePortfolioPrices`), and a board only ever supplied prices beside those.
   const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading, rowTrades: positions });
   const money = <ShellHeaderMoney
-      balances={walletReady ? balances : null}
-      desktop={portfolio.desktop}
-      loading={portfolio.state.status === "loading"}
-      onCashSwap={() => run("openTrade")}
-      preset={{ open: presetOpen, onOpenChange: setPresetOpen }}
-      signedIn={signedIn}
-      walletReady={walletReady}
-    />;
+    balances={balances}
+    portfolio={portfolio}
+    onCashSwap={() => run("openTrade")}
+    preset={{ open: presetOpen, onOpenChange: setPresetOpen }}
+  />;
   return { portfolio, money, runners: runner };
 }

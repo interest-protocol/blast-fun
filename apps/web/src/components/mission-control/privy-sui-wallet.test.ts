@@ -71,6 +71,9 @@ test("Privy raw Ed25519 signing produces a valid Sui transaction signature", asy
     signRawHash,
   );
   const signed = await signer.signTransaction(transactionBytes);
+  const measurements = performance.getEntriesByName("blast.privy.signRawHash", "measure");
+  assert.equal(measurements.length, 1);
+  assert.equal((measurements[0] as PerformanceMeasure).detail, null);
   const expected = await keypair.signTransaction(transactionBytes);
   const signingInput = signingInputs[0];
 

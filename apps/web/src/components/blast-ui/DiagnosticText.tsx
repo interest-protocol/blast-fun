@@ -2,8 +2,7 @@ import { splitDiagnostic } from "#web/lib/errors.ts";
 
 /**
  * An error as people read it: the sentence, then its code (`Code:
- * launch_failed.`) on a quieter line of its own (`.err-code`). Every error
- * shown carries one, so a report can be matched to its cause (docs/errors.md).
+ * launch_failed.`) on a quieter line of its own (`.err-code`). Inline errors can use this for support (docs/errors.md).
  */
 export function DiagnosticText({ message }: Readonly<{ message: string }>) {
   const { text, detail } = splitDiagnostic(message);

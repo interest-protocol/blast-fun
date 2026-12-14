@@ -1,4 +1,5 @@
 "use client";
+import { NothingHere } from "./DataStates";
 import clsx from "clsx";
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 
@@ -224,7 +225,7 @@ export function MorePanels({
           <div className={styles.history}>
             <h2>Recent panels</h2>
             {total === 0 ? (
-              <p>No recent panels.</p>
+              <NothingHere title="No recent panels">Open a panel to find it here later.</NothingHere>
             ) : (
               <>
                 <ul className={styles.list}>

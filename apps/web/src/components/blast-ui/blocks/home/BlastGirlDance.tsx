@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
+import { HelmetMark } from "../../Icons.tsx";
 import { EmptyState } from "../../EmptyState.tsx";
 import { useReducedMotion } from "../../use-shell-prefs.ts";
 import styles from "./BlastGirlDance.module.css";
@@ -45,7 +46,7 @@ export function BlastGirlDance({ animate = true }: Readonly<{ animate?: boolean 
 
   return (
     <picture className={styles.art}>
-      {animate && dance ? (
+      {animate && !reducedMotion && dance ? (
         <source media="(prefers-reduced-motion: no-preference)" srcSet={`${ART}/blast-girl-${dance}.gif`} />
       ) : null}
       <img alt="" height={112} src={`${ART}/blast-girl-dance.png`} width={112} />
@@ -53,7 +54,11 @@ export function BlastGirlDance({ animate = true }: Readonly<{ animate?: boolean 
   );
 }
 
-/** A confirmed empty Home grid, with its message and the shared mascot. */
-export function HomeGridEmpty({ title, active = true, action }: Readonly<{ title: string; active?: boolean; action?: ReactNode }>) {
-  return <EmptyState action={action} compact illustration={<BlastGirlDance animate={active} />} role={active ? "status" : undefined} title={title} />;
+/** One hero per feed. Adjacent desktop lanes use a small, still mark. */
+export function HomeEmpty({ title, children, action, lane = false }: Readonly<{
+  title: string; children?: ReactNode; action?: ReactNode; lane?: boolean;
+}>) {
+  return <EmptyState action={action} className={styles.home}
+    illustration={lane ? undefined : <BlastGirlDance />} icon={lane ? <HelmetMark /> : undefined}
+    role="status" title={title}>{children}</EmptyState>;
 }

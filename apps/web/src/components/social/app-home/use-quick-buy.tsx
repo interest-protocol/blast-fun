@@ -13,6 +13,7 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
+import { warmTrade } from "../trade/load-trade";
 import { useTradeKit } from "../feed-ui/shell-bridge";
 import { encodeTradeAction } from "../coins/swap-model";
 import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "../SignInGate";
@@ -35,9 +36,23 @@ function signInDeadline(ms: number): number {
 }
 
 type Runner = typeof QuickBuyRunner;
+const loadRunner = () => import("./QuickBuyRunner");
+function warmCurveBuy() {
+  void loadRunner().catch(() => undefined);
+}
+
+/** Only an affordable, signing row with a known balance warms its own route on intent. */
+export function quickBuyPill(buy: RowBuy | null) {
+  if (!buy || !buy.pill.enough || buy.pill.held == null || !buy.pill.signs) return buy?.pill ?? null;
+  return { ...buy.pill, onIntent: buy.route === "curve" ? warmCurveBuy : warmTrade };
+}
+
 const lockKey = (buy: RowBuy) => normalizeStructTag(buy.action.coin.coin_type);
 
 type TapCoin = Readonly<{ key: string; href: string; symbol: string; walletAddress?: string }>;
+
+/** A Home buy button, including the desktop shortcut for choosing a different amount. */
+export type HomeBuyPress = (buy: RowBuy, coin: TapCoin, dialog: boolean) => void;
 
 export type QuickBuyTap = (buy: RowBuy, coin: TapCoin, source?: QuickBuyJob["source"]) => void;
 
@@ -84,7 +99,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   const waiting = useRef<QuickBuyJob[]>([]);
   const next = useRef(0);
   const active = useRef(new Set<string>());
-  const { buy: dispatch, buys } = quickBuys;
+  const { buy: dispatch } = quickBuys;
 
   const onSettled = useCallback((job: QuickBuyJob, outcome: QuickBuyOutcome) => {
     active.current.delete(lockKey(job.buy));
@@ -176,7 +191,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     const walletAddress = coin.walletAddress ?? address;
     const press = quickBuyPress({
       signedIn: viewer.signedIn,
-      busy: buys.busy.has(coin.key) || active.current.has(key),
+      busy: quickBuys.read().busy.has(coin.key) || active.current.has(key),
       enough: buy.pill.enough,
       join: buy.route === "join",
       walletPending,
@@ -234,7 +249,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     waiting.current.push(job);
     if (loading.current) return;
     loading.current = true;
-    import("./QuickBuyRunner").then((module) => setRunner(() => module.QuickBuyRunner), () => {
+    loadRunner().then((module) => setRunner(() => module.QuickBuyRunner), () => {
       // Nothing was sent: every waiting tap stops.
       for (const each of waiting.current) {
         active.current.delete(lockKey(each.buy));

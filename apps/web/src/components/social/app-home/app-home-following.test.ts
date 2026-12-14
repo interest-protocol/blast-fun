@@ -139,12 +139,12 @@ test("following column: filling under 40 % is New, past it or ready is Graduatin
   assert.deepEqual([low, high, ready, migrated].map((row) => followingColumn(row!)), ["new", "graduating", "graduating", "graduated"]);
 });
 
-test("following pools: only rows in view, curves only, at most the board's cap", () => {
-  const rows = followingRows(Array.from({ length: 30 }, (_, i) => coin(i.toString(16).padStart(2, "0"), { launch_id: `0x${i.toString(16).padStart(64, "0")}` })));
+test("following pools: only rows in view, curves only, cover the entire visible page", () => {
+  const rows = followingRows(Array.from({ length: 50 }, (_, i) => coin(i.toString(16).padStart(2, "0"), { launch_id: `0x${i.toString(16).padStart(64, "0")}` })));
   assert.deepEqual(followingPools(rows, new Set()), []);
   const all = new Set(rows.map((row) => statKey(row.coin_type)));
   const pools = followingPools(rows, all);
-  assert.equal(pools.length, 24);
+  assert.equal(pools.length, 50);
   assert.ok(pools.every((pool) => pool.startsWith("blast_curve:")));
 });
 

@@ -52,7 +52,11 @@ export function LaunchLoadingFields() {
       </div>
       <div className={styles.advanced}><SkeletonBox className={styles.waitRow} /></div>
       <div className={styles.finish}>
-        <div className={styles.charge}><SkeletonText>Creation fee</SkeletonText><b><SkeletonText>0 SUI</SkeletonText></b></div>
+        <div className={styles.charges}>
+          {["Creation fee", "Gas reserve"].map(label => (
+            <div className={styles.charge} key={label}><SkeletonText>{label}</SkeletonText><b><SkeletonText>0 SUI</SkeletonText></b></div>
+          ))}
+        </div>
         <p className={styles.note}><SkeletonText>Add a name, a ticker and a logo to launch.</SkeletonText></p>
         <SkeletonBox className={styles.waitAction} />
       </div>

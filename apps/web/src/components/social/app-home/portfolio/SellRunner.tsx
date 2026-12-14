@@ -6,7 +6,7 @@ import { use, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "re
 
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
-import { useLaunchpadChain } from "#web/components/launchpad/trade/CoinTrade.tsx";
+import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad-chain.ts";
 import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
@@ -84,7 +84,7 @@ function CurveJob({ job, launchId, config, connection, onSettled, onDone }: JobP
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
-        <CurveTradeProvider chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive}>
+        <CurveTradeProvider displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive}>
           <CurveRun client={chain.client} job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>
@@ -119,7 +119,8 @@ function CurveRun({ client, job, onSettled, onDone }: JobProps & Readonly<{ clie
     if (session.curve.status !== "ok") return fail(shortMessage(session.curve.message));
     if (!sameCoinType(session.curve.curve.launch.memeType, job.coin.coin_type)) return fail(NOT_SOLD);
     started.current = true;
-    sell.edit({ ...sell.getState().input, direction: "sell", payout: job.payout, amount: job.amount, slippageBps: BigInt(homeSlippage(job.slippageBps)) });
+    const { quoteType, memeType } = session.curve.curve.launch;
+    sell.edit({ ...sell.getState().input, balanceTypes: { quoteType, memeType }, direction: "sell", payout: job.payout, amount: job.amount, slippageBps: BigInt(homeSlippage(job.slippageBps)) });
     sell.submit({ confirmInWallet: true });
   }, [session.curve, sell, signers, walletPending, job, onSettled, onDone]);
 

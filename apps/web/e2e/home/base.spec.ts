@@ -60,9 +60,11 @@ test("desktop: expired access keeps the warning and a way to reload inside Servi
 });
 
 test("desktop: the price warning stays yellow while the fallback waits for visible rows", async (t) => {
-  const { page } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  const { page, live } = await openHome(t, { frame: "desktop", reducedMotion: true, autoTicker: false });
+  await live({ scope: "home:new" });
+  await stub.laneMode("no-lanes");
   await page.addInitScript(() => {
-    // A refused ticket moves Home from lanes to row subscriptions. Hold the
+    // A relay without lanes moves Home to row subscriptions. Hold the
     // first row report so the test can inspect both sides of that handoff.
     window.IntersectionObserver = class extends IntersectionObserver {
       constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
@@ -74,7 +76,6 @@ test("desktop: the price warning stays yellow while the fallback waits for visib
       }
     };
   });
-  await page.route("**/api/launchpad/market/ticket", (route) => route.abort());
   await page.reload({ waitUntil: "domcontentloaded" });
   const dot = delayedPrices(page);
   await dot.waitFor();
@@ -82,7 +83,7 @@ test("desktop: the price warning stays yellow while the fallback waits for visib
   await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 500)));
   assert.ok(await dot.locator('[data-tone="degraded"]').isVisible(), "unmeasured rows are not a recovery");
   await page.evaluate(() => Reflect.get(window, "__reportRows")());
-  await page.getByRole("button", { name: /Service status: Reconnecting/ }).waitFor();
+  await live({ scope: `pool:${poolOf(COINS.MOON!)}` });
   assert.ok(await dot.locator('[data-tone="degraded"]').isVisible());
 });
 
@@ -92,6 +93,16 @@ for (const frame of FRAMES) {
     // Let the initial document finish connecting so all failures belong to the reload.
     await live({ scope: "home:new" });
     const attempts: number[] = [];
+    const rowCounts: number[] = [];
+    page.on("websocket", (socket) => {
+      const url = new URL(socket.url());
+      if (url.host !== new URL(STUB_URL).host) return;
+      rowCounts.push(url.searchParams.getAll("pool").length);
+      socket.on("framesent", ({ payload }) => {
+        const message = JSON.parse(String(payload));
+        if (message.op === "set") rowCounts.push(message.pools.length);
+      });
+    });
     await page.route("**/api/launchpad/market/ticket", async (route) => {
       attempts.push(Date.now());
       if (attempts.length <= 3) await route.abort();
@@ -103,6 +114,7 @@ for (const frame of FRAMES) {
     await livePrices(page).waitFor({ timeout: 20_000 });
     await page.getByRole("button", { name: "Service status: Services online" }).locator('[data-tone="healthy"]').waitFor();
     assert.equal(attempts.length, 4);
+    assert.ok(rowCounts.length > 1 && rowCounts.every((count) => count === 0), "recovery uses shared lanes without row subscriptions");
     const wait = attempts[3]! - attempts[2]!;
     t.diagnostic(`Next ticket after ${wait} ms. Live prices after ${Date.now() - attempts[2]!} ms.`);
     assert.ok(wait >= 4_000 && wait < 16_000, "one early retry with room for browser scheduling");
@@ -304,10 +316,8 @@ test("phone: the ticker pill is one 36px line, and a coin symbol wraps only when
     const worst = await measure("phone-ticker-worst");
     assert.ok(worst.lines <= 3, `${width}: a large amount leaves room for the ticker`);
     assert.ok(worst.whoCut && worst.lines > 1 && worst.inside, `${width}: the handle gives way first, then the 32-character symbol wraps inside a taller pill`);
-    await page.getByRole("button", { name: "Trade details" }).click();
-    const details = page.getByRole("dialog", { name: "Trade details" });
-    await details.getByText(/9,999,999,999\.5 USDC/).waitFor();
-    await page.keyboard.press("Escape");
+    assert.equal(await page.getByRole("button", { name: "Trade details" }).count(), 0);
+    await page.getByRole("link", { name: /9,999,999,999\.5 USDC/ }).waitFor();
   }
 });
 
@@ -328,6 +338,44 @@ for (const frame of FRAMES) {
     await split.waitFor();
     assert.match(await split.innerText(), /21 buys · 7 sells/);
   });
+
+  for (const following of [0, 4]) {
+    test(`${frame}: Following distinguishes ${following} traders with no buys`, async (t) => {
+      const home = await openHome(t, { frame, signedIn: true });
+      const { page } = home;
+      await page.route("**/api/social/me/home/following*", (route) => {
+        const data = route.request().postDataJSON();
+        if (data.mode !== "coins") return route.fallback();
+        const now = Date.now();
+        return route.fulfill({ json: {
+          mode: "coins", window: data.window, clock_ms: now, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 },
+          following, coins: [], next_cursor: null, page: 1, pages: 1, total: 0,
+        } });
+      });
+      await home.row("PICO").waitFor();
+      const chip = page.getByRole("group", { name: "Filter launches" }).getByRole("button", { name: "Following" });
+      await chip.click();
+      if (following === 0) {
+        await page.getByText("You’re not following anyone yet").waitFor();
+        await page.getByRole("button", { name: "Find traders" }).click();
+        const sheet = page.getByRole("dialog", { name: "Find traders" });
+        await sheet.getByRole("group", { name: "People" }).waitFor();
+        assert.equal(await sheet.getByRole("group", { name: "Coins" }).count(), 0);
+        await sheet.getByRole("combobox").fill("zzzz");
+        await sheet.getByText("No matching traders").waitFor();
+        await sheet.getByRole("button", { name: "Start over" }).click();
+        await sheet.getByRole("group", { name: "People" }).waitFor();
+        await page.keyboard.press("Escape");
+        await sheet.waitFor({ state: "hidden" });
+        await chip.click();
+      } else {
+        await page.getByText("No recent buys", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "All coins", exact: true }).click();
+      }
+      await home.row("PICO").waitFor();
+      assert.equal(new URL(page.url()).searchParams.has("followBuys"), false);
+    });
+  }
 
   test(`${frame}: Positions and Following toggle independently and clear back to all launches`, async (t) => {
     const home = await openHome(t, { frame, signedIn: true });
@@ -482,9 +530,27 @@ for (const frame of FRAMES) {
   test(`${frame}: the Launches, Trending and Posts tabs each open their list`, async (t) => {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
-    for (const name of ["Trending", "Posts", "Launches"]) {
-      await home.page.getByRole("tab", { name, exact: true }).click();
+    const list = home.page.getByRole("tablist", { name: "Home lists" });
+    await home.page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const bounds = () => list.getByRole("tab").evaluateAll((tabs) => tabs.map((tab) => {
+      const { x, y, width, height } = tab.getBoundingClientRect();
+      return { x, y, width, height };
+    }));
+    const start = await bounds();
+    const sizes = await list.getByRole("tab").evaluateAll((tabs) => tabs.map((tab) => getComputedStyle(tab).fontSize));
+    assert.deepEqual(sizes, Array(3).fill(frame === "desktop" ? "18px" : "15px"));
+    for (const name of ["Posts", "Trending", "Launches", "Trending", "Posts", "Launches"]) {
+      await list.getByRole("tab", { name, exact: true }).click();
       await eventually(async () => (await selectedTab(home.page)) === name, `${name} selected`);
+      const result = await list.getByRole("tab", { selected: true }).evaluate(async (tab) => {
+        await Promise.all(tab.getAnimations({ subtree: true }).map((animation) => animation.finished));
+        const label = tab.firstElementChild!;
+        const text = label.getBoundingClientRect();
+        const line = label.querySelector('[aria-hidden="true"]')!.getBoundingClientRect();
+        return [line.x - text.x, line.width - text.width, line.height, getComputedStyle(tab).fontWeight];
+      });
+      assert.deepEqual(result, [0, 0, 2, "600"], "the line follows the rendered label");
+      assert.deepEqual(await bounds(), start, "no target moves when the selected list changes");
     }
     await home.row("MOON").waitFor();
   });
@@ -803,7 +869,8 @@ for (const frame of FRAMES) {
     assert.match((await ticker.getAttribute("aria-label")) ?? "", /^A trader bought/);
     const line = ticker.locator(".tk-in").first();
     const animation = await line.getAttribute("class");
-    const pop = trending.locator(".hm-pop");
+    // Phone rows show the cue inline. Desktop draws a bubble over the coin.
+    const pop = trending.locator(frame === "phone" ? ".k-row-sub [data-side][data-tier]" : ".hm-pop");
     await pop.waitFor();
     await pop.waitFor({ state: "detached" });
 
@@ -835,19 +902,10 @@ for (const frame of FRAMES) {
     assert.equal(await ticker.count(), 0, "the newer sell replaces the buy");
     if (frame === "phone") {
       await home.page.setViewportSize({ width: 320, height: 640 });
-      const trigger = home.page.getByRole("button", { name: "Trade details" });
-      await trigger.click();
-      const popover = home.page.getByRole("dialog", { name: "Trade details" });
-      await popover.getByText(details).waitFor();
-      assert.equal(await popover.getByText(/Trade fee/).count(), 0, "a DEX trade with no known fee shows no fee line");
-      await eventually(async () => {
-        const [panel, button] = await Promise.all([popover.boundingBox(), trigger.boundingBox()]);
-        return !!(panel && button && panel.width >= 200 && panel.x >= 0 && panel.x + panel.width <= 320 && panel.y >= button.y + button.height);
-      }, "the trade details are readable below the button on a 320px phone");
-      await popover.getByText(/sold August for 7 SUI/).waitFor();
+      assert.equal(await home.page.getByRole("button", { name: "Trade details" }).count(), 0);
+      assert.equal(await home.page.getByRole("button", { name: /^Sound,/ }).count(), 0);
       await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 8 });
       await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
-      assert.equal(await popover.getByText(/sold August for 7 SUI/).isVisible(), true);
       const lastSale = home.page.getByRole("link", { name: /sold August for 8 SUI/ });
       const slot = await lastSale.boundingBox();
       const timer = home.page.locator("[data-home-live-trade] [data-buy-lifetime]");
@@ -856,11 +914,6 @@ for (const frame of FRAMES) {
       assert.equal(await lastSale.isVisible(), true, "the last trade stays in the ticker after its timer runs out");
       assert.equal(await home.page.locator("[data-home-live-trade] .tk-out").count(), 0, "the 7 SUI line that rolled out does not resurface under the kept trade");
       assert.deepEqual(await lastSale.boundingBox(), slot, "the expired trade keeps its place");
-      assert.equal(await popover.getByText(/sold August for 7 SUI/).isVisible(), true, "an open trade stays readable after the ticker expires");
-      await home.page.keyboard.press("Escape");
-      await popover.waitFor({ state: "hidden" });
-      assert.equal(await trigger.isVisible(), true, "the last trade keeps its details button");
-      assert.equal(await trigger.evaluate((button) => button === document.activeElement), true, "closing the details returns focus to their button");
       const tabs = await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox();
       await home.page.getByRole("tab", { name: "Launches", exact: true }).click();
       await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
@@ -937,6 +990,13 @@ for (const frame of FRAMES) {
     assert.ok(spend, "the displayed Quick Buy amount is in SUI");
     const width = (await pill.boundingBox())!.width;
 
+    if (frame === "desktop") {
+      await home.row("AUG").hover();
+      await pill.hover();
+      await pill.focus();
+      assert.deepEqual(await stub.trades(), [], "hover and focus never start a trade");
+      assert.deepEqual(home.wallet.requests(), []);
+    }
     await home.quickBuy("AUG");
     const request = await home.wallet.next(15_000);
     assert.equal(request.kind, "signTransaction");
@@ -974,7 +1034,7 @@ for (const frame of FRAMES) {
     await home.row("MOON").waitFor();
     await home.live();
     const buy = home.buyButton("MOON");
-    await eventually(async () => Boolean(await buy.getAttribute("aria-describedby")), "Quick Buy explains why it is waiting for the signing wallet");
+    await eventually(async () => (await buy.getAttribute("data-unavailable")) === "true", "Quick Buy explains why it is waiting for the signing wallet");
     const description = await buy.evaluate((element) => document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent);
     assert.equal(description, "Loading your Blast wallet");
     if (frame === "phone") await buy.tap();
@@ -1011,7 +1071,7 @@ for (const frame of FRAMES) {
     await tapBuy(home, frame, "MOON");
     await waitForToast(home.page, /Reconnecting your Blast wallet/);
     const buy = home.buyButton("MOON");
-    await eventually(async () => Boolean(await buy.getAttribute("aria-describedby")), "the ⚡ waits while the tap reconnects");
+    await eventually(async () => (await buy.getAttribute("data-unavailable")) === "true", "the ⚡ waits while the tap reconnects");
     assert.equal(await home.page.getByText("Your Blast wallet is unavailable. Try again.").count(), 0);
     assert.deepEqual(home.wallet.requests(), []);
     assert.deepEqual(await stub.trades(), []);
@@ -1031,7 +1091,7 @@ for (const frame of FRAMES) {
     await tapBuy(home, frame, "MOON");
     await waitForToast(home.page, /couldn.t load\. Tap ⚡ to try again\./);
     const buy = home.buyButton("MOON");
-    await eventually(async () => !(await buy.getAttribute("aria-describedby")), "the failed reconnect finished");
+    await eventually(async () => (await buy.getAttribute("data-unavailable")) !== "true", "the failed reconnect finished");
     const reread = home.page.waitForResponse((response) => new URL(response.url()).searchParams.get("identity") === "1");
     await tapBuy(home, frame, "MOON");
     await reread;
@@ -1051,7 +1111,7 @@ for (const frame of FRAMES) {
     await waitForToast(home.page, /Reconnecting your Blast wallet/);
     await reread;
     const buy = home.buyButton("MOON");
-    await eventually(async () => !(await buy.getAttribute("aria-describedby")), "the reconnect finished");
+    await eventually(async () => (await buy.getAttribute("data-unavailable")) !== "true", "the reconnect finished");
     await tapBuy(home, frame, "MOON");
     await waitForToast(home.page, /isn.t on your Blast account\. Sign in again to trade\./);
     assert.deepEqual(home.wallet.requests(), []);
@@ -1105,15 +1165,26 @@ for (const frame of FRAMES) {
   });
 }
 
+async function checkLiveMoon(home: Awaited<ReturnType<typeof openHome>>) {
+  const update = await stub.tick({ symbol: "MOON", capPct: 20, marketOnly: true });
+  await eventually(async () => {
+    const cap = marketCap(await rowText(home.row("MOON")));
+    return cap !== undefined && Math.abs(cap - update.cap) / update.cap < 0.006;
+  }, "the visible Moon market cap ticks after a view switch");
+}
+
 test("phone: grid and list switch the Launches view", async (t) => {
   const home = await openHome(t, { frame: "phone" });
+  await home.live({ scope: "home:new" });
   await home.row("MOON").waitFor();
   await home.page.getByRole("button", { name: "Show as grid" }).click();
   await home.page.locator(".lg-cw").first().waitFor();
   await home.row("MOON").waitFor();
+  await checkLiveMoon(home);
   await home.page.getByRole("button", { name: "Show as list" }).click();
   await home.page.locator(".m-qbw").first().waitFor();
   assert.equal(await home.page.locator(".lg-cw").filter({ visible: true }).count(), 0);
+  await checkLiveMoon(home);
 });
 
 test("phone: the filter sheet narrows New by launch time, and Trending's sorts by gainers", async (t) => {
@@ -1164,13 +1235,16 @@ test("phone: the profile menu's quick-buy amount sets the one-tap pill", async (
 
 test("desktop: list and grid switch the view", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
+  await home.live({ scope: "home:new" });
   await home.row("MOON").waitFor();
   const view = home.page.getByRole("radiogroup", { name: "View" });
   await view.getByRole("radio", { name: "Grid" }).click();
   await view.getByRole("radio", { name: "Grid", checked: true }).waitFor();
   await home.row("MOON").waitFor();
+  await checkLiveMoon(home);
   await view.getByRole("radio", { name: "List" }).click();
   await view.getByRole("radio", { name: "List", checked: true }).waitFor();
+  await checkLiveMoon(home);
 });
 
 test("desktop: Launches shows loading, renders the API result and resets with aligned padding", async (t) => {
@@ -1279,7 +1353,7 @@ for (const frame of FRAMES) {
 test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const page = home.page;
-  const preset = page.locator("[data-header-preset]");
+  const preset = page.locator("button[data-header-preset]");
   const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Preset", exact: true }) });
   const custom = pop.getByRole("textbox", { name: "Custom buy amount in SUI" });
   await home.row("MOON").waitFor();
@@ -1394,7 +1468,7 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   await page.keyboard.press("Escape");
   await portfolio.waitFor({ state: "hidden" });
   await press("u");
-  await page.locator("[data-header-preset]").click();
+  await page.locator("button[data-header-preset]").click();
   await page.getByRole("radio", { name: /^USDC, balance/, checked: true }).waitFor();
   // U also works inside the open Preset, where its chip shows (focus starts in the Custom field).
   await page.keyboard.press("u");

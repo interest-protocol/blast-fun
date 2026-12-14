@@ -6,7 +6,7 @@ import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
-import { EASE_OUT_ARRAY, T2 } from "#web/components/blast-ui/motion-tokens.ts";
+import { EASE_OUT, T2 } from "#web/components/blast-ui/motion-tokens.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 
@@ -17,7 +17,6 @@ import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib
 import { isOffered, sealRefusalLine } from "../trades/trade-quote-view";
 
 import clsx from "clsx";
-import { useAnimate } from "motion/react";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import type { SocialTradeQuote, TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
@@ -170,16 +169,20 @@ function useSuccessFocus(successful: boolean, active: boolean, scope: RefObject<
 }
 
 /** Each flip carries on the previous rotation, with reduced motion respected. */
-function useSwapFlipMotion(flips: number, scope: RefObject<HTMLDivElement | null>, animate: ReturnType<typeof useAnimate<HTMLDivElement>>[1]) {
+function useSwapFlipMotion(flips: number, scope: RefObject<HTMLDivElement | null>) {
   useLayoutEffect(() => {
     if (flips === 0 || !scope.current) return;
     // The icon turns, not the button: the button now holds a word, and a turned button draws it upside down.
     const icon = scope.current.querySelector<HTMLElement>("[data-flip-icon]");
     if (icon) icon.style.transform = `rotate(${flips * 180}deg)`;
     if (instantFeedback()) return;
-    const panels = scope.current.querySelectorAll("[data-panel]");
-    panels.forEach((panel, index) => animate(panel, { opacity: [0.6, 1], transform: [`translateY(${index ? -4 : 4}px)`, "translateY(0px)"] }, { duration: T2 / 1000, ease: EASE_OUT_ARRAY }));
-  }, [flips, animate, scope]);
+    const panels = scope.current.querySelectorAll<HTMLDivElement>("[data-panel]");
+    const animations = Array.from(panels, (panel, index) => panel.animate?.([
+      { opacity: 0.6, transform: `translateY(${index ? -4 : 4}px)` },
+      { opacity: 1, transform: "translateY(0px)" },
+    ], { duration: T2, easing: EASE_OUT }));
+    return () => animations.forEach((animation) => animation?.cancel());
+  }, [flips, scope]);
 }
 
 /** Quote presentation is derived once, keeping fee consent and failures tied to their amount. */
@@ -374,7 +377,7 @@ export function useSwapFormControls({
   const snapshot = confirmedQuote === null ? live : { ...live, quote: confirmedQuote, loading: false, error: null };
   const keys = useRef(new Map<string, string>());
   const inputRef = useRef<HTMLInputElement>(null);
-  const [scope, animate] = useAnimate<HTMLDivElement>();
+  const scope = useRef<HTMLDivElement>(null);
   const [flips, setFlips] = useState(0);
   const mounted = useRef(true);
   useEffect(() => {
@@ -405,7 +408,7 @@ export function useSwapFormControls({
     return focusAfterDelay(() => inputRef.current, 60, { preventScroll: true });
   }, [focusAmount]);
 
-  useSwapFlipMotion(flips, scope, animate);
+  useSwapFlipMotion(flips, scope);
 
   // Filled as the screen is drawn: a cached quote does not change when a price arrives later.
   const priced = { ...snapshot, quote: quoteWithUsd(snapshot.quote, inPrice, outPrice), shown: quoteWithUsd(snapshot.shown, inPrice, outPrice) };
