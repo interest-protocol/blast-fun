@@ -201,9 +201,9 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
 const named = (change: Partial<LaunchDraft> = {}): LaunchDraft => ({ ...blankLaunchDraft(CREATE_SUI_QUOTE_TYPE), venue: "cetus", virtual_quote: 1_694, graduation_target: 4_800, name: "Pip", symbol: "PIP", description: "The smallest seed on Sui.", first_buy: 100, ...change });
 
 /** Creates Kai's draft with a logo; answers its id and version. */
-async function finishedDraft(routes: Routes, png: Buffer, id: string, draft = named()): Promise<LaunchDraftResponse> {
-  await ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201);
-  return ok<LaunchDraftResponse>(await routes.logo.PUT(request(KAI.did, path(id, "/logo"), { method: "PUT", body: Uint8Array.from(png), headers: { "content-type": "image/png" } }), testClient()));
+async function finishedDraft(routes: Routes, png: Buffer, id: string, draft = named(), query = ""): Promise<LaunchDraftResponse> {
+  await ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, path(id) + query, { method: "PUT", json: { version: 0, draft } }), testClient()), 201);
+  return ok<LaunchDraftResponse>(await routes.logo.PUT(request(KAI.did, path(id, "/logo") + query, { method: "PUT", body: Uint8Array.from(png), headers: { "content-type": "image/png" } }), testClient()));
 }
 
 const commands = (plan: LaunchPublishPlan) => Transaction.from(plan.steps[0].transaction).getData();
@@ -218,19 +218,25 @@ test("catalog quotes save and reopen on Bluefin at launch scale", { skip }, () =
     const quotes = CREATE_QUOTES.filter(({ symbol }) => ["LOFI", "BLUB", "MANIFEST", "ONE"].includes(symbol));
     assert.equal(quotes.length, 4);
     const routes = make({ rules: async () => ({ ...RULES, quotes: [CREATE_SUI_QUOTE_TYPE, ...quotes.map((coin) => coin.quote_type)] }) });
+    const query = `&${LAUNCH_CATALOG_QUOTES_CAPABILITY}=1`;
     const legacy = await finishedDraft(routes, png, uuid(0x500));
     assert.deepEqual(legacy.rules.quotes, [CREATE_SUI_QUOTE_TYPE]);
     for (const [index, quote] of quotes.entries()) {
       const id = uuid(0x501 + index);
       const target = quote.symbol === "BLUB" ? 1_100_000_000_000 : 10_000_000;
       const draft = named({ quote_type: quote.quote_type, venue: "bluefin", virtual_quote: target / 4, graduation_target: target });
-      const saved = launchDraftResponseSchema.parse(await finishedDraft(routes, png, id, draft));
+      const saved = launchDraftResponseSchema.parse(await finishedDraft(routes, png, id, draft, query));
       assert.deepEqual(saved.issues, [], quote.symbol);
-      const url = `${path(id)}&${LAUNCH_CATALOG_QUOTES_CAPABILITY}=1`;
+      await refusal(await routes.draft.GET(request(KAI.did, path(id)), testClient()), 404, "not_found");
+      await refusal(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { version: saved.version, draft: named() } }), testClient()), 404, "not_found");
+      const url = path(id) + query;
       const opened = launchDraftResponseSchema.parse(await ok(await routes.draft.GET(request(KAI.did, url), testClient())));
       assert.ok(opened.rules.quotes.includes(quote.quote_type));
       assert.deepEqual(opened.draft, draft);
     }
+    const list = async (suffix: string) => (await ok<LaunchDraftList>(await routes.list.GET(request(KAI.did, path() + suffix), testClient()))).drafts;
+    assert.deepEqual((await list("")).map((draft) => draft.draft_id), [legacy.draft_id]);
+    assert.equal((await list(query)).length, 5);
   }));
 
 test("drafts save, resume and answer their issues against the deployed rules", { skip }, () =>
@@ -998,7 +1004,7 @@ test("reset cannot abandon a draft whose coin is already on chain", { skip }, ()
 
     // The database guard alone, as a request that raced the check would meet it: both statements keep the row.
     for (const stamp of [draft.creation_stamp, undefined]) {
-      assert.equal(await withTransaction(admin, (tx) => abandonLaunchDraft(tx.forModule("social"), KAI.id, id, stamp)), false);
+      assert.equal(await withTransaction(admin, (tx) => abandonLaunchDraft(tx.forModule("social"), KAI.id, id, stamp, { recipient: true, hiddenQuotes: [] })), false);
     }
     assert.equal(await abandoned(), null);
   }));

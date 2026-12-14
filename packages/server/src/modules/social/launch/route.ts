@@ -19,10 +19,12 @@ import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
 import { shortOfOwnCoin } from "@blast/core/lib/sui/errors.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
+import { CATALOG_QUOTE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { CREATE_DRAFT_ID_PATTERN } from "@blast/core/modules/social/contracts/create.ts";
 import {
   INITIAL_LAUNCH_GAS_RESERVE_MIST,
   LAUNCH_RECIPIENT_CAPABILITY,
+  LAUNCH_CATALOG_QUOTES_CAPABILITY,
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
   LAUNCH_DRAFT_RECOVERY_CAPABILITY,
   LAUNCH_COIN_PUBLISHED_CAPABILITY,
@@ -70,6 +72,7 @@ import {
   changeLaunchFirstBuy,
   deleteLaunchDraft,
   listLaunchDrafts,
+  type LaunchDraftClient,
   readLaunchDraft,
   recordLaunchCoin,
   recordLaunchPublished,
@@ -139,8 +142,15 @@ type Context = SocialRequestContext;
 
 const LAUNCH_PATHS = [SOCIAL_LAUNCH_PATH, SOCIAL_LAUNCH_LOGO_PATH, SOCIAL_LAUNCH_COVER_PATH, SOCIAL_LAUNCH_PUBLISHED_PATH, SOCIAL_LAUNCH_PUBLISH_PATH] as const;
 
-const supportsCreatorRecipient = (request: Request) =>
-  new URL(request.url).searchParams.get(LAUNCH_RECIPIENT_CAPABILITY) === "1";
+const catalogQuotes = CATALOG_QUOTE_COINS.map((coin) => coin.coinType.toLowerCase());
+
+function draftClient(request: Request): LaunchDraftClient {
+  const params = new URL(request.url).searchParams;
+  return {
+    recipient: params.get(LAUNCH_RECIPIENT_CAPABILITY) === "1",
+    hiddenQuotes: params.get(LAUNCH_CATALOG_QUOTES_CAPABILITY) === "1" ? [] : catalogQuotes,
+  };
+}
 
 function draftIdOf(request: Request): string {
   const pathname = new URL(request.url).pathname;
@@ -480,7 +490,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   }
 
   async function ownedDraft(context: Context, includeAbandoned = false): Promise<LaunchDraftRow> {
-    const row = await read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftIdOf(context.request), supportsCreatorRecipient(context.request), includeAbandoned));
+    const row = await read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftIdOf(context.request), draftClient(context.request), includeAbandoned));
     if (!row) throw new SocialRouteError("not_found");
     return row;
   }
@@ -518,7 +528,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
   async function coverChange(context: Context, accountId: string, draftId: string, change: LaunchCoverChange, version: number) {
     const changed = await context.transaction(async (social) => {
-      const outcome = await setLaunchCover(social, accountId, draftId, change, supportsCreatorRecipient(context.request), version);
+      const outcome = await setLaunchCover(social, accountId, draftId, change, draftClient(context.request), version);
       if (outcome.kind !== "changed" && change.kind === "upload") await retireRefusedLaunchMedia(social, draftId, "cover", change.cover.url);
       return outcome;
     }, { label: "social.launch_cover" });
@@ -538,10 +548,10 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
   /** Abandons a draft unless its coin is already on chain (`coinOnChain`). */
   async function abandonDraft(context: Context, draftId: string, stamp: string | undefined): Promise<void> {
-    const readRow = () => read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftId));
+    const readRow = () => read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftId, draftClient(context.request)));
     const stored = await readRow();
     if (stored && await coinOnChain(context, stored)) throw new SocialRouteError("draft_published");
-    const abandoned = await context.transaction((social) => abandonLaunchDraft(social, context.account!.account_id, draftId, stamp), { label: "social.launch_abandon" });
+    const abandoned = await context.transaction((social) => abandonLaunchDraft(social, context.account!.account_id, draftId, stamp, draftClient(context.request)), { label: "social.launch_abandon" });
     // The database kept a draft whose coin was recorded after the check above.
     if (!abandoned && stored) {
       const after = await readRow();
@@ -954,7 +964,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   return Object.freeze({
     list: Object.freeze({
       GET: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFTS_ROUTE, bucket: "social_read" }, async (context) => {
-        const drafts = await timed("social.launch", () => read(context, "social.launch_list", (db) => listLaunchDrafts(db, context.account!.account_id, LAUNCH_DRAFT_LIMIT, supportsCreatorRecipient(context.request))), { operation: "list" }, { sampleRate: 0.1 });
+        const drafts = await timed("social.launch", () => read(context, "social.launch_list", (db) => listLaunchDrafts(db, context.account!.account_id, LAUNCH_DRAFT_LIMIT, draftClient(context.request))), { operation: "list" }, { sampleRate: 0.1 });
         return context.json({ drafts } satisfies LaunchDraftList);
       }),
     }),
@@ -987,12 +997,13 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         if (version === 0 ? (showImages || creationStamp) : ((showImages || resetReceipt || afterReset) && !creationStamp)) {
           throw new SocialRouteError("invalid_request");
         }
-        const supportsRecipient = supportsCreatorRecipient(context.request);
-        if (draft.creator_fee_recipient !== undefined && !supportsRecipient) throw new SocialRouteError("invalid_request");
+        const client = draftClient(context.request);
+        if (client.hiddenQuotes.includes(draft.quote_type.toLowerCase())) throw new SocialRouteError("invalid_request");
+        if (draft.creator_fee_recipient !== undefined && !client.recipient) throw new SocialRouteError("invalid_request");
         const accountId = context.account!.account_id;
         const answer = await timed("social.launch", async () => {
           const outcome = await context.transaction(
-            (social) => saveLaunchDraft(social, { accountId, draftId, version, draft, limit: LAUNCH_DRAFT_LIMIT, supportsRecipient, showImages, resetReceipt, afterReset, creationStamp }),
+            (social) => saveLaunchDraft(social, { accountId, draftId, version, draft, limit: LAUNCH_DRAFT_LIMIT, client, showImages, resetReceipt, afterReset, creationStamp }),
             { label: "social.launch_save" },
           );
           if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
@@ -1008,7 +1019,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
       DELETE: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_DELETE_ROUTE, bucket: "social_create" }, async (context) => {
         const draftId = draftIdOf(context.request);
-        const deleted = await timed("social.launch", () => context.transaction((social) => deleteLaunchDraft(social, context.account!.account_id, draftId, supportsCreatorRecipient(context.request)), { label: "social.launch_delete" }), { operation: "delete" });
+        const deleted = await timed("social.launch", () => context.transaction((social) => deleteLaunchDraft(social, context.account!.account_id, draftId, draftClient(context.request)), { label: "social.launch_delete" }), { operation: "delete" });
         if (deleted) await cleanMedia(context);
         return new Response(null, { status: 204, headers: { "Cache-Control": "private, no-store", "X-Request-ID": context.requestId } });
       }),
@@ -1036,7 +1047,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           if (!url) throw new SocialRouteError("logo_upload_unavailable");
           return context.transaction(async (social) => {
             const changed = await setLaunchLogo(social, {
-              accountId, draftId, url, version, supportsRecipient: supportsCreatorRecipient(context.request),
+              accountId, draftId, url, version, client: draftClient(context.request),
               source: reused ? "reuse" : "upload", creationStamp: existing.creationStamp,
             });
             if (!changed && !reused) await retireRefusedLaunchMedia(social, draftId, "logo", url);

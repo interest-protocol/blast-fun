@@ -21,16 +21,16 @@ const draft = {
   draft: blankLaunchDraft(""), logo_url: null, cover: null, publishing: false,
   published_launch_id: null, issues: [{ section: "coin", path: "name", message: "Add a name" }], rules,
 };
-const api = (body: unknown) => ({ getAccessToken: async () => "token", fetch: async () => Response.json(body) });
+const api = (body: unknown) => ({
+  getAccessToken: async () => "token",
+  fetch: async (url: RequestInfo | URL) => {
+    assert.equal(new URL(String(url), "https://blast.test").searchParams.get("catalog_quotes"), "1");
+    return Response.json(body);
+  },
+});
 
 test("launch reads accept unfinished stored drafts and reject malformed nested rules", async () => {
-  const result = await fetchLaunchDraft({
-    ...api(draft),
-    fetch: async (url) => {
-      assert.equal(new URL(String(url), "https://blast.test").searchParams.get("catalog_quotes"), "1");
-      return Response.json(draft);
-    },
-  }, id);
+  const result = await fetchLaunchDraft(api(draft), id);
   assert.equal(result.status, "ok");
   if (result.status === "ok") assert.deepEqual(result.body, draft);
   const bad = await fetchLaunchDraft(api({ ...draft, rules: { ...rules, creation_fee: 1 } }), id);
