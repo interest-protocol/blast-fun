@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { InfoIcon } from "../../Icons.tsx";
-import { IconButton } from "../../kit/IconButton.tsx";
+import { KitButton } from "../../kit/KitButton.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
 import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
 import styles from "./bonding-coin.module.css";
@@ -12,7 +11,7 @@ export function CoinMetadataRow({ metadata, stats, showCurrency = false }: Reado
 }>) {
   return <div className={styles.headerMetadata} data-coin-actions="">
     {metadata}
-    <span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span>
+    {(stats || showCurrency) && <span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span>}
   </div>;
 }
 
@@ -20,7 +19,7 @@ export function CoinMetadataRow({ metadata, stats, showCurrency = false }: Reado
 function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadata: ReactNode; stats?: ReactNode; showCurrency: boolean }>) {
   const [open, setOpen] = useState(false);
   return <KitSheet open={open} onOpenChange={setOpen}>
-    <KitSheetTrigger render={<IconButton tone="plain" size="lg" aria-label={showCurrency ? "Token details and price currency" : "Token details"}><InfoIcon /></IconButton>} />
+    <KitSheetTrigger render={<KitButton variant="text" size="lg" aria-label={showCurrency ? "Stats and price currency" : "Stats"}>Stats</KitButton>} />
     <KitSheetPopup>
       <KitSheetHeader title="Token details" />
       <div className={styles.headerDetails}>

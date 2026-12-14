@@ -9,7 +9,7 @@ import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-mo
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { installNoopCanvas, installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installNoopCanvas, installTestDom, recordAnimations, recordClipboardWrites, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
@@ -278,9 +278,19 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, swap.cursor);
   const row = container.querySelector('ol[aria-label="Recent trades"] li');
   assert.match(row?.textContent ?? "", /Sell/);
+  const summary = row?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+  assert.ok(summary);
+  const writes = recordClipboardWrites(t);
+  const copy = row?.querySelector<HTMLButtonElement>('button[aria-label$=". Copy wallet address"]');
+  assert.ok(copy);
+  await act(async () => copy.click());
+  assert.deepEqual(writes, [trader]);
+  assert.equal(summary.getAttribute("aria-expanded"), "false");
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  await act(async () => summary.click());
+  assert.equal(summary.getAttribute("aria-expanded"), "true");
   assert.ok(row?.querySelector('[aria-label="Inspect full ONE amount: 1.234567 ONE"]'));
   assert.ok(row?.querySelector('[aria-label="Inspect full SUI amount: 2.5 SUI"]'));
-  assert.ok(row?.querySelector(`[aria-label="Inspect full trader address: ${trader}"]`));
   // The trader's face opens the wallet on the explorer; the trade opens its transaction.
   assert.ok(row?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${trader}"]`));
   const link = row?.querySelector<HTMLAnchorElement>(`a[href="https://suiscan.xyz/mainnet/tx/${digest}"]`);
@@ -297,6 +307,8 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.equal(document.activeElement, link);
   assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, "", "holding the tape does not freeze chart trades");
   await act(async () => link.blur());
+  assert.equal(summary.getAttribute("aria-expanded"), "true", "the open receipt holds its trade");
+  await act(async () => summary.click());
   assert.match(container.textContent ?? "", /No swaps indexed yet/);
 });
 
@@ -877,7 +889,7 @@ for (const symbol of ["DEEP", "WAL"]) {
   });
 }
 
-test("a graduated DEX coin's header shows Home's 24h move, its launch date and Explorer link, and no internal version badge", async (t) => {
+test("a graduated DEX coin's header shows Home's 24h move, its launch date and copyable type, and no internal version badge", async (t) => {
   const dom = installTestDom();
   installNoopCanvas(dom);
   const { document, window } = dom;
@@ -936,11 +948,11 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and E
   await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} trade={null} chart={
     <PoolChart poolKey={coin.poolKey} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} />
   } />)));
-  // While Home's read is on its way, the launch date's place is held at its size: the Explorer link beside it stays put.
+  // While Home's read is on its way, the launch date's place is held at its size: the type beside it stays put.
   const held = () => [...container.querySelectorAll('[aria-hidden="true"]')].find((node) => /Created/.test(node.textContent ?? ""));
   assert.ok(held(), "the launch date's place is held");
   // The description has its own read: it shows while Home's read is still on its way.
-  await waitFor(() => container.querySelector('[aria-label="Read token description"]') !== null, "the description, not held behind Home's read");
+  await waitFor(() => container.textContent?.includes("Believe.") === true, "the description, not held behind Home's read");
   await act(async () => { homeRead.resolve(); await settleQueries(client); });
   await waitFor(() => !held(), "the held place gives way to the date");
   await waitFor(() => container.querySelector('[class*="marketPrice"] strong')?.textContent === "$1.5K", "the circulating market cap");
@@ -948,11 +960,12 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and E
   const change = () => container.querySelector<HTMLElement>('[class*="priceChange"]:not([data-held])');
   await waitFor(() => change()?.textContent?.includes("24h"), "the 24h move");
   assert.equal(change()?.getAttribute("data-direction"), "up");
-  // What the data has: the launch date and the Explorer link. The creator is not in any read: nothing drawn for it.
+  // What the data has: the launch date and the type. The creator is not in any read: nothing drawn for it.
   // A pool coin's date is its package's publish time: when the coin was created.
   assert.match(container.querySelector('[class*="createdDate"]')?.textContent ?? "", /^Created .*Mar.*24/);
   assert.doesNotMatch(container.textContent ?? "", /Created by/);
-  assert.match(container.querySelector('a[aria-label="Open coin on Suiscan"]')?.getAttribute("href") ?? "", /suiscan\.xyz\/mainnet\/coin\//);
+  assert.ok(container.querySelector('button[aria-label^="Coin "][aria-label$="Copy full coin address"]'));
+  assert.equal(container.querySelector('a[aria-label="Open coin on Suiscan"]'), null);
   // "V1" is how Blast built the coin, not something a trader decides on.
   assert.doesNotMatch(container.textContent ?? "", /\bV1\b/);
   assert.doesNotMatch(container.textContent ?? "", /—/);

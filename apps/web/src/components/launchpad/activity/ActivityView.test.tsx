@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ChartMarketCapSupply } from "../chart/chart-market-cap.ts";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 
 import { classifiedActivityBody, fixtureDigest, FIXTURE_ALLOCATION_DESTINATION, FIXTURE_TREASURY } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -14,7 +15,7 @@ import { shortAddress } from "@blast/core/lib/format.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
 
 import { NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordClipboardWrites } from "../../../../test/fixtures/social/test-dom.ts";
 import {
   activityKey,
   afterFlow,
@@ -325,7 +326,9 @@ test("compact trades preserve delayed-data warnings and keep lifecycle records i
   assert.match(html, /aria-label="Recent trades"/);
   const preview = html.match(/<ol[^>]*aria-label="Recent trades"[^>]*>(.*?)<\/ol>/s)?.[1] ?? "";
   assert.equal((preview.match(/<li\b/g) ?? []).length, 4);
-  assert.match(text(html), /Launch activity/);
+  assert.doesNotMatch(text(html), /Launch activity/);
+  assert.match(text(html), /Events Flow/);
+  assert.match(text(html), /Side Age Trader Value/);
   assert.doesNotMatch(text(html), /Lifecycle:|Migration allocation|Net SUI flow/);
 });
 
@@ -390,17 +393,48 @@ test("recent trades hide sub-dollar trades until the switch is turned off", asyn
   await act(async () => root.render(withQueryClient(client, element)));
   await act(async () => settleQueries(client));
 
-  const toggle = container.querySelector<HTMLButtonElement>('button[role="switch"]')!;
+  const toggle = container.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Hide under $1"]')!;
   const times = () => [...container.querySelectorAll('[aria-label="Recent trades"] time')].map((time) => time.getAttribute("datetime"));
   const dates = rows.map((row) => new Date(row.timestampMs).toISOString());
+  const checkCounts = (shown: typeof rows) => {
+    const buys = shown.filter(row => row.kind === "curve_buy" || row.kind === "venue_buy").length;
+    const sells = shown.length - buys;
+    assert.deepEqual([...container.querySelectorAll('[aria-label="Trades shown"] span')].map(count => count.textContent),
+      [buys === 1 ? "1 buy" : `${buys} buys`, sells === 1 ? "1 sell" : `${sells} sells`]);
+  };
+  checkCounts(rows.slice(1));
   assert.equal(toggle.getAttribute("aria-checked"), "true");
   assert.deepEqual(times(), dates.slice(1));
+  assert.equal([...container.querySelectorAll("button")].some(button => button.textContent === "Show more"), false);
   assert.deepEqual(requests.map((traders) => traders.map((trader) => trader.timestampMs)), [rows.slice(1).map((row) => row.timestampMs)]);
   assert.ok(container.querySelector('[aria-label="Recent trades"] a[href="/@alice"]'));
+
+  const writes = recordClipboardWrites(t);
+  for (const [index, name] of [[3, "@alice"], [0, shortAddress(rows[1]!.actor!)]] as const) {
+    const item = container.querySelectorAll('ol[aria-label="Recent trades"] li')[index]!;
+    const copy = item.querySelector<HTMLButtonElement>(`button[aria-label="${name}. Copy wallet address"]`)!;
+    assert.ok(copy);
+    await act(async () => copy.click());
+    assert.equal(copy.getAttribute("data-copied"), "true");
+    assert.equal(item.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded"), "false");
+    assert.equal(document.querySelector('[role="dialog"]'), null);
+  }
+  assert.deepEqual(writes, [earlier.actor, rows[1]!.actor]);
   await act(async () => toggle.click());
   assert.equal(toggle.getAttribute("aria-checked"), "false");
   assert.deepEqual(times(), dates.slice(0, 4));
+  checkCounts(rows.slice(0, 4));
   assert.equal(requests.length, 1);
+  const receipt = container.querySelector<HTMLButtonElement>('ol li button[aria-expanded]')!;
+  await act(async () => receipt.click());
+  assert.equal(receipt.getAttribute("aria-expanded"), "true");
+  assert.ok(container.querySelector(`a[href$="?activity=${rows[0]!.position}"]`));
+  const more = [...container.querySelectorAll("button")].find(button => button.textContent === "Show more");
+  assert.ok(more);
+  await act(async () => more.click());
+  assert.deepEqual(times(), dates);
+  checkCounts(rows);
+  assert.equal(container.querySelector('ol li button[aria-expanded="true"]'), null);
 });
 
 test("the last trade the chart names skips only tiny trades, so a 50-cent trade still counts", async (t) => {
@@ -469,8 +503,8 @@ test("recent buys and sells show both amounts in their own units", () => {
     { ...sell, amounts: { meme: 2_500_000n, quote: 370_000_000n } },
   ];
   const html = render({ compact: true, activity: { ...state, view: { ...state.view!, rows } } });
-  assert.match(text(html), /9\.51M FROGGY for 100 SUI/);
-  assert.match(text(html), /2\.5 FROGGY for 0\.37 SUI/);
+  assert.match(text(html), /9\.51M FROGGY Paid 100 SUI/);
+  assert.match(text(html), /2\.5 FROGGY Received 0\.37 SUI/);
   assert.match(html, /Inspect full FROGGY amount: 9,510,000 FROGGY/);
 });
 
@@ -517,8 +551,28 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
   assert.deepEqual(errors, []);
   assert.deepEqual(labels(), ["6s", "59s", "6h"]);
   const first = container.querySelector('[aria-label="Recent trades"] li')?.firstElementChild;
-  assert.match(first?.textContent ?? "", /^(Buy|Sell) · 6s$/);
-  assert.ok(first?.querySelector('button[aria-label="Trade time, 6 seconds ago"]'));
+  assert.ok(first instanceof window.HTMLElement);
+  assert.match(first.textContent ?? "", /^(Buy|Sell)/);
+  const transaction = first.parentElement?.querySelector(':scope > a[aria-label="View transaction"][target="_blank"]');
+  assert.ok(transaction);
+  assert.ok(!first.contains(transaction));
+  assert.doesNotMatch(first.textContent ?? "", /FROGGY|Paid|Received|Price/);
+  const receipt = document.getElementById(first.getAttribute("aria-controls")!);
+  assert.equal(receipt?.getAttribute("aria-hidden"), "true");
+  assert.ok(receipt?.hasAttribute("inert"));
+  await act(async () => first.click());
+  assert.equal(receipt?.getAttribute("aria-hidden"), "false");
+  assert.equal(receipt?.hasAttribute("inert"), false);
+  assert.equal(receipt?.querySelector("time"), null);
+  assert.doesNotMatch(receipt?.textContent ?? "", /Trade time|Price|View trade|ago/);
+  assert.equal(receipt?.querySelectorAll("dt").length, 3);
+  assert.equal(receipt?.querySelector("a"), null);
+  assert.ok(transaction.isConnected);
+  assert.equal(first.getAttribute("aria-expanded"), "true");
+  await act(async () => first.click());
+  assert.equal(receipt?.getAttribute("aria-hidden"), "true");
+  assert.ok(receipt?.hasAttribute("inert"));
+  assert.ok(first.parentElement?.querySelector('time[aria-label="Trade time, 6 seconds ago"]'));
   assert.deepEqual(
     [...container.querySelectorAll('[aria-label="Recent trades"] time')].map((time) => time.getAttribute("datetime")),
     dates.map((date) => date.toISOString()),
@@ -526,7 +580,7 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
 
   await act(async () => { t.mock.timers.tick(1_000); });
   assert.deepEqual(labels(), ["7s", "1m", "6h"]);
-  // Away from the tab for two days, then back: the ages are right at once.
+  // Away from the tab for 36 hours, then back: the ages are right at once.
   let visibility = "hidden";
   Object.defineProperty(document, "visibilityState", { get: () => visibility, configurable: true });
   t.after(() => { delete (document as { visibilityState?: string }).visibilityState; });
@@ -536,7 +590,7 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
     visibility = "visible";
     document.dispatchEvent(new window.Event("visibilitychange"));
   });
-  assert.deepEqual(labels(), ["2d", "2d", "2d"]);
+  assert.deepEqual(labels(), ["1d", "1d", "1d"]);
 });
 
 test("compact mode preserves the complete durable-link view", () => {
@@ -621,12 +675,27 @@ test("the trade address explains every matching wallet icon on buys and sells", 
   const history = { ...state, view: { ...state.view!, rows: [tagged, { ...row, kind: "venue_buy" as const, position: "1:0:0:0" }] } };
   for (const compact of [true, false]) {
     const html = render({ compact, activity: history }, row.actor);
-    assert.match(html, /Deployer\. This wallet launched the coin\./);
+    assert.match(html, /Dev\. This wallet launched the coin\./);
     assert.match(html, /Whale\. This trade met/);
     assert.match(html, /Sniper\. This wallet bought/);
     assert.match(html, /data-wallet-label="deployer".*data-wallet-label="whale".*data-wallet-label="sniper"/);
     const unknown = render({ compact, activity: history });
-    assert.doesNotMatch(unknown, /Deployer\.|data-wallet-label="deployer"/);
+    assert.doesNotMatch(unknown, /Dev\.|data-wallet-label="deployer"/);
     assert.match(unknown, /data-wallet-label="whale".*data-wallet-label="sniper"/);
   }
+});
+
+test("trade columns use exact USDC fills and keep events separate", () => {
+  const state = activity("migrated");
+  const buy = state.view!.rows.find(row => row.kind === "venue_buy")!;
+  const rows = [{ ...buy, amounts: { meme: 2_000_000n, quote: 4_000_000n } }];
+  const trades = activityElement({ compact: true, units: { ...UNITS, quoteType: CREATE_QUOTE_TYPE, quoteSymbol: "USDC", quoteDecimals: 6 },
+    activity: { ...state, view: { ...state.view!, rows } } });
+  assert.match(text(renderToStaticMarkup(trades)), /Market cap —/);
+  const output = text(renderToStaticMarkup(<ChartMarketCapSupply value={{ atoms: 12_500_000_000n, decimals: 6 }}>{trades}</ChartMarketCapSupply>));
+  assert.match(output, /Events Flow/);
+  assert.match(output, /Side Age Trader Value/);
+  assert.match(output, /1 buy 0 sells/);
+  assert.match(output, /\$4(?:\.00)?.*Bought 2 FROGGY Paid 4 USDC Market cap \$25K/);
+  assert.doesNotMatch(output, /Launch activity/);
 });

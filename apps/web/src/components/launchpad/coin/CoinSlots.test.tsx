@@ -369,6 +369,7 @@ test("the Activity destination reads the launch's activity and flow from blast-i
     anchor: "325910100:0:1:1",
     // The chart's pools: the list's trade frames ride the chart's stream.
     livePools: [CURVE_POOL_KEY],
+    publicStartMs: 1_790_200_000_000,
   });
 
   // After migration the venue pool's swaps are rows of the same classified list: no second list, no second read.
@@ -420,10 +421,10 @@ test("the Theses destination reads the launch's public theses and offers posting
   const open = theses(page, posting({ network: "mainnet", privyAppId: "privy-app", nonce: "n" }));
   assert.doesNotMatch(open, /Thesis are their authors' claims, not Blast's/);
   assert.match(open, /Loading Fetching thesis…/);
-  assert.match(open, /Post a thesis .* Post with Privy Post with wallet/);
+  assert.match(open, /Sign in to post a thesis/);
   assert.doesNotMatch(open, /not connected yet/);
   const walletOnly = theses(page, posting({ network: "mainnet", privyAppId: null, nonce: "n" }));
-  assert.match(walletOnly, /Post with wallet/);
+  assert.match(walletOnly, /Sign in to post a thesis/);
   assert.doesNotMatch(walletOnly, /Post with Privy/);
 
   const readOnly = theses(page);

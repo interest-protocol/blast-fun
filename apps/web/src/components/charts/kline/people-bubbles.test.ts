@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -278,6 +278,10 @@ test("creator history respects event parts and public identity and execution dol
   const trades = includeCreatorTrades([first], [
     entry, named, named, { ...entry, entry_id: "a:124:1:0:0", actor: { ...entry.actor, address: B } },
   ], A);
+  const buy = trade(A, 3, "buy", 7, ["deployer", "whale"]);
+  const mixed = [trade(B, 1, "buy"), ...trades, buy];
+  assert.deepEqual(visibleTrades(mixed, false), [...trades, buy]);
+  assert.equal(visibleTrades(mixed, true), mixed);
   assert.equal(trades.length, 2);
   assert.equal(trades[0]?.id, first.id);
   assert.equal(tradeUsd(trades[0]!.usd), "<$0.01");

@@ -294,6 +294,10 @@
             }
           ],
           "description": "With why=1: rockets on that post; null exactly when why is."
+        },
+        "holder_wallet": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]{64}$"
         }
       },
       "additionalProperties": false,

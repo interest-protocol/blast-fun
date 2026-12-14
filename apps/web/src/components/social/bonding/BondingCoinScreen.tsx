@@ -30,22 +30,18 @@ import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/soci
 import { CoinTradeRequest, CoinTradeVisibility, type TradeSideRequest } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { listOriginHistoryState, useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
 
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
-import { useCopy } from "#web/components/blast-ui/CopyButton.tsx";
-import { ShareIcon, SharedIcon } from "#web/components/blast-ui/blocks/home/posts/post-icons.tsx";
 import { traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { loadTraderProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { PostFollow } from "#web/components/social/post/PostFollow.tsx";
-import { IconButton, IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
@@ -55,7 +51,7 @@ import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import type { TerminalSlots } from "#web/components/launchpad/LaunchpadTerminal.tsx";
-import { formatAmountShort, formatTime } from "#web/components/launchpad/coin/coin-format.ts";
+import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { allocationRows, coinIdentity, coinMarketOffline, feeRouteLabel, pageLifecycle, sectionData, venueMarketCatchingUp, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinCreatorAddress, witnessVenue, type CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
@@ -68,13 +64,14 @@ import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { ExternalIcon, GlobeIcon, GridIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { GlobeIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { CoinPositionProvider, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { HolderLine } from "./HolderLine.tsx";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
+import { useCreatorWithdrawal } from "./creator-rewards.ts";
 import { CreatorFees } from "./CreatorFees.tsx";
 import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
@@ -151,26 +148,21 @@ function statusLabel(lifecycle: View["lifecycle"], confirmed: boolean) {
   }
 }
 
-function CreatorByline({ page, handle, callsign }: Readonly<{ page: CoinPage; handle?: string; callsign?: string | null }>) {
-  const creator = coinCreatorAddress(page);
-  if (!creator && !handle) {
-    return page.fresh.status === "read" && page.fresh.launch.creatorRecipient?.kind === "account"
-      ? <span className={styles.creator}>Created by a Blast account</span>
-      : null;
-  }
-  return (
-    <span className={styles.creator}>
-      {creator ? <CopyAddress value={creator} label={callsign ? "by" : "Created by"} copyLabel="Copy creator wallet address" name={callsign ?? page.creatorName} /> : null}
-      {handle ? (
-        <ButtonLink href={`https://x.com/${encodeURIComponent(handle)}`} prefetch={false} rel="noopener noreferrer" size="xs" target="_blank" variant="ghost">
-          <XLogo />@{handle} at launch
-        </ButtonLink>
-      ) : null}
-    </span>
-  );
+function launchWallet(page: CoinPage) {
+  return page.coin.state === "available" || page.coin.state === "stale" ? page.coin.data.launcher : null;
 }
 
-/** `compact`: a chart shows, and on a phone the creator and the coin's address move under it. */
+function CreatorByline({ page, handle, callsign }: Readonly<{ page: CoinPage; handle?: string; callsign?: string | null }>) {
+  const launcher = launchWallet(page);
+  const creator = coinCreatorAddress(page);
+  const wallet = launcher ?? creator;
+  if (!wallet) return null;
+  const name = callsign ? `@${callsign}` : handle ? `@${handle}` : (wallet === creator && page.creatorName) || shortId(wallet);
+  return <span className={styles.creator}>
+    <CopyAddress inline value={wallet} label={launcher ? "Dev" : "Creator"} copyLabel="Copy creator wallet address" name={name} />
+  </span>;
+}
+
 function Identity({ page, view, details, verified, compact }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null; verified: boolean; compact: boolean }>) {
   const { identity, lifecycle } = view;
   return <CoinIdentityHeader
@@ -183,7 +175,7 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
     compact={compact}
     metadataInChart={compact}
   >
-    <CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />
+    <CreatorByline page={page} />
   </CoinIdentityHeader>;
 }
 
@@ -388,7 +380,7 @@ function RaiseProgress({ view, tradeId }: Readonly<{ view: View; tradeId: string
       </span>
       <span className={styles.bondLeft}>
         <b>{filling ? <>{amount(left)} left</> : "Filled"}</b>
-        <span>{filling ? <>of {amount(inputs.graduationTarget)} to graduate</> : "Migrating"}</span>
+        <span>{filling ? <>of {amount(inputs.graduationTarget)}</> : "Migrating"}</span>
       </span>
     </div>
     {progress === null ? null : <BondBar percent={progress} projected={projected} />}
@@ -414,7 +406,7 @@ function BondBar({ percent, projected }: Readonly<{ percent: number; projected: 
 
 const PoolFeeSplit = lazy(() => import("./CoinPoolFeeSplit.tsx").then(({ CoinPoolFeeSplit }) => ({ default: CoinPoolFeeSplit })));
 
-const DETAIL_TABS = [["supply", "Supply"], ["curve", "Curve"], ["fees", "Fees"], ["about", "About"]] as const;
+const DETAIL_TABS = [["supply", "Supply"], ["curve", "Curve"], ["fees", "Fees"]] as const;
 
 function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<{
   launchId: string; poolFees?: PoolFeeSetup | null;
@@ -424,8 +416,7 @@ function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<
   const [selected, select] = useState<(typeof DETAIL_TABS)[number][0]>("supply");
   const [feesOpened, setFeesOpened] = useState(false);
   if (!view.curve && !poolFees) return <AboutCard details={details} view={view} />;
-  const about = details?.tagline || details?.cover || details?.links.length || view.curve?.launch.metadata?.description;
-  const tabs = DETAIL_TABS.filter(([key]) => key === "about" ? about : key === "fees" || !!view.curve);
+  const tabs = DETAIL_TABS.filter(([key]) => key === "fees" || !!view.curve);
   const tab = tabs.some(([key]) => key === selected) ? selected : tabs[0]![0];
   const liveSplit = poolFees && view.lifecycle === "migrated" && (feesOpened || tab === "fees")
     ? <Suspense fallback={<PoolFeeSkeleton />}>
@@ -435,9 +426,9 @@ function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<
     supply: <AllocationCard view={view} />,
     curve: graduated ? <LaunchHistory view={view} /> : <TermsCard view={view} />,
     fees: <FeesCard view={view} liveSplit={liveSplit} />,
-    about: <AboutCard details={details} view={view} />,
+
   };
-  return <section className={styles.card} aria-label="Coin details">
+  return <section className={styles.card} data-coin-surface="" aria-label="Coin details">
     <SegTabs aria-label="Coin details" size="lg" items={tabs.map(([value, label]) => ({
       value, label, id: id + value, "aria-controls": id + value + "-panel",
     }))} value={tab} onValueChange={(next) => {
@@ -446,6 +437,7 @@ function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<
       }} />
     {tabs.map(([key]) => <div key={key} className={styles.detailPanel} data-kind={key} role="tabpanel" hidden={key !== tab}
       id={id + key + "-panel"} aria-labelledby={id + key}>{panels[key]}</div>)}
+    <AboutCard details={details} view={view} />
   </section>;
 }
 
@@ -459,9 +451,15 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   const memeDecimals = Number(decimals);
   const initialSupply = fresh?.atomicSupply ?? MEME_TOTAL_SUPPLY_WHOLE_TOKENS * BigInt(10) ** decimals;
   const migration = graduated ? launch.migration : null;
+  const recipients = allocationRows(curve.plan);
+  const portions = [curve.plan.curveMemeBps, curve.plan.lpMemeBps, curve.plan.protocolMemeBps, ...recipients.map(row => row.memeBps)];
   const soldOnCurve = economics && migration ? economics.curveMeme - migration.disposedMeme : null;
   return (
     <Card title="Tokenomics">
+      <svg className={styles.allocation} viewBox="0 0 10000 8" preserveAspectRatio="none" aria-hidden="true">
+        {portions.map((bps, i) => <rect key={i} x={Number(portions.slice(0, i).reduce((a, b) => a + b, ZERO))}
+          width={Number(bps)} height="8" />)}
+      </svg>
       <dl className={styles.facts}>
         <Fact label="Initial supply">{formatAmountShort(initialSupply, memeDecimals)} {symbol}</Fact>
         {migration && <Fact label="After graduation">{formatAmountShort(migration.totalSupplyAfter, memeDecimals)} {symbol}</Fact>}
@@ -479,32 +477,39 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
         ) : null}
         <Fact label="For the pool">{bpsPercent(curve.plan.lpMemeBps)}</Fact>
         {curve.plan.protocolMemeBps > ZERO ? <Fact label="Blast">{bpsPercent(curve.plan.protocolMemeBps)}</Fact> : null}
-        {allocationRows(curve.plan).map((recipient) => <Fact key={recipient.key} label={shortId(recipient.recipient.destination)}>{bpsPercent(recipient.memeBps)}</Fact>)}
+        {recipients.map((recipient) => <Fact key={recipient.key} label={shortId(recipient.recipient.destination)}>{bpsPercent(recipient.memeBps)}</Fact>)}
       </dl>
     </Card>
   );
 }
 
+function poolFeeShares({ coin, identity }: View) {
+  const policy = coin?.feePolicy;
+  return policy?.lp ? [
+    { unit: "quote", symbol: identity.quoteSymbol, bps: BigInt(policy.lp.quote_bps) },
+    { unit: "meme", symbol: identity.symbol, bps: BigInt(policy.lp.meme_bps) },
+  ] : [];
+}
+
 function FeesCard({ view, liveSplit }: Readonly<{ view: View; liveSplit: ReactNode }>) {
-  const { curve, coin, identity } = view;
+  const { curve, coin } = view;
   const policy = coin?.feePolicy;
   const graduated = view.lifecycle === "migrated";
   const curvePolicy = graduated ? null : policy?.curve;
   if (!curve && !liveSplit) return null;
   const poolFeeRate = curve?.launch.launch.poolFeeRate ?? null;
+  const poolShares = liveSplit ? [] : poolFeeShares(view);
   return (
-    <Card title={graduated ? "Pool fees" : "Where money goes"}>
+    <Card title={graduated ? "Pool fees" : "Fee breakdown"}>
       <dl className={styles.facts}>
         {graduated && poolFeeRate !== null ? <Fact label="Pool trading fee">{Number(poolFeeRate) / 10_000}%</Fact> : null}
-        {!graduated && curve ? <Fact label="Raised">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact> : null}
+        {!graduated && curve ? <Fact label="At graduation">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact> : null}
         {curvePolicy ? <Fact label="Curve fees">{curveFeeSplit(curvePolicy.protocol_bps)}</Fact> : null}
-        {!liveSplit && policy?.lp ? [
-          { unit: "quote", symbol: identity.quoteSymbol, bps: BigInt(policy.lp.quote_bps) },
-          { unit: "meme", symbol: identity.symbol, bps: BigInt(policy.lp.meme_bps) },
-        ].filter(({ bps }) => bps > ZERO).map(({ unit, symbol, bps }) => (
+        {poolShares.filter(({ bps }) => bps > ZERO).map(({ unit, symbol, bps }) => (
           <Fact key={unit} label={`Blast’s share of pool fees (${symbol})`}>{bpsPercent(bps)}</Fact>
-        )) : null}
+        ))}
       </dl>
+      {!liveSplit && !policy?.lp && <p className={styles.note}>Blast’s share of pool fees is unavailable.</p>}
       {liveSplit ?? <LaunchFeeRoutes view={view} />}
     </Card>
   );
@@ -515,7 +520,7 @@ function LaunchFeeRoutes({ view }: Readonly<{ view: View }>) {
   const routes = view.curve?.split.routes.filter(({ bps }) => bps > ZERO);
   if (!routes?.length) return null;
   return <>
-    <p className={styles.note}>{graduated ? "Pool fee split at launch" : "Who gets the remaining pool fees"}</p>
+    <p className={styles.splitTitle}>{graduated ? "Pool fees after Blast’s share at launch" : "Pool fees after Blast’s share"}</p>
     <dl className={styles.facts}>
       {routes.map(({ destination, bps }) => (
         destination.kind === "Address" ? <div key={destination.address}>
@@ -535,7 +540,7 @@ function LaunchHistory({ view }: Readonly<{ view: View }>) {
   return <section className={styles.card} aria-label="Launch history"><Disclosure title="Launch history">
     <dl className={styles.facts}>
       {inputs.graduationTarget !== null ? <Fact label="Graduation target">{amount(inputs.graduationTarget)}</Fact> : null}
-      {inputs.virtualQuote !== null ? <Fact label="Virtual starting liquidity">{amount(inputs.virtualQuote)}</Fact> : null}
+      {inputs.virtualQuote !== null ? <Fact label="Virtual liquidity">{amount(inputs.virtualQuote)}</Fact> : null}
       <Fact label="Raise allocation">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact>
       {fresh ? <><Fact label={`Curve trading fee (${identity.quoteSymbol})`}>{bpsPercent(fresh.quoteFeeBps)}</Fact><Fact label={`Curve trading fee (${identity.symbol})`}>{bpsPercent(fresh.memeFeeBps)}</Fact></> : null}
     </dl>
@@ -547,10 +552,10 @@ function TermsCard({ view }: Readonly<{ view: View }>) {
   if (!curve || !inputs) return null;
   const poolFeeRate = curve.launch.launch.poolFeeRate;
   return (
-<Card title="Terms"><dl className={styles.facts}>
-            {inputs.virtualQuote !== null ? <Fact label="Virtual starting liquidity">{amount(inputs.virtualQuote)}</Fact> : null}
-            {inputs.graduationTarget !== null ? <Fact label="Raise target">{amount(inputs.graduationTarget)}</Fact> : null}
-            {lifecycle !== "migrated" && poolFeeRate !== null ? <Fact label="Pool fee">{Number(poolFeeRate) / 10_000}%</Fact> : null}
+<Card title="Bonding curve"><dl className={styles.facts}>
+            {inputs.virtualQuote !== null ? <Fact label="Virtual liquidity">{amount(inputs.virtualQuote)}</Fact> : null}
+            {inputs.graduationTarget !== null ? <Fact label="Graduation target">{amount(inputs.graduationTarget)}</Fact> : null}
+            {lifecycle !== "migrated" && poolFeeRate !== null ? <Fact label="Pool trading fee">{Number(poolFeeRate) / 10_000}%</Fact> : null}
             {fresh ? <><Fact label={`Trading fee (${identity.quoteSymbol})`}>{bpsPercent(fresh.quoteFeeBps)}</Fact><Fact label={`Trading fee (${identity.symbol})`}>{bpsPercent(fresh.memeFeeBps)}</Fact></> : null}
           </dl></Card>
   );
@@ -558,14 +563,16 @@ function TermsCard({ view }: Readonly<{ view: View }>) {
 
 function AboutCard({ details, view }: Readonly<{ details: LaunchPageDetails | null; view: View }>) {
   const { curve } = view;
-  if (!details?.tagline && !details?.links.length && !curve?.launch.metadata?.description && !details?.cover) return null;
+  if (!details?.tagline && !details?.links.length && !curve && !details?.cover) return null;
   return (
-<Card title="About">
-          {details?.cover ? <CoinCover cover={details.cover} /> : null}
-          {details?.tagline ? <p className={styles.tagline}>{details.tagline}</p> : null}
-          {curve?.launch.metadata?.description && curve.launch.metadata.description.trim() !== details?.tagline.trim() ? <p className={styles.note}>{curve.launch.metadata.description}</p> : null}
-          <AboutLinks links={details?.links ?? []} />
-        </Card>
+    <div className={styles.projectDescription}>
+      {curve && <span className={styles.createdDate}>Created <DateStamp at={curve.launch.createdAtMs} label="creation date" /></span>}
+      {details?.tagline && <p className={styles.tagline}>{details.tagline}</p>}
+      {curve?.launch.metadata?.description && curve.launch.metadata.description.trim() !== details?.tagline.trim() &&
+        <p className={styles.note}>{curve.launch.metadata.description}</p>}
+      {details?.links.length ? <AboutLinks links={details.links} /> : null}
+      {details?.cover && <Disclosure title="View cover" keepMounted><CoinCover cover={details.cover} /></Disclosure>}
+    </div>
   );
 }
 
@@ -732,17 +739,17 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
       <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<>
+          {activity}
           {phone && <>
             <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />
             <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
           </>}
-          {activity}
         </>}
-        identity={identity} metadata={<CoinHeaderMetadata page={page} view={view} details={details} />}
+        identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           activity={recent} />}
-        foot={<span className={styles.byline}><CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
+        foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
 }
@@ -766,79 +773,55 @@ function useLaunchAuthor(address: string | null, timestampMs: number | undefined
 }
 
 function CoinActions({ links, callsign }: Readonly<{ links: LaunchPageDetails["links"]; callsign?: string | null }>) {
-  const phone = usePhoneLayout();
-  const { copied, copy } = useCopy(async () => {
-    await navigator.clipboard.writeText(window.location.origin + window.location.pathname);
-    return true;
-  }, "Couldn’t copy the coin link. Try again.");
-  const label = copied ? "Coin link copied" : "Copy coin link";
-  return <>
+  if (!links.length && !callsign) return null;
+  return <span className={styles.coinActions}>
     {links.map(({ label, url }) => <IconButtonLink className={styles.projectLink} key={label} aria-label={label} title={label} href={url} target="_blank" rel="noopener noreferrer" size="sm">
       {label === "X" ? <XLogo /> : label === "Telegram" ? <TelegramIcon /> : <GlobeIcon />}
     </IconButtonLink>)}
-    <span className={styles.coinActions}>
-      {callsign && <PostFollow key={callsign} callsign={callsign} iconOnly={phone} />}
-      <IconButton aria-label={label} title={label} onClick={copy} size={phone ? "lg" : "sm"}>
-        {copied ? <SharedIcon /> : <ShareIcon form="desktop" />}
-      </IconButton>
-      <span className="sr" role="status">{copied && label}</span>
-    </span>
-  </>;
-}
-
-function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null }>) {
-  const callsign = useLaunchAuthor(coinCreatorAddress(page), view.curve?.launch.createdAtMs);
-  const status = statusLabel(view.lifecycle, page.confirmed);
-  return <>{status !== "Bonding" && <span className={styles.stage}>{status}</span>}
-    <HeaderMetadata coinType={view.identity.coinType} createdAt={view.curve?.launch.createdAtMs}
-    description={view.curve?.launch.metadata?.description || details?.tagline} creator={coinCreatorAddress(page)}
-    byline={<CreatorByline callsign={callsign} handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />} />
-    <CoinActions links={details?.links ?? []} callsign={callsign} /></>;
-}
-
-/**
- * The coin's address, creator, creation date, Explorer link and description, each only where the coin has it (a pool
- * coin's creation date is its package's publish time, from Home). `createdPending` and `descriptionPending`: that value
- * is still on its way from its own client read, so its place is held at its size and nothing beside it moves when it lands.
- */
-function HeaderMetadata({ coinType, createdAt, description, creator = null, byline = null, createdPending = false, descriptionPending = false }: Readonly<{
-  coinType: string | null; createdAt: number | null | undefined; description: string | null | undefined; creator?: string | null; byline?: ReactNode;
-  createdPending?: boolean; descriptionPending?: boolean;
-}>) {
-  const createdHeld = createdPending && createdAt == null;
-  const descriptionHeld = descriptionPending && !description;
-  return <>
-    {coinType && <CoinTypeTag coinType={coinType} />}
-    <HeaderDate byline={byline} createdAt={createdAt} held={createdHeld} />
-    {coinType && <ButtonLink href={`https://suiscan.xyz/mainnet/coin/${encodeURIComponent(coinType)}`} aria-label="Open coin on Suiscan" title="Open coin on Suiscan" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm"><ExternalIcon /><span className={styles.explorerLabel}>Explorer</span></ButtonLink>}
-    {descriptionHeld && <span className={styles.headerDescription} aria-hidden="true"><SkeletonText>Description</SkeletonText></span>}
-    {description && <span className={styles.headerDescription}><InspectValue value={description} label="description" triggerLabel="Read token description"><InfoIcon />Description</InspectValue></span>}
-    <HeaderInfo creator={creator} createdAt={createdAt} description={description} held={createdHeld || descriptionHeld} />
-  </>;
-}
-
-/** The creator byline and the coin's date, or the date's held place while its read is on its way. */
-function HeaderDate({ byline, createdAt, held }: Readonly<{
-  byline: ReactNode; createdAt: number | null | undefined; held: boolean;
-}>) {
-  if (!byline && createdAt == null && !held) return null;
-  return <span className={styles.headerExtra}>{byline}
-    {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
-    {held && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
+    {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
   </span>;
 }
 
-/** The narrow layouts' one info button for the creator, date and description; its place is held while one is on its way. */
-function HeaderInfo({ creator, createdAt, description, held }: Readonly<{
-  creator: string | null; createdAt: number | null | undefined; description: string | null | undefined; held: boolean;
+function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
+  const symbol = coinType.split("::").at(-1)!;
+  const preview = `${coinType.slice(0, 6)}…::${symbol.length > 7 ? symbol.slice(-7) : symbol}`;
+  return <span className={styles.coinAddress}>
+    <CopyAddress inline label="Coin" value={coinType} name={preview} copyLabel="Copy full coin address" />
+  </span>;
+}
+
+function CoinHeaderMetadata({ page, view, details, expected }: Readonly<{
+  page: CoinPage; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null;
 }>) {
-  const information = [creator && `Created by ${creator}`, createdAt != null && `Created ${formatTime(createdAt)}`].filter(Boolean).join("\n\n");
-  if (!information && !description) {
-    return held ? <span className={styles.headerInfo} aria-hidden="true"><span className={styles.heldInfo}><SkeletonText>i</SkeletonText></span></span> : null;
-  }
-  return <span className={styles.headerInfo}><InspectValue value={information || description || ""} description={information ? description ?? undefined : undefined}
-    copyValue={[information, description].filter(Boolean).join("\n\n")} label="token details"
-    triggerLabel={creator ? "Token details: creator, creation date and description" : "Token details: creation date and description"}><InfoIcon /></InspectValue></span>;
+  const launcher = launchWallet(page);
+  const callsign = useLaunchAuthor(launcher ?? coinCreatorAddress(page), view.curve?.launch.createdAtMs);
+  // Only an account's first caps claim can establish the X recipient.
+  const assigned = details?.creatorFeeAssignment?.handleAtAssignment;
+  const claimant = assigned && view.coin?.creatorSource === "claim" && !view.fresh?.creatorRecipient ? view.coin.creator : null;
+  const paid = useCreatorWithdrawal(page.launchId, expected, claimant);
+  const separate = launcher && launcher !== claimant;
+  const status = statusLabel(view.lifecycle, page.confirmed);
+  return <>{status !== "Bonding" && <span className={styles.stage}>{status}</span>}
+    <span className={styles.addresses}>
+      <CreatorByline page={page} callsign={callsign} handle={paid && !separate ? assigned : undefined} />
+      {view.identity.coinType && <CoinAddress coinType={view.identity.coinType} />}
+      {paid && assigned && (separate || callsign) && <ButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
+        aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
+        rel="noopener noreferrer" size="sm" target="_blank" variant="ghost"><XLogo />Fees @{assigned}</ButtonLink>}
+    </span>
+    <CoinActions links={details?.links ?? []} callsign={callsign} /></>;
+}
+
+function PoolMetadata({ coinType, createdAt, pending }: Readonly<{
+  coinType: string; createdAt: number | null | undefined; pending: boolean;
+}>) {
+  return <>
+    <span className={styles.addresses}><CoinAddress coinType={coinType} /></span>
+    <span className={styles.headerExtra}>
+      {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
+      {pending && createdAt == null && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
+    </span>
+  </>;
 }
 
 /** The chart comes first at every width, the price row as its head; without a chart the price row stands alone. */
@@ -862,9 +845,9 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
     {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false} metadata={phone ? null : metadata} />} foot={foot}>
       <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
       {overview}
-      {phone && <CoinMetadataRow metadata={metadata} />}
     </ChartCard> : <>{price}{overview}</>}
     {activity}
+    {phone && chart && <CoinMetadataRow metadata={metadata} />}
   </>;
 }
 
@@ -1213,9 +1196,8 @@ function CoinChecks({ view, page, poolKey, expected }: Readonly<{
 }
 
 
-function CoinTradePlacement({ execution, checks, symbol, markets = false }: Readonly<{ markets?: boolean; execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
+function CoinTradePlacement({ execution, checks, symbol, splitSides = false }: Readonly<{ splitSides?: boolean; execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
   const phone = usePhoneLayout();
-  const run = useShellActions();
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState<TradeSideRequest | null>(null);
@@ -1239,11 +1221,7 @@ function CoinTradePlacement({ execution, checks, symbol, markets = false }: Read
     {phone ? (
       <>
         <div className={styles.tradeDock} data-coin-trade-dock="">
-          {markets ? <>
-            {action("buy")}
-            <IconButton aria-label="Browse markets" aria-haspopup="dialog" onClick={() => run("openSearch", "markets")} tone="raised" square size="lg"><GridIcon /></IconButton>
-            {action("sell")}
-          </> : action()}
+          {splitSides ? <>{action("buy")}{action("sell")}</> : action()}
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => setOpen(false)}>
           <div ref={placeExecution} data-coin-execution="" />
@@ -1253,7 +1231,7 @@ function CoinTradePlacement({ execution, checks, symbol, markets = false }: Read
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
         <div className={styles.pinZone}>
           {/* `tradeCard` is gone with the rule that pinned it: the block around it holds the pin now. */}
-          <section aria-label="Trade" className={styles.card} ref={hydrated ? placeExecution : undefined}>
+          <section aria-label="Trade" data-coin-surface="" className={styles.card} ref={hydrated ? placeExecution : undefined}>
             {hydrated ? null : execution}
           </section>
           <CoinPositionSlot />
@@ -1343,15 +1321,14 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 price={<PoolMarketPrice coinType={major ? null : coinType} streamed={live.stats} streamJoining={live.joining} units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<TradeHeadline activity={cue} />} />}
                 stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
                   volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
-                metadata={<HeaderMetadata coinType={coinType} createdAt={homeMarket.launchedAt} description={poolCoinMetadata(discovery.market?.description).description}
-                  createdPending={homeMarket.launchPending} descriptionPending={discovery.isLoading} />} showCurrency={!major} />}
+                metadata={<PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />} showCurrency={!major} />}
                 foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
+              <Card title="Trades">
+                <SectionBoundary subject="trades" key={poolKeys.join()}>
+                  <IndexedPoolTrades trades={trades} units={units} />
+                </SectionBoundary>
+              </Card>
             </ChartMarketCapSupply>
-            <Card title="Trades">
-              <SectionBoundary subject="trades" key={poolKeys.join()}>
-                <IndexedPoolTrades trades={trades} units={units} />
-              </SectionBoundary>
-            </Card>
           </div>
         </CoinPriceCurrencyProvider>
       </WalletTradesProvider>
@@ -1398,7 +1375,7 @@ function TradingActivity({ page, coinType, slots, slot, anchored }: Readonly<{
   slot: (name: keyof TerminalSlots) => ReactNode;
   anchored: boolean;
 }>) {
-  return <CoinTradingActivity key={page.launchId}
+  return <CoinTradingActivity coin key={page.launchId}
     holders={slot("holders")}
     top={coinType ? <CoinTopTraders coinType={coinType} /> : null}
     trades={slots.activity}
@@ -1444,7 +1421,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
             />
           </CoinPriceCurrencyProvider>
         ) : null}
-        <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol} markets
+        <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol} splitSides
           checks={<>
             <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
             {showMarket && fees}

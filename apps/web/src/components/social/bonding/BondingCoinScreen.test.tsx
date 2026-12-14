@@ -5,23 +5,31 @@ import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
+import { checkWithdrawal, signedWithdrawal } from "./creator-rewards.ts";
 import { BondingCoinScreen } from "./BondingCoinScreen.tsx";
 import { originLabel } from "./coin-back-place.ts";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
+import { coinScreenFixture as baseFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
 import { marketVolume } from "#web/components/social/coin-home/home-model.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 
-function coinScreen(page: CoinPage, verified = false, charted = true, postQuantum?: string, activityAnchored = false) {
-  return <BondingCoinScreen page={page} verified={verified} activityAnchored={activityAnchored} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [], postQuantum }} slots={{
+function coinScreenFixture(...args: Parameters<typeof baseFixture>): CoinPage {
+  const page = baseFixture(...args);
+  if (page.coin.state !== "available") return page;
+  return { ...page, coin: { ...page.coin, data: { ...page.coin.data, launcher: page.coin.data.creator } } };
+}
+
+function coinScreen(page: CoinPage, verified = false, charted = true, postQuantum?: string, activityAnchored = false, x = false) {
+  return <BondingCoinScreen page={page} verified={verified} activityAnchored={activityAnchored} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [], postQuantum, creatorFeeAssignment: x ? { provider: "x", handleAtAssignment: "moon" } : undefined }} slots={{
     chart: charted ? <><PriceCurrencySelect /><p>Chart fixture</p></> : null, execution: <CoinExecution page={page} />,
     activity: <p>Recent trades fixture</p>, holders: <p>Top holders fixture</p>,
     theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
@@ -42,14 +50,13 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.match(overview.textContent!, /Liquidity.*24h volume.*Buyers.*Holders.*Top.*FDV/);
   assert.doesNotMatch(overview.textContent!, /Supply1B/);
   assert.ok(page.coin.state === "available");
-  const tag = doc.querySelector("[data-coin-chart-header] [data-coin-type-tag]");
-  assert.equal(tag?.querySelector("code")?.textContent, "0x3f1e…8b2c::FROGGY");
-  assert.match(tag?.parentElement?.textContent ?? "", /Address.*Created by.*Created.*Explorer.*Description/);
-  assert.ok(tag?.querySelector('button[aria-label$="Copy full coin address"]'));
+  const tag = doc.querySelector('[data-coin-chart-header] button[aria-label$="Copy full coin address"]')?.parentElement;
+  assert.equal(tag?.textContent, "Coin 0x3f1e…::" + page.coin.data.coinType?.split("::").at(-1)?.slice(-7));
   const header = doc.querySelector("[data-coin-chart-header]")!;
-  assert.match(header.querySelector('a[target="_blank"]')!.getAttribute("href")!, /^https:\/\/suiscan\.xyz\/mainnet\/coin\//);
-  assert.ok(header.querySelector("time[datetime]"));
-  assert.ok(header.querySelector('button[aria-label="Read token description"]'));
+  assert.ok(header.querySelector('button[aria-label^="Dev "]'));
+  assert.doesNotMatch(header.textContent!, /Suiscan|Description|Created by|Copy link/);
+  assert.equal(header.querySelector('[aria-label="Token details"], [aria-label="Copy coin link"], a[href*="/mainnet/coin/"]'), null);
+  assert.ok(doc.querySelector('[aria-label="Coin details"] time[datetime]'));
   assert.equal(doc.querySelector('[role="progressbar"]'), null);
   assert.doesNotMatch(doc.body.textContent!, /to graduate|Locked forever|Graduates to|Starting liquidity/);
   assert.match(doc.body.textContent!, /Graduated/);
@@ -97,10 +104,10 @@ test("the creator byline uses the wallet’s SuiNS name when available", () => {
   const creator = '[data-coin-chart-header] .creator';
   const named = render({ ...page, creatorName: "creator.sui" }).querySelector(creator);
   const unnamed = render(page).querySelector(creator);
-  assert.equal(named?.textContent, "Created by creator.sui");
-  assert.equal(unnamed?.textContent, "Created by 0x5e9f…0b17");
+  assert.equal(named?.textContent, "Dev creator.sui");
+  assert.equal(unnamed?.textContent, "Dev 0x5e9f…0b17");
   assert.ok(page.coin.state === "available");
-  assert.ok(named?.querySelector('button[aria-label="Created by creator.sui. Copy creator wallet address"]'));
+  assert.ok(named?.querySelector('button[aria-label="Dev creator.sui. Copy creator wallet address"]'));
   assert.ok(!named?.innerHTML.includes(page.coin.data.creator!));
 });
 
@@ -115,17 +122,15 @@ test("the byline shows the public launch wallet for unclaimed Blast creator righ
   };
   const selector = '[data-coin-chart-header] .creator';
   const byline = render(unclaimed).querySelector(selector);
-  assert.equal(byline?.textContent, "Created by 0x5e9f…0b17");
-  assert.ok(byline?.querySelector('button[aria-label="Created by 0x5e9f…0b17. Copy creator wallet address"]'));
+  assert.equal(byline?.textContent, "Dev 0x5e9f…0b17");
+  assert.ok(byline?.querySelector('button[aria-label="Dev 0x5e9f…0b17. Copy creator wallet address"]'));
   assert.ok(!byline?.innerHTML.includes(launcher));
 
   const missing = render({ ...unclaimed, coin: { ...unclaimed.coin, data: { ...unclaimed.coin.data, launcher: null } } }).querySelector(selector);
-  assert.equal(missing?.textContent, "Created by a Blast account");
-  assert.equal(missing?.getAttribute("title"), null);
-  assert.equal(missing?.querySelector("button"), null);
+  assert.equal(missing, null);
 });
 
-test("the byline uses the on-chain wallet while the indexed creator is missing", () => {
+test("Dev always means the launch wallet, even when a different address receives fees", () => {
   const page = coinScreenFixture("live");
   assert.ok(page.coin.state === "available" && page.fresh.status === "read");
   const address = page.coin.data.creator!;
@@ -135,7 +140,7 @@ test("the byline uses the on-chain wallet while the indexed creator is missing",
     fresh: { ...page.fresh, launch: { ...page.fresh.launch, creatorRecipient: { kind: "address", address } } },
   });
   const creator = doc.querySelector('[data-coin-chart-header] .creator');
-  assert.equal(creator?.textContent, "Created by 0x5e9f…0b17");
+  assert.equal(creator?.textContent, "Dev 0xaaaa…aaaa");
   assert.ok(!creator?.innerHTML.includes(address));
 });
 
@@ -155,11 +160,60 @@ test("clicking the creator byline copies the full wallet behind a SuiNS name", a
   const button = container.querySelector<HTMLButtonElement>('button[aria-label$="Copy creator wallet address"]');
   assert.ok(button);
   assert.ok(button.querySelector("svg"));
-  const byline = [...button.querySelectorAll("span")].find((span) => span.textContent === "Created by creator.sui");
+  const byline = [...button.querySelectorAll("span")].find((span) => span.textContent === "Dev creator.sui");
   assert.ok(byline);
   await act(async () => byline.click());
   assert.deepEqual(copies, [page.coin.data.creator]);
   assert.equal(button.getAttribute("aria-label"), "Copied");
+  const tag = container.querySelector<HTMLButtonElement>('[data-coin-actions] button[aria-label^="Coin "]');
+  assert.ok(tag);
+  await act(async () => tag.click());
+  assert.deepEqual(copies, [page.coin.data.creator, page.coin.data.coinType]);
+  assert.equal(tag.getAttribute("aria-label"), "Copied");
+});
+
+test("the assigned X handle needs claimed creator rights and a fee withdrawal", () => {
+  const page = coinScreenFixture();
+  assert.ok(page.coin.state === "available" && page.coin.data.creator);
+  const coin = page.coin;
+  const client = createTestQueryClient();
+  function header(source: "claim" | "address", claimed: bigint) {
+    client.setQueryData([...queryKeys.public, "creator-fees", page.launchId, undefined, undefined], {
+      creator: { meme: { accrued: 0n, outstanding: 0n, claimed: 0n }, quote: { accrued: claimed, outstanding: 0n, claimed } },
+    });
+    const coinPage = { ...page, coin: { ...coin, data: { ...coin.data, creatorSource: source } } };
+    const screen = coinScreen(coinPage, false, true, undefined, false, true);
+    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, screen))).querySelector("[data-coin-actions]")!.textContent;
+  }
+  assert.doesNotMatch(header("address", 1n), /@moon/);
+  assert.doesNotMatch(header("claim", 0n), /@moon/);
+  assert.doesNotMatch(header("claim", 1n), /@moon/);
+  const event = { actor: coin.data.creator!, kind: "creator_fees_claimed" as const, amounts: { meme: 0n, quote: 1n } };
+  assert.equal(signedWithdrawal(event, "someone else"), false);
+  assert.equal(signedWithdrawal({ ...event, kind: "owner_balances_claimed" }, event.actor), true);
+  assert.equal(signedWithdrawal({ ...event, kind: "protocol_fees_claimed" }, event.actor), false);
+  client.setQueryData([...queryKeys.public, "coin-withdrawal", page.launchId, undefined, undefined, event.actor], signedWithdrawal(event, event.actor));
+  assert.match(header("claim", 1n), /Dev @moon/);
+  client.clear();
+});
+
+test("creator evidence reaches an older withdrawal and restarts only for a new payout", async () => {
+  const actor = "first recipient";
+  const event = { actor, kind: "creator_fees_claimed" as const, amounts: { meme: 0n, quote: 1n } };
+  const cursors: (string | null)[] = [];
+  const read = async (cursor: string | null) => {
+    cursors.push(cursor);
+    return cursor === "3" ? { checkpoint: 100, activity: [event], nextCursor: null }
+      : { checkpoint: 100, activity: Array(100).fill({ ...event, actor: "new owner" }), nextCursor: String(Number(cursor) + 1) };
+  };
+  let evidence: Awaited<ReturnType<typeof checkWithdrawal>> | undefined;
+  for (let i = 0; i < 5; i++) evidence = await checkWithdrawal(evidence, actor, "0:2", 100, read);
+  assert.equal(evidence, true);
+  assert.deepEqual(cursors, [null, "1", "2", "3"]);
+  await checkWithdrawal({ cursor: "2", claimed: "0:2" }, actor, "0:3", 100, read);
+  assert.equal(cursors.at(-1), null);
+  await assert.rejects(checkWithdrawal(undefined, actor, "0:3", 101, read), /catching up/);
+  assert.equal(signedWithdrawal({ ...event, amounts: { meme: 0n, quote: 0n } }, actor), false);
 });
 
 test("fresh graduation wins over a lagging curve lifecycle and source", () => {
@@ -183,7 +237,7 @@ test("graduated reading order puts market stats between the chart and the holder
   assert.equal(text.split("Recent trades fixture").length - 1, 1);
   assert.equal(text.split("Top holders fixture").length - 1, 1);
   assert.match(text, /Pool fees.*Pool trading fee/);
-  assert.match(text, /Pool fee split at launch/);
+  assert.match(text, /Pool fees after Blast’s share at launch/);
   assert.doesNotMatch(text, /Curve fees|Trade fee · Quote/);
 });
 
@@ -204,7 +258,7 @@ test("coin fee splits show only funded shares, with exact percentages", () => {
       { destination: { kind: "Burn" }, bps: 100n },
     ] } } },
   });
-  const title = [...doc.querySelectorAll("h2")].find((heading) => heading.textContent === "Where money goes");
+  const title = [...doc.querySelectorAll("h2")].find((heading) => heading.textContent === "Fee breakdown");
   assert.ok(title);
   const fees = title.parentElement!;
   const value = (label: string) => fees.querySelector(`[data-market-fact="${label}"] dd`)?.textContent;
@@ -325,7 +379,7 @@ test("bonding keeps progress while migration-ready shows target reached and keep
   assert.ok(bar, "a coin on its curve draws the bar");
   assert.equal(bar.getAttribute("aria-valuemax"), "100");
   assert.ok(bar.querySelector("rect"), "and the rect is in the server's HTML, already at its length");
-  assert.match(bonding.body.textContent!, /to graduate/);
+  assert.doesNotMatch(bonding.body.textContent!, /to graduate/);
   const pending = render(coinScreenFixture("migration_ready"));
   assert.match(pending.body.textContent!, /Graduation target reachedMigration pending/);
   assert.equal(pending.querySelector('[role="progressbar"]'), null);
@@ -395,6 +449,10 @@ test("active curve puts activity before tokenomics and opens on Holders beside T
   // tabs moves nothing under the card.
   const panels = [...card.querySelectorAll('[role="tabpanel"]')];
   assert.equal(panels.length, 4);
+  for (const panel of panels) {
+    const tab = doc.getElementById(panel.getAttribute("aria-labelledby")!);
+    assert.equal(tab?.getAttribute("aria-controls"), panel.id);
+  }
   assert.deepEqual(panels.filter((panel) => !panel.hasAttribute("hidden")).map((panel) => panel.textContent), ["Top holders fixture"]);
 });
 
@@ -415,12 +473,12 @@ test("known TSUI decimals fill missing indexed fields and unknown quote amounts 
   known.querySelectorAll('[aria-hidden="true"]').forEach((mark) => mark.remove());
   const text = known.body.textContent!;
   // The board leads on how far the curve has filled and says what is left against it, so a coin
-  // with nothing paid in reads "8,000 left of 8,000 to graduate", both at the quote's own scale.
-  assert.match(text, /8,000TSUI leftof 8,000TSUI to graduate/);
+  // with nothing paid in reads "8,000 left of 8,000", both at the quote's own scale.
+  assert.match(text, /8,000TSUI leftof 8,000TSUI/);
   assert.match(text, /Graduates toBluefin/);
   assert.doesNotMatch(text, /8000000000000/);
   const unknown = missingScale("0x123::test_sui::TEST_SUI").body.textContent!;
-  assert.match(unknown, /Raise target—/);
+  assert.match(unknown, /Graduation target—/);
   assert.doesNotMatch(unknown, /8000000000000/);
 });
 
@@ -507,6 +565,7 @@ test("a trade permalink opens Trades, and without one Holders still leads", () =
   const linked = panels(new JSDOM(renderToStaticMarkup(coinScreen(coinScreenFixture(), false, true, undefined, true))).window.document);
   assert.equal(linked[1]!.shown, true, "Trades is the open tab");
   assert.equal(linked[0]!.shown, false);
+  assert.equal(linked[0]!.text, "", "a trade link does not start holder name lookups");
   const plain = panels(render(coinScreenFixture()));
   assert.equal(plain[0]!.shown, true, "and Holders leads for everyone else");
   assert.equal(plain[1]!.shown, false);
@@ -516,7 +575,7 @@ test("details offer supply, lifecycle, fees and metadata on both sides of gradua
   for (const page of [coinScreenFixture("live"), coinScreenFixture()]) {
     const doc = render(page);
     const tabs = doc.querySelectorAll('[role="tablist"][aria-label="Coin details"] [role="tab"]');
-    assert.deepEqual(Array.from(tabs, tab => tab.textContent), ["Supply", "Curve", "Fees", "About"]);
+    assert.deepEqual(Array.from(tabs, tab => tab.textContent), ["Supply", "Curve", "Fees"]);
     for (const tab of tabs) {
       const panel = doc.getElementById(tab.getAttribute("aria-controls")!);
       assert.equal(panel?.getAttribute("aria-labelledby"), tab.id);

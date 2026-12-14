@@ -30,7 +30,7 @@ export function CoinPosition({ line, label, balance, children }: Readonly<{ line
   const heading = <>{phone && label === "Your position" ? "You hold" : label}
     {balance && <span className={styles.positionBalance}> {balance}</span>}</>;
   if (line.basis === null) return createPortal(
-    <section className={styles.positionCard} data-coin-position="" data-value-only="" aria-label={label}>
+    <section data-coin-surface="" className={styles.positionCard} data-coin-position="" data-value-only="" aria-label={label}>
       <h2>{heading}</h2>
       <span className={styles.positionValue}><strong>{line.value}</strong></span>
       <span className={styles.unknownCost}>Cost unavailable</span>
@@ -45,7 +45,7 @@ export function CoinPosition({ line, label, balance, children }: Readonly<{ line
     <div><dt>Entry MC<span className="sr-only"> at current supply</span></dt><dd>{line.entry}</dd></div>
   </dl>;
   return createPortal(phone ? (
-    <details className={styles.positionCard} data-coin-position="">
+    <details data-coin-surface="" className={styles.positionCard} data-coin-position="">
       <summary>
         <span>{heading}</span>
         <strong>{line.value}</strong>
@@ -54,7 +54,7 @@ export function CoinPosition({ line, label, balance, children }: Readonly<{ line
       {facts}
     </details>
   ) : (
-    <section className={styles.positionCard} aria-label={label} data-coin-position="">
+    <section data-coin-surface="" className={styles.positionCard} aria-label={label} data-coin-position="">
       <h2>{heading}</h2>
       {headline}
       {facts}
