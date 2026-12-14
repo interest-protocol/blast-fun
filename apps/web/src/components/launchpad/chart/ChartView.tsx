@@ -692,10 +692,11 @@ function ChartLevelControls() {
 }
 
 function ChartStudies({ view, children }: Readonly<{ view: ChartViewControls; children: ReactNode }>) {
-  const pageRanges = useContext(CoinPageRanges) !== null;
+  const coin = useContext(ChartCoin);
+  const pageRanges = useContext(CoinPageRanges);
   const { source } = view;
   const pool = view.venuePoolKey && view.shown("venue") ? view.venuePoolKey : view.shown("curve") ? source.curvePoolKey : null;
-  const levels = useTradeLevels({ expected: source.expected, pool: pageRanges ? pool : null, quoteUsd: view.quoteUsd,
+  const levels = useTradeLevels({ expected: source.expected, pool: coin || pageRanges ? pool : null, quoteUsd: view.quoteUsd,
     memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
   return <LevelControls value={levels}><ChartLevels value={levels?.result?.levels ?? null}>{children}</ChartLevels></LevelControls>;
 }
