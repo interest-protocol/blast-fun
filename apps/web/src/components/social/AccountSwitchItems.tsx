@@ -246,7 +246,9 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
 
   const walletQuery = walletIdentityQuery(walletScope, walletCookie);
   const walletRead = useQuery({ ...walletQuery, enabled: wallet.active, refetchOnWindowFocus: false }, client);
-  const privyAddress = findEmbeddedSuiWallet(privy.user)?.address;
+  const embedded = account?.wallets.filter(({ kind }) => kind === "embedded");
+  const primary = embedded?.length === 1 ? embedded[0]?.address : undefined;
+  const privyAddress = primary ? findEmbeddedSuiWallet(privy.user, primary)?.address : undefined;
   const resolveExternal = useExternalWalletApp(privy.authenticated && !!account?.wallets.some(({ kind }) => kind === "external"));
   const { liveValue, activeValue, outside, sessionLoading, placeholderRow, disconnectSlot } = walletMenuRows({
     active,

@@ -1,8 +1,9 @@
 "use client";
 
 import { MAYAN_BRIDGE_NETWORKS } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
-import { SUPPORTED_CHAINS, useConnectWallet, useLogin, useLoginWithOAuth, usePrivy, useWallets, type PrivyClientConfig } from "@privy-io/react-auth";
-import { useCreateWallet, useSignRawHash } from "@privy-io/react-auth/extended-chains";
+import { SUPPORTED_CHAINS, useConnectWallet, useLogin, useLoginWithOAuth, usePrivy, useUser, useWallets, type PrivyClientConfig } from "@privy-io/react-auth";
+import { openVerifiedSuiRecovery } from "#web/components/mission-control/privy-embedded-wallet.ts";
+import { useCreateWallet, useExportWallet, useSignRawHash } from "@privy-io/react-auth/extended-chains";
 import { toSolanaWalletConnectors, useSignMessage, useSignTransaction, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
 import { getWallets, type Wallets } from "@wallet-standard/app";
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -96,9 +97,11 @@ function PrivySessionBridge({ start, emit }: Pick<PrivySessionRuntimeProps, "sta
   });
   const { createWallet } = useCreateWallet();
   const { signRawHash } = useSignRawHash();
-  const latest = useRef({ privy, enableWallets, login, initOAuth, createWallet, signRawHash });
+  const { exportWallet } = useExportWallet();
+  const { refreshUser } = useUser();
+  const latest = useRef({ privy, enableWallets, login, initOAuth, createWallet, signRawHash, exportWallet, refreshUser });
   useEffect(() => {
-    latest.current = { privy, enableWallets, login, initOAuth, createWallet, signRawHash };
+    latest.current = { privy, enableWallets, login, initOAuth, createWallet, signRawHash, exportWallet, refreshUser };
   });
   // Stable actions: readers keep their callbacks while Privy re-renders.
   const [actions] = useState(() => ({
@@ -107,6 +110,12 @@ function PrivySessionBridge({ start, emit }: Pick<PrivySessionRuntimeProps, "sta
     login: (...args: Parameters<PrivyRuntime["login"]>) => latest.current.login(...args),
     initOAuth: (...args: Parameters<PrivyRuntime["initOAuth"]>) => latest.current.initOAuth(...args),
     createWallet: (...args: Parameters<PrivyRuntime["createWallet"]>) => latest.current.createWallet(...args),
+    openSuiRecovery: (...args: Parameters<PrivyRuntime["openSuiRecovery"]>) =>
+      openVerifiedSuiRecovery(...args, {
+        activeUserId: () => latest.current.privy.authenticated ? latest.current.privy.user?.id : undefined,
+        refreshUser: () => latest.current.refreshUser(),
+        exportWallet: (options) => latest.current.exportWallet(options),
+      }),
     signRawHash: (...args: Parameters<PrivyRuntime["signRawHash"]>) => latest.current.signRawHash(...args),
     enableWallets: (...args: Parameters<PrivyRuntime["enableWallets"]>) => latest.current.enableWallets?.(...args),
   }));

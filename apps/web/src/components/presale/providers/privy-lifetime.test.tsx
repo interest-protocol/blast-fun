@@ -39,7 +39,7 @@ registerHooks({
       };
     }
     if (specifier === "@privy-io/react-auth/extended-chains") {
-      return { shortCircuit: true, url: "data:text/javascript,export const useCreateWallet=()=>({createWallet:async()=>({})});export const useSignRawHash=()=>({signRawHash:async()=>({})});" };
+      return { shortCircuit: true, url: "data:text/javascript,export const useCreateWallet=()=>({createWallet:async()=>({})});export const useExportWallet=()=>({exportWallet:async()=>{}});export const useSignRawHash=()=>({signRawHash:async()=>({})});" };
     }
     if (specifier === "@privy-io/react-auth") {
       return {
@@ -56,6 +56,7 @@ registerHooks({
             const chains = config.supportedChains?.map(c => [c.id, c.name, c.rpcUrls?.default.http[0]]);
             return createElement("section", { "data-app": appId, "data-wallets": connectors?.get().map(c => c.wallet.name).join(","), "data-theme": config.appearance?.theme, "data-chains": chains && JSON.stringify(chains) }, children);
           }
+          export const useUser = () => ({ refreshUser: async () => ({}) });
           export const usePrivy = () => ({ ready: globalThis.privyLifetimeResources.ready, authenticated: false, user: null, getAccessToken: async () => null, logout: async () => {} });
           export const useLogin = () => ({ login() {} });
           export const useLoginWithOAuth = () => ({ initOAuth: async () => {} });

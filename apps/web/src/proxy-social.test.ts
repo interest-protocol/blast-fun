@@ -24,7 +24,7 @@ const validator = createPresaleValidator();
 const ROOT_WITH_QUERY = "/?ref=abc&utm_source=x";
 // UI-02/03: `/p/<post id>` is a post permalink, let through like `/crew/*`.
 const SOCIAL_PAGES = ["/crew/kai", "/feed", "/p/a-1200-0-0-0"];
-const SOCIAL_APIS = ["/api/social/me", "/api/social"];
+const SOCIAL_APIS = ["/api/social/me", "/api/social/me/wallet?identity=1", "/api/social"];
 /** OA-4: profiles live at `/@<callsign>`; `|marked` sends the rewrite's own marker header. */
 const PROFILE_PATHS = ["/@kai", "/@kai?tab=calls", "/crew/kai?tab=calls", "/crew/kai|marked"];
 const PATHS = ["/", ROOT_WITH_QUERY, ...SOCIAL_PAGES, ...SOCIAL_APIS, ...PROFILE_PATHS, "/telegram", "/api/social/telegram", "/presale", "/sign-in", "/privacy"];

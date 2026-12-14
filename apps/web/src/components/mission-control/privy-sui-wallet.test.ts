@@ -199,3 +199,14 @@ test("unsupported public key encodings fail before Privy is asked to sign", () =
     assert.equal(signingCalls, 0, publicKey);
   }
 });
+
+test("linked account order never selects the secondary Sui wallet as main", () => {
+  const main = PRIVY_SUI_ACCOUNT;
+  const ai = { ...main, address: "0x" + "e".repeat(64), id: "ai-wallet" };
+  for (const linkedAccounts of [[main, ai], [ai, main]]) {
+    assert.equal(findEmbeddedSuiWallet({ linkedAccounts }), null);
+    assert.equal(findEmbeddedSuiWallet({ linkedAccounts }, main.address)?.address, main.address);
+    assert.equal(findEmbeddedSuiWallet({ linkedAccounts }, "0x" + "b".repeat(64)), null);
+  }
+  assert.equal(findEmbeddedSuiWallet({ linkedAccounts: [ai] }, main.address), null);
+});

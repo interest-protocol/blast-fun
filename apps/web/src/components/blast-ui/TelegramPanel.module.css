@@ -53,3 +53,56 @@
   margin-block-start: var(--blast-space-4);
   color: var(--warn);
 }
+
+.ai {
+  composes: surface from "./FadeCard.module.css";
+  margin-block-start: var(--blast-space-6);
+}
+
+.panel .ai:global(.k-card) {
+  padding: var(--blast-space-4);
+  color: var(--muted);
+}
+
+.panel .ai:global(.k-card),
+.deposit,
+.recovery {
+  display: grid;
+  gap: .75rem;
+  font-size: .875rem;
+  min-width: 0;
+}
+
+.recovery,
+.panel .help {
+  margin-block-start: var(--blast-space-4);
+}
+
+.panel .help {
+  font-size: .875rem;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.row h2,
+.row strong {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.deposit {
+  color: var(--ink);
+}
+
+.deposit code {
+  user-select: all;
+  overflow-wrap: anywhere;
+}

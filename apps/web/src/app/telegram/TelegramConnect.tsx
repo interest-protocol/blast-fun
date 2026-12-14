@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { startPrivy, usePrivyLoginEvents, usePrivySession } from "#web/components/auth/privy-session.ts";
-import { TelegramPanel, type TelegramStep } from "#web/components/blast-ui/TelegramPanel.tsx";
+import { TelegramPanel, type TelegramStep, type WalletAction, type RecoveryState } from "#web/components/blast-ui/TelegramPanel.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { telegramClient, type LinkStatus } from "./client.ts";
+import { linkedAIAccount, telegramClient, type LinkStatus } from "./client.ts";
 
-export function TelegramConnect() {
+export function TelegramConnect({ depositsEnabled = false }: Readonly<{ depositsEnabled?: boolean }>) {
   const session = usePrivySession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -31,7 +31,7 @@ export function TelegramConnect() {
   }
   if (!session.ready) return <TelegramPanel step="loading" />;
   if (!session.authenticated || !session.user) return <TelegramPanel step="signin" onAction={signIn} busy={busy} error={error} />;
-  return <Pairing key={session.user.id} getAccessToken={session.getAccessToken} />;
+  return <Pairing key={session.user.id} depositsEnabled={depositsEnabled} />;
 }
 
 type PairingState = {
@@ -39,21 +39,26 @@ type PairingState = {
   status?: LinkStatus;
   challenge?: string;
   expires?: number;
+  walletAction?: WalletAction;
+  showDeposit?: boolean;
+  recovery?: RecoveryState;
+  disconnected?: boolean;
   error?: string;
 };
 
-function Pairing({ getAccessToken }: Readonly<{ getAccessToken: () => Promise<string | null> }>) {
+function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
+  const { getAccessToken, runtime } = usePrivySession();
   const [state, setState] = useState<PairingState>({ step: "loading" });
   const [busy, setBusy] = useState(false);
   const current = useRef<AbortController | null>(null);
   const { step, status, challenge, expires } = state;
 
-  const run = useCallback(async (task: (api: ReturnType<typeof telegramClient>) => Promise<PairingState>) => {
+  const run = useCallback(async (task: (api: ReturnType<typeof telegramClient>, signal: AbortSignal) => Promise<PairingState>) => {
     if (current.current) return;
     const controller = new AbortController();
     current.current = controller;
     try {
-      const result = await task(telegramClient(getAccessToken, controller.signal));
+      const result = await task(telegramClient(getAccessToken, controller.signal), controller.signal);
       if (!controller.signal.aborted) setState(result);
     } catch (reason) {
       if (controller.signal.aborted) return;
@@ -135,7 +140,9 @@ function Pairing({ getAccessToken }: Readonly<{ getAccessToken: () => Promise<st
         }
         return { step: "unconfirmed", status, challenge };
       }
-      if (step === "linked" && status.grantId) await api.disconnect(status.grantId);
+      if (step === "linked" && status.grantId) {
+        return disconnect(api, status.grantId);
+      }
       const next = await api.status();
       return { status: next, step: next.linked ? "linked" : "consent" };
     });
@@ -159,12 +166,89 @@ function Pairing({ getAccessToken }: Readonly<{ getAccessToken: () => Promise<st
     });
   }
 
+  const account = linkedAIAccount(status, depositsEnabled);
+  function recover() {
+    if (!status?.ownerRecoveryEnabled || !runtime?.user || current.current) {
+      return;
+    }
+
+    const user = runtime.user;
+    setBusy(true);
+    setState({ step, status, recovery: "opening" });
+    void run(async (api, signal) => {
+      try {
+        const owner = await api.recoverAIWallet();
+        signal.throwIfAborted();
+        const target = { ...owner, userId: user.id, mainAddress: status.address };
+        if (status.aiWallet && status.aiWallet.address !== owner.address) {
+          return { step, status, recovery: "failed" };
+        }
+        await runtime.openSuiRecovery(target, signal);
+        return { step, status, recovery: "closed" };
+      } catch {
+        return { step, status, recovery: "failed" };
+      }
+    });
+  }
+
+  function manageWallet(action: WalletAction) {
+    if (step !== "linked" || !account || current.current) {
+      return;
+    }
+
+    setBusy(true);
+    setState({ step, status, walletAction: action });
+    void run(async (api) => {
+      if (action === "create" && account.wallet === null) {
+        // Creation may have succeeded even if we lost the POST response. Only trust a fresh read.
+        await api.createAIWallet(account.grantId, account.telegramId).catch(() => undefined);
+      }
+
+      const next = await api.status();
+      if (!next.linked) {
+        return { status: next, step: "consent" };
+      }
+
+      const verified = linkedAIAccount(next, depositsEnabled);
+      if (verified?.grantId !== account.grantId || verified.telegramId !== account.telegramId || next.address !== status?.address) {
+        return { status: next, step: "linked", error: "Couldn’t verify this AI wallet. Check your connection." };
+      }
+      if (action === "create" && !verified.wallet) {
+        return { status: next, step: "linked", error: "Wallet creation unconfirmed. Refresh before trying again." };
+      }
+      if (account.wallet && verified.wallet?.address !== account.wallet.address) {
+        return { status: next, step: "linked", error: "AI wallet changed. Check the wallet before depositing." };
+      }
+
+      const showDeposit = action === "deposit" && verified.wallet?.depositEnabled === true;
+      return { status: next, step: "linked", showDeposit };
+    });
+  }
+
   const chat = status ? "https://t.me/" + status.botUsername : undefined;
   const chatHref = step === "pending" ? chat + "?start=" + challenge : step === "linked" ? chat : undefined;
   return (
     <TelegramPanel
       step={step} error={state.error} busy={busy} address={status?.address} botUsername={status?.botUsername}
+      key={status?.grantId} account={account} onWalletAction={manageWallet} disconnected={state.disconnected}
+      telegramId={status?.linked ? status.telegramId : undefined}
+      recovery={state.recovery} onRecover={status?.ownerRecoveryEnabled && (!status.linked || status.aiWallet !== null) ? recover : undefined}
+      walletAction={state.walletAction} showDeposit={!busy && state.showDeposit}
       onAction={act} chatHref={chatHref} onCancel={cancel}
     />
   );
+}
+
+async function disconnect(api: ReturnType<typeof telegramClient>, grantId: string): Promise<PairingState> {
+  // A dropped reply cannot tell us whether the grant still exists.
+  await api.disconnect(grantId).catch(() => undefined);
+  const status = await api.status();
+  if (!status.linked) {
+    return { status, step: "consent", disconnected: true };
+  }
+
+  const error = status.grantId === grantId
+    ? "Telegram is still connected. Try disconnecting again."
+    : "A new Telegram link is active. Check it before disconnecting.";
+  return { status, step: "linked", error };
 }
