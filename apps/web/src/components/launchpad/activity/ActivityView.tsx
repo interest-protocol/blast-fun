@@ -11,7 +11,7 @@ import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProf
 import { ActivityAmount, CompactTradeList, CompactTradeRow, Transaction, useTradeInspector, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
 import { WalletAddress } from "./WalletAddress";
 import { recentTrades } from "./recent-trades";
-import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
+import { dustQuoteUsd, isTradeUnderDollar, tradeFloor, type SmallTradeFilter } from "./small-trades";
 import { recordedTradeUsd } from "../chart/last-trade-usd";
 import { useLaunchWallet, usePublishWalletSellReturns } from "./wallet-trades";
 import { useTraderProfiles } from "./trader-profiles";
@@ -493,15 +493,21 @@ function TradeRows({ props, expanded, expand, filter }: Readonly<{
       units={props.units} explorer={props.explorer} profileSource={profileSource} next={page?.view.next ?? null}
       entering={tape?.recent.entering} leaving={tape?.recent.leaving} slide={!expanded && tape?.recent.slide} hold={tape?.hold} filter={filter} />
     <TradeExtras props={props} expanded={expanded}>
-      {page && <TradePages props={props} view={page.view} expanded={expanded} expand={showOlder} recent={recent.length} />}
+      {page && <TradePages props={props} view={page.view} expanded={expanded} expand={showOlder} filtered={filter[0]} recent={recent.length} />}
     </TradeExtras>
   </>;
 }
 
-function TradePages({ props, view, expanded, expand, recent }: Readonly<{
-  props: ActivityViewProps; view: ListView<ActivityRow>; expanded: boolean; expand: () => void; recent: number;
+function TradePages({ props, view, expanded, expand, filtered, recent }: Readonly<{
+  props: ActivityViewProps; view: ListView<ActivityRow>; expanded: boolean; expand: () => void; filtered: boolean; recent: number;
 }>) {
-  if (!expanded && view.rows.filter(isActivityTrade).length > recent) {
+  const currency = useCoinPriceCurrency();
+  const floor = tradeFloor(filtered);
+  const quoteUsd = dustQuoteUsd(props.units.quoteType, currency, props.units.quoteUsd);
+  const eligible = view.rows.filter(row => isActivityTrade(row) && !isTradeUnderDollar({
+    usd: recordedTradeUsd(row.volumeUsd), quote: row.amounts.quote, decimals: props.units.quoteDecimals, quoteUsd,
+  }, floor));
+  if (!expanded && eligible.length > recent) {
     return <KitButton variant="text" size="sm" onClick={expand}>Show more</KitButton>;
   }
   return <More view={view} failed={props.activity.moreFailed} pending={props.pending === "more-activity"} subject="trades"
@@ -554,6 +560,18 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   </CompactTradeList>;
 });
 
+function executionFigures(row: ActivityRow, units: ActivityUnits) {
+  const paid = exactAtoms(row.amounts.quote, units.quoteDecimals);
+  const quote = dustQuoteUsd(units.quoteType, null) === "1" ? paid : null;
+  const usd = recordedTradeUsd(row.volumeUsd) ?? (quote?.n ? exactText(quote) : null);
+  const amount = exactAtoms(row.amounts.meme, units.memeDecimals);
+  const price = usd && amount?.n ? divideExact(exactDecimal(usd)!, amount) : null;
+  return {
+    value: usd ? readableUsd(usd) : paid ? `${exactText(paid)} ${units.quoteSymbol}` : "—",
+    price: price ? readableUsdPrice(exactText(price)) : "—",
+  };
+}
+
 const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, explorer, profile, sellReturn, ...state }: TradeRowState & Readonly<{
   launchId?: string;
   row: ActivityRow;
@@ -564,16 +582,10 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, expl
 }>) {
   const onInspect = useTradeInspector();
   const label = tradeWalletLabels(row, useLaunchWallet())[0];
-  const paid = exactAtoms(row.amounts.quote, units.quoteDecimals);
-  const quote = dustQuoteUsd(units.quoteType, null) === "1" ? paid : null;
-  const usd = recordedTradeUsd(row.volumeUsd) ?? (quote?.n ? exactText(quote) : null);
-  const amount = exactAtoms(row.amounts.meme, units.memeDecimals);
-  const price = usd && amount?.n ? divideExact(exactDecimal(usd)!, amount) : null;
   return <CompactTradeRow
     figures={{
       href: launchId ? `/coin/${launchId}?activity=${row.position}` : undefined,
-      value: usd ? readableUsd(usd) : paid ? `${exactText(paid)} ${units.quoteSymbol}` : "—",
-      price: price ? readableUsdPrice(exactText(price)) : "—",
+      ...executionFigures(row, units),
       identity: <TradeIdentity profile={profile} address={row.actor} badge={label &&
         <span role="img" aria-label={WALLET_LABELS[label].name}><WalletLabelIcon label={label} /></span>} />,
     }}

@@ -397,6 +397,7 @@ test("recent trades hide sub-dollar trades until the switch is turned off", asyn
   const dates = rows.map((row) => new Date(row.timestampMs).toISOString());
   assert.equal(toggle.getAttribute("aria-pressed"), "true");
   assert.deepEqual(times(), dates.slice(1));
+  assert.equal([...container.querySelectorAll("button")].some(button => button.textContent === "Show more"), false);
   assert.deepEqual(requests.map((traders) => traders.map((trader) => trader.timestampMs)), [rows.slice(1).map((row) => row.timestampMs)]);
   assert.ok(container.querySelector('[aria-label="Recent trades"] a[href="/@alice"]'));
   await act(async () => toggle.click());
