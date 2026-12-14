@@ -839,10 +839,34 @@ export const homeCoinMarketSchema = z
 
 /** Indexed pool venues are open strings in the read model; the partner contract lists supported venues. */
 export const homeCoinMarketReadModelSchema = homeCoinMarketSchema.extend({
+  // Only requested by the Coin return strip. Older market payloads omit these keys.
+  change_6h_bps: homeIntegerSchema.nullable().optional(),
+  change_7d_bps: homeIntegerSchema.nullable().optional(),
+  change_launch_bps: homeIntegerSchema.nullable().optional(),
+  open_6h_usd: homeMarketWindowSchema.shape.open_usd.optional(),
+  open_7d_usd: homeMarketWindowSchema.shape.open_usd.optional(),
+  launch_usd: homeMarketWindowSchema.shape.open_usd.optional(),
   pool: z.xor([
     z.null(),
     homeCoinMarketSchema.shape.pool.options[1].extend({ venue: z.string() }),
   ]),
+});
+
+const coinDollars = z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/);
+export const coinInsightsSchema = z.strictObject({
+  through_ms: homeIntegerSchema.min(0),
+  buyers_today: z.strictObject({
+    since_ms: homeIntegerSchema.min(0),
+    wallets: homeIntegerSchema.min(0),
+    new_to_blast: homeIntegerSchema.min(0),
+  }).nullable(),
+  public_traders: z.array(z.strictObject({
+    actor: feedItemDefinitions.accountActor,
+    bought_usd: coinDollars,
+    sold_usd: coinDollars,
+    holding_usd: coinDollars,
+    pnl_usd: z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/),
+  })).max(20).nullable(),
 });
 
 export const homeHoldersPageSchema = z
@@ -856,6 +880,7 @@ export const homeHoldersPageSchema = z
     ]),
     price_as_of_ms: homeIntegerSchema.min(0).nullable(),
     holders: z.array(homePositionHolderSchema).max(100),
+    insights: coinInsightsSchema.nullable().optional(),
     as_of: socialAsOfSchema,
   })
   .describe(

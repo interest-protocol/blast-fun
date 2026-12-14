@@ -29,7 +29,7 @@ export type TradeDirection = "buy" | "sell";
 export type CurveTradeInput = Readonly<{
   launchId: string;
   direction: TradeDirection;
-  /** A just-read curve lets Quick Buy and Sell request fresh balances alongside the fresh launch. */
+  /** Quick trades can start balances with the launch read. Verify both types against the fresh launch. */
   balanceTypes?: Pick<Curve["launch"], "quoteType" | "memeType">;
   /** The amount as typed: Quote to spend for a buy, the coin to sell for a sell. */
   amount: string;
@@ -211,7 +211,7 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
         return { objects: [{ role: "The launch", objectId: input.launchId, type: null, lineage: "launchpad" }], value: null };
       }
       const { curve } = read;
-      if (types && (types.quoteType !== curve.launch.quoteType || types.memeType !== curve.launch.memeType)) {
+      if (types && (normalizeStructTag(types.quoteType) !== normalizeStructTag(curve.launch.quoteType) || normalizeStructTag(types.memeType) !== normalizeStructTag(curve.launch.memeType))) {
         throw new Error("The launch’s coins changed. Nothing was signed.");
       }
       const [quote, coin, paid] = early ?? await balances(curve.launch);

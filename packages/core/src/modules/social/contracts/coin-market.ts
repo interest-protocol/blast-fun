@@ -103,6 +103,8 @@ export const HOME_HOLDER_EXITS_PARAM = "exits";
  * from before these fields parses a holder strictly and refuses the page.
  */
 export const HOME_HOLDER_WHY_PARAM = "why";
+/** Native launches only. Full exits count. Missing coverage or hidden trades return null. */
+export const HOME_COIN_INSIGHTS_PARAM = "insights";
 /** `creator=1` on the public trades read: the coin creator's own trades. */
 export const HOME_CREATOR_TRADES_PARAM = "creator";
 
@@ -165,8 +167,10 @@ export type HomeChartTradesPage = HomeWire<
 >;
 
 /** `GET /api/social/home/market` for one coin. */
-export function socialHomeMarketPath(coinType: string): string {
-  return `${SOCIAL_HOME_MARKET_PATH}?${new URLSearchParams({ coin: coinType }).toString()}`;
+export function socialHomeMarketPath(coinType: string, returns = false): string {
+  const params = new URLSearchParams({ coin: coinType });
+  if (returns) params.set("returns", "1");
+  return `${SOCIAL_HOME_MARKET_PATH}?${params.toString()}`;
 }
 
 /** `GET /api/social/home/holders` for one coin. */
@@ -175,11 +179,13 @@ export function socialHomeHoldersPath(
   limit: number = HOME_HOLDERS_DEFAULT,
   exits = false,
   why = false,
+  insights = false,
 ): string {
   const params = new URLSearchParams({ coin: coinType });
   if (limit !== HOME_HOLDERS_DEFAULT) params.set("limit", String(limit));
   if (exits) params.set(HOME_HOLDER_EXITS_PARAM, "1");
   if (why) params.set(HOME_HOLDER_WHY_PARAM, "1");
+  if (insights) params.set(HOME_COIN_INSIGHTS_PARAM, "1");
   return `${SOCIAL_HOME_HOLDERS_PATH}?${params.toString()}`;
 }
 

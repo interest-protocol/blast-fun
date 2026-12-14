@@ -65,8 +65,11 @@ function homeCoinSources(extraSources: string): string {
   ORDER BY c.sale_token,c.tracked_pool_only,c.created_checkpoint,c.created_tx_slot,c.created_event_slot,c.vault_id))`;
 }
 
-/** Market detail and trade feeds require coverage from a launch or a presale. */
+/** The feed covers launch vaults and shown presales. */
 export const HOME_COIN_SOURCES = homeCoinSources("");
+/** A single Blast coin's market and fills are public as soon as its curve
+ * opens. Keep tracked-only pools out because their trades are partial. */
+export const HOME_MARKET_COIN_SOURCES = homeCoinSources(`UNION ALL ${liveCurves()}`);
 /**
  * Discover's whole list: presales, launch vault coins and tracked pools with
  * partial market coverage. Live curves stay out: there are about a thousand,
