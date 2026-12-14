@@ -6,10 +6,12 @@ import { isSocialCallsign } from "@blast/core/modules/social/contracts/accounts.
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { BLAST_LAUNCH_COINS, TEST_SUI_LAUNCH_TYPES } from "../read-model/blast-launch-coins.ts";
+import { parseMarketCoin } from "./market.ts";
+import { LEVEL_ACTORS, LEVEL_INPUT, LEVEL_OUTPUT } from "./trader-levels.ts";
 import { parseChartTradesQuery } from "./chart-trades.ts";
 
 type Query = {
-  mode: "tags" | "chart" | "wallet" | "profile" | "leaderboard";
+  mode: "levels" | "tags" | "chart" | "wallet" | "profile" | "leaderboard";
   outcome?: "win" | "loss" | "all";
   coin?: string;
   from?: number;
@@ -38,6 +40,10 @@ export function parseSmartMoney(params: URLSearchParams): Query {
   const keys = [...params.keys()];
   if (new Set(keys).size !== keys.length) invalid();
   if (keys.length === 1 && params.get("leaderboard") === "1") return { mode: "leaderboard" };
+  if (params.has("levels")) {
+    if (keys.length !== 2 || params.get("levels") !== "1" || !params.has("coin")) invalid();
+    return { mode: "levels", coin: parseMarketCoin(params) };
+  }
   const positions = params.get("positions");
   if (positions !== null) {
     const ids = positions.split(",");
@@ -101,6 +107,7 @@ function walletScores(mode: Query["mode"]) {
 }
 
 function actorSql(mode: Query["mode"]) {
+  if (mode === "levels") return LEVEL_ACTORS;
   if (mode === "leaderboard") return "SELECT DISTINCT actor FROM social_smart_positions WHERE sells > 0";
   if (mode === "profile" || mode === "wallet") return "SELECT actor FROM requested";
   return "SELECT DISTINCT actor FROM candidates";
@@ -114,7 +121,7 @@ function statement(query: Query) {
   const source = profile
     ? "SELECT w.address AS actor FROM social_wallet_owners w JOIN social_account_callsigns c USING (account_id) WHERE c.callsign = $1"
     : "SELECT $1::text AS actor";
-  const candidates = mode === "leaderboard" ? "" : candidateSql(query, cards, limit);
+  const candidates = mode === "levels" ? LEVEL_INPUT : mode === "leaderboard" ? "" : candidateSql(query, cards, limit);
   return `SELECT * FROM (WITH
     cut AS MATERIALIZED (
       SELECT (value->>'asOfMs')::bigint AS ms, value->'after'->>0 AS checkpoint
@@ -148,7 +155,7 @@ function statement(query: Query) {
         s.reconciled AND s.tracked = s.expected AND s.tracked = coalesce(b.balance,0)
           AND NOT EXISTS (SELECT 1 FROM chain_read_v1.coin_unavailable u
             WHERE u.coin_type=s.coin_type AND u.scope='balances') AS complete
-      FROM actors r JOIN social_smart_positions s USING (actor)
+      FROM actors r JOIN ${mode === "levels" ? "scoped_positions" : "social_smart_positions"} s USING (actor)
       JOIN assets a USING (coin_type)
       LEFT JOIN LATERAL (SELECT balance FROM chain_read_v1.coin_balances b
         WHERE b.owner=s.actor AND b.coin_type=s.coin_type LIMIT 1) b ON true
@@ -165,11 +172,16 @@ function statement(query: Query) {
       LEFT JOIN social_accounts a ON a.account_id=n.account_id
       WHERE ${SHARED}
     )
-    ${
-      mode === "leaderboard"
-        ? `SELECT cut.ms AS "asOfMs", cut.checkpoint, ${walletScores(mode)} AS wallets,
+    ${resultSql(mode, candidates, cards, limit)}
+  ) AS smart_money`;
+}
+
+function resultSql(mode: Query["mode"], candidates: string, cards: boolean, limit: number) {
+  if (mode === "levels") return LEVEL_OUTPUT;
+  return mode === "leaderboard"
+    ? `SELECT cut.ms AS "asOfMs", cut.checkpoint, ${walletScores(mode)} AS wallets,
        ARRAY[]::json[] AS trades, NULL::text AS next FROM cut`
-        : `, ${cards ? candidates : ""}
+    : `, ${cards ? candidates : ""}
     page AS (SELECT * FROM candidates ORDER BY timestamp_ms DESC,chain_position DESC LIMIT ${limit})
     SELECT cut.ms AS "asOfMs", cut.checkpoint, ${walletScores(mode)} AS wallets,
       ARRAY(SELECT json_build_object(
@@ -185,9 +197,7 @@ function statement(query: Query) {
         ORDER BY t.timestamp_ms DESC,t.chain_position DESC) AS trades,
       CASE WHEN (SELECT count(*) FROM candidates) > ${limit} THEN
         (SELECT timestamp_ms::text || ',' || activity_id FROM page ORDER BY timestamp_ms,chain_position LIMIT 1) END AS next
-    FROM cut`
-    }
-  ) AS smart_money`;
+    FROM cut`;
 }
 
 type Candidate<T> = Omit<T, "wallet" | "callsign" | "avatarUrl"> & { wallet: string; firstMs: string };
@@ -239,6 +249,15 @@ async function publish(primary: ReadableDatabase, page: Candidates, query: Query
 }
 
 export async function readSmartMoney(db: ReadableDatabase, primary: ReadableDatabase, query: Query): Promise<SmartMoneyPage> {
+  if (query.mode === "levels") {
+    // One primary snapshot so a revoked portfolio cannot affect even an anonymous average.
+    const { rows } = await primary.read<{ asOfMs: string; checkpoint: string; levels: NonNullable<SmartMoneyPage["levels"]> }>(
+      statement(query), [query.coin],
+    );
+    const row = rows[0];
+    if (!row) throw new SocialRouteError("service_unavailable");
+    return { asOfMs: Number(row.asOfMs), checkpoint: row.checkpoint, levels: row.levels, wallets: [], trades: [], next: null };
+  }
   const args =
     query.mode === "leaderboard"
       ? []
