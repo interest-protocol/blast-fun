@@ -1499,6 +1499,7 @@ Launch valuations and required funds.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `leaderboard-card-owner` | Share my trade | both |
 | `leaderboard-card-sale` | Winning trade | both |
 | `leaderboard-card-loss` | Losing trade | both |
 

@@ -48,24 +48,12 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
     shade = useId(),
     flash = useId();
   const logo = useCardLogo(t.icon);
-  const canShare = useHydrated() && supportsImageShare();
   const ref = useRef<SVGSVGElement>(null);
   const owner = useTradeOwner(p, t);
-  const grant = useRef<AbortController | null>(null);
-  useLayoutEffect(() => {
-    if (!owner) return;
-    const permission = new AbortController();
-    grant.current = permission;
-    return () => {
-      permission.abort();
-      grant.current = null;
-    };
-  }, [owner, p.wallet, t.position]);
   const { label, sublabel, resolving, shorten } = useCardIdentity(
     p.wallet,
     p.callsign,
   );
-  const [failed, fail] = useState(false);
   const gain = Number(t.profitUsd) > 0;
   const paint = gain ? c.blastPink : brandPaint.phantom;
   const result = money(t.profitUsd);
@@ -219,91 +207,12 @@ export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
         </g>
       </svg>
       {owner && (
-        <div className={styles.exportActions}>
-          <KitButton
-            status={resolving ? "busy" : "idle"}
-            variant="primary"
-            size="lg"
-            block
-            icon={
-              <svg
-                className="k-ico"
-                width="18"
-                height="18"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
-              </svg>
-            }
-            onClick={() => {
-              fail(false);
-              if (ref.current && grant.current)
-                save(ref.current, grant.current.signal).catch(() => fail(true));
-            }}
-          >
-            Download
-          </KitButton>
-          <KitButton
-            size="lg"
-            block
-            icon={<XLogo />}
-            onClick={() => {
-              if (!grant.current) return;
-              const params = new URLSearchParams({
-                text:
-                  "$" +
-                  t.symbol +
-                  " · " +
-                  result +
-                  " realized PnL on Blast " +
-                  (t.returnPct
-                    ? "(" +
-                      (gain ? "+" : "") +
-                      Number(t.returnPct).toFixed(2) +
-                      "%)"
-                    : ""),
-                url:
-                  explorerTransactionUrl("suivision", t.digest) ??
-                  "https://www.blast.fun/",
-              });
-              window.open(
-                "https://x.com/intent/post?" + params,
-                "_blank",
-                "noopener,noreferrer",
-              );
-            }}
-          >
-            Post on X
-          </KitButton>
-          {canShare && (
-            <KitButton
-              size="lg"
-              block
-              status={resolving ? "busy" : "idle"}
-              variant="text"
-              className={styles.shareImage}
-              icon={<ShareIcon className="k-ico" form="phone" />}
-              onClick={() => {
-                fail(false);
-                if (ref.current && grant.current)
-                  save(ref.current, grant.current.signal, true).catch((e) => {
-                    if (e.name !== "AbortError") fail(true);
-                  });
-              }}
-            >
-              Share image
-            </KitButton>
-          )}
-        </div>
-      )}
-      {owner && failed && (
-        <span role="alert">Couldn’t save the image. Try again.</span>
+        <ExportActions
+          key={[owner, p.wallet, t.position].join("/")}
+          art={ref}
+          t={t}
+          resolving={resolving}
+        />
       )}
     </div>
   );
@@ -384,4 +293,116 @@ function supportsImageShare() {
 async function resolveCardName(wallet: string) {
   const { confirmedName } = await import("./names");
   return confirmedName(wallet);
+}
+
+function ExportActions({
+  art,
+  t,
+  resolving,
+}: {
+  art: React.RefObject<SVGSVGElement | null>;
+  t: SmartMoneyFill;
+  resolving: boolean;
+}) {
+  const canShare = useHydrated() && supportsImageShare();
+  const [failed, fail] = useState(false);
+  const result = money(t.profitUsd);
+  const gain = Number(t.profitUsd) > 0;
+  const grant = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const permission = new AbortController();
+    grant.current = permission;
+    return () => {
+      permission.abort();
+      grant.current = null;
+    };
+  }, []);
+
+  return (
+    <>
+      <div className={styles.exportActions}>
+        <KitButton
+          status={resolving ? "busy" : "idle"}
+          variant="primary"
+          size="lg"
+          block
+          icon={
+            <svg
+              className="k-ico"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+            </svg>
+          }
+          onClick={() => {
+            fail(false);
+            if (art.current && grant.current)
+              save(art.current, grant.current.signal).catch(() => fail(true));
+          }}
+        >
+          Download
+        </KitButton>
+        <KitButton
+          size="lg"
+          block
+          icon={<XLogo />}
+          onClick={() => {
+            if (!grant.current) return;
+            const params = new URLSearchParams({
+              text:
+                "$" +
+                t.symbol +
+                " · " +
+                result +
+                " realized PnL on Blast " +
+                (t.returnPct
+                  ? "(" +
+                    (gain ? "+" : "") +
+                    Number(t.returnPct).toFixed(2) +
+                    "%)"
+                  : ""),
+              url:
+                explorerTransactionUrl("suivision", t.digest) ??
+                "https://www.blast.fun/",
+            });
+            window.open(
+              "https://x.com/intent/post?" + params,
+              "_blank",
+              "noopener,noreferrer",
+            );
+          }}
+        >
+          Post on X
+        </KitButton>
+        {canShare && (
+          <KitButton
+            size="lg"
+            block
+            status={resolving ? "busy" : "idle"}
+            variant="text"
+            className={styles.shareImage}
+            icon={<ShareIcon className="k-ico" form="phone" />}
+            onClick={() => {
+              fail(false);
+              if (art.current && grant.current)
+                save(art.current, grant.current.signal, true).catch((e) => {
+                  if (e.name !== "AbortError") fail(true);
+                });
+            }}
+          >
+            Share image
+          </KitButton>
+        )}
+      </div>
+      {failed && <span role="alert">Couldn’t save the image. Try again.</span>}
+    </>
+  );
 }
