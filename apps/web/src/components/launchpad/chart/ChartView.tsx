@@ -1,6 +1,6 @@
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
-import { TradeLevels, TradeLevelSettings } from "./TradeLevels.tsx";
+import { TradeLevels, ChartLevelControls } from "./TradeLevels.tsx";
 import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
 import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
@@ -453,7 +453,7 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
             value={unitChoice.value} onValueChange={unitChoice.onChange} />
         </fieldset>}
         <ChartLegend view={view} inFilters />
-        <TradeLevelSettings />
+        <ChartLevelControls />
       </div>
       <KitButton block size="lg" variant="primary" onClick={close}>Done</KitButton>
       </KitSheetPopup>
@@ -486,7 +486,7 @@ function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; rang
           items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]}
           value={view.unitChoice.value} onValueChange={view.unitChoice.onChange} />}
         <ChartLegend view={view} inFilters />
-        <TradeLevelSettings />
+        <ChartLevelControls />
         <Popover.Close render={<KitButton size="sm" variant="text" className={styles.filterClose}>Close</KitButton>} />
       </PopoverSurface>
     </Popover.Root>

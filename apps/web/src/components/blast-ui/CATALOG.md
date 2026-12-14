@@ -880,6 +880,17 @@ The market cap stays in USD.
 | `coin-currency` | Price in USD or SUI | both |
 | `coin-no-rate` | USD unavailable | both |
 
+### TradeLevelSettings
+
+[blocks/coin/TradeLevelSettings.tsx](blocks/coin/TradeLevelSettings.tsx) · examples [blocks/coin/TradeLevelSettings.example.tsx](blocks/coin/TradeLevelSettings.example.tsx) · `/dev/ui#blocks/coin/TradeLevelSettings`
+
+Optional buy and sell averages in the coin chart's range menu or phone sheet.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-levels` | Large trade averages | both |
+| `coin-levels-sparse` | Buy average only | both |
+
 ### TraderResults
 
 [blocks/coin/TraderResults.tsx](blocks/coin/TraderResults.tsx) · examples [blocks/coin/TraderResults.example.tsx](blocks/coin/TraderResults.example.tsx) · `/dev/ui#blocks/coin/TraderResults`

@@ -1,25 +1,23 @@
-import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { readPoolTrades } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { indexedPoolPolling, readIndexedPool } from "#web/components/social/coins/indexed-pool-query.ts";
-import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
-import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
+import { TradeLevelSettings } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
 import { ChartLevels } from "#web/components/charts/kline/chart-coin.ts";
 import { LEVEL_WINDOW, withLevelHistory, tradeLevels, type LevelMarket } from "#web/components/charts/kline/trade-levels.ts";
 import { levelStream } from "./level-stream.ts";
-import { atCheckpoint } from "../blast-infra-browser.ts";
+import { atCheckpoint, BEHIND_RETRY_MS } from "../blast-infra-browser.ts";
 import { LIVE_POLL_MS } from "../use-market-poll.ts";
 import { saveChartPreference, useChartPreference } from "./chart-preferences.ts";
-import styles from "./Chart.module.css";
 
 const LevelControls = createContext<ReactNode>(null);
 type Props = LevelMarket & Readonly<{ children: ReactNode; expected: ExpectedDeployment | null }>;
 
-export function TradeLevelSettings() {
-  return useContext(LevelControls);
+export function ChartLevelControls() {
+  return <>{useContext(LevelControls)}</>;
 }
 
 export function TradeLevels({ enabled, pool, ...props }: Props & Readonly<{ enabled: boolean; pool: string | null }>) {
@@ -48,23 +46,8 @@ function CoinLevels({ children, pool, expected, quoteUsd, quoteDecimals, memeDec
     setPicked(value);
     saveChartPreference("large-trades", value ? "on" : "off");
   }
-  const settings = <div className={styles.tradeLevels}>
-    <div><strong>Large trades</strong><Switch aria-label="Large trades" checked={on} onCheckedChange={toggle} /></div>
-    <span>Top 10% per side · Min. 2</span>
-    {on && pool && <LevelSummary result={result} pending={pending} />}
-  </div>;
+  const settings = pool && <TradeLevelSettings on={on} toggle={toggle} result={result} pending={pending} />;
   return <LevelControls value={settings}><ChartLevels value={result?.levels ?? null}>{children}</ChartLevels></LevelControls>;
-}
-
-function LevelSummary({ result, pending }: Readonly<{ result: ReturnType<typeof tradeLevels> | null; pending: boolean }>) {
-  if (pending) return <SkeletonBox className={styles.levelLoading} />;
-  if (!result) return <span>Trade averages unavailable</span>;
-  return <>
-    {result.levels.length ? result.levels.map(level => <div key={level.side}>
-      <span>Avg of {level.count} {level.side}s</span><strong>{level.label}</strong>
-    </div>) : <span>Waiting for more trades</span>}
-    <span>Last {result.sample} {result.sample === 1 ? "trade" : "trades"}</span>
-  </>;
 }
 
 function useLevelHistory(pool: string | null, expected: ExpectedDeployment | null) {
@@ -83,12 +66,12 @@ function useLevelHistory(pool: string | null, expected: ExpectedDeployment | nul
       return first.checkpoint >= fence ? first : levelHistory(pool!, expected, signal, fence);
     },
     ...polling,
-    refetchInterval: query => listening && query.state.status === "success" ? false : polling.refetchInterval(query),
+    refetchInterval: query => {
+      if (query.state.status !== "success") return polling.refetchInterval(query);
+      if (query.state.data.checkpoint < through) return BEHIND_RETRY_MS;
+      return listening ? false : polling.refetchInterval(query);
+    },
   }, client);
   const behind = !!query.data && query.data.checkpoint < through;
-  const { refetch, isError, isFetching } = query;
-  useEffect(() => {
-    if (behind && !isFetching && !isError) void refetch();
-  }, [behind, isFetching, isError, refetch]);
-  return { history: isError || behind ? undefined : query.data, live, pending: query.isPending || (behind && !isError) };
+  return { history: query.isError || behind ? undefined : query.data, live, pending: query.isPending || (behind && !query.isError) };
 }

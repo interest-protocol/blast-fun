@@ -9,7 +9,7 @@ const { act, useContext } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartLevels } = await import("../../charts/kline/chart-coin.ts");
 const { labelStart, levelLabels } = await import("../../charts/kline/level-study.ts");
-const { TradeLevels, TradeLevelSettings } = await import("./TradeLevels.tsx");
+const { TradeLevels, ChartLevelControls } = await import("./TradeLevels.tsx");
 const { createTestQueryClient, withQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
 
 const native = { quoteDecimals: 9, memeDecimals: 6, marketCap: false };
@@ -83,7 +83,7 @@ test("opt in once, read the routed history and clear the study with the same swi
   };
   try {
     await act(async () => root.render(withQueryClient(client, <TradeLevels {...native} enabled expected={null} pool={pool}>
-      <TradeLevelSettings /><Values />
+      <ChartLevelControls /><Values />
     </TradeLevels>)));
     const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
     assert.equal(paths.length, 0);
