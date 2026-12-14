@@ -50,7 +50,7 @@ test("the real social shell server-renders a verified account while its client s
   }
 });
 
-for (const path of ["/", "/launch", "/portfolio", "/settings", "/coin/test"]) {
+for (const path of ["/", "/launch", "/@kai", "/settings", "/coin/test"]) {
   test(`one mobile shell while ${path} hydrates`, () => {
     const client = createTestQueryClient();
     try {
