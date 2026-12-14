@@ -7,7 +7,7 @@ import { activityAnchor } from "@blast/core/modules/launchpad-contract/activity.
 import { sameOriginFetch, TEST_BLAST_INFRA_KEY, testMarketRoutes } from "../../../../test/fixtures/modules/launchpad-market/testing.ts";
 
 import { browserMarketDependencies } from "../blast-infra-browser";
-import { readActivityPage, readFlow } from "./activity-client";
+import { createActivityReader, readActivityPage, readFlow } from "./activity-client";
 
 let fixture: CoinFixtureServer;
 
@@ -61,6 +61,8 @@ test("after migration the classified page holds the venue pool's swaps with the 
 test("classified activity survives a relay that has yet to allow the fee flag", async () => {
   Object.assign(fixture.state, { indexed: "migrated", infra: "ok", venue: "ok" });
   const downstream = dependencies();
+  let now = 0;
+  const read = createActivityReader(COIN_FIXTURE.launchId, () => now);
   const requests: string[] = [];
   const fetcher: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -72,11 +74,33 @@ test("classified activity survives a relay that has yet to allow the fee flag", 
     }
     return downstream.fetch(input, init);
   };
-  const page = await readActivityPage(COIN_FIXTURE.launchId, null, { ...downstream, fetch: fetcher });
+  const relay = { ...downstream, fetch: fetcher };
+  const page = await read(null, relay);
   assert.deepEqual(requests, ["?view=classified&limit=25&wallet_labels=true&trade_fees=true", "?view=classified&limit=25&wallet_labels=true"]);
   assert.equal(page.kind, "rows");
   assert.deepEqual(page.rows[0]?.labels, ["whale"]);
   assert.equal(page.rows[0]?.fees, undefined);
+
+  now += 15_000;
+  await read(null, relay);
+  assert.deepEqual(requests.slice(2), [requests[1]], "the next poll skips the rejected flag");
+  const fresh = await createActivityReader(COIN_FIXTURE.launchId)(null, downstream);
+  assert.ok(fresh.kind === "rows" && fresh.rows[0]?.fees, "another feed negotiates independently");
+  now += 300_000;
+  const upgraded = await read(null, downstream);
+  assert.ok(upgraded.kind === "rows" && upgraded.rows[0]?.fees, "the feed recovers after a relay upgrade");
+});
+
+test("rejecting both activity requests never suppresses fees", async () => {
+  Object.assign(fixture.state, { indexed: "migrated", infra: "ok", venue: "ok" });
+  const read = createActivityReader(COIN_FIXTURE.launchId);
+  const refused = await read(null, {
+    ...dependencies(),
+    fetch: async () => Response.json({ error: { code: "invalid_parameter", message: "Invalid parameters." } }, { status: 400 }),
+  });
+  assert.deepEqual(refused, { kind: "failed", reason: "invalid_parameter" });
+  const next = await read(null, dependencies());
+  assert.ok(next.kind === "rows" && next.rows[0]?.fees);
 });
 
 test("a starting, unreachable or refusing blast-infra is a failed read with its reason", async () => {

@@ -351,6 +351,9 @@ label.epAv { cursor: pointer; }
 .field .msg { margin-top: 0.1875rem; }
 
 @media (max-width: 760px) {
+  /* Next checks the document's scroll padding when a scrolled route opens Profile. */
+  :global(html):has(.page) { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 3.75rem); }
+
   /* Phones: the avatar beside the name, handle and counts; the actions take their own row beneath. */
   .profTop { grid-template-columns: 4.5rem minmax(0, 1fr); column-gap: 0.875rem; }
   .prof .profTop > :global(.av.s89), .loadingAvatar { width: 4.5rem; height: 4.5rem; }
