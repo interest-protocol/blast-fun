@@ -60,40 +60,9 @@
 .card .about { width: 100%; }
 .metadata { display: grid; gap: 1rem; margin: 0; min-width: 0; border: 0; padding: 1rem 0; }
 .metadata :global(.cr-field), .group :global(.cr-field) { row-gap: .5rem; min-width: 0; }
-.summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: .5rem;
-  margin: 0;
-  color: var(--muted);
-  font-size: .8125rem;
-  font-weight: 500;
-}
-.summary > div { display: grid; align-content: space-between; gap: .25rem; }
-.summary > div:last-child { text-align: end; }
-.summary dd {
-  margin: 0;
-  font-size: 1rem;
-  color: var(--ink);
-  font-weight: 700;
-  letter-spacing: -.02em;
-  font-variant-numeric: tabular-nums;
-}
-.unit { display: inline-flex; gap: .25rem; align-items: center; vertical-align: middle; font-size: .8125rem; }
-/* Centre Home’s 1rem drop on the numerals. Its wider base sits below the visual centre. */
-.sui { display: inline-flex; vertical-align: calc(.4em - .5rem); }
 /* the coin a creator raises in */
-.pair {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
 .pairLabel { font-size: .9375rem; font-weight: 650; color: var(--ink); }
-.pair .pairTrigger { min-width: min(45%, 12rem); background: var(--field); box-shadow: inset 0 0 0 1px var(--hair-2); }
-.pairTrigger [data-ui-chevron] { margin-inline-start: auto; }
-.pair > [data-err]:not(:empty) { flex-basis: 100%; }
+.pair > [data-err]:not(:empty) { grid-column: 1 / -1; }
 .picker { display: grid; gap: 1rem; min-block-size: 0; grid-template-rows: auto minmax(0, 1fr); }
 .pickerList { block-size: min(45dvh, 11rem); align-content: start; }
 .picker[data-large] .pickerList { block-size: min(45dvh, 19.25rem); }
@@ -143,14 +112,14 @@
 .coinTicker { font-size: 0.9375rem; font-weight: 650; overflow-wrap: anywhere; }
 /* post-quantum: the choice and what it costs, together */
 .options { display: grid; gap: var(--blast-space-4); }
-.buy {
+.pair, .buy {
   display: grid;
   grid-template-columns: 1fr minmax(12rem, 42%);
   gap: 0 .75rem;
   align-items: center;
 }
 .buy label, .quantumName { color: var(--ink); font-size: .9375rem; font-weight: 650; }
-.buy label span, .balance, .progress, .charge, .note {
+.buy label span, .progress, .charge, .note {
   font-size: .8125rem;
   font-weight: 500;
   color: var(--muted);
@@ -158,8 +127,6 @@
 .buy label span { margin-inline-start: .25rem; }
 .buyLabel { display: flex; flex-direction: column; min-width: 0; line-height: 1.25rem; }
 .buyLabel > span:empty { display: none; }
-.balance { display: flex; gap: .375rem; align-items: center; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.balance > svg { width: .875rem; height: .875rem; flex: none; }
 .buy > span:not(.waitInput) { grid-column: 1 / -1; }
 .progress { text-align: end; font-variant-numeric: tabular-nums; }
 .progress:not(:empty) { margin-top: .375rem; }
@@ -282,14 +249,10 @@
 .fact b { color: var(--ink); font-size: .9375rem; }
 .poolFields > :first-child { grid-column: 1 / -1; }
 .allocationFields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
-.summary { padding-block-end: 1rem; border-bottom: 1px solid var(--hair); }
-.summary > div { min-width: 0; overflow-wrap: anywhere; }
-.summary > div:nth-child(2) { text-align: center; }
-.summary > div:last-child dd { color: var(--ink); }
-.summary dd > span[title], .charge dd > span[title] { display: inline-flex; align-items: center; gap: .25rem; }
+.charge dd > span[title] { display: inline-flex; align-items: center; gap: .25rem; }
 @media (hover: hover) and (pointer: fine) {
   .logo:enabled:hover { box-shadow: 0 0 0 .125rem var(--hair-2); }
-  .pickerList .coin:enabled:hover, .pair .pairTrigger:enabled:hover { background: var(--raised); }
+  .pickerList .coin:enabled:hover { background: var(--raised); }
 }
 @container (max-width: 32rem) {
   .identity { grid-template-columns: 5.5rem minmax(0, 1fr); gap: .5rem 1rem; }
@@ -298,18 +261,12 @@
   .uploadLabel { font-size: .75rem; }
   .names { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .links { grid-column: 1 / -1; justify-content: space-between; gap: 0; }
-  .buy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
-  .summary { grid-template-columns: 1fr 1.15fr 1fr; gap: .375rem; font-size: .75rem; }
-  .summary > div:last-child { align-content: space-between; }
-  .summary > div:nth-child(2) { text-align: center; }
-  .summary dd { font-size: .9375rem; }
+  .pair, .buy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
   .fields, .feeFields { gap: .875rem; }
   .allocationFields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .advBody { margin-inline: 0; }
 }
 @container (max-width: 23rem) {
-  .summary { font-size: .6875rem; grid-template-columns: 1fr 1.1fr 1fr; }
-  .summary dd { font-size: .875rem; }
   .fields { grid-template-columns: minmax(0, 1fr); }
   .quantumName, .advName { font-size: .875rem; }
   .quantumFee { margin-inline-end: 0; }
@@ -317,7 +274,6 @@
   .advanced [data-advanced-panel] { padding-inline: 0; }
 }
 @container (max-width: 18rem) {
-  .summary { grid-template-columns: 1fr 1.3fr .8fr; gap: .25rem; }
   .buy label span { display: none; }
   .disclosures .advanced .advToggle { gap: .5rem; padding-inline: .5rem; min-height: 3.5rem; }
   .disclosures .waitRow { height: 3.5rem; }
@@ -330,12 +286,10 @@
   .finish { border-top-color: var(--ink-2); }
 }
 .waitLogo { width: 100%; aspect-ratio: 1; }
-.waitPair { height: 3.25rem; width: min(45%, 12rem); }
 .waitRow { height: 3.375rem; width: 100%; }
 .waitAction { height: 48px; width: 100%; }
 @media (pointer: coarse) {
   /* Avoid iOS focus zoom while allowing larger text settings to scale. */
-  .card .waitPair { height: 52px; }
   .names .waitInput { height: 44px; }
 }
 .waitInput { width: 100%; height: 2.75rem; }

@@ -1,6 +1,7 @@
 "use client";
 
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { LaunchOverview } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
@@ -9,11 +10,10 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
-import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
+import { LaunchPair } from "#web/components/blast-ui/blocks/launch/LaunchPair.tsx";
 import { FieldGroup, FileField, TextArea, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { launchPostQuantumTermsSchema } from "@blast/core/web/contracts/launch.ts";
-import { groupedExact } from "@blast/core/lib/exact-amount.ts";
 import { keepFocusedFieldVisible, revealControl } from "./launch-reveal";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -40,10 +40,11 @@ import { Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
 import { launchFieldsLocked, launchFirstBuyLocked, visibleIssues, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
 import { launchBlockedReason } from "./launch-review-model";
-import { compact, launchAmount, quoteLabel } from "./launch-format";
+import { paymentAmounts, paymentNumber, requiredBalance, valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
+import { launchAmount, quoteLabel } from "./launch-format";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { CreatorFees, AdvancedSection } from "./LaunchSettings";
-import { Unit } from "./LaunchUnit";
+import { LaunchUnit as Unit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.tsx";
 import styles from "./launch-card.module.css";
 
 const links = [
@@ -117,23 +118,12 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
   return (
     <div className={styles.pair}>
       <span className={styles.pairLabel}>Trading pair</span>
-      <Button aria-haspopup="dialog" aria-expanded={picking} aria-label={"Trading pair, " + unit} data-f="quote_type"
-        className={styles.pairTrigger} disabled={locked || !form.rules.quotes.some(quote => quote !== draft.quote_type)}
-        onClick={() => setPicking(true)} size="lg" variant="picker">
-        <QuoteMark size={24} symbol={unit} />{unit}<ControlChevron />
-      </Button>
+      <LaunchPair symbol={unit} coinType={draft.quote_type} open={picking} onOpen={() => setPicking(true)}
+        disabled={locked || !form.rules.quotes.some(quote => quote !== draft.quote_type)} />
       <QuotePicker form={form} onClose={() => setPicking(false)} open={picking && !locked} />
       <CrErr message={shown(form, "quote_type")} path="quote_type" />
     </div>
   );
-}
-
-function Required({ payment, compact = false }: Readonly<{ payment: LaunchPayment; compact?: boolean }>) {
-  const { costs } = payment;
-  if (payment.finish) return <>Paid</>;
-  if (payment.restoring || !costs?.valid) return <>—</>;
-  const { number, buyAmount } = paymentAmounts(costs, !compact);
-  return <>{number(costs.minimum ? costs.own : costs.required)}{costs.minimum && " + gas"}{costs.separate && <> + {buyAmount(costs.buy)}</>}</>;
 }
 
 export function LaunchCard({
@@ -163,11 +153,11 @@ export function LaunchCard({
 
   return (
     <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={submit}>
-      <dl className={styles.summary} aria-label="Launch overview">
-        <div><dt>Opening FDV</dt><dd>{figures ? <>{compact(figures.opening)} <Unit symbol={unit} /></> : "—"}</dd></div>
-        <div><dt>Graduation FDV</dt><dd>{figures ? <>{compact(figures.terminal)} <Unit symbol={unit} /></> : "—"}</dd></div>
-        <div><dt>Required</dt><dd><Required compact payment={payment} /></dd></div>
-      </dl>
+      <LaunchOverview
+        opening={figures ? valuation(figures.opening, unit) : "—"}
+        graduation={figures ? valuation(figures.terminal, unit) : "—"}
+        required={requiredBalance(payment, true)}
+      />
       <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
       <PairRow form={form} key={"pair-" + state.draftId} />
       <div className={styles.options}>
@@ -335,26 +325,8 @@ function QuantumRow({ state }: Readonly<{ state: LaunchState }>) {
   );
 }
 
-function paymentNumber(atoms: bigint, scale: number, available = false) {
-  const value = groupedExact({ n: atoms, scale }, 2, "floor");
-  if (atoms > 0n && value === "0") return "<0.01";
-  const remainder = atoms % (10n ** BigInt(Math.max(0, scale - 2)));
-  return !available && remainder ? `>${value}` : value;
-}
-
 function PaymentRow({ label, children, total }: Readonly<{ label: string; children: ReactNode; total?: boolean }>) {
   return <div className={styles.charge} data-total={total || undefined}><dt>{label}</dt><dd>{children}</dd></div>;
-}
-
-function paymentAmounts(costs: LaunchPayment["costs"], showSymbol = true) {
-  const number = (atoms: bigint | null | undefined, scale = 9, symbol = "SUI", holding = false) => {
-    if (atoms == null) return "—";
-    const exact = groupedExact({ n: atoms, scale }, scale);
-    return <span title={exact + " " + symbol}>{paymentNumber(atoms, scale, holding)} <Unit showSymbol={showSymbol} symbol={symbol} /></span>;
-  };
-  const buyAmount = (atoms: bigint | null, holding = false) =>
-    number(atoms, costs?.quote.decimals, costs?.quote.symbol, holding);
-  return { number, buyAmount, hasBuy: costs && costs.buy > 0n };
 }
 
 function AvailableBalance({ payment }: Readonly<{ payment: LaunchPayment }>) {
@@ -379,7 +351,7 @@ function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payme
         </PaymentRow>
         {costs && hasBuy && <PaymentRow label="First buy">{buyAmount(costs.buy)}</PaymentRow>}
         <PaymentRow label="Required balance" total>
-          <Required payment={payment} />
+          {requiredBalance(payment)}
         </PaymentRow>
         <PaymentRow label="Available balance">
           <AvailableBalance payment={payment} />

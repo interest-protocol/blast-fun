@@ -3,6 +3,7 @@ import test from "node:test";
 import type { Locator, Page } from "playwright-core";
 
 import { openHome } from "../lib/home.ts";
+import { VIEWER } from "../stub/board.ts";
 
 const field = (page: Page, path: string) => page.locator(`[data-f="${path}"]`);
 const button = (page: Page, name: RegExp) => page.locator("[data-launch-page]").getByRole("button", { name });
@@ -23,7 +24,7 @@ async function settled(control: Locator) {
   });
 }
 
-async function checkComposition(card: Locator) {
+async function checkComposition(card: Locator, size: 14 | 15 | 18) {
   const layout = await card.evaluate(node => {
     const action = node.querySelector("[data-launch]")!;
     const finish = action.parentElement!;
@@ -34,9 +35,20 @@ async function checkComposition(card: Locator) {
       const style = getComputedStyle(el);
       return parseFloat(style.borderTopWidth) || parseFloat(style.borderBottomWidth);
     });
+    const overview = node.querySelector('dl[aria-label="Launch overview"]')!;
+    const figure = getComputedStyle(overview.querySelector("dd")!);
+    const pair = node.querySelector('[data-f="quote_type"]')!;
+    const buy = node.querySelector('[data-f="first_buy"]')!.closest("[data-ui-field]")!;
+    const trigger = pair.getBoundingClientRect();
+    const field = buy.getBoundingClientRect();
     const first = finish.firstElementChild!.getBoundingClientRect();
     const last = action.previousElementSibling!.getBoundingClientRect();
     return {
+      aligned: Math.abs(trigger.x - field.x) < 1 && Math.abs(trigger.width - field.width) < 1
+        && Math.abs(trigger.height - field.height) < 1 && Math.abs(parseFloat(getComputedStyle(pair).borderRadius) - parseFloat(getComputedStyle(buy).borderRadius)) < 0.1,
+      overviewBorder: getComputedStyle(overview).borderBottomWidth,
+      figureSize: parseFloat(figure.fontSize) / rem,
+      figureWeight: figure.fontWeight,
       grouped: dividers.length >= 3 && dividers.includes(finish) && getComputedStyle(finish).borderTopWidth === "1px",
       cardGap: gap(node),
       optionsGap: gap(node.querySelector('[data-f="first_buy"]')!.closest("fieldset")!.parentElement!),
@@ -44,7 +56,11 @@ async function checkComposition(card: Locator) {
       beforeAction: (action.getBoundingClientRect().top - last.bottom) / rem,
     };
   });
-  assert.ok(layout.grouped, "valuation, settings and payment have distinct boundaries");
+  assert.ok(layout.aligned, "Trading pair and First buy share edges, height and corners");
+  assert.equal(layout.overviewBorder, "0px", "the overview fades into the fields");
+  assert.ok(Math.abs(layout.figureSize - size / 16) < 0.001);
+  assert.equal(layout.figureWeight, size === 18 ? "550" : "565");
+  assert.ok(layout.grouped, "settings rows and payment keep their distinct boundaries");
   assert.ok(layout.cardGap >= 0.99 && layout.optionsGap >= 0.99, JSON.stringify(layout));
   assert.ok(layout.beforeCosts >= 1.49 && layout.beforeAction >= 0.99, JSON.stringify(layout));
 }
@@ -114,7 +130,7 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.ok(before.height >= 52 && before.height <= 56);
     await fees.click();
     await settled(settings);
-    await checkComposition(settings.locator(".k-card").filter({ has: page.locator("[data-launch]") }));
+    await checkComposition(settings.locator(".k-card").filter({ has: page.locator("[data-launch]") }), frame === "phone" ? 15 : 18);
     assert.equal(await settings.getByRole("tab", { name: "Supply" }).getAttribute("aria-selected"), "true");
     assert.ok(Math.abs((await fees.boundingBox())!.y - before.y) < 2, "opening Fees keeps the tapped row still");
     await field(page, "creator_fee_bps").evaluate(el => el.scrollIntoView({ block: "center" }));
@@ -352,6 +368,46 @@ test("keyboard and reduced motion: links, pair search, costs, reset and saved dr
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
 
+test("First buy keeps large and tiny balances on one line and reveals the exact amount without editing", async t => {
+  const { page, wallet } = await openHome(t, { frame: "phone", path: "/launch", signedIn: true, reducedMotion: true });
+  const input = field(page, "first_buy");
+  const balance = page.getByTitle("Wallet balance");
+  await balance.waitFor();
+  let atoms = "";
+  await page.route(url => url.searchParams.has("balance_coin"), route => route.fulfill({ json: {
+    address: VIEWER.address, coin_type: new URL(route.request().url()).searchParams.get("balance_coin"), atoms, as_of_ms: Date.now(),
+  } }));
+  for (const [raw, short, exact] of [
+    ["18446744073709551615", "18.44B", "18,446,744,073.709551615"],
+    ["1", "<0.01", "0.000000001"],
+  ]) {
+    atoms = raw;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await balance.getByText(short, { exact: false }).first().waitFor();
+    const before = await input.inputValue();
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 800 });
+      const rect = (await balance.boundingBox())!;
+      const box = (await input.boundingBox())!;
+      assert.ok(rect.x + rect.width <= box.x && rect.height <= 28, JSON.stringify({ width, rect, box }));
+      assert.ok(await balance.evaluate(node => node.scrollWidth <= node.clientWidth && document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.setViewportSize({ width: 320, height: 680 });
+    await balance.tap();
+    const detail = page.getByRole("dialog", { name: "Wallet balance" });
+    await detail.waitFor();
+    assert.equal(await detail.textContent(), exact + " SUI");
+    const bounds = (await detail.boundingBox())!;
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
+    const inputBox = (await input.boundingBox())!;
+    assert.ok(bounds.y >= inputBox.y + inputBox.height || bounds.y + bounds.height <= inputBox.y, "the exact figure clears the input");
+    await page.keyboard.press("Escape");
+    await detail.waitFor({ state: "hidden" });
+    assert.equal(await input.inputValue(), before);
+  }
+  assert.deepEqual(wallet.requests(), []);
+});
+
 test("hidden amounts stay private in the first buy row", async t => {
   const { page } = await openHome(t, { frame: "desktop", path: "/launch", signedIn: true, storage: { "blast.hideBal": "true" } });
   await field(page, "first_buy").waitFor();
@@ -427,9 +483,15 @@ for (const frame of ["phone", "desktop"] as const) {
     const { page } = await openHome(t, { frame, path: "/launch", signedIn: true, reducedMotion: true });
     const form = page.locator("[data-launch-page]");
     const action = form.locator("[data-launch]");
-    const sizes = frame === "phone" ? [[390, 844], [320, 680], [407, 850]] : [[1440, 900], [1280, 800], [1221, 656], [1049, 610], [1014, 572], [768, 1024]];
+    const sizes = frame === "phone" ? [[390, 844], [320, 680], [360, 800], [407, 850]] : [[1440, 900], [1280, 800], [1221, 656], [1049, 610], [1014, 572], [768, 1024]];
     const card = form.locator(".k-card:visible").filter({ has: page.locator("[data-launch]") });
     await card.getByTitle("Wallet balance").waitFor();
+    const overview = card.locator('dl[aria-label="Launch overview"]');
+    for (const mode of [{ contrast: "more" }, { forcedColors: "active" }] as const) {
+      await page.emulateMedia({ contrast: "no-preference", forcedColors: "none", ...mode });
+      assert.equal(await overview.evaluate(node => getComputedStyle(node).borderBottomWidth), "1px", JSON.stringify(mode));
+    }
+    await page.emulateMedia({ contrast: "no-preference", forcedColors: "none" });
     const hold = Promise.withResolvers<void>();
     const balance = Promise.withResolvers<void>();
     const requested = Promise.withResolvers<void>();
@@ -482,7 +544,7 @@ for (const frame of ["phone", "desktop"] as const) {
       assert.ok(bounds.width <= 720 && bounds.y > 0);
       assert.ok(Math.abs(bounds.offset) <= 1, `${width}: form is off center by ${bounds.offset}px`);
       assert.ok(await form.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await checkComposition(card);
+      await checkComposition(card, width < 360 ? 14 : width < 768 ? 15 : 18);
       await action.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
       const nav = await page.locator("[data-shell-tabbar]").evaluateAll(nodes => nodes[0]?.getBoundingClientRect().top);
       if (frame === "phone") assert.ok(nav, "Home navigation is present on mobile");

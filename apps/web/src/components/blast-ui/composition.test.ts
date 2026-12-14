@@ -44,8 +44,8 @@ test("flag repeated rules, nested surfaces and compressed groups while preservin
 test("use space first across web stylesheets", () => {
   const src = new URL("../../", import.meta.url);
   const allowed = [
-    // Launch keeps the FDV overview separate from editable identity fields.
-    "social/launch/launch-card.module.css divider .summary",
+    // Retain the Launch overview boundary only for high contrast and forced colors.
+    "blast-ui/blocks/launch/LaunchOverview.module.css divider .summary",
     // The two disclosures are peers. Neither opens or contains the other.
     "social/launch/launch-card.module.css divider .advanced + .advanced",
     // Recipient, pool split and protocol fees have different scopes.

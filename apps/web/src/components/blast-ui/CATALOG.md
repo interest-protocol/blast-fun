@@ -1137,3 +1137,60 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-withdraw-done` | Wallet, Withdraw: Sent | desktop |
 | `wallet-phone-withdraw` | Phone wallet, Withdraw flow sheet: your coins | phone |
 | `wallet-phone-withdraw-ready` | Phone wallet, Withdraw flow sheet: ready | phone |
+
+### LaunchBalance
+
+[blocks/launch/LaunchBalance.tsx](blocks/launch/LaunchBalance.tsx) · examples [blocks/launch/LaunchBalance.example.tsx](blocks/launch/LaunchBalance.example.tsx) · `/dev/ui#blocks/launch/LaunchBalance`
+
+The live balance comes from the Launch signer or portfolio cache.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `launch-balance` | First buy balance | both |
+| `launch-balance-zero` | Zero balance | both |
+| `launch-balance-tiny` | One MIST | both |
+| `launch-balance-large` | Large SUI balance | both |
+| `launch-balance-usdc` | Large USDC balance | both |
+| `launch-balance-blub` | Large BLUB balance | both |
+| `launch-balance-exact` | Exact balance open | both |
+
+### LaunchOverview
+
+[blocks/launch/LaunchOverview.tsx](blocks/launch/LaunchOverview.tsx) · examples [blocks/launch/LaunchOverview.example.tsx](blocks/launch/LaunchOverview.example.tsx) · `/dev/ui#blocks/launch/LaunchOverview`
+
+Launch valuations and required funds.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `launch-overview` | SUI launch | both |
+| `launch-overview-large` | Large SUI first buy | both |
+| `launch-overview-loading` | Loading settings | both |
+| `launch-overview-unavailable` | Waiting for valid figures | both |
+| `launch-overview-paid` | Already paid | both |
+| `launch-overview-minimum` | Minimum plus gas | both |
+| `launch-overview-separate` | Separate first buy and gas | both |
+| `launch-overview-separate-minimum` | First buy and minimum plus gas | both |
+| `launch-overview-payment-pending` | Waiting for payment | both |
+| `launch-overview-valuations-pending` | Waiting for valuations | both |
+
+### LaunchPair
+
+[blocks/launch/LaunchPair.tsx](blocks/launch/LaunchPair.tsx) · examples [blocks/launch/LaunchPair.example.tsx](blocks/launch/LaunchPair.example.tsx) · `/dev/ui#blocks/launch/LaunchPair`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `launch-pair` | Trading pair | both |
+| `launch-pair-open` | Pair picker open | both |
+| `launch-pair-usdc` | USDC selected | both |
+| `launch-pair-locked` | Only one pair available | both |
+
+### LaunchUnit
+
+[blocks/launch/LaunchUnit.tsx](blocks/launch/LaunchUnit.tsx) · examples [blocks/launch/LaunchUnit.example.tsx](blocks/launch/LaunchUnit.example.tsx) · `/dev/ui#blocks/launch/LaunchUnit`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `launch-unit-sui` | SUI drop | both |
+| `launch-unit-usdc` | Quote icon | both |
+| `launch-unit-symbol` | Quote with symbol | both |
+| `launch-unit-test` | Test SUI | both |
