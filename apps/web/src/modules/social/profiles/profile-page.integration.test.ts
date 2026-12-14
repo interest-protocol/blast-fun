@@ -121,8 +121,8 @@ async function seedProfilePage(admin: Pool): Promise<void> {
     participants_after: null, total_commitments_after: null,
   });
   await seedChainRead(admin, {
-    // The commit to the migrated sale lands before the story's claim of it (50 minutes ago).
-    activity: [commit(60_001, P.migratedRecently, 1_000, 60), commit(60_002, P.cancelled, 300)],
+    // The commitment precedes the claim in chain order. The feed story starts at checkpoint 30,001.
+    activity: [commit(29_001, P.migratedRecently, 1_000, 60), commit(60_002, P.cancelled, 300)],
     presale_positions: [
       { presale_id: P.migratedRecently, wallet: CLAIMER, commitment: "1000000000", last_commit_ms: NOW - 9 * MINUTE, claim_digest: "Fc1".padEnd(44, "1"), claimed_tokens: "800000000000000", claimed_quote_refund: "200000000", claimed_ms: NOW - MINUTE },
       { presale_id: P.migratedRecently, wallet: FEED_STORY_WALLETS.kai, commitment: "1000000000", last_commit_ms: NOW - 5 * MINUTE, claim_digest: null, claimed_tokens: null, claimed_quote_refund: null, claimed_ms: null },
