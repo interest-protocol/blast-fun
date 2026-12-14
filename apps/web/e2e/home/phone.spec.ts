@@ -150,6 +150,31 @@ test("phone: touch-dragging the market cap handles filters the Launches lane", a
   await row("QUILL").waitFor();
 });
 
+test("phone: only the selected launch stage sets the scroll height in list and grid", async (t) => {
+  const prefs = { phone: { graduated: { rows: { mcMin: "150000" } } } };
+  const { page, row } = await openHome(t, {
+    frame: "phone",
+    reducedMotion: true,
+    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify(prefs)) },
+  });
+  const pager = page.locator(".ln-pg");
+  await row("MOON").waitFor();
+  for (const view of ["list", "grid"]) {
+    if (view === "grid") await page.getByRole("button", { name: "Show as grid" }).tap();
+    const tall = await pager.evaluate((el) => el.clientHeight);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await lane(page, "Graduated").tap();
+    await laneBecomes(page, "Graduated");
+    await row("FJORD").waitFor();
+    const short = await pager.getByRole("tabpanel", { name: "Graduated" }).evaluate((el) => el.clientHeight);
+    assert.ok(short > 0 && short < tall, `${view} has a shorter Graduated stage`);
+    assert.equal(await pager.evaluate((el) => el.clientHeight), short, `${view} ends at Graduated's last row`);
+    await lane(page, "New").tap();
+    await laneBecomes(page, "New");
+    assert.equal(await pager.evaluate((el) => el.clientHeight), tall, `${view} restores the full New stage`);
+  }
+});
+
 test("phone: a swipe changes the lane and the pill follows; a vertical scroll does not", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   await home.row("MOON").waitFor();
