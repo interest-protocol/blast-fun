@@ -1,6 +1,6 @@
 "use client";
 
-import { focusModal } from "./modal-focus.ts";
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { Menu } from "@base-ui/react/menu";
 import clsx from "clsx";
 import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";

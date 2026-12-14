@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { useState } from "react";
-import { behindModal, modalOpen } from "./modal-focus.ts";
+import { behindModal, modalOpen } from "#web/components/ui-libraries/modal-focus.ts";
 
 import { installTestDom, recordAnimations, testEvent, TestElement } from "../../../test/fixtures/social/test-dom.ts";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { behindModal } from "#web/components/blast-ui/modal-focus.ts";
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import clsx from "clsx";
 import { useLayoutEffect, useRef } from "react";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { behindModal } from "./modal-focus.ts";
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useEffect, type RefObject } from "react";
 import { prefersReducedMotion, useReducedMotion } from "./use-shell-prefs";
 

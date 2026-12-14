@@ -1,4 +1,4 @@
-import { behindModal } from "#web/components/blast-ui/modal-focus.ts";
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";

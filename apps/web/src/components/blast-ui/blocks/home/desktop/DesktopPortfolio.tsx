@@ -1,6 +1,6 @@
 "use client";
 
-import { focusModal } from "../../../modal-focus.ts";
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import clsx from "clsx";

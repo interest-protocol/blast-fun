@@ -1,6 +1,6 @@
 "use client";
 
-import { focusModal } from "#web/components/blast-ui/modal-focus.ts";
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 

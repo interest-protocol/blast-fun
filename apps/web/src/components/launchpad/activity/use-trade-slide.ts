@@ -1,4 +1,4 @@
-import { behindModal } from "#web/components/blast-ui/modal-focus.ts";
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useLayoutEffect, type RefObject } from "react";
 import { EASE_OUT, T3 } from "#web/components/blast-ui/motion-tokens.ts";
 

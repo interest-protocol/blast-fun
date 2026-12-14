@@ -1,4 +1,4 @@
-import { behindModal } from "./modal-focus.ts";
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { motionMode } from "../ui-libraries/motion-mode.ts";
 import { instantFeedback } from "./feedback-motion.ts";
 import { MOTION } from "./motion-tokens.ts";

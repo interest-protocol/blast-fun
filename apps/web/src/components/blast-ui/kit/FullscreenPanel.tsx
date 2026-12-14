@@ -1,6 +1,6 @@
 "use client";
 
-import { focusModal } from "../modal-focus.ts";
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import styles from "./FullscreenPanel.module.css";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 

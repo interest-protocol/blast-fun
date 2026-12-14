@@ -1,5 +1,5 @@
 "use client";
-import { focusModal } from "./modal-focus.ts";
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { IconButton } from "./Button";
 
 import { Dialog } from "@base-ui/react/dialog";

@@ -1,6 +1,6 @@
 "use client";
 
-import { modalOpen } from "#web/components/blast-ui/modal-focus.ts";
+import { modalOpen } from "#web/components/ui-libraries/modal-focus.ts";
 import { claimCue, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { BUY_TICKER_MS } from "#web/components/blast-ui/blocks/home/buy-ticker.ts";

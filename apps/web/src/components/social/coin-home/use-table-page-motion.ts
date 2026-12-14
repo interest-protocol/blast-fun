@@ -1,6 +1,6 @@
 "use client";
 
-import { behindModal } from "#web/components/blast-ui/modal-focus.ts";
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { EASE_OUT } from "#web/components/blast-ui/motion-tokens.ts";
 

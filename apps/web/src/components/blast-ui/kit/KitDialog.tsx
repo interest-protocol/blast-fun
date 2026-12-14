@@ -1,6 +1,6 @@
 "use client";
 
-import { focusModal } from "../modal-focus.ts";
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import clsx from "clsx";
 import type { ComponentProps, ReactNode } from "react";

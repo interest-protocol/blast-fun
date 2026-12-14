@@ -1,6 +1,6 @@
 "use client";
 
-import { behindModal } from "#web/components/blast-ui/modal-focus.ts";
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { SolidActivity, type SolidCue } from "../activity/SolidActivity.tsx";
 import { solidLarge, solidNativeAmount } from "../activity/solid-event.ts";

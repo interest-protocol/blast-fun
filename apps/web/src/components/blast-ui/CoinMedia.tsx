@@ -1,6 +1,6 @@
 "use client";
 
-import { behindModal, modalFocusChange } from "./modal-focus.ts";
+import { behindModal, modalFocusChange } from "#web/components/ui-libraries/modal-focus.ts";
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentPropsWithRef } from "react";
 import { useMotionMode } from "../ui-libraries/motion-mode.ts";
 import { useReducedMotion } from "../ui-libraries/browser-prefs.ts";

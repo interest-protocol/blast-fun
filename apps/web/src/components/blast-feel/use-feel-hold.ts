@@ -1,6 +1,6 @@
 "use client";
 
-import { behindModal } from "#web/components/blast-ui/modal-focus.ts";
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { FEEL_CHARGING_CLASS, flashBar, flyBall, shakeBall } from "./feel-ball.ts";

@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, type FocusEvent } from "react";
 
-import { behindModal, modalFocusChange } from "../../modal-focus.ts";
+import { behindModal, modalFocusChange } from "#web/components/ui-libraries/modal-focus.ts";
 import { useReducedMotion } from "../../use-shell-prefs";
 import { BUY_TICKER_MS } from "./buy-ticker";
 import styles from "./BuyLifetime.module.css";

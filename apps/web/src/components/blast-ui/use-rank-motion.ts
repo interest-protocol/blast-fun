@@ -1,6 +1,6 @@
 "use client";
 
-import { behindModal } from "./modal-focus.ts";
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useLayoutEffect, useRef } from "react";
 
 import { instantFeedback } from "./feedback-motion.ts";

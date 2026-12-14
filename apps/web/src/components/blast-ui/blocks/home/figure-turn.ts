@@ -1,6 +1,6 @@
 "use client";
 
-import { modalOpen } from "../../modal-focus.ts";
+import { modalOpen } from "#web/components/ui-libraries/modal-focus.ts";
 import { useSyncExternalStore } from "react";
 
 import { useReducedMotion } from "../../use-shell-prefs";
