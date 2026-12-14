@@ -12,7 +12,7 @@ import { tabMarketStream } from "../market-stream-hub";
 import { useMarketPoll } from "../use-market-poll";
 import { createActivityReader, readFlow } from "./activity-client";
 import { browserAnchorPorts, keepAnchorInView } from "./anchor-keeper";
-import { createActivityFeed, linkTarget, listStart, shownActivity } from "./activity-feed";
+import { chartActivityRows, createActivityFeed, linkTarget, listStart, shownActivity } from "./activity-feed";
 import { followLiveTrades } from "./activity-live";
 import type { PageOutcome } from "./activity-model";
 import { useLaunchWallet, usePublishWalletTrades } from "./wallet-trades";
@@ -25,7 +25,6 @@ import { useLiveScreen } from "../coin/LiveScreen";
 
 export { TradeListSkeleton } from "./ActivityView";
 
-const NO_ROWS: readonly ActivityRow[] = [];
 const skipSubscription = () => () => {};
 
 /**
@@ -103,10 +102,9 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const quoteUsd = dustQuoteUsd(source.units.quoteType, useCoinPriceCurrency(), source.units.quoteUsd);
   const isUnder = (row: ActivityRow, floor?: Exact) => isTradeUnderDollar({ usd: recordedTradeUsd(row.volumeUsd), quote: row.amounts.quote, decimals: source.units.quoteDecimals, quoteUsd }, floor);
   const shownTrade = (row: ActivityRow) => isActivityTrade(row) && !isUnder(row, tradeFloor(false));
-  const lastTrade = start === null
-    ? activity.newer?.rows.find(shownTrade) ?? activity.view?.rows.find(shownTrade)
-    : null;
-  usePublishWalletTrades(activity.view?.rows ?? NO_ROWS, lastTrade ?? null);
+  const chartRows = useMemo(() => chartActivityRows(state), [state]);
+  const lastTrade = start === null ? chartRows.find(shownTrade) : null;
+  usePublishWalletTrades(chartRows, lastTrade ?? null);
   const scrolled = useRef(false);
   const showTape = Boolean(compact && !anchor);
   const recent = useSyncExternalStore(showTape ? tape.subscribe : skipSubscription, tape.snapshot, tape.serverSnapshot);

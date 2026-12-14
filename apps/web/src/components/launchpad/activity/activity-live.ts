@@ -174,13 +174,14 @@ export function followLiveTrades(options: LiveTradesOptions): (() => void) & Rea
         }
         if (!row) {
           want(frame.checkpoint);
-        } else if (feed.addLive(row, frame.historical)) {
+        } else {
+          const overflow = feed.addLive(row, frame.historical);
           // A frame has no Sniper classification. Coalesce reads for eligible buys only.
           const start = options.publicStartMs;
           const early = row.kind === "curve_buy" && start != null &&
             row.timestampMs >= start && row.timestampMs - start < 60_000;
-          if (keepHistory || early) want(frame.checkpoint);
-          else truncated = Math.max(truncated ?? frame.checkpoint, frame.checkpoint);
+          if (early || (overflow && keepHistory)) want(frame.checkpoint);
+          else if (overflow) truncated = Math.max(truncated ?? frame.checkpoint, frame.checkpoint);
         }
       },
     },

@@ -403,6 +403,15 @@ test("recent trades hide sub-dollar trades until the switch is turned off", asyn
   assert.equal(toggle.getAttribute("aria-pressed"), "false");
   assert.deepEqual(times(), dates.slice(0, 4));
   assert.equal(requests.length, 1);
+  const receipt = container.querySelector<HTMLButtonElement>('ol li button[aria-expanded]')!;
+  await act(async () => receipt.click());
+  assert.equal(receipt.getAttribute("aria-expanded"), "true");
+  assert.ok(container.querySelector(`a[href$="?activity=${rows[0]!.position}"]`));
+  const more = [...container.querySelectorAll("button")].find(button => button.textContent === "Show more");
+  assert.ok(more);
+  await act(async () => more.click());
+  assert.deepEqual(times(), dates);
+  assert.equal(container.querySelector('ol li button[aria-expanded="true"]'), null);
 });
 
 test("the last trade the chart names skips only tiny trades, so a 50-cent trade still counts", async (t) => {

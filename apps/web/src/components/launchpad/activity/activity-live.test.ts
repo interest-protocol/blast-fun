@@ -8,7 +8,7 @@ import { parseInfraProvenance } from "@blast/core/modules/launchpad-contract/pro
 import type { PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 
 import type { MarketStreamListener, MarketStreamRequest, MarketTrade } from "../market-stream-hub";
-import { LIVE_ROWS_MAX, createActivityFeed, shownActivity, type ActivityFeedReads } from "./activity-feed";
+import { LIVE_ROWS_MAX, chartActivityRows, createActivityFeed, shownActivity, type ActivityFeedReads } from "./activity-feed";
 import { FRAME_READ_FLOOR_MS, FRAME_READ_MAX_MS, followLiveTrades, provisionalActivityRow, type LiveActivityFeed } from "./activity-live";
 import type { PageOutcome } from "./activity-model";
 import { createTradeTape } from "./trade-tape";
@@ -513,6 +513,10 @@ test("provisional rows stay bounded: one page at most, none on a link's list, an
   feed.addLive(row(READ_THROUGH + 20));
   assert.equal(feed.state().live.length, 10, "a row the offered page covers is not added");
   assert.equal(shownActivity(feed.state()), feed.state().activity, "the list waits for Show newer, rows and all");
+  const chart = chartActivityRows(feed.state());
+  assert.equal(chart[0]?.checkpoint, READ_THROUGH + 40);
+  assert.equal(chart[10]?.checkpoint, READ_THROUGH + 30);
+  assert.equal(new Set(chart.map(item => item.position)).size, chart.length);
   feed.showNewer();
   assert.deepEqual(
     shownActivity(feed.state()).view!.rows.map((shown) => shown.checkpoint),
@@ -526,7 +530,7 @@ test("the first minute of curve buys shares one classification read for Sniper b
   const reads: number[] = [];
   let checkpoint = READ_THROUGH;
   const feed: LiveActivityFeed = {
-    addLive: () => true, readThrough: () => checkpoint,
+    addLive: () => false, readThrough: () => checkpoint,
     refresh: async (_manual, at) => { reads.push(checkpoint = at!); return true; },
   };
   const stop = followLiveTrades({ hub, launchId: LAUNCH, pools: [CURVE_POOL_KEY], expected: null,

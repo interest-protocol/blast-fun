@@ -222,7 +222,7 @@
   user-select: none;
 }
 
-.tradeExtras { display: flex; gap: .5rem; }
+.tradeExtras { display: flex; gap: .25rem; flex-wrap: wrap; align-items: center; }
 .tradeExtras button { min-block-size: 2.75rem; color: var(--muted); }
 .tradeExtras button[aria-expanded="true"] { color: var(--ink); }
 .tradeViewport[data-market-table] { container-type: inline-size; }

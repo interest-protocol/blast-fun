@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ChartLineIcon, ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
@@ -279,7 +280,7 @@ type RowProps = TradeRowState & Readonly<{
   explorer: TradeExplorer;
 }>;
 
-type TradeFigures = Readonly<{ value: string; identity: ReactNode; price: string }>;
+type TradeFigures = Readonly<{ href?: string; value: string; identity: ReactNode; price: string }>;
 
 export function CompactTradeRow({ figures, ...props }: RowProps & Readonly<{ figures?: TradeFigures }>) {
   return figures ? <MarketTradeRow {...props} figures={figures} /> : <InlineTradeRow {...props} />;
@@ -311,9 +312,14 @@ function MarketTradeRow({ side, trader, profile, figures, sellReturn, wallet = n
       <div><span>{side === "sell" ? "Received" : "Paid"}</span>{quote}</div>
       <div><span>Price</span><span>{figures.price}</span></div>
       {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
-      <div><span>Time</span><span>{new Date(timestampMs).toISOString().slice(0, 19).replace("T", " ")} UTC</span></div>
+      <div><span>Time</span><TradeLink at={timestampMs} href={figures.href} /></div>
     </div>
   </li>;
+}
+
+function TradeLink({ at, href }: Readonly<{ at: number; href?: string }>) {
+  const time = new Date(at).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+  return href ? <Link className={styles.link} href={href} prefetch={false}>{time}</Link> : <span>{time}</span>;
 }
 
 function MarketAge({ at }: Readonly<{ at: number }>) {
