@@ -77,6 +77,18 @@ async function checkPortfolioHeader(page, id) {
       return amount.scrollWidth <= amount.clientWidth && move.getBoundingClientRect().top >= button.getBoundingClientRect().bottom;
     });
     if (!fits) throw new Error('The long phone balance must displace the percentage before it truncates');
+    const wallet = page.locator('header [data-header-wallet]');
+    for (const width of [320, 360, 361, 373, 375, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const legible = await wallet.evaluate(button => {
+        const label = button.querySelector('[data-ui-label] > span');
+        const chevron = button.querySelector('[data-ui-chevron]');
+        return label.clientWidth > 0 && label.scrollWidth <= label.clientWidth && chevron.clientWidth > 0
+          && button.clientHeight === 44 && button.scrollWidth <= button.clientWidth
+          && document.documentElement.scrollWidth <= window.innerWidth;
+      });
+      if (!legible) throw new Error('Clipped phone wallet or dropdown chevron at ' + width + 'px');
+    }
   }
 }
 

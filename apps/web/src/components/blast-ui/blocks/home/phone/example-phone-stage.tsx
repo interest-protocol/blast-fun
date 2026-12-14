@@ -8,14 +8,18 @@ import clsx from "clsx";
 import type { ReactNode, Ref } from "react";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
-import { Chip } from "../../../kit/Chip.tsx";
-import { WalletIcon } from "../../../kit/icons.tsx";
+import { WalletMenuFrame } from "../../../WalletMenuFrame.tsx";
+import statusStyles from "../../../ServiceStatus.module.css";
 import { PhoneHeader } from "./PhoneHeader.tsx";
 import styles from "./example-phone-stage.module.css";
 
-/** The app's wallet switcher stands in as the board's address pill. */
+/** Reserve the live status control's space without polling for health in the catalog. */
+export function PhoneStatusExample() {
+  return <div className={statusStyles.corner}><span className={statusStyles.trigger}><span className={statusStyles.icon} data-tone="healthy" /></span></div>;
+}
+
 export function AddressPill() {
-  return <Chip aria-label="Wallets, active: 0x7a3f…c91e" data-header-wallet="" num><WalletIcon />0x7a3f…c91e</Chip>;
+  return <WalletMenuFrame header state="slush-active" />;
 }
 
 export function PhoneStage({ children, over, frameRef }: Readonly<{ children: ReactNode; over?: ReactNode; frameRef?: Ref<HTMLDivElement> }>) {
@@ -24,7 +28,7 @@ export function PhoneStage({ children, over, frameRef }: Readonly<{ children: Re
       <KitDefs />
       <div className={clsx("nosb", styles.scroll)}>
         <div className={styles.fill}>
-          <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />} wallet={{ value: "$14,251", today: { text: "+$96", dir: "up" } }} />
+          <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />} wallet={{ value: "$14,251", today: { text: "+$96", dir: "up" } }} />
           {children}
         </div>
       </div>
