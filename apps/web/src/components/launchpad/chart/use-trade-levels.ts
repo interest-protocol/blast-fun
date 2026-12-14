@@ -58,7 +58,7 @@ function useLevelHistory(pool: string | null, expected: ExpectedDeployment | nul
     ...polling,
     refetchInterval: query => {
       if (query.state.status !== "success") return polling.refetchInterval(query);
-      if (query.state.data.checkpoint < through) return BEHIND_RETRY_MS;
+      if (!query.state.data || query.state.data.checkpoint < through) return BEHIND_RETRY_MS;
       return listening ? false : polling.refetchInterval(query);
     },
   }, client);
