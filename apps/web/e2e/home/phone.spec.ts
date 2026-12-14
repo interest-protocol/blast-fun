@@ -515,8 +515,9 @@ test("phone: Profile opens the public leaderboard and columns stay aligned as th
   const { assertLeaderboardLayout } = await import("../lib/leaderboard-layout.ts");
   await page.route("**/api/social/home/smart-money?leaderboard=1", route => route.fulfill({ json: sample }));
   await page.getByRole("button", { name: "Profile menu", exact: true }).tap();
-  await page.getByRole("menuitem", { name: "Leaderboard" }).tap();
-  await page.waitForURL("**/leaderboard");
+  const leaderboard = page.getByRole("menuitem", { name: "Leaderboard" });
+  // As with Launch, next dev compiles the route on the first visit.
+  await Promise.all([page.waitForURL("**/leaderboard", { timeout: 60_000 }), leaderboard.tap()]);
   for (const width of [390, 320, 360, 420, 480, 760, 768, 1360]) {
     await page.setViewportSize({ width, height: 844 });
     await assertLeaderboardLayout(page);
