@@ -1,12 +1,11 @@
 /* Glue for the board's inline styles on the filters (the CSP drops inline style attributes). */
 .anchor { position: relative; }
-.soft.soft { color: var(--c-ink-3, #B4B4BB); }
+.soft.soft { color: var(--board-ink-soft); }
 
-[data-blast-ui] .searchTrigger,
-[data-blast-ui] .searchDialog > :global(.k-field) {
+[data-blast-ui] .searchTrigger {
   /* The control fill, the same as the chips beside it; `--raised` was the retired lifted-card grey. */
-  background: var(--c-fill, #1d1d23);
-  box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), var(--card-edge-a, .08));
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--card-edge-color);
 }
 
 /* The field inside the dialog takes the same ring from `.k-field` itself (blast-ui.css). */
@@ -16,22 +15,21 @@
 }
 
 @media (prefers-contrast: more) {
-  [data-blast-ui] .searchTrigger,
-  [data-blast-ui] .searchDialog > :global(.k-field) {
+  [data-blast-ui] .searchTrigger {
     box-shadow: inset 0 0 0 1px var(--muted);
   }
 }
 
 [data-blast-ui] .searchTrigger {
   justify-content: flex-start;
-  color: var(--c-muted, #98989F);
+  color: var(--muted);
   text-align: start;
   cursor: pointer;
 }
 
 @media (hover: hover) and (pointer: fine) {
   [data-blast-ui] .searchTrigger:hover {
-    background: var(--c-fill-hi, #24242b);
+    background: var(--board-fill-high);
     color: var(--ink);
   }
 }

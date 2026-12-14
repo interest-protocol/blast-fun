@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
@@ -46,7 +46,7 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
   const className = `tab press m-pf ${styles.ball}`;
   const face = <ProfileBall avatar={avatar} avatarCard={avatarCard} pending={pending} unread={unread} />;
   if (blocked) {
-    return <Button aria-label={pending ? "Loading profile" : ownProfileLabel(unread)} className={className} data-header-profile="" disabled>{face}</Button>;
+    return <BoardAction surface="profileTab" aria-label={pending ? "Loading profile" : ownProfileLabel(unread)} className={styles.ball} data-header-profile="" disabled>{face}</BoardAction>;
   }
   return <>
     <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={open}>

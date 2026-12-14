@@ -11,6 +11,8 @@ export const kitSlots = {
   coinSelect: "sw-sel",
   dragHandle: "tb-h",
   enter: "k-new",
+  flip: "sw-flip",
+  quickBuy: "k-qbuy ct-bolt",
   filterButton: "hm-flt",
   filterOptions: "flt-opts",
   gridLink: "gc-a",

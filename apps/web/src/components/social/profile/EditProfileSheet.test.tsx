@@ -214,7 +214,7 @@ test("OA-13 kept by OA-44: Remove photo stages the generated avatar and saves it
   const calls = await mount(t);
   assert.ok(buttonNamed("Use X photo"), "an uploaded picture can switch back to the X photo");
   assert.ok(buttonNamed("Remove photo"));
-  assert.equal(buttonNamed("Remove photo")!.className, "btn btn-quiet btn-sm", "the gate's quiet small button");
+  assert.equal(buttonNamed("Remove photo")!.className, "k-btn txt xs", "the kit’s compact text action");
 
   await click(buttonNamed("Remove photo"));
   assert.equal(buttonNamed("Remove photo"), null, "nothing left to remove");

@@ -4,3 +4,11 @@
   block-size: var(--ic, 1rem);
   color: var(--up);
 }
+
+:global([data-blast-ui] .k-btn).wrap {
+  height: auto;
+  min-height: var(--h);
+  padding-block: 0.5rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

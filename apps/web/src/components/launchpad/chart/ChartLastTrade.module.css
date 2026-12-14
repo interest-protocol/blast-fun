@@ -40,8 +40,8 @@
 .fill[data-fill-side="buy"] { background: var(--up-soft); }
 .fill[data-fill-side="sell"] { background: var(--down-soft); }
 @supports (color: color-mix(in srgb, black, white)) {
-  .fill[data-fill-side="buy"] { background: color-mix(in srgb, var(--up) 36%, var(--card)); }
-  .fill[data-fill-side="sell"] { background: color-mix(in srgb, var(--down) 36%, var(--card)); }
+  .fill[data-fill-side="buy"] { background: var(--up-on-card-36); }
+  .fill[data-fill-side="sell"] { background: var(--down-on-card-36); }
 }
 /* The header supplies the cue whenever the matching candle label cannot be shown. */
 .slot:has(+ figure [data-candle-trade-amount]) .fill { visibility: hidden; }

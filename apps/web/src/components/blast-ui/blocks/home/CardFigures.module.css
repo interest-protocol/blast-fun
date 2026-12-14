@@ -8,7 +8,7 @@
   gap: .5rem;
   margin-block: -.125rem .125rem;
   padding-inline: var(--card-pad, 0);
-  color: var(--ring, var(--c-muted, #98989F));
+  color: var(--ring, var(--muted));
   font-size: .75rem;
   font-weight: 600;
   line-height: 1rem;
@@ -24,17 +24,17 @@
   border: 0;
   border-radius: 1rem;
   overflow: hidden;
-  background: var(--c-track, #2C2C33);
+  background: var(--board-track);
 }
 
-.track::-webkit-progress-bar { background: var(--c-track, #2C2C33); }
-.track::-webkit-progress-value { background: var(--ring, #98989F); border-radius: 1rem; transition: inline-size .5s cubic-bezier(.23, 1, .32, 1); }
-.track::-moz-progress-bar { background: var(--ring, #98989F); border-radius: 1rem; }
+.track::-webkit-progress-bar { background: var(--board-track); }
+.track::-webkit-progress-value { background: var(--ring, var(--muted)); border-radius: 1rem; transition: inline-size .5s cubic-bezier(.23, 1, .32, 1); }
+.track::-moz-progress-bar { background: var(--ring, var(--muted)); border-radius: 1rem; }
 
 /* From 90% the bar turns gold: the graduation colour (trader-arcade LIVE-3). */
-.bonding[data-gold] { color: var(--c-warn, #F4C063); }
-.bonding[data-gold] > .track::-webkit-progress-value { background: linear-gradient(90deg, #F4C063, #FFE29A); box-shadow: 0 0 .375rem rgba(255, 200, 80, .55); }
-.bonding[data-gold] > .track::-moz-progress-bar { background: linear-gradient(90deg, #F4C063, #FFE29A); box-shadow: 0 0 .375rem rgba(255, 200, 80, .55); }
+.bonding[data-gold] { color: var(--warn); }
+.bonding[data-gold] > .track::-webkit-progress-value { background: linear-gradient(90deg, var(--bonding-gold), var(--bonding-highlight)); box-shadow: 0 0 .375rem var(--gold-glow-55); }
+.bonding[data-gold] > .track::-moz-progress-bar { background: linear-gradient(90deg, var(--bonding-gold), var(--bonding-highlight)); box-shadow: 0 0 .375rem var(--gold-glow-55); }
 
 @media (prefers-reduced-motion: reduce) {
   .track::-webkit-progress-value { transition: none; }
@@ -46,7 +46,7 @@
   gap: .5rem;
   min-inline-size: 0;
   padding-inline: var(--card-pad, 0);
-  color: var(--c-muted, #98989F);
+  color: var(--muted);
   font-size: .8125rem;
   line-height: 1.25rem;
   white-space: nowrap;
@@ -75,7 +75,7 @@
 .holders:not(:has(b, [data-holder-change])) { display: none; }
 
 /* The holder count is the line's one figure in ink, so it is noticed (Jose, 2026-12-08). */
-.holders > b { color: var(--c-ink, #F5F5F7); font-weight: 600; }
+.holders > b { color: var(--ink); font-weight: 600; }
 
 /* The creator goes last and gives way first on a narrow card. */
 .creator {
@@ -138,7 +138,7 @@
 }
 
 /* A missing reading is muted on both grids, at the size of the figure it stands in for. */
-[data-blast-ui] .headline .missing { color: var(--c-muted, #98989F); }
+[data-blast-ui] .headline .missing { color: var(--muted); }
 /* The kit's reason button resets its font; the missing change keeps the change's size. */
 [data-blast-ui] .headline .missing.change { font-size: .8125rem; font-weight: 600; }
 /* On touch, the reason button reaches the card's 44 px targets. */
@@ -146,12 +146,12 @@
   [data-blast-ui] .headline .missing::after { inset: -.75rem -.75rem; }
 }
 
-.window { color: var(--c-muted, #98989F); font-size: .75rem; font-weight: 500; }
+.window { color: var(--muted); font-size: .75rem; font-weight: 500; }
 
 .volume {
   padding-inline: var(--card-pad, 0);
   overflow: hidden;
-  color: var(--c-muted, #98989F);
+  color: var(--muted);
   font-size: .75rem;
   line-height: 1rem;
   white-space: nowrap;

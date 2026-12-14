@@ -25,7 +25,7 @@ import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/Pho
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
 import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
-import { useTabMotion, type TabMotion } from "#web/components/blast-ui/blocks/home/UnderlineTabs.tsx";
+import { useTabMotion, type TabMotion } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { isQuickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";

@@ -1,6 +1,10 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { TradeDirectionTabs } from "./TradeDirectionTabs.tsx";
+
+import { RadioField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { FieldInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useId, useSyncExternalStore } from "react";
 
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -125,8 +129,7 @@ function TradePanel({ direction, hidden }: Readonly<{ direction: TradeDirection;
         <div className={styles.choices}>
           {SLIPPAGE_CHOICES.map((bps) => (
             <label key={String(bps)} className={styles.choice}>
-              <input
-                type="radio"
+              <RadioField
                 name={`${id}-slippage`}
                 checked={input.slippageBps === bps}
                 disabled={!editable}
@@ -164,21 +167,7 @@ export function CurveTradeRail() {
   const { direction, setDirection } = useCurveTrade();
   return (
     <div className={styles.rail}>
-      <div className={styles.tabs} role="tablist" aria-label="Trade direction">
-        {(["buy", "sell"] as const).map((entry) => (
-          <ButtonBase
-            key={entry}
-            id={`trade-tab-${entry}`}
-            role="tab"
-            className={styles.tab}
-            aria-selected={direction === entry}
-            aria-controls={`trade-panel-${entry}`}
-            onClick={() => setDirection(entry)}
-          >
-            {entry === "buy" ? "Buy" : "Sell"}
-          </ButtonBase>
-        ))}
-      </div>
+      <TradeDirectionTabs prefix="trade" direction={direction} setDirection={setDirection} />
 
       <TradePanel direction="buy" hidden={direction !== "buy"} />
       <TradePanel direction="sell" hidden={direction !== "sell"} />
@@ -222,9 +211,9 @@ function CurveActions({ state, controller, kinds, unresolved, canReview, verb, g
               <StatusText tone="caution">{state.notice.message}</StatusText>
             </p>
           ) : null}
-          <ButtonBase className={styles.primary} disabled={!canReview} onClick={() => controller.submit()}>
+          <KitButton variant="primary" size="lg" block disabled={!canReview} onClick={() => controller.submit()}>
             Review {verb.toLowerCase()}
-          </ButtonBase>
+          </KitButton>
         </>
       ) : null}
       {state.phase === "choosing-signer" ? (
@@ -232,13 +221,13 @@ function CurveActions({ state, controller, kinds, unresolved, canReview, verb, g
 
           <div className={styles.actions}>
             {kinds.map((kind) => (
-              <ButtonBase key={kind} className={styles.secondary} disabled={unresolved !== null} onClick={() => controller.chooseSigner(kind)}>
+              <KitButton key={kind} variant="line" size="lg" disabled={unresolved !== null} onClick={() => controller.chooseSigner(kind)}>
                 {SIGNER_LABELS[kind]}
-              </ButtonBase>
+              </KitButton>
             ))}
-            <ButtonBase className={styles.quiet} onClick={controller.cancel}>
+            <KitButton variant="text" size="lg" onClick={controller.cancel}>
               Cancel
-            </ButtonBase>
+            </KitButton>
           </div>
         </div>
       ) : null}
@@ -266,9 +255,9 @@ function CurveActions({ state, controller, kinds, unresolved, canReview, verb, g
               View the transaction
             </a>
           ) : null}
-          <ButtonBase className={styles.secondary} onClick={controller.acknowledge}>
+          <KitButton variant="line" size="lg" onClick={controller.acknowledge}>
             Trade again
-          </ButtonBase>
+          </KitButton>
         </div>
       ) : null}
       {guidance ? <CurveGuidance state={state} controller={controller} unresolved={unresolved} guidance={guidance} refresh={refresh} /> : null}
@@ -306,12 +295,12 @@ function CurveReview({ state, controller, unresolved, verb }: Readonly<{
         ))}
       </dl>
       <div className={styles.actions}>
-        <ButtonBase className={styles.primary} disabled={unresolved !== null} onClick={() => controller.approve(state.review.id)}>
+        <KitButton variant="primary" size="lg" block disabled={unresolved !== null} onClick={() => controller.approve(state.review.id)}>
           {verb} and sign
-        </ButtonBase>
-        <ButtonBase className={styles.quiet} onClick={controller.cancel}>
+        </KitButton>
+        <KitButton variant="text" size="lg" onClick={controller.cancel}>
           Cancel
-        </ButtonBase>
+        </KitButton>
       </div>
 
     </div>
@@ -333,17 +322,17 @@ function CurveGuidance({ state, controller, unresolved, guidance, refresh }: Rea
       <div className={styles.actions}>
         {state.phase === "ambiguous" ? (
           // Reconciles by the transaction digest only: it never signs or submits again.
-          <ButtonBase className={styles.secondary} onClick={controller.recheck}>
+          <KitButton variant="line" size="lg" onClick={controller.recheck}>
             Reconcile and continue
-          </ButtonBase>
+          </KitButton>
         ) : guidance.action === "stop" || guidance.action === "route" ? (
-          <ButtonBase className={styles.secondary} onClick={() => (refresh(), controller.cancel())}>
+          <KitButton variant="line" size="lg" onClick={() => (refresh(), controller.cancel())}>
             Back
-          </ButtonBase>
+          </KitButton>
         ) : (
           <>
-            <ButtonBase
-              className={styles.secondary}
+            <KitButton
+              variant="line" size="lg"
               disabled={unresolved !== null}
               onClick={() => {
                 refresh();
@@ -351,10 +340,10 @@ function CurveGuidance({ state, controller, unresolved, guidance, refresh }: Rea
               }}
             >
               Review again
-            </ButtonBase>
-            <ButtonBase className={styles.quiet} onClick={state.phase === "blocked" ? controller.cancel : controller.acknowledge}>
+            </KitButton>
+            <KitButton variant="text" size="lg" onClick={state.phase === "blocked" ? controller.cancel : controller.acknowledge}>
               Change the amount
-            </ButtonBase>
+            </KitButton>
           </>
         )}
       </div>
@@ -371,9 +360,9 @@ function CurveReadStatus({ curve, input, direction, live, refresh }: Readonly<{ 
     ) : curve.status === "unavailable" ? (
       <div className={styles.notice}>
         <StatusText tone="caution">{curve.message}</StatusText>
-        <ButtonBase className={styles.secondary} onClick={refresh}>
+        <KitButton variant="line" size="lg" onClick={refresh}>
           Read the curve again
-        </ButtonBase>
+        </KitButton>
       </div>
     ) : live ? (
       <IndicativePreview curve={curve.curve} input={input} direction={direction} />
@@ -399,9 +388,8 @@ function CurveAmount({ id, direction, unit, amount, editable, amountError, short
       <label className={styles.label} htmlFor={`${id}-amount`}>
         {direction === "buy" ? "You pay" : "You sell"} <span className={styles.unit}>({unit})</span>
       </label>
-      <input
+      <FieldInput
         id={`${id}-amount`}
-        className={styles.input}
         inputMode="decimal"
         autoComplete="off"
         placeholder="0"

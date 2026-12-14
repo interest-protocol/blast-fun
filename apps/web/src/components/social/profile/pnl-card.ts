@@ -1,3 +1,4 @@
+import { artworkWhite, cardCoinEdge, MEME_INK, NIGHT_INK, PINK_INK } from "#web/components/blast-ui/artwork-colors.ts";
 import type { PnlAsset, PnlFigures } from "@blast/core/web/contracts/pnl.ts";
 import { referralCallsign, referralPath } from "@blast/core/modules/social/referrals/contracts.ts";
 import { brandLockup, helmetMark, svgText } from "@blast/core/web/card-brand.ts";
@@ -19,10 +20,6 @@ export const PNL_CARD_MEMES = [
   { value: "tuition", label: "Market tuition paid" },
 ] as const;
 export type PnlCardMeme = typeof PNL_CARD_MEMES[number]["value"];
-
-const MEME_INK = { paper: "#30212B", muted: "#806372", punch: "#FF4C98", kicker: "#A63869", up: "#117A43", down: "#D32F45", word: "#FF4C98", veil: true };
-const NIGHT_INK = { paper: "#F8F5F7", muted: "#C1B5C8", punch: "#FF4C98", kicker: "#EFA1C9", up: "#81CBA5", down: "#FF8DA6", word: "#F8F5F7", veil: false };
-const PINK_INK = { ...MEME_INK, paper: "#0D1117", muted: "#260D1B", punch: "#0D1117", kicker: "#260D1B", up: "#064829", down: "#65112E", word: "#0D1117", veil: false };
 
 export const PNL_CARD_TEMPLATES = [
   { value: "flight-report", label: "Flight report", artwork: "/social/pnl-flight-report.svg", ink: NIGHT_INK, tone: null },
@@ -73,8 +70,6 @@ const MEME_CAPTIONS = {
   even: "EVEN STEVEN.",
 };
 
-const C = { canvas: "#FFFFFF", paper: "#30212B", muted: "#806372", punch: "#FF4C98", kicker: "#A63869", up: "#117A43", down: "#D32F45" };
-
 export function pnlCardDescription({ callsign, figures, asset }: PnlCard): string {
   return `@${callsign} · ${asset ? `$${asset.symbol}` : "Account"} PnL since launch ${pnlFigure(figures.total_usd).text}.${asset?.tracked_balance === "0" ? " Closed position." : ""}`;
 }
@@ -96,11 +91,11 @@ export function pnlCardSvg(card: PnlCard, style: PnlCardStyle = { meme: "auto" }
     weight: 700, length: [...value].length * size * 0.65 > width ? width : undefined,
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
-    <defs><clipPath id="coin-icon"><circle cx="96" cy="200" r="32"/></clipPath><linearGradient id="readability" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".94"/><stop offset=".34" stop-color="#FFFFFF" stop-opacity=".86"/><stop offset=".54" stop-color="#FFFFFF" stop-opacity=".4"/><stop offset=".72" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs>
-    <rect width="1200" height="675" fill="${C.canvas}"/>
+    <defs><clipPath id="coin-icon"><circle cx="96" cy="200" r="32"/></clipPath><linearGradient id="readability" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${artworkWhite}" stop-opacity=".94"/><stop offset=".34" stop-color="${artworkWhite}" stop-opacity=".86"/><stop offset=".54" stop-color="${artworkWhite}" stop-opacity=".4"/><stop offset=".72" stop-color="${artworkWhite}" stop-opacity="0"/></linearGradient></defs>
+    <rect width="1200" height="675" fill="${artworkWhite}"/>
     ${artwork ? `<image href="${artwork}" x="0" y="0" width="1200" height="675" preserveAspectRatio="xMidYMid slice"/>` : `
-      <circle cx="918" cy="372" r="280" fill="${C.punch}" fill-opacity=".12"/>
-      ${helmetMark(764, 218, 308, C.punch)}
+      <circle cx="918" cy="372" r="280" fill="${MEME_INK.punch}" fill-opacity=".12"/>
+      ${helmetMark(764, 218, 308, MEME_INK.punch)}
     `}
     ${ink.veil ? '<rect width="1200" height="675" fill="url(#readability)"/>' : ""}
     ${brandLockup(64, 54, 240, ink.punch, ink.word)}
@@ -119,8 +114,8 @@ function coinMark(asset: PnlAsset | undefined, icon: string | undefined): string
   if (!asset) return "";
   const image = icon
     ? `<image href="${icon}" x="64" y="168" width="64" height="64" preserveAspectRatio="xMidYMid meet" clip-path="url(#coin-icon)"/>`
-    : svgText(96, 210, 28, C.kicker, [...asset.symbol][0]?.toUpperCase() ?? "?", { weight: 700, anchor: "middle" });
-  return `<circle cx="96" cy="200" r="33" fill="#FFFFFF" stroke="#FFC7DF" stroke-width="2"/>${image}`;
+    : svgText(96, 210, 28, MEME_INK.kicker, [...asset.symbol][0]?.toUpperCase() ?? "?", { weight: 700, anchor: "middle" });
+  return `<circle cx="96" cy="200" r="33" fill="${artworkWhite}" stroke="${cardCoinEdge}" stroke-width="2"/>${image}`;
 }
 
 async function prepareImage(source: string, maxSize = 1024, timeoutMs?: number): Promise<string> {

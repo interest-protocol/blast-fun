@@ -4,8 +4,8 @@ import { Tabs } from "@base-ui/react/tabs";
 import clsx from "clsx";
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 
-import { EASE_OUT, T2 } from "../../motion-tokens.ts";
-import { prefersReducedMotion } from "../../../ui-libraries/browser-prefs.ts";
+import { EASE_OUT, T2 } from "../motion-tokens.ts";
+import { prefersReducedMotion } from "../../ui-libraries/browser-prefs.ts";
 import styles from "./UnderlineTabs.module.css";
 
 type Frame = Readonly<{ tab: string; left: number; width: number; colors?: string[] }>;
@@ -23,6 +23,7 @@ export function useTabMotion(): TabMotion {
 }
 
 type Props<T extends string> = Readonly<{
+  label: string;
   tabs: readonly T[];
   tab: T;
   names: Readonly<Record<T, string>>;
@@ -36,7 +37,8 @@ type Props<T extends string> = Readonly<{
 // The selected word sizes the line, including on the server and while fonts load.
 // Only a change of selection needs geometry. Ref cleanup sees the outgoing line
 // mid-flight, before React removes it, even when the phone replaces its screen.
-export function UnderlineTabs<T extends string>({ tabs, tab, names, keys, unread, onTab, className, motion }: Props<T>) {
+/** Text tabs with a sliding underline, keyboard navigation and optional unread dots. */
+export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion }: Props<T>) {
   const local = useTabMotion();
   const underline = useCallback((line: HTMLSpanElement | null) => {
     if (!line) return;
@@ -70,7 +72,7 @@ export function UnderlineTabs<T extends string>({ tabs, tab, names, keys, unread
 
   return (
     <Tabs.Root className={styles.root} onValueChange={(next) => onTab(next as T)} value={tab}>
-      <Tabs.List activateOnFocus aria-label="Home lists" className={clsx(styles.list, className)}>
+      <Tabs.List activateOnFocus aria-label={label} className={clsx(styles.list, className)}>
         {tabs.map((id) => {
           const dot = id !== tab && unread?.[id];
           return (

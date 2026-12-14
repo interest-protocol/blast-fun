@@ -1,3 +1,4 @@
+import { brandPaint } from "../../../artwork-colors.ts";
 import { PAY_COIN_ICON } from "../../../coin-brand.ts";
 import type { BridgeTile } from "./BridgeView.tsx";
 
@@ -18,35 +19,35 @@ export const BRIDGE_LOGO = {
 } as const;
 
 /** A letter on the raised fill, for a coin with no brand colour or logo (the board's `tok` default). */
-export const PLAIN_TILE_BG = "var(--c-fill-hi,#232329)";
-export const PLAIN_TILE_FG = "var(--c-ink,#F5F5F7)";
+export const PLAIN_TILE_BG = "var(--board-tile-bg)";
+export const PLAIN_TILE_FG = "var(--ink)";
 
 /** Mayan's chains and Sui as the board paints them (Main.dc.html `CHS`, `SUIC`): letter, brand fill, letter colour. */
 export const CHAIN_TILE: Readonly<Record<string, BridgeTile>> = {
-  base: { letter: "B", bg: "#0052FF", fg: "#FFFFFF" },
-  ethereum: { letter: "E", bg: "#627EEA", fg: "#FFFFFF" },
-  arbitrum: { letter: "A", bg: "#28A0F0", fg: "#FFFFFF" },
-  optimism: { letter: "O", bg: "#FF0420", fg: "#FFFFFF" },
-  polygon: { letter: "P", bg: "#8247E5", fg: "#FFFFFF" },
-  solana: { letter: "S", bg: "#9945FF", fg: "#FFFFFF" },
-  avalanche: { letter: "A", bg: "#E84142", fg: "#FFFFFF" },
-  linea: { letter: "L", bg: "#121212", fg: "#61DFFF" },
-  unichain: { letter: "U", bg: "#F50DB4", fg: "#FFFFFF" },
-  hyperevm: { letter: "H", bg: "#0F3933", fg: "#97FCE4" },
-  monad: { letter: "M", bg: "#836EF9", fg: "#FFFFFF" },
-  sui: { letter: "S", bg: "#4DA2FF", fg: "#FFFFFF" },
+  base: { letter: "B", bg: brandPaint.base, fg: brandPaint.white },
+  ethereum: { letter: "E", bg: brandPaint.ethereum, fg: brandPaint.white },
+  arbitrum: { letter: "A", bg: brandPaint.arbitrum, fg: brandPaint.white },
+  optimism: { letter: "O", bg: brandPaint.optimism, fg: brandPaint.white },
+  polygon: { letter: "P", bg: brandPaint.polygon, fg: brandPaint.white },
+  solana: { letter: "S", bg: brandPaint.solana, fg: brandPaint.white },
+  avalanche: { letter: "A", bg: brandPaint.avalanche, fg: brandPaint.white },
+  linea: { letter: "L", bg: brandPaint.linea, fg: brandPaint.lineaInk },
+  unichain: { letter: "U", bg: brandPaint.unichain, fg: brandPaint.white },
+  hyperevm: { letter: "H", bg: brandPaint.hyperevm, fg: brandPaint.hyperevmInk },
+  monad: { letter: "M", bg: brandPaint.monad, fg: brandPaint.white },
+  sui: { letter: "S", bg: brandPaint.sui, fg: brandPaint.white },
 };
 
 /** Coins the board paints with brand colours when there is no logo (Main.dc.html `TK`). */
 const COIN_TILE: Readonly<Record<string, BridgeTile>> = {
-  USDT: { letter: "T", bg: "#26A17B", fg: "#FFFFFF" },
-  SOL: { letter: "S", bg: "#9945FF", fg: "#FFFFFF" },
-  POL: { letter: "P", bg: "#8247E5", fg: "#FFFFFF" },
-  AVAX: { letter: "A", bg: "#E84142", fg: "#FFFFFF" },
-  HYPE: { letter: "H", bg: "#0F3933", fg: "#97FCE4" },
-  MON: { letter: "M", bg: "#836EF9", fg: "#FFFFFF" },
-  BONK: { letter: "B", bg: "#F8A21A", fg: "#FFFFFF" },
-  JUP: { letter: "J", bg: "#1B2537", fg: "#C7F284" },
+  USDT: { letter: "T", bg: brandPaint.tether, fg: brandPaint.white },
+  SOL: { letter: "S", bg: brandPaint.solana, fg: brandPaint.white },
+  POL: { letter: "P", bg: brandPaint.polygon, fg: brandPaint.white },
+  AVAX: { letter: "A", bg: brandPaint.avalanche, fg: brandPaint.white },
+  HYPE: { letter: "H", bg: brandPaint.hyperevm, fg: brandPaint.hyperevmInk },
+  MON: { letter: "M", bg: brandPaint.monad, fg: brandPaint.white },
+  BONK: { letter: "B", bg: brandPaint.bonk, fg: brandPaint.white },
+  JUP: { letter: "J", bg: brandPaint.jupiter, fg: brandPaint.jupiterInk },
 };
 
 /** A coin's letter tile: its brand colours, or its first letter on the raised fill. */
@@ -61,16 +62,16 @@ export function chainTile(key: string, name = key): BridgeTile {
 
 /** Wallet brand colours the board uses in the wallet list (Main.dc.html `WALS`); letters are white. */
 const WALLET_BG: Readonly<Record<string, string>> = {
-  metamask: "#F6851B",
-  rabby: "#7084FF",
-  "coinbase wallet": "#0052FF",
-  phantom: "#AB9FF2",
-  solflare: "#FC7227",
-  backpack: "#E33E3F",
+  metamask: brandPaint.metamask,
+  rabby: brandPaint.rabby,
+  "coinbase wallet": brandPaint.base,
+  phantom: brandPaint.phantom,
+  solflare: brandPaint.solflare,
+  backpack: brandPaint.backpack,
 };
 
 /** A wallet's letter tile: its brand colour, or the raised fill. */
 export function walletTile(name: string): BridgeTile {
   const bg = WALLET_BG[name.trim().toLowerCase()];
-  return bg ? { letter: name.trim().charAt(0).toUpperCase(), bg, fg: "#FFFFFF" } : { letter: name.trim().charAt(0).toUpperCase() || "W", bg: PLAIN_TILE_BG, fg: PLAIN_TILE_FG };
+  return bg ? { letter: name.trim().charAt(0).toUpperCase(), bg, fg: brandPaint.white } : { letter: name.trim().charAt(0).toUpperCase() || "W", bg: PLAIN_TILE_BG, fg: PLAIN_TILE_FG };
 }

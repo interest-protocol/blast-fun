@@ -14,7 +14,7 @@ import { IconButton } from "../../../kit/IconButton.tsx";
 import { GridIcon, ListIcon, SortIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
-import { UnderlineTabs } from "../UnderlineTabs.tsx";
+import { UnderlineTabs } from "../../../kit/UnderlineTabs.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
 import styles from "./DesktopTabs.module.css";
 import { useLandFocus } from "./land-focus.ts";
@@ -80,7 +80,7 @@ function observeTabHeight(node: HTMLDivElement | null) {
 export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilters, view, onView, viewKey, filters, order }: DesktopTabsProps) {
   return (
     <div className={clsx("hm-lhd", styles.toolbar)} ref={observeTabHeight} data-personal={launchFilters ? true : undefined}>
-      <UnderlineTabs className={clsx(kitSlots.homeTabs, styles.tabs)} keys={keys} names={DESKTOP_TAB_NAME}
+      <UnderlineTabs label="Home lists" className={clsx(kitSlots.homeTabs, styles.tabs)} keys={keys} names={DESKTOP_TAB_NAME}
         onTab={onTab} tab={tab} tabs={tabs} unread={unread} />
       {launchFilters}
       {search}

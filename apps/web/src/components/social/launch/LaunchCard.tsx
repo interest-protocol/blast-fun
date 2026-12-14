@@ -6,13 +6,14 @@ import clsx from "clsx";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 
 import { PayMark } from "#web/components/blast-ui/blocks/trade/PayMark.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
-import { FieldGroup, FileField, SelectField, TextArea, TextField } from "#web/components/blast-ui/TextField.tsx";
-import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
+import { FieldGroup, FileField, SelectField, TextArea, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import { launchPostQuantumTermsSchema } from "@blast/core/web/contracts/launch.ts";
 import { groupedExact } from "@blast/core/lib/exact-amount.ts";
@@ -927,19 +928,19 @@ function LaunchAction({ form, payment }: Readonly<{ form: Form; payment: LaunchP
   if (payment.wrongWallet) return (
     <div className={styles.finish}>
       <p className={styles.note} id={id} role="status">Switch to the original launching wallet.</p>
-      <Button aria-describedby={id} className={styles.launch} data-launch="" disabled size="lg" variant="primary">Resume launch</Button>
+      <KitButton aria-describedby={id} className={styles.launch} data-launch="" disabled size="xl" block variant="primary">Resume launch</KitButton>
     </div>
   );
   if (state.receiptError && state.publishing) return (
     <div className={styles.finish}>
       <p className={styles.note} id={id} role="status"><DiagnosticText message={state.receiptError} /></p>
-      <Button aria-describedby={id} className={styles.launch} data-launch="" onClick={() => launchStore.set({ receiptError: null })} size="lg" variant="primary">Retry progress</Button>
+      <KitButton aria-describedby={id} className={styles.launch} data-launch="" onClick={() => launchStore.set({ receiptError: null })} size="xl" block variant="primary">Retry progress</KitButton>
     </div>
   );
   if (payment.finish) return (
     <div className={styles.finish}>
       <p className={styles.note} id={id}>Your coin is live. Save its cover and links.</p>
-      <Button aria-describedby={id} className={styles.launch} data-launch="" type="submit" size="lg" variant="primary">Finish saving</Button>
+      <KitButton aria-describedby={id} className={styles.launch} data-launch="" type="submit" size="xl" block variant="primary">Finish saving</KitButton>
     </div>
   );
   return <PaymentAction form={form} payment={payment} />;
@@ -969,7 +970,7 @@ function PaymentAction({ form, payment }: Readonly<{ form: Form; payment: Launch
     <div className={styles.finish}>
       <PaymentSummary state={state} payment={payment} />
       {message && <PaymentStatus id={id + "-payment"} message={message} payment={payment} fund={fund} />}
-      <Button
+      <KitButton
         aria-describedby={message ? `${id}-payment ${id}` : id}
         className={styles.launch}
         data-launch=""
@@ -978,11 +979,12 @@ function PaymentAction({ form, payment }: Readonly<{ form: Form; payment: Launch
         loadingLabel={payment.busy ? "Launching" : message ?? "Checking draft"}
         type={fund || retry ? "button" : "submit"}
         onClick={fund ? () => run("openDeposit") : retry ?? undefined}
-        size="lg"
+        size="xl"
+        block
         variant="primary"
       >
         {label}
-      </Button>
+      </KitButton>
       <div className={styles.note} id={id} role="status">
         {state.receipt?.unconfirmed && !locked && (
           <Button className={styles.guidance} variant="ghost" onClick={() => launchStore.set({ receipt: undefined })}>Check launch progress</Button>

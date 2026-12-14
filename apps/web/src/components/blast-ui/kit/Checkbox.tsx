@@ -1,6 +1,8 @@
 "use client";
 
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
+import { CheckboxInput } from "./CheckboxInput.tsx";
+export { CheckboxInput };
 import clsx from "clsx";
 import type { ChangeEvent, ReactNode } from "react";
 
@@ -35,13 +37,13 @@ export function Checkbox({ look = "box", checked, defaultChecked, onCheckedChang
   if (look === "native") {
     return (
       <label className={clsx("lane-ck", className)}>
-        <input
+        <CheckboxInput
           checked={checked}
           defaultChecked={defaultChecked}
           disabled={disabled}
           name={name}
           onChange={(event: ChangeEvent<HTMLInputElement>) => onCheckedChange?.(event.target.checked)}
-          type="checkbox"
+          look="native"
         />
         <span>{children}</span>
       </label>

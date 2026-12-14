@@ -5,8 +5,8 @@
   isolation: isolate;
   height: 844px;
   overflow: hidden;
-  background: var(--c-bg, #0a0a0d);
-  color: var(--c-ink, #f5f5f7);
+  background: var(--bg);
+  color: var(--ink);
 }
 
 [data-blast-ui] .scroll {

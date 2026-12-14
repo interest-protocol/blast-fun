@@ -47,7 +47,7 @@
 
 /* sonner's row is focusable (`tabindex="0"`): show its ring on the toast, flush, so its inner side meets the toast's own glass. */
 [data-blast-ui] .row[data-sonner-toast]:focus-visible :global(.k-toast) {
-  outline: 2px solid var(--focus-color, var(--c-ink, #F5F5F7));
+  outline: 2px solid var(--focus-color, var(--ink));
   outline-offset: 0;
 }
 
@@ -61,7 +61,7 @@
 
 /* A cancel's glyph: muted, neither the green of a win nor the red of a failure. */
 [data-blast-ui] .neutral {
-  color: var(--c-muted, rgba(245, 245, 247, 0.6));
+  color: var(--muted);
 }
 
 /* Equal insets around Dismiss. Let longer recovery copy wrap without a fixed text height. */

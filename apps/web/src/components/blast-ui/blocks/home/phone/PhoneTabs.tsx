@@ -3,7 +3,7 @@
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { KitSheetTrigger, type KitSheetHandle } from "../../../kit/KitSheet.tsx";
-import { UnderlineTabs, type TabMotion } from "../UnderlineTabs.tsx";
+import { UnderlineTabs, type TabMotion } from "../../../kit/UnderlineTabs.tsx";
 
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon, SortIcon } from "../../../kit/icons.tsx";
@@ -58,7 +58,7 @@ export function PhoneTabs({ tabs, tab, motion, onTab, unread, view, onView, filt
   return (
     <div className={view === "list" ? `mn-st ${styles.heading}` : "mn-st"} data-stuck={stuck ? "true" : "false"}>
       <div className={clsx("mn-row", styles.bar)}>
-        <UnderlineTabs motion={motion} names={PHONE_TAB_NAME} onTab={onTab} tab={tab} tabs={tabs} unread={unread} />
+        <UnderlineTabs label="Home lists" motion={motion} names={PHONE_TAB_NAME} onTab={onTab} tab={tab} tabs={tabs} unread={unread} />
         {view ? (
           <IconButton
             aria-label={view === "grid" ? "Show as list" : "Show as grid"}

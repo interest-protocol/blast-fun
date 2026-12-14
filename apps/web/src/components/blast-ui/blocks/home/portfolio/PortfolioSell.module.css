@@ -23,7 +23,7 @@
   gap: .25rem;
   margin-block-end: .25rem;
   padding: .5rem .75rem;
-  border-block-end: 1px solid rgba(var(--c-fg-rgb, 255, 255, 255), .08);
+  border-block-end: 1px solid var(--board-tint-8);
   color: var(--muted);
   font-size: .75rem;
   white-space: nowrap;

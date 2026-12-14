@@ -1,5 +1,5 @@
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SwapIcon } from "#web/components/blast-ui/Icons.tsx";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -15,7 +15,6 @@ import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small
 import { recordedTradeUsd } from "../chart/last-trade-usd";
 import { usePublishWalletSellReturns } from "./wallet-trades";
 import { useTraderProfiles } from "./trader-profiles";
-import { Button } from "#web/components/blast-ui/Button.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
@@ -269,9 +268,9 @@ function FlowSummary({ view, window, units, onWindow }: Readonly<{ view: FlowVie
     <div className={styles.body}>
       <div className={styles.windows} role="group" aria-label="Flow window">
         {WINDOW_NAMES.map((name) => (
-          <ButtonBase key={name} className={styles.window} aria-pressed={name === window} onClick={() => onWindow(name)}>
+          <KitButton key={name} variant="text" size="xs" aria-pressed={name === window} onClick={() => onWindow(name)}>
             {name === "all" ? "All time" : name}
-          </ButtonBase>
+          </KitButton>
         ))}
       </div>
       <p className={styles.note}>Bonding curve trades only. Opening-round settlement is excluded.</p>
@@ -289,9 +288,9 @@ function Newer({ onShow, subject }: Readonly<{ onShow: () => void; subject: stri
   return (
     <p className={styles.note} role="status">
       Newer {subject} is available.{" "}
-      <ButtonBase className={styles.textButton} onClick={onShow}>
+      <KitButton variant="text" size="xs" onClick={onShow}>
         Show latest
-      </ButtonBase>
+      </KitButton>
     </p>
   );
 }
@@ -311,9 +310,9 @@ function More({
         </p>
       ) : null}
       {view.next ? (
-        <ButtonBase className={styles.button} onClick={onMore} disabled={pending} aria-busy={pending || undefined}>
+        <KitButton variant="line" onClick={onMore} disabled={pending} aria-busy={pending || undefined}>
           {pending ? <LoadingIndicator label={`Loading older ${subject}`}>Load older {subject}</LoadingIndicator> : `Load older ${subject}`}
-        </ButtonBase>
+        </KitButton>
       ) : null}
     </>
   );
@@ -418,14 +417,14 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
         </DataState>
       </section>
       <LaunchActivity props={props} />
-      <ButtonBase
-        className={styles.button}
+      <KitButton
+        variant="line"
         onClick={props.onRefresh}
         disabled={pending === "refresh"}
         aria-busy={pending === "refresh" || undefined}
       >
         {pending === "refresh" ? <LoadingIndicator label="Refreshing activity">Refresh activity</LoadingIndicator> : "Refresh activity"}
-      </ButtonBase>
+      </KitButton>
     </div>
   );
 }
@@ -437,7 +436,7 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
   const page = display.kind === "rows" ? display : null;
   if (!tape?.recent.rows.length) {
     if (display.kind === "loading") return <SkeletonText>Reading trades</SkeletonText>;
-    if (display.kind === "unavailable") return <EmptyState title="Trades couldn’t load" role="alert" action={<Button size="sm" onClick={props.onRefresh}>Try again</Button>} />;
+    if (display.kind === "unavailable") return <EmptyState title="Trades couldn’t load" role="alert" action={<KitButton size="sm" onClick={props.onRefresh}>Try again</KitButton>} />;
   }
   const rows = tape?.recent.rows ?? recentTrades(page?.view.rows ?? []);
   const profileSource = props.confirmedActivity ? { launchId: props.launchId, activity: props.confirmedActivity } : undefined;

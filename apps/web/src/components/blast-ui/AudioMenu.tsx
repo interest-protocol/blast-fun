@@ -3,7 +3,7 @@
 import { lazy, Suspense, useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { KitButton } from "./kit/KitButton.tsx";
-import { Switch } from "./Checkbox.tsx";
+import { Switch } from "./kit/Switch.tsx";
 import styles from "./SoundMixer.module.css";
 import { backgroundMusic, backgroundMusicStatus, restoreBackgroundMusic, setBackgroundMusic } from "./background-music.ts";
 import { SoundOffIcon } from "./blocks/home/desktop/desktop-icons.tsx";

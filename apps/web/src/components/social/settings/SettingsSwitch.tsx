@@ -1,11 +1,7 @@
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { Switch as KitSwitch } from "#web/components/blast-ui/kit/Switch.tsx";
 import clsx from "clsx";
 import styles from "./SettingsView.module.css";
 
-/**
- * The settings switch, as the Settings and System boards draw it: a 46×28
- * track with a 22px knob, ink when on.
- */
 export function Switch({
   label,
   on,
@@ -26,14 +22,5 @@ export function Switch({
         className={clsx(styles.skeleton, styles.switchSize)}
       />
     );
-  return (
-    <ButtonBase
-      aria-checked={on}
-      aria-label={label}
-      className={styles.switch}
-      disabled={disabled}
-      onClick={() => onChange(!on)}
-      role="switch"
-    />
-  );
+  return <KitSwitch aria-label={label} checked={on} disabled={disabled} onCheckedChange={onChange} />;
 }

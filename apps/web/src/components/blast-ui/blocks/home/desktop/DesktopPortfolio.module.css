@@ -4,19 +4,19 @@
  */
 
 /* The pill: the total in white, cents small and grey, then the 24-hour move. */
-.pill.pill { position: relative; gap: 0.5rem; padding: 0 0.5rem 0 0.75rem; color: var(--c-ink, #F5F5F7); }
+.pill.pill { position: relative; gap: 0.5rem; padding: 0 0.5rem 0 0.75rem; color: var(--ink); }
 /* It opens the portfolio, so it carries a caret and answers the cursor: the kit's chip hover is 3 % of
    the ink over the chip fill, which on this one button read as no answer at all (Jose, 2026-12-11). */
-[data-blast-ui] .pill.pill > .caret { inline-size: 0.875rem; block-size: 0.875rem; color: var(--c-muted, #98989F); transition: transform var(--t2) var(--ease-std), color var(--t1) linear; }
-[data-blast-ui] .pill.pill[aria-expanded="true"] .caret { transform: rotate(180deg); color: var(--c-ink, #F5F5F7); }
-[data-blast-ui] .pill.pill[aria-expanded="true"] { background: var(--c-fill-hi, #24242B); box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.16); }
+[data-blast-ui] .pill.pill > .caret { inline-size: 0.875rem; block-size: 0.875rem; color: var(--muted); transition: transform var(--t2) var(--ease-std), color var(--t1) linear; }
+[data-blast-ui] .pill.pill[aria-expanded="true"] .caret { transform: rotate(180deg); color: var(--ink); }
+[data-blast-ui] .pill.pill[aria-expanded="true"] { background: var(--board-fill-high); box-shadow: inset 0 0 0 1px var(--board-tint-16); }
 @media (hover: hover) and (pointer: fine) {
-  [data-blast-ui] .pill.pill:hover { background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.1); }
-  [data-blast-ui] .pill.pill:hover .caret { color: var(--c-ink, #F5F5F7); }
+  [data-blast-ui] .pill.pill:hover { background: var(--board-tint-10); }
+  [data-blast-ui] .pill.pill:hover .caret { color: var(--ink); }
 }
 @media (prefers-reduced-motion: reduce) { [data-blast-ui] .pill.pill > .caret { transition: none; } }
 .total { font-size: 0.9375rem; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
-.cents { font-size: 0.8125rem; font-weight: 500; color: var(--c-muted, #98989F); }
+.cents { font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
 .move.move { margin: 0; padding: 0 0.125rem; font-size: 0.8125rem; }
 /* While the total loads: a stand-in at the pill's usual width, caret included, so nothing moves. */
 .pillSkeleton { display: block; width: 10rem; height: 2.25rem; border-radius: var(--rd-s, 0.5rem); }
@@ -52,7 +52,7 @@
  * every page of the drawer is the same colour and the blur still softens what moves behind it.
  * Light mode already fills to 94 % through the kit, and its rule outranks this one.
  */
-[data-blast-ui] .drawer.drawer { --layer-fill: color-mix(in srgb, var(--glass-ground, #131318) 94%, transparent); }
+[data-blast-ui] .drawer.drawer { --layer-fill: var(--glass-ground-tint-94); }
 /* Close, back and the tabs are one 40 px row, whichever layer shows. */
 .close.close { position: absolute; z-index: 1; inset-block-start: 1rem; inset-inline-end: 1rem; inline-size: 2.5rem; block-size: 2.5rem; }
 
@@ -91,12 +91,12 @@
 /* The total and, when some coins have no price, the mark that says so. */
 .bigRow { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 /* The kit's 32 px icon button holds it; only the glyph is smaller, to sit beside the total not shout. */
-[data-blast-ui] .mark.mark { flex: none; color: var(--c-muted, #98989F); }
+[data-blast-ui] .mark.mark { flex: none; color: var(--muted); }
 [data-blast-ui] .mark.mark > svg { inline-size: 1.125rem; block-size: 1.125rem; }
-@media (hover: hover) and (pointer: fine) { [data-blast-ui] .mark.mark:hover { color: var(--c-ink, #F5F5F7); } }
-[data-blast-ui] .mark.mark:focus-visible { color: var(--c-ink, #F5F5F7); }
-.big { font-size: 2rem; line-height: 2.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--c-ink, #F5F5F7); white-space: nowrap; }
-.big small { font-size: 1.25rem; font-weight: 600; color: var(--c-muted, #98989F); }
+@media (hover: hover) and (pointer: fine) { [data-blast-ui] .mark.mark:hover { color: var(--ink); } }
+[data-blast-ui] .mark.mark:focus-visible { color: var(--ink); }
+.big { font-size: 2rem; line-height: 2.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
+.big small { font-size: 1.25rem; font-weight: 600; color: var(--muted); }
 .today.today { margin: 0; padding: 0; font-size: 0.875rem; line-height: 1.25rem; }
 .note { margin: 0; padding: 0 1rem; }
 
@@ -111,17 +111,17 @@
 .pageTabs { flex: 1; min-inline-size: 0; }
 [data-blast-ui] .pageTabs.pageTabs {
   background: transparent;
-  box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.12);
+  box-shadow: inset 0 0 0 1px var(--board-tint-12);
 }
 [data-blast-ui] .pageTabs.pageTabs > :global(.k-thumb) {
-  background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.1);
+  background: var(--board-tint-10);
   box-shadow: none;
 }
 /* The kit sizes an icon from the control that holds it; a segment holds a 16 px one, as the buttons do. */
 [data-blast-ui] .pageTabs.pageTabs > button > svg { flex: none; inline-size: 1rem; block-size: 1rem; }
 @media (prefers-contrast: more) {
   [data-blast-ui] .pageTabs.pageTabs { box-shadow: inset 0 0 0 1px var(--muted); }
-  [data-blast-ui] .pageTabs.pageTabs > :global(.k-thumb) { background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.22); }
+  [data-blast-ui] .pageTabs.pageTabs > :global(.k-thumb) { background: var(--board-tint-22); }
 }
 .pageBody { flex: 1; min-block-size: 0; overflow: hidden auto; overscroll-behavior: contain; margin-block-start: -0.25rem; padding: 0.25rem 1rem 1rem; }
 /* A tall list scrolls; it never squeezes the field above it. */
@@ -166,7 +166,7 @@
 .gap { margin-top: 0.75rem; }
 
 .actions {
-  composes: pair from "./DesktopQuickTrade.module.css";
+  composes: pair from "../../../kit/QuickTrade.module.css";
   --quick-trade-height: 2.25rem;
   min-width: 7.5rem;
   justify-content: flex-end;
@@ -177,7 +177,7 @@
 .state { min-height: 3.75rem; display: flex; align-items: center; justify-content: center; padding: 0.5rem 1rem; }
 /* A figure we cannot measure (a coin with no price, a buy made outside Blast): muted, and the cell
    says why under the cursor. Scoped past the kit's `.pf-val b`, which paints its figures in ink. */
-[data-blast-ui] .row.row .none { color: var(--c-muted, #98989F); }
+[data-blast-ui] .row.row .none { color: var(--muted); }
 /* The dash is the tip's trigger, so the whole cell answers the cursor rather than the glyph alone. */
 .noGain { cursor: default; }
 

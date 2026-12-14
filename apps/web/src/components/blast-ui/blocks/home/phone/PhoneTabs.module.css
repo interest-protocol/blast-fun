@@ -16,7 +16,7 @@
 }
 @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
   [data-blast-ui] .heading:global(.mn-st)[data-stuck] {
-    background-color: color-mix(in srgb, var(--bg) 94%, transparent);
+    background-color: var(--bg-tint-94);
   }
 }
 

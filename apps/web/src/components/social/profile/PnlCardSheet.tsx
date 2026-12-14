@@ -1,7 +1,7 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { SelectField } from "#web/components/blast-ui/TextField.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { RadioField, SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PendingStatus, SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import Image from "next/image";
@@ -33,10 +33,10 @@ function CardActions({ image, filename, sharing, status, share, shareOnX, retry 
 }>) {
   return <SheetCta className={styles.pnlCardActions}>
     {image ? <>
-      <ButtonBase look="ink" disabled={sharing} onClick={shareOnX}>{sharing ? <LoadingIndicator label="Preparing your card link">Share on X</LoadingIndicator> : "Share on X"}</ButtonBase>
+      <KitButton variant="primary" disabled={sharing} onClick={shareOnX}>{sharing ? <LoadingIndicator label="Preparing your card link">Share on X</LoadingIndicator> : "Share on X"}</KitButton>
       <a className="btn btn-line" download={filename} href={image.url}>Download PNG</a>
-      {typeof navigator !== "undefined" && navigator.canShare?.({ files: [image.file] }) ? <ButtonBase look="outline" disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share card</LoadingIndicator> : "Share card"}</ButtonBase> : null}
-    </> : status === "Card could not render. Try again." ? <ButtonBase look="outline" onClick={retry}>Retry card</ButtonBase> : null}
+      {typeof navigator !== "undefined" && navigator.canShare?.({ files: [image.file] }) ? <KitButton variant="line" disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share card</LoadingIndicator> : "Share card"}</KitButton> : null}
+    </> : status === "Card could not render. Try again." ? <KitButton variant="line" onClick={retry}>Retry card</KitButton> : null}
   </SheetCta>;
 }
 
@@ -122,7 +122,7 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
       <legend>Card style</legend>
       <div className={styles.pnlCardTemplateGrid}>
         {templates.map((option) => <label className={styles.pnlCardTemplate} key={option.value}>
-          <input checked={template === option.value} name={`${heading}-style`} onChange={() => { setTemplate(option.value); setMeme("auto"); setStatus("Creating PnL card…"); }} type="radio" value={option.value} />
+          <RadioField checked={template === option.value} name={`${heading}-style`} onChange={() => { setTemplate(option.value); setMeme("auto"); setStatus("Creating PnL card…"); }} value={option.value} />
           <span className={styles.pnlCardTemplateArt}><Image alt="" height={675} src={option.artwork} unoptimized width={1200} /></span>
           <span>{option.label}</span>
         </label>)}
