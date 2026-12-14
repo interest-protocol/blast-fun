@@ -16,6 +16,7 @@ export type Row = Details & {
   source: string;
   ms: string;
   launch: string;
+  presale?: boolean;
   symbol: string | null;
   logo?: string | null;
   event: "LaunchCreated" | "Migrated" | "Bought" | "Sold" | "OpeningRoundDelivered" | null;
@@ -44,6 +45,7 @@ export type Post = {
   source: string;
   ms: number;
   launch: string;
+  presale?: boolean;
   symbol: string;
   logo?: string;
   coinType?: string;
@@ -99,6 +101,8 @@ function advance(row: Row, state: State) {
 }
 
 function appendTrade(posts: Post[], base: Omit<Post, "kind">, row: Row, state: State, initial?: Post) {
+  // A feed may first encounter a migrated presale on a later trade.
+  if (row.presale) state.graduated = true;
   // Sales can invalidate a pending milestone, but never announce one.
   const { bps, level } = advance(row, state);
   if (row.event === "Sold" || row.side === "trade_sell") return;
@@ -116,7 +120,7 @@ function basePost(row: Row, host?: string) {
   const { launch, source } = row;
   const symbol = ticker(row.symbol);
   return {
-    coinType: row.coinType, digest: row.digest,
+    coinType: row.coinType, digest: row.digest, presale: row.presale,
     logo: logoUrl(row.logo, host), source, ms: Number(row.ms), launch,
     symbol: symbol ? `$${symbol}` : `${launch.slice(0, 6)}…${launch.slice(-4)}`,
   };

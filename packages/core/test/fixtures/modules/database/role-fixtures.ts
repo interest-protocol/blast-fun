@@ -391,7 +391,8 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
     canonical_market_pool BOOLEAN NOT NULL DEFAULT TRUE,
     origin_kind TEXT NOT NULL DEFAULT 'launch', origin_id TEXT UNIQUE,
     venue TEXT NOT NULL DEFAULT 'cetus', created_tx_slot INTEGER NOT NULL DEFAULT 0,
-    created_event_slot INTEGER NOT NULL DEFAULT 0, fee_split JSONB NOT NULL DEFAULT '{"routes":[]}'
+    created_event_slot INTEGER NOT NULL DEFAULT 0, fee_split JSONB NOT NULL DEFAULT '{"routes":[]}',
+    created_timestamp_ms BIGINT, created_tx_digest TEXT
   );
   CREATE VIEW chain_read_v1.vaults AS SELECT * FROM blast_infra_fixture.vaults;
   ALTER VIEW chain_read_v1.vaults OWNER TO blast_indexer;

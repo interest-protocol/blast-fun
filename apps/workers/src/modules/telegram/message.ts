@@ -59,7 +59,7 @@ function headline(post: Post, name: string, single: boolean): string {
       return `🚀 <b>${name} just launched!</b>` +
         (kind === "opening" ? "\n⚡ Opening round" : "") +
         (trade ? `\n\n${buyBurst(trade) || "🟢 "}First buy` + (single ? "" : ` · <b>${amount(trade) || "confirmed"}</b>`) : "");
-    case "graduated": return `🎓 <b>${name} graduated!</b>\n\n🏁 Bonding curve complete · Migration confirmed`;
+    case "graduated": return `🎓 <b>${name} graduated!</b>\n\n🏁 ${post.presale ? "Presale" : "Bonding curve"} complete · Migration confirmed`;
     case "level": return milestone(post, name, action);
     case "trade": return tradeHeadline(name, trade, progress);
   }

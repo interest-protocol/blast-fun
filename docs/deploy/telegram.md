@@ -19,6 +19,9 @@ current pass can finish before the database pool closes.
    database administrator create `blast_telegram NOLOGIN` first. The schema
    owner must grant `USAGE ON SCHEMA chain_read_v1 TO blast_telegram` if the
    view owner lacks that grant option. As the view owner, apply [the reader grants](../../apps/workers/scripts/telegram-reader.sql).
+   Before upgrading an existing sender, reapply those grants for the nine
+   migration columns on `chain_read_v1.vaults`. The collector needs those
+   columns even when there are no presale trades. Keep the existing cursors.
    Give a dedicated login membership in just that role and ensure it can
    connect to the app database. Verify the login cannot
    read account tables. Use its pooled primary URL as `TELEGRAM_DATABASE_URL`.
@@ -101,9 +104,12 @@ A lost response never triggers a second send.
 Dry run and live have independent cursors. Both start at the current market
 watermark and never post pre-start history. Every two seconds, read up to
 128 complete checkpoints per transaction and catch up before sending.
-The two inputs join by native position. Launch events supply progress and
-lifecycle. Activity supplies trader-side amounts, including subsequent venue
-trades. Only purchases and opening fills appear in trade alerts and recaps.
+The inputs join by native position. Launch events supply curve progress and
+lifecycle. A presale vault on the same market projection confirms graduation.
+Its creation posts once, and later trades must match its sale ID and coin type,
+even on another venue. Presale alerts link to the sale page. Commitments,
+claims, test SUI presales and trades before migration are excluded. Activity
+supplies trader-side amounts for both products. Only purchases and opening fills appear in trade alerts and recaps.
 Sales still update curve progress and count toward total market volume.
 They cannot trigger milestone alerts. The worker marks pending sell posts
 from prior deployments as superseded before claiming a batch.

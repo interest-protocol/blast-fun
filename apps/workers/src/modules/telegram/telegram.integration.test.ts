@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Pool } from "pg";
+import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { freshTestDatabase } from "../../../../../packages/core/test/fixtures/modules/database/template.ts";
 import { FIXTURE_CHECKPOINT, FIXTURE_FINGERPRINT } from "../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { finish, prepare, prune, type Config } from "./queue.ts";
@@ -169,6 +170,84 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     await admin.query("UPDATE telegram_posts SET failures=4 WHERE source='new-1'");
     await finish(reader, config.feed, fresh, { status: "retry", wait: 0 }, now + 90_000);
     assert.equal((await step(95_000)).claim?.posts[0].source, "new-2");
+  } finally {
+    await reader.end();
+    await admin.end();
+    await db.drop();
+  }
+});
+
+test("presale graduation and subsequent buys use the sale identity even on other venues", { skip }, async () => {
+  const db = await freshTestDatabase();
+  const admin = new Pool({ connectionString: db.url });
+  const reader = new Pool({ connectionString: db.url, options: "-c role=blast_telegram" });
+  try {
+    const sale = "0x" + "b".repeat(64);
+    const testSale = "0x" + "c".repeat(64);
+    const now = Date.now();
+    const cp = FIXTURE_CHECKPOINT + 1;
+    await admin.query(`CREATE VIEW chain_read_v1.launch_activity AS
+      SELECT 0::bigint checkpoint, 0 tx_slot, 0 event_slot, 0 part, 0::bigint timestamp_ms,
+        '' event_type,'{}'::jsonb payload,'' tx_digest WHERE false;
+      INSERT INTO blast_infra_fixture.coin_metadata(coin_type, symbol, decimals)
+        VALUES ('MOON','MOON', 6),('SUI','SUI', 9)`);
+    await admin.query(await readFile(new URL("../../../scripts/telegram-reader.sql", import.meta.url), "utf8"));
+    await prepare(reader, config, now);
+    await admin.query(`INSERT INTO blast_infra_fixture.vaults
+      (vault_id, origin_id, origin_kind, meme_type, quote_type, venue_type, pool_id,
+       created_checkpoint, created_tx_slot, created_event_slot, created_timestamp_ms, created_tx_digest)
+      VALUES ('vault',$1,'presale','MOON','SUI','bluefin','pool',$2, 2, 1,$3, repeat('C', 43)),
+             ('other',$4,'launch','OTHER','SUI','cetus','other-pool',$2, 3, 1,$3,'other'),
+             ('test',$5,'presale','TEST',$6,'cetus','test-pool',$2, 3, 2,$3,'test')`,
+      [sale, cp, now, launch, testSale, CREATE_TEST_SUI_QUOTE_TYPE]);
+    await assert.rejects(reader.query("SELECT fee_split FROM chain_read_v1.vaults"), { code: "42501" });
+    const activity = async (slot: number, kind: string, usd: number, id = sale, coin = "MOON", checkpoint = cp) => {
+      await admin.query(`INSERT INTO blast_infra_fixture.activity
+        (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,
+         presale_id, coin_type, quote_type, quote_amount, venue, usd_value)
+        VALUES ($1,$2, 4294967295, 0,$3,$4,$5,'market',$6,$6,$7,$8,'SUI', 1000000000,'other',$9)`,
+        [checkpoint, slot, now + slot, "tx" + slot, kind, launch, id, coin, usd]);
+    };
+    await activity(1, "trade_buy", 99); // before the migration
+    await activity(3, "trade_buy", 99, testSale, "TEST");
+    await activity(4, "presale_commit", 99);
+    await activity(5, "presale_claim", 99);
+    await activity(6, "trade_buy", 99, launch); // wrong origin
+    await activity(7, "trade_buy", 99, sale, "OTHER");
+    await activity(8, "trade_buy", 0.99);
+    await activity(9, "trade_sell", 3);
+    await activity(10, "trade_buy", 1);
+    async function advance(checkpoint: number) {
+      await admin.query(`INSERT INTO checkpoint_journal
+        (checkpoint, network, digest, previous_digest, epoch, timestamp_ms, total_transactions, format_version, payload, payload_hash)
+        VALUES ($1,'mainnet',$2, NULL, 900,$3, 0, 1,''::bytea, decode(repeat('00', 32),'hex'))`,
+        [checkpoint, String(checkpoint).padStart(32, "2"), now]);
+      await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive=$1, timestamp_ms_hi_inclusive=$2 WHERE pipeline IN ('market','intake')", [checkpoint, now]);
+    }
+    await advance(cp);
+    const first = await prepare(reader, config, now + 100);
+    assert.equal(first.queued, 2);
+    const grad = first.claim!;
+    assert.equal(grad.posts[0].kind, "graduated");
+    const link = "https://blast.fun/presale/" + sale;
+    assert.equal(message(grad.posts, now).reply_markup.inline_keyboard[0][0].url, link);
+    assert.doesNotMatch(message(grad.posts, now).text, /Bonding curve/);
+    await finish(reader, config.feed, grad, { status: "preview" }, now + 100);
+    const buy = (await prepare(reader, config, now + 6000)).claim!;
+    assert.equal(buy.posts[0].kind, "trade");
+    assert.equal(buy.posts[0].progress, undefined);
+    assert.deepEqual(buy.posts[0].trade?.day, { volume: "4.99", buys: 1, repeat: false });
+    assert.ok(message(buy.posts, now).text.includes(link));
+    await finish(reader, config.feed, buy, { status: "preview" }, now + 6000);
+    // A group that joins after graduation gets only new trades, without a curve or replay.
+    const late = { ...config, feed: "general" as const };
+    assert.equal((await prepare(reader, late, now)).queued, 0);
+    await activity(11, "trade_buy", 5.78, sale, "MOON", cp + 1);
+    await advance(cp + 1);
+    const next = await prepare(reader, late, now + 12000);
+    assert.equal(next.queued, 1);
+    assert.deepEqual(next.claim!.posts[0].trade?.day, { volume: "10.77", buys: 2, repeat: true });
+    assert.equal(message(next.claim!.posts, now + 150000).reply_markup.inline_keyboard[0][0].url, link);
   } finally {
     await reader.end();
     await admin.end();
