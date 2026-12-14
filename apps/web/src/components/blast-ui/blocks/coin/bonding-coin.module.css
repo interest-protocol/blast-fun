@@ -869,15 +869,18 @@
 
 @media (max-width: 760px) {
   .page[data-bonding-coin]:has(.tradeDock) .back { display: none; }
-  .page[data-bonding-coin] .tradeDock {
+  /* Pool and launch tickets share the same fixed rail above the shell navigation. */
+  .tradeDock {
     position: fixed;
     z-index: 39; /* Below the profile menu and its backdrop. */
+    inset-inline: max(.75rem, env(safe-area-inset-left, 0px)) max(.75rem, env(safe-area-inset-right, 0px));
+    bottom: calc(var(--shell-phone-nav-height, 4.5rem) + .5rem);
+  }
+  .page[data-bonding-coin] .tradeDock {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 2.75rem minmax(0, 1fr);
     align-items: center;
     gap: .5rem;
-    inset-inline: max(.75rem, env(safe-area-inset-left, 0px)) max(.75rem, env(safe-area-inset-right, 0px));
-    bottom: calc(var(--shell-phone-nav-height, 4.5rem) + .5rem);
   }
   .dockDetails {
     display: inline-flex;
@@ -1083,7 +1086,7 @@
   .page[data-bonding-coin] .marketChart .marketStats .stats > div { padding: 0; grid-column: auto; }
   .page[data-bonding-coin] .marketChart .marketStats .stats { margin: 0; gap: 1rem .25rem; }
   .page[data-bonding-coin] .marketChart .progressCard { margin-block-start: 1rem; padding: .75rem; }
-  .page[data-bonding-coin] .tradeDock::before {
+  .tradeDock::before {
     content: "";
     position: absolute;
     z-index: -1;
