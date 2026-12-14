@@ -7,7 +7,7 @@
 [data-blast-ui] .pill.pill {
   justify-content: flex-start;
   gap: 0.5rem;
-  padding-inline: 0.75rem;
+  padding-inline: 0.75rem 0.5rem;
   color: var(--ink);
 }
 [data-blast-ui] .pill > .panel {
