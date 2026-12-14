@@ -149,23 +149,24 @@ function SocialShellContent({
   const viewer = useSocialViewer();
   const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
-  const watchlistViewerKey = viewerStoreKey(viewer.signedIn, shellViewer?.accountId ?? viewer.callsign, viewer.sessionIdentity);
+  const accountId = shellViewer?.accountId ?? null;
+  const watchlistViewerKey = viewerStoreKey(viewer.signedIn, accountId ?? viewer.callsign, viewer.sessionIdentity);
   const { desktopSession, accountFailure, headerActions, headerSession, previewAvatar } = useSocialHeader({
     pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
   });
-  const warmSettings = useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
+  const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
   const setSound = useSoundSwitch();
   const portfolio = useShellPortfolio({
     enabled: viewer.signedIn && !isHomePath(pathname) && !isLaunchOrProfile(pathname),
-    accountId: shellViewer?.accountId ?? null,
+    accountId,
     getAccessToken: viewer.getAccessToken,
   });
   const shared = useMemo(
     () => ({ state: portfolio.state, portfolio: portfolio.portfolio, refresh: portfolio.refresh }),
     [portfolio.state, portfolio.portfolio, portfolio.refresh],
   );
-  const unread = useUnreadNotificationsState({ accountId: shellViewer?.accountId ?? null, getAccessToken: viewer.getAccessToken });
-  const subscribeNotificationArrivals = useNotificationArrivals(shellViewer?.accountId ?? null, viewer.getAccessToken, unread.set);
+  const unread = useUnreadNotificationsState({ accountId, getAccessToken: viewer.getAccessToken });
+  const subscribeNotificationArrivals = useNotificationArrivals(accountId, viewer.getAccessToken, unread.set);
   // UI-14: a deposit landing or a withdrawal going out makes every balance read again ("balances move").
   const balances = useBalances(portfolio.refresh);
   // The balances go in: this hook runs above the BalancesProvider it would otherwise read.
