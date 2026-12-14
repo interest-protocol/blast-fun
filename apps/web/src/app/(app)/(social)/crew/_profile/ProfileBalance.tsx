@@ -20,7 +20,7 @@ import { portfolioQuery, walletIdentityQuery } from "#web/components/social/quer
 import { figureText, heroFigures, todayChange } from "#web/components/social/portfolio/portfolio-model.ts";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
-import { useMarkedHoldings } from "#web/components/social/profile/use-marked-holdings.ts";
+import { useMarkedHoldings, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
 import styles from "#web/components/social/profile/Profile.module.css";
 
 const ValueHistory = lazy(() => import("./ValueHistory"));
@@ -77,6 +77,7 @@ function WalletComparison({ selected, scope, token, active }: Readonly<{
   token: AccessTokenSource;
   active?: PortfolioSummary;
 }>) {
+  const preferences = usePositionPreferences();
   const read = useQuery({
     ...portfolioQuery(token, scope, false, selected === "all" ? undefined : selected),
     refetchInterval: query => query.state.data?.wallet_sync?.status === "syncing" && !query.state.error ? 15_000 : false,
@@ -89,7 +90,7 @@ function WalletComparison({ selected, scope, token, active }: Readonly<{
     {active ? <>{combined(active, summary)}<div className={styles.profilePair}>Active wallet</div><Allocation summary={active} /></> : null}
     <div className={styles.profilePair}>{selected !== "all" ? shortAddress(selected) : null}{label(summary, false)}</div>
     <Allocation summary={summary} />
-    <PositionList coins={coins} empty={<div className={styles.profilePair}>No other coins in this selection.</div>} />
+    <PositionList {...preferences} coins={coins} empty={<div className={styles.profilePair}>No other coins in this selection.</div>} />
   </section>;
 }
 

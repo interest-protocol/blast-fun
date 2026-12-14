@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { useShellPrefs, setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ProfileListEnd, ProfileListNote, ProfilePositionRow } from "./ProfileBoard.tsx";
@@ -21,13 +20,14 @@ function split(coins: readonly Position[]) {
 }
 
 /** The list itself: the rows this page shows, then its own end. */
-export function PositionList({ coins, action, empty }: Readonly<{
+export function PositionList({ coins, action, empty, hideSmallBalances, onHideSmallBalancesChange }: Readonly<{
   coins: readonly Position[];
   action?: (coin: DesktopPortfolioCoin) => ReactNode;
   empty: ReactNode;
+  hideSmallBalances: boolean;
+  onHideSmallBalancesChange: (hidden: boolean) => void;
 }>) {
   const [shown, setShown] = useState(PAGE);
-  const { hideSmallBalances } = useShellPrefs();
   const [query, setQuery] = useState("");
   const { big, small } = useMemo(() => split(coins.filter((coin) =>
     (coin.symbol + " " + coin.name).toLowerCase().includes(query.toLowerCase().trim()))), [coins, query]);
@@ -48,7 +48,7 @@ export function PositionList({ coins, action, empty }: Readonly<{
         <ProfileListEnd>
           {visible.length > shown ? <KitButton onClick={() => setShown(shown + PAGE)} size="sm" variant="line">Show more</KitButton> : null}
           {showSmall
-            ? <KitButton onClick={() => setShellPref("hideSmallBalances", !hideSmallBalances)} size="sm" variant="text">{hideSmallBalances ? "Show" : "Hide"} {small.length} small</KitButton>
+            ? <KitButton onClick={() => onHideSmallBalancesChange(!hideSmallBalances)} size="sm" variant="text">{hideSmallBalances ? "Show" : "Hide"} {small.length} small</KitButton>
             : null}
         </ProfileListEnd>
       ) : null}

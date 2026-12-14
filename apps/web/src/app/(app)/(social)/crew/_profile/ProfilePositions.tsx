@@ -16,7 +16,7 @@ import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { PositionCards } from "#web/components/blast-ui/blocks/profile/PositionCards.tsx";
 import type { Loadable } from "#web/components/social/profile/use-profile-data.ts";
 import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
-import { position, useMarkedHoldings } from "#web/components/social/profile/use-marked-holdings.ts";
+import { position, useMarkedHoldings, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
 
 export type PositionPortfolio = Pick<Portfolio, "coins" | "positions" | "hidden" | "retryHoldings" | "quickSell" | "holdingsMessage"> & Partial<Pick<Portfolio, "state" | "address">>;
 
@@ -28,6 +28,7 @@ function SellPosition({ name, control }: Readonly<{ name: string; control: Retur
 }
 
 export function OwnPositions({ portfolio, callsign, pnl }: Readonly<{ portfolio?: PositionPortfolio; callsign: string; pnl: Loadable<SocialPnl> }>) {
+  const preferences = usePositionPreferences();
   if (!portfolio) return <ProfileListNote>Connect a wallet to see positions.</ProfileListNote>;
   if (portfolio.positions === "unavailable") return <ProfileListNote>
     <DiagnosticText message={portfolio.holdingsMessage ?? diagnosticMessage("Positions unavailable.")} /> <KitButton size="xs" variant="text" onClick={portfolio.retryHoldings}>Try again</KitButton>
@@ -37,7 +38,7 @@ export function OwnPositions({ portfolio, callsign, pnl }: Readonly<{ portfolio?
     {portfolio.state?.status === "ready" ? <ProfileBalance summary={portfolio.state.summary} address={portfolio.address} hidden={portfolio.hidden} /> : null}
     {portfolio.address ? <ProfileListNote>Active wallet · {shortAddress(portfolio.address)}</ProfileListNote> : null}
     {!portfolio.hidden && pnl.status === "ready" ? <PositionCards callsign={callsign} coins={portfolio.coins} pnl={pnl.value} /> : null}
-    <PositionList
+    <PositionList {...preferences}
     action={(coin) => <SellPosition name={coin.symbol} control={portfolio.quickSell(coin.key)} />}
     coins={portfolio.coins.map((coin) => position(coin, portfolio.hidden))}
     empty={<ProfileListEnd><KitButtonLink href={HOME_PATH} size="lg" variant="primary">Find your first coin</KitButtonLink></ProfileListEnd>}
@@ -45,6 +46,7 @@ export function OwnPositions({ portfolio, callsign, pnl }: Readonly<{ portfolio?
 }
 
 export function PublicPositions({ name, portfolio, retry, hidden = false }: Readonly<{ name: string; retry?: () => void; hidden?: boolean; portfolio: Loadable<SocialPortfolio> }>) {
+  const preferences = usePositionPreferences();
   const snapshot = portfolio.status === "ready" ? portfolio.value : null;
   const sync = snapshot?.wallet_sync?.status;
   const { summary, coins } = useMarkedHoldings(sync === "ready" ? snapshot : null, hidden);
@@ -55,6 +57,6 @@ export function PublicPositions({ name, portfolio, retry, hidden = false }: Read
   if (!snapshot?.coins) return <ProfileListNote>Reading their positions…</ProfileListNote>;
   return <>
     {summary ? <PublicBalance summary={summary} snapshot={snapshot} /> : null}
-    <PositionList coins={coins} empty={<ProfileListNote>{name} has no other coins.</ProfileListNote>} />
+    <PositionList {...preferences} coins={coins} empty={<ProfileListNote>{name} has no other coins.</ProfileListNote>} />
   </>;
 }

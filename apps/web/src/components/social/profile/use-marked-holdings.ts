@@ -1,5 +1,6 @@
 "use client";
 
+import { useShellPrefs, setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import type { Position } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
@@ -21,4 +22,9 @@ export function useMarkedHoldings(snapshot: SocialPortfolio | null, hidden = fal
   const state = snapshot && !hidden ? liveSummary({ status: "ready", summary: shellPortfolioSummary(snapshot, new Map()) }, snapshot, prices, coinKey) : null;
   const coins = (snapshot?.coins ?? []).map(coin => position(liveCoin(coin, priceOf(prices, coin)), hidden));
   return { summary: state?.status === "ready" ? state.summary : null, coins };
+}
+
+export function usePositionPreferences() {
+  const { hideSmallBalances } = useShellPrefs();
+  return { hideSmallBalances, onHideSmallBalancesChange: (hidden: boolean) => setShellPref("hideSmallBalances", hidden) };
 }
