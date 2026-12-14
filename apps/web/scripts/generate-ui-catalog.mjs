@@ -59,7 +59,16 @@ function literalProperty(object, name) {
 }
 
 function readExamples(path, errors) {
-  const array = exportedArray(parse(path));
+  const source = parse(path);
+  // Server pages enumerate the examples. A client module would export an opaque reference.
+  for (const statement of source.statements) {
+    if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) break;
+    if (statement.expression.text === "use client") {
+      errors.push(`${path}: the catalog needs a server-readable array. Move interactive components into a sibling .example.client.tsx file.`);
+      return [];
+    }
+  }
+  const array = exportedArray(source);
   if (!array) {
     errors.push(`${path}: default-export an array of KitExample (\`export default examples\`)`);
     return [];
