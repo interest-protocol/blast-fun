@@ -187,6 +187,10 @@
             }
           ]
         },
+        "holder_wallet": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]{64}$"
+        },
         "average_buy_usd": {
           "oneOf": [
             {

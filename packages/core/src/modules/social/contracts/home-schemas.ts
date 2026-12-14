@@ -377,6 +377,7 @@ export const homePositionHolderSchema = z.strictObject({
   balance: z.string().regex(/^(0|[1-9][0-9]*)$/),
   share_bps: homeIntegerSchema.min(0).max(10000).nullable(),
   value_usd: z.xor([z.null(), z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/)]),
+  holder_wallet: z.string().regex(SUI_OBJECT_ID_PATTERN).optional(),
   average_buy_usd: z.xor([
     z.null(),
     z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/),
