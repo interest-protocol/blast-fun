@@ -22,9 +22,9 @@ import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-ava
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { ShellCorner } from "./ShellCorner.tsx";
 import { shellHeaderSession } from "./use-header-account-state.ts";
+import { ShellPhone } from "./ShellPhone";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
 
-import { CoinPhoneChrome } from "./CoinPhoneChrome";
 import { AccountAvatar } from "./AccountAvatar";
 import { AccountSwitchItems } from "./AccountSwitchItems";
 import type { RenderAvatar } from "#web/components/blast-ui/shell-avatar-renderer.ts";
@@ -166,9 +166,8 @@ function SocialShellContent({
     () => ({ state: portfolio.state, portfolio: portfolio.portfolio, refresh: portfolio.refresh }),
     [portfolio.state, portfolio.portfolio, portfolio.refresh],
   );
-  const accountId = shellViewer?.accountId ?? null;
-  const unread = useUnreadNotificationsState({ accountId, getAccessToken: viewer.getAccessToken });
-  const subscribeNotificationArrivals = useNotificationArrivals(accountId, viewer.getAccessToken, unread.set);
+  const unread = useUnreadNotificationsState({ accountId: shellViewer?.accountId ?? null, getAccessToken: viewer.getAccessToken });
+  const subscribeNotificationArrivals = useNotificationArrivals(shellViewer?.accountId ?? null, viewer.getAccessToken, unread.set);
   // UI-14: a deposit landing or a withdrawal going out makes every balance read again ("balances move").
   const balances = useBalances(portfolio.refresh);
   // The balances go in: this hook runs above the BalancesProvider it would otherwise read.
@@ -192,7 +191,7 @@ function SocialShellContent({
     <HeaderProfilePreview value={previewAvatar}>
     <HeaderExtrasProvider>
     <AppShell
-      phoneChrome={pathname?.startsWith("/coin/") ? <CoinPhoneChrome trading={trading} /> : null}
+      phoneChrome={<ShellPhone trading={trading} />}
       desktopHeader={
         <ShellDesktopHeader
           home={isHomePath(pathname)}

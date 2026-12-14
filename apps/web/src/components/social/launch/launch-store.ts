@@ -43,6 +43,8 @@ export type LaunchState = Readonly<{
   draftEpoch: number;
   /** Changes when the editor resets, not when it reconciles within the active session. */
   editorEpoch: number;
+  /** Discard inactive recipient inputs when clearing or undoing a draft. */
+  resetRevision: number;
   /** Creator edits, not price-driven amount fills. */
   editRevision: number;
   /** The route reopened before the owner or their outstanding saves settled. Hide the prior rail. */
@@ -123,12 +125,12 @@ export type LaunchState = Readonly<{
   receiptError?: string | null;
   /** Undefined while restoring progress, null if no paid step was found. */
   receipt?: Readonly<{ launchId: string | null; coinPublished?: boolean; unconfirmed?: boolean }> | null;
-  /** Advanced's state, here rather than in the card because pressing Launch opens the row holding the first error. */
+  /** Validation and Undo can reveal the relevant section. */
   advancedOpen: boolean;
   recipientOpen: boolean;
   returnToRecipient: boolean;
   missingCreatorX: string | null;
-  advancedRows: readonly LaunchAdvancedRow[];
+  advancedTab: LaunchAdvancedRow;
   descriptionOpen: boolean;
 }>;
 
@@ -169,6 +171,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     version: 0,
     draftEpoch: 0,
     editorEpoch: 0,
+    resetRevision: 0,
     editRevision: 0,
     reopening: false,
     draft,
@@ -208,7 +211,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     recipientOpen: false,
     returnToRecipient: false,
     missingCreatorX: null,
-    advancedRows: [],
+    advancedTab: "curve",
     descriptionOpen: false,
   };
 }
@@ -567,6 +570,7 @@ export function goToLaunchStep(step: LaunchStep): void {
 
 /** What a fresh coin replaced, so the undo can put all of it back. */
 export type LaunchDraftBefore = Readonly<{
+  panels: Pick<LaunchState, "advancedOpen" | "advancedTab" | "descriptionOpen" | "recipientOpen">;
   draft: LaunchDraft;
   images: LaunchDraftImages;
   logoFailed: boolean;
@@ -729,6 +733,7 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   // below without the store having changed a thing.
   if (!canRestartLaunchDraft(state) || !launchDraftStarted(state)) return null;
   const before: LaunchDraftBefore = {
+    panels: { advancedOpen: state.advancedOpen, advancedTab: state.advancedTab, descriptionOpen: state.descriptionOpen, recipientOpen: state.recipientOpen },
     draft: state.draft, draftId: state.draftId, accountId: state.accountId, draftEpoch: state.draftEpoch,
     images: { logoUrl: state.logoUrl, cover: state.cover }, logoFailed: state.logoFailed,
     amountsFor: state.amountsFor, amountsTyped: state.amountsTyped,
@@ -744,7 +749,9 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   if (!sameLaunchDraft(state.draft, next)) return null;
   if (before.images.logoUrl || before.images.cover) stageLaunchImages({ logoUrl: null, cover: null });
   launchStore.set({
+    advancedOpen: false, advancedTab: "curve", descriptionOpen: false, recipientOpen: false,
     logoFailed: false, amountsFor: next.quote_type, amountsTyped: false, suggestedQuote: null, touched: new Set(), reviewed: false,
+    resetRevision: state.resetRevision + 1,
     pendingReset: state.dirty ? crypto.randomUUID() : null,
   });
   setLaunchStep("coin");
@@ -773,7 +780,8 @@ export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
   if (!sameLaunchDraft(state.draft, before.draft)) return false;
   if (before.images.logoUrl || before.images.cover) stageLaunchImages(before.images);
   launchStore.set({
-    logoFailed: before.logoFailed, amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, suggestedQuote: null, touched: before.touched, reviewed: before.reviewed,
+    resetRevision: state.resetRevision + 1,
+    ...before.panels, logoFailed: before.logoFailed, amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, suggestedQuote: null, touched: before.touched, reviewed: before.reviewed,
     pendingReset: null,
   });
   setLaunchStep(before.step);
@@ -788,9 +796,9 @@ export function reviewLaunch(issues: readonly LaunchIssue[]): void {
   const row = issues.map(advancedRowOfIssue).find((key) => key !== null) ?? null;
   launchStore.set({
     reviewed: true,
-    descriptionOpen: state.descriptionOpen || issues.some(issue => issue.path === "description"),
-    recipientOpen: state.recipientOpen || issues.some(isCreatorRecipientIssue),
-    ...(row ? { advancedOpen: true, advancedRows: [...new Set([...state.advancedRows, row])] } : {}),
+    descriptionOpen: state.descriptionOpen || issues.some(issue => issue.path === "description" || issue.section === "details"),
+    recipientOpen: state.recipientOpen || issues.some(issue => issue.section === "fees"),
+    ...(row ? { advancedOpen: true, advancedTab: row } : {}),
   });
   // Not `goToLaunchStep`: that pushed `#curve` and scrolled the page to the
   // top, which on a phone left the row it had just opened a thousand pixels
@@ -838,22 +846,13 @@ function reducedMotion(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** Advanced's three rows, in the order the card draws them. */
-export type LaunchAdvancedRow = "curve" | "pool" | "fees";
+export type LaunchAdvancedRow = "curve" | "supply" | "pool";
 
-/** Which row holds a field, so an error can open the row it is in. */
 export function advancedRowOfIssue(issue: LaunchIssue): LaunchAdvancedRow | null {
-  if (isCreatorRecipientIssue(issue)) return null;
-  if (issue.section === "curve" || issue.section === "split") return "curve";
+  if (issue.section === "split" || issue.path === "decimals" || issue.path === "sell_burn_bps") return "supply";
+  if (issue.section === "curve" && issue.path !== "quote_type") return "curve";
   if (issue.section === "pool") return "pool";
-  if (issue.section === "fees") return "fees";
   return null;
-}
-
-/** Siblings stay open so their height never disappears above the tapped row. */
-export function toggleLaunchAdvancedRow(key: LaunchAdvancedRow): void {
-  const rows = state.advancedRows;
-  launchStore.set({ advancedRows: rows.includes(key) ? rows.filter(row => row !== key) : [...rows, key] });
 }
 
 /** Follows the URL's step on load, back and forward. */

@@ -330,12 +330,9 @@
   .chart[data-compact-chart] { --kline-grow: clamp(0rem, 100dvh - 60rem, 14rem); }
 }
 /*
- * A phone's chart is the screen less the rows around it and the safe areas, up to 520 px; the
- * price pane takes the change from its 428 px plot (kline-model `plotHeightFor`). `--coin-chart-chrome`
- * is those rows at a 390 px phone (368 px at its 16 px root): 234 px above the plot on a bonding coin (the
- * shell header, the back row with the balance, the coin's row, the price row), the 52 px controls row under
- * it, and the Trade dock (81 px; a coin page has no tab bar, AppShell). It is in rem, as those rows grow with
- * the root text on a wider phone.
+ * Use the available phone height after the header, coin identity, controls,
+ * return tiles and trade dock. The shared navigation includes the bottom safe area.
+ * The live measurement replaces this initial estimate after layout.
  * `svh` is the screen with the browser's bars shown, and it holds still while they slide, so scrolling
  * never resizes the chart. On the coin page the return tiles follow the plot.
  * The query is the chart's phone layout (`useMobileChartLayout`), so a touch screen wider than 760 px sizes the same way.
@@ -355,7 +352,7 @@
     /* Show the first row of market figures above Trade when height permits. */
     --coin-chart-dock-gap: clamp(.5rem, 100svh - 850px, 4.5rem);
     /* Reserve an initial height before the trade bar and preceding rows are measured. */
-    --coin-chart-dock-chrome: calc(29rem + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+    --coin-chart-dock-chrome: calc(24.5rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
   }
 }
 

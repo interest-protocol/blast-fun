@@ -48,7 +48,7 @@
 
 /* React streams the board through a hidden container. Keep the shell until its Launch is revealed. */
 .homeHeaderFallback { grid-column: 1 / -1; grid-row: 1; }
-.homeHeaderPhone { display: none; }
+.homeHeaderPhone, .phoneChrome { display: none; }
 .shell[data-home-header] > :is(.topbar, .tabbar) { display: none; }
 .shell[data-home-header] :global([data-phone-home]:not(:has([data-header-launch]:not([hidden], [hidden] *)))) { display: none; }
 
@@ -785,14 +785,12 @@
 }
 
 /*
- * Phones (Mobile board): an 18px gutter, one 52px header row (the helmet,
- * notifications, account), wallet controls on the coin page and a glass tab bar
- * floating 12px over the bottom edge.
+ * Phones share the 60px Home header and floating navigation. The content
+ * gutter belongs to each page. The navigation clears the bottom safe area.
  */
 @media (max-width: 760px) {
   .shell,
   :global([data-aside="collapsed"]) .shell[data-home] {
-    --shell-phone-nav-height: calc(3.75rem + max(0.75rem, env(safe-area-inset-bottom, 0px)));
     display: block;
     padding-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px)) max(var(--page-gutter), env(safe-area-inset-right, 0px));
     padding-top: env(safe-area-inset-top, 0px);
@@ -801,11 +799,18 @@
   .rail { display: none; }
   /* Reserve the floating tab bar's height. */
   .main, .shell[data-no-aside] .main { padding: 0 0 calc(var(--shell-phone-nav-height) + 1rem); }
-  /* Coin uses Home's phone navigation. The trading controls sit one level above it. */
-  .shell:has([data-coin-phone]) {
+  /* The coin trade dock and the Launch action sit above the same floating navigation. */
+  .shell {
+    --shell-header-height: 3.75rem;
+    --shell-topbar-height: var(--shell-header-height);
     --shell-phone-nav-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   }
-  .shell:has([data-coin-phone]) > :is(.topbar, .tabbar) { display: none; }
+  .shell > .phoneChrome { display: contents; }
+  .phoneChrome > :global([data-shell-topbar]) {
+    margin-inline: calc(-1 * var(--page-gutter));
+  }
+  .shell:has(:global(.presale-discovery)) .phoneChrome > :global([data-shell-topbar]) { grid-column: 1; grid-row: 1; }
+  .shell:has(:global(.presale-discovery)) .phoneChrome ~ .main { padding-bottom: calc(var(--shell-phone-nav-height) + 1rem); }
 
   /* Keep discovery content in a scrollport above the navigation, at every scroll position. */
   .shell:has(:global(.presale-discovery)) {
@@ -823,7 +828,6 @@
   .shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) :is(.topbar, .tabbar) { display: none; }
   .shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) .main { padding-bottom: 0; }
 
-  .shell { --shell-header-height: 3.75rem; }
   .topbar {
     flex-wrap: wrap;
     justify-content: flex-start;
@@ -841,7 +845,9 @@
   /* Keep the tap targets around the bare bell and avatar. */
   .topbar .nb[data-ui-size] { --control-height: max(44px, 2.75rem); --control-radius: 50%; margin-inline-start: 0.5rem; color: var(--ink-2); }
   .topbar .nb[data-ui-size], .topbar button.topbarAvatar[aria-haspopup] { background: transparent; box-shadow: none; }
-  .topbar .searchTool { display: none; }
+  /* Search lives in the tab bar; the pill sits beside the bell (a coin page shows its own).
+     A coin page hides the tab bar, so its header keeps Search. */
+  .shell:not(:has([data-coin-page])) .topbar .searchTool { display: none; }
   .topbar .accountBalance { min-width: 0; height: max(44px, 2.75rem); margin-inline-end: 0.25rem; }
   .topbar .balancePlaceholder { width: 4.5rem; }
   .shell:has([data-coin-page]) .topbar .accountBalance { display: none; }
@@ -874,7 +880,10 @@
   }
   /* A page that reads long (useTabBarAutoHide) slides the bar away while the reader scrolls down; focus brings it back. */
   /* Keyboard focus in the bar brings it back, and docked page bars follow the same selector. */
-  :global(html[data-tabbar="hidden"]:not(:has([data-shell-tabbar] :focus-visible))) .tabbar { transform: translateY(calc(100% + 1.5rem)); }
+  .phoneChrome :global([data-shell-tabbar]) { transition: transform var(--t3) var(--ease-drawer); }
+  :global(html[data-tabbar="hidden"]:not(:has([data-shell-tabbar] :focus-visible))) .shell :global([data-shell-tabbar]) {
+    transform: translateY(calc(100% + 1.5rem + env(safe-area-inset-bottom, 0px)));
+  }
 
   /* Each cell is a 48px tile with a 24px icon; its name is the button's label. */
   .tabbar .tabSwap,
@@ -924,7 +933,7 @@
 /* Reduced motion: a press is `transform: none; opacity: .7` (OA-31), never a scale. */
 @media (prefers-reduced-motion: reduce) {
   .asideLayer { transition-delay: 0s !important; transform: none !important; }
-  .tabbar { transition: none; }
+  .tabbar, .phoneChrome :global([data-shell-tabbar]) { transition: none; }
   .balancePopup { transition: opacity var(--t1) linear; }
   .balancePopup[data-starting-style],
   .balancePopup[data-ending-style] { transform: none; }
