@@ -14,6 +14,7 @@ import {
   TRADE_LAUNCH_ID,
   TRADE_MEME_TYPE,
 } from "../../../../../../core/test/fixtures/launchpad/trade/trade-fixtures.ts";
+import { marketCoverage } from "./coverage.ts";
 import { createSignalEngine } from "./engine.ts";
 import { mainnet, observe, popular, pump } from "./source-codec.ts";
 import { createMarketSource, type MarketBatch } from "./source.ts";
@@ -443,4 +444,125 @@ test("a failed delivery does not advance the checkpoint cursor", async () => {
   assert.equal((await receive(signed(checkpoint(2)))).status, 503);
   failed = false;
   assert.equal((await receive(signed(checkpoint(2)))).status, 202);
+});
+
+test("a failed signed checkpoint fences rewinds and replacements until an exact retry", async () => {
+  const attempts: MarketBatch[] = [];
+  const receive = createMarketSource({
+    token,
+    signingKey,
+    previous: 1,
+    async accept(batch) {
+      attempts.push(batch);
+      if (attempts.length === 1) throw new Error("storage");
+    },
+  });
+  const frame = checkpoint(4);
+  assert.equal((await receive(signed(frame))).status, 503);
+  assert.equal((await receive(signed(checkpoint(3)))).status, 409);
+  assert.equal((await receive(signed({ ...frame, complete: false }))).status, 409);
+  assert.equal((await receive(signed({ ...checkpoint(5), timestampMs: now - 1 }))).status, 409);
+  assert.equal((await receive(signed(frame))).status, 202);
+  assert.equal((await receive(signed(frame))).status, 409);
+  assert.equal((await receive(signed(checkpoint(5)))).status, 202);
+  assert.deepEqual(
+    attempts.map(({ checkpoint, gap }) => [checkpoint, gap]),
+    [
+      [4, true],
+      [4, true],
+      [5, false],
+    ],
+  );
+});
+
+test("the next signed frame retries the failed one first and preserves coverage", async () => {
+  const attempts: MarketBatch[] = [];
+  const receive = createMarketSource({
+    token,
+    signingKey,
+    previous: 1,
+    async accept(batch) {
+      attempts.push(batch);
+      if (attempts.length < 3) throw new Error("storage");
+    },
+  });
+  assert.equal((await receive(signed(checkpoint(2)))).status, 503);
+  assert.equal((await receive(signed(checkpoint(3)))).status, 503);
+  assert.equal((await receive(signed(checkpoint(3)))).status, 202);
+  assert.deepEqual(
+    attempts.map(({ checkpoint, gap }) => [checkpoint, gap]),
+    [
+      [2, false],
+      [2, false],
+      [2, false],
+      [3, false],
+    ],
+  );
+});
+
+test("an expired failed frame is a gap and never retried", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const attempts: MarketBatch[] = [];
+  const receive = createMarketSource({
+    token,
+    signingKey,
+    previous: 1,
+    async accept(batch) {
+      attempts.push(batch);
+      if (attempts.length === 1) throw new Error("storage");
+    },
+  });
+  assert.equal((await receive(signed(checkpoint(2)))).status, 503);
+  t.mock.timers.tick(15001);
+  assert.equal((await receive(signed({ ...checkpoint(3), timestampMs: Date.now() }))).status, 202);
+  assert.deepEqual(
+    attempts.map(({ checkpoint, gap }) => [checkpoint, gap]),
+    [
+      [2, false],
+      [3, true],
+    ],
+  );
+});
+
+test("receiver coverage counts commits across intervals, including a recovered write", async (t) => {
+  const logs: string[] = [];
+  t.mock.method(console, "info", (line: string) => logs.push(line));
+  t.mock.timers.enable({ apis: ["Date"], now });
+  let fail = true;
+  const coverage = marketCoverage(async (batch) => {
+    if (batch.checkpoint === 11 && fail) {
+      fail = false;
+      throw new Error("storage");
+    }
+  });
+  const receive = createMarketSource({ token, signingKey, accept: coverage.commit });
+  const post = async (n: number, complete = true) =>
+    (await receive(signed({ ...checkpoint(n), complete }))).status;
+  const report = () => {
+    coverage.report();
+    const data = JSON.parse(logs.at(-1)!);
+    assert.equal(data.metric, "telegram.market.coverage");
+    return [
+      data.accepted,
+      data.missing,
+      data.incomplete,
+      data.failures,
+      data.lastCheckpoint,
+      data.ageMs,
+    ];
+  };
+  assert.deepEqual(report(), [0, 0, 0, 0, null, null]);
+  assert.equal((await receive(signed({ ...checkpoint(8), version: 1 }))).status, 202);
+  assert.equal((await receive(signed(checkpoint(9), "invalid"))).status, 401);
+  assert.equal(await post(10), 202);
+  assert.equal(await post(11), 503);
+  assert.deepEqual(report(), [1, 0, 0, 1, 10, 0]);
+  assert.equal(await post(12), 202);
+  assert.equal(await post(12), 409);
+  assert.deepEqual(report(), [2, 0, 0, 0, 12, 0]);
+  assert.equal(await post(16, false), 202);
+  assert.deepEqual(report(), [1, 3, 1, 0, 16, 0]);
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(report(), [0, 0, 0, 0, 16, 60_000]);
+  assert.ok(logs.every((line) => !line.includes("fixture") && !line.includes(signingKey)));
 });

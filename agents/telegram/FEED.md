@@ -17,6 +17,22 @@ The existing writer supports signed version 2 market observations for the privat
 
 The writer offers each live checkpoint to a separate four-slot queue and HTTP client for each recipient. The Telegram destination gets no launch-only envelopes. Credentials, queues and failures are isolated. A full queue or a failed two-second POST can lose a frame. Quiet checkpoints still advance the watermark. The [receiver](../../packages/server/src/modules/social/telegram/signals/source.ts) authenticates the bearer and HMAC before parsing the inner frame, rejects stale or replayed checkpoints, and reports missing or incomplete coverage to the signal engine. Gaps reset rolling windows. See [market signals](README.md#market-signals) for the supported events and alert limits.
 
+## Check delivery and recovery
+
+The enabled listener emits `telegram.market.coverage` every minute and once after pending writes drain on shutdown. The counts reset after each report. The last checkpoint survives across reports in the same process.
+
+| Field | Interpretation |
+| --- | --- |
+| `accepted` | Signed v2 checkpoints the signal engine finished processing, including quiet checkpoints. A recovered write can advance two checkpoints in one request. |
+| `missing` | Skipped checkpoint numbers between successive commits. The first commit establishes a baseline. No estimate spans a restart. |
+| `incomplete` | Accepted frames with incomplete source or projected event coverage. |
+| `failures` | Failed attempts to process a projected batch, including failures later recovered. Invalid requests never enter this count. |
+| `lastCheckpoint`, `ageMs` | Last committed number and time since its chain timestamp. Both are null before the first commit. A negative age indicates clock skew. |
+
+Investigate a rising age, a missing report or any loss of coverage before relying on alerts. Check the writer for dropped offers and failed requests. Verify actual Telegram delivery separately.
+
+After an ambiguous write, the listener keeps one projected frame in memory. An exact retry or the next valid checkpoint retries that frame while it is fresh. Conflicting replacements and rewinds receive 409. Database uniqueness prevents duplicate jobs. After 15 seconds a newer frame starts a new window. A stale signal cannot start a paper schedule, even if it expired while waiting for the account lock. A conditional schedule that expired before its first tick waits for a new qualifying signal. Existing schedules keep their original intervals.
+
 ## Local verification
 
 Exercise the signed path with fixtures from the repository root with dependencies installed.

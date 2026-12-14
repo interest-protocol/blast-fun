@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { autocommitRead, withTransaction } from "@blast/core/modules/database/transaction.ts";
-import { eventSchema, waitsForPrice } from "./schema.ts";
+import { eventSchema, MARKET_FRESH_MS, waitsForPrice } from "./schema.ts";
 import {
   CURRENT,
   LINK,
@@ -17,6 +17,12 @@ import type { MarketEvent, SignalJob, SignalStore } from "./types.ts";
 type Jobs = Pick<SignalStore, "enqueue" | "claim" | "current" | "defer" | "finish">;
 const JOB_COLUMNS = "(grant_id, rule_id, match_key, event, reason, tick, due_at)";
 const NOTIFY = "r.body #>> '{action,kind}' = 'notify'";
+// Both statements run after acquiring the grant lock. Use one database
+// timestamp for the receipt and scheduling decision, even at the boundary.
+const FRESH_EVENT = `abs(extract(epoch FROM statement_timestamp()) * 1000 - ($5::jsonb->>'at')::bigint) <= ${MARKET_FRESH_MS}`;
+const EXPIRED_START = `j.tick = 1 AND j.event IS NOT NULL AND NOT (${NOTIFY})
+  AND (r.body #>> '{action,count}')::integer > 1
+  AND abs(extract(epoch FROM statement_timestamp()) * 1000 - (j.event->>'at')::bigint) > ${MARKET_FRESH_MS}`;
 // A due paper tick outranks any notification in the same chat, except
 // one already being delivered. Future ticks never block current alerts.
 const READY = `FROM social_telegram_signal_jobs q
@@ -101,6 +107,7 @@ export function jobs(pool: Pool, grant: ReturnType<typeof grants>): Jobs {
           SELECT r.grant_id, r.id, $4, $5::jsonb, $6, 1, clock_timestamp()
           FROM social_telegram_signal_rules r
           WHERE r.grant_id = $1 AND r.id = $2 AND (${RULE}) = $3::jsonb AND ${LISTENING}
+            AND (${NOTIFY} OR ${FRESH_EVENT})
             AND (${NOTIFY} OR NOT EXISTS (
               SELECT 1 FROM social_telegram_signal_jobs prior
               WHERE prior.rule_id = r.id
@@ -186,16 +193,19 @@ export function jobs(pool: Pool, grant: ReturnType<typeof grants>): Jobs {
       const { action } = job.rule;
       if (waitForMatch && (!job.event || job.tick !== 1 || !waitsForPrice(job.rule))) return false;
       return grant.locked(job.link, false, async (db) => {
-        const finished = await db.write<{ reason: string }>(
+        const finished = await db.write<{ reason: string; expired: boolean }>(
           "social_telegram_signal_jobs",
           `
           UPDATE social_telegram_signal_jobs AS j
-          SET result = $11, finished_at = clock_timestamp(), lease_id = NULL, lease_until = NULL
+          SET result = CASE WHEN ${EXPIRED_START} THEN 'Skipped · signal expired before schedule start' ELSE $11 END,
+              finished_at = clock_timestamp(), lease_id = NULL, lease_until = NULL
           FROM social_telegram_signal_rules r, social_telegram_links l
-          WHERE ${LEASE} RETURNING j.reason`,
+          WHERE ${LEASE} RETURNING j.reason, (${EXPIRED_START}) AS expired`,
           [...values(job), result],
         );
-        if (!finished.rowCount) return false;
+        // A newly expired first signal cannot authorize later DCA ticks.
+        // Keep listening for a fresh match and suppress the stale receipt.
+        if (!finished.rowCount || finished.rows[0].expired) return false;
         // A missed price records the attempt but consumes no simulated fill.
         // Enqueue will require a new event from a strictly later checkpoint.
         if (waitForMatch) return true;

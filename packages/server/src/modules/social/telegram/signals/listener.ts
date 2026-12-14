@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage } from "node:http";
 
+import { marketCoverage } from "./coverage.ts";
 import { createMarketSource, type MarketBatch } from "./source.ts";
 
 const host = "127.0.0.1";
@@ -58,7 +59,11 @@ export async function startListener(
   ) {
     throw new Error("Invalid market listener configuration");
   }
-  const receive = createMarketSource({ token, signingKey, baseUrl, accept });
+  const coverage = marketCoverage(accept);
+  const receive = createMarketSource({ token, signingKey, baseUrl, accept: coverage.commit });
+  // The writer can time out and close its socket before projection or
+  // storage settles. Draining sockets alone would release the pool too soon.
+  const pending = new Set<Promise<void>>();
   const server = createServer(
     {
       maxHeaderSize: 8192,
@@ -68,7 +73,7 @@ export async function startListener(
       keepAliveTimeout: 2000,
     },
     (request, response) => {
-      void dispatch(request, receive)
+      const task = dispatch(request, receive)
         .catch(() => 500)
         .then((status) => {
           if (response.destroyed) return;
@@ -76,6 +81,9 @@ export async function startListener(
           response.writeHead(status, { "cache-control": "no-store", "content-length": "0" });
           response.end();
         });
+      pending.add(task);
+      const done = () => pending.delete(task);
+      void task.then(done, done);
     },
   );
   server.maxConnections = 8;
@@ -84,10 +92,16 @@ export async function startListener(
     server.once("error", () => reject(new Error("Market listener unavailable")));
     server.listen({ host, port: Number(port), exclusive: true }, resolve);
   });
+  const timer = setInterval(coverage.report, 60_000);
+  timer.unref();
   let closing: Promise<void> | undefined;
   return () =>
     (closing ??= new Promise<void>((resolve) => {
       server.close(() => resolve());
       server.closeIdleConnections();
+    }).then(async () => {
+      await Promise.allSettled(pending);
+      clearInterval(timer);
+      coverage.report();
     }));
 }

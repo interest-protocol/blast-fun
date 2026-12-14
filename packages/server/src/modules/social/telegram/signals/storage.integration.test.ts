@@ -354,6 +354,50 @@ test("Telegram signals and durable delivery as blast_web", { skip }, async (t) =
     },
   );
 
+  await t.test(
+    "a stale first match never starts DCA and the next fresh event still qualifies",
+    async () => {
+      const user = await connect(b, y, "67890");
+      const {
+        rule: { id },
+      } = await approve(user, paper);
+      await admin.query(
+        "UPDATE social_telegram_signal_rules SET effective_at = now() - interval '1 minute' WHERE id = $1",
+        [id],
+      );
+      const rule = await store.get(user, id);
+      assert.ok(rule);
+      const plan = { link: user, rule };
+      assert.equal(await store.enqueue(plan, event(rule), "stale", "stale"), false);
+      const fresh = { ...event(rule), at: Date.now(), checkpoint: 11 };
+      assert.ok(await store.enqueue(plan, fresh, "match", "match"));
+      // Simulate the event aging while it waits for its first delivery.
+      await admin.query(
+        "UPDATE social_telegram_signal_jobs SET event = jsonb_set(event,'{at}',to_jsonb($2::bigint)) WHERE rule_id = $1",
+        [id, rule.createdAt + 100],
+      );
+      const [late] = await second.claim(1);
+      assert.equal(await second.finish(late, "would start schedule"), false);
+      assert.deepEqual(await store.history(user), [
+        "Skipped · signal expired before schedule start",
+      ]);
+      assert.deepEqual(await store.activeScopes?.(), [watch.scope]);
+      assert.equal(await store.enqueue(plan, fresh, "replay", "replay"), false);
+      assert.ok(
+        await store.enqueue(plan, { ...event(rule), at: Date.now(), checkpoint: 12 }, "new", "new"),
+      );
+      const [start] = await store.claim(1);
+      assert.equal(start.tick, 1);
+      assert.ok(await store.finish(start, "fresh start"));
+      const pending = await admin.query(
+        "SELECT tick FROM social_telegram_signal_jobs WHERE rule_id = $1 AND finished_at IS NULL",
+        [id],
+      );
+      assert.deepEqual(pending.rows, [{ tick: 2 }]);
+      assert.ok(await pairing.revoke(user.grantId));
+    },
+  );
+
   await t.test("first match starts one paper schedule, never a burst of missed ticks", async () => {
     const plan = await approve(alice, paper);
     const matches = await Promise.all(

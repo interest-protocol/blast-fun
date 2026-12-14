@@ -2,6 +2,9 @@ import { z } from "zod";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import type { Condition, MarketEvent, Rule, SavedRule } from "./types.ts";
 
+export const MARKET_FRESH_MS = 15_000;
+export const freshMarketTime = (at: number) => Math.abs(Date.now() - at) <= MARKET_FRESH_MS;
+
 const address = z.string().regex(SUI_OBJECT_ID_PATTERN);
 const venue = z.enum(["blast", "suipump", "popular"]);
 const symbol = z.string().regex(/^[A-Za-z0-9_….-]{1,128}$/u);

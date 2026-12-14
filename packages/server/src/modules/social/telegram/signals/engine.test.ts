@@ -149,6 +149,58 @@ test("retry keeps a first-window crossing after a write error, and paper takes p
   assert.equal(calls.grants.length, 51);
 });
 
+test("a pending write cannot rewind the matcher or start a paper plan after expiry", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: at });
+  const { accept, calls, healthy } = setup([sub(1, { kind: "smartBuy" }, buy)]);
+  await accept(batch(4));
+  calls.fail = true;
+  await assert.rejects(accept(batch(5, [event])));
+  calls.fail = false;
+  t.mock.timers.tick(15001);
+  const next = { ...batch(6, [{ ...event, id: "fresh", at: Date.now() }]), at: Date.now() };
+  await accept(next);
+  assert.equal(healthy(), false);
+  assert.deepEqual(calls.grants, []);
+  await accept({ ...batch(7, [{ ...event, id: "eligible", at: Date.now() }]), at: Date.now() });
+  assert.equal(healthy(), true);
+  assert.deepEqual(calls.grants, ["1"]);
+});
+
+test("a retry can expire while checking eligibility, without losing the alert", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: at });
+  const plan = sub(2, { kind: "smartBuy" }, buy);
+  const alert = sub(1);
+  plan.link = alert.link;
+  const writes: string[] = [];
+  let first = true;
+  const { accept } = createSignalEngine({
+    smart: new Set([wallet]),
+    access: {
+      async deliveryAccess() {
+        if (first) {
+          first = false;
+          throw new Error("temporarily unavailable");
+        }
+        t.mock.timers.tick(100);
+        return "ready";
+      },
+    },
+    store: {
+      subscriptions: async () => [alert, plan],
+      async enqueue({ rule }) {
+        writes.push(rule.action.kind);
+        return true;
+      },
+    },
+  });
+  await accept(batch(1));
+  const match = batch(2, [event]);
+  await assert.rejects(accept(match));
+  t.mock.timers.tick(14950);
+  await accept(match);
+  assert.deepEqual(writes, ["notify"]);
+});
+
 test("only fresh trading notifications offer an explicit paper preview", async () => {
   const { createDelivery } = await import("./delivery.ts");
   const jobs = [

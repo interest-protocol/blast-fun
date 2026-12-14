@@ -2,7 +2,7 @@ import { LRUCache } from "lru-cache";
 import type { TrialStore } from "../trial-store.ts";
 import { matchEvent, type Fanout } from "./fanout.ts";
 import { createMatcher } from "./matcher.ts";
-import { eventSchema } from "./schema.ts";
+import { eventSchema, freshMarketTime } from "./schema.ts";
 import type { MarketBatch } from "./source.ts";
 import type { MarketEvent, SignalStore, Subscription } from "./types.ts";
 
@@ -96,8 +96,10 @@ export function createSignalEngine({ store, access, smart }: Tools) {
     await bounded([...frame.byGrant.values()], async ({ orders, alerts }) => {
       const hits = [...orders.values(), ...alerts];
       if ((await access.deliveryAccess(hits[0].subscription.link)) === "denied") return;
-      for (const { event, subscription, key, reason } of hits)
+      for (const { event, subscription, key, reason } of hits) {
+        if (subscription.rule.action.kind !== "notify" && !freshMarketTime(event.at)) continue;
         await store.enqueue(subscription, event, key, reason);
+      }
     });
     for (const id of frame.ids) seen.set(id, true);
     last = frame.checkpoint;
@@ -112,9 +114,19 @@ export function createSignalEngine({ store, access, smart }: Tools) {
     try {
       // Preserve the evaluated crossings on an ambiguous database failure.
       // Unique job keys make replay of the same writes safe.
-      if (retry && retry.checkpoint !== batch.checkpoint) {
-        await commit(retry);
-        retry = undefined;
+      if (retry) {
+        if (batch.checkpoint < retry.checkpoint || batch.at < retry.at)
+          throw new Error("Unordered market retry");
+        if (!freshMarketTime(retry.at)) {
+          // Partial writes have unique job keys, but the remaining crossings
+          // are stale. The next frame must start a new observation window.
+          if (batch.checkpoint === retry.checkpoint) throw new Error("Expired market retry");
+          retry = undefined;
+          batch = { ...batch, gap: true };
+        } else if (retry.checkpoint !== batch.checkpoint) {
+          await commit(retry);
+          retry = undefined;
+        }
       }
       retry ??= await prepare(batch);
       await commit(retry);
@@ -131,6 +143,6 @@ export function createSignalEngine({ store, access, smart }: Tools) {
   return {
     accept,
     invalidate: () => cache.clear(),
-    healthy: () => healthyAt > 0 && Math.abs(Date.now() - healthyAt) <= 15000,
+    healthy: () => healthyAt > 0 && freshMarketTime(healthyAt),
   };
 }
