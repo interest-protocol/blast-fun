@@ -11,7 +11,7 @@ import type { FocusEvent, ReactNode } from "react";
 
 import { RouteLink as Link } from "../../NavigationLink.tsx";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
-import { KitPopover, KitPopoverTrigger, KitPopoverPopup, KitPopoverTitle } from "../../kit/KitPopover.tsx";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { useBefore } from "../home/use-before.ts";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { Tile } from "../../kit/Tile.tsx";
@@ -123,7 +123,7 @@ export function ProfileRecord({
       </div>
       {second ? <div className={styles.second}>{second}</div> : null}
       {note ? <p className={styles.note}>{note}</p> : null}
-      {claim ? <div className={styles.claim}>{claim}</div> : null}
+      {claim}
       {details}
     </section>
   );
@@ -131,7 +131,7 @@ export function ProfileRecord({
 
 /** "To claim $32.00", then the action that takes it. */
 export function ProfileClaimRow({ total, action }: Readonly<{ total: ReactNode; action: ReactNode }>) {
-  return <><span className={styles.claimSpace}>Presale claims <b>{total}</b></span>{action}</>;
+  return <div className={styles.claim}><span className={styles.claimSpace}>Presale claims <b>{total}</b></span>{action}</div>;
 }
 
 /** The sections row: the tab switch, and the list's own switch beside it. */
@@ -170,14 +170,16 @@ function RowGain({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
   const text = gain ? `${SIGN[gain.dir]}${gain.amount} · ${gain.pct}` : null;
   const before = useBefore({ tick: gain?.tick, change: text === null ? null : { text }, marketCap: null });
   if (gain && text) return <Delta before={before.change} dir={gain.dir} digits flash text={text} tick={gain.tick ?? 0} />;
-  const missing = coin.gainMissing ?? {};
-  const said = <span className={styles.none}>{missing.text ?? "—"}</span>;
-  return missing.note ? <KitPopover>
-    <KitPopoverTrigger aria-label={"Why is " + coin.symbol + " gain unavailable?"} className={styles.explain}>{said}</KitPopoverTrigger>
-    <KitPopoverPopup placement="above-end" className={styles.reason}>
-      <KitPopoverTitle>{missing.note}</KitPopoverTitle>
-    </KitPopoverPopup>
-  </KitPopover> : said;
+  return coin.gainMissing?.text ? <span className={styles.none}>{coin.gainMissing.text}</span> : null;
+}
+
+function PositionValue({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
+  const note = coin.gainMissing?.note;
+  if (!note) return <b>{coin.value}</b>;
+  return <KitPopover>
+    <KitPopoverTrigger aria-label={coin.value + ". Why is " + coin.symbol + " gain unavailable?"} className={styles.explain}>{coin.value}</KitPopoverTrigger>
+    <KitPopoverNote>{note}</KitPopoverNote>
+  </KitPopover>;
 }
 
 /**
@@ -197,7 +199,7 @@ export function ProfilePositionRow({ coin, action, holding }: Readonly<{
       <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
       <RowName coin={coin} holding={holding} />
       <span className={styles.fig}>
-        {coin.value ? <><b>{coin.value}</b><RowGain coin={coin} /></> : null}
+        {coin.value ? <><PositionValue coin={coin} /><RowGain coin={coin} /></> : null}
       </span>
       {action ? <span className={styles.rowAct}>{action}</span> : null}
     </div>

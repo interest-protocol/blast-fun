@@ -512,6 +512,7 @@ A popover (Wallet, Sound, Filters): non-modal, closes on outside press and Escap
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `popover-note` | Value explanation | both |
 | `menu-account` | Account menu | desktop |
 
 ### KitSheet
@@ -1703,9 +1704,11 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `profile-pnl-ranges` | Wallet periods and claim | both |
+| `profile-pnl-without-period` | Lifetime result only | both |
 | `profile-pnl-public` | Public record | both |
 | `profile-pnl-hidden` | Hidden amounts | both |
 | `profile-pnl-pending` | Reading the record | both |
+| `profile-claim-only` | Known claim without trading results | both |
 | `profile-pnl-error` | Record unavailable | both |
 | `profile-pnl-zero` | Break even | both |
 

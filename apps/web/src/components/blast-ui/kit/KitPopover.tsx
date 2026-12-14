@@ -9,6 +9,8 @@ import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { CloseIcon } from "./icons-overlay.tsx";
+import { PopoverSurface } from "../Popover.tsx";
+import styles from "./KitPopover.module.css";
 import { overlayAnchor } from "./overlay-anchor.ts";
 
 /**
@@ -64,6 +66,18 @@ export const KitPopover = Popover.Root;
 
 /** Renders a `<button>`; pass `render` to use a kit button as the trigger. */
 export const KitPopoverTrigger = Popover.Trigger;
+
+/** Short text anchored to a value. Let Base UI flip and shift at screen edges. */
+export function KitPopoverNote({ children }: Readonly<{ children: string }>) {
+  return (
+    <PopoverSurface
+      positioner={{ side: "top", align: "end", sideOffset: 8, collisionPadding: 16, className: styles.layer }}
+      popup={{ "aria-label": children, className: styles.note }}
+    >
+      {children}
+    </PopoverSurface>
+  );
+}
 
 /**
  * The board's `.k-pop` surface: portalled into the Blast UI root and laid

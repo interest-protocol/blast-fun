@@ -5,8 +5,8 @@ import { SampleDialog } from "./PnlCardButton.example.client.tsx";
 import { ProfileRecordCard } from "./ProfileRecordCard.tsx";
 import { pnl } from "./example-pnl.ts";
 
-export function ExampleRecord() {
-  const [range, setRange] = useState<"1w" | "1m" | "all">("all");
+export function ExampleRecord({ missingPeriod = false }: { missingPeriod?: boolean }) {
+  const [range, setRange] = useState<"1w" | "1m" | "all">(missingPeriod ? "1w" : "all");
   const period = range === "1w" ? "1w" as const : "1m" as const;
   const days = period === "1w" ? 7 : 30;
   const end = 1789448400000;
@@ -16,5 +16,5 @@ export function ExampleRecord() {
     capital_usd: "40.00", daily_usd: Array.from({ length: days + 1 }, (_, day) => (12 * day / days).toFixed(2)),
   } };
   return <SampleDialog><ProfileRecordCard ownerCallsign="kai" claimable="32.00" own hidden={false}
-    period={{ range, setRange, result, retry: () => setRange("all") }} pnl={{ status: "ready", value: pnl }} /></SampleDialog>;
+    period={{ range, setRange, result: missingPeriod ? { status: "none" } : result, retry: () => setRange("all") }} pnl={{ status: "ready", value: pnl }} /></SampleDialog>;
 }

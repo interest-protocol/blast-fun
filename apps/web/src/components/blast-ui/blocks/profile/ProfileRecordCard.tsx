@@ -86,8 +86,7 @@ function recordLabel(own: boolean, period?: Period) {
   return "PnL · Blast launches · " + (period.range === "1w" ? "7 days" : "30 days") + " · All wallets";
 }
 
-function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void, period?: Period) {
-  if (period && period.range !== "all" && period.result.status === "none") return "Select All or connect a wallet to see period results.";
+function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void) {
   if (failed) return <><DiagnosticText message={failed} /> {retry ? <KitButton onClick={retry} size="xs" variant="text">Try again</KitButton> : "Refresh the page to try again."}</>;
   return syncing ? "Syncing wallet history…" : null;
 }
@@ -122,6 +121,16 @@ function results(value: SocialPnl | null, owner?: string) {
     <AssetResults owner={owner} assets={value.assets} complete={value.history_complete} /> : null;
 }
 
+function recordAvailability(pnl: Loadable<SocialPnl>, period?: Period) {
+  const selected = period && period.range !== "all" ? period : undefined;
+  const missing = !selected || selected.result.status === "none";
+  return {
+    selected,
+    empty: missing && pnl.status === "none",
+    lifetimeOnly: selected && missing && pnl.status === "ready",
+  };
+}
+
 export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCallsign, claimable, subcent, retry }: Readonly<{
   onClaim?: MouseEventHandler<HTMLAnchorElement>;
   pnl: Loadable<SocialPnl>;
@@ -135,26 +144,29 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
   subcent?: number;
   retry?: () => void;
 }>) {
+  const canAct = own && !hidden;
+  const claim = claimText(canAct ? claimable : null, subcent);
+  const claimRow = claim ? (
+    <ProfileClaimRow
+      action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={onClaim} size="sm" variant="primary">Claim</KitButtonLink>}
+      total={claim}
+    />
+  ) : null;
+  const { selected, empty, lifetimeOnly } = recordAvailability(pnl, period);
+  if (own && empty) return claimRow;
   const record = recordState(pnl, hidden, period);
   const { total, waiting } = record;
-  const ranged = period && period.range !== "all";
-  const share = own && !hidden ? cardAction(record, ownerCallsign) : null;
-  // The claim row is yours alone, and only while something is owed.
-  const claim = claimText(own && !hidden ? claimable : null, subcent);
+  const note = lifetimeOnly ? "Select All to see lifetime PnL." : recordNote(record, selected?.retry ?? retry);
+  const share = canAct ? cardAction(record, ownerCallsign) : null;
   return (
     <ProfileRecord
       action={share}
       range={periodControls(own ? period : undefined, share)}
       amount={headline(record)}
-      claim={claim ? (
-        <ProfileClaimRow
-          action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={onClaim} size="sm" variant="primary">Claim</KitButtonLink>}
-          total={claim}
-        />
-      ) : null}
+      claim={claimRow}
       label={recordLabel(own, period)}
-      note={hidden ? null : recordNote(record, ranged ? period.retry : retry, period)}
-      second={breakdown(record, Boolean(ranged))}
+      note={hidden ? null : note}
+      second={breakdown(record, Boolean(selected))}
       tone={waiting ? null : total.tone}
       details={hidden ? null : results(record.value, own ? ownerCallsign : undefined)}
     />

@@ -8,9 +8,11 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 
 import type { SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
 
+import { ProfilePositionRow } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 
+import { PROFILE_PNL } from "../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { FIXTURE_NOW } from "../../../test/fixtures/social/feed-fixtures.ts";
 import { ProfileScreen, type ProfileScreenData } from "#web/app/(app)/(social)/crew/_profile/ProfileScreen.tsx";
 import { ProfileView } from "#web/app/(app)/(social)/crew/_profile/ProfileView.tsx";
@@ -107,7 +109,46 @@ test("a private account shows its identity and the private note: no record and n
   assert.doesNotMatch(text(html), /PnL|Positions|Posts/);
 });
 
-const OWN: ProfileScreenData = { own: true, pnl: { status: "none" } };
+const OWN: ProfileScreenData = { own: true, pnl: { status: "loading" } };
+
+test("a marked holding keeps its value and cost explanation without inventing a gain", () => {
+  const coin = { key: "kite", symbol: "KITE", name: "Kite", amount: "20 KITE", value: "$52.80", gain: null };
+  const marked = at(<ProfilePositionRow coin={{ ...coin, gainMissing: { note: "The purchase cost is unknown." } }} />);
+  assert.match(marked, /aria-label="\$52\.80\. Why is KITE gain unavailable\?"/);
+  assert.match(text(marked), /\$52\.80/);
+  assert.doesNotMatch(text(marked), /—|\$0\.00/);
+  const hidden = at(<ProfilePositionRow coin={{ ...coin, value: "••••", gainMissing: { text: "••••" } }} />);
+  assert.match(text(hidden), /••••/);
+  assert.doesNotMatch(hidden, /52\.80|gain unavailable/);
+});
+
+test("a missing scoped record leaves positions and verified claims available until a scoped response arrives", () => {
+  const period = { range: "all" as const, result: { status: "none" as const }, setRange: () => {}, retry: () => {} };
+  const screen = (pnl: ProfileScreenData["pnl"], claimable: string | null) =>
+    at(<ProfileScreen data={{ ...OWN, pnl, period, claimable }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
+  const missing = screen({ status: "none" }, null);
+  assert.match(text(missing), /PositionsHistoryPresalesPosts/);
+  assert.doesNotMatch(missing, /Trading record|Trading PnL period|PnL card|Try again|Presale claims|\$0\.00/);
+  const claims = screen({ status: "none" }, "32.00");
+  assert.match(text(claims), /Presale claims \$32\.00Claim/);
+  assert.doesNotMatch(claims, /Trading record|PnL card|Try again/);
+  const ready = screen({ status: "ready", value: PROFILE_PNL }, null);
+  assert.match(ready, /Trading PnL period/);
+  assert.match(ready, /PnL card/);
+});
+
+test("the selected interval is independent of the lifetime result", () => {
+  const weekly = { period: "1w" as const, start_ms: 0, end_ms: 604800000, realized_usd: "12.00", unrealized_change_usd: "1.00",
+    total_usd: "13.00", capital_usd: "100.00", daily_usd: [] };
+  const screen = (week: boolean) => at(<ProfileScreen data={{ own: true,
+    period: { range: "1w", result: week ? { status: "ready", value: weekly } : { status: "none" }, setRange: () => {}, retry: () => {} },
+    pnl: week ? { status: "none" } : { status: "ready", value: PROFILE_PNL },
+  }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
+  assert.match(text(screen(true)), /7 days.*\+\$13\.00/);
+  const fallback = screen(false);
+  assert.match(text(fallback), /Select All to see lifetime PnL/);
+  assert.doesNotMatch(fallback, /170\.00|PnL card/);
+});
 
 test("one's own profile: Edit and Share, the three doors, the record and the sections", () => {
   const html = at(<ProfileScreen data={OWN} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });

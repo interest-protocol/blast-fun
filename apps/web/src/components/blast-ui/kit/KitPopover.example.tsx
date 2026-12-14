@@ -9,9 +9,21 @@ import {
   SettingsIcon,
 } from "./icons-overlay.tsx";
 import styles from "./KitPopover.example.module.css";
-import { KitMenu, KitMenuItem, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger } from "./KitPopover.tsx";
+import { KitMenu, KitMenuItem, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger, KitPopover, KitPopoverNote, KitPopoverTrigger } from "./KitPopover.tsx";
 
 const examples: KitExample[] = [
+  {
+    id: "popover-note",
+    title: "Value explanation",
+    frame: "both",
+    height: 240,
+    render: () => (
+      <KitPopover defaultOpen>
+        <KitPopoverTrigger aria-label="Why is gain unavailable?">$200.00</KitPopoverTrigger>
+        <KitPopoverNote>Gain requires a current price and complete cost.</KitPopoverNote>
+      </KitPopover>
+    ),
+  },
   {
     // The desktop header's account menu, open.
     id: "menu-account",

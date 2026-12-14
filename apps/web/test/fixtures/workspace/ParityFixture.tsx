@@ -299,7 +299,7 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
         quickSell: () => ({ held: true, disabled: true, onSell: noop }),
       } : undefined,
       claimable: own && variant !== "empty" ? "32.00" : null,
-      pnl: variant === "error" ? { status: "error" } : { status: "ready", value: variant === "empty" ? { ...pnl, assets: [], totals: { realized_usd: "0.00", unrealized_usd: "0.00", total_usd: "0.00" } } : pnl },
+      pnl: variant === "unscoped" ? { status: "none" } : variant === "error" ? { status: "error" } : { status: "ready", value: variant === "empty" ? { ...pnl, assets: [], totals: { realized_usd: "0.00", unrealized_usd: "0.00", total_usd: "0.00" } } : pnl },
       publicPortfolio: own ? { status: "none" } : { status: "ready", value: portfolio },
     }}
     nowMs={NOW}
