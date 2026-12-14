@@ -1,5 +1,6 @@
 "use client";
 
+import type { QueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import {
@@ -12,8 +13,8 @@ import {
 
 import { rememberAccountSession, type AccountSession } from "./account-selection";
 
-/** A verified switch can start a private read. Only the settled account can use it. */
-export type SwitchCandidate = Readonly<{ sessionIdentity: string; address: string }>;
+/** Reads staged in isolation for one verified switch, never in the current viewer's cache. */
+export type SwitchCandidate = Readonly<{ sessionIdentity: string; address: string; client?: QueryClient }>;
 
 /**
  * The page's Sui wallet session (Sui wallet sign-in, OA-16). Privy is not
