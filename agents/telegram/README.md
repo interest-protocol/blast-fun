@@ -97,6 +97,15 @@ Public preview URLs and workers.dev are disabled. This checkout provisions no ho
 | BLAST_TELEGRAM_MARKET_SIGNING_KEY | Telegram process | Same dedicated HMAC as the writer’s TELEGRAM_MARKET_FEED_SIGNING_KEY, 64 hex characters. Never reuse the first receiver’s credentials. |
 | BLAST_TELEGRAM_SMART_WALLETS | Telegram process | Optional comma-separated canonical Sui addresses. Without them, tracked-wallet approval is blocked. |
 | BLAST_TELEGRAM_BOT_TOKEN | Telegram process only | Matching token, stored as a secret |
+| BLAST_TELEGRAM_WALLET_REFRESH | API and Telegram process | Optional. Enable on both only after migration 0196, with the separate AI wallet enabled. Defaults off. |
+
+### Returning to a paper quote
+
+The chat link lasts until disconnect. Verification of a separate AI wallet lasts five minutes. With refresh enabled, selecting slippage for a new paper quote can ask the API to recheck a previously verified address. The API only reads Privy and only accepts the same owner, grant and separate wallet. The poller has no Privy credentials. A missing wallet still requires explicit setup on Blast.
+
+The API checks for work once per second after each pass. Each replica handles at most eight requests per pass, further limited by Privy concurrency. A request expires after ten seconds. The bot waits up to four seconds between reads, then falls back to a view-only quote. Failed requests can be retried after 30 seconds. A new web check or disconnect supersedes pending work. Review and confirmation never refresh an expired verification. Ask for a new quote instead.
+
+Monitor `telegram_wallet_refresh_failed` for check errors and `telegram_wallet_refresh_unavailable` for queue errors. Disable the flag on both processes before reverting 0196. This feature does not create wallets, enable deposits, delegate signing or run a model.
 
 Use the same migrated staging database for the API and bot, including 0185 and 0190 through 0195. Configure the existing Sui reader. The process entry point from the root is `node --import ./scripts/register-runtime-types.mjs scripts/telegram-bot.ts`. Run only one poller on a dedicated bot with no webhook. Keep wallet secrets out of the worker. Each client takes the URL, its own Access pair and its own signing key. Leaving all four settings absent disables the agent. Partial configuration or supplying the other process’s key fails startup. The Worker refuses traffic if either signing key is missing or both are equal. Readiness checks authenticated dispatch, a SQLite query and provider key presence. It cannot verify the OpenRouter account or model availability.
 

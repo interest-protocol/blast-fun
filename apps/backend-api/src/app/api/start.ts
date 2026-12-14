@@ -1,5 +1,6 @@
 import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import { configuredRedis } from "@blast/core/lib/redis.ts";
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import {
   endPartnerVerifierPool,
   partnerVerifierPool,
@@ -14,6 +15,7 @@ import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/reposit
 import { readDashboardAnalytics } from "@blast/server/modules/partner-api/v1/dashboard-analytics.ts";
 import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/handlers.ts";
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
+import { walletRefreshPass } from "@blast/server/modules/social/telegram/runtime.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -95,6 +97,17 @@ export function startBackend() {
       );
       yield* startHomePublisher("rank", redis, config.namespace, config.homeRankEnabled);
       yield* startHomePublisher("lanes", redis, config.namespace, config.homeLanesEnabled);
+      const refresh = walletRefreshPass(config.runtime);
+      if (refresh) {
+        yield* Effect.promise(() =>
+          refresh().catch(() => observeMetric("telegram_wallet_refresh_unavailable")),
+        ).pipe(
+          Effect.uninterruptible,
+          Effect.andThen(Effect.sleep("1 second")),
+          Effect.forever,
+          Effect.forkScoped,
+        );
+      }
       if (launchAssets) {
         const sweep = () =>
           drainRetiredLaunchMedia(

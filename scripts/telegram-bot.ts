@@ -9,6 +9,10 @@ import {
   walletReply,
 } from "@blast/server/modules/social/telegram/wallet/index.ts";
 import { createWalletProjectionReader } from "@blast/server/modules/social/telegram/wallet/projection.ts";
+import {
+  createWalletRefresh,
+  paperWallet,
+} from "@blast/server/modules/social/telegram/wallet/refresh.ts";
 import { createTradeGuide } from "@blast/server/modules/social/telegram/trades/guide.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { mainnetNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
@@ -58,11 +62,21 @@ export async function runTelegram(signal: AbortSignal, agent = createAgentClient
     const catalog = createLaunchCatalog("https://graphql.mainnet.sui.io/graphql");
     const assistant = agent ? createAssistant(process.env, fetch, agent) : null;
     const market = createBlastMarket(baseUrl);
-    const wallet =
+    const projection =
       process.env.BLAST_TELEGRAM_AI_WALLET === "true"
-        ? createBotWalletReader(createWalletProjectionReader(pool, config.clientId), balance)
+        ? createWalletProjectionReader(pool, config.clientId)
         : undefined;
-    const trade = createTradeGuide({ store: subscriptions, market, access, wallet: wallet?.read });
+    const wallet = projection && createBotWalletReader(projection, balance);
+    const refresh =
+      projection && process.env.BLAST_TELEGRAM_WALLET_REFRESH === "true"
+        ? createWalletRefresh(pool, config.clientId).request
+        : undefined;
+    const trade = createTradeGuide({
+      store: subscriptions,
+      market,
+      access,
+      wallet: projection && paperWallet(projection, refresh),
+    });
     const routines = createRoutines(pool, config.clientId, {
       access,
       catalog,

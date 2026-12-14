@@ -430,7 +430,7 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
           .map((column) => `blast_web:social_telegram_signal_jobs:${column}:UPDATE`),
         ...["grant_id", "primary_address"]
           .map((column) => `blast_web:social_telegram_wallet_projection:${column}:INSERT`),
-        ...["owner_hash", "address"]
+        ...["owner_hash", "address", "refresh_requested_at", "refresh_claimed"]
           .map((column) => `blast_web:social_telegram_wallet_projection:${column}:UPDATE`),
         // 0165: the admin website's verified mark, never the audited flag.
         ...["presale_id", "verified_team", "verified_by", "verified_at_ms", "note", "updated_at_ms"].map((column) => `blast_web:social_sale_trust:${column}:INSERT`),
