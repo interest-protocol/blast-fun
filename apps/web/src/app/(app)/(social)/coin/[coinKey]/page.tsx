@@ -1,5 +1,8 @@
 import { contextImproves } from "#web/components/launchpad/chart/chart-context.ts";
 import { snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
+import { Suspense } from "react";
+import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
+import type { CoinPage as LaunchCoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { Metadata } from "next";
 import { HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
@@ -154,7 +157,11 @@ export default async function CoinPage({ params, searchParams }: { params: Param
     redirect(presalePath(resolved.presaleId) + suffix);
   }
   if (resolved.kind === "generic") return renderGenericCoin(resolved, searchParams);
-  return renderLaunchCoin((await params).coinKey, resolved.launchId, resolved.transfer, searchParams, { started, canonicalWaitMs });
+  // Decide HTTP status and presale redirects before streaming a successful page.
+  const { read, ...transfer } = resolved.transfer;
+  if (read.kind === "not-found") notFound();
+  const screen = renderLaunchCoin((await params).coinKey, resolved.launchId, read.page, transfer, searchParams, { started, canonicalWaitMs });
+  return <Suspense fallback={<CoinLoading />}>{screen}</Suspense>;
 }
 
 async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string }>, searchParams?: SearchParams) {
@@ -193,12 +200,11 @@ function creatorSetup(fresh: FreshLaunch, config: ReturnType<typeof webConfig>, 
 async function renderLaunchCoin(
   coinKey: string,
   launchId: string,
-  { read, browserMarket, explorer, details, verifiedTeam }: CoinPageTransfer,
+  page: LaunchCoinPage,
+  { browserMarket, explorer, details, verifiedTeam }: Omit<CoinPageTransfer, "read">,
   searchParams: SearchParams | undefined,
   timing: Readonly<{ started: number; canonicalWaitMs: number }>,
 ) {
-  if (read.kind === "not-found") notFound();
-  const { page } = read;
   // The curve and venue rails mount in the execution slot's `trade` contract,
   // only where the fresh launch object allows curve trading or the launch
   // migrated to its recorded venue; the opening round's facts and Join mount

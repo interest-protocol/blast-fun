@@ -78,6 +78,16 @@ The one empty, not-found and read-failure message (System board): a short title,
 | --- | --- | --- |
 | `coin-creator-icons` | Creator and claim | both |
 
+### NavigationLink
+
+[NavigationLink.tsx](NavigationLink.tsx) · examples [NavigationLink.example.tsx](NavigationLink.example.tsx) · `/dev/ui#NavigationLink`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `navigation-primary` | Primary navigation | both |
+| `navigation-route` | Route with pending label | both |
+| `navigation-intent` | Prefetch on intent | both |
+
 ### NotFoundPanel
 
 [NotFoundPanel.tsx](NotFoundPanel.tsx) · examples [NotFoundPanel.example.tsx](NotFoundPanel.example.tsx) · `/dev/ui#NotFoundPanel`

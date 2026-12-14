@@ -76,7 +76,7 @@ export function PrimaryLink({
 export function IntentLink({
   children,
   onMouseEnter,
-  onTouchStart,
+  onPointerUp,
   onFocus,
   ...props
 }: Omit<ComponentProps<typeof Link>, "prefetch">) {
@@ -90,9 +90,10 @@ export function IntentLink({
         onMouseEnter?.(event);
         setActiveHref(props.href);
       }}
-      onTouchStart={(event) => {
-        onTouchStart?.(event);
-        if (!event.defaultPrevented && event.touches.length === 1) setActiveHref(props.href);
+      onPointerUp={(event) => {
+        onPointerUp?.(event);
+        // Touch scrolling delivers pointercancel. Never prefetch every row crossed by a swipe.
+        if (!event.defaultPrevented && event.pointerType === "touch" && event.isPrimary) setActiveHref(props.href);
       }}
       onFocus={(event) => {
         onFocus?.(event);

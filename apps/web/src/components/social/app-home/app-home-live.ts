@@ -755,6 +755,16 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
 /** A live price line from market-cap frames (supply is fixed, so its shape is the price's): one point per `TRAIL_STEP_MS`. */
 export type Trail = readonly (readonly [number, number])[];
 
+const RETURN_WINDOW_MS = 30_000;
+
+/** Only resume a sparkline after a valid, at least equally recent observation. */
+export function resumedTrail(previous: Trail | undefined, atMs: number, marketCapUsd: string | null, now: number): Trail | undefined {
+  const last = previous?.at(-1)?.[0];
+  const value = Number(marketCapUsd);
+  return last !== undefined && last <= atMs && atMs <= now && now - last <= RETURN_WINDOW_MS &&
+    Number.isFinite(value) && value > 0 ? previous : undefined;
+}
+
 /** The trail with this frame's point, or the same trail when its newest point is under a step old. */
 export function extendTrail(trail: Trail | undefined, atMs: number, marketCapUsd: string | null): Trail | undefined {
   const value = marketCapUsd === null ? NaN : Number(marketCapUsd);
@@ -922,16 +932,4 @@ export function laneArrivals(lane: AppHomeColumn, before: HomeLaneView, after: H
     if (column) out.push({ key, column });
   }
   return out;
-}
-
-
-const RETURN_WINDOW_MS = 30_000;
-
-export function returningTrails(last: ReadonlyMap<string, Trail> | undefined, now: number) {
-  const trails = new Map<string, Trail>();
-  last?.forEach((trail, key) => {
-    const at = trail.at(-1)?.[0];
-    if (at !== undefined && at <= now && now - at <= RETURN_WINDOW_MS) trails.set(key, trail);
-  });
-  return trails;
 }

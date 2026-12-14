@@ -9,7 +9,7 @@ import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView
 
 import {
   advanceLifecycle, GRADUATED_ARRIVAL_MS, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
-  returningTrails, rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
+  resumedTrail, rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
 } from "./app-home-live.ts";
 import { liveFigures, memoizeFigures } from "./app-home-model.ts";
 import { rowBuy } from "./phone-home-model.ts";
@@ -807,14 +807,14 @@ test("motion accepts only fresh live changes after a baseline and consumes hidde
   assert.deepEqual(send(stage(7, 10000, 6, "migration_ready"), stage(8, 10000, 6, "migrated")), [["graduation", undefined]]);
 });
 
-test("a fast Home return keeps recent public lines and drops expired or future observations", () => {
-  const last = new Map([
-    ["recent", [[NOW - 30_000, 42] as const]],
-    ["old", [[NOW - 30_001, 12] as const]],
-    ["future", [[NOW + 1, 21] as const]],
-  ]);
-  assert.deepEqual([...returningTrails(last, NOW)], [["recent", [[NOW - 30_000, 42]]]]);
-  assert.equal(returningTrails(undefined, NOW).size, 0);
+test("a fast Home return needs a new valid observation before resuming a recent public line", () => {
+  const line = [[NOW - 30_000, 42]] as const;
+  assert.equal(resumedTrail(line, NOW, "41", NOW), line);
+  assert.equal(resumedTrail(line, NOW, "41", NOW + 1), undefined);
+  assert.equal(resumedTrail(line, NOW - 30_001, "41", NOW), undefined);
+  assert.equal(resumedTrail(line, NOW + 1, "41", NOW), undefined);
+  for (const price of [null, "0", "NaN", "Infinity"]) assert.equal(resumedTrail(line, NOW, price, NOW), undefined);
+  assert.equal(resumedTrail(undefined, NOW, "41", NOW), undefined);
 });
 
 test("figures are shared only for the same coin object and market snapshot", () => {
