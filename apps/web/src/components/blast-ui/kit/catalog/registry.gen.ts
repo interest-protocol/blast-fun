@@ -3,6 +3,7 @@ import { type CatalogExample, withSource } from "./example.ts";
 import accountMenu from "#web/components/blast-ui/AccountMenu.example.tsx";
 import amountFit from "#web/components/blast-ui/AmountFit.example.tsx";
 import appShell from "#web/components/blast-ui/AppShell.example.tsx";
+import disclosure from "#web/components/blast-ui/Disclosure.example.tsx";
 import emptyState from "#web/components/blast-ui/EmptyState.example.tsx";
 import icons from "#web/components/blast-ui/Icons.example.tsx";
 import notFoundPanel from "#web/components/blast-ui/NotFoundPanel.example.tsx";
@@ -107,6 +108,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(accountMenu, { component: "AccountMenu", path: "src/components/blast-ui/AccountMenu.tsx", layer: 2 }),
   ...withSource(amountFit, { component: "AmountFit", path: "src/components/blast-ui/AmountFit.tsx", layer: 2 }),
   ...withSource(appShell, { component: "AppShell", path: "src/components/blast-ui/AppShell.tsx", layer: 2 }),
+  ...withSource(disclosure, { component: "Disclosure", path: "src/components/blast-ui/Disclosure.tsx", layer: 2 }),
   ...withSource(emptyState, { component: "EmptyState", path: "src/components/blast-ui/EmptyState.tsx", layer: 2 }),
   ...withSource(icons, { component: "Icons", path: "src/components/blast-ui/Icons.tsx", layer: 2 }),
   ...withSource(notFoundPanel, { component: "NotFoundPanel", path: "src/components/blast-ui/NotFoundPanel.tsx", layer: 2 }),
