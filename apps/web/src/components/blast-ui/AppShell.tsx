@@ -491,7 +491,7 @@ function shellRouteAttributes(pathname: string | null, home: boolean, homeHeader
   return {
     "data-home": home || undefined,
     "data-home-header": homeHeader || undefined,
-    "data-launch-route": pathname === LAUNCH_PATH || undefined,
+    "data-centered-page": pathname === LAUNCH_PATH || pathname === LEADERBOARD_PATH || undefined,
     "data-no-aside": noAside || undefined,
   };
 }
