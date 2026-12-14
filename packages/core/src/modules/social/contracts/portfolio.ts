@@ -445,14 +445,14 @@ export const socialPortfolioSchema = z
             z.null(),
             z
               .string()
-              .regex(/^(\/claims|https:\/\/[^\s\/?#@:]+(\/[^\s#]*)?)$/)
+              .regex(/^(\/claims|\/portfolio\/vestings|https:\/\/[^\s\/?#@:]+(\/[^\s#]*)?)$/)
               .max(512),
           ]),
         }),
       ])
       .register(portfolioSchemaMetadata, {
         description:
-          "The vesting entry includes presale allocations across linked wallets and utility schedules receiving or created by the authenticated active wallet. Owner href is /claims; public portfolios retain the paying sale website or null. Null (and listed) when the schedules cannot be read.",
+          "The vesting entry includes presale allocations across linked wallets and utility schedules receiving or created by the authenticated active wallet. Owner href is /claims (older APIs send /portfolio/vestings). Public portfolios retain the paying sale website or null. Null (and listed) when the schedules cannot be read.",
       }),
     totals: z.xor([
       z.null(),
