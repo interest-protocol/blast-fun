@@ -116,11 +116,11 @@ export type AppShellProps = Readonly<{
   /** Home uses the board header even while its server data is streaming. */
   homeHeader?: boolean;
   /**
-   * The desktop header (`social/ShellDesktopHeader.tsx`), on every page from 761px up. The thin
-   * `.topbar` below is the phone's alone now; it drew every desktop page before the board's header
-   * became the shell's.
+   * The desktop header on every app page from 761px up.
    */
   desktopHeader?: ReactNode;
+  /** Application pages share Home’s phone controls. */
+  phoneChrome?: ReactNode;
   /**
    * The right-edge dock (`social/ShellCorner.tsx`): Sound, X, Telegram, Docs and the services dot,
    * from 761px up. Home was the only page that drew it, so the right gutter every other page keeps
@@ -214,6 +214,20 @@ function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
   return selector ? board.querySelector<HTMLElement>(selector) : null;
 }
 
+/** Same first paint while a page hydrates or Home streams its board. */
+export function PendingPhoneFrame({ current, onSearch, onSwap }: Readonly<{
+  current: "home" | "launch" | null;
+  onSearch: () => void;
+  onSwap: () => void;
+}>) {
+  return <>
+    <PhoneHeader accountState="loading" homeHref={HOME_PATH} wallet={null} />
+    <div className={styles.homeFallbackTabs}>
+      <PhoneTabBar current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={onSearch} onSwap={onSwap} profile={<PhoneProfileMenu pending profileHref={HOME_PATH} />} searchHref={HOME_PATH} />
+    </div>
+  </>;
+}
+
 /** The Home controls occupy their final slots while the board streams in. */
 function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
   onSearch: () => void;
@@ -248,11 +262,8 @@ function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
   }, []);
   return (
     <div className={styles.homeHeaderFallback} ref={fallback}>
-      <div className={styles.homeHeaderPhone}>
-        <PhoneHeader accountState="loading" homeHref={HOME_PATH} wallet={null} />
-        <div className={styles.homeFallbackTabs}>
-          <PhoneTabBar current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={onSearch} onSwap={onSwap} profile={<PhoneProfileMenu pending profileHref={HOME_PATH} />} searchHref={HOME_PATH} />
-        </div>
+      <div className={styles.homeHeaderPhone} data-kit="">
+        <PendingPhoneFrame current="home" onSearch={onSearch} onSwap={onSwap} />
       </div>
     </div>
   );
@@ -512,6 +523,7 @@ function ShellFrame({
   asideActions,
   home: homeOverride,
   homeHeader = false,
+  phoneChrome,
   desktopHeader,
   desktopDock,
   currentItem,
@@ -620,53 +632,57 @@ function ShellFrame({
 
         {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
         <ShellChrome dock={desktopDock} header={desktopHeader} />
-        <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
-          <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
-            <BrandMark />
-          </Link>
-          <span className={styles.topbarTools}>
-            <ServiceStatus mobile />
-            <IconButton aria-keyshortcuts="/" aria-label="Search" className={clsx(styles.topbarTool, styles.searchTool)} onClick={runOr("openSearch")} size="chip" title="Search (/)">
-              <SearchIcon />
-            </IconButton>
-            <PhoneHeaderSound
-              home={home}
-              guest={guest}
-              handle={accountMenu}
-              onToggle={onSoundToggle}
-              open={soundOpen}
-              onOpenChange={setSoundOpen}
-              profileRef={profileRef}
+        {phoneChrome !== undefined ? (
+          !homeHeader && <div className={styles.phoneChrome} data-kit="">{phoneChrome}</div>
+        ) : (
+          <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
+            <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
+              <BrandMark />
+            </Link>
+            <span className={styles.topbarTools}>
+              <ServiceStatus mobile />
+              <IconButton aria-keyshortcuts="/" aria-label="Search" className={clsx(styles.topbarTool, styles.searchTool)} onClick={runOr("openSearch")} size="chip" title="Search (/)">
+                <SearchIcon />
+              </IconButton>
+              <PhoneHeaderSound
+                home={home}
+                guest={guest}
+                handle={accountMenu}
+                onToggle={onSoundToggle}
+                open={soundOpen}
+                onOpenChange={setSoundOpen}
+                profileRef={profileRef}
+              />
+            </span>
+            <NotificationsIconLink
+              count={unreadCount}
+              subscribeArrivals={subscribeNotificationArrivals}
+              current={current === "alerts"}
+              href={notificationsHref}
+              onAction={runOr("openNotifications")}
+              visible={signedIn}
             />
-          </span>
-          <NotificationsIconLink
-            count={unreadCount}
-            subscribeArrivals={subscribeNotificationArrivals}
-            current={current === "alerts"}
-            href={notificationsHref}
-            onAction={runOr("openNotifications")}
-            visible={signedIn}
-          />
-          <TopbarEnd
-            profileRef={profileRef}
-            account={account}
-            current={current}
-            error={viewerError}
-            handle={accountMenu}
-            headerActions={headerActions}
-            loading={viewerLoading}
-            onRetry={onRetryAccount}
-            onSignIn={signIn}
-            signInHref={signInHref}
-            signedIn={signedIn}
-            wallet={wallet}
-          />
-        </header>
+            <TopbarEnd
+              profileRef={profileRef}
+              account={account}
+              current={current}
+              error={viewerError}
+              handle={accountMenu}
+              headerActions={headerActions}
+              loading={viewerLoading}
+              onRetry={onRetryAccount}
+              onSignIn={signIn}
+              signInHref={signInHref}
+              signedIn={signedIn}
+              wallet={wallet}
+            />
+          </header>
+        )}
 
         <main className={styles.main} data-shell-column="" id="main">
           {banner}
           <div className={styles.view} id="view" key={pageIdentity(pathname)}>
-            <CoinPageWalletContext value={<ShellWallet {...wallet} available={Boolean(account)} pending={viewerLoading} size="sm" />}>
+            <CoinPageWalletContext value={phoneChrome === undefined ? <ShellWallet {...wallet} available={Boolean(account)} pending={viewerLoading} size="sm" /> : null}>
               <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
             </CoinPageWalletContext>
           </div>
@@ -676,9 +692,9 @@ function ShellFrame({
           {aside}
         </PageAside>
 
-        <PhoneTabs account={account} current={current} home={home} headerActions={headerActions} loading={phoneLoading} onSignIn={signIn} profileHref={ownProfile} run={run} signedIn={signedIn} />
+        {phoneChrome === undefined && <PhoneTabs account={account} current={current} home={home} headerActions={headerActions} loading={phoneLoading} onSignIn={signIn} profileHref={ownProfile} run={run} signedIn={signedIn} />}
       </div>
-      <AccountMenu
+      {phoneChrome === undefined && <AccountMenu
         handle={accountMenu}
         switchingWallet={headerActions?.switchingWallet}
         onCycleTheme={(origin) => applyTheme(nextTheme(prefs.theme), origin)}
@@ -693,7 +709,7 @@ function ShellFrame({
         viewer={account}
       >
         {accountMenuItems?.(() => accountMenu.close())}
-      </AccountMenu>
+      </AccountMenu>}
       <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {overlays}
     </>

@@ -16,7 +16,7 @@ const SHORT_PAGE = 200;
  * any scroll up, near the top, and at the end of the page. It writes
  * `data-tabbar="hidden"` on the root element; AppShell's phone CSS slides the
  * bar away and pages move their own docked bars with it. `enabled` false stops
- * it (a trading sale: coin pages have no tab bar, by AppShell's CSS).
+ * it on trading pages, where the bar stays below Buy and Sell.
  *
  * A scroll-state container query (`scrolled: bottom`) does this with no script,
  * but Safari has no scroll-state queries yet. Delete this hook once that query
