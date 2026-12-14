@@ -125,6 +125,19 @@ test("a missing scoped record leaves positions and verified claims available unt
   assert.match(ready, /PnL card/);
 });
 
+test("the selected interval is independent of the lifetime result", () => {
+  const weekly = { period: "1w" as const, start_ms: 0, end_ms: 604800000, realized_usd: "12.00", unrealized_change_usd: "1.00",
+    total_usd: "13.00", capital_usd: "100.00", daily_usd: [] };
+  const screen = (week: boolean) => at(<ProfileScreen data={{ own: true,
+    period: { range: "1w", result: week ? { status: "ready", value: weekly } : { status: "none" }, setRange: () => {}, retry: () => {} },
+    pnl: week ? { status: "none" } : { status: "ready", value: PROFILE_PNL },
+  }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
+  assert.match(text(screen(true)), /7 days.*\+\$13\.00/);
+  const fallback = screen(false);
+  assert.match(text(fallback), /Select All to see lifetime PnL/);
+  assert.doesNotMatch(fallback, /170\.00|PnL card/);
+});
+
 test("one's own profile: Edit and Share, the three doors, the record and the sections", () => {
   const html = at(<ProfileScreen data={OWN} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
   assert.match(text(html), /EditShare/);

@@ -141,10 +141,12 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
       total={claim}
     />
   ) : null;
-  if (own && pnl.status === "none") return claimRow;
+  const ranged = period && period.range !== "all";
+  const missingPeriod = ranged && period.result.status === "none";
+  if (own && pnl.status === "none" && (!ranged || missingPeriod)) return claimRow;
   const record = recordState(pnl, hidden, period);
   const { total, waiting } = record;
-  const ranged = period && period.range !== "all";
+  const note = missingPeriod && pnl.status === "ready" ? "Select All to see lifetime PnL." : recordNote(record, ranged ? period.retry : retry);
   const share = own && !hidden ? cardAction(record, ownerCallsign) : null;
   return (
     <ProfileRecord
@@ -153,7 +155,7 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, own, ownerCall
       amount={headline(record)}
       claim={claimRow}
       label={recordLabel(own, period)}
-      note={hidden ? null : recordNote(record, ranged ? period.retry : retry)}
+      note={hidden ? null : note}
       second={breakdown(record, Boolean(ranged))}
       tone={waiting ? null : total.tone}
       details={hidden ? null : results(record.value, own ? ownerCallsign : undefined)}

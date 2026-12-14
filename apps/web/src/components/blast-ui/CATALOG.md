@@ -1604,6 +1604,7 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `profile-pnl-ranges` | Wallet periods and claim | both |
+| `profile-pnl-without-period` | Lifetime result only | both |
 | `profile-pnl-public` | Public record | both |
 | `profile-pnl-hidden` | Hidden amounts | both |
 | `profile-pnl-pending` | Reading the record | both |

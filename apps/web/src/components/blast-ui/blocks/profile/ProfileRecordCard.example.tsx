@@ -7,6 +7,7 @@ import type { KitExample } from "../../kit/catalog/example.ts";
 
 const examples: KitExample[] = [
   { id: "profile-pnl-ranges", title: "Wallet periods and claim", frame: "both", height: 620, render: () => <ExampleRecord /> },
+  { id: "profile-pnl-without-period", title: "Lifetime result only", frame: "both", height: 620, render: () => <ExampleRecord missingPeriod /> },
   { id: "profile-pnl-public", title: "Public record", frame: "both", height: 500, render: () => <ProfileRecordCard {...visitor} pnl={{ status: "ready", value: pnl }} /> },
   { id: "profile-pnl-hidden", title: "Hidden amounts", frame: "both", render: () => <ProfileRecordCard {...visitor} hidden pnl={{ status: "ready", value: pnl }} /> },
   { id: "profile-pnl-pending", title: "Reading the record", frame: "both", render: () => <ProfileRecordCard {...visitor} pnl={{ status: "loading" }} /> },
