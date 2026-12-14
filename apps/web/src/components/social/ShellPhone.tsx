@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 
+import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { PendingPhoneFrame } from "#web/components/blast-ui/AppShell.tsx";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -32,6 +33,8 @@ function PhoneControls({ current, trading }: Readonly<{ current: "launch" | null
   const { tap, runner } = useQuickBuy(quickBuys);
   const portfolio = usePortfolio({ quick, quickBuys, tap, balances, board: null, trading });
   return <>
+    {/* Home owns its dock on the board. Elsewhere keep switch failures above the wallet picker. */}
+    <KitToaster />
     <PhoneFrame current={current} onSwap={() => run("openTrade")} portfolio={portfolio.state} />
     <QuickBuySheet />
     <WalletHost frame="phone" portfolio={portfolio.phone} />

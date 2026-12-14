@@ -446,7 +446,6 @@ for (const frame of ["desktop", "phone"] as const) {
     }
     await page.locator(account + ":enabled").waitFor({ timeout: 30_000 });
     const tile = page.locator("[data-header-launch]:visible > span.tab-ln-c");
-    await page.locator(account + ":enabled").waitFor({ timeout: 30_000 });
     const launchBox = frame === "phone" ? await tile.boundingBox() : null;
     const faceBox = frame === "phone" ? await page.locator(account + " > span:first-child").boundingBox() : null;
     const documents: string[] = [];
@@ -498,7 +497,7 @@ for (const frame of ["desktop", "phone"] as const) {
 
 async function signOutFromPhoneSettings(page: Page) {
   const returnTo = page.url();
-  await page.getByRole("button", { name: /^Your profile/ }).tap();
+  await page.getByRole("button", { name: /^Your profile/ }).tap({ timeout: 30_000 });
   await page.getByRole("menuitem", { name: "Settings", exact: true }).tap();
   await page.locator("#settings-account > summary").click();
   const logOut = page.getByRole("button", { name: /^Log out @/ });
