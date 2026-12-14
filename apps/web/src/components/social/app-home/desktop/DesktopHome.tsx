@@ -101,12 +101,12 @@ function useWalletSheet() {
     if (walletReady) return () => closeWallet("drawer");
   }, [walletReady]);
 
-  return { walletReady, guest: accountState === "guest", sheetOpen, setSheetOpen };
+  return { walletReady, sheetOpen, setSheetOpen };
 }
 
 export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
-  const { walletReady, guest, sheetOpen, setSheetOpen } = useWalletSheet();
+  const { walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
   const { keys, tabs } = useDesktopPrefs();
   const balances = usePayBalances();
   const swap = useSwap();
@@ -147,12 +147,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     filterPositions: switches.onlyHeld,
   });
   const personal = useLaunchFilters(switches, portfolio, signIn);
-  const moneyPending = !guest && (!walletReady || portfolio.state.status === "loading");
+  const moneyPending = !walletReady || portfolio.state.status === "loading";
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const openHotkeys = () => setHeaderOpen("hotkeys");
   const announce = useHomeKeys({
-    keys, home, moneyPending, sheet: !moneyPending && walletReady && portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
+    keys, home, moneyPending, sheet: !moneyPending && portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
     onHelp: () => setHeaderOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
   });
 
@@ -267,7 +267,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         </section>
       </div>
       <div className={styles.kit} data-kit="">
-        <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: HIDDEN_ACTIONS, ...popover("hotkeys") }} />
+        <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: walletReady ? HIDDEN_ACTIONS : [...HIDDEN_ACTIONS, "pay"], ...popover("hotkeys") }} />
         <span className="vh" role="status">{announce}</span>
       </div>
     </div>

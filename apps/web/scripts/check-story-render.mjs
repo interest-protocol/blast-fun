@@ -48,6 +48,23 @@ async function checkLaunchOverview(page) {
   }
 }
 
+async function checkGuestHeader(page, id) {
+  if (id === 'blocks-home-desktop-desktopheader--story-desktop-home-frame-guest') {
+    await page.locator('[data-header-sign-in]').waitFor();
+    if (await page.locator('[data-header-preset]').count()) throw new Error('Guest header shows a preset');
+  }
+  if (id === 'blocks-home-phone-phoneheader--story-phone-header-signed-out') {
+    for (const size of [320, 390]) {
+      await page.setViewportSize({ width: size, height: 900 });
+      const gap = await page.locator('[data-header-sign-in]').evaluate(button => {
+        const bar = button.closest('header');
+        return bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight) - button.getBoundingClientRect().right;
+      });
+      if (Math.abs(gap) > 1) throw new Error('Sign in is misaligned at ' + size + 'px');
+    }
+  }
+}
+
 async function worker() {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   page.setDefaultTimeout(6000);
@@ -64,6 +81,7 @@ async function worker() {
       // The decorator by itself is insufficient. A dialog can have a mounted but empty portal.
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await checkMarketStory(page, id);
+      await checkGuestHeader(page, id);
       if (id === 'blocks-launch-launchoverview--story-launch-overview-separate-minimum' || id === 'blocks-launch-launchoverview--story-launch-overview-large') await checkLaunchOverview(page);
       if (menuStories.has(id)) {
         const menu = page.getByRole('menu');
