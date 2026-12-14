@@ -31,6 +31,7 @@ test("seven days releases a positive balance, even if only one asset accrued", (
     grossQuote: "1", reserve: "0", memePrice: cent, quotePrice: cent };
   assert.equal(payoutDue({ ...due, endMs: String(7n * DAY_MS) }), false);
   assert.equal(payoutDue(due), true);
+  assert.equal(payoutDue({ ...due, grossQuote: "12", reserve: "1", quotePrice: null }), false);
   assert.equal(payoutDue({ ...due, grossMeme: "1", grossQuote: "0", quotePrice: null }), true);
   assert.equal(payoutDue({ ...due, grossQuote: "0" }), false);
   assert.equal(payoutDue({ ...due, memePrice: null }), false);

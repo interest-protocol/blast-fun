@@ -424,6 +424,18 @@ test("fresh vault planning, immutable manifests, exact reservations and signed c
       }
     }
 
+    const reservePlanId = await seedJoeyPlan(11n * DAY_MS, {
+      payoutPolicy: "weekly-or-usd", payoutAnchorMs: "0", grossMeme: "0", grossQuote: "12",
+      gasReserveBps: 909, reserve: "1", qualifiers: 3, globalWeight: "3",
+    }, "allocating");
+    await admin.query("INSERT INTO vault_reward_holders VALUES($1,$2,1),($1,$3,1),($1,$4,1)",
+      [reservePlanId, id("0xd1"), id("0xd2"), id("0xd3")]);
+    await allocatePage(planner, reservePlanId);
+    await buildManifest(planner, reservePlanId);
+    const rounded = await readPlan(watcher, reservePlanId);
+    assert.equal(manifestSummary(rounded.manifest).quoteAmount, "9");
+    assert.equal(frozenSchema.parse(rounded.inputs).reserve, "0", "small weekly allocations cap the reserve after rounding");
+
     const weeklyVault = id("0x3333"), defaultVault = id("0x4444");
     for (const v of [weeklyVault, defaultVault]) {
       await admin.query("INSERT INTO reward_test_vaults VALUES($1,$2,'launch',$3,$4,$5,0,1000,10)", [v, id("0xef"), memeType, quoteType, id("0xdd")]);

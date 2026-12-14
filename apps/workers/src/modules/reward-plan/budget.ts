@@ -34,6 +34,8 @@ export function payoutDue(budget: Budget): boolean {
   const meme = BigInt(budget.grossMeme);
   const quote = BigInt(budget.grossQuote) - BigInt(budget.reserve);
   if (quote < 0n || meme + quote === 0n) return false;
+  // Reimbursing gas also needs a Quote price, even on the weekly path.
+  if (BigInt(budget.reserve) > 0n && !quotePrice) return false;
   return BigInt(endMs) >= BigInt(payoutAnchorMs) + 7n * DAY_MS ||
     meetsPayoutMinimum(quote, quotePrice, MINIMUM_PAYOUT_USD, meme, memePrice);
 }

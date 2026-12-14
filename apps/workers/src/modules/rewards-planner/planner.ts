@@ -388,6 +388,7 @@ export async function allocatePage(pool: Pool, planId: string): Promise<boolean>
     if (BigInt(index + allocations.length) > MAX_POSITIVE_LEAVES) throw new Error("Reward allocations exceed the contract leaf cap.");
     for (const a of allocations) await tx.forModule("rewards-planner").write("vault_reward_allocations", "INSERT INTO vault_reward_allocations(plan_id,leaf_index,beneficiary,meme_amount,quote_amount) VALUES($1,$2,$3,$4,$5)", [planId, index++, a.beneficiary, a.memeAmount.toString(), a.quoteAmount.toString()]);
     let stage = complete ? "proofs" : "allocating";
+    let reserve = f.reserve;
     if (complete) {
       const { rows: amounts } = await tx.read<{ meme: string; quote: string }>("SELECT coalesce(sum(meme_amount),0)::text AS meme,coalesce(sum(quote_amount),0)::text AS quote FROM vault_reward_allocations WHERE plan_id=$1", [planId]);
       const { meme, quote } = amounts[0]!;
@@ -395,10 +396,12 @@ export async function allocatePage(pool: Pool, planId: string): Promise<boolean>
         stage = "skipped";
         await skipPeriod(tx, plan.period_id, "low-budget");
       } else if (!gasReserveFits(BigInt(f.reserve), BigInt(quote))) {
-        throw new Error("Reward gas reserve exceeds a tenth of allocated holder Quote.");
+        // Per-holder rounding can shrink a small payout below the original reserve cap.
+        // Leave the excess in the vault without changing any allocated leaf.
+        reserve = (BigInt(quote) / 10n).toString();
       }
     }
-    await tx.forModule("rewards-planner").write("vault_reward_plans", "UPDATE vault_reward_plans SET inputs=$2,stage=$3 WHERE plan_id=$1", [planId, json({ ...f, reserve: stage === "skipped" ? "0" : f.reserve, allocationCursor: last }), stage]);
+    await tx.forModule("rewards-planner").write("vault_reward_plans", "UPDATE vault_reward_plans SET inputs=$2,stage=$3 WHERE plan_id=$1", [planId, json({ ...f, reserve: stage === "skipped" ? "0" : reserve, allocationCursor: last }), stage]);
     return complete;
   }, { isolationLevel: "REPEATABLE READ", retry: true });
 }
