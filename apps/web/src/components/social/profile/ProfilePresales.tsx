@@ -68,7 +68,7 @@ export default function ProfilePresales({ callsign, nowMs, own }: Readonly<{ cal
   if (!own) return <RecordList callsign={callsign} nowMs={nowMs} own={own} />;
   return <>
     <div className={styles.profilePair}>
-      <Seg aria-label="Your presales" items={VIEWS} size="lg" fit value={view} onValueChange={setView} />
+      <Seg aria-label="Your presales" items={VIEWS} fit value={view} onValueChange={setView} />
     </div>
     {view === "created" ? <Created /> : null}
     {view === "record" ? <RecordList callsign={callsign} nowMs={nowMs} own={own} /> : null}
