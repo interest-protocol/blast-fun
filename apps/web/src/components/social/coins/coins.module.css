@@ -501,8 +501,8 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
   line-height: 1.375;
   min-height: 0;
 }
-.tradeBody[data-inline-direction] .amtOut .amtFoot:has(> span > [aria-hidden="true"]) { display: none; }
-.tradeBody[data-inline-direction] .validationSlot { min-height: 2rem; }
+.tradeBody[data-inline-direction] .amtFoot { min-block-size: 1.125rem; }
+.tradeBody[data-inline-direction] .validationSlot { min-height: 0; padding-block-start: 0; }
 :is(.tradeBody[data-inline-direction], :global([data-coin-trade])) [data-ui-variant="primary"] {
   --control-radius: 3rem;
 }
@@ -514,32 +514,27 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 }
 :global([data-coin-trade]) .amtOut .amtRow { justify-content: flex-end; text-align: end; }
 
-.tradeBody[data-inline-direction] .swapPair .amtOut {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: .25rem .625rem;
+.tradeBody[data-inline-direction] { --trade-gap: .5rem; }
+.tradeBody[data-inline-direction] .swapPair .amtOut { padding-block: .25rem; }
+.tradeBody[data-inline-direction] .swapPair .amtRow {
+  flex-wrap: nowrap;
+  min-block-size: 2.75rem;
 }
-.tradeBody[data-inline-direction] .amtOut .amtRow { justify-content: flex-end; text-align: end; }
-.tradeBody[data-inline-direction] .amtOut .amtTop { flex-direction: column; align-items: start; gap: .125rem; }
-.tradeBody[data-inline-direction] .amtOut .amtFoot { grid-column: 1 / -1; }
-.tradeBody[data-inline-direction] .amtOut .amtTop:has(> :nth-child(2):not(:empty)) { grid-column: 1 / -1; flex-direction: row; }
-.tradeBody[data-inline-direction] .amtOut .amtTop:has(> :nth-child(2):not(:empty)) + .amtRow { grid-column: 1 / -1; }
+.tradeBody[data-inline-direction] .amtRow input { min-inline-size: 0; }
+.tradeBody[data-inline-direction] .validationSlot .status { text-align: start; font-size: .8125rem; line-height: 1.4; }
+.tradeBody[data-inline-direction] .validationSlot { padding-inline-start: .875rem; }
 .tradeBody[data-inline-direction] .amtOut .amtRow > button { padding-inline: .375rem; }
 :is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .swapPair .amt:not(.amtOut):not(:focus-within) {
   box-shadow: inset 0 0 0 1px var(--hair-2);
 }
 
-/* Keep shortcuts with the balance they spend. Let the dollar estimate
-   take its own line when the user has large text or a long amount. */
+/* Presets have their own track. A new USD estimate cannot push them onto a second line. */
 .tradeBody[data-inline-direction] .amtFoot:has(.presets) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .375rem;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--blast-space-2);
 }
-.tradeBody[data-inline-direction] .amtFoot .presets { flex: 1 1 11rem; }
+.tradeBody[data-inline-direction] .amtFoot > span:first-child { min-block-size: 1.125rem; }
 @media (min-width: 761px) and (pointer: fine) {
   :is(.tradeBody[data-inline-direction], :global([data-coin-trade]) .tradeBody) { --trade-gap: .5rem; }
   :is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .swapPair { gap: .875rem; }
