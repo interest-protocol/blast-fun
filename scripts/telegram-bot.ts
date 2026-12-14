@@ -15,6 +15,7 @@ import {
 } from "@blast/server/modules/social/telegram/wallet/refresh.ts";
 import { createTradeGuide } from "@blast/server/modules/social/telegram/trades/guide.ts";
 import { startSettlement } from "@blast/server/modules/social/telegram/trades/settlement.ts";
+import { createReceipts } from "@blast/server/modules/social/telegram/trades/receipts.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { mainnetNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
 import { createTelegramBalanceReader } from "@blast/server/modules/social/telegram/balance.ts";
@@ -60,6 +61,10 @@ export async function runTelegram(signal: AbortSignal, agent = createAgentClient
       trialInvites(process.env.BLAST_TELEGRAM_TRIAL_IDS),
     );
     const subscriptions = createManualStore(pool, config.clientId);
+    const receipts =
+      process.env.BLAST_TELEGRAM_RECEIPTS === "true"
+        ? createReceipts(pool, config.clientId, bot.send)
+        : undefined;
     const catalog = createLaunchCatalog("https://graphql.mainnet.sui.io/graphql");
     const assistant = agent ? createAssistant(process.env, fetch, agent) : null;
     const market = createBlastMarket(baseUrl);
@@ -109,6 +114,7 @@ export async function runTelegram(signal: AbortSignal, agent = createAgentClient
       store,
       balance,
       manual: desk,
+      receipts: receipts?.history,
       botId: config.clientId,
       answerCallbackQuery: bot.answerCallbackQuery,
       send: bot.send,
@@ -140,7 +146,7 @@ export async function runTelegram(signal: AbortSignal, agent = createAgentClient
     }
     let stopSettlement: ReturnType<typeof startSettlement>;
     try {
-      stopSettlement = startSettlement(process.env, baseUrl, subscriptions, market, signal);
+      stopSettlement = startSettlement(process.env, baseUrl, subscriptions, market, signal, receipts);
       console.info("telegram_polling");
       await bot.poll(handle, maintain, concurrency);
     } finally {

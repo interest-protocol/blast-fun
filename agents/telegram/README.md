@@ -150,7 +150,7 @@ maximum 8). The first page runs at startup. The next starts five seconds after
 the previous page finishes. Each page shares one market read per launch and
 performs at most one transaction lookup per saved digest after checking chain identity.
 
-Recovery never signs, resubmits, creates orders or sends Telegram messages. It
+Recovery never signs, resubmits or creates orders. It
 can finish a submitted digest after unlink without restoring access. Uncertain
 results keep the wallet locked. A verified on-chain failure records its checkpoint.
 A verified fill also records the event index and net output separately from the quote.
@@ -161,6 +161,29 @@ Inspect `telegram.trade.settlement` for confirmed, failed, pending, unchanged
 and error counts on nonempty pages. A page read failure logs
 `telegram_settlement_read_failed`. To stop recovery, disable the flag and drain
 the worker. Preserve the additive columns once any chain outcome is recorded.
+
+### Private trade receipts
+
+`BLAST_TELEGRAM_RECEIPTS` defaults off. Keep it off for the pilot. With migration
+`0198_social_telegram_receipts`, setting it to `true` enables private
+`/receipts` for the five most recent verified trades by order creation time.
+Reading them requires the original active Telegram link, current primary
+membership and the same wallet activation. Trial expiry does not hide a
+settled trade. Paper quotes and local signing failures never appear here.
+
+When both recovery and receipts are enabled, a newly verified outcome queues
+one notification in the same database update. After each recovery page, even
+an empty page, the worker claims up to the configured page size and rechecks
+recipient access before sending. Notifications older than five minutes are
+discarded. Enabling receipts never queues old fills.
+
+Claiming consumes the notification before any network call. An interruption
+after claim or an ambiguous Telegram response can lose the push. Use
+`/receipts` to read the result. Inspect `telegram.trade.receipts` for accepted,
+skipped, unknown and error counts. Acceptance reports a successful transport
+call only. A page failure logs `telegram_receipt_claim_failed`. Disable both
+flags to stop the worker and keep the schema if there are outstanding claims.
+The down migration refuses to discard pending notifications.
 
 ## Friends pilot
 
