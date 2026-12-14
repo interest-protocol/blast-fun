@@ -69,7 +69,7 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
   const pages = useDrawerPages(!loading && desktop?.open === true);
   const [quick, setQuick] = usePresetPrefs();
   if (accountState === "guest" || accountState === "guest-pending") return null;
-  if (loading) return <DesktopMoneySkeleton switching={switching} />;
+  if (loading) return <DesktopMoneySkeleton switching={switching} preset={quick.amount && `${quick.amount} ${quick.pay.toUpperCase()}`} />;
   const change = presetHandlers(setQuick);
   const presetPop = (
     <DesktopPreset

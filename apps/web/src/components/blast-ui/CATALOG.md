@@ -85,6 +85,10 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `profile-avatar-pending` | Restoring identity | both |
 | `profile-account-pending` | Verifying wallet | both |
 | `profile-account-error` | Account unavailable | both |
+| `desktop-header-switching` | Switching wallets, balance pending | desktop |
+| `desktop-header-switching-cached` | Switching wallets, recent balance | desktop |
+| `phone-header-switching` | Switching wallets, balance pending | phone |
+| `phone-header-switching-cached` | Switching wallets, recent balance | phone |
 
 ### Icons
 

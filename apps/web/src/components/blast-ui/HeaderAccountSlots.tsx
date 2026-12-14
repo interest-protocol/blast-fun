@@ -4,12 +4,24 @@ import { diagnosticMessage, splitDiagnostic } from "#web/lib/errors.ts";
 import { useContext } from "react";
 
 import { AccountFace } from "./blocks/home/AccountFace";
-import { HeaderProfilePreview } from "./header-profile-preview";
+import { shortAddress } from "@blast/core/web/format.ts";
+import { compactFigure } from "#web/lib/market-format.ts";
+import { useShellPrefs } from "./use-shell-prefs";
+import { HeaderProfilePreview, HeaderWalletPreview } from "./header-profile-preview";
 import { SkeletonBox } from "./Skeleton";
 import styles from "./HeaderAccountSlots.module.css";
 
-export function HeaderWalletSkeleton() {
-  return <span aria-hidden="true" className={styles.wallet}><SkeletonBox className={styles.address} /></span>;
+export function useWalletPreview() {
+  const preview = useContext(HeaderWalletPreview);
+  const { amountsHidden } = useShellPrefs();
+  const amount = !amountsHidden && preview?.sui ? compactFigure(preview.sui, 9) : null;
+  return { address: preview?.address, label: preview && shortAddress(preview.address), amountsHidden, balance: amount ? `≈${amount} SUI` : undefined };
+}
+
+export function HeaderWalletSkeleton({ text }: Readonly<{ text?: string }>) {
+  return <span aria-hidden="true" className={styles.wallet}>
+    {text ? <span className={styles.value}>{text}</span> : <SkeletonBox className={styles.address} />}
+  </span>;
 }
 
 export function HeaderPendingProfile() {
