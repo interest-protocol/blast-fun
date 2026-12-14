@@ -495,8 +495,7 @@ function sellEntryHint({ amount, ready, reading, paymentReady, hasQuote, unresol
   if (unresolved || !paymentReady) return "";
   // While the route reads, the button itself spins, so no line appears above it.
   if (!ready) return reading ? "" : "Trading is unavailable.";
-  if (amount.error) return "";
-  if (!amount.valid) return "Enter an amount to see your quote.";
+  if (amount.error || !amount.valid) return "";
   return hasQuote ? "" : "A quote is unavailable for this amount.";
 }
 
@@ -755,17 +754,17 @@ function QuoteFacts({ preview, asset, className, compact }: Readonly<{
   preview?: IndicativeEstimate | null; asset: Asset | null; className: string; compact?: boolean;
 }>) {
   const bonded = useConfirmedBondPreview(preview?.bond);
-  if (!preview) return null;
+  const fee = preview?.detail ?? (preview ? null : NO_VALUE);
   const facts = [
-    ["Minimum receive", preview.minimum],
-    [compact ? "Fee" : "Trade fee", preview.detail ?? (compact ? undefined : null)],
+    ["Minimum received", preview?.minimum ?? NO_VALUE],
+    [compact ? "Fee" : "Trade fee", fee],
     ["Bonded after buy", bonded],
-    ["Refund", preview.refund],
-    ["Burned", preview.burn],
+    ["Refund", preview?.refund],
+    ["Burned", preview?.burn],
   ] as const;
-  return <dl className={className} aria-label="Estimated trade">
+  return <dl className={clsx(className, styles.quoteFacts)} aria-label="Estimated trade">
     {facts.map(([label, value]) => value !== undefined && <Fact key={label} label={label}>
-      {value === null ? "None" : <InspectValue label={label.toLowerCase()} value={value}>
+      {value === null || value === NO_VALUE ? (value ?? "None") : <InspectValue label={label.toLowerCase()} value={value}>
         <QuoteText text={compact ? compactTradeText(value, asset) : value} asset={asset} />
       </InspectValue>}
     </Fact>)}

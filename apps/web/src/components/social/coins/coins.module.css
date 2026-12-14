@@ -512,7 +512,12 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
   gap: .75rem;
   align-items: center;
 }
-:global([data-coin-trade]) .amtOut .amtRow { justify-content: flex-end; text-align: end; }
+:global([data-coin-trade]) .amtOut .amtRow {
+  /* Reserve the largest fitted amount and its exact-value button padding. */
+  min-block-size: 2.25rem;
+  justify-content: flex-end;
+  text-align: end;
+}
 
 .tradeBody[data-inline-direction] { --trade-gap: .5rem; }
 .tradeBody[data-inline-direction] .swapPair .amtOut { padding-block: .25rem; }
