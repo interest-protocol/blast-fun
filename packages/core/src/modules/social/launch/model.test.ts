@@ -5,6 +5,7 @@ import { addProtocolAllocation } from "@interest-protocol/blast-sdk/launchpad";
 import { deriveLaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 
+import { launchDraftSchema } from "../contracts/launch.ts";
 import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_QUOTES, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import {
   blankLaunchDraft,
@@ -288,4 +289,19 @@ test("the largest amount comes from the coin's decimals, not from a flat number"
 
   // A coin the registry does not know falls back rather than throwing.
   assert.equal(launchMaxAmount("0x2::nope::NOPE"), 1_000_000_000);
+});
+
+test("two-decimal launch amounts survive storage, response validation and conversion to atoms", () => {
+  const blub = CREATE_QUOTES.find((quote) => quote.symbol === "BLUB")!;
+  const draft = finished({ quote_type: blub.quote_type, graduation_target: 1_100_000_000_000.01, first_buy: 0.01 });
+  const stored = parseStoredLaunchDraft(JSON.parse(JSON.stringify(draft)), RULES);
+  assert.deepEqual(launchDraftSchema.parse(stored), draft);
+  const args = launchArguments(stored, { ...RULES, quotes: [blub.quote_type] });
+  assert.equal(args.graduationTarget, 110_000_000_000_001n);
+  assert.equal(args.firstBuy, 1n);
+  for (const bad of [{ first_buy: 0.001 }, { virtual_quote: 10_000_000_000_001 }, { quote_type: CREATE_SUI_QUOTE_TYPE }]) {
+    const value = { ...draft, ...bad };
+    assert.throws(() => parseLaunchDraft(value), LaunchDraftShapeError);
+    assert.equal(launchDraftSchema.safeParse(value).success, false);
+  }
 });

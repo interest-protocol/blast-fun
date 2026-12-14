@@ -97,7 +97,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
         },
         onLogOut: logOut,
       } : null}
-      accountState={accountState}
+      accountState={viewer.signingOut ? "loading" : accountState}
       accountFailure={accountFailure}
       buy={extras.buy}
       lead={extras.lead}

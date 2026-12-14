@@ -26,6 +26,7 @@ import {
 } from "../../../kit/KitPopover.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import styles from "./DesktopHeader.module.css";
+import portfolioStyles from "./DesktopPortfolio.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
 /** One real buy from the trade feed, for the live pill. */
@@ -125,7 +126,7 @@ export function DesktopHeader({
           {(accountFailure || accountState === "signed-in" || accountState === "loading") && (
             <div className={styles.money} data-header-money="">
               {accountFailure ? <>
-                <span aria-hidden="true" data-header-balance="" />
+                <span aria-hidden="true" className={portfolioStyles.pillSkeleton} data-header-balance="" />
                 <span aria-hidden="true" data-header-preset="" />
                 <HeaderWalletFeedback error accountError={accountFailure.message} />
               </> : money ?? <DesktopMoneySkeleton switching={switchingWallet} />}
@@ -145,7 +146,7 @@ export function DesktopMoneySkeleton({ switching, preset }: Readonly<{ switching
   const preview = useWalletPreview();
   return (
     <SkeletonRegion className={styles.money} label={switching ? "Switching wallets" : "Loading wallet"}>
-      <span data-header-balance="loading"><HeaderWalletSkeleton text={preview.balance} /></span>
+      <span className={portfolioStyles.pillSkeleton} data-header-balance="loading"><HeaderWalletSkeleton text={preview.balance} /></span>
       <span data-header-preset="loading"><HeaderWalletSkeleton text={preview.address && !preview.amountsHidden ? preset : undefined} /></span>
       <span data-header-wallet="loading" data-switch-address={preview.address}><HeaderWalletSkeleton text={preview.label} /></span>
     </SkeletonRegion>

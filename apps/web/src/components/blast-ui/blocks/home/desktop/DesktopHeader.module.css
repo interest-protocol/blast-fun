@@ -48,13 +48,10 @@
 .money { display: flex; align-items: center; gap: var(--header-gap); }
 [data-blast-ui] .money :is([data-header-balance], [data-header-preset], [data-header-wallet]) {
   block-size: var(--header-action-height);
-  justify-content: center;
 }
-[data-blast-ui] .money [data-header-balance] { min-inline-size: 12rem; }
+[data-blast-ui] .money :is([data-header-preset], [data-header-wallet]) { justify-content: center; }
 [data-blast-ui] .money [data-header-preset] { min-inline-size: 6.5rem; }
 [data-blast-ui] .actions .money [data-header-wallet] { inline-size: var(--header-address-inline); }
-@media (max-width: 57.5rem) { [data-blast-ui] .money [data-header-balance] { min-inline-size: 10rem; } }
-@media (max-width: 52.5rem) { [data-blast-ui] .money [data-header-balance] { min-inline-size: 6.5rem; } }
 /* The desktop ticker belongs to the shell, outside the board that shows the receipt. */
 :global([data-blast-ui]:has(.k-toast-dock[data-y-position="top"] [data-sonner-toast])) .ticker { visibility: hidden; }
 :global([data-blast-ui][data-top-receipt]) .ticker { visibility: hidden; }

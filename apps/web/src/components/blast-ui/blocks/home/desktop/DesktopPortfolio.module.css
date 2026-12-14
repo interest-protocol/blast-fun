@@ -4,27 +4,39 @@
  */
 
 /* The pill: the total in white, cents small and grey, then the 24-hour move. */
-.pill.pill { position: relative; gap: 0.5rem; padding: 0 0.5rem 0 0.75rem; color: var(--ink); }
-/* It opens the portfolio, so it carries a caret and answers the cursor: the kit's chip hover is 3 % of
-   the ink over the chip fill, which on this one button read as no answer at all (Jose, 2026-12-11). */
-[data-blast-ui] .pill.pill > .caret { inline-size: 0.875rem; block-size: 0.875rem; color: var(--muted); transition: transform var(--t2) var(--ease-std), color var(--t1) linear; }
-[data-blast-ui] .pill.pill[aria-expanded="true"] .caret { transform: rotate(180deg); color: var(--ink); }
+[data-blast-ui] .pill.pill {
+  justify-content: flex-start;
+  gap: 0.5rem;
+  padding-inline: 0.75rem;
+  color: var(--ink);
+}
+[data-blast-ui] .pill > .panel {
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--board-ink-soft);
+  transition: color var(--t1) linear;
+}
+.pane { fill: currentColor; fill-opacity: .16; transition: fill var(--t1) linear, fill-opacity var(--t1) linear; }
+.pill[aria-expanded="true"] .pane { fill: var(--pink); fill-opacity: .65; }
 [data-blast-ui] .pill.pill[aria-expanded="true"] { background: var(--board-fill-high); box-shadow: inset 0 0 0 1px var(--board-tint-16); }
 @media (hover: hover) and (pointer: fine) {
   [data-blast-ui] .pill.pill:hover { background: var(--board-tint-10); }
-  [data-blast-ui] .pill.pill:hover .caret { color: var(--ink); }
+  [data-blast-ui] .pill:hover .panel { color: var(--ink-2); }
 }
-@media (prefers-reduced-motion: reduce) { [data-blast-ui] .pill.pill > .caret { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .pill > .panel, .pane { transition: none; }
+}
 .total { font-size: 0.9375rem; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
 .cents { font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
-.move.move { margin: 0; padding: 0 0.125rem; font-size: 0.8125rem; }
-/* While the total loads: a stand-in at the pill's usual width, caret included, so nothing moves. */
-.pillSkeleton { display: block; width: 10rem; height: 2.25rem; border-radius: var(--rd-s, 0.5rem); }
+/* Reserve a single-digit move with two decimals, even when trailing zeros drop out. */
+.move.move { margin: 0; padding: 0; min-inline-size: 3.5rem; text-align: center; font-size: 0.8125rem; }
+.pillSkeleton { display: block; inline-size: 9.25rem; block-size: 2.25rem; border-radius: var(--rd-s, 0.5rem); }
 .deposit.deposit { height: 2.25rem; }
 
-/* Narrower headers: the live buy pill has gone (it clips itself away); then the cents, then the move. */
-@media (max-width: 57.5rem) { .cents:not([data-keep]) { display: none; } .pillSkeleton { width: 8.5rem; } }
-@media (max-width: 52.5rem) { .move { display: none; } .pillSkeleton { width: 6.5rem; } }
+@media (max-width: 57.5rem) {
+  .move.move { display: none; }
+  .pillSkeleton { inline-size: 5.25rem; }
+}
 
 /* The drawer: full height on the right, sliding in over the faded page. */
 .drawer.drawer {
@@ -155,7 +167,7 @@
 /* The dash is the tip's trigger, so the whole cell answers the cursor rather than the glyph alone. */
 .noGain { cursor: default; }
 
-@container home-header (width < 26rem) {
-  .move { display: none; }
-  .pillSkeleton { width: 6.5rem; }
+@container home-header (width < 48rem) {
+  .move.move { display: none; }
+  .pillSkeleton { inline-size: 5.25rem; }
 }

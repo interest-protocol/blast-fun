@@ -350,12 +350,13 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
       return lists !== undefined && lists.right <= mine.left;
     }), `the corner clears the lists at ${width}px`);
   }
-  // As the header narrows the balance drops its cents first, then its 24-hour move; the total stays.
+  // The 24-hour move yields to the full balance and the drawer affordance.
   const balance = page.locator('[data-header-balance="ready"]');
-  for (const [width, cents, move] of [[1024, true, true], [900, false, true], [800, false, false]] as const) {
+  for (const [width, move] of [[1024, true], [900, false], [800, false], [761, false]] as const) {
     await page.setViewportSize({ width, height: 900 });
-    await assertEventually(async () => await balance.locator("[data-total] small").isVisible() === cents
-      && await balance.locator(".k-delta").isVisible() === move, `at ${width}px cents ${cents ? "show" : "hide"}, the move ${move ? "shows" : "hides"}`);
+    await assertEventually(async () => await balance.locator("[data-total] small").isVisible()
+      && await balance.locator("svg").isVisible()
+      && await balance.locator(".k-delta").isVisible() === move, `at ${width}px cents and panel stay visible, the move ${move ? "shows" : "hides"}`);
     assert.ok(await balance.locator("[data-total]").isVisible(), `at ${width}px the total shows`);
   }
 });

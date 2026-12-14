@@ -177,7 +177,7 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
   const quick = amounts[pay];
   const signedIn = who !== "guest";
   const popover = (name: NonNullable<HeaderStart["open"]>) => ({ open: open === name, onOpenChange: (next: boolean) => setOpen(next ? name : undefined) });
-  const supplied = coins === undefined ? [...BOARD_CASH, ...BOARD_HELD.map(heldCoin)] : coins;
+  const supplied = coins === undefined ? exampleHoldings(total) : coins;
   const rows = supplied && withPreset(supplied, quick === null ? null : `${quick} ${pay}`, pending);
   const preset = (
     <DesktopPreset amount={quick} balances={presetBalances(who)}
@@ -211,6 +211,11 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
   );
 }
 
+function exampleHoldings(total: string): readonly DesktopPortfolioCoin[] {
+  if (total === BOARD_TOTAL) return [...BOARD_CASH, ...BOARD_HELD.map(heldCoin)];
+  return [{ key: "STONE", symbol: "STONE", name: "Stone Cut", value: total, gain: null }];
+}
+
 function presetBalances(who: HeaderStart["who"]) {
   return who === "empty" ? { SUI: "0", USDC: "0" } : { SUI: "140.1", USDC: "1,930" };
 }
@@ -226,7 +231,7 @@ function examplePortfolio(empty: boolean, view: Readonly<{
     ...rest,
     total: empty ? "$0.00" : unpriced ? null : view.total,
     today: empty || unpriced ? null : view.today,
-    todayUsd: empty || unpriced || !view.today ? null : "$96.40",
+    todayUsd: !empty && !unpriced && view.today && view.total === BOARD_TOTAL ? "$96.40" : null,
     empty,
     coins: empty ? [] : view.coins,
     pageBody: () => (view.page ? <WalletPanelExample onBridge={() => view.onPage("bridge")} tab={view.page} withdraw="list" /> : null),

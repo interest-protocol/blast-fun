@@ -58,6 +58,23 @@ test("desktop: the total and today's change show; the total button and P open th
   await total.waitFor({ timeout: 20_000 });
   assert.match((await total.getAttribute("aria-label")) ?? "", /^Portfolio \$[\d,]+\.\d\d/);
   assert.match(await total.locator("[data-total]").innerText(), /^\$[\d,]+\.\d\d$/);
+  assert.match(await total.getAttribute("aria-label") ?? "", /Open portfolio/);
+  assert.equal(await total.getAttribute("aria-haspopup"), "dialog");
+  assert.equal(await total.getAttribute("aria-expanded"), "false");
+  assert.equal(await total.locator("svg").getAttribute("aria-hidden"), "true");
+  assert.equal((await total.locator("svg").boundingBox())?.width, 16);
+  await total.hover();
+  await home.page.getByText("Open portfolio", { exact: true }).waitFor();
+  await home.page.mouse.move(0, 0);
+  for (const key of ["Enter", "Space"]) {
+    await total.press(key);
+    await sheet(home.page).waitFor();
+    assert.equal(await total.getAttribute("aria-expanded"), "true");
+    await home.page.keyboard.press("Escape");
+    await sheet(home.page).waitFor({ state: "hidden" });
+    await eventuallyFocused(home.page, '[data-header-balance="ready"]');
+    assert.equal(await total.getAttribute("aria-expanded"), "false");
+  }
 
   await total.click();
   await sheet(home.page).waitFor();
@@ -100,7 +117,12 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   identity.resolve();
   await totalButton(page).waitFor({ timeout: 25_000 });
   assert.equal(await money.locator("button").count(), 3);
-  assert.deepEqual(await geometry(), pending, "all three controls fill the skeletons exactly");
+  const ready = await geometry();
+  assert.deepEqual(ready.slice(1), pending.slice(1), "Preset and wallet fill their skeletons exactly");
+  assert.equal(pending[0].width, 148);
+  for (const edge of ["right", "top", "bottom"]) {
+    assert.equal(ready[0][edge], pending[0][edge], `only the balance's left edge can change (${edge})`);
+  }
   await page.keyboard.press("p");
   await sheet(page).getByRole("button", { name: "Deposit", exact: true }).click();
   await sheet(page).getByRole("button", { name: "Copy your Sui address" }).click();
@@ -808,12 +830,15 @@ test("phone: the wallet sheet shows balances and 24-hour performance without a p
   const pill = home.page.locator("header .mp");
   await pill.locator(".mp-d").waitFor();
   assert.ok(await pill.evaluate((button) => {
-    const { left, right } = button.getBoundingClientRect();
-    return [...button.querySelectorAll(".mp-v, .mp-d")].every((part) => {
+    const box = button.getBoundingClientRect();
+    const fits = (part: Element) => {
       const bounds = part.getBoundingClientRect();
-      return bounds.left >= left && bounds.right <= right && part.scrollWidth <= Math.ceil(bounds.width);
-    });
-  }), "the balance and 24-hour change fit in the pill");
+      return bounds.left >= box.left && bounds.right <= box.right && bounds.top >= box.top
+        && bounds.bottom <= box.bottom && part.scrollWidth <= Math.ceil(bounds.width);
+    };
+    const move = button.querySelector(".mp-d")!;
+    return fits(button.querySelector(".mp-v")!) && (fits(move) || move.getBoundingClientRect().top >= box.bottom);
+  }), "the balance fits and the move is either fully visible or entirely outside the first line");
   await pill.click();
   const wallet = home.page.locator("#wl-sheet");
   await wallet.locator(".wl-tot").waitFor();

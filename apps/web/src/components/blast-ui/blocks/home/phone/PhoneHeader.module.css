@@ -80,6 +80,10 @@
  * substitution time, and kit.css sets `.mp { flex: 0 1 auto }` at a specificity that beats a bare
  * class, which let the pill shrink 5px below its reserved width.
  */
+/* The row owns the height of both controls, including the loading slots. */
+[data-blast-ui] .bar.bar .account > :is([data-header-wallet], :last-child) {
+  block-size: var(--header-action-height);
+}
 /* Only the address gives way. The open menu inserts focus guards around its trigger,
    so the first child is no longer the address while the picker is open. */
 [data-blast-ui] .bar.bar .account > [data-header-wallet] {
@@ -90,7 +94,6 @@
   overflow: hidden;
 }
 .account > span[data-header-wallet] { display: grid; }
-[data-blast-ui] .bar.bar .account > span[data-header-wallet] > * { block-size: var(--header-action-height); }
 /* Sign in occupies the balance slot even when the address slot is empty. */
 [data-blast-ui] .bar.bar .account > [data-header-sign-in] { margin-inline-start: auto; }
 
@@ -103,11 +106,14 @@
   max-inline-size: var(--header-money-inline);
 }
 [data-blast-ui] .bar.bar .account > :global(.mp) {
-  block-size: var(--header-action-height);
   justify-content: center;
+  /* Only the first line is visible. A move that cannot fit beside the full
+     balance wraps out as a unit and remains in the button's accessible name. */
+  flex-wrap: wrap;
+  align-content: flex-start;
+  overflow: clip;
 }
-.account :global(.mp-v) { overflow: hidden; text-overflow: ellipsis; }
-.account :global(.mp-d) { flex-shrink: 0; }
+[data-blast-ui] .account :global(.mp-v) { line-height: var(--header-action-height); }
 
 @media (max-width: 360px) {
   .account {
