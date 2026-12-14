@@ -35,7 +35,7 @@ test("launch reads accept unfinished stored drafts and reject malformed nested r
   assert.ok(!launchDraftResponseSchema.safeParse({ ...draft, draft: { ...draft.draft, first_buy: 0.00001 } }).success);
 });
 
-test("every draft call says this client renders a creator-fee recipient, so the server shows and saves drafts that have one", async () => {
+test("draft requests opt into both creator-fee recipients and catalog quote coins", async () => {
   const urls: string[] = [];
   const seen = (body: unknown) => ({ getAccessToken: async () => "token", fetch: async (url: RequestInfo | URL) => { urls.push(String(url)); return Response.json(body); } });
   await fetchLaunchDrafts(seen({ drafts: [] }));
@@ -44,7 +44,11 @@ test("every draft call says this client renders a creator-fee recipient, so the 
   await abandonLaunchDraft(seen({}), id);
   await requestLaunchStep(seen({}), id, 1, address, "publish_coin", null, "wallet");
   assert.equal(urls.length, 5);
-  for (const url of urls) assert.equal(new URL(url, "https://blast.test").searchParams.get("creator_fee_recipient"), "1", url);
+  for (const url of urls) {
+    const params = new URL(url, "https://blast.test").searchParams;
+    assert.equal(params.get("creator_fee_recipient"), "1", url);
+    assert.equal(params.get("catalog_quotes"), "1", url);
+  }
 });
 
 test("launch step keeps byte decoding in the signing verifier and accepts additive plan fields", async () => {

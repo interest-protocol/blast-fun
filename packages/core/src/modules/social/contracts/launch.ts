@@ -50,6 +50,7 @@ export const LAUNCH_DRAFT_GENERATION_CAPABILITY = "draft_generation";
 export const LAUNCH_DRAFT_RECOVERY_CAPABILITY = "draft_recovery";
 /** Asks for `coin_published`; a client whose response schema predates the field must not receive it. */
 export const LAUNCH_COIN_PUBLISHED_CAPABILITY = "coin_published";
+export const LAUNCH_CATALOG_QUOTES_CAPABILITY = "catalog_quotes";
 export const LAUNCH_PROGRESS_CAPABILITY = "launch_progress";
 export const LAUNCH_POST_QUANTUM_CAPABILITY = "post_quantum";
 
