@@ -135,3 +135,26 @@ export function shortcutFor(
   if (target && (/^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable)) return null;
   return "openSearch";
 }
+
+export function currentProfileTool() {
+  const section = window.location.hash;
+  return section === "#settings" || section === "#invites" || section === "#claims" ? section : null;
+}
+
+// Keep one history entry when switching tools, including from the phone menu.
+export function showProfileSection(hash: string, profileReturn = "profile-link-settings") {
+  const { history, location } = window;
+  if (location.hash === hash) return;
+  if (!hash) {
+    if (history.state?.profileReturn) {
+      history.back();
+      return;
+    }
+    history.replaceState(history.state, "", location.pathname + location.search);
+  } else if (currentProfileTool()) {
+    history.replaceState(history.state, "", hash);
+  } else {
+    history.pushState({ profileReturn }, "", hash);
+  }
+  window.dispatchEvent(new window.Event("hashchange"));
+}

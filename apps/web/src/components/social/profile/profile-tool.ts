@@ -1,3 +1,4 @@
+import { currentProfileTool, showProfileSection } from "../../blast-ui/nav.ts";
 import { useEffect, useRef, useSyncExternalStore, type MouseEvent } from "react";
 
 function subscribe(change: () => void) {
@@ -9,13 +10,8 @@ function subscribe(change: () => void) {
   };
 }
 
-function currentTool() {
-  const section = window.location.hash;
-  return section === "#settings" || section === "#invites" || section === "#claims" ? section : null;
-}
-
 export function useProfileTool(own: boolean) {
-  const section = useSyncExternalStore(subscribe, currentTool, () => null);
+  const section = useSyncExternalStore(subscribe, currentProfileTool, () => null);
   const opener = useRef<string | null>(null);
   useEffect(() => {
     if (!own) return;
@@ -34,11 +30,5 @@ export function openProfileTool(event: MouseEvent<HTMLAnchorElement>) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
   event.preventDefault();
   const link = event.currentTarget;
-  if (currentTool()) {
-    // Switching tools keeps a single entry. A direct link still has no overview behind it.
-    window.history.replaceState(window.history.state, "", link.hash);
-  } else {
-    window.history.pushState({ profileReturn: link.id }, "", link.hash);
-  }
-  window.dispatchEvent(new Event("hashchange"));
+  showProfileSection(link.hash, link.id);
 }

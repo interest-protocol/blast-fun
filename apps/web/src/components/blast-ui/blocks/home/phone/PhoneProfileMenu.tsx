@@ -9,7 +9,7 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { AudioMenu } from "../../../AudioMenu.tsx";
 import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
-import { profileCallsignOf, SETTINGS_PATH } from "../../../nav.ts";
+import { profileCallsignOf, SETTINGS_PATH, showProfileSection } from "../../../nav.ts";
 import { SoundIcon } from "../../../kit/icons.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
@@ -17,7 +17,7 @@ import { MenuBell, MenuBolt, PersonGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneProfileMenu.module.css";
 
 export type PhoneProfileMenuProps = Readonly<{
-  profileHref: string;
+  profileHref?: string;
   /** The notifications page; the menu carries its row, which the phone header's bell left to it. */
   notificationsHref?: string;
   /** Unread notifications: a pink dot on the row and on the ball, which is visible with the menu shut. */
@@ -65,7 +65,7 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
                 <span className="t">Sign in</span>
               </Menu.Item>
             ) : <>
-              <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch />
+              {profileHref ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
               {notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Notifications" unread={unread} /> : null}
               {onQuickBuySettings ? (
                 <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
@@ -73,7 +73,7 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
                   <span className="t">Quick Buy settings</span>
                 </Menu.Item>
               ) : null}
-              <MenuLink href={profileCallsignOf(profileHref) ? profileHref + "#settings" : SETTINGS_PATH} icon={<SettingsIcon size={20} />} label="Settings" />
+              <MenuLink href={profileHref && profileCallsignOf(profileHref) ? profileHref + "#settings" : SETTINGS_PATH} icon={<SettingsIcon size={20} />} label="Settings" />
             </>}
             <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={() => setSoundOpen(true)}>
               <SoundIcon size={20} />
@@ -112,14 +112,13 @@ function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
   unread?: boolean;
 }>) {
   // Same-page Next navigation can replace the fragment without a hashchange.
-  // Let the browser notify the mounted Profile when switching tools in place.
   function navigate(event: { preventDefault: () => void }) {
     const current = window.location;
     const target = new URL(href, current.href);
     if (!profileCallsignOf(current.pathname) || current.origin !== target.origin || current.pathname !== target.pathname) return;
     if (current.hash === target.hash) return;
     event.preventDefault();
-    current.hash = target.hash;
+    showProfileSection(target.hash);
   }
 
   return (

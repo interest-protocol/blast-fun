@@ -81,7 +81,23 @@ test("guests can reach Sound without signing in or seeing private links", async 
 });
 
 test("Settings stays reachable before a profile URL exists", async () => {
-  const { menu, root } = await open({ profileHref: "/" });
-  assert.equal(menu.children[3]?.getAttribute("href"), "/settings");
+  const { menu, root } = await open({ profileHref: undefined });
+  assert.deepEqual(rows(menu), ["Notifications", "Quick Buy settings", "Settings", "Sound"]);
+  assert.equal(menu.children[2]?.getAttribute("href"), "/settings");
   await act(async () => root.unmount());
+});
+
+test("switching to Settings from Claims keeps one Back step to the overview", async () => {
+  const { showProfileSection } = await import("../../../nav.ts");
+  window.history.replaceState(null, "", "/@kai");
+  showProfileSection("#claims", "profile-link-claims");
+  const entries = window.history.length;
+  showProfileSection("#settings");
+  assert.equal(window.history.length, entries);
+  assert.equal(window.history.state.profileReturn, "profile-link-claims");
+  assert.equal(window.location.hash, "#settings");
+  const back = new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
+  showProfileSection("");
+  await back;
+  assert.equal(window.location.href, "https://blast.test/@kai");
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { showProfileSection } from "#web/components/blast-ui/nav.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
@@ -36,18 +37,9 @@ export function ProfileTools({ tool, nowMs }: Readonly<{ tool: NonNullable<Retur
     panel.current?.scrollIntoView({ block: "nearest" });
   }, [tool]);
 
-  function back() {
-    if (window.history.state?.profileReturn) {
-      window.history.back();
-      return;
-    }
-    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-    window.dispatchEvent(new Event("hashchange"));
-  }
-
   return (
     <section aria-label="Profile tools" ref={panel} tabIndex={-1}>
-      <KitButton onClick={back} size="sm" variant="text">← Back to profile</KitButton>
+      <KitButton onClick={() => showProfileSection("")} size="sm" variant="text">← Back to profile</KitButton>
       <ToolBoundary key={tool}>
         <Suspense fallback={<PendingPanel label={"Loading " + tool.slice(1)} />}>
           {tool === "#settings" ? <><PageHeader title="Settings" /><Settings /><Suspense fallback={<PendingPanel label="Reading wallet" />}><Wallet /></Suspense></> : null}
