@@ -12,3 +12,13 @@ export function schedulesPaying(
 ): readonly PublicVesting[] {
   return body.wallet === null ? [] : body.schedules.filter((schedule) => schedule.beneficiary === body.wallet);
 }
+
+export type ScheduleFilter = "receiving" | "created" | "history";
+
+/** Keep outgoing schedules out of the amounts shown as payable to this wallet. */
+export function scheduleRows(body: Parameters<typeof schedulesPaying>[0], filter: ScheduleFilter) {
+  if (!body.wallet) return [];
+  if (filter === "receiving") return schedulesPaying(body).filter(row => row.status === "active");
+  if (filter === "created") return body.schedules.filter(row => row.creator === body.wallet);
+  return body.schedules.filter(row => row.status !== "active" && (row.creator === body.wallet || row.beneficiary === body.wallet));
+}

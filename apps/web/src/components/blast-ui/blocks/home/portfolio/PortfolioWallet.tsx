@@ -3,12 +3,9 @@ import type { ReactNode } from "react";
 
 import { CopyAddress } from "../../../CopyAddress.tsx";
 import type { HomeWallet } from "../../../portfolio.ts";
-import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
-import { KitButtonLink } from "../../../kit/KitButton.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
-import { PORTFOLIO_PATH } from "../../../nav.ts";
 import { splitCents } from "../desktop/DesktopPortfolio.tsx";
 import styles from "./PortfolioWallet.module.css";
 
@@ -34,8 +31,6 @@ export type PortfolioWalletProps = Readonly<{
   /** Everything you hold in dollars ("$14,251.38"), or null when no value is known. */
   total: string | null;
   activeWallet?: HomeWallet;
-  allWallets?: boolean;
-  pricedSubtotal?: boolean;
   /** Today's move ("+$96"), null while unknown. */
   today: Readonly<{ text: string; dir: DeltaDir }> | null;
   /** Presale funds counted in the total but not in available wallet coins. */
@@ -48,25 +43,22 @@ export type PortfolioWalletProps = Readonly<{
 /**
  * The phone wallet sheet's total, 24-hour move, and balances.
  */
-export function PortfolioWallet({ total, activeWallet, allWallets, pricedSubtotal, today, presaleFunds, balances, children }: PortfolioWalletProps) {
-  const [whole, cents] = total === null ? ["—", ""] : splitCents(total);
+export function PortfolioWallet({ total, activeWallet, today, presaleFunds, balances, children }: PortfolioWalletProps) {
+  const [whole, cents] = total === null ? ["", ""] : splitCents(total);
   return (
     <>
       <div className="wl-tot">
         <h2 className="vh" id="wl-t">Wallet</h2>
-        <span aria-hidden={total === null || undefined} className="wl-v num">
+        {total !== null ? <span className="wl-v num">
           {whole}{cents ? <span className="rf-c">{cents}</span> : null}
-        </span>
-        {total === null ? <span className="vh">Balance unavailable</span> : null}
+        </span> : null}
         {today ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null}
       </div>
-      {activeWallet || allWallets ? (
+      {activeWallet ? (
         <div className={styles.walletScope}>
           {activeWallet ? <CopyAddress copyLabel="Copy active wallet address" name={activeWallet.label} value={activeWallet.address} /> : null}
-          {allWallets ? <KitButtonLink href={PORTFOLIO_PATH} size="xs" variant="text">All wallets</KitButtonLink> : null}
         </div>
       ) : null}
-      {pricedSubtotal ? <p className={clsx("k-row-sub", styles.note)}>{PARTIAL_BALANCE_NOTE}</p> : null}
       {presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{presaleFunds}</p> : null}
       <div className={clsx("wl-bals", styles.balances)}>
         {balances.map((balance) => (
@@ -83,7 +75,7 @@ export function PortfolioWallet({ total, activeWallet, allWallets, pricedSubtota
             </span>
             {/* Two fixed lines each side, so a coin with a move is exactly as tall as one without. */}
             <span className={clsx("num", styles.figures)}>
-              <span className="wl-val" data-none={balance.usd === null ? "" : undefined}>{balance.usd ?? "No price"}</span>
+              <span className="wl-val" data-none={balance.usd === null ? "" : undefined}>{balance.usd}</span>
               {balance.gain ? <Delta label={`Gain ${balance.gain.pct}`} dir={balance.gain.dir} text={balance.gain.pct} /> : null}
             </span>
           </div>

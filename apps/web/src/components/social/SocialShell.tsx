@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
 
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
-import { useOnPhone } from "./app-home/use-home-board";
 import { useWarmProfile } from "./use-warm-profile";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import { HeaderExtrasProvider } from "#web/components/blast-ui/header-extras.tsx";
@@ -92,14 +91,8 @@ function isLaunchOrProfile(pathname: string | null) {
   return pathname === LAUNCH_PATH || (pathname !== null && profileCallsignOf(pathname) !== null);
 }
 
-/** Home reads the selected wallet. On Launch and Profile only the phone bar shows the combined total. */
-function needsCombinedTotal(pathname: string | null, onPhone: boolean | null) {
-  if (isHomePath(pathname)) return false;
-  return !isLaunchOrProfile(pathname) || onPhone === true;
-}
-
 function useSocialHeader({
-  pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message,
+  pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
 }: Readonly<{
   pathname: string | null;
   initialSession: HeaderSession | null;
@@ -107,6 +100,7 @@ function useSocialHeader({
   viewer: ReturnType<typeof useSocialViewer>;
   shellViewer: HeaderSession["viewer"];
   status: ReturnType<typeof useSocialAccount>["status"];
+  refreshAccount: () => void;
   message?: string;
   sessionIdentity: ReturnType<typeof useSocialAccount>["sessionIdentity"];
 }>) {
@@ -129,9 +123,11 @@ function useSocialHeader({
   const desktopSeed = isHomePath(pathname) && headerSession.signedIn && status === "loading"
     ? { ...headerSession, viewerLoading: true }
     : headerSession;
+  const desktopSession = shellHeaderSession(desktopSeed, { state, switchingWallet });
   return {
     headerSession,
-    desktopSession: shellHeaderSession(desktopSeed, { state, switchingWallet }),
+    desktopSession,
+    accountFailure: headerSession.viewerError && !desktopSession.switchingWallet ? { message, retry: refreshAccount } : undefined,
     headerActions: stable ? { state, switchingWallet, accountError: message } : undefined,
     previewAvatar: viewer.signingOut ? null : shellViewer?.avatarUrl ?? initialAvatar,
   };
@@ -152,22 +148,24 @@ function SocialShellContent({
   const viewer = useSocialViewer();
   const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
-  const watchlistViewerKey = viewerStoreKey(viewer.signedIn, shellViewer?.accountId ?? viewer.callsign, viewer.sessionIdentity);
-  const { desktopSession, headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message });
-  const warmSettings = useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
+  const accountId = shellViewer?.accountId ?? null;
+  const watchlistViewerKey = viewerStoreKey(viewer.signedIn, accountId ?? viewer.callsign, viewer.sessionIdentity);
+  const { desktopSession, accountFailure, headerActions, headerSession, previewAvatar } = useSocialHeader({
+    pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
+  });
+  const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
   const setSound = useSoundSwitch();
-  const onPhone = useOnPhone();
   const portfolio = useShellPortfolio({
-    enabled: viewer.signedIn && needsCombinedTotal(pathname, onPhone),
-    accountId: shellViewer?.accountId ?? null,
+    enabled: viewer.signedIn && !isHomePath(pathname) && !isLaunchOrProfile(pathname),
+    accountId,
     getAccessToken: viewer.getAccessToken,
   });
   const shared = useMemo(
     () => ({ state: portfolio.state, portfolio: portfolio.portfolio, refresh: portfolio.refresh }),
     [portfolio.state, portfolio.portfolio, portfolio.refresh],
   );
-  const unread = useUnreadNotificationsState({ accountId: shellViewer?.accountId ?? null, getAccessToken: viewer.getAccessToken });
-  const subscribeNotificationArrivals = useNotificationArrivals(shellViewer?.accountId ?? null, viewer.getAccessToken, unread.set);
+  const unread = useUnreadNotificationsState({ accountId, getAccessToken: viewer.getAccessToken });
+  const subscribeNotificationArrivals = useNotificationArrivals(accountId, viewer.getAccessToken, unread.set);
   // UI-14: a deposit landing or a withdrawal going out makes every balance read again ("balances move").
   const balances = useBalances(portfolio.refresh);
   // The balances go in: this hook runs above the BalancesProvider it would otherwise read.
@@ -196,6 +194,7 @@ function SocialShellContent({
         <ShellDesktopHeader
           home={isHomePath(pathname)}
           session={desktopSession}
+          accountFailure={accountFailure}
           onAccountMenuOpen={warmSettings}
           signInHref={signInHref(pathname)}
           profileHref={shellViewer?.callsign ? profilePath(shellViewer.callsign) : null}

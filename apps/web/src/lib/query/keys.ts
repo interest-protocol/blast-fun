@@ -190,6 +190,7 @@ export const queryKeys = {
     portfolio: () => [ROOT, "me", "portfolio"] as const,
     /** PnL since launch shares the portfolio prefix so completed transactions invalidate it. */
     portfolioRead: (workspaceScope?: string, summary = true) => [ROOT, "me", "portfolio", ...(workspaceScope ? ["workspace", workspaceScope] : []), ...(summary ? [] : ["holdings"])] as const,
+    accountHistory: (scope: string) => [ROOT, "me", "portfolio", "activity", scope] as const,
     portfolioHistory: (range: string) => [ROOT, "me", "portfolio", "history", range] as const,
     periodPnl: (scope: string, period: string) => [ROOT, "me", "portfolio", "pnl", "range", scope, period] as const,
     portfolioPnl: (scope: string) => [ROOT, "me", "portfolio", "pnl", "account-card", scope] as const,
@@ -207,7 +208,7 @@ export const queryKeys = {
       coin: (presaleId: string) => [ROOT, "me", "rewards", "coin", presaleId] as const,
     },
     /** `GET /api/social/me/presales`: the sales the viewer is in. */
-    presales: (positionsOnly = false) => positionsOnly ? ([ROOT, "me", "presales", "positions"] as const) : ([ROOT, "me", "presales"] as const),
+    presales: (positionsOnly = false, wallet?: string) => wallet ? ([ROOT, "me", "presales", "positions", "wallet", wallet] as const) : positionsOnly ? ([ROOT, "me", "presales", "positions"] as const) : ([ROOT, "me", "presales"] as const),
     createdPresales: () => [ROOT, "me", "presales", "created"] as const,
     /** `GET /api/social/me/transactions?limit=`. */
     transactions: {

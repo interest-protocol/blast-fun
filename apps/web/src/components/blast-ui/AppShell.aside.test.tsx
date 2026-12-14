@@ -99,7 +99,7 @@ test("sticky offsets follow header growth and shrinkage, then stop observing on 
   try {
     await act(async () => root.render(
       <AppRouterContext value={{ push() {}, replace() {}, prefetch() {} } as never}>
-        <PathnameContext value="/portfolio">
+        <PathnameContext value="/presale">
           <AppShell portfolio={{ status: "unavailable" }} signInHref="/sign-in" signedIn={false} viewer={null}>
             <p>Portfolio</p>
           </AppShell>

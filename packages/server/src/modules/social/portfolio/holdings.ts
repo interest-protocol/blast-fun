@@ -159,6 +159,6 @@ export async function readPortfolioVesting(
   const hasSchedule = row?.has_schedule === true || !!schedules?.length;
   // The owner enters the same list that supplied the utility schedules, including
   // Created-only entries. Public portfolios retain the paying project's website.
-  const href = utilityVestings ? (hasSchedule ? SOCIAL_PAGE_PATHS.portfolioVestings : null) : row?.href ?? null;
+  const href = utilityVestings ? (hasSchedule ? SOCIAL_PAGE_PATHS.claims : null) : row?.href ?? null;
   return { has_schedule: hasSchedule, href };
 }

@@ -59,25 +59,25 @@ test("portfolio discovers the active wallet's covered receiving and created sche
   [address(id), beneficiary, creator, JSON.stringify(terms), checkpoint]);
   await t.test("receiving-only is discoverable through the portfolio schedule link", async () => {
     await seed(2010, active, other);
-    assert.deepEqual(await summary(), { has_schedule: true, href: "/portfolio/vestings" });
+    assert.deepEqual(await summary(), { has_schedule: true, href: "/claims" });
     assert.equal((await reads.walletVestings(active)).length, 1);
     const response = await assemblePortfolio({ db, accountId: "00000000-0000-0000-0000-000000002002",
       addresses: [active, linked], now: () => 10_001, view: "summary", utilityVestings: () => reads.walletVestings(active) });
-    assert.deepEqual(response.vesting, { has_schedule: true, href: "/portfolio/vestings" });
+    assert.deepEqual(response.vesting, { has_schedule: true, href: "/claims" });
     assert.deepEqual(createSocialValidator().validate("portfolio-response", response).errors, []);
     assert.equal(isSocialPortfolio(response), true);
   });
   await t.test("created-only is discoverable without becoming a receivable", async () => {
     await client.query("DELETE FROM chain_read_v1.utility_vesting_schedules");
     await seed(2011, other, active);
-    assert.deepEqual(await summary(), { has_schedule: true, href: "/portfolio/vestings" });
+    assert.deepEqual(await summary(), { has_schedule: true, href: "/claims" });
     assert.equal((await reads.walletVestings(active)).filter(row => row.beneficiary === active).length, 0);
   });
   await t.test("overlapping created and receiving membership yields one schedule", async () => {
     await client.query("DELETE FROM chain_read_v1.utility_vesting_schedules");
     await seed(2012, active, active);
     assert.equal((await reads.walletVestings(active)).length, 1);
-    assert.deepEqual(await summary(), { has_schedule: true, href: "/portfolio/vestings" });
+    assert.deepEqual(await summary(), { has_schedule: true, href: "/claims" });
   });
   await t.test("another linked wallet and uncovered rows do not widen the active wallet list", async () => {
     await client.query("DELETE FROM chain_read_v1.utility_vesting_schedules");

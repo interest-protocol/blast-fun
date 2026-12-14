@@ -11,11 +11,27 @@ at `/dev/ui` (local runs and dev.blast.fun only; production answers 404).
 
 ## Layer 2: components
 
+### AccountBalance
+
+[AccountBalance.tsx](AccountBalance.tsx) · examples [AccountBalance.example.tsx](AccountBalance.example.tsx) · `/dev/ui#AccountBalance`
+
+The wallet: total, SUI and USDC from the shell's one portfolio read, and the money moves.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `account-balance-ready` | Wallet amounts | both |
+| `account-balance-hidden` | Amounts hidden | both |
+| `account-balance-empty` | Empty wallet | both |
+| `account-balance-unpriced` | Missing prices | both |
+| `account-balance-switching` | Switching wallet | both |
+| `account-balance-loading` | Loading wallet | both |
+| `account-balance-retry` | Unavailable, then retry | both |
+
 ### AccountMenu
 
 [AccountMenu.tsx](AccountMenu.tsx) · examples [AccountMenu.example.tsx](AccountMenu.example.tsx) · `/dev/ui#AccountMenu`
 
-The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839) on base-ui's `Menu` (`BlastMenu`): the viewer's row (`@handle · View profile` and a chevron, to their profile), Invites, Settings ("Notifications, privacy, wallets"; it left the rail and the tab bar), Appearance (cycles System → Light → Dark and stays open, as the gate's does), and Log out.
+The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839) on base-ui's `Menu` (`BlastMenu`): the viewer's row (`@handle · View profile` and a chevron, to their profile), Appearance (cycles System → Light → Dark and stays open, as the gate's does), and Log out.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -91,6 +107,10 @@ The one empty, not-found and read-failure message (System board): a short title,
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `profile-wallet-placeholder` | Loading wallet | both |
+| `profile-avatar-pending` | Restoring identity | both |
+| `profile-account-pending` | Verifying wallet | both |
+| `profile-account-error` | Account unavailable | both |
 | `desktop-header-switching` | Switching wallets, balance pending | desktop |
 | `desktop-header-switching-cached` | Switching wallets, recent balance | desktop |
 | `phone-header-switching` | Switching wallets, balance pending | phone |
@@ -993,7 +1013,7 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 | --- | --- | --- |
 | `desktop-portfolio` | Portfolio sheet with Quick Sell | desktop |
 | `desktop-portfolio-loading` | Portfolio sheet, coins loading (stand-in rows at the rows' height) | desktop |
-| `desktop-portfolio-unpriced` | Portfolio sheet with a coin no price reaches (the mark beside the total, No price in the row) | desktop |
+| `desktop-portfolio-unpriced` | Portfolio sheet with an unpriced holding | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
 
 ### DesktopRail
@@ -1461,3 +1481,161 @@ Launch valuations and required funds.
 | `launch-unit-usdc` | Quote icon | both |
 | `launch-unit-symbol` | Quote with symbol | both |
 | `launch-unit-test` | Test SUI | both |
+
+### AssetResults
+
+[blocks/profile/AssetResults.tsx](blocks/profile/AssetResults.tsx) · examples [blocks/profile/AssetResults.example.tsx](blocks/profile/AssetResults.example.tsx) · `/dev/ui#blocks/profile/AssetResults`
+
+Keep fully sold assets discoverable even when they no longer have a balance.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `asset-results-owner` | Filter open and closed trades | both |
+| `asset-results-public` | Public coin results | both |
+| `asset-results-no-price` | Unpriced position | both |
+
+### ClaimsLoadError
+
+[blocks/profile/ClaimsLoadError.tsx](blocks/profile/ClaimsLoadError.tsx) · examples [blocks/profile/ClaimsLoadError.example.tsx](blocks/profile/ClaimsLoadError.example.tsx) · `/dev/ui#blocks/profile/ClaimsLoadError`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `claims-read-error` | Claims not available | both |
+| `claims-read-compact` | Inline reward error | both |
+
+### ClaimsSection
+
+[blocks/profile/ClaimsSection.tsx](blocks/profile/ClaimsSection.tsx) · examples [blocks/profile/ClaimsSection.example.tsx](blocks/profile/ClaimsSection.example.tsx) · `/dev/ui#blocks/profile/ClaimsSection`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `claims-queued` | Waiting for delivery | both |
+| `claims-delivery` | Automatic and failed deliveries | both |
+| `claims-folded` | Collapsed rewards | both |
+
+### HistoryRow
+
+[blocks/profile/HistoryRow.tsx](blocks/profile/HistoryRow.tsx) · examples [blocks/profile/HistoryRow.example.tsx](blocks/profile/HistoryRow.example.tsx) · `/dev/ui#blocks/profile/HistoryRow`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `history-trades` | Trading activity | both |
+| `history-movement` | Sent and received | both |
+| `history-rewards` | Reward and presale claim | both |
+
+### PnlCardButton
+
+[blocks/profile/PnlCardButton.tsx](blocks/profile/PnlCardButton.tsx) · examples [blocks/profile/PnlCardButton.example.tsx](blocks/profile/PnlCardButton.example.tsx) · `/dev/ui#blocks/profile/PnlCardButton`
+
+Keep the opener focused through the first code load.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `card-account` | Account card | both |
+| `card-coin` | Coin card | both |
+
+### PositionCards
+
+[blocks/profile/PositionCards.tsx](blocks/profile/PositionCards.tsx) · examples [blocks/profile/PositionCards.example.tsx](blocks/profile/PositionCards.example.tsx) · `/dev/ui#blocks/profile/PositionCards`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `position-cards-closed` | Closed position available | both |
+
+### PositionList
+
+[blocks/profile/PositionList.tsx](blocks/profile/PositionList.tsx) · examples [blocks/profile/PositionList.example.tsx](blocks/profile/PositionList.example.tsx) · `/dev/ui#blocks/profile/PositionList`
+
+The list itself: the rows this page shows, then its own end.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `positions-search` | Search and small holdings | both |
+| `positions-empty` | No holdings | both |
+
+### PresaleRows
+
+[blocks/profile/PresaleRows.tsx](blocks/profile/PresaleRows.tsx) · examples [blocks/profile/PresaleRows.example.tsx](blocks/profile/PresaleRows.example.tsx) · `/dev/ui#blocks/profile/PresaleRows`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `presale-mark-status` | Presale icon and status | both |
+| `presales-backed` | Backed presale | both |
+| `presales-hidden` | Amounts hidden | both |
+| `presales-created` | Created presale | both |
+| `presales-no-calls` | No public activity | both |
+| `presales-no-created` | No created presales | both |
+| `presales-reads-error` | Presale reads error | both |
+| `presales-reads-loading` | Presale reads loading | both |
+
+### ProfileBoard
+
+[blocks/profile/ProfileBoard.tsx](blocks/profile/ProfileBoard.tsx) · examples [blocks/profile/ProfileBoard.example.tsx](blocks/profile/ProfileBoard.example.tsx) · `/dev/ui#blocks/profile/ProfileBoard`
+
+The board's column: the page's cards, up to 920 px wide, inside the kit's own reset.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `profile-board-owner` | Owner with a claim | both |
+| `profile-board-visitor` | Public visitor | both |
+| `profile-board-private` | Private visitor with a long name | both |
+| `profile-board-busy` | Restoring profile | both |
+
+### ProfileFollowView
+
+[blocks/profile/ProfileFollowView.tsx](blocks/profile/ProfileFollowView.tsx) · examples [blocks/profile/ProfileFollowView.example.tsx](blocks/profile/ProfileFollowView.example.tsx) · `/dev/ui#blocks/profile/ProfileFollowView`
+
+Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `follow-visitor` | Sign in to follow | both |
+| `follow-ready` | Follow | both |
+| `follow-active` | Following | both |
+| `follow-loading` | Checking status | both |
+| `follow-retry` | Read failed | both |
+| `follow-undo` | Undo unfollow | both |
+| `follow-failed` | Write failed | both |
+
+### ProfileRecordCard
+
+[blocks/profile/ProfileRecordCard.tsx](blocks/profile/ProfileRecordCard.tsx) · examples [blocks/profile/ProfileRecordCard.example.tsx](blocks/profile/ProfileRecordCard.example.tsx) · `/dev/ui#blocks/profile/ProfileRecordCard`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `profile-pnl-ranges` | Wallet periods and claim | both |
+| `profile-pnl-public` | Public record | both |
+| `profile-pnl-hidden` | Hidden amounts | both |
+| `profile-pnl-pending` | Reading the record | both |
+| `profile-pnl-error` | Record unavailable | both |
+| `profile-pnl-zero` | Break even | both |
+
+### PublicSchedule
+
+[blocks/profile/PublicSchedule.tsx](blocks/profile/PublicSchedule.tsx) · examples [blocks/profile/PublicSchedule.example.tsx](blocks/profile/PublicSchedule.example.tsx) · `/dev/ui#blocks/profile/PublicSchedule`
+
+Open an existing public detail without connecting a wallet.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `claims-schedule` | Public schedule lookup | both |
+
+### RecordGroup
+
+[blocks/profile/RecordGroup.tsx](blocks/profile/RecordGroup.tsx) · examples [blocks/profile/RecordGroup.example.tsx](blocks/profile/RecordGroup.example.tsx) · `/dev/ui#blocks/profile/RecordGroup`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `record-presales` | Presales in progress | both |
+| `record-presale-result` | Trading return | both |
+
+### identity-actions
+
+[blocks/profile/identity-actions.tsx](blocks/profile/identity-actions.tsx) · examples [blocks/profile/identity-actions.example.tsx](blocks/profile/identity-actions.example.tsx) · `/dev/ui#blocks/profile/identity-actions`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `profile-icon-edit` | Edit action | both |
+| `profile-icon-share` | Share action | both |
+| `profile-icon-settings` | Settings action | both |
+| `profile-icon-invites` | Invites action | both |

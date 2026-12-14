@@ -77,7 +77,7 @@ test("a signed-in viewer gets a button that acts instead of a sign-in link", () 
   assert.deepEqual(hrefs(visitor), ["/sign-in?next=%2F%40kai"]);
 });
 
-test("the shell: a visitor gets the top bar's Sign in, the page in <main>, the tab bar, and an empty right column", () => {
+test("the shell: a visitor gets the top bar's Sign in, the page in <main>, the shared tab bar, and a full-width profile", () => {
   const html = shellAt("/crew/kai", <SocialShell rail={null}>main content</SocialShell>);
   assert.match(html, /<nav aria-label="Primary"/);
   assert.match(html, /<main[^>]*id="main"[^>]*>.*main content.*<\/main>/s);
@@ -85,14 +85,20 @@ test("the shell: a visitor gets the top bar's Sign in, the page in <main>, the t
   // The shared profile menu hydrates in place. Sign-in now opens the same sheet as Home.
   assert.match(html, /<nav[^>]*data-shell-tabbar=""[^>]*>.*aria-label="Loading profile"[^>]*data-header-profile="".*<\/nav>/s);
   assert.match(html, /<button[^>]*data-header-sign-in=""[^>]*>Sign in<\/button>/);
-  assert.match(html, /<aside aria-label="What&#x27;s happening"[^>]*><div[^>]*><\/div><\/aside>/);
+  // A profile takes the whole column (the 2026-12-11 board): no right column, and nothing it was given for one.
+  assert.match(html, /<div class="shell"[^>]*data-no-aside="true"/);
+  assert.ok(!html.includes("What&#x27;s happening"));
   assert.ok(!html.includes("Log out"));
-  // Home draws no right column (the coin-centred Home takes the width); other routes retain their right column.
+  // Home draws no right column either (the coin-centred Home takes the width).
   const home = shellAt("/feed", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
   assert.match(home, /<p>Notice<\/p><div[^>]*id="view"/);
   assert.match(home, /<div class="shell"[^>]*data-no-aside="true"/);
   assert.ok(!home.includes("What&#x27;s happening") && !home.includes("<p>Rail</p>"));
-  const filled = shellAt("/crew/kai", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
+  const profile = shellAt("/crew/kai", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
+  assert.match(profile, /<p>Notice<\/p><div[^>]*id="view"/);
+  assert.ok(!profile.includes("<p>Rail</p>"));
+  // Every other route keeps its right column, and what the page lends it.
+  const filled = shellAt("/claims", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
   assert.match(filled, /<p>Notice<\/p><div[^>]*id="view"/);
   assert.match(filled, /<aside aria-label="What&#x27;s happening".*<p>Rail<\/p>/s);
 });

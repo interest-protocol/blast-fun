@@ -59,7 +59,6 @@
   "apps/web/src/components/social/profile/ConnectionsView.test.tsx",
   "apps/web/src/components/social/profile/EditProfileSheet.test.tsx",
   "apps/web/src/components/social/profile/EditProfileSheet.upload.test.tsx",
-  "apps/web/src/components/social/profile/PnlBreakdown.test.tsx",
   "apps/web/src/components/social/profile/ProfileFollow.test.tsx",
   "apps/web/src/components/social/profile/ProfileHydration.test.tsx",
   "apps/web/src/components/social/search/SearchSheet.test.tsx",

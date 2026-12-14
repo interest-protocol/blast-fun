@@ -11,8 +11,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { AccessTokenSource } from "../../social-fetch";
 import { portfolioQuery } from "../../queries";
 import { useAmountsHidden } from "../../profile/use-profile-data";
-import { PARTIAL_BALANCE_NOTE } from "#web/components/blast-ui/account-balance-model.ts";
-import { heroFigures, pricedFigures, portfolioFigures, totalParts, todayChange } from "../../portfolio/portfolio-model";
+import { heroFigures, portfolioFigures, totalParts, todayChange } from "../../portfolio/portfolio-model";
 import { dockToday } from "../../portfolio/today-model";
 import { SignInLink } from "../../SignInGate";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
@@ -99,8 +98,7 @@ function PortfolioSummaryDetails({ data, hidden, refreshing, failed, refresh }: 
 }>) {
   const { accountState } = useCurrentBlastAccount();
   const figures = portfolioFigures(data);
-  const priced = pricedFigures(data);
-  const total = totalParts(figures.total ?? priced?.total ?? null, hidden);
+  const total = totalParts(figures.total, hidden);
   const account = accountState?.account ?? null;
   const name = account ? personName(account) : null;
   return <section aria-label="Portfolio summary" className={portfolioStyles.summary}>
@@ -115,12 +113,10 @@ function PortfolioSummaryDetails({ data, hidden, refreshing, failed, refresh }: 
         <p className={portfolioStyles.label}>Portfolio value</p>
         <p className={clsx(portfolioStyles.total, "num")}><TotalFigure whole={total.whole} cents={total.cents} /></p>
       </div>}
-      {total === null && <p className={portfolioStyles.label} role="status">USD value unavailable</p>}
-      {priced && !hidden && <p className={portfolioStyles.label}>{PARTIAL_BALANCE_NOTE}</p>}
       <PortfolioDayChange data={data} hidden={hidden} />
     </div>
     <dl className={portfolioStyles.figures}>
-      {heroFigures(figures, hidden, true, priced).map(figure => <div key={figure.key}><dt>{figure.label}</dt><dd className="num">{figure.value}</dd></div>)}
+      {heroFigures(figures, hidden, true).map(figure => <div key={figure.key}><dt>{figure.label}</dt><dd className="num">{figure.value}</dd></div>)}
     </dl>
     <PortfolioSummaryStatus data={data} refreshing={refreshing} failed={failed} refresh={refresh} />
   </section>;

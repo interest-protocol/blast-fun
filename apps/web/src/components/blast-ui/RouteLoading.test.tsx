@@ -15,7 +15,7 @@ import { fixtureDetail, fixtureId } from "../../../../../packages/core/test/fixt
 import { PresalesLoading } from "#web/components/presale-pages/PresalesLoading.tsx";
 import { SaleLoading } from "#web/components/presale-pages/SaleLoading.tsx";
 import { HomeRailLoading } from "#web/components/social/happening/HomeRailLoading.tsx";
-import { ProfileLoading } from "#web/components/social/profile/ProfileLoading.tsx";
+import { ProfileLoading } from "#web/app/(app)/(social)/crew/_profile/ProfileLoading.tsx";
 import { FeedSkeleton } from "#web/components/social/FeedSkeleton.tsx";
 import { PostLoading } from "#web/components/social/post/PostLoading.tsx";
 
@@ -35,22 +35,29 @@ const renderProfile = (viewer: string, callsign: string) =>
 test("profile loading preserves the destination's own and other-account headers and actions", () => {
   const own = JSDOM.fragment(renderProfile("kai", "kai"));
   const other = JSDOM.fragment(renderProfile("kai", "mira"));
-  for (const page of [own, other]) {
-    assert.equal(page.querySelector("h1")?.textContent, "Profile");
-    // KA-2 (2026-11-14): a profile is a rail destination, so no back bar.
+  for (const [page, callsign] of [[own, "kai"], [other, "mira"]] as const) {
+    // The board is the page, loading or not: the name's place is held, and a profile is a rail
+    // destination, so there is no back bar (KA-2, 2026-11-14).
+    assert.equal(page.querySelector("h1")?.textContent, callsign);
     assert.equal(page.querySelector("[data-back-bar]"), null);
+    assert.ok(page.querySelector('[aria-busy="true"][aria-label="Loading profile"]'));
   }
 
-  const buttonLabels = (page: DocumentFragment) => [...page.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? button.textContent);
-  const linkLabels = (page: DocumentFragment) => [...page.querySelectorAll("a")].map((link) => link.textContent);
-  const hasFollowPlaceholder = (page: DocumentFragment) =>
-    [...page.querySelectorAll('[aria-hidden="true"]')].some((element) => element.textContent === "Follow");
-  assert.ok(own.querySelector('[aria-hidden="true"][class*="editSkeleton"]'));
-  assert.ok(!buttonLabels(own).includes("Edit profile"));
-  assert.ok(!linkLabels(own).includes("Settings"), "Settings lives in the account menu only");
-  assert.equal(hasFollowPlaceholder(own), false);
-  assert.equal(hasFollowPlaceholder(other), true);
-  assert.ok(!buttonLabels(other).includes("Edit profile"));
+  const labels = (page: DocumentFragment, selector: string) =>
+    [...page.querySelectorAll(selector)].map((element) => element.textContent || element.getAttribute("aria-label"));
+  // Your own profile opens with Edit and Share, the four sections, and the three doors the board
+  // puts on it. The sections take no press until the viewer is known.
+  assert.deepEqual(labels(own, "button"), ["Edit", "Share", "Copy profile link", "Positions", "History", "Presales", "Posts"]);
+  const tabs = [...own.querySelectorAll('[role="tab"]')];
+  assert.equal(tabs.length, 4);
+  // `:disabled` rather than the attribute: a locked control reports its own attribute as false (AGENTS.md).
+  assert.ok(tabs.every((tab) => tab.matches(":disabled, [aria-disabled='true'], [data-disabled]")), own.querySelector('[role="tablist"]')?.innerHTML);
+  // The counts hold their width while their own read is in flight, then the three doors.
+  assert.deepEqual(labels(own, "a"), ["000 followers", "000 following", "Settings", "Invites", "Claims"]);
+  // Someone else's: Follow in Edit's place, Share beside it, and none of the owner's doors.
+  const theirs = [...labels(other, "button"), ...labels(other, "a")];
+  assert.ok(theirs.some((label) => label?.includes("Follow")), theirs.join(", "));
+  assert.ok(!theirs.includes("Edit") && !theirs.includes("Settings"));
 });
 
 test("presales loading follows the destination's calendar and status query", () => {

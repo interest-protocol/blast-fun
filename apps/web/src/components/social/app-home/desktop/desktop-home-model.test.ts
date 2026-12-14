@@ -193,7 +193,7 @@ test("the header balance shows the total with cents and today's move, or nothing
     todayUsd: "$96.40",
     empty: false,
   });
-  assert.deepEqual(balanceFigures({ status: "ready", summary: { total_usd: null, known_value_usd: 12, today: { usd: 0, pct: 0 } } }, false)?.today?.dir, "flat");
+  assert.deepEqual(balanceFigures({ status: "ready", summary: { total_usd: 12, today: { usd: 0, pct: 0 } } }, false)?.today?.dir, "flat");
   const hidden = balanceFigures({ status: "ready", summary: { total_usd: 14251.95, today: null } }, true);
   assert.equal(hidden?.today, null);
   assert.equal(hidden?.empty, false);
@@ -231,9 +231,9 @@ test("a held coin shows its value, cost and gain, or hides them", () => {
   assert.equal(portfolioCoinOf({ ...COIN, pnl_usd: null, pnl_multiple: null, value_usd: null }, false).value, "");
 });
 
-test("the header balance shows the dollar amount available when some holdings have no price", () => {
+test("the drawer remains accessible when the full balance is unknown", () => {
   const summary = { total_usd: null, known_value_usd: 226.77, unpriced_assets: true as const, today: null };
-  assert.deepEqual(balanceFigures({ status: "ready", summary }, false), { total: "$226.77", today: null, todayUsd: null, empty: false });
+  assert.deepEqual(balanceFigures({ status: "ready", summary }, false), { total: null, today: null, todayUsd: null, empty: false });
 });
 
 test("a row with no gain draws no dash and says why", () => {
@@ -250,7 +250,7 @@ test("a row with no gain draws no dash and says why", () => {
   const noPrice = portfolioCoinOf({ ...COIN, value_usd: null }, false);
   assert.equal(noPrice.gain, null);
   assert.equal(noPrice.cost, "$800.00");
-  assert.equal(noPrice.gainMissing?.note, "No price for this coin yet, so there is no gain.");
+  assert.equal(noPrice.gainMissing, undefined);
   assert.equal(portfolioCoinOf({ ...COIN, basis_usd: "0.00", pnl_usd: null, pnl_multiple: null }, false).gainMissing?.note,
     "You paid nothing for this, so there is no gain to measure.");
   // Hidden amounts hide the figure and explain nothing.

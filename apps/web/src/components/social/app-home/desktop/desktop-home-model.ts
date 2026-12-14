@@ -227,12 +227,12 @@ export function portfolioMove(pct: number | null): DesktopMove | null {
 }
 
 /** The header balance's total and 24-hour move from the shell's portfolio read. */
-export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string; today: DesktopMove | null; todayUsd: string | null; empty: boolean }> | null {
+export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string | null; today: DesktopMove | null; todayUsd: string | null; empty: boolean }> | null {
   if (state.status !== "ready") return null;
   const { summary } = state;
-  const total = summary.total_usd ?? summary.known_value_usd ?? null;
+  const total = summary.total_usd;
+  if (hidden || summary.unpriced_assets) return { total: hidden ? HIDDEN_AMOUNT : null, today: null, todayUsd: null, empty: false };
   if (total === null) return null;
-  if (hidden) return { total: HIDDEN_AMOUNT, today: null, todayUsd: null, empty: false };
   const exact = total > 0 && total < 0.005 ? "<$0.01" : MONEY.format(total);
   const usd = summary.today?.usd ?? null;
   const move = portfolioMove(summary.today?.pct ?? null);
@@ -243,7 +243,7 @@ export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): R
     today: move?.dir === "flat" && shownUsd !== null ? { ...move, dir: shownUsd > 0 ? "up" : "down" } : move,
     todayUsd: usd === null || !Number.isFinite(usd) ? null : MONEY.format(Math.abs(usd)),
     // Every balance is read and none is worth anything: the header offers Deposit instead.
-    empty: summary.total_usd === 0 && summary.unpriced_assets !== true,
+    empty: total === 0,
   };
 }
 
@@ -280,7 +280,6 @@ export function coinGain(coin: PortfolioCoin, value = holdingUsd(coin)): Desktop
  * walks per coin, so it can arrive after the value does.
  */
 function gainNote(coin: PortfolioCoin): string {
-  if (coin.value_usd === null) return "No price for this coin yet, so there is no gain.";
   if (coin.basis_usd === null) {
     return coin.basis_unavailable_reason === "missing_trade_classification"
       ? "Some past transactions couldn’t be identified as trades, so gain isn’t available."
@@ -297,7 +296,7 @@ function sheetValue(usd: number): string {
 }
 
 /** A holding's dollars, taking the served exact value when the rounded one is a sub-cent zero. */
-function holdingUsd(coin: PortfolioCoin): number | null {
+export function holdingUsd(coin: PortfolioCoin): number | null {
   return coin.value_usd === null ? null : Number(coin.value_usd_exact ?? coin.value_usd);
 }
 
@@ -338,7 +337,7 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     cost: hidden ? null : cost,
     amount: hidden ? null : heldAmount(coin),
     gain,
-    ...(gain ? {} : { gainMissing: gainMissingOf(coin, hidden) }),
+    ...(gain || (!hidden && value === null) ? {} : { gainMissing: gainMissingOf(coin, hidden) }),
     buy: { label: `Buy ${name}` },
   };
 }
@@ -364,7 +363,7 @@ export function cashCoinOf(pay: PayCoin, wallet: WalletCoin, hidden: boolean): D
     value: hidden ? HIDDEN_AMOUNT : wallet.usd === null ? "" : sheetValue(wallet.usd),
     amount: hidden ? null : `${coinUnits(wallet.units)} ${pay}`,
     gain: null,
-    gainMissing: hidden ? { text: HIDDEN_AMOUNT } : { note: "Cash in your wallet, so there is no gain to measure." },
+    ...(hidden || wallet.usd !== null ? { gainMissing: hidden ? { text: HIDDEN_AMOUNT } : { note: "Cash in your wallet, so there is no gain to measure." } } : {}),
   };
 }
 

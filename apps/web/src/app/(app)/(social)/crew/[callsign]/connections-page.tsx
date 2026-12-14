@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ConnectionsRoute } from "#web/components/social/profile/ConnectionsRoute.tsx";
+import { ConnectionsRoute } from "#web/app/(app)/(social)/crew/_profile/ConnectionsRoute.tsx";
 import { isProfileCallsign } from "@blast/core/modules/social/contracts/profiles.ts";
 import { profileOf } from "./profile-reads";
 

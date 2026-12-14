@@ -12,3 +12,8 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* Closely spaced text links keep a full-height touch target. */
+@media (max-width: 47.5rem) {
+  :global([data-blast-ui] .k-btn).compactOnPhone { --px: .25rem; min-height: 2.75rem; gap: .25rem; }
+}

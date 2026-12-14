@@ -8,7 +8,6 @@ import { ShellActionsProvider } from "#web/components/blast-ui/shell-actions.tsx
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
 import { SettingsView, type SettingsViewProps } from "#web/components/social/settings/SettingsView.tsx";
-import { PortfolioView, type PortfolioViewData } from "#web/components/social/portfolio/PortfolioView.tsx";
 import { CreateView } from "#web/components/social/create/CreateView.tsx";
 import { createStore, useCreateState } from "#web/components/social/create/create-store.ts";
 import { filledSample } from "../../../../../packages/core/test/fixtures/social/create/create-fixtures.ts";
@@ -43,19 +42,17 @@ client.setQueryData(["blast", "me", "vesting-eligibility", schedule.schedule_id,
 window.fetch = async () => Response.json({ error: { code: "service_unavailable", message: "Controlled read failure" } }, { status: 503 });
 createStore.reset({ phase: "ready", ownerId: "fixture", draftId: "fixture", draft: { ...filledSample(), fee_recipients: [{ self: true, label: "You", address: "", bps: 5000 }, { self: false, label: "Operations", address: `0x${"c".repeat(64)}`, bps: 5000 }] }, selfAddress: address, quotes: [CREATE_QUOTE_TYPE], publish: { available: true } });
 const settings: SettingsViewProps = { mode: "error", settings: null, wallets: [{ address, kind: "embedded", linked_at_ms: 1 }], callsign: "fixture", celebrate: true, buyAlerts: true, explorer: "suiscan", onNotification: noop, onCelebrate: noop, onBuyAlerts: noop, onBlastConfirmation: noop, onPrivate: noop, onPublicPortfolio: noop, onExplorer: noop, onCopy: () => false, onLinkWallet: noop, onLogOut: noop, onSignIn: noop, onRetry: noop };
-const portfolio: PortfolioViewData = { mode: "ready", portfolio: "ready", refreshFailed: true, lastUpdatedMs: 1793000000000, retryPortfolio: noop, figures: { total: 4760.34, coins: 3660.34, committed: 850, claimable: 250 }, today: { usd: 224.84, pct: 4.96 }, isPublic: false, coins: [], prices: new Map(), holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] }, holdingsFailed: false, hidden: false, rewards: { status: "off", coins: [], latest: [], retry: noop } };
 function Fixture() {
   const [view, setView] = useState(new URLSearchParams(location.search).get("view") ?? "settings");
   const [theme, setTheme] = useState("light");
   const [account, setAccount] = useState(probe.account);
   const state = useCreateState();
   return <div data-blast-ui data-theme={theme}>
-    <header className="fixture-controls"><strong>Controlled audit fixture · zero financial effects</strong><label>Surface <select value={view} onChange={event => { setView(event.target.value); history.replaceState({}, "", `?view=${event.target.value}`); }}>{["settings", "settings-ready", "portfolio", "create", "detail", "picker-unknown", "picker-known", "chart", "unknown", "legal", "position", "position-open"].map(value => <option key={value}>{value}</option>)}</select></label><ButtonBase onClick={() => setTheme(theme === "light" ? "dark" : "light")}>Toggle theme</ButtonBase><label>Signing observer <select defaultValue={probe.mode} onChange={event => { probe.mode = event.target.value; }}><option>pending</option><option>reject</option><option>lost</option></select></label></header>
+    <header className="fixture-controls"><strong>Controlled audit fixture · zero financial effects</strong><label>Surface <select value={view} onChange={event => { setView(event.target.value); history.replaceState({}, "", `?view=${event.target.value}`); }}>{["settings", "settings-ready", "create", "detail", "picker-unknown", "picker-known", "chart", "unknown", "legal", "position", "position-open"].map(value => <option key={value}>{value}</option>)}</select></label><ButtonBase onClick={() => setTheme(theme === "light" ? "dark" : "light")}>Toggle theme</ButtonBase><label>Signing observer <select defaultValue={probe.mode} onChange={event => { probe.mode = event.target.value; }}><option>pending</option><option>reject</option><option>lost</option></select></label></header>
     <label>Fixture account <select value={account} onChange={event => { probe.account = event.target.value; setAccount(probe.account); }}><option>A</option><option>B</option><option>signed-out</option></select></label>
     <main className="fixture-main">
       {view === "settings" ? <SettingsView {...settings} /> : null}
       {view === "settings-ready" ? <SettingsView {...settings} mode="account" settings={{ privacy: "public", sharing_since_ms: null, commit_too_coin_type: null, public_portfolio: false, explorer: "suiscan", sound: false, blast_mode_confirm_actions: false, notifications: DEFAULT_NOTIFICATION_PREFERENCES }} /> : null}
-      {view === "portfolio" ? <PortfolioView data={portfolio} nowMs={nowMs} /> : null}
       {view === "create" ? <CreateView state={state} onLogo={noop} onList={noop} onPublish={noop} onRetry={noop} signIn={null} /> : null}
       {view === "detail" ? <VestingDetail initial={{ schedule, events: [], now_ms: nowMs }} /> : null}
       {view.startsWith("picker") ? <TokenPickerBody current={null} wallet={view === "picker-known" ? [coin] : []} pins={[]} hidden={false} listCoins={async () => PUBLIC_PREFERRED_COINS} onPick={noop} purpose="vesting" balancesKnown={view === "picker-known"} /> : null}

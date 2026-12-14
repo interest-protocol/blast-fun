@@ -59,13 +59,33 @@ test("the desktop portfolio exposes the displayed quantity and the dollar balanc
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
     assert.equal(dialog.querySelector('a[href="/coin/moon"]')?.getAttribute("aria-label"), "Paper Moon, 12 MOON, worth $20. Open coin");
     assert.equal(dialog.querySelector('a[href="/coin/stone"]')?.getAttribute("aria-label"), "Stone Cut, worth $24. Open coin");
-    // Every row without a gain shows the same dash, cash included (Jose, 2026-12-11).
+    // Priced rows without a gain share a placeholder.
     const gains = [...dialog.querySelectorAll(".pf-g")].map((cell) => cell.textContent);
     assert.deepEqual(gains, ["—", "—", "—"]);
     // Deposit, Withdraw and Bridge sit under the total, each a labelled button.
     for (const name of ["Deposit", "Withdraw", "Bridge"]) {
       assert.ok([...dialog.querySelectorAll("button")].some((button) => button.textContent === name), `${name} in the drawer`);
     }
+  } finally {
+    await dispose();
+  }
+});
+
+test("a wallet without a total opens to quantities and funding actions", async () => {
+  const { root, container, dispose } = mountHome();
+  try {
+    await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
+      total: null, today: null, hotkey: "P",
+      coins: [{ key: "moon", symbol: "MOON", name: "Paper Moon", value: "", amount: "12 MOON", cost: "$13", gain: null, href: "/coin/moon" }],
+      page: null, onPage: noop, onSell: noop, onBuy: noop,
+    }} />));
+    const pill = container.querySelector<HTMLButtonElement>('[data-header-balance="ready"]');
+    assert.equal(pill?.textContent, "Portfolio");
+    await act(async () => pill?.click());
+    const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
+    assert.equal(dialog.querySelector(".pf-val")?.textContent, "12 MOON");
+    assert.equal(dialog.querySelector('a[href="/coin/moon"]')?.getAttribute("aria-label"), "Paper Moon, 12 MOON. Open coin");
+    assert.match(dialog.textContent!, /Deposit.*Withdraw/);
   } finally {
     await dispose();
   }
@@ -150,7 +170,7 @@ test("every holding row is the same two lines, whether or not it has a move or a
       assert.ok(row.querySelector(".wl-id > .wl-amt"), "every row says how much you hold");
       assert.ok(row.querySelector(".num > .wl-val"), "every row keeps its value line");
     }
-    assert.equal(rows[2]?.querySelector(".wl-val")?.textContent, "No price");
+    assert.equal(rows[2]?.querySelector(".wl-val")?.textContent, "");
     assert.ok(rows[2]?.querySelector(".wl-val")?.hasAttribute("data-none"));
     assert.equal(rows[1]?.querySelector(".k-delta"), null, "a coin with no gain shows no figure");
   } finally {

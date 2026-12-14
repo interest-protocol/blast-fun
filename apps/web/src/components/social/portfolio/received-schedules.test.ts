@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 
-import { schedulesPaying } from "./received-schedules.ts";
+import { scheduleRows, schedulesPaying } from "./received-schedules.ts";
 
 const MINE = `0x${"1".repeat(64)}`;
 const THEIRS = `0x${"2".repeat(64)}`;
@@ -30,4 +30,16 @@ test("a wallet that is both creator and beneficiary still pays this wallet", () 
 test("with no wallet named, nothing is claimed either way", () => {
   // Direction is unknowable, and showing outgoing money as incoming is worse than showing none.
   assert.deepEqual(schedulesPaying({ wallet: null, schedules: [schedule("a", MINE, null)] }), []);
+});
+
+test("active receipts, schedules created and history retain the wallet's role", () => {
+  const body = { wallet: MINE, schedules: [
+    schedule("incoming", MINE, THEIRS),
+    schedule("outgoing", THEIRS, MINE),
+    { ...schedule("finished", MINE, THEIRS), status: "closed" as const },
+    { ...schedule("canceled", THEIRS, MINE), status: "canceled" as const },
+  ] };
+  assert.deepEqual(scheduleRows(body, "receiving").map(row => row.schedule_id), ["incoming"]);
+  assert.deepEqual(scheduleRows(body, "created").map(row => row.schedule_id), ["outgoing", "canceled"]);
+  assert.deepEqual(scheduleRows(body, "history").map(row => row.schedule_id), ["finished", "canceled"]);
 });

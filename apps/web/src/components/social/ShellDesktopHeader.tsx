@@ -18,7 +18,7 @@ import { useWarmProfile } from "./use-warm-profile";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { DesktopHeader } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
+import { DesktopHeader, type DesktopHeaderProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
@@ -44,6 +44,7 @@ export type ShellDesktopHeaderProps = Readonly<{
   home: boolean;
   /** Warms the account settings read when the menu opens. */
   onAccountMenuOpen?: () => void;
+  accountFailure?: DesktopHeaderProps["accountFailure"];
   /** The sign-in page for this route; the sheet opens over it where the shell can. */
   signInHref: string;
   /** The viewer's own profile page; null before their callsign is known. */
@@ -65,7 +66,7 @@ export function ShellDesktopHeader(props: ShellDesktopHeaderProps) {
   return <DesktopHeaderChrome {...props} live={onPhone === false} />;
 }
 
-function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, profileHref, session, live }: ShellDesktopHeaderProps & Readonly<{ live: boolean }>) {
+function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen, signInHref, profileHref, session, live }: ShellDesktopHeaderProps & Readonly<{ live: boolean }>) {
   const extras = useHeaderExtras();
   const run = useShellActions();
   const router = useRouter();
@@ -97,9 +98,10 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
         onLogOut: logOut,
       } : null}
       accountState={viewer.signingOut ? "loading" : accountState}
+      accountFailure={accountFailure}
       buy={extras.buy}
       lead={extras.lead}
-      money={home ? extras.money : live ? <ShellMoney trading={trading} /> : null}
+      money={home || extras.money ? extras.money : live ? <ShellMoney trading={trading} /> : null}
       names={extras.names}
       onSignIn={() => { if (!run("openSignIn")) router.push(signInHref); }}
       switchingWallet={switchingWallet}
@@ -113,6 +115,12 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
  * never mount on Home, where Home's own are already running.
  */
 function ShellMoney({ trading }: Readonly<{ trading: boolean }>) {
+  const { money, runners } = useShellMoney(trading);
+  return <>{money}{runners}</>;
+}
+
+/** An owner profile lends this same drawer to the header and keeps its signer mounted across tabs. */
+export function useShellMoney(trading: boolean, positions = false) {
   const run = useShellActions();
   const [preset] = usePresetPrefs();
   const quickBuys = useQuickBuys();
@@ -122,15 +130,12 @@ function ShellMoney({ trading }: Readonly<{ trading: boolean }>) {
   // No board off Home, so no clock either: the clock is only read against a board row. The
   // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
   // (`usePortfolioPrices`), and a board only ever supplied prices beside those.
-  const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading });
-  return <>
-    <ShellHeaderMoney
-      balances={balances}
-      portfolio={portfolio}
-      onCashSwap={() => run("openTrade")}
-      preset={{ open: presetOpen, onOpenChange: setPresetOpen }}
-    />
-    {portfolio.runner}
-    {runner}
-  </>;
+  const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading, rowTrades: positions });
+  const money = <ShellHeaderMoney
+    balances={balances}
+    portfolio={portfolio}
+    onCashSwap={() => run("openTrade")}
+    preset={{ open: presetOpen, onOpenChange: setPresetOpen }}
+  />;
+  return { portfolio, money, runners: runner };
 }

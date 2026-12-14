@@ -71,10 +71,8 @@ export function AccountMenuFrame({ closed = false, switching = false, longName =
         handle={handle}
         onCycleTheme={() => cycleTheme.current()}
         onFeedback={() => setAction("Send feedback")}
-        onInvites={() => setAction("Invites")}
         onLogOut={() => setAction("Log out")}
         onProfile={() => setAction("View profile")}
-        onSettings={() => setAction("Settings")}
         onSound={guest ? () => setAction("Sound") : undefined}
         switchingWallet={switching}
         theme={theme}

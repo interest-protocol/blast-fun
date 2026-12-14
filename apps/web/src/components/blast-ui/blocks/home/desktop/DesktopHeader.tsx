@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { HeaderPendingProfile, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
+import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
 import { SkeletonRegion } from "../../../Skeleton.tsx";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
@@ -87,6 +87,7 @@ export type DesktopHeaderProps = Readonly<{
   /** The signed-in balance, Quick Buy preset and wallet switcher. */
   money?: ReactNode;
   accountState?: HeaderAccountState;
+  accountFailure?: Readonly<{ message?: string; retry: () => void }>;
   switchingWallet?: boolean;
   onSignIn?: () => void;
 }>;
@@ -100,6 +101,7 @@ export function DesktopHeader({
   account,
   lead,
   money,
+  accountFailure,
   accountState = account ? "signed-in" : "guest",
   switchingWallet = false,
   onSignIn,
@@ -121,21 +123,17 @@ export function DesktopHeader({
           {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
         </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
-          {(accountState === "signed-in" || accountState === "loading") && (
+          {(accountFailure || accountState === "signed-in" || accountState === "loading") && (
             <div className={styles.money} data-header-money="">
-              {money ?? <DesktopMoneySkeleton switching={switchingWallet} />}
+              {accountFailure ? <>
+                <span aria-hidden="true" className={portfolioStyles.pillSkeleton} data-header-balance="" />
+                <span aria-hidden="true" data-header-preset="" />
+                <HeaderWalletFeedback error accountError={accountFailure.message} />
+              </> : money ?? <DesktopMoneySkeleton switching={switchingWallet} />}
             </div>
           )}
           <div className={styles.account} data-header-account={accountState}>
-            {accountState === "loading" ? (
-              <span data-header-profile=""><HeaderPendingProfile /></span>
-            ) : accountState === "signed-in" && account ? (
-              <AccountMenu account={account} switchingWallet={switchingWallet} />
-            ) : (
-              <KitButton aria-disabled={accountState === "guest-pending" || undefined} className={styles.signIn} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest-pending" ? undefined : onSignIn}>
-                Sign in
-              </KitButton>
-            )}
+            <DesktopAccountAction account={account} state={accountState} failure={accountFailure} switchingWallet={switchingWallet} onSignIn={onSignIn} />
           </div>
         </div>
       </div>
@@ -152,6 +150,26 @@ export function DesktopMoneySkeleton({ switching, preset }: Readonly<{ switching
       <span data-header-preset="loading"><HeaderWalletSkeleton text={preview.address && !preview.amountsHidden ? preset : undefined} /></span>
       <span data-header-wallet="loading" data-switch-address={preview.address}><HeaderWalletSkeleton text={preview.label} /></span>
     </SkeletonRegion>
+  );
+}
+
+function DesktopAccountAction({ account, state, failure, switchingWallet, onSignIn }: Readonly<{
+  account: DesktopHeaderProps["account"];
+  state: HeaderAccountState;
+  failure?: DesktopHeaderProps["accountFailure"];
+  switchingWallet: boolean;
+  onSignIn?: () => void;
+}>) {
+  if (failure) {
+    return <KitButton aria-label="Retry loading account" className={styles.retry} data-header-profile="" onClick={failure.retry} size="sm" variant="text">Retry</KitButton>;
+  }
+  if (state === "loading") return <span data-header-profile=""><HeaderPendingProfile /></span>;
+  if (state === "signed-in" && account) return <AccountMenu account={account} switchingWallet={switchingWallet} />;
+  const pending = state === "guest-pending";
+  return (
+    <KitButton aria-disabled={pending || undefined} className={styles.signIn} data-header-sign-in="" size="sm" variant="primary" onClick={pending ? undefined : onSignIn}>
+      Sign in
+    </KitButton>
   );
 }
 

@@ -136,6 +136,11 @@ export function publicPortfolioQuery(callsign: string) {
   });
 }
 
+/** Stable across link ordering, distinct after any wallet is added or removed. */
+export function linkedWalletScope(wallets: readonly { readonly address: string }[] | undefined) {
+  return wallets?.map(wallet => wallet.address).sort().join(",") ?? "";
+}
+
 export function portfolioPnlQuery(getAccessToken: Token, scope: string) {
   return queryOptions({
     queryKey: queryKeys.me.portfolioPnl(scope),
@@ -242,8 +247,8 @@ export function portfolioQuery(getAccessToken: Token, workspaceScope?: string, s
 }
 
 /** `GET /api/social/me/presales`: the viewer's positions, holdings and vesting. */
-export function mePresalesQuery(getAccessToken: Token, positionsOnly = false) {
-  return mePresalesOptions(getAccessToken, positionsOnly, queryKeys.me.presales(positionsOnly));
+export function mePresalesQuery(getAccessToken: Token, positionsOnly = false, wallet?: string) {
+  return mePresalesOptions(getAccessToken, positionsOnly, queryKeys.me.presales(positionsOnly, wallet), wallet);
 }
 
 /** Keep workspace identity isolation separate from the legacy key's typed callers. */
@@ -251,10 +256,10 @@ export function workspaceMePresalesQuery(getAccessToken: Token, positionsOnly: b
   return mePresalesOptions(getAccessToken, positionsOnly, [...queryKeys.me.presales(positionsOnly), "workspace", workspaceScope] as const);
 }
 
-function mePresalesOptions<Key extends readonly unknown[]>(getAccessToken: Token, positionsOnly: boolean, queryKey: Key) {
+function mePresalesOptions<Key extends readonly unknown[]>(getAccessToken: Token, positionsOnly: boolean, queryKey: Key, wallet?: string) {
   return queryOptions({
     queryKey,
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchMePresales({ getAccessToken, signal }, positionsOnly)),
+    queryFn: async ({ signal }) => unwrapApiResult(await fetchMePresales({ getAccessToken, signal }, positionsOnly, wallet)),
     staleTime: VIEWER_STALE_MS,
     refetchInterval: (query) => {
       const now = Date.now();
@@ -275,7 +280,7 @@ function mePresalesOptions<Key extends readonly unknown[]>(getAccessToken: Token
 export function rewardsSummaryQuery(getAccessToken: Token, callsign: string) {
   return queryOptions({
     queryKey: queryKeys.me.rewards.summary(callsign),
-    queryFn: async () => unwrapApiResult(await fetchRewardsPage({ getAccessToken }, socialRewardsPath({ limit: 5 }))),
+    queryFn: async () => unwrapApiResult(await fetchRewardsPage({ getAccessToken }, socialRewardsPath({ limit: 5, currentUsd: true }))),
     staleTime: PORTFOLIO_STALE_MS,
   });
 }

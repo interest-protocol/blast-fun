@@ -19,5 +19,5 @@ const tracking = (path: string, selector: string) => {
 };
 
 test("R3-85 (OA-41 8256): the compact stepper's labels grew to 12px and close up to -.01em", () => {
-  assert.equal(tracking("../social/profile/Profile.module.css", ".stL"), "-.01em");
+  assert.equal(tracking("./blocks/profile/Profile.module.css", ".stL"), "-.01em");
 });

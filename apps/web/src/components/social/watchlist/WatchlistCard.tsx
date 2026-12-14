@@ -20,8 +20,8 @@ import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 
 import { ChevIcon } from "../profile/ProfileIcons";
 import { useCommitClock } from "../commit/commit-clock";
-import { PresaleMark } from "../profile/parts";
-import styles from "../profile/Profile.module.css";
+import { PresaleMark } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { pricesByKey, salesPricesQuery } from "../prices/price-client";
 import { useViewerFollow, useViewerStateStore } from "../ViewerState";
 import { useWatchlistRows } from "./Watchlist";

@@ -73,6 +73,7 @@ export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostVa
       const signer = async (): Promise<ClaimSigner | null> => {
         // The shared `/me/wallet` read (OA-38): the address and the signer kind, fresh enough to sign with.
         const wallet = await readViewerWallet(sameViewer, () => queries.fetchQuery(walletQuery(api.getAccessToken)), signal);
+        if (target.expectedWallet && wallet?.address !== target.expectedWallet) return null;
         return blastWalletSigner(wallet, () => privy.current?.signer() ?? null);
       };
       try {
@@ -97,7 +98,7 @@ export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostVa
     };
     // Refunds, tokens, vested shares (P-13), presale creator actions, launch creator fees (LP-12) and creator rights (LP-17).
     const kinds: readonly ClaimKind[] = [...SOCIAL_CLAIM_KINDS, ...LAUNCH_CLAIM_KINDS, CREATOR_CAPS_KIND];
-    return Object.assign(path, { kinds });
+    return Object.assign(path, { kinds, requiresWallet: true });
   }, [captureViewer, getAccessToken, play, presaleDeployed, queries, signedIn]);
 
   const node = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;
