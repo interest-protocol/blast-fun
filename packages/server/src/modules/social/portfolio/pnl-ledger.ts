@@ -143,7 +143,6 @@ function prepare(wallet: WalletHoldings, cut: string, first: string, rows: Ledge
     }
     return [{ ...row, asset_id: row.asset_id }];
   });
-  if (assets.size === 0) return { rows: [], truncated: false };
 
   return { heldAssets: heldAssets.map(a => a.asset_id), assets: [...assets.values()], activity };
 }
