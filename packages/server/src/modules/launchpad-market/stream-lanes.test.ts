@@ -1046,3 +1046,72 @@ test("a stopped market checkpoint reconnects only the Home reader and recovery w
   t.mock.timers.tick(60_000);
   assert.equal(sockets.length, 3, "no retry once idle");
 });
+
+test("a replacement must catch up to market data received after the last pong, including on a legacy reader", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish, laneUp } = harness();
+  const tab = join();
+  hello(sockets[0]!);
+  publish(membership(1, [1]));
+  tab.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  const up = laneUp();
+  const status = () => tab.frames("status").filter(frame => frame.home_lanes).at(-1).state;
+  up.receive({ type: "pong", market_checkpoint: 20 });
+  up.receive(stats(1, 28, "123.00"));
+  up.receive({ type: "reconnect" });
+  t.mock.timers.tick(400);
+  const next = sockets[2]!;
+  next.receive({ type: "hello", protocol: 1, provenance: provenance(1) });
+  next.receive({ type: "pong", market_checkpoint: 21 });
+  assert.equal(status(), "stale");
+  t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs);
+  sockets[0]!.receive({ type: "pong" });
+  next.receive({ type: "pong", market_checkpoint: 28 });
+  assert.equal(status(), "fresh");
+  next.receive({ type: "reconnect" });
+  t.mock.timers.tick(800);
+  const legacy = sockets[3]!;
+  legacy.receive({ type: "hello", protocol: 1, provenance: provenance(1) });
+  legacy.receive({ type: "pong" });
+  const beat = () => {
+    t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs);
+    for (const socket of [sockets[0]!, legacy]) socket.receive({ type: "pong" });
+  };
+  for (let i = 0; i < 10; i++) beat();
+  assert.equal(status(), "stale");
+  assert.equal(legacy.closed, false);
+  legacy.receive({ ...stats(1, 35, "125.00"), coin: undefined });
+  legacy.receive({ type: "snapshot", topic: `pool:${poolOf(1)}`, ...envelope(36, "36:0:0:0"), summary: {} });
+  beat();
+  assert.equal(status(), "stale", "a valid envelope alone is insufficient");
+  legacy.receive(stats(1, 29, "125.00"));
+  beat();
+  assert.equal(status(), "fresh");
+  tab.sub.stop();
+});
+
+test("global progress cannot mask a reader that refused every Home pool", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish, laneUp, topics } = harness();
+  const tab = join();
+  hello(sockets[0]!);
+  publish(membership(1, [1]));
+  tab.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  const up = laneUp();
+  const states = () => tab.frames("status").filter(frame => frame.home_lanes).map(frame => frame.state);
+  const requested = topics(up, "subscribe");
+  const error = { code: "not_ready" };
+  up.receive({ type: "error", error, topics: requested.slice(1) });
+  assert.deepEqual(states(), ["fresh"]);
+  up.receive({ type: "error", error, topics: requested.slice(0, 1) });
+  up.receive({ type: "pong", market_checkpoint: 1 });
+  assert.deepEqual(states(), ["fresh", "stale"]);
+  for (let i = 2; i <= 3; i++) {
+    t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs);
+    sockets[0]!.receive({ type: "pong" });
+    up.receive({ type: "pong", market_checkpoint: i });
+    assert.equal(states().at(-1), i === 2 ? "stale" : "fresh");
+  }
+  assert.equal(topics(up, "subscribe").length, 2 * requested.length);
+  tab.sub.stop();
+});

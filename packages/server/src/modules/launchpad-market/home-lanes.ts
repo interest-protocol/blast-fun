@@ -348,11 +348,12 @@ export class HomeLanes {
    * A live curve is the coin's only tape until migration. Its opening snapshot covers quiet
    * coins that may never send another coin_stats. DEX pool totals are not coin totals.
    */
-  curveSnapshot(pool: string, summary: unknown, checkpoint: number, atMs: number): void {
+  curveSnapshot(pool: string, summary: unknown, checkpoint: number, atMs: number): boolean {
+    let applied = false;
     const parsed = curveSummary.safeParse(summary);
-    if (!parsed.success || parsed.data.pool_key !== pool || parsed.data.lifecycle !== "live") return;
+    if (!parsed.success || parsed.data.pool_key !== pool || parsed.data.lifecycle !== "live") return false;
     const n = homeLaneTradeCounts(parsed.data);
-    if (!n["24h"]) return;
+    if (!n["24h"]) return false;
     const key = keyOf(parsed.data.coin);
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
@@ -360,14 +361,17 @@ export class HomeLanes {
       const coin = id === undefined ? undefined : lane.coins.get(id);
       if (!coin || coin.pool !== pool || !liveCurve(coin)) continue;
       if (checkpoint < coin.s.k || atMs <= (coin.s.nt ?? -1)) continue;
+      applied = true;
       this.#setStat(lane, coin, { ...coin.s, n, nt: atMs });
     }
+    return applied;
   }
 
   /** A `coin_stats` frame from a held pool: each lane holding the coin takes it when it is newer. */
-  stats(frame: unknown): void {
+  stats(frame: unknown): boolean {
+    let applied = false;
     const parsed = coinStatsFrameSchema.safeParse(frame);
-    if (!parsed.success) return;
+    if (!parsed.success) return false;
     this.#countDropped(frame, parsed.data);
     const buckets = homeLaneBucketsOf(parsed.data);
     const stat = homeLaneStatOf(parsed.data, buckets);
@@ -381,11 +385,15 @@ export class HomeLanes {
       const merged = mergeHomeLaneStat(coin.s, stat);
       // A lane that refuses the frame keeps its buckets, so the windows it holds keep rolling by them.
       const accepted = !isOlderHomeLaneStat(coin.s, stat);
-      if (accepted) this.#streamed(lane, coin.i, stat);
+      if (accepted) {
+        this.#streamed(lane, coin.i, stat);
+        if (coin.pool === parsed.data.pool_key) applied = true;
+      }
       const roll = accepted ? this.#keepRoll(lane, coin.i, buckets, nowMs) : lane.rolls.get(coin.i)?.buckets;
       // The frame can arrive after a bucket left: roll it to now before it is sent.
       this.#setStat(lane, coin, roll ? rollHomeLaneStat(merged, roll, nowMs) : merged);
     }
+    return applied;
   }
 
   /** A stream frame the lane took: each window it carries is the stream's again, not the reads'. */
@@ -462,14 +470,21 @@ export class HomeLanes {
   }
 
   /** A curve's `lifecycle` frame: the coin on that pool moves to the stage it reports. */
-  lifecycle(pool: string, stage: unknown, checkpoint: number, atMs: number): void {
+  lifecycle(pool: string, stage: unknown, checkpoint: number, atMs: number): boolean {
+    let applied = false;
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
       for (const coin of lane.coins.values()) {
         // A stat that names no stage starts from the read's curve stage.
-        if (coin.pool === pool && checkpoint > coin.s.k) this.#setStat(lane, coin, advanceHomeLaneStat({ ...coin.s, l: coin.s.l ?? coin.cl ?? null }, typeof stage === "string" ? stage : null, checkpoint, atMs));
+        if (coin.pool !== pool || checkpoint <= coin.s.k) continue;
+        const current = { ...coin.s, l: coin.s.l ?? coin.cl ?? null };
+        const next = advanceHomeLaneStat(current, typeof stage === "string" ? stage : null, checkpoint, atMs);
+        if (next === current) continue;
+        applied = true;
+        this.#setStat(lane, coin, next);
       }
     }
+    return applied;
   }
 
   /** The discovery stream's New page: a launch newer than every coin in New joins it at once. */
