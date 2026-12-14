@@ -36,6 +36,7 @@ export type PhoneHeaderProps = Readonly<{
   /** Whether the wallet sheet the pill opens is open. */
   walletOpen?: boolean;
   onWallet?: () => void;
+  onRetryAccount?: () => void;
   onSignIn?: () => void;
 }>;
 
@@ -51,20 +52,24 @@ function walletLabel(wallet: PhoneWallet): string {
 }
 
 /**
- * The phone Home's sticky 60 px header (`header.bar`): the helmet home and the wallet pill
+ * The shared mobile 60 px header (`header.bar`): the helmet home and the wallet pill
  * with today's move when signed in, or Sign in for guests. Notifications sit in the tab
  * bar's profile menu (`PhoneProfileMenu`), not here (Jose, 2026-12-11).
  */
-export function PhoneHeader({ homeHref, wallet, walletSwitcher, status, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
+export function PhoneHeader({ homeHref, wallet, walletSwitcher, status, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn, onRetryAccount }: PhoneHeaderProps) {
   return (
-    <header className={clsx("bar", styles.bar)}>
+    <header data-shell-topbar="" className={clsx("bar", styles.bar)}>
       <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
         <HelmetLogo />
       </Link>
       {status ?? (accountState === "loading" && <span aria-hidden="true" className={styles.statusSlot} />)}
       <span className={styles.spacer} />
       <div className={accountState ? styles.account : undefined} data-header-account={accountState}>
-        {accountState === "loading" || switchingWallet ? (
+        {onRetryAccount && !switchingWallet ? (
+          <BoardAction surface="account" {...touchPress} aria-label="Retry loading account" onClick={onRetryAccount}>
+            <span className="mp-v">Retry account</span>
+          </BoardAction>
+        ) : accountState === "loading" || switchingWallet ? (
           <PendingWallet switching={switchingWallet} />
         ) : wallet ? (
           <>

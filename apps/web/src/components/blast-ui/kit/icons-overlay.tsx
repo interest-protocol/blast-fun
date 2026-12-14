@@ -64,9 +64,9 @@ export function InvitesIcon({ className }: IconProps) {
 
 
 /** Account menu: Settings. */
-export function SettingsIcon({ className }: IconProps) {
+export function SettingsIcon({ className, size }: IconProps & Readonly<{ size?: number }>) {
   return (
-    <svg {...line} className={className} strokeLinejoin="round" strokeWidth="1.8">
+    <svg {...line} className={className} height={size} width={size} strokeLinejoin="round" strokeWidth="1.8">
       <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
       <circle cx="16" cy="7" r="2" />
       <circle cx="10" cy="17" r="2" />

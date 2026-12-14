@@ -27,7 +27,6 @@ import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { LaunchCard } from "./LaunchCard";
 import { LaunchLoading, LaunchLoadingFields } from "./LaunchLoading";
-import { LaunchPreview } from "./LaunchPreview";
 import { LaunchSheet } from "./LaunchReview";
 import { amountsOpen, canRequestLaunchEdit, canRestartLaunchDraft, canStartAnotherLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchCannotProceed, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
 import { lcx, launchSlots } from "./lcx";
@@ -40,7 +39,7 @@ const OFF_LINES: Readonly<Record<string, string>> = {
 };
 
 /** The page's body: one card, or the state card that stands in for it. */
-export function StepBody({ state, onLogo, reset }: Readonly<{ reset?: ReactNode; state: LaunchState; onLogo: (file: File) => void }>) {
+export function StepBody({ state, onLogo }: Readonly<{ state: LaunchState; onLogo: (file: File) => void }>) {
   const issues = useMemo(() => issuesOf(state), [state]);
   if (state.phase === "visitor") return <EmptyState action={<SignInLink />} framed title="Sign in to launch a coin" />;
   if (state.phase === "error") {
@@ -52,7 +51,7 @@ export function StepBody({ state, onLogo, reset }: Readonly<{ reset?: ReactNode;
   }
   if (state.phase === "loading") return <LaunchLoadingFields />;
   if (!state.rules) return <LaunchLoadingFields />;
-  return <LaunchCard reset={reset} form={{ state, issues, rules: state.rules }} onLogo={onLogo} />;
+  return <LaunchCard form={{ state, issues, rules: state.rules }} onLogo={onLogo} />;
 }
 
 /** The live minimum for non-SUI raise targets. */
@@ -177,7 +176,7 @@ function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
   useEffect(() => { if (started) dismissToast(START_AGAIN_TOAST); }, [started]);
   useEffect(() => () => dismissToast(START_AGAIN_TOAST), [state.accountId, state.draftId, state.draftEpoch]);
   if (!canRestartLaunchDraft(state) || !started) return null;
-  return <KitButton className={lcx(launchSlots.reset)} onClick={start} size="xs" danger>Reset draft</KitButton>;
+  return <KitButton variant="text" className={lcx(launchSlots.reset)} onClick={start} size="xs" danger>Reset draft</KitButton>;
 }
 
 /**
@@ -219,7 +218,7 @@ export function LaunchProgressNotice({ onStartAnother, state }: Readonly<{ onSta
 
 /** Keep the reset and its Undo mounted when Advanced closes. */
 export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLaunchDraft, children, before, after }: Readonly<{
-  state: LaunchState; save?: SaveLaunch; edit?: () => void; resetFresh?: () => void; children: ReactNode | ((reset: ReactNode) => ReactNode); before?: ReactNode; after?: ReactNode;
+  state: LaunchState; save?: SaveLaunch; edit?: () => void; resetFresh?: () => void; children: ReactNode; before?: ReactNode; after?: ReactNode;
 }>) {
   // A launch that has started is not reset by this: its draft stays, because
   // it is the only page that can finish it. So the action says what the press
@@ -227,7 +226,7 @@ export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLa
   // the danger tone — nothing of the creator's is destroyed.
   const started = state.publishing || state.publishedLaunchId !== null;
   const reset = !state.sheetOpen && canStartAnotherLaunchDraft(state)
-    ? <KitButton className={lcx(launchSlots.reset)} onClick={resetFresh} size="xs" danger={!started}>{started ? "Start another coin" : "Reset draft"}</KitButton>
+    ? <KitButton variant="text" className={lcx(launchSlots.reset)} onClick={resetFresh} size="xs" danger={!started}>{started ? "Start another coin" : "Reset draft"}</KitButton>
     : <ResetDraft save={save} state={state} />;
   return (
     <div className={clsx(cx("createPage"), lcx("lc-page"))} data-create-page="" data-launch-page="" data-step={state.step}>
@@ -236,7 +235,7 @@ export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLa
         {edit && !state.sheetOpen && canRequestLaunchEdit(state) ? (
           <KitButton disabled={state.checkingDraftEdit} onClick={edit} size="sm" variant="default">{state.checkingDraftEdit ? "Checking draft…" : "Edit draft"}</KitButton>
         ) : null}
-        {state.phase === "ready" && <LaunchPreview state={state} />}
+        {reset}
       </>} title="Launch a coin" />
       <div aria-label="Launch a coin" className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
         {state.saveConflict ? (
@@ -244,7 +243,7 @@ export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLa
             Your edits are still on this page. Copy anything you want to keep before reloading or resetting. Images can’t change until you reload.
           </EmptyState>
         ) : null}
-        {typeof children === "function" ? children(reset) : children}
+        {children}
       </div>
       {after}
     </div>
@@ -309,11 +308,23 @@ export function LaunchSaveReopen({ children, fallback, owner }: Readonly<{ child
   return <>{waiting ? fallback : children}</>;
 }
 
-function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
+type LaunchEditorProps = Readonly<{
   accountState: ReturnType<typeof useSocialAccount>;
   context: LaunchPageContext;
   viewer: ReturnType<typeof useSocialViewer>;
-}>) {
+}>;
+
+function usePublishingWallet({ status, account }: LaunchEditorProps["accountState"], context: LaunchPageContext, viewer: LaunchEditorProps["viewer"]) {
+  const identity = useActiveWallet(status === "ready" && context.publish.available);
+  const selfAddress = identity.wallet?.address ?? null;
+  const verified = !!selfAddress && !identity.isPending && !identity.isError && !!viewer.getAccessToken;
+  useLayoutEffect(() => {
+    launchStore.set({ selfAddress, networkFees: verified ? "wallet" : null });
+  }, [verified, selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
+  return identity;
+}
+
+function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps) {
   const { status, account } = accountState;
   const state = useLaunchState();
   useRaiseMinimum(state);
@@ -339,24 +350,19 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
     };
   }, [launch]);
 
-  const identity = useActiveWallet(status === "ready" && context.publish.available);
-  const selfAddress = identity.wallet?.address ?? null;
-  const verified = !!selfAddress && !identity.isPending && !identity.isError && !!viewer.getAccessToken;
-  useLayoutEffect(() => {
-    launchStore.set({ selfAddress, networkFees: verified ? "wallet" : null });
-  }, [verified, selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
+  const identity = usePublishingWallet(accountState, context, viewer);
 
   // Neither draws anything: one reads the wallet, the other the price the page waits for.
   const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (
     <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetFresh} state={state} />} before={bridges} edit={edit} resetFresh={resetFresh} save={save} state={state}>
-      {(reset) => off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
+      {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
         <>
           {state.phase === "ready" && <PublishingWalletStatus identity={identity} />}
           <div className={lcx("lc-fields")}>
             <LaunchProgressNotice onStartAnother={resetFresh} state={state} />
-            <StepBody reset={reset} onLogo={(file) => void images.upload("logo", file)} state={state} />
+            <StepBody onLogo={(file) => void images.upload("logo", file)} state={state} />
           </div>
         </>
       )}

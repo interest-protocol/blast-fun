@@ -12,7 +12,6 @@ export const launchSlots = {
   logo: "lc-logo",
   quoteMenu: "lc-quote-menu",
   quoteOption: "lc-quote-option",
-  preview: "lc-preview",
   reset: "lc-reset",
   sheetCta: "lc-sheet-cta",
   wait: "lc-wait",

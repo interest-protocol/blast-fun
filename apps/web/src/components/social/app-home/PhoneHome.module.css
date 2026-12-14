@@ -53,7 +53,7 @@
 }
 
 /* The board's fade behind the pill and the bar: the list sinks into the page colour at the bottom. */
-.over::before {
+.screen .over::before {
   content: "";
   position: absolute;
   inset: auto 0 calc(-1 * env(safe-area-inset-bottom, 0px)) 0;

@@ -14,7 +14,6 @@ import { priceQuery } from "../prices/price-client";
 import { useQuoteUsd, useQuoteUsdMedian } from "../prices/use-quote-usd";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
-import { LaunchPreview, PreviewIdentity } from "./LaunchPreview";
 import { LaunchSheet, ReviewStep } from "./LaunchReview";
 import { LaunchCard } from "./LaunchCard";
 import { launchBlockedReason } from "./launch-review-model";
@@ -314,9 +313,7 @@ test("Launch is one action with one reason line, and the right column never draw
   assert.equal(card.match(/data-launch=""/g)?.length, 1);
   assert.equal(primary(card), 1);
   assert.equal(text(card).match(/Add logo/g)?.length, 1);
-  const preview = renderToStaticMarkup(<LaunchPreview state={blocked} />);
-  assert.doesNotMatch(preview, /data-launch|How it appears|Bonding/);
-  assert.equal(primary(preview), 0);
+  assert.doesNotMatch(card, /Review launch|How it appears/);
   const symbol = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_12345";
   const review = renderToStaticMarkup(<ReviewStep state={{ ...ready(), step: "review", draft: { ...ready().draft, symbol } }} />);
   // The name and ticker are the hero, not a row as well; the ticker breaks only when it cannot fit, never cut or hidden in a title.
@@ -337,12 +334,12 @@ test("Review identifies every token and pool-fee recipient by wallet", () => {
   assert.doesNotMatch(html, new RegExp(`${tokenAddress}|${feeAddress}`));
 });
 
-test("the preview omits invalid links, and the launch sheet marks only the step after the current one Next", () => {
+test("the form keeps invalid links editable, and the launch sheet marks only the step after the current one Next", () => {
   const state = ready();
   const invalid = { ...state, step: "details" as const, reviewed: true, draft: { ...state.draft, site: "not a website", telegram: "ab", x_handle: "@" } };
-  const preview = renderToStaticMarkup(<PreviewIdentity state={invalid} />);
-  assert.doesNotMatch(preview, /How it appears|Bonding|Graduation|<a /);
-  assert.match(preview, /PIP/);
+  const inline = launchCard({ ...invalid, descriptionOpen: true });
+  assert.match(inline, /data-f="site"/);
+  assert.match(inline, /aria-describedby="cr-error-site"/);
   // The invalid detail stays actionable on its own step.
   assert.match(text(renderToStaticMarkup(<DetailsStep form={form(invalid)} onCover={() => undefined} onCoverRemove={() => undefined} />)), /website|URL|https/i);
   const sheet = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]! }} />);
@@ -440,9 +437,7 @@ test("a saved TSUI draft opens on SUI once TSUI is no longer admitted; other coi
 
 test("an incomplete launch never claims readiness or renders an empty identity", () => {
   const state = { ...initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } }), phase: "ready" as const, step: "curve" as const };
-  const preview = renderToStaticMarkup(<LaunchPreview state={state} />);
-  assert.match(preview, /disabled=""/);
-  assert.doesNotMatch(preview, /Bonding|—|Your coin|Ready to launch/);
+  assert.match(launchCard(state), /data-launch=""[^>]*disabled=""/);
   const review = text(renderToStaticMarkup(<ReviewStep state={{ ...state, step: "review" }} />));
   assert.doesNotMatch(review, /missing|\$ ·/i, "empty rows stay empty and a blank ticker never reads as a bare $");
   assert.match(review, /— — · Bonding/);
@@ -452,6 +447,6 @@ test("an incomplete launch never claims readiness or renders an empty identity",
 test("loading reserves the single-column form and its final action", () => {
   const html = renderToStaticMarkup(<LaunchLoadingFields />);
   assert.match(html, /lc-wait/);
-  assert.match(html, /identity.*names.*pair.*summary.*advanced.*finish/);
+  assert.match(html, /summary.*identity.*names.*pair.*advanced.*finish/);
   assert.doesNotMatch(html, /cr-aside|How it appears/);
 });

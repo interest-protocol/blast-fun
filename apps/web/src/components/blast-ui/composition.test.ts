@@ -43,9 +43,14 @@ test("flag repeated rules, nested surfaces and compressed groups while preservin
 
 test("use space first across web stylesheets", () => {
   const src = new URL("../../", import.meta.url);
-  // One transition into financial review. Other entries are existing styles
-  // outside Launch. Retire them as those surfaces change.
   const allowed = [
+    // Launch keeps the FDV overview separate from editable identity fields.
+    "social/launch/launch-card.module.css divider .summary",
+    // The two disclosures are peers. Neither opens or contains the other.
+    "social/launch/launch-card.module.css divider .advanced + .advanced",
+    // Recipient, pool split and protocol fees have different scopes.
+    "social/launch/launch-card.module.css divider .group + .group",
+    // The last boundary introduces the wallet requirement and action.
     "social/launch/launch-card.module.css divider .finish",
     "social/coin-home/CoinHome.module.css divider .activityRow + .activityRow",
     "social/create/create.module.css divider :global([data-blast-ui]) .cr-fold + .cr-fold",
