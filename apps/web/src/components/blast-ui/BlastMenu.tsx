@@ -1,5 +1,6 @@
 "use client";
 
+import { focusModal } from "./modal-focus.ts";
 import { Menu } from "@base-ui/react/menu";
 import clsx from "clsx";
 import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
@@ -173,6 +174,7 @@ export function BlastMenu<Payload>({
 }>) {
   const container = usePortalContainer();
   const [open, setOpen] = useState(false);
+  const docked = usePhoneLayout() && !anchored;
   const [triggerId, setTriggerId] = useState<string | null>(null);
   const [popup, setPopup] = useState<HTMLDivElement | null>(null);
 
@@ -209,7 +211,7 @@ export function BlastMenu<Payload>({
         return (
           <>
             {trigger}
-            <Menu.Portal container={container}>
+            <Menu.Portal container={container} ref={docked ? focusModal : undefined}>
               {/* A docked phone menu is a sheet: it dims the page behind it as the other sheets do (hidden beside its trigger and on wider screens). */}
               {anchored ? null : <Menu.Backdrop className={menuStyles.backdrop} />}
               <Menu.Positioner

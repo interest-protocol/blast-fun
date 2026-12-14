@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal } from "./modal-focus.ts";
 import { useLayoutEffect, useRef } from "react";
 
 import { instantFeedback } from "./feedback-motion.ts";
@@ -99,7 +100,7 @@ export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: st
     if (!list) return;
     const before = previous.current;
     // Row offsets can force layout. No coordinates are needed for an instant update.
-    if (instantFeedback() || document.visibilityState === "hidden") {
+    if (behindModal(list) || instantFeedback() || document.visibilityState === "hidden") {
       cancelAnimations(animations.current);
       previous.current = null;
       if (!holding) restoring.current = false;

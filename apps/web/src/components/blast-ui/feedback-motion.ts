@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal } from "./modal-focus.ts";
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import { prefersReducedMotion } from "./use-shell-prefs";
 import { EASE_IN_OUT, EASE_OUT, T2 } from "./motion-tokens";
@@ -20,7 +21,7 @@ export function useFeedbackReveal<T extends HTMLElement>(value: string, target: 
   useLayoutEffect(() => {
     if (previous.current === value) return;
     previous.current = value;
-    if (document.hidden || instantFeedback() || !target.current?.animate) return;
+    if (document.hidden || instantFeedback() || !target.current?.animate || behindModal(target.current)) return;
     const frames = offset ? [
       { opacity: 0, transform: `translateY(${offset}px)` },
       { opacity: 1, transform: "translateY(0)" },

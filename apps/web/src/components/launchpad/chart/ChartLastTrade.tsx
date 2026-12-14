@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal } from "#web/components/blast-ui/modal-focus.ts";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { SolidActivity, type SolidCue } from "../activity/SolidActivity.tsx";
 import { solidLarge, solidNativeAmount } from "../activity/solid-event.ts";
@@ -190,7 +191,7 @@ function useTradeNotice(cue: ChartTradeCue | null, playSound: boolean, largeBuy:
   useEffect(() => {
     if (!cue || (seenCursor.current && compareEventCursors(cue.cursor, seenCursor.current) <= 0)) return;
     seenCursor.current = cue.cursor;
-    if (document.visibilityState === "hidden") return;
+    if (document.visibilityState === "hidden" || (status.current && behindModal(status.current))) return;
     const buy = cue.side === "buy";
     if (playSound) {
       const kind = buy && largeBuy && touchAudioDevice() ? "curve-big-buy" : buy ? "curve-buy" : "curve-sell";
@@ -225,7 +226,7 @@ function useTradeFill(cue: ChartTradeCue | null, side: LastTrade["side"] | undef
     }
     if (!cursor || !side || (seenCursor.current && compareEventCursors(cursor, seenCursor.current) <= 0)) return;
     seenCursor.current = cursor;
-    if (document.visibilityState === "hidden") return;
+    if (document.visibilityState === "hidden" || behindModal(layer)) return;
     const now = performance.now();
     const quiet = now - lastArrival.current >= CUE_DURATION_MS;
     lastArrival.current = now;

@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, type FocusEvent } from "react";
 
+import { behindModal, modalFocusChange } from "../../modal-focus.ts";
 import { useReducedMotion } from "../../use-shell-prefs";
 import { BUY_TICKER_MS } from "./buy-ticker";
 import styles from "./BuyLifetime.module.css";
@@ -43,12 +44,22 @@ export function BuyLifetime({ expiresAt }: Readonly<{ expiresAt?: number }>) {
   useLayoutEffect(() => {
     const line = track.current;
     if (!line || expiresAt === undefined || reduced) return;
-    const progress = line.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], {
-      duration: BUY_TICKER_MS,
-      fill: "both",
-    });
-    progress.currentTime = Math.max(0, BUY_TICKER_MS - (expiresAt - Date.now()));
-    return () => progress.cancel();
+    let progress: Animation | undefined;
+    function sync() {
+      progress?.cancel();
+      if (!line || expiresAt === undefined || behindModal(line)) return;
+      progress = line.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], {
+        duration: BUY_TICKER_MS,
+        fill: "both",
+      });
+      progress.currentTime = Math.max(0, BUY_TICKER_MS - (expiresAt - Date.now()));
+    }
+    sync();
+    document.addEventListener(modalFocusChange, sync);
+    return () => {
+      document.removeEventListener(modalFocusChange, sync);
+      progress?.cancel();
+    };
   }, [expiresAt, reduced]);
 
   return expiresAt === undefined || reduced ? null : <span aria-hidden="true" className={styles.progress} data-buy-lifetime="" ref={track} />;

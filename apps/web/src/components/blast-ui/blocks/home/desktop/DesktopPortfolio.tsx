@@ -1,5 +1,6 @@
 "use client";
 
+import { focusModal } from "../../../modal-focus.ts";
 import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import clsx from "clsx";
@@ -194,7 +195,7 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
           </Dialog.Trigger>
         </HoverTip>
       )}
-      <Dialog.Portal container={container}>
+      <Dialog.Portal container={container} ref={focusModal}>
         <Dialog.Backdrop className={clsx("k-scrim fixed", scrimStyles.scrim)} data-kit="" />
         <Drawer finalFocus={pill} onClose={() => setOpen(false)} portfolio={portfolio} />
       </Dialog.Portal>

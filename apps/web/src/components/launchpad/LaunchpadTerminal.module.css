@@ -342,6 +342,14 @@
   background: rgb(16 23 33 / 56%);
 }
 
+.surface::backdrop {
+  -webkit-backdrop-filter: saturate(25%);
+  backdrop-filter: saturate(25%);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .surface::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
 :global(html):has(.surface:modal) {
   overflow: hidden;
 }

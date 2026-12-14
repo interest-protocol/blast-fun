@@ -1,5 +1,6 @@
 "use client";
 
+import { modalOpen } from "#web/components/blast-ui/modal-focus.ts";
 import { claimCue, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { BUY_TICKER_MS } from "#web/components/blast-ui/blocks/home/buy-ticker.ts";
@@ -452,7 +453,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
       return latestHomeTickerTrade(current, observed);
     });
     // Another list may have recorded this transaction's fill first (shared groups): this list still pops it once.
-    if (!pop || tickerOnly) return;
+    if (!pop || tickerOnly || modalOpen()) return;
     const quoteText = quote && quoteAtoms ? solidNativeAmount(quoteAtoms, quote.decimals, quote.symbol) : null;
     const value = exactDecimal(usd);
     const now = Date.now();

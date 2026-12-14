@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { useState } from "react";
+import { behindModal, modalOpen } from "./modal-focus.ts";
 
 import { installTestDom, recordAnimations, testEvent, TestElement } from "../../../test/fixtures/social/test-dom.ts";
 
@@ -124,6 +125,7 @@ async function mount(t: TestContext): Promise<void> {
   t.after(async () => {
     await act(async () => root.unmount());
     container.parentNode?.removeChild(container);
+    assert.equal(modalOpen(), false, "leaving the page releases every background hold");
     assert.equal(document.body.style.overflow, "", "leaving the page leaves it unlocked");
   });
 }
@@ -174,6 +176,8 @@ test("OA-31: Commit → Deposit: the closing commit sheet is no longer a layer, 
   await settle();
   assert.equal([...document.querySelectorAll<HTMLElement>('[role="dialog"]')].length, 1, "the commit sheet is gone");
   assert.equal(document.body.style.overflow, "hidden", "its end does not unlock the page under the coin sheet");
+  assert.ok(behindModal($('[data-page="commit"]')), "a handoff never wakes the page");
+  assert.ok(!behindModal(dialog("Deposit USDC")), "the incoming dialog keeps live feedback");
   assert.ok(dialog("Deposit USDC").contains(document.activeElement), "nor take focus back to the page");
 
   await key("Escape");
@@ -206,18 +210,23 @@ test("OA-31: a signed-out Notify me opens sign-in on top of the sale dialog, and
   assert.ok(z("Join Blast") > z("Tidal"), "sign-in, first in the overlays but opened last, is drawn above the sale dialog");
   // Both are modal layers. In the page's order, which is now the order they opened: each portals to the end of the Blast UI root (OA-28 M2).
   assert.deepEqual(modal(), ["Tidal", "Join Blast"]);
+  assert.ok(behindModal(dialog("Tidal")));
+  assert.ok(!behindModal(dialog("Join Blast")));
   assert.ok(dialog("Tidal").hasAttribute("inert"), "the covered sheet is out of the tab order and accessibility tree");
   focused($('[data-focus="sign-in"]'), "sign-in takes focus");
 
   await key("Escape");
   assert.deepEqual(modal(), ["Tidal"], "Escape closed sign-in, not the sale dialog");
   await settle();
+  assert.ok(!behindModal(dialog("Tidal")));
+  assert.ok(behindModal($('[data-page="sale"]')));
   assert.ok(!dialog("Tidal").hasAttribute("inert"), "the revealed sheet is interactive again");
   focused($('[data-host="notify"]'), "focus is back on Notify me, in the sale dialog");
   assert.equal(document.body.style.overflow, "hidden", "the sale dialog still holds the page");
 
   await key("Escape");
   await settle();
+  assert.equal(modalOpen(), false);
   focused($('[data-page="sale"]'), "and then on the page's button");
   assert.equal(document.body.style.overflow, "");
 });

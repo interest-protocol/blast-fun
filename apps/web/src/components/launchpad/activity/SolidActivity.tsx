@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal } from "#web/components/blast-ui/modal-focus.ts";
 import clsx from "clsx";
 import { useLayoutEffect, useRef } from "react";
 
@@ -50,7 +51,7 @@ function useSolidFill(cue: SolidCue | null, limitRestarts: boolean) {
       animation.current = null;
       return;
     }
-    if (order === 0 || !layer?.animate || document.hidden || layer.closest("[inert]") || prefersReducedMotion() || !visibleFill(layer)) return;
+    if (order === 0 || !layer?.animate || document.hidden || behindModal(layer) || layer.closest("[inert]") || prefersReducedMotion() || !visibleFill(layer)) return;
 
     const now = performance.now();
     if (limitRestarts && now - lastStart.current < 500) return;
