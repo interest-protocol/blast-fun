@@ -25,6 +25,7 @@ import {
 import { useWalletSession, WalletSessionProvider, type SwitchCandidate } from "./WalletSession";
 import { setAccountSwitchVerifying, switchAccountSession, type AccountSession } from "./account-selection";
 import { useActivePrivySession } from "./use-active-privy-session";
+import { HOME_FEED_ENDPOINT } from "./feed-client";
 import { showWallet } from "./app-home/wallet/wallet-store";
 import { viewerSession } from "./viewer-session";
 
@@ -53,7 +54,13 @@ export function SocialSession({ children, initialSelection = null, accountSeed }
   const activeClient = useRef(inherited);
   const activateVerified = useCallback((selection: AccountSession, candidate?: SwitchCandidate) => {
     showWallet(null);
-    const client = makeQueryClient();
+    const client = candidate?.client ?? makeQueryClient();
+    // Only the anonymous For You pages survive. Viewer overlays have their own cache.
+    const key = queryKeys.feed.list(HOME_FEED_ENDPOINT);
+    const feed = activeClient.current.getQueryState(key);
+    if (feed?.status === "success" && !feed.isInvalidated) {
+      client.setQueryData(key, feed.data, { updatedAt: feed.dataUpdatedAt });
+    }
     setScope((previous) => ({ client, selection, candidate, generation: previous.generation + 1 }));
   }, []);
   // Unlock only after the new tree commits and the old forms and signer callbacks have detached.

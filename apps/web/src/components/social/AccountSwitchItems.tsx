@@ -37,7 +37,7 @@ import { usePrivySessionMounted } from "#web/components/presale/providers/PrivyS
 import { hasWalletSessionHint } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import { connectLinkedWallet, showUnavailableWallet } from "./wallet-switch-recovery";
 import { PublicError } from "#web/lib/errors.ts";
-import { unwrapApiResult } from "#web/lib/query/client.ts";
+import { makeQueryClient, unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import {
@@ -64,6 +64,7 @@ import {
 import { fetchWalletIdentity } from "./coins/coins-client";
 import { openLinkedWallet } from "./settings/settings-client";
 import { withdrawalSwitchBlock, type WithdrawalSwitchBlock } from "./coins/withdraw-attempt";
+import { stageWalletReads, switchTokenSource, SwitchWalletChanged } from "./wallet-switch-reads";
 import { walletIdentityQuery, walletIdentityScope } from "./queries";
 import { loadWalletSigner, useExternalWalletApp } from "./use-external-wallet-app";
 import { useCaptureViewerScope, useSocialViewer } from "./SignInGate";
@@ -315,26 +316,32 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   function verifyAndSwitch(value: RowValue, session: AccountSession, expected?: string) {
     setPendingValue(value);
     setAccountSwitchVerifying(true);
-    const getAccessToken = session === "wallet" ? walletCookie : () => requirePrivyAccessToken(privy.getAccessToken);
+    const getAccessToken = session === "wallet" ? walletCookie : switchTokenSource(() => requirePrivyAccessToken(privy.getAccessToken));
     const sameViewer = captureViewer();
-    const verified = verifyAccountSwitch(async (signal) => {
+    const activate = wallet.activateVerified;
+    const sessionIdentity = session === "wallet" ? "wallet" : privy.user?.id;
+    const candidate = activate && expected && sessionIdentity
+      ? { address: expected, sessionIdentity, client: makeQueryClient() } : undefined;
+    async function verifyIdentity(signal: AbortSignal) {
       const identity = unwrapApiResult(await fetchWalletIdentity({ getAccessToken, signal }));
-      if (expected && identity.address !== expected) {
-        // Another tab may have replaced the session cookie since the menu opened.
-        if (session === "wallet" && sameViewer()) void walletRead.refetch();
-        throw new Error("Wallet changed");
-      }
+      if (expected && identity.address !== expected) throw new SwitchWalletChanged();
+    }
+    const verified = verifyAccountSwitch((signal) => {
+      const identity = verifyIdentity(signal);
+      return candidate ? stageWalletReads(client, candidate, getAccessToken, signal, identity) : identity;
     });
     void verified.then(() => {
-      if (!sameViewer()) return settle();
-      const activate = wallet.activateVerified;
-      const sessionIdentity = session === "wallet" ? "wallet" : privy.user?.id;
-      // Only a row whose address just matched the server can start the summary early.
-      const candidate = expected && sessionIdentity ? { address: expected, sessionIdentity } : undefined;
-      switchTo(session, activate && ((selection) => activate(selection, candidate)));
+      if (!sameViewer()) {
+        candidate?.client.clear();
+        return settle();
+      }
+      if (!switchTo(session, activate && ((selection) => activate(selection, candidate)))) candidate?.client.clear();
     }).catch((cause: unknown) => {
+      candidate?.client.clear();
       settle();
       if (!sameViewer()) return;
+      // Another tab may have replaced the wallet cookie before either GET.
+      if (session === "wallet" && cause instanceof SwitchWalletChanged) void walletRead.refetch();
       if (session === "wallet" && cause instanceof PublicError && cause.httpStatus === 401) {
         wallet.refresh();
         signIn("wallet");
@@ -482,6 +489,7 @@ async function verifyAccountSwitch(verify: (signal: AbortSignal) => Promise<void
     await Promise.race([verify(controller.signal), timedOut]);
   } finally {
     window.clearTimeout(deadline);
+    controller.abort();
   }
 }
 
