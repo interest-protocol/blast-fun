@@ -7,12 +7,14 @@ import {
   SYNTHETIC_GOOGLE_PRIVY_DID,
   SYNTHETIC_GOOGLE_SUI_ADDRESS,
   syntheticGoogleOnlyUser,
+  syntheticWalletRecord,
 } from "../../../../../core/test/fixtures/lib/privy-adapter/fixtures.ts";
 import { createPrivyHttpGateway } from "@blast/server/lib/privy-adapter/http-gateway.ts";
 import { migrateDatabase } from "@blast/core/modules/database/migrations.ts";
 import { createPool } from "@blast/core/modules/database/pool.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { createPresaleEmbeddedWallets } from "@blast/server/modules/presale/embedded-wallets/service.ts";
+import { PostgresEmbeddedWalletCache } from "./repository.ts";
 
 /**
  * T-008 (AC-030, AC-136 support): the caller's embedded Sui wallet through
@@ -33,6 +35,9 @@ function fixturePrivy() {
     const url = new URL(String(input));
     state.requests.push(`${init?.method ?? "GET"} ${url.pathname}`);
     if (state.outage) return new Response("unavailable", { status: 503 });
+    if (url.pathname === "/v1/wallets/wallet-google-embedded") {
+      return Response.json(syntheticWalletRecord("wallet-google-embedded", SYNTHETIC_GOOGLE_SUI_ADDRESS));
+    }
     const did = decodeURIComponent(url.pathname.replace(/^\/v1\/users\//, ""));
     const user = state.users.get(did);
     return user ? Response.json(user) : new Response("{}", { status: 404 });
@@ -88,7 +93,10 @@ test("the embedded wallet resolves for a Google-only user, is cached, and surviv
     // a cache miss is service_unavailable, and a cached DID still resolves.
     const unconfigured = createPresaleEmbeddedWallets({
       pool,
-      gateway: { getUser: () => Promise.reject(new PrivyAdapterError("INVALID_CONFIGURATION")) },
+      gateway: {
+        getUser: () => Promise.reject(new PrivyAdapterError("INVALID_CONFIGURATION")),
+        getWallet: async () => assert.fail("unconfigured gateway must stop before inspection"),
+      },
     });
     await assert.rejects(unconfigured.find("did:privy:presale-never-seen"), (error: unknown) =>
       error instanceof PresaleRouteError && error.code === "service_unavailable" && error.retryAfterSeconds === 5);
@@ -100,6 +108,20 @@ test("the embedded wallet resolves for a Google-only user, is cached, and surviv
     assert.deepEqual(new Set(results), new Set([SYNTHETIC_GOOGLE_SUI_ADDRESS]));
     const stored = await pool.query("SELECT count(*)::int AS count FROM presale_embedded_wallets");
     assert.equal(stored.rows[0].count, 1);
+
+    const cache = new PostgresEmbeddedWalletCache(pool);
+    const subject = "did:privy:conflicting-first-login";
+    const candidates = ["0x" + "12".repeat(32), "0x" + "34".repeat(32)];
+    const attempts = await Promise.allSettled(candidates.map((candidate) => cache.put(subject, candidate)));
+    const primary = await cache.get(subject);
+    assert.ok(primary && candidates.includes(primary));
+    for (const [index, attempt] of attempts.entries()) {
+      if (candidates[index] === primary) assert.equal(attempt.status, "fulfilled");
+      else {
+        assert.equal(attempt.status, "rejected");
+        assert.equal(attempt.reason.code, "WALLET_RESOLUTION_FAILED");
+      }
+    }
   } finally {
     await pool.end();
   }

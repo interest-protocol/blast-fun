@@ -14,6 +14,7 @@ import { createTelegramStore } from "@blast/server/modules/social/telegram/store
 import { privateBackendRelay } from "@blast/server/private/relay.ts";
 import { parseRelayConfig } from "@blast/server/private/relay-config.ts";
 import { privyTokenFixture } from "../../../packages/core/test/fixtures/lib/privy-adapter/token.ts";
+import { syntheticWalletRecord } from "../../../packages/core/test/fixtures/lib/privy-adapter/fixtures.ts";
 import { RUNTIME_TEST_ENVIRONMENT } from "../../../packages/server/test/fixtures/config/runtime-config.ts";
 import { capacityFixture } from "./capacity-fixture.ts";
 import { freePort, waitForHealth } from "./kit.ts";
@@ -54,9 +55,9 @@ test(
     const cwd = await mkdtemp(join(tmpdir(), "blast-telegram-"));
     t.after(() => rm(cwd, { recursive: true, force: true }));
 
-    // Stub only Privy's user lookup. The real access-token verifier and wallet
+    // Stub only Privy's user and wallet reads. The real access-token verifier and wallet
     // ownership checks run inside the API, with every non-loopback fetch denied.
-    const user = (id: string, address: string) => ({
+    const user = (id: string, address: string, walletId: string) => ({
       id,
       linked_accounts: [
         {
@@ -66,16 +67,19 @@ test(
           wallet_client_type: "privy",
           imported: false,
           user_can_sign: true,
-          id: "test-wallet",
+          id: walletId,
           address,
         },
       ],
     });
     const fixtures = {
-      ["https://api.privy.io/v1/users/" + encodeURIComponent(did)]: user(did, address),
+      ["https://api.privy.io/v1/users/" + encodeURIComponent(did)]: user(did, address, "test-wallet"),
+      "https://api.privy.io/v1/wallets/test-wallet": syntheticWalletRecord("test-wallet", address),
+      "https://api.privy.io/v1/wallets/other-wallet": syntheticWalletRecord("other-wallet", otherAddress),
       ["https://api.privy.io/v1/users/" + encodeURIComponent(otherDid)]: user(
         otherDid,
         otherAddress,
+        "other-wallet",
       ),
     };
     const preload = join(cwd, "provider-fixtures.mjs");

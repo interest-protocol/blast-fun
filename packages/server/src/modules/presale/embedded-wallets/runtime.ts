@@ -7,6 +7,9 @@ import { createPresaleEmbeddedWallets, type PresaleEmbeddedWallets } from "@blas
 export function presaleEmbeddedWallets(): PresaleEmbeddedWallets {
   return createPresaleEmbeddedWallets({
     pool: databaseFor("write"),
-    gateway: { getUser: (did) => privyGateway().getUser(did) },
+    gateway: {
+      getUser: (did) => privyGateway().getUser(did),
+      getWallet: (id) => privyGateway().getWallet(id),
+    },
   });
 }

@@ -266,6 +266,23 @@ test("explicit owner approval creates one user wallet and subsequent links retri
   assert.notEqual(identity, externalId("another"));
 });
 
+test("only the owner's AI label can resolve a separate wallet, in either inventory order", async () => {
+  const { wallet, state, posts } = fixture();
+  assert.ok(wallet);
+  const labelled = { ...additional, external_id: identity };
+  for (const entries of [[labelled, main], [main, labelled]]) {
+    state.entries = entries;
+    assert.equal((await wallet.recover(link.accountId, did, main.address))?.address, address);
+  }
+  const wrong = { ...additional, external_id: externalId("another") };
+  const wrongMain = { ...main, external_id: identity };
+  for (const entries of [[main, wrong], [wrongMain, additional]]) {
+    state.entries = entries;
+    await assert.rejects(wallet.recover(link.accountId, did, main.address));
+  }
+  assert.equal(posts.length, 0);
+});
+
 test("wrong grants, senders and ownership fail before provider calls", async () => {
   const { wallet, calls, state } = fixture();
   assert.ok(wallet);

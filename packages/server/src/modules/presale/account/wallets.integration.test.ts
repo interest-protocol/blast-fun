@@ -5,7 +5,7 @@ import test from "node:test";
 
 import type { Pool } from "pg";
 
-import { syntheticGoogleOnlyUser } from "../../../../../core/test/fixtures/lib/privy-adapter/fixtures.ts";
+import { syntheticGoogleOnlyUser, syntheticWalletRecord } from "../../../../../core/test/fixtures/lib/privy-adapter/fixtures.ts";
 import { createPrivyHttpGateway } from "@blast/server/lib/privy-adapter/http-gateway.ts";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
@@ -60,16 +60,24 @@ function token(did: string): string {
 /** A fixture Privy users API: each DID's embedded Sui wallet (null for none), or a 503 outage. */
 function fixturePrivy() {
   const state = { outage: false, requests: [] as string[], embedded: new Map<string, string | null>() };
-  const fetch: typeof globalThis.fetch = async (input) => {
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    assert.equal(init?.method ?? "GET", "GET");
     const url = new URL(String(input));
     state.requests.push(url.pathname);
     if (state.outage) return new Response("unavailable", { status: 503 });
+    if (url.pathname.startsWith("/v1/wallets/")) {
+      const id = url.pathname.slice("/v1/wallets/".length);
+      if (Array.from(state.embedded.values()).includes(id)) {
+        return Response.json(syntheticWalletRecord(id, id));
+      }
+      return new Response("{}", { status: 404 });
+    }
     const did = decodeURIComponent(url.pathname.replace(/^\/v1\/users\//, ""));
     if (!state.embedded.has(did)) return new Response("{}", { status: 404 });
     const embedded = state.embedded.get(did) ?? null;
     const user = syntheticGoogleOnlyUser({ wallet: embedded !== null });
     const linked = user.linked_accounts.map((account) =>
-      account.id === "wallet-google-embedded" ? { ...account, address: embedded } : account);
+      account.id === "wallet-google-embedded" ? { ...account, id: embedded, address: embedded } : account);
     return Response.json({ id: did, linked_accounts: linked });
   };
   const gateway = createPrivyHttpGateway({
@@ -221,7 +229,7 @@ test("each account shape gets its exact wallet list, and the account tables are 
     assert.equal(await errorCode(await routes.GET(forged, testClient())), "unauthorized");
 
     assert.deepEqual(await accountTables(admin), before, "the account tables are unchanged");
-    assert.ok(!privy.state.requests.some((path) => !path.startsWith("/v1/users/")), "Privy is only read");
+    assert.ok(privy.state.requests.every((path) => /^\/v1\/(users|wallets)\//.test(path)));
   }));
 
 test("a Privy outage fails an uncached DID with 503 and Retry-After; a cached DID still answers", { skip }, () =>

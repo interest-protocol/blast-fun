@@ -71,6 +71,10 @@ export function syntheticCreatedSuiWallet() {
   };
 }
 
+export function syntheticWalletRecord(id: string, address: string) {
+  return { id, address, chain_type: "sui", imported_at: null, archived_at: null };
+}
+
 export function createSyntheticPrivyGateway(
   mode: SyntheticPrivyFixtureMode,
   options?: Readonly<{ withWallet?: boolean }>,
@@ -91,6 +95,9 @@ export function createSyntheticPrivyGateway(
         throw new PrivyAdapterError("PROVIDER_TIMEOUT");
       }
       return syntheticPrivyUser(options);
+    },
+    async getWallet(id) {
+      return syntheticWalletRecord(id, SYNTHETIC_SUI_ADDRESS);
     },
     async createEmbeddedSuiWallet() {
       if (mode === "provider-timeout") {

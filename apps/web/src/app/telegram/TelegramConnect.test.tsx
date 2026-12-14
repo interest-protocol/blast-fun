@@ -26,7 +26,7 @@ function mount(t: TestContext, depositsEnabled = false) {
   t.after(async () => { await act(async () => root.unmount()); });
   return {
     view, login, openSuiRecovery,
-    async session(id?: string, linkedAccounts: (typeof owner)[] = [], refresh = async () => linkedAccounts) {
+    async session(id?: string, linkedAccounts: (typeof owner & { externalId?: string })[] = [], refresh = async () => linkedAccounts) {
       const runtime = {
         authenticated: !!id, user: id ? { id, linkedAccounts } : null, login, getAccessToken: async () => id,
         openSuiRecovery: (...args: Parameters<PrivyRuntime["openSuiRecovery"]>) => openVerifiedSuiRecovery(...args, {
@@ -341,7 +341,7 @@ for (const connected of [true, false]) {
       writes.push(JSON.parse(String(init.body)));
       return Response.json({ address: owner.address, walletId: owner.id });
     });
-    await session("user", [owner]);
+    await session("user", [connected ? { ...owner, externalId: "blast_ai_owner" } : owner]);
     assert.doesNotMatch(view.textContent!, /Deposit SUI/);
     await click("Recover AI wallet");
     assert.match(view.textContent!, /Never paste the key/);
@@ -368,7 +368,7 @@ test("unverified, delegated, imported, ambiguous, or main wallet recovery never 
   const cases = [
     [], [owner, owner], [{ ...owner, delegated: true }], [{ ...owner, imported: true }],
     [{ ...owner, id: "different-wallet" }], [{ ...owner, userCanSign: false }], [{ ...owner, chainType: "solana" }],
-    [{ ...owner, address: status.address }],
+    [{ ...owner, address: status.address }], [{ ...owner, externalId: "other-purpose" }],
   ];
   for (const [index, accounts] of cases.entries()) {
     address = accounts[0]?.address ?? owner.address;

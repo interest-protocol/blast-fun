@@ -3,8 +3,6 @@ import { z } from "zod";
 
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 
-export const AI_WALLET_PREFIX = "blast_ai_";
-
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const address = z.string().regex(/^0x[a-f0-9]{64}$/);
 
@@ -16,6 +14,7 @@ export const linkedWallet = z.object({
   recovery_method: z.literal("privy-v2"),
   imported: z.literal(false),
   user_can_sign: z.literal(true),
+  external_id: z.string().nullish(),
   delegated: z.boolean().optional(),
   id,
   address,
