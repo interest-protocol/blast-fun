@@ -7,6 +7,13 @@
   margin-top: 0;
 }
 
+/* Keep neighboring lanes swipeable without letting their rows set the pager height. */
+[data-blast-ui] .pager > [inert] {
+  contain: size;
+  align-self: stretch;
+  overflow: clip;
+}
+
 /*
  * Before the pager is placed (the server's paint, until hydration), the chosen lane is shown by
  * shifting every page left, so a remembered lane is the first frame; placing it drops the shift.

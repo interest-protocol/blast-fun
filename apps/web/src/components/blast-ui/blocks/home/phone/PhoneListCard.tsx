@@ -105,7 +105,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
     const grid = view === "grid" && !message;
     const panel = [swipeable || grid ? "ln-page" : "", swapped && "swap", grid && "lg-on"].filter(Boolean).join(" ");
     return (
-      <div aria-label={one.label} className={panel || undefined} key={one.key} role="tabpanel">
+      <div aria-label={one.label} className={panel || undefined} inert={swipeable && index !== page} key={one.key} role="tabpanel">
         {message || one.rows}
       </div>
     );

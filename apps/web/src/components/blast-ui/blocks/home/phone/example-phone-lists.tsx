@@ -16,7 +16,8 @@ import { PhoneListCard } from "./PhoneListCard.tsx";
 const LANES: ReadonlyArray<Readonly<{ lane: PhoneLane; label: string; coins: readonly PhoneCoin[] }>> = [
   { lane: "new", label: "New", coins: BOARD_NEW },
   { lane: "graduating", label: "Graduating", coins: BOARD_GRADUATING },
-  { lane: "graduated", label: "Graduated", coins: BOARD_GRADUATED },
+  // Keep one lane short so the end of the list stays visible when swiping between stages.
+  { lane: "graduated", label: "Graduated", coins: BOARD_GRADUATED.slice(0, 3) },
 ];
 
 const TEN_SUI: PhoneQuickBuy = { amount: "10", coin: "SUI", enough: true, signs: true };
