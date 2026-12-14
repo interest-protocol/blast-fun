@@ -156,7 +156,7 @@ function fixture(context: TestContext) {
   const fetch: typeof globalThis.fetch = async (url, init) => {
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
     if (String(url).includes("/sponsor/")) return execute(String(url));
-    if (String(url).endsWith("/published")) {
+    if (new URL(String(url), "https://blast.test").pathname.endsWith("/published")) {
       return metadataAvailable
         ? Response.json({ presale_id: body.presale_id, metadata: EMPTY_SALE_METADATA, editable: true })
         : Response.json({ error: { code: "service_unavailable" } }, { status: 503 });

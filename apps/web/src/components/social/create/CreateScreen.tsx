@@ -155,7 +155,8 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
     updateGuest(browserGuestDraft());
     setRecoveryError("Your account saved this draft, but browser backup cleanup could not finish. Any remaining browser copies have been kept.");
   }, [updateGuest, updateGuestDisposition, setRecoveryError]);
-  useEffect(() => {
+  // Resume starts in the next layout effect. Its first read must use this viewer too.
+  useLayoutEffect(() => {
     tokens.current = viewer.getAccessToken;
   }, [viewer.getAccessToken]);
   const api = useCallback((signal?: AbortSignal): CreateApiOptions => ({ getAccessToken: () => tokens.current?.() ?? Promise.resolve(null), signal }), []);
