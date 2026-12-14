@@ -59,6 +59,17 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `empty-compact` | Compact | both |
 | `empty-failure` | Failure | both |
 
+### HeaderAccountSlots
+
+[HeaderAccountSlots.tsx](HeaderAccountSlots.tsx) · examples [HeaderAccountSlots.example.tsx](HeaderAccountSlots.example.tsx) · `/dev/ui#HeaderAccountSlots`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-header-switching` | Switching wallets, balance pending | desktop |
+| `desktop-header-switching-cached` | Switching wallets, recent balance | desktop |
+| `phone-header-switching` | Switching wallets, balance pending | phone |
+| `phone-header-switching-cached` | Switching wallets, recent balance | phone |
+
 ### Icons
 
 [Icons.tsx](Icons.tsx) · examples [Icons.example.tsx](Icons.example.tsx) · `/dev/ui#Icons`

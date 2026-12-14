@@ -1,3 +1,4 @@
+import { accountSwitchPending } from "../account-selection.ts";
 import { diagnosticMessage, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
@@ -146,7 +147,7 @@ function sendBuiltTrade(deps: TradeDependencies, trade: SocialTrade, bytes: Uint
 
 function canSend(deps: TradeDependencies): boolean {
   // A direct wallet executes on the fullnode, outside the API's request cancellation.
-  return !deps.api.signal?.aborted && deps.canSubmit?.() !== false;
+  return !accountSwitchPending() && !deps.api.signal?.aborted && deps.canSubmit?.() !== false;
 }
 
 function changedAccount(trade: SocialTrade | null): TradeResult {

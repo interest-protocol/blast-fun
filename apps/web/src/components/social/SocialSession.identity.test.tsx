@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
-import { act } from "react";
+import { act, useContext } from "react";
+import { HeaderWalletPreview } from "../blast-ui/header-profile-preview.ts";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { QueryClient } from "@tanstack/react-query";
@@ -100,8 +101,9 @@ test("production SocialSession publishes a new principal during a held then refu
   function Probe() {
     current = useSocialAccount();
     viewer = useSocialViewer();
+    const preview = useContext(HeaderWalletPreview);
     return (
-      <span>
+      <span data-preview={preview?.address}>
         {current.status} {current.account?.account_id}
       </span>
     );
@@ -128,10 +130,18 @@ test("production SocialSession publishes a new principal during a held then refu
     const unchanged = current;
     await render();
     assert.equal(current, unchanged, "rendering the same session preserves the shared account value");
+    const { setAccountSwitchVerifying } = await import("./account-selection");
+    await act(async () => setAccountSwitchVerifying(true, {
+      address: "pending-address", sessionIdentity: "wallet", source: client, sourceSession: "principal-A",
+      sourceAccount: ACCOUNT_A, target: new QueryClient(), user: "principal-A",
+    }));
+    assert.equal(document.querySelector("[data-preview]")?.getAttribute("data-preview"), "pending-address");
     client.setQueryData(["blast", "me", "private"], "A private");
     privy.user = { id: "principal-B" };
     await render();
     await waitFor(() => answerB !== undefined, "principal B's held lookup");
+    assert.equal(document.querySelector("[data-preview]"), null);
+    await act(async () => setAccountSwitchVerifying(false));
     assert.equal(current.sessionIdentity, "principal-B");
     assert.equal(current.status, "loading");
     assert.equal(viewer.sessionIdentity, "principal-B");

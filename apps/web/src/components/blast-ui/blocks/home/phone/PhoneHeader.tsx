@@ -9,7 +9,7 @@ import { useRef, type ReactNode } from "react";
 import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { PendingStatus } from "../../../Skeleton.tsx";
-import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
+import { HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
 import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta } from "../../../kit/Delta.tsx";
 import { HelmetLogo } from "./phone-icons.tsx";
@@ -87,13 +87,14 @@ export function PhoneHeader({ homeHref, wallet, walletSwitcher, status, accountS
 }
 
 function PendingWallet({ switching }: Readonly<{ switching: boolean }>) {
+  const preview = useWalletPreview();
   return (
     <>
-      <span data-header-wallet="loading">
-        <HeaderWalletSkeleton />
+      <span data-header-wallet="loading" data-switch-address={preview.address}>
+        <HeaderWalletSkeleton text={preview.label} />
         <PendingStatus label={switching ? "Switching wallets" : "Loading wallet"} />
       </span>
-      <HeaderWalletSkeleton />
+      <HeaderWalletSkeleton text={preview.balance} />
     </>
   );
 }
