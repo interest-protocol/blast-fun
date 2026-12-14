@@ -7,6 +7,7 @@
   flex-wrap: wrap;
   align-items: center;
   min-inline-size: 0;
+  border-radius: var(--rd-m);
 }
 
 [data-blast-ui] .enter[data-enter="1"] {
@@ -258,27 +259,23 @@
   outline-offset: -0.125rem;
 }
 
+/* Paint behind the entire row without moving targets or linking the trade
+   buttons. The publication link and First buy have their own feedback too. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-blast-ui] .wrap {
+    transition: background-color var(--t1) var(--ease-std);
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
-  [data-blast-ui] .row:has(> .rowLink:hover) {
+  [data-blast-ui] .wrap:has(> .row > .rowLink:hover) {
     background-color: var(--c-fill, #1D1D23);
   }
 }
 
-[data-blast-ui] .row:has(> .rowLink:active) {
+[data-blast-ui] .wrap:has(> .row > .rowLink:active) {
   background-color: var(--c-fill, #1D1D23);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  [data-blast-ui] .row:has(> .rowLink:active) {
-    transform: scale(0.99);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-blast-ui] .row:has(> .rowLink:active) {
-    transform: none;
-    opacity: .7;
-  }
+  transition: none;
 }
 
 /* Keep AUTOBOTS and its publication link together on 320px screens. */
