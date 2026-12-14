@@ -227,7 +227,7 @@ export function CoinStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file:
 
 // ---------- Curve ----------
 
-function RecipientRows({ form, list, label, add, color }: Readonly<{ form: Form; list: ListKey; label: string; add: string; color: string }>) {
+export function RecipientRows({ form, list, label, add, color }: Readonly<{ form: Form; list: ListKey; label: string; add?: string; color: string }>) {
   const rows = form.state.draft[list];
   const limit = list === "recipients" ? launchRecipientLimit(form.state.draft, form.rules) : LAUNCH_MAX_RECIPIENTS;
   const rowKeys = useRowKeys(rows.length);
@@ -252,10 +252,10 @@ function RecipientRows({ form, list, label, add, color }: Readonly<{ form: Form;
           <CrErr message={shown(form, `${list}.${index}.address`) ? "" : shown(form, `${list}.${index}.bps`)} path={`${list}.${index}.bps`} />
         </div>
       ))}
-      <div className={cx("cr-add")}>
+      {add && <div className={cx("cr-add")}>
         <KitButton disabled={rows.length >= limit || (list === "recipients" && launchSplit(form.state.draft, form.rules).unallocated_bps === 0)} onClick={append} size="sm">{add}</KitButton>
         <span>Up to {limit}</span>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -385,9 +385,10 @@ function creatorRecipientInput(form: Form, xAvailable: boolean) {
   return { path, value, error, label, hint, help: error ? null : help };
 }
 
-export function CreatorRecipientField({ form, xAvailable }: Readonly<{ form: Form; xAvailable: boolean }>) {
+export function CreatorRecipientField({ form, xAvailable, segmented = false }: Readonly<{ form: Form; xAvailable: boolean; segmented?: boolean }>) {
   const id = useId();
   const { path, value, error, label, hint, help } = creatorRecipientInput(form, xAvailable);
+
   function edit(value: string | number) {
     const input = String(value);
     // Keep an oversized paste invalid instead of clipping it to a valid destination.
@@ -400,12 +401,49 @@ export function CreatorRecipientField({ form, xAvailable }: Readonly<{ form: For
       return edited;
     });
   }
+  if (segmented) return <CreatorDestination form={form} xAvailable={xAvailable} edit={edit} />;
   return (
     <CrField error={<CrErr message={error} path={path} />} help={help} helpId={`${id}-help`} htmlFor={id} label={label}>
       <CrIn bad={Boolean(error)} describedBy={help ? `${id}-help` : undefined} id={id} label={label}
         onLeave={launchStore.touch} onValue={edit}
         path={path} placeholder={hint} size="lg" type="text" value={value} />
     </CrField>
+  );
+}
+
+function CreatorDestination({ form, xAvailable, edit }: Readonly<{ form: Form; xAvailable: boolean; edit: (value: string) => void }>) {
+  const id = useId();
+  const { path, value, error, hint, help } = creatorRecipientInput(form, xAvailable);
+  const isX = value.startsWith("@");
+  const previous = useRef<{ wallet: string | undefined; x: string }>({ wallet: "", x: "@" });
+  const recipient = launchCreatorFeeRecipient(form.state.draft);
+  const wallet = recipient.kind === "publishing_wallet" ? form.state.selfAddress : null;
+  return (
+    <>
+      <CrSeg label="Creator" value={isX ? "x" : "wallet"}
+        options={[["wallet", "Wallet"], ["x", "X account"]]}
+        disabled={(mode) => mode === "x" && !xAvailable}
+        onChange={(mode) => {
+          if (isX === (mode === "x")) return;
+          if (isX) previous.current.x = value;
+          else previous.current.wallet = form.state.draft.creator_fee_recipient;
+          const next = mode === "x" ? previous.current.x : previous.current.wallet;
+          if (next !== undefined) edit(next);
+          else launchStore.edit(draft => {
+            // No destination on a legacy draft means Blast account, not the publishing wallet.
+            const restored = { ...draft };
+            delete restored.creator_fee_recipient;
+            delete restored.creator_x_handle;
+            return restored;
+          });
+        }} />
+      <CrField error={<CrErr message={error} path={path} />} help={help ?? "Can claim creator fees and edit coin metadata."}
+        helpId={id + "-help"} htmlFor={id} label={isX ? "Creator X handle" : "Creator wallet"}>
+        <CrIn bad={Boolean(error)} describedBy={id + "-help"} id={id} label={isX ? "Creator X handle" : "Creator wallet"}
+          onLeave={launchStore.touch} onValue={(next) => edit(isX ? "@" + String(next).replace(/^@+/, "") : String(next))}
+          path={path} placeholder={isX ? "handle" : wallet ?? hint} pre={isX ? "@" : undefined} size="lg" type="text" value={isX ? value.slice(1) : value} />
+      </CrField>
+    </>
   );
 }
 

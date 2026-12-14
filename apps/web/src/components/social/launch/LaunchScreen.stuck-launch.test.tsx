@@ -87,7 +87,7 @@ async function mountFrame(t: import("node:test").TestContext, state: LaunchState
   function Page() {
     const live = useLaunchState();
     const resetFresh = useFreshLaunchReset(api ?? (noFetch as never));
-    return <LaunchPageFrame resetFresh={resetFresh} state={live}>{(reset) => <div className="card">{reset}</div>}</LaunchPageFrame>;
+    return <LaunchPageFrame resetFresh={resetFresh} state={live}><div className="card" /></LaunchPageFrame>;
   }
   await act(async () => root.render(<ToastProvider><Page /></ToastProvider>));
   t.after(async () => { await act(async () => root.unmount()); container.remove(); sonner.dismiss(); });
