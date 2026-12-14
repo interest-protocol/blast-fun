@@ -120,8 +120,8 @@
 }
 .picker .pickerList .coin [data-brand-shape="glyph"] { background: var(--white); box-shadow: inset 0 0 0 1px var(--hair); }
 .pairSheet .picker .pickerList .coin[aria-pressed="true"] {
-  background: var(--pink-soft);
-  box-shadow: inset 0 0 0 .125rem var(--pink-accent);
+  background: var(--track);
+  box-shadow: inset 0 0 0 .125rem var(--ink-2);
 }
 .pairCheck {
   position: absolute;
@@ -132,8 +132,8 @@
   inline-size: 1rem;
   block-size: 1rem;
   border-radius: 50%;
-  background: var(--pink-ink);
-  color: var(--on-action);
+  background: var(--ink);
+  color: var(--card);
 }
 .pairCheck svg { width: .8125rem; height: .8125rem; }
 .coinTicker { font-size: .8125rem; line-height: 1rem; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
