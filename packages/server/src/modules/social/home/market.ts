@@ -68,8 +68,51 @@ function openJoin(index: number, ms: number): string {
   return `LEFT JOIN LATERAL (${rollingPriceAtSql("c.sale_token", `$2::bigint - ${ms}`)}) open_${index} ON TRUE`;
 }
 
+// Five-minute curve closes expire after about a day. At an actual trade timestamp
+// the native reader can still use the USD stamp recorded on that swap. Seek the
+// trade through activity_coin, never use an execution average as a closing price.
+function tradeAnchor(first: boolean): string {
+  const cutoff = first ? "$2::bigint" : `$2::bigint - ${7 * DAY_MS}`;
+  const direction = first ? "ASC" : "DESC";
+  // Bound work even if pricing went offline or this coin has never been priced.
+  // Never read a mark from a millisecond that straddles the checkpoint fence.
+  return `SELECT candidate.timestamp_ms
+    FROM (
+      SELECT edge.timestamp_ms FROM (
+        SELECT a.timestamp_ms, a.usd_value
+        FROM chain_read_v1.activity a
+        WHERE a.coin_type = c.sale_token AND a.kind IN ('trade_buy', 'trade_sell')
+          AND a.timestamp_ms <= ${cutoff} AND a.checkpoint <= $3::bigint
+        ORDER BY a.timestamp_ms ${direction}, a.checkpoint, a.tx_slot, a.event_slot, a.part LIMIT 64
+      ) edge WHERE edge.usd_value > 0 ORDER BY edge.timestamp_ms ${direction} LIMIT 1
+    ) candidate
+    WHERE NOT EXISTS (
+      SELECT 1 FROM chain_read_v1.activity later
+      WHERE later.coin_type = c.sale_token AND later.timestamp_ms = candidate.timestamp_ms
+        AND later.kind IN ('trade_buy', 'trade_sell') AND later.checkpoint > $3::bigint
+    )`;
+}
+
+const RETURNS_JOINS = `
+  LEFT JOIN LATERAL (${rollingPriceAtSql("c.sale_token", `$2::bigint - ${6 * HOME_MARKET_WINDOW_MS["1h"]}`)}) six_open ON TRUE
+  LEFT JOIN LATERAL (${rollingPriceAtSql("c.sale_token", `$2::bigint - ${7 * DAY_MS}`)}) week_open ON TRUE
+  LEFT JOIN LATERAL (${tradeAnchor(false)}) prior_trade ON week_open.usd_price IS NULL
+  LEFT JOIN LATERAL chain_read_v1.native_coin_price_at(c.sale_token, prior_trade.timestamp_ms) prior_mark
+    ON prior_mark.as_of_ms = prior_trade.timestamp_ms
+  -- Neither reader distinguishes an exact first swap from a bucket close in its result.
+  LEFT JOIN LATERAL (${tradeAnchor(true)}) launch ON NOT EXISTS (
+    SELECT 1 FROM chain_read_v1.activity same_time
+    WHERE same_time.coin_type = c.sale_token AND same_time.timestamp_ms = launch.timestamp_ms
+      AND same_time.kind IN ('trade_buy', 'trade_sell') OFFSET 1
+  )
+  LEFT JOIN LATERAL chain_read_v1.coin_price_in_window(c.sale_token, launch.timestamp_ms - 1,
+    launch.timestamp_ms, TRUE) first_close ON first_close.as_of_ms < pr.as_of_ms
+  LEFT JOIN LATERAL chain_read_v1.native_coin_price_at(c.sale_token,
+    CASE WHEN first_close.usd_price IS NULL THEN launch.timestamp_ms END) launch_mark
+    ON launch_mark.as_of_ms = launch.timestamp_ms AND launch_mark.as_of_ms < pr.as_of_ms`;
+
 /**
- * $1 coin type, $2 the chain clock: the coin, its price and its quote's, each
+ * $1 coin type, $2 the chain clock, $3 the market checkpoint for extended returns: the coin, its price and its quote's, each
  * window's opening price, what vesting holds and its pool's reserves.
  */
 function marketCoinSql(returns: boolean): string {
@@ -79,7 +122,7 @@ function marketCoinSql(returns: boolean): string {
     trim_scale(qp.usd_price)::text AS quote_price_usd, qp.as_of_ms::text AS quote_price_as_of_ms,
     reserves.pool_id, reserves.venue, reserves.coin_reserve, reserves.quote_reserve, reserves.reserves_as_of_ms,
     ${HOME_MARKET_WINDOWS.map((_, index) => `trim_scale(open_${index}.usd_price)::text AS open_usd_${index}, open_${index}.as_of_ms::text AS open_as_of_ms_${index}`).join(",\n    ")},
-    ${returns ? "six_open.usd_price::text AS six_open_usd, week_open.usd_price::text AS week_open_usd, first_price.usd_price::text AS first_usd," : ""}
+    ${returns ? "six_open.usd_price::text AS six_open_usd, coalesce(week_open.usd_price, prior_mark.usd_price)::text AS week_open_usd, coalesce(first_close.usd_price, launch_mark.usd_price)::text AS first_usd," : ""}
     escrow.escrowed, cs.supply::text AS supply, coalesce(cs.total_supply, ps.total_supply)::text AS total_supply
   FROM ${HOME_MARKET_COIN_SOURCES} c
   LEFT JOIN chain_read_v1.coins cs ON c.presale_id IS NULL AND cs.coin_type = c.sale_token
@@ -87,10 +130,7 @@ function marketCoinSql(returns: boolean): string {
   LEFT JOIN ${displayPriceOf("c.sale_token")} pr ON TRUE
   LEFT JOIN ${displayPriceOf("c.quote_type")} qp ON TRUE
   ${HOME_MARKET_WINDOWS.map((name, index) => openJoin(index, HOME_MARKET_WINDOW_MS[name])).join("\n  ")}
-  ${returns ? `LEFT JOIN LATERAL (${rollingPriceAtSql("c.sale_token", `$2::bigint - ${7 * DAY_MS}`)}) week_open ON TRUE
-  LEFT JOIN LATERAL (${rollingPriceAtSql("c.sale_token", `$2::bigint - ${6 * HOME_MARKET_WINDOW_MS["1h"]}`)}) six_open ON TRUE
-  LEFT JOIN LATERAL chain_read_v1.coin_price_in_window(c.sale_token, 0::bigint, $2::bigint, TRUE) first_price
-    ON first_price.as_of_ms < pr.as_of_ms` : ""}
+  ${returns ? RETURNS_JOINS : ""}
   LEFT JOIN LATERAL (
     ${outstandingSaleTokensSql("c.presale_id")}
   ) escrow ON c.presale_id IS NOT NULL
@@ -267,7 +307,9 @@ export async function readHomeMarket(db: ReadableDatabase, coinType: string, con
   if (!asOf) throw new SocialRouteError("service_unavailable");
   const kinds = visibleKinds(context.hiddenKinds).filter((kind) => (TRADE_KINDS as readonly string[]).includes(kind));
   const [coins, bands] = await Promise.all([
-    db.read<CoinRow>(context.returns ? RETURNS_MARKET_COIN_SQL : MARKET_COIN_SQL, [coinType, bounds.clockMs]),
+    context.returns
+      ? db.read<CoinRow>(RETURNS_MARKET_COIN_SQL, [coinType, bounds.clockMs, bounds.marketCheckpoint])
+      : db.read<CoinRow>(MARKET_COIN_SQL, [coinType, bounds.clockMs]),
     kinds.length === 0 ? null : db.read<BandRow>(MARKET_TRADES_SQL, [coinType, bounds.clockMs, bounds.marketCheckpoint, kinds]),
   ]);
   const found = coins.rows[0];
