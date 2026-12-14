@@ -5,7 +5,8 @@ async function checkType(page, selector, size, weight) {
     const style = getComputedStyle(node);
     return [style.fontSize, style.fontWeight];
   });
-  assert.deepEqual(values, [size + 'px', String(weight)], selector + ' typography changed');
+  assert.ok(Math.abs(parseFloat(values[0]) - size) < 0.01, selector + ' font size changed');
+  assert.equal(values[1], String(weight), selector + ' font weight changed');
 }
 
 async function checkDock(row, height) {
@@ -17,6 +18,12 @@ async function checkDock(row, height) {
   assert.equal(bounds.height, height, 'Trade actions changed row height');
   assert.ok(quote.y + quote.height <= actions.y + 1, 'Actions covered the quote');
   assert.ok(await row.evaluate(node => node.scrollWidth <= node.clientWidth), 'Row overflow');
+}
+
+async function checkPopup(row, popup) {
+  await popup.waitFor({ state: 'visible' });
+  const [quote, box] = await Promise.all([row.locator('.lr-end').boundingBox(), popup.boundingBox()]);
+  assert.ok(box.y + box.height <= quote.y || box.y >= quote.y + quote.height, 'Trade popup overlaps quote');
 }
 
 async function checkHome(page) {
@@ -31,7 +38,9 @@ async function checkHome(page) {
       return style.boxShadow === 'none' && style.backgroundImage.includes('linear-gradient');
     }));
   assert.deepEqual(fades, [true, true, true], 'Lane header has lost the fade or gained a divider');
-  const row = page.locator('.k-qb').first();
+  // Last New row forces the menu to flip above it at a short viewport height.
+  await page.setViewportSize({ width: 1440, height: 720 });
+  const row = page.locator('.k-qb').nth(8);
   assert.equal((await row.boundingBox()).height, 72);
   await row.hover();
   await checkDock(row, 72);
@@ -40,12 +49,14 @@ async function checkHome(page) {
   const [buy, sell] = await buttons.all();
   const [a, b] = await Promise.all([buy.boundingBox(), sell.boundingBox()]);
   assert.ok(a.y === b.y && a.x + a.width <= b.x, 'Buy and Sell must be side by side');
+  await buy.hover();
+  await checkPopup(row, page.locator('[data-side][aria-hidden=true]').filter({hasText:'Buy 2 SUI in one tap'}));
   await page.mouse.move(1, 1);
   await buy.focus();
   await checkDock(row, 72);
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
-  await page.getByRole('menu').waitFor({ state: 'visible' });
+  await checkPopup(row, page.getByRole('menu'));
   assert.equal(await sell.getAttribute('aria-expanded'), 'true');
   await checkDock(row, 72);
   await page.keyboard.press('Escape');
@@ -60,10 +71,13 @@ async function checkPhoneWidth(page, width) {
     row.boundingBox(), row.locator('.m-qb').boundingBox(),
     page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ]);
-  assert.equal(bounds.height, 64);
+  const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  assert.ok(Math.abs(rem - Math.max(16, 16 * width / 390)) < 0.01, 'Phone root scale');
+  assert.ok(Math.abs(bounds.height - rem * 4) < 0.1, 'Phone row height');
   assert.ok(action.height >= 44);
   assert.ok(fits, 'Phone overflow');
-  await checkType(page, '.lr-mc', width < 360 ? 12 : 15, 565);
+  const cap = await row.locator('.lr-mc').evaluate(node => parseFloat(getComputedStyle(node).fontSize));
+  assert.ok(Math.abs(cap - (width < 360 ? 12 : 15) * rem / 16) < 0.01, 'Phone cap scale');
 }
 
 async function selectLane(page, name) {

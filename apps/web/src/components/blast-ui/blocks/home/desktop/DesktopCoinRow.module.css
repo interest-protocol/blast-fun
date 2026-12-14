@@ -53,12 +53,6 @@
   font-weight: var(--market-symbol-weight);
   letter-spacing: -.012em;
 }
-[data-blast-ui] .row:has(+ :global(.lr-qbo)) :global(.lr-end)[data-cap]:has(> :global(.k-delta))::before {
-  content: attr(data-cap);
-  visibility: hidden;
-  grid-area: 1 / 1;
-  line-height: 1.25rem;
-}
 [data-blast-ui] .row :global(.lr-end)[data-cap]::before,
 [data-blast-ui] .row :global(.lr-mc) {
   font-size: 1.125rem;

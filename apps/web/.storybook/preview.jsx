@@ -13,6 +13,12 @@ import './preview.css';
 function StoryRoot({ children, theme, frame, motion }) {
   const [container, setContainer] = useState(null);
   useLayoutEffect(installMotionMode, []);
+  // Storybook inserts extra containers between the body and the app root.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-blast-scale', '');
+    return () => root.removeAttribute('data-blast-scale');
+  }, []);
   useLayoutEffect(() => { setMotionMode(motion); }, [motion]);
   return (
     <div data-blast-ui="" data-theme={theme} data-frame={frame} className="story-root" ref={setContainer}>

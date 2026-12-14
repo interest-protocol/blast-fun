@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 defaults:
   run:
@@ -52,10 +53,28 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
       # Every check below runs once dependencies are installed, whatever an earlier check reported,
       # so one red step cannot hide another (a failing unit test used to skip react-doctor, the build and types).
+      # A queued squash has no second parent. Verify the queued PR before
+      # using the tested dev revision as the baseline for Storybook only.
+      - name: Resolve queued dev release
+        id: release
+        if: github.event_name == 'merge_group' && github.event.merge_group.base_ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          if [[ "$QUEUE_REF" =~ /pr-([0-9]+)- ]]; then
+            pr=${BASH_REMATCH[1]}
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq \
+              'select(.base.ref == "main" and .head.ref == "dev" and .base.repo.full_name == .head.repo.full_name) | .head.sha')
+            if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --no-tags --depth=1 origin "$sha"
+              echo "story_base=$sha" >> "$GITHUB_OUTPUT"
+            fi
+          fi
       - name: Check lint and package boundaries
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
-          BLAST_STORY_BASE: ${{ github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && 'HEAD^2' || '' }}
+          BLAST_STORY_BASE: ${{ github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && 'HEAD^2' || steps.release.outputs.story_base || '' }}
         run: npm run lint
       - name: Build Storybook and check every catalog example
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

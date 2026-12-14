@@ -41,9 +41,11 @@ export function useCardSell(name: string, control: QuickSellControl | undefined,
   </KitButton>;
 }
 
-export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact, card }: QuickSellControl & Readonly<{
+export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact, card, belowQuote }: QuickSellControl & Readonly<{
   name: string;
   compact?: boolean;
+  /** Lane rows place the quote directly over this button. */
+  belowQuote?: boolean;
   /** On a phone grid card or list row, which keeps Sell on touch screens. */
   card?: boolean;
 }>) {
@@ -54,7 +56,10 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
       anchored
       className={styles.sellMenu}
       label={label}
-      placement={() => ({ side: "top", align: "end", sideOffset: 6, avoid: "flip", originX: "100%" })}
+      placement={() => ({
+        side: belowQuote ? "bottom" : "top", align: "end", avoid: "flip", originX: "100%",
+        sideOffset: belowQuote ? (side) => side === "top" ? 40 : 10 : 6,
+      })}
       surface="kit"
       trigger={(
         <BlastMenuTrigger

@@ -286,9 +286,9 @@
  * Phones: 16px up to the 390px phone board, then 4.1026vw, up to 18px.
  * Built on rem, so a person's own text-size setting still scales everything.
  */
-html:has(> body > [data-blast-ui]) { font-size: 1rem; }
+html:has(> body > [data-blast-ui]), html[data-blast-scale] { font-size: 1rem; }
 @media (max-width: 760px) {
-  html:has(> body > [data-blast-ui]) { font-size: clamp(1rem, 4.1026vw, 1.125rem); }
+  html:has(> body > [data-blast-ui]), html[data-blast-scale] { font-size: clamp(1rem, 4.1026vw, 1.125rem); }
 }
 
 html:has(> body > [data-blast-ui]),

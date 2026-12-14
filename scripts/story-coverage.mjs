@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { exportedArray, literalProperty, unwrap } from '../apps/web/scripts/catalog-source.mjs';
 
 const root = 'apps/web/src/components/';
 const ui = root + 'blast-ui/';
@@ -29,56 +30,85 @@ function collectExports(statement, names, aliases) {
 
 function declarations(statement) {
   if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) {
-    return [statement.name?.text ?? 'AnonymousComponent'];
+    return [[statement.name?.text ?? 'AnonymousComponent', statement]];
   }
   if (!ts.isVariableStatement(statement)) return [];
   return statement.declarationList.declarations
     .filter(decl => callable(decl.initializer))
-    .map(decl => decl.name.getText());
+    .map(decl => [decl.name.getText(), decl.initializer]);
 }
 
 // Private helpers are exercised by their owner's stories.
 function components(source) {
   const names = new Set();
-  const local = new Set();
+  const local = new Map();
   const aliases = new Map();
   for (const statement of source.statements) {
     collectExports(statement, names, aliases);
     const exported = ts.getCombinedModifierFlags(statement) & ts.ModifierFlags.Export;
-    for (const name of declarations(statement)) {
-      local.add(name);
+    for (const [name, node] of declarations(statement)) {
+      local.set(name, node);
       if (exported) names.add(name);
     }
   }
-  for (const [name, alias] of aliases) if (local.has(name)) names.add(alias);
-  return [...names].filter(name => /^[A-Z][a-zA-Z0-9]*$/.test(name) && /[a-z]/.test(name));
+  for (const [name, alias] of aliases) {
+    if (!local.has(name)) continue;
+    names.add(alias);
+    local.set(alias, local.get(name));
+  }
+  const visible = [...names].filter(name => /^[A-Z][a-zA-Z0-9]*$/.test(name) && /[a-z]/.test(name));
+  return new Map(visible.map(name => [name, local.get(name)]));
 }
 
-function literals(source) {
+function propsType(node) {
+  if (!node) return;
+  if (ts.isCallExpression(node)) return propsType(node.arguments[0]) ?? node.typeArguments?.at(-1);
+  if (ts.isClassDeclaration(node)) return node.heritageClauses?.[0]?.types[0]?.typeArguments?.[0];
+  return node.parameters?.[0]?.type;
+}
+
+function literals(source, exports) {
   const found = new Set();
-  const aliases = new Map(source.statements.filter(ts.isTypeAliasDeclaration).map(node => [node.name.text, node.type]));
-  function visit(node) {
-    if (ts.isPropertySignature(node) && node.type && signature.has(node.name.getText(source))) {
-      const field = node.name.getText(source);
-      const type = aliases.get(node.type.getText(source)) ?? node.type;
-      const options = ts.isUnionTypeNode(type) ? type.types : [type];
-      for (const option of options) {
-        if (ts.isLiteralTypeNode(option) && ts.isStringLiteral(option.literal)) found.add(field + '=' + option.literal.text);
-      }
-    }
-    ts.forEachChild(node, visit);
+  const types = new Map();
+  for (const node of source.statements) {
+    if (ts.isTypeAliasDeclaration(node)) types.set(node.name.text, node.type);
+    if (ts.isInterfaceDeclaration(node)) types.set(node.name.text, node);
   }
-  visit(source);
+  for (const [name, declaration] of exports) {
+    const seen = new Set();
+    function visit(node, field) {
+      if (!node) return;
+      if (ts.isTypeReferenceNode(node)) {
+        const ref = node.typeName.getText();
+        const key = name + ':' + field + ':' + ref;
+        if (types.has(ref) && !seen.has(key)) {
+          seen.add(key);
+          visit(types.get(ref), field);
+        }
+      }
+      if (ts.isPropertySignature(node)) {
+        const prop = node.name.getText();
+        if (signature.has(prop)) visit(node.type, prop);
+        return;
+      }
+      if (field && ts.isLiteralTypeNode(node) && ts.isStringLiteral(node.literal)) {
+        found.add(name + ' ' + field + '=' + node.literal.text);
+      }
+      ts.forEachChild(node, child => visit(child, field));
+    }
+    visit(propsType(declaration));
+  }
   return found;
 }
 
 function exampleIds(source) {
   const ids = new Set();
-  function find(node) {
-    if (ts.isPropertyAssignment(node) && node.name.getText(source) === 'id' && ts.isStringLiteral(node.initializer)) ids.add(node.initializer.text);
-    ts.forEachChild(node, find);
+  for (const item of exportedArray(source)?.elements ?? []) {
+    const object = unwrap(item);
+    if (!ts.isObjectLiteralExpression(object)) continue;
+    const id = literalProperty(object, 'id');
+    if (id) ids.add(id);
   }
-  find(source);
   return ids;
 }
 
@@ -124,12 +154,13 @@ export function storyIssues(file, before, after, read) {
   const current = parse(file, after);
   const issues = [];
   if (/\.example(?:\.client)?\.tsx$/.test(file)) return removedStates(previous, current);
-  const names = components(current);
+  const controls = components(current);
+  const names = [...controls.keys()];
   if (!names.length) return [];
   const oldNames = components(previous);
-  const existing = literals(previous);
-  const added = [...literals(current)].filter(value => !existing.has(value));
-  const newNames = names.filter(name => !oldNames.includes(name));
+  const existing = literals(previous, oldNames);
+  const added = [...literals(current, controls)].filter(value => !existing.has(value));
+  const newNames = names.filter(name => !oldNames.has(name));
   if (!file.startsWith(ui)) {
     if (newNames.length || added.length) issues.push('Move reusable UI into blast-ui with an example. Extract presentation from feature logic: ' + names.join(', '));
     return issues;
@@ -140,6 +171,6 @@ export function storyIssues(file, before, after, read) {
   const code = example + '\n' + read(file.replace(/\.tsx$/, '.example.client.tsx'));
   const { tags, values } = exampleUsage(parse(fixture, code));
   for (const name of newNames) if (!tags.has(name)) issues.push('Exercise ' + name + ' in its example.');
-  for (const pair of added) if (!names.some(name => values.has(name + ' ' + pair))) issues.push('Add an example for the new variant ' + pair + '.');
+  for (const pair of added) if (!values.has(pair)) issues.push('Add an example for the new variant ' + pair + '.');
   return issues;
 }

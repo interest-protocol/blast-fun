@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useId } from 'react';
 import { KitButton } from '#web/components/blast-ui/kit/KitButton.tsx';
-import { FieldBox, FieldBoxInput } from '#web/components/blast-ui/kit/Field.tsx';
+import { AmountField } from '#web/components/blast-ui/kit/Field.tsx';
 import { AMOUNT_REFUSALS, parseTradeAmount } from '#web/components/launchpad/trade/amount.ts';
 import './control-examples.css';
 
@@ -37,18 +37,11 @@ export function AmountExample({ max = 10, initial = '' }) {
   const id = useId();
   const error = amountError(value, max);
   return (
-    <div className="amount-example">
-      <div className="amount-heading">
-        <label htmlFor={id}>Amount</label>
-        <span id={id+'-max'}>Max {max} SUI</span>
-      </div>
-      <FieldBox num element="div" className="amount-control">
-        <FieldBoxInput id={id} aria-label="Amount in SUI" placeholder="0.00" inputMode="decimal"
-          aria-invalid={Boolean(error)} aria-describedby={id + (error ? '-error' : '-max')}
-          value={value} onChange={event => setValue(event.target.value)} />
-        <span>SUI</span>
-      </FieldBox>
-      <div role="status" id={id+'-error'}>{error}</div>
-    </div>
+    <AmountField id={id} label="Amount" className="amount-example"
+      top={<span id={id+'-max'}>Max {max} SUI</span>} trailing={<span>SUI</span>}
+      sub={<span role="status" id={id+'-error'}>{error}</span>}
+      aria-label="Amount in SUI" placeholder="0.00"
+      aria-invalid={Boolean(error)} aria-describedby={id + (error ? '-error' : '-max')}
+      value={value} onChange={event => setValue(event.target.value)} />
   );
 }

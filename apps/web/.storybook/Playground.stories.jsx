@@ -14,7 +14,7 @@ export const CoinRow = {
   render: ({ticker, cap, change, age, verified, busy}) => {
     const coin = { ...NEW_LANE[1], symbol: ticker, marketCap: cap, age, verified,
       change: { dir: change > 0 ? 'up' : change < 0 ? 'down' : 'flat', text: (change > 0 ? '+' : '') + change + '%' } };
-    return <RowsExample coins={[coin]} lane="new" busy={busy ? coin.key : undefined} />;
+    return <RowsExample key={String(busy)} coins={[coin]} lane="new" busy={busy ? coin.key : undefined} />;
   },
 };
 export const Button = {
