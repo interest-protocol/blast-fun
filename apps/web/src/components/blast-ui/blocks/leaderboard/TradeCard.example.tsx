@@ -1,24 +1,24 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
-import { ExampleOwnerCard, TradeCard } from "./Leaderboard.example.client.tsx";
-import { winner, sale, loss } from "./example-board.ts";
+import { ExampleCard } from "./Leaderboard.example.client.tsx";
+
 const examples: KitExample[] = [
   {
     id: "leaderboard-card-owner",
     title: "Share my trade",
     frame: "both",
-    render: () => <ExampleOwnerCard />,
+    render: () => <ExampleCard state="owner" />,
   },
   {
     id: "leaderboard-card-sale",
     title: "Winning trade",
     frame: "both",
-    render: () => <TradeCard p={winner} t={sale} />,
+    render: () => <ExampleCard state="win" />,
   },
   {
     id: "leaderboard-card-loss",
     title: "Losing trade",
     frame: "both",
-    render: () => <TradeCard p={winner} t={loss} />,
+    render: () => <ExampleCard state="loss" />,
   },
 ];
 export default examples;

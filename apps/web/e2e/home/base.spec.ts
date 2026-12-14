@@ -1489,6 +1489,6 @@ test("the dev catalog renders leaderboard loaders, trades, owner cards and firew
   ] as const) {
     const response = await page.goto(`/dev/ui/frame/leaderboard-${id}`, { timeout: 90_000 });
     assert.equal(response?.status(), 200, id);
-    await page.locator(selector).first().waitFor({ state: "attached" });
+    await page.locator(`[data-example="leaderboard-${id}"]`).locator(selector).first().waitFor();
   }
 });
