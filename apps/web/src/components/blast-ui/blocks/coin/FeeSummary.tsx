@@ -9,6 +9,7 @@ import { useShellPrefs } from "../../use-shell-prefs.ts";
 import { formatAmountShort, type FeeUnits } from "./fee-amount.ts";
 import styles from "./bonding-coin.module.css";
 
+const ZERO = BigInt(0);
 type FeeTotals = Readonly<{ units: FeeUnits; creator: VaultParty; pool?: VaultParty }>;
 type Metric = "accrued" | "claimed" | "outstanding";
 
@@ -21,7 +22,7 @@ function FeeTotal({ units, creator, pool, metric, label }: FeeTotals & Readonly<
     const symbol = quote ? units.quoteSymbol : units.symbol;
     const coinType = quote ? units.quoteType : units.coinType;
     const iconUrl = quote ? null : units.iconUrl ?? null;
-    const value = creator[token][metric] + (pool?.[token][metric] ?? BigInt(0));
+    const value = creator[token][metric] + (pool?.[token][metric] ?? ZERO);
     const amount = amountsHidden ? HIDDEN_AMOUNT : decimals === null ? NO_VALUE : formatAmountShort(value, decimals);
     return <span className={styles.feeToken}>
       <CoinMark coin={{ key: coinType || symbol, coinType: coinType ?? undefined, symbol, iconUrl }} size={18} />
@@ -30,7 +31,7 @@ function FeeTotal({ units, creator, pool, metric, label }: FeeTotals & Readonly<
   }
   return <div>
     <dt>{label}</dt>
-    <dd>{balance("quote")}{(creator.meme.accrued > 0n || (pool && pool.meme.accrued > 0n)) && balance("meme")}</dd>
+    <dd>{balance("quote")}{(creator.meme.accrued > ZERO || (pool && pool.meme.accrued > ZERO)) && balance("meme")}</dd>
   </div>;
 }
 
