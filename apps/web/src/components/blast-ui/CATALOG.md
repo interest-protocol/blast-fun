@@ -87,6 +87,16 @@ The one empty, not-found and read-failure message (System board): a short title,
 | --- | --- | --- |
 | `coin-creator-icons` | Creator and claim | both |
 
+### NavigationLink
+
+[NavigationLink.tsx](NavigationLink.tsx) · examples [NavigationLink.example.tsx](NavigationLink.example.tsx) · `/dev/ui#NavigationLink`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `navigation-primary` | Primary navigation | both |
+| `navigation-route` | Route with pending label | both |
+| `navigation-intent` | Prefetch on intent | both |
+
 ### NotFoundPanel
 
 [NotFoundPanel.tsx](NotFoundPanel.tsx) · examples [NotFoundPanel.example.tsx](NotFoundPanel.example.tsx) · `/dev/ui#NotFoundPanel`
@@ -659,6 +669,16 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | `coin-edit-busy` | Wallet approval | both |
 | `coin-edit-check` | Previous transaction | both |
 | `coin-edit-failed` | Retry changes | both |
+
+### CoinLoading
+
+[blocks/coin/CoinLoading.tsx](blocks/coin/CoinLoading.tsx) · examples [blocks/coin/CoinLoading.example.tsx](blocks/coin/CoinLoading.example.tsx) · `/dev/ui#blocks/coin/CoinLoading`
+
+Reserve the market and execution columns without a quote, account or action.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-opening` | Opening coin | both |
 
 ### CoinMetadataRow
 

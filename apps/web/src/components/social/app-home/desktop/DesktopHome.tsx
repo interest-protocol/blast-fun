@@ -7,7 +7,7 @@
  * you; the portfolio slides in from the right. Every control runs on what the phone Home and the shell
  * already read; nothing here polls.
  */
-import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
@@ -122,7 +122,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
 
   const timeframe = home.trendingWindow;
   const filters = home.tabFilters;
-  const [presses, setPresses] = useState(NO_PRESSES);
+  const [presses, setPresses] = useState(() => initialListContent("home-desktop-pages", NO_PRESSES));
   useListContent("home-desktop-pages", presses, setPresses);
   const [filtersOpen, setFiltersOpen] = useSlotOpen(`${tab}:${home.view}:${home.lane}`);
   const [orderOpen, setOrderOpen] = useState(false);

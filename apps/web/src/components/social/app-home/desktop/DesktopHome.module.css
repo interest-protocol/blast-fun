@@ -79,3 +79,11 @@
 .list { display: grid; gap: 0; min-width: 0; }
 .retry { display: flex; justify-content: center; padding: 1rem 0; }
 .retry:empty { display: none; }
+
+/* Let the browser skip distant Launches rows while retaining real list items,
+   keyboard navigation and the measured height of each previously seen row. */
+.laneList :global([data-list-lane][data-list-row]) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 4.5rem;
+  overflow-clip-margin: .5rem;
+}

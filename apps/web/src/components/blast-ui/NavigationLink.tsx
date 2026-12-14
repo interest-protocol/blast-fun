@@ -72,10 +72,11 @@ export function PrimaryLink({
   );
 }
 
-/** Detail lists prefetch only the link under the pointer or keyboard focus. */
+/** Detail lists prefetch only the link targeted by pointer, keyboard or touch. */
 export function IntentLink({
   children,
   onMouseEnter,
+  onPointerUp,
   onFocus,
   ...props
 }: Omit<ComponentProps<typeof Link>, "prefetch">) {
@@ -88,6 +89,11 @@ export function IntentLink({
       onMouseEnter={(event) => {
         onMouseEnter?.(event);
         setActiveHref(props.href);
+      }}
+      onPointerUp={(event) => {
+        onPointerUp?.(event);
+        // Touch scrolling delivers pointercancel. Never prefetch every row crossed by a swipe.
+        if (!event.defaultPrevented && event.pointerType === "touch" && event.isPrimary) setActiveHref(props.href);
       }}
       onFocus={(event) => {
         onFocus?.(event);

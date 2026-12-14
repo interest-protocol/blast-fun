@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import { after, before, test } from "node:test";
 import { JSDOM } from "jsdom";
 import sharp from "sharp";
-import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { cloneElement, isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
@@ -129,7 +129,18 @@ before(async () => {
     BLAST_INFRA_ORIGIN: fixture.origin,
     BLAST_INFRA_API_KEY: TEST_BLAST_INFRA_KEY,
   });
-  ({ default: CoinPage, generateMetadata } = await import("#web/app/(app)/(social)/coin/[coinKey]/page.tsx"));
+  const route = await import("#web/app/(app)/(social)/coin/[coinKey]/page.tsx");
+  generateMetadata = route.generateMetadata;
+  CoinPage = async input => {
+    const page = await route.default(input);
+    if (page.type !== Suspense) return page;
+    // Inspect the resolved terminal. Routing failures must reject before this boundary.
+    const { children, fallback } = page.props as { children: Promise<typeof page>; fallback: ReactElement };
+    const pending = JSDOM.fragment(renderToStaticMarkup(fallback));
+    assert.ok(pending.querySelector('[aria-label="Opening coin"][aria-busy="true"]'));
+    assert.equal(pending.querySelector("a, button, input"), null);
+    return children;
+  };
   ({ GET: shareImage } = await import("#web/app/(app)/(social)/coin/[coinKey]/share-image/route.ts"));
 });
 
