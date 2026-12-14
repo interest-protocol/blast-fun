@@ -392,6 +392,8 @@ test("First buy keeps large and tiny balances on one line and reveals the exact 
     assert.equal(await detail.textContent(), exact + " SUI");
     const bounds = (await detail.boundingBox())!;
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
+    const inputBox = (await input.boundingBox())!;
+    assert.ok(bounds.y >= inputBox.y + inputBox.height || bounds.y + bounds.height <= inputBox.y, "the exact figure clears the input");
     await page.keyboard.press("Escape");
     await detail.waitFor({ state: "hidden" });
     assert.equal(await input.inputValue(), before);

@@ -20,6 +20,11 @@
   [data-blast-ui] .balance:hover { color: var(--ink); }
 }
 [data-blast-ui] .amount:global(.k-pop) {
+  /* The compact shell omits the desktop popover placement rules. */
+  position: absolute;
+  top: calc(100% + .5rem);
+  left: 0;
+  right: auto;
   width: max-content;
   max-width: calc(100vw - 4rem);
   padding: .5rem .75rem;

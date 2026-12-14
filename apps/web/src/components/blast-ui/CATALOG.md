@@ -1172,3 +1172,14 @@ Launch valuations and required funds.
 | `launch-overview-separate-minimum` | First buy and minimum plus gas | both |
 | `launch-overview-payment-pending` | Waiting for payment | both |
 | `launch-overview-valuations-pending` | Waiting for valuations | both |
+
+### LaunchUnit
+
+[blocks/launch/LaunchUnit.tsx](blocks/launch/LaunchUnit.tsx) · examples [blocks/launch/LaunchUnit.example.tsx](blocks/launch/LaunchUnit.example.tsx) · `/dev/ui#blocks/launch/LaunchUnit`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `launch-unit-sui` | SUI drop | both |
+| `launch-unit-usdc` | Quote icon | both |
+| `launch-unit-symbol` | Quote with symbol | both |
+| `launch-unit-test` | Test SUI | both |

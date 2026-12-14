@@ -40,11 +40,11 @@ import { Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
 import { launchFieldsLocked, launchFirstBuyLocked, visibleIssues, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
 import { launchBlockedReason } from "./launch-review-model";
-import { paymentAmounts, paymentNumber, requiredBalance, valuation } from "./launch-values";
+import { paymentAmounts, paymentNumber, requiredBalance, valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
 import { launchAmount, quoteLabel } from "./launch-format";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { CreatorFees, AdvancedSection } from "./LaunchSettings";
-import { Unit } from "./LaunchUnit";
+import { LaunchUnit as Unit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.tsx";
 import styles from "./launch-card.module.css";
 
 const links = [

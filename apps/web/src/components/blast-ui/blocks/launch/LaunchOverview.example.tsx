@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { kitSlots } from "../../kit/board-slots.ts";
-import { requiredBalance, valuation } from "../../../social/launch/launch-values.tsx";
+import { requiredBalance, valuation } from "./launch-values.tsx";
 import { LaunchOverview } from "./LaunchOverview.tsx";
 import styles from "./LaunchOverview.example.module.css";
 

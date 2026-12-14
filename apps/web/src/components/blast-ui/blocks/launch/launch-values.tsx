@@ -1,18 +1,17 @@
 import { balanceLabel } from "#web/components/blast-ui/blocks/launch/launch-balance.ts";
 import { groupedExact } from "@blast/core/lib/exact-amount.ts";
 import { compact } from "./launch-format";
-import { Unit } from "./LaunchUnit";
-import type { LaunchPayment } from "./launch-payment";
+import { LaunchUnit as Unit } from "./LaunchUnit.tsx";
 
-type Costs = NonNullable<LaunchPayment["costs"]>;
-type Amounts = Pick<Costs, "buy"> & { quote: Pick<Costs["quote"], "decimals" | "symbol"> };
-type RequiredCosts = Amounts & Pick<Costs, "valid" | "minimum" | "own" | "required" | "separate">;
+type Amounts = Readonly<{ buy: bigint; quote: { decimals: number; symbol: string } }>;
+type RequiredCosts = Amounts & Readonly<{ valid: boolean; minimum: boolean; own: bigint; required: bigint; separate: boolean }>;
+type Payment = Readonly<{ finish: boolean; restoring: boolean; costs: RequiredCosts | null }>;
 
 export function valuation(value: number, symbol: string) {
   return <>{compact(value)} <Unit symbol={symbol} /></>;
 }
 
-export function requiredBalance(payment: Pick<LaunchPayment, "finish" | "restoring"> & { costs: RequiredCosts | null }, compact = false) {
+export function requiredBalance(payment: Payment, compact = false) {
   const { costs } = payment;
   if (payment.finish) return <>Paid</>;
   if (payment.restoring || !costs?.valid) return <>—</>;

@@ -1,5 +1,5 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { Unit } from "../../../social/launch/LaunchUnit.tsx";
+import { LaunchUnit as Unit } from "./LaunchUnit.tsx";
 import { LaunchBalance } from "./LaunchBalance.tsx";
 
 function balance(atoms: bigint, symbol = "SUI", decimals = 9, defaultOpen = false) {
