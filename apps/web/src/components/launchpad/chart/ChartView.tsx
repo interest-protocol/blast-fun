@@ -254,7 +254,7 @@ function useChartViewControls({
       ? "settled" : "pending",
     "data-timing-as-of": timestamps.length > 0 ? Math.min(...timestamps) : undefined,
   };
-  return { source, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing };
+  return { source, keepContext, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing };
 }
 
 function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, hidden, live, now, currentPrice }: Readonly<{
@@ -692,11 +692,10 @@ function ChartLevelControls() {
 }
 
 function ChartStudies({ view, children }: Readonly<{ view: ChartViewControls; children: ReactNode }>) {
-  const coin = useContext(ChartCoin);
-  const pageRanges = useContext(CoinPageRanges);
+  // PoolChart captures Coin-page context before sale embeds install their own marker provider.
   const { source } = view;
   const pool = view.venuePoolKey && view.shown("venue") ? view.venuePoolKey : view.shown("curve") ? source.curvePoolKey : null;
-  const levels = useTradeLevels({ expected: source.expected, pool: coin || pageRanges ? pool : null, quoteUsd: view.quoteUsd,
+  const levels = useTradeLevels({ expected: source.expected, pool: view.keepContext ? pool : null, quoteUsd: view.quoteUsd,
     memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
   return <LevelControls value={levels}><ChartLevels value={levels?.result?.levels ?? null}>{children}</ChartLevels></LevelControls>;
 }
