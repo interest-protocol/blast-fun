@@ -43,7 +43,7 @@ import type { SectionState } from "../primitives/data-state";
 import primitives from "../primitives/primitives.module.css";
 import type { ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
-import { ChartCoin, CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, ChartPopupHost, CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -664,7 +664,9 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         {(geometry || loadingBars(view)) && <ChartTradersToggle iconOnly={ranges} traders={traders} setTraders={setTraders} />}
       </div>
     </>} footer={<CoinReturnStrip controls={view.controls} onControls={view.onControls} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
-    <CompactChartBody view={view} traders={traders} />
+    <ChartPopupHost value={expanded}>
+      <CompactChartBody view={view} traders={traders} />
+    </ChartPopupHost>
     <CompactStatus view={view} />
   </CompactChartFrame>
     {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
