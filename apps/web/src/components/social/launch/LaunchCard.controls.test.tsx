@@ -63,6 +63,29 @@ test("link editing keeps a single field frame and pair search reaches the 50th c
   await render();
   assert.equal(launchStore.get().draft.creator_fee_recipient, undefined, "a legacy Blast account must survive a round trip");
   assert.equal(launchStore.get().advancedOpen, false);
+
+  const paste = async () => {
+    const field = container.querySelector<HTMLInputElement>('input[aria-label="Creator wallet"]')!;
+    await act(async () => {
+      setInputValue(field, "  @alice");
+      field.dispatchEvent(testEvent("input"));
+    });
+    await render();
+  };
+  const address = "0x" + "b".repeat(64);
+  for (const draft of [legacy, { ...legacy, creator_fee_recipient: address }]) {
+    launchStore.reset({ ...state, context: { ...state.context, creator_x_available: true }, recipientOpen: true, draft });
+    await render();
+    await paste();
+    assert.equal(launchStore.get().draft.creator_fee_recipient, "@alice");
+    await press("Wallet");
+    await render();
+    assert.equal(launchStore.get().draft.creator_fee_recipient, draft.creator_fee_recipient);
+  }
+  launchStore.reset({ ...state, recipientOpen: true, draft: { ...legacy, creator_fee_recipient: address } });
+  await render();
+  await paste();
+  assert.equal(launchStore.get().draft.creator_fee_recipient, address, "pasting cannot bypass a disabled X option");
 });
 
 test("Launch checks the selected wallet, rechecks a top-up and includes only SUI costs", async (t) => {

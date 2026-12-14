@@ -43,6 +43,8 @@ export type LaunchState = Readonly<{
   draftEpoch: number;
   /** Changes when the editor resets, not when it reconciles within the active session. */
   editorEpoch: number;
+  /** Discard inactive recipient inputs when clearing or undoing a draft. */
+  resetRevision: number;
   /** Creator edits, not price-driven amount fills. */
   editRevision: number;
   /** The route reopened before the owner or their outstanding saves settled. Hide the prior rail. */
@@ -169,6 +171,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     version: 0,
     draftEpoch: 0,
     editorEpoch: 0,
+    resetRevision: 0,
     editRevision: 0,
     reopening: false,
     draft,
@@ -748,6 +751,7 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   launchStore.set({
     advancedOpen: false, advancedTab: "curve", descriptionOpen: false, recipientOpen: false,
     logoFailed: false, amountsFor: next.quote_type, amountsTyped: false, suggestedQuote: null, touched: new Set(), reviewed: false,
+    resetRevision: state.resetRevision + 1,
     pendingReset: state.dirty ? crypto.randomUUID() : null,
   });
   setLaunchStep("coin");
@@ -776,6 +780,7 @@ export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
   if (!sameLaunchDraft(state.draft, before.draft)) return false;
   if (before.images.logoUrl || before.images.cover) stageLaunchImages(before.images);
   launchStore.set({
+    resetRevision: state.resetRevision + 1,
     ...before.panels, logoFailed: before.logoFailed, amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, suggestedQuote: null, touched: before.touched, reviewed: before.reviewed,
     pendingReset: null,
   });

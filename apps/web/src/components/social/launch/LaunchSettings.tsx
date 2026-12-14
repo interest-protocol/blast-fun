@@ -161,7 +161,7 @@ export function CreatorFees({ form }: Readonly<{ form: Form }>) {
     onToggle={() => launchStore.set({ recipientOpen: !recipientOpen })}
     value={<>{creatorRecipientLabel(draft) ?? fallback} · {pct(draft.creator_fee_bps)}</>} warning={warning}>
     <div className={styles.group}>
-      <CreatorRecipientField form={form} key={draftEpoch + ":" + editorEpoch} segmented xAvailable={context.creator_x_available === true} />
+      <CreatorRecipientField form={form} key={[draftEpoch, editorEpoch, form.state.resetRevision].join(":")} segmented xAvailable={context.creator_x_available === true} />
     </div>
     <PoolSplit form={form} />
     <FixedFees form={form} />

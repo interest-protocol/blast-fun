@@ -39,4 +39,3 @@ function PhoneControls({ current, trading }: Readonly<{ current: "launch" | null
     {runner}
   </>;
 }
-

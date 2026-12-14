@@ -414,10 +414,21 @@ export function CreatorRecipientField({ form, xAvailable, segmented = false }: R
 function CreatorDestination({ form, xAvailable, edit }: Readonly<{ form: Form; xAvailable: boolean; edit: (value: string) => void }>) {
   const id = useId();
   const { path, value, error, hint, help } = creatorRecipientInput(form, xAvailable);
-  const isX = value.startsWith("@");
+  const isX = value.trimStart().startsWith("@");
   const previous = useRef<{ wallet: string | undefined; x: string }>({ wallet: "", x: "@" });
   const recipient = launchCreatorFeeRecipient(form.state.draft);
   const wallet = recipient.kind === "publishing_wallet" ? form.state.selfAddress : null;
+
+  function changeDestination(raw: string | number) {
+    const input = String(raw);
+    if (isX) return edit("@" + input.replace(/^@+/, ""));
+    if (input.trimStart().startsWith("@")) {
+      if (!xAvailable) return;
+      previous.current.wallet = form.state.draft.creator_fee_recipient;
+      return edit(input.trimStart());
+    }
+    edit(input);
+  }
   return (
     <>
       <CrSeg label="Creator" value={isX ? "x" : "wallet"}
@@ -440,8 +451,8 @@ function CreatorDestination({ form, xAvailable, edit }: Readonly<{ form: Form; x
       <CrField error={<CrErr message={error} path={path} />} help={help ?? "Can claim creator fees and edit coin metadata."}
         helpId={id + "-help"} htmlFor={id} label={isX ? "Creator X handle" : "Creator wallet"}>
         <CrIn bad={Boolean(error)} describedBy={id + "-help"} id={id} label={isX ? "Creator X handle" : "Creator wallet"}
-          onLeave={launchStore.touch} onValue={(next) => edit(isX ? "@" + String(next).replace(/^@+/, "") : String(next))}
-          path={path} placeholder={isX ? "handle" : wallet ?? hint} pre={isX ? "@" : undefined} size="lg" type="text" value={isX ? value.slice(1) : value} />
+          onLeave={launchStore.touch} onValue={changeDestination}
+          path={path} placeholder={isX ? "handle" : wallet ?? hint} pre={isX ? "@" : undefined} size="lg" type="text" value={isX ? value.trimStart().slice(1) : value} />
       </CrField>
     </>
   );
