@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { HeaderPendingProfile, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
+import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import { SkeletonRegion } from "../../../Skeleton.tsx";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
@@ -89,6 +89,7 @@ export type DesktopHeaderProps = Readonly<{
    */
   money?: ReactNode;
   accountState?: HeaderAccountState;
+  accountFailure?: Readonly<{ message?: string; retry: () => void }>;
   switchingWallet?: boolean;
   onSignIn?: () => void;
 }>;
@@ -102,6 +103,7 @@ export function DesktopHeader({
   account,
   lead,
   money,
+  accountFailure,
   accountState = account ? "signed-in" : "guest",
   switchingWallet = false,
   onSignIn,
@@ -124,10 +126,16 @@ export function DesktopHeader({
         </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
           <div className={styles.money} data-header-money="">
-            {money ?? <DesktopMoneySkeleton guest={accountState === "guest" || accountState === "guest-pending"} switching={switchingWallet} />}
+            {accountFailure ? <>
+              <span aria-hidden="true" data-header-balance="" />
+              <span aria-hidden="true" data-header-preset="" />
+              <HeaderWalletFeedback error accountError={accountFailure.message} />
+            </> : money ?? <DesktopMoneySkeleton guest={accountState === "guest" || accountState === "guest-pending"} switching={switchingWallet} />}
           </div>
           <div className={styles.account} data-header-account={accountState}>
-            {accountState === "loading" ? (
+            {accountFailure ? (
+              <KitButton aria-label="Retry loading account" className={styles.retry} data-header-profile="" onClick={accountFailure.retry} size="sm" variant="text">Retry</KitButton>
+            ) : accountState === "loading" ? (
               <span data-header-profile=""><HeaderPendingProfile /></span>
             ) : accountState === "signed-in" && account ? (
               <AccountMenu account={account} switchingWallet={switchingWallet} />

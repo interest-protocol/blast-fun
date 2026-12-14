@@ -985,17 +985,6 @@
 
 .headerAccount > span { display: grid; }
 
-.headerWalletFeedback {
-  block-size: var(--header-action-height);
-  min-inline-size: 0;
-  align-content: center;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 0.6875rem;
-  line-height: 1;
-  white-space: nowrap;
-}
-.headerWalletFeedback > span { overflow: hidden; text-overflow: ellipsis; }
 .topbar .headerAccount .headerRetry {
   font: inherit;
   font-size: 0.625rem;

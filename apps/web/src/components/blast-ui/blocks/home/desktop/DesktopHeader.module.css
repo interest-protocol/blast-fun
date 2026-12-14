@@ -83,6 +83,7 @@
 
 .account > :is(span, button) { min-inline-size: 0; }
 .account > span { display: grid; }
+.account > .retry { padding-inline: 0; font-size: 0.6875rem; }
 .account:is([data-header-account="guest"], [data-header-account="guest-pending"]) { grid-template-columns: var(--header-address-inline) var(--header-action-height); }
 .account > .signIn:only-child { grid-column: 1 / -1; justify-self: end; }
 

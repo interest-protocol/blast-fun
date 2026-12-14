@@ -372,7 +372,7 @@ test("Launch: an account read failure leaves the header aligned and retryable", 
   await nextPaint(page);
   assertStable(await framesOf(page), settled, { signedInReload: true });
   await retry.click();
-  await page.getByRole("button", { name: "Account menu" }).waitFor();
+  await page.getByRole("button", { name: "Account", exact: true }).waitFor();
   await nextPaint(page);
   assertStable(await framesOf(page), settled, { signedInReload: true });
 });

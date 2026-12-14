@@ -8,9 +8,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
 
-import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
+import { publicErrorMessage } from "#web/lib/errors.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
-import { HeaderPendingProfile, HeaderWalletSkeleton } from "./HeaderAccountSlots";
+import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton } from "./HeaderAccountSlots";
 import { AccountMenu } from "./AccountMenu";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
 import { PhoneProfileMenu } from "./blocks/home/phone/PhoneProfileMenu";
@@ -250,18 +250,6 @@ function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
         <PendingPhoneFrame current="home" onSearch={onSearch} onSwap={onSwap} />
       </div>
     </div>
-  );
-}
-
-function HeaderWalletFeedback({ error, accountError }: Readonly<{ error: boolean; accountError?: string }>) {
-  if (!error) return <span data-header-wallet=""><HeaderWalletSkeleton /></span>;
-  const message = accountError ?? diagnosticMessage("Account unavailable", { code: "account_read_failed" });
-  const { detail } = splitDiagnostic(message);
-  return (
-    <span className={styles.headerWalletFeedback} data-header-wallet="" role="status" title={message}>
-      Account unavailable
-      {detail && <span className="err-code">{detail}</span>}
-    </span>
   );
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { diagnosticMessage, splitDiagnostic } from "#web/lib/errors.ts";
 import { useContext } from "react";
 
 import { AccountFace } from "./blocks/home/AccountFace";
@@ -18,6 +19,18 @@ export function HeaderPendingProfile() {
       <AccountFace size={36} src={avatar}>
         <SkeletonBox className={styles.avatar} round />
       </AccountFace>
+    </span>
+  );
+}
+
+export function HeaderWalletFeedback({ error, accountError }: Readonly<{ error: boolean; accountError?: string }>) {
+  if (!error) return <span data-header-wallet=""><HeaderWalletSkeleton /></span>;
+  const message = accountError ?? diagnosticMessage("Account unavailable", { code: "account_read_failed" });
+  const { detail } = splitDiagnostic(message);
+  return (
+    <span className={styles.headerWalletFeedback} data-header-wallet="" role="status" title={message}>
+      Account unavailable
+      {detail && <span className="err-code">{detail}</span>}
     </span>
   );
 }

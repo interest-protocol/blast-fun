@@ -190,6 +190,7 @@ function SocialShellContent({
         <ShellDesktopHeader
           home={isHomePath(pathname)}
           session={desktopSession}
+          accountFailure={headerSession.viewerError && !desktopSession.switchingWallet ? { message, retry: refreshAccount } : undefined}
           onAccountMenuOpen={warmSettings}
           signInHref={signInHref(pathname)}
           profileHref={shellViewer?.callsign ? profilePath(shellViewer.callsign) : null}

@@ -18,7 +18,7 @@ import { useWarmProfile } from "./use-warm-profile";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { DesktopHeader } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
+import { DesktopHeader, type DesktopHeaderProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
@@ -44,6 +44,7 @@ export type ShellDesktopHeaderProps = Readonly<{
   home: boolean;
   /** Warms the account settings read when the menu opens. */
   onAccountMenuOpen?: () => void;
+  accountFailure?: DesktopHeaderProps["accountFailure"];
   /** The sign-in page for this route; the sheet opens over it where the shell can. */
   signInHref: string;
   /** The viewer's own profile page; null before their callsign is known. */
@@ -65,7 +66,7 @@ export function ShellDesktopHeader(props: ShellDesktopHeaderProps) {
   return <DesktopHeaderChrome {...props} live={onPhone === false} />;
 }
 
-function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, profileHref, session, live }: ShellDesktopHeaderProps & Readonly<{ live: boolean }>) {
+function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen, signInHref, profileHref, session, live }: ShellDesktopHeaderProps & Readonly<{ live: boolean }>) {
   const extras = useHeaderExtras();
   const run = useShellActions();
   const router = useRouter();
@@ -97,6 +98,7 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
         onLogOut: logOut,
       } : null}
       accountState={accountState}
+      accountFailure={accountFailure}
       buy={extras.buy}
       lead={extras.lead}
       money={home || extras.money ? extras.money : live ? <ShellMoney trading={trading} /> : null}
