@@ -616,3 +616,63 @@ test("a remounted form with a retained quote cache requires a new answer on retu
     assert.equal(reads, readsBeforeUnmount, "unmount cannot start another quote read");
   }
 });
+
+for (const side of ["buy", "sell"] as const) {
+  test(`inline ${side} keeps the action and cost rows mounted while refreshing a quote`, async () => {
+    const coin = FIXTURE_COINS[2]!;
+    const usd = FIXTURE_COINS[0]!;
+    const inCoin = side === "buy" ? usd : coin;
+    const outCoin = side === "buy" ? coin : usd;
+    const container = dom.document.createElement("div");
+    dom.document.body.appendChild(container);
+    const root = createRoot(container);
+    const client = createTestQueryClient();
+    function Ticket({ amount }: Readonly<{ amount: string }>) {
+      const [open, setOpen] = useState(false);
+      return <SwapForm active persistent focus={coin.key} inCoin={inCoin} outCoin={outCoin}
+        field={typedAmount(amount, inCoin.decimals)} onField={() => undefined} detail={open} onDetail={setOpen}
+        onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
+        trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [],
+          requestQuote: async body => {
+            const quote = fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
+            return { status: "ok", body: amount === "12" ? { ...quote, price_impact_bps: 1250 } : quote, httpStatus: 200 };
+          },
+          trade: async () => assert.fail("typing must never place a trade"),
+        }} />;
+    }
+    const render = (amount: string) => act(async () => root.render(withQueryClient(client, <Ticket amount={amount} />)));
+    try {
+      await render("");
+      const action = container.querySelector<HTMLButtonElement>("[data-trade]")!;
+      const rows = container.querySelector('[aria-label="Trade costs"]')!;
+      const minimum = rows.querySelector("dd")!;
+      const empty = minimum.textContent;
+      const details = container.querySelector<HTMLButtonElement>("button[aria-expanded][aria-controls]")!;
+      await act(async () => details.click());
+      for (const amount of ["1", "12"]) {
+        await render(amount);
+        assert.equal(action.getAttribute("aria-busy"), "true");
+        assert.equal(action.disabled, true);
+        assert.equal(minimum.textContent, empty);
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); });
+        assert.equal(container.querySelector("[data-trade]"), action);
+        assert.equal(action.hasAttribute("aria-busy"), false);
+        assert.ok(minimum.textContent?.includes(outCoin.symbol));
+        assert.equal(rows.querySelectorAll("dt").length, 3);
+        if (amount === "12") {
+          const content = container.textContent!;
+          assert.match(content, /High price impact/);
+          assert.ok(content.indexOf("High price impact") < content.lastIndexOf(action.textContent!));
+          assert.equal(details.getAttribute("aria-expanded"), "true");
+        }
+        assert.match(rows.textContent!, /Blast fee0.5%Network feePaid by Blast/);
+        assert.doesNotMatch(container.textContent!, /for at least/);
+        assert.match(container.textContent!, /Exchange rate.*Price impact.*Max slippage.*Route/);
+      }
+    } finally {
+      await act(async () => root.unmount());
+      client.clear();
+      container.remove();
+    }
+  });
+}

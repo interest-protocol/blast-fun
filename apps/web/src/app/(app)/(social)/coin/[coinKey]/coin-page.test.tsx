@@ -285,7 +285,14 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     assert.match(dom.querySelector('[aria-label="Market overview"]')?.textContent ?? "", /DEXBluefin/);
     assert.equal(dom.querySelector('[role="dialog"], [aria-label="Trading activity"]'), null);
     const tradeDetails = [...dom.querySelectorAll("#coin-trade button")].find((button) => button.textContent === "Trade details");
-    assert.equal(tradeDetails, undefined, "trade details appear after the inline swap has a quote");
+    assert.equal(tradeDetails?.getAttribute("aria-expanded"), "false", "details start collapsed before the first quote");
+    const costs = dom.querySelector('#coin-trade [aria-label="Trade costs"]');
+    assert.ok(costs);
+    assert.deepEqual([...costs.querySelectorAll("dt")].map(label => label.textContent), [
+      "Minimum received", "Blast fee", "Network fee",
+    ]);
+    assert.equal(costs.querySelector("dd")?.textContent, "—", "reserve the minimum without inventing a quote");
+    assert.equal(dom.querySelector("#coin-trade [data-trade]")?.textContent, "Sign in");
     assert.equal((await generateMetadata(input)).title, "OurBlastBot (BLAST)");
   } finally {
     if (previous === undefined) delete process.env.BLAST_TRADING_ENABLED;

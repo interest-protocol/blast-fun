@@ -733,6 +733,18 @@ Reserve the market and execution columns without a quote, account or action.
 | `coin-loss` | Open loss | both |
 | `coin-untracked` | Unknown cost basis | both |
 
+### CoinQuote
+
+[blocks/coin/CoinQuote.tsx](blocks/coin/CoinQuote.tsx) · examples [blocks/coin/CoinQuote.example.tsx](blocks/coin/CoinQuote.example.tsx) · `/dev/ui#blocks/coin/CoinQuote`
+
+Keep the three costs in the same place while the action requests a fresh price.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-quote-waiting` | Finding a price | both |
+| `coin-quote-buy` | Sponsored buy | both |
+| `coin-quote-sell` | Sell with wallet fees | both |
+
 ### CoinReturnStrip
 
 [blocks/coin/CoinReturnStrip.tsx](blocks/coin/CoinReturnStrip.tsx) · examples [blocks/coin/CoinReturnStrip.example.tsx](blocks/coin/CoinReturnStrip.example.tsx) · `/dev/ui#blocks/coin/CoinReturnStrip`

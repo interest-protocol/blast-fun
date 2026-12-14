@@ -4,7 +4,7 @@ import { EMPTY_TRADE_AMOUNT, tradeSide, tradeTicketCta, type TradeTicketCta, typ
 import { atomsToField } from "#web/components/social/trade/trade-ticket.ts";
 import { isRecord } from "../social-api.ts";
 import { CORE_COINS, blastV1Coin, coinPriority, coreCoin, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { amtExact, divideExact, exactDecimal, fixedExact, groupDigits, pxNumExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
+import { amtExact, exactText, divideExact, exactDecimal, fixedExact, groupDigits, pxNumExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
 import { atomsValue, dollarsText, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
@@ -321,6 +321,12 @@ export function swapPayoutWarning(quote: SocialTradeQuote | null): string | null
     : null;
 }
 
+function impactRow(quote: SocialTradeQuote | null): TxRow {
+  return quote?.price_impact_bps != null
+    ? { label: "Price impact", value: impactText(quote.price_impact_bps), tone: ((tone) => (tone === "plain" ? null : tone))(impactTone(quote.price_impact_bps)), numeric: true }
+    : { label: "Price impact", value: quote ? impactUnavailableText(quote.price_impact_unavailable) : NO_VALUE, tone: null, numeric: true };
+}
+
 /**
  * The expanded detail's four rows (§14.1): `Price impact` (the quote's, its
  * tone above 3% and 10%, or why there is none), `Max slippage` /
@@ -331,16 +337,43 @@ export function swapPayoutWarning(quote: SocialTradeQuote | null): string | null
  */
 export function txRows(input: Readonly<{ outCoin: WalletCoinView; quote: SocialTradeQuote | null; walletFee: SwapWalletFee }>): readonly TxRow[] {
   const quote = input.quote !== null && input.quote.unavailable_reason === null && input.quote.out_coin === input.outCoin.coinType ? input.quote : null;
-  const impact: TxRow = quote?.price_impact_bps != null
-    ? { label: "Price impact", value: impactText(quote.price_impact_bps), tone: ((tone) => (tone === "plain" ? null : tone))(impactTone(quote.price_impact_bps)), numeric: true }
-    : { label: "Price impact", value: quote ? impactUnavailableText(quote.price_impact_unavailable) : NO_VALUE, tone: null, numeric: true };
   // A row with nothing to say is left out, never shown as a dash.
   return [
-    impact,
+    impactRow(quote),
     { label: "Max slippage", value: `Auto · ${bpsPercent(quote?.slippage_bps ?? SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS)}`, tone: null, numeric: false },
     quote?.network_fee ? { label: "Network fee", value: quote.network_fee.label, tone: null, numeric: false } : walletFeeRow(input.walletFee),
     { label: "Route", value: quote?.route_label ?? NO_VALUE, tone: null, numeric: false },
   ].filter((row) => row.value !== NO_VALUE);
+}
+
+/** The inline Coin ticket only displays figures from this pair's current quote.
+ * Keep the compact minimum at or below the signed floor, with all digits on tap. */
+export function coinQuoteFacts(input: Readonly<{
+  inCoin: WalletCoinView; outCoin: WalletCoinView; quote: SocialTradeQuote | null;
+  walletFee: SwapWalletFee; slippageBps?: number;
+}>) {
+  const { inCoin, outCoin, quote } = input;
+  const live = quote?.unavailable_reason === null && quote.in_coin === inCoin.coinType && quote.out_coin === outCoin.coinType ? quote : null;
+  const minimum = live?.min_out == null ? null : { n: BigInt(live.min_out), scale: outCoin.decimals };
+  const fee = live?.network_fee;
+  const payer = walletFeeRow(input.walletFee);
+  const network = fee?.payer === "wallet" && fee.estimate_mist != null
+    ? `≈ ${amountWith(suiText(fee.estimate_mist), "SUI")}`
+    : fee?.label ?? (payer.placeholder ? null : payer.value);
+  const slippage = live?.slippage_bps ?? input.slippageBps;
+  const impact = impactRow(live);
+  return {
+    minimum: minimum && {
+      text: amountWith(amtExact(minimum, "floor"), outCoin.symbol),
+      exact: amountWith(groupDigits(exactText(minimum)), outCoin.symbol),
+    },
+    blastFee: live?.blast_fee_bps == null ? null : bpsPercent(live.blast_fee_bps),
+    network,
+    rate: live ? txSummary({ inCoin, outCoin, quote: live }).price : null,
+    impact: impact.value === NO_VALUE ? null : impact,
+    slippage: slippage == null ? null : bpsPercent(slippage),
+    route: live?.route_label ?? null,
+  };
 }
 
 /**
@@ -416,6 +449,7 @@ export function tradeLabel(quote: SocialTradeQuote, inCoin: WalletCoinView, outC
 }
 
 /** While the first answer for an amount is asked: the indicator's accessible name, never the button's visible words. */
+export const ENTER_AMOUNT_LINE = "Enter an amount.";
 export const FINDING_PRICE = "Finding the best price";
 
 /**
@@ -456,7 +490,7 @@ export function swapCta(input: Readonly<{
     quotedLabel: snapshot.quote === null ? title : tradeLabel(snapshot.quote, inCoin, outCoin, input.focus ?? null),
     busyLabel: progressVerb(title),
     signIn: { label: "Sign in", reason: "Sign in to swap." },
-    emptyReason: "Enter an amount.",
+    emptyReason: ENTER_AMOUNT_LINE,
     walletReason: "Your Blast wallet isn’t ready yet.",
     insufficient: (gas) => gas ? {} : { reason: `Not enough ${inCoin.symbol} for this amount.` },
     unavailable: (reason) => reason === "no_pool" ? "No market for this trade yet. Choose a different token." : `${unavailableText(reason)}.`,

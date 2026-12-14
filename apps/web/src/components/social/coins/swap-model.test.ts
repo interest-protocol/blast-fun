@@ -11,7 +11,7 @@ import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trad
 import { priceText, type WalletCoinView } from "./coin-model";
 
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
-import { canTrade, curveBuyOf, ECOSYSTEM_COIN_VIEWS, costSentence, decodeTradeAction, encodeTradeAction, FINDING_PRICE, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, txRows, txSummary, usdText, type SwapWalletFee } from "./swap-model";
+import { canTrade, curveBuyOf, coinQuoteFacts, ECOSYSTEM_COIN_VIEWS, costSentence, decodeTradeAction, encodeTradeAction, FINDING_PRICE, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, txRows, txSummary, usdText, type SwapWalletFee } from "./swap-model";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 /**
@@ -567,4 +567,25 @@ test("Home's ⚡ carries its amount into a curve Buy; a bad amount or a Sell car
   assert.deepEqual(curveBuyOf(decodeTradeAction(encodeTradeAction({ side: "buy", coin }))), { launchId: "0xlaunch", coin });
   for (const amount of ["-1", "1e3", "1.1234567891", "abc"]) assert.equal(decodeTradeAction(encodeTradeAction({ side: "buy", coin, amount }))?.amount, undefined, amount);
   assert.equal(decodeTradeAction(encodeTradeAction({ side: "sell", coin, amount: "1" }))?.amount, undefined);
+});
+
+test("Coin floors the minimum, uses quoted costs and drops stale or unavailable routes", () => {
+  const pair = { inCoin: SUI, outCoin: USDC, walletFee: "reading", slippageBps: 100 } as const;
+  const quote = quoteOf({
+    min_out: "262996", amount_out: "264317", price_impact_bps: 1110,
+    network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "2570000" },
+  });
+  const result = coinQuoteFacts({ ...pair, quote });
+  assert.equal(result.minimum?.text, "0.262\u00a0USDC");
+  assert.equal(result.minimum?.exact, "0.262996\u00a0USDC");
+  assert.equal(result.impact?.tone, "down");
+  assert.equal(result.network, "≈ 0.00257\u00a0SUI");
+  assert.equal(result.blastFee, "0.5%");
+  assert.equal(result.slippage, "0.5%");
+  assert.equal(result.route, quote.route_label);
+  for (const stale of [null, quoteOf({ unavailable_reason: "no_pool" }), quoteOf({ in_coin: KSTL.coinType }), quoteOf({ out_coin: KSTL.coinType })]) {
+    assert.deepEqual(coinQuoteFacts({ ...pair, quote: stale }), {
+      minimum: null, blastFee: null, network: null, rate: null, impact: null, slippage: "1%", route: null,
+    });
+  }
 });
