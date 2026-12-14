@@ -1,4 +1,7 @@
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
+import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
+import { addExact, exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
+import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { z } from "zod";
 import { wireIconUrl, wireText } from "@blast/core/modules/social/contracts/financial-wire.ts";
 
@@ -30,6 +33,7 @@ export type RewardsQuery = Readonly<{
   limit: number;
   cursor: RewardsCursor | null;
   presaleId: string | null;
+  currentUsd?: boolean;
   vaultId?: string | null;
 }>;
 
@@ -75,10 +79,12 @@ export function parseRewardsQuery(url: URL): RewardsQuery {
   const vaultId = one("vault");
   socialParameter(z.string().regex(SUI_OBJECT_ID_PATTERN).refine(() => presaleId === null).nullable(), vaultId, "vault");
   const rawCursor = one("cursor");
+  const valuation = socialParameter(z.literal("current").nullable(), one("valuation"), "valuation");
   return {
     limit,
     cursor: rawCursor === null ? null : decodeRewardsCursor(rawCursor),
     presaleId,
+    ...(valuation === "current" ? { currentUsd: true } : {}),
     ...(vaultId === null ? {} : { vaultId }),
   };
 }
@@ -88,7 +94,7 @@ const REWARD_SOURCES_SQL = `
     CASE WHEN v.origin_kind='presale' THEN v.origin_id ELSE v.vault_id END AS source_id,
     coalesce(nullif(m.name,''),nullif(m.symbol,''),'Coin') AS name, coalesce(nullif(m.symbol,''),'COIN') AS symbol,
     coalesce(m.icon_url,'') AS icon_url, m.decimals AS sale_decimals,
-    v.quote_type, coalesce(q.symbol,'QUOTE') AS quote_symbol, q.decimals AS quote_decimals
+    v.meme_type, v.quote_type, coalesce(q.symbol,'QUOTE') AS quote_symbol, q.decimals AS quote_decimals
   FROM chain_read_v1.vaults v
   JOIN chain_read_v1.coin_metadata m ON m.coin_type=v.meme_type
   JOIN chain_read_v1.coin_metadata q ON q.coin_type=v.quote_type
@@ -157,7 +163,18 @@ type PayoutRow = Readonly<{
   event_slot: string;
 }>;
 
+// Price only the beneficiary's returned sources. Both legs share the payout snapshot.
+const VALUED_REWARDS_SQL = `SELECT paid.*,
+    CASE WHEN m.as_of_ms BETWEEN $4::bigint - $5::bigint AND $4::bigint THEN m.usd_price::text END AS meme_price,
+    CASE WHEN q.as_of_ms BETWEEN $4::bigint - $5::bigint AND $4::bigint THEN q.usd_price::text END AS quote_price
+  FROM (${REWARD_COINS_SQL} OFFSET 0) paid
+  LEFT JOIN ${chainPriceOf("paid.meme_type")} m ON TRUE
+  LEFT JOIN ${chainPriceOf("paid.quote_type")} q ON TRUE
+  ORDER BY paid.last_payout_ms::bigint DESC NULLS LAST, paid.source_id`;
+
 type CoinRow = Readonly<{
+  meme_price?: string | null;
+  quote_price?: string | null;
   presale_id: string | null;
   vault_id?: string;
   source_id?: string;
@@ -278,6 +295,19 @@ async function readWaiting(
   return out;
 }
 
+function currentValue(row: CoinRow, amounts: RewardAmounts | null) {
+  if (!amounts) return null;
+  function leg(atoms: string, decimals: number, price?: string | null) {
+    const quantity = exactAtoms(atoms, decimals);
+    if (!quantity || quantity.n === 0n) return quantity;
+    const mark = exactDecimal(price);
+    return mark && multiplyExact(quantity, mark);
+  }
+  const coin = leg(amounts.meme, row.sale_decimals, row.meme_price);
+  const quote = leg(amounts.quote, row.quote_decimals, row.quote_price);
+  return coin && quote ? exactText(addExact(coin, quote)) : null;
+}
+
 export function rewardCoinOf(
   row: CoinRow,
   waiting: Waiting | null = null,
@@ -301,6 +331,11 @@ export function rewardCoinOf(
     rounds: row.rounds,
     payouts: row.payouts,
     received: { meme: row.received_meme, quote: row.received_quote },
+    ...(row.meme_price !== undefined ? { current_usd: {
+      received: currentValue(row, { meme: row.received_meme, quote: row.received_quote }),
+      next: currentValue(row, waiting?.next ?? null),
+      unpayable: currentValue(row, waiting?.unpayable ?? null),
+    } } : {}),
     last_payout_ms:
       row.last_payout_ms === null ? null : Number(row.last_payout_ms),
     waiting,
@@ -363,19 +398,23 @@ export async function readRewardsPage(
       wallets,
       context.nowMs,
     ));
-    const { rows } = await step("coins", () => database.read<CoinRow>(REWARD_COINS_SQL, [
+    const { rows } = await step("coins", () => database.read<CoinRow>(query.currentUsd ? VALUED_REWARDS_SQL : REWARD_COINS_SQL, [
       [...wallets],
       [...(waiting?.keys() ?? [])],
       context.network,
+      ...(query.currentUsd ? [context.nowMs, PORTFOLIO_PRICE_MAX_AGE_MS] : []),
     ]));
-    return rows.map((row) =>
+    const sources = new Set(rows.map(row => row.source_id ?? row.presale_id ?? row.vault_id!));
+    const complete = waiting !== null && [...waiting.keys()].every(id => sources.has(id));
+    const coins = rows.map((row) =>
       rewardCoinOf(
         row,
         waiting?.get(row.source_id ?? row.presale_id ?? row.vault_id!) ?? null,
       ),
     );
+    return { coins, complete };
   };
-  const [payouts, coins] = await Promise.all([
+  const [payouts, summaryPage] = await Promise.all([
     step("payouts", () => database.read<PayoutRow>(REWARD_PAYOUTS_SQL, [
       [...wallets],
       presaleId,
@@ -391,7 +430,8 @@ export async function readRewardsPage(
   const page = payouts.rows.slice(0, limit);
   const last = page.at(-1);
   return {
-    coins,
+    coins: summaryPage?.coins ?? null,
+    ...(query.currentUsd && summaryPage ? { waiting_complete: summaryPage.complete } : {}),
     payouts: page.map((row) => rewardPayoutOf(row, own)),
     next_cursor:
       payouts.rows.length > limit && last
