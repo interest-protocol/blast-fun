@@ -66,7 +66,7 @@ async function field(
   };
   const root = createRoot(container);
   await act(async () => root.render(<LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => undefined}>
-    <TradeRail session={session} asset={asset} ready reading={false} problem={null} estimate={quote} receipt={() => null} paymentHeld={null} payBalance={options.payBalance as never} payAsset={options.payAsset as never} />
+    <TradeRail session={session} asset={asset} ready reading={false} problem={null} estimate={amount ? quote : () => null} receipt={() => null} paymentHeld={null} payBalance={options.payBalance as never} payAsset={options.payAsset as never} />
   </LaunchpadSignerProvider>));
   /* The rail renders an inert copy of the other direction; only the live one is asserted on. */
   const live = <T extends Element>(nodes: Iterable<T>) => [...nodes].filter((node) => node.closest(".held") === null);
@@ -74,6 +74,7 @@ async function field(
   const submit = live(container.querySelectorAll("button[data-trade]"))[0] as HTMLButtonElement | undefined;
   const help = live(container.querySelectorAll("[id$='-help']"))[0] ?? null;
   return {
+    tradeFacts: live(container.querySelectorAll('dl[aria-label="Estimated trade"] > div')).map(row => row.textContent),
     invalid: input?.getAttribute("aria-invalid") ?? null,
     disabled: submit?.disabled ?? null,
     help: help?.textContent ?? null,
@@ -167,6 +168,18 @@ test("a routed buy is measured against the coin being paid, not the curve quote"
   const loading = await field("buy", "500", { payBalance: { status: "loading" } });
   assert.equal(loading.invalid, "false", "a loading routed balance was read as insufficient");
   loading.cleanup();
+});
+
+test("phone Sell keeps minimum and fee rows in place without inventing a quote", async () => {
+  const empty = await field("sell", "", { phone: true });
+  empty.cleanup();
+  assert.deepEqual(empty.tradeFacts, ["Minimum received—", "Trade fee—"]);
+  assert.equal(empty.disabled, true);
+
+  const priced = await field("sell", "1", { phone: true });
+  priced.cleanup();
+  assert.deepEqual(priced.tradeFacts, ["Minimum received1", "Trade feeNone"]);
+  assert.equal(priced.disabled, false);
 });
 
 test("the phone sell sheet says it too, through the same slot", async () => {

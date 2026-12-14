@@ -150,6 +150,12 @@
   padding: 0.625rem 0 0.25rem;
 }
 
+/* Match the one-line amount inspector while a quote is empty or refreshing. */
+.quoteFacts > div {
+  align-items: center;
+  min-block-size: 1.875rem;
+}
+
 .sellQuote button.sellSettings {
   width: 100%;
   min-height: 2.75rem;
