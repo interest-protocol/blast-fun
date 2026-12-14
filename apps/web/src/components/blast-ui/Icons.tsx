@@ -136,8 +136,9 @@ export const PanelLeftIcon = (p: IconProps) => (
   </LineIcon>
 );
 /** "panel-right": the right column's collapse toggle. */
-export const PanelRightIcon = (p: IconProps) => (
+export const PanelRightIcon = ({ paneClassName, ...p }: IconProps & { paneClassName?: string }) => (
   <LineIcon {...p}>
+    {paneClassName && <path className={paneClassName} d="M15 4h3a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-3Z" stroke="none" />}
     <rect height="16" rx="3" width="18" x="3" y="4" />
     <path d="M15 4v16" />
   </LineIcon>
