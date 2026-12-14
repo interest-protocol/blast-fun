@@ -52,11 +52,14 @@ export function fitControls(controls: ChartControls): ChartControls {
   return rangeIntervals(controls.range).includes(controls.interval) ? controls : { ...controls, interval: rangeInterval(controls.range) };
 }
 
-/** Start with recent price structure; inactive time never forces coarser candles. */
+// ~4 source bars per desktop candle. Leave two slots for partial boundary buckets
+// and keep a dense first response well below the API's 2,000-candle ceiling.
+const OVERVIEW_BUCKETS = Math.min(800, CANDLE_PAGE.max) - 2;
+
 export function allChartInterval(launchAt: number | undefined, now: number): ChartInterval {
   if (launchAt === undefined) return RANGE_INTERVALS.all;
   const age = Math.max(0, now - launchAt);
-  return age < HOUR ? "1m" : age < 6 * HOUR ? "5m" : "15m";
+  return CHART_INTERVALS.find(interval => age <= OVERVIEW_BUCKETS * candleIntervalMs(interval)) ?? "1w";
 }
 
 /** The bucket starts of candles that traded. */

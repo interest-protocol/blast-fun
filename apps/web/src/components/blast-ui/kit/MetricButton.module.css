@@ -1,0 +1,29 @@
+.metric {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  border-radius: var(--rd-l);
+  cursor: pointer;
+  min-inline-size: 0;
+  min-block-size: max(48px, 3.25rem);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(.75rem, 3.6cqi, .875rem);
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: .125rem;
+  line-height: 1rem;
+}
+.metric[aria-pressed="true"] {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+}
+@media (hover: hover) {
+  .metric:hover { background: var(--raised); }
+}
+.label { color: var(--ink-2); font-size: .75rem; font-weight: 500; }
+.metric[aria-pressed="true"] .label { color: var(--ink); }
+.metric:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }

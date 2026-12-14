@@ -7,7 +7,7 @@ import { NEW_LANE, GRADUATING_LANE, GRADUATED_LANE, QUICK_BUY_2_SUI } from '#web
 import { LaunchesScreenExample } from '#web/components/blast-ui/blocks/home/phone/example-phone-screen.tsx';
 import { KitDefs } from '#web/components/blast-ui/kit/icons-coin.tsx';
 import { CoinCapFigure, CoinPriceFigure, MarketPriceRow, MarketOverview } from '#web/components/social/bonding/CoinPageParts.tsx';
-import layout from '#web/components/social/bonding/bonding-coin.module.css';
+import layout from '#web/components/blast-ui/blocks/coin/bonding-coin.module.css';
 
 const meta = { title: 'Markets' };
 export default meta;

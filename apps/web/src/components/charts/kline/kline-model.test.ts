@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barChanges, barFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barReader, barChanges, barFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -208,12 +208,13 @@ test("a held bar is faint only when nothing traded in it", () => {
 test("a few bars widen and sit mid-plot; many fill it from the right", () => {
   assert.deepEqual(barFit(612, 2), { space: 24, offset: 282 }, "two weekly candles");
   assert.deepEqual(barFit(612, 1), { space: 24, offset: 294 });
-  assert.deepEqual(barFit(612, 100), { space: 10, offset: 12 });
-  assert.deepEqual(barFit(612, 1_000), { space: 10, offset: 12 }, "dense histories keep readable candles and scroll");
+  assert.deepEqual(barFit(612, 100), { space: 6, offset: 12 });
+  assert.deepEqual(barFit(612, 1_000), { space: 5, offset: 12 }, "dense histories keep readable candles and scroll");
 });
 
 test("narrow plots retain readable candles without stretching sparse histories", () => {
-  assert.deepEqual(barFit(280, 1000), { space: 8, offset: 12 });
+  assert.deepEqual(barFit(280, 134), { space: 2, offset: 12 }, "show the launch as well as the latest close");
+  assert.deepEqual(barFit(280, 1000), { space: 4, offset: 12 });
   assert.deepEqual(barFit(280, 2), { space: 24, offset: 116 });
 });
 
@@ -225,4 +226,40 @@ test("quiet initial windows show the last trade without removing elapsed buckets
   assert.equal(initialBarEnd(bars.slice(0, 220), 40), 219);
   assert.equal(initialBarEnd(bars.map(() => ({ volume: 0 })), 40), 999);
   assert.equal(initialBarEnd([], 40), -1);
+});
+
+test("overview preserves both sides of graduation, first open, extrema, last close and exact bucket membership", () => {
+  const curve = series("curve", [[T0, "2", "7", "1", "5", 2n]]);
+  const venue = series("venue", [
+    [T0 + MINUTE, "6", "6", "3", "4", 3n],
+    [T0 + 60 * MINUTE, "8", "9", "8", "9", 1n],
+  ]);
+  assert.deepEqual(klineBars([curve, venue], 0, 0, null, "5m"), [
+    bar(T0, 2, 7, 1, 4, 5), bar(T0 + 60 * MINUTE, 8, 9, 8, 9, 1),
+  ]);
+});
+
+test("a rapid reversal updates just the active candle and never leaks conversions across rates", () => {
+  const page = series("venue", [
+    [T0, "1", "1", "1", "1", 1_000_000_000n],
+    [T0 + MINUTE, "1", "1.04", "1", "1.04", 500_000_000n],
+  ]);
+  const convert = barReader(9, 9, "10000", "1m");
+  const before = convert([page]);
+  const reversed = { ...page, page: { ...page.page, candles: [page.page.candles[0]!,
+    { ...page.page.candles[1]!, low: "0.98", close: "0.98", volumeQuote: 1_000_000_000n }] } };
+  const after = convert([reversed]);
+  assert.equal(after[0], before[0]);
+  assert.deepEqual(after[1], bar(T0 + MINUTE, 10000, 10400, 9800, 9800, 1));
+  assert.deepEqual(barChanges(before, after), { kind: "update", bars: [after[1]], kept: after });
+  assert.equal(barReader(9, 9, "9000", "1m")([reversed])[0]!.close, 9000);
+});
+
+test("graduation keeps the time axis legible on a phone", () => {
+  const tick = { coord: 105, text: "07:00" };
+  assert.equal(graduationLabelX(61, 322, [tick]), 51.5);
+  assert.equal(graduationLabelX(105, 322, [tick]), null);
+  assert.equal(graduationLabelX(321, 322, [tick]), 290);
+  assert.equal(graduationLabelX(10, 52, []), null);
+  assert.equal(graduationLabelX(180, 322, [tick]), 180);
 });

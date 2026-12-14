@@ -4,15 +4,14 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
+import { FeeSummary } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
+import { CollectIcon, CreatorIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
-import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
-import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
-import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import type { FeeUnits } from "#web/components/launchpad/fees/FeesView.tsx";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { ClaimButton, useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
@@ -26,11 +25,13 @@ import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { readLaunchRewards } from "#web/modules/launchpad-contract/browser-rewards.ts";
+import { readLaunchRewards, type VaultParty } from "#web/modules/launchpad-contract/browser-rewards.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
-import { NO_VALUE } from "@blast/core/web/format.ts";
 
-import styles from "./bonding-coin.module.css";
+import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
+import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
+
+const EditCoin = lazy(() => import("./EditCoin.tsx").then(({ EditCoin }) => ({ default: EditCoin })));
 
 type Launch = Readonly<{ launchId: string; name: string }>;
 type Fees = Readonly<{ launch: Launch; expected: ExpectedDeployment | null; units: FeeUnits }>;
@@ -39,16 +40,6 @@ const noToken = async () => null;
 const ZERO = BigInt(0);
 const TRADE_REFRESH_MS = 5_000;
 const FEE_FALLBACK_MS = 30_000;
-
-function Panel({ children, action }: Readonly<{ children?: ReactNode; action: ReactNode }>) {
-  return (
-    <section className={styles.card} aria-label="Creator fees">
-      <h2>Creator fees</h2>
-      {children}
-      {action}
-    </section>
-  );
-}
 
 function ClaimRights({ launch }: Readonly<{ launch: Launch }>) {
   const viewer = useSocialViewer();
@@ -73,53 +64,103 @@ function ClaimRights({ launch }: Readonly<{ launch: Launch }>) {
 
   if (!eligibility.isSuccess) return null;
   if (eligibility.data === null) {
-    return <Panel action={<>
+    return <>
+      <p>Set up your Blast wallet to claim these fees.</p>
       <Button variant="primary" onClick={() => runShellAction("openFund")}>Set up wallet</Button>
       <Button variant="ghost" loading={eligibility.isFetching} loadingLabel="Checking wallet" onClick={() => void eligibility.refetch()}>Check again</Button>
-    </>}><p>Set up your Blast wallet to claim these fees.</p></Panel>;
+    </>;
   }
   if (eligibility.isFetching || normalizeSuiAddress(eligibility.data.launch_id) !== launch.launchId) return null;
-  return <Panel action={<ClaimButton claims={claims} target={creatorCapsClaimTarget(launch)} label="Claim rights" />} />;
+  return <ClaimButton quiet claims={claims} target={creatorCapsClaimTarget(launch)} label="Claim rights" />;
 }
 
-function OwnedCurveFees({ capId, ...fees }: Fees & Readonly<{ capId: string }>) {
+type Withdrawal = Readonly<{ launch: Launch; visible: boolean; curve: VaultParty; pool?: VaultParty; refresh: () => void }>;
+
+function OwnedFees({ capId, ...fees }: Withdrawal & Readonly<{ capId: string }>) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const wallet = useQuery(walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken), client);
-  const address = wallet.isSuccess ? wallet.data.address : null;
+  const address = wallet.isSuccess && wallet.data.address ? normalizeSuiAddress(wallet.data.address) : null;
   const owner = useQuery({
-    queryKey: ["curve-fee-cap-owner", capId],
+    queryKey: [...queryKeys.public, "curve-fee-cap-owner", capId],
     queryFn: async ({ signal }) => {
       const response = await gatedFetch(`/api/launchpad/creator-caps/${capId}`, { signal });
       if (!response.ok) throw new Error("Creator cap unavailable");
       const { owner }: { owner?: unknown } = await response.json();
       return typeof owner === "string" && SUI_OBJECT_ID_PATTERN.test(owner) ? owner : null;
     },
-    enabled: !!address,
-    retry: false,
+    enabled: !!address && fees.visible,
     staleTime: TRADE_REFRESH_MS,
+    refetchInterval: (query) => fees.visible && (query.state.status === "error" || query.state.data === address) ? pollInterval(FEE_FALLBACK_MS, query) : false,
   }, client);
 
-  if (!address || !owner.isSuccess || owner.data !== normalizeSuiAddress(address)) return null;
+  if (!address || !owner.isSuccess || owner.data !== address) return null;
   return <WithdrawFees {...fees} />;
 }
 
-function WithdrawFees({ launch, expected, units }: Fees) {
-  const client = useAppQueryClient();
+function WithdrawFees({ launch, curve, pool, refresh }: Withdrawal) {
   const path = useShellClaimPath();
+  const claims = useToastedClaims(path, { onSettled: refresh });
+  function action({ meme, quote }: VaultParty, vault: boolean, label: string) {
+    const target = launchClaimTarget(launch, { vault, claimed: `${meme.claimed}:${quote.claimed}` });
+    if (!claimPathSupports(path, target.kind)) return null;
+    return <div><ClaimButton quiet claims={claims} target={target} leadingIcon={pool ? undefined : <CollectIcon />} label={label}
+      disabled={meme.outstanding === ZERO && quote.outstanding === ZERO} keepVisible /></div>;
+  }
+  return <div className={styles.creatorFeeActions}>
+    {action(curve, false, pool ? "Claim curve fees" : "Claim fees")}
+    {pool && action(pool, true, "Claim pool fees")}
+  </div>;
+}
+
+function CreatorHeading({ launch, units, metadataCapId, visible, setup }: FeePanel & { visible: boolean }) {
+  const viewer = useSocialViewer();
+  const active = viewer.signedIn && !viewer.sessionPending;
+  return <div className={styles.creatorTitle}>
+    <h2><span><CreatorIcon /></span>Creator</h2>
+    {active && setup && metadataCapId && units.coinType && <Suspense fallback={null}>
+      <EditCoin key={walletIdentityScope(viewer) + metadataCapId} setup={setup} visible={visible} symbol={units.symbol}
+        target={{ launchId: launch.launchId, capId: metadataCapId, coinType: units.coinType }} />
+    </Suspense>}
+  </div>;
+}
+
+type FeePanel = Fees & Readonly<{ setup?: PoolFeeSetup | null; metadataCapId?: string | null; recipientPending: boolean; capId: string | null }>;
+
+export function CreatorFees(props: FeePanel) {
+  const panel = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(() => typeof window !== "undefined" && typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (!panel.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)), { rootMargin: "160px" });
+    observer.observe(panel.current);
+    return () => observer.disconnect();
+  }, []);
+  return <section ref={panel} className={styles.creatorFees} aria-label="Creator fees">
+    <CreatorHeading {...props} visible={visible} />
+    <FeeBalances {...props} visible={visible} />
+  </section>;
+}
+
+function FeeBalances({ launch, expected, units, recipientPending, capId, visible }: FeePanel & { visible: boolean }) {
+  const viewer = useSocialViewer();
+  const path = useShellClaimPath();
+  const client = useAppQueryClient();
   const { data, isError, isFetching, refetch } = useQuery({
-    queryKey: ["creator-fees", launch.launchId, expected?.network, expected?.deployment],
+    enabled: visible,
+    queryKey: [...queryKeys.public, "creator-fees", launch.launchId, expected?.network, expected?.deployment],
     queryFn: async () => {
       const result = await readLaunchRewards(launch.launchId, browserMarketDependencies(expected));
       if (result.status !== "fresh" || result.data.kind === "refused") throw new Error("Creator fees unavailable");
-      return result.data.value.creator;
+      const { creator, vault } = result.data.value;
+      return { creator, pool: vault?.creator };
     },
     staleTime: TRADE_REFRESH_MS,
-    refetchInterval: (query) => pollInterval(FEE_FALLBACK_MS, query),
+    refetchInterval: (query) => visible ? pollInterval(FEE_FALLBACK_MS, query) : false,
   }, client);
 
   useEffect(() => {
-    if (!units.coinType) return;
+    if (!visible || !units.coinType) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = tabMarketStream()?.observe(units.coinType, {
       live: () => {},
@@ -135,45 +176,25 @@ function WithdrawFees({ launch, expected, units }: Fees) {
       stop?.();
       clearTimeout(timer);
     };
-  }, [refetch, units.coinType]);
+  }, [refetch, units.coinType, visible]);
 
-  const claims = useToastedClaims(path, { onSettled: () => void refetch() });
-  if (isError) return (
-    <Panel action={<EmptyState title="Fees unavailable" role="alert" compact action={
-      <Button size="sm" loading={isFetching} loadingLabel="Checking fees" onClick={() => void refetch()}>Try again</Button>
-    } />} />
-  );
-  if (!data) return <Panel action={<SkeletonLine label="Checking fees" />} />;
-
-  const { meme, quote } = data;
-  const target = launchClaimTarget(launch, { vault: false, claimed: `${meme.claimed}:${quote.claimed}` });
-  return (
-    <Panel action={
-      <ClaimButton
-        claims={claims}
-        target={target}
-        label="Withdraw fees"
-        disabled={meme.outstanding === ZERO && quote.outstanding === ZERO}
-        keepVisible
-      />
-    }>
-      <div className={styles.creatorFeeAmounts}>
-        <CoinAmount amount={units.memeDecimals === null ? NO_VALUE : formatAmountShort(meme.outstanding, units.memeDecimals)}
-          symbol={units.symbol} coinType={units.coinType} iconUrl={units.iconUrl} />
-        <CoinAmount amount={units.quoteDecimals === null ? NO_VALUE : formatAmountShort(quote.outstanding, units.quoteDecimals)}
-          symbol={units.quoteSymbol} coinType={units.quoteType} />
-      </div>
-    </Panel>
-  );
-}
-
-export function CreatorFees({ recipientPending, capId, ...fees }: Fees & Readonly<{ recipientPending: boolean; capId: string | null }>) {
-  const viewer = useSocialViewer();
-  const path = useShellClaimPath();
-  if (!viewer.signedIn || viewer.sessionPending) return null;
-  const key = `${walletIdentityScope(viewer)}:${fees.launch.launchId}`;
-  if (recipientPending) {
-    return claimPathSupports(path, "claim_creator_caps") ? <ClaimRights key={key} launch={fees.launch} /> : null;
-  }
-  return capId && claimPathSupports(path, "claim_launch_fees") ? <OwnedCurveFees key={key} capId={capId} {...fees} /> : null;
+  const signedIn = viewer.signedIn && !viewer.sessionPending;
+  const key = `${walletIdentityScope(viewer)}:${launch.launchId}`;
+  const rights = signedIn && recipientPending && claimPathSupports(path, "claim_creator_caps")
+    ? <ClaimRights key={key} launch={launch} /> : null;
+  if (isError) return <>
+    {data && <FeeSummary units={units} creator={data.creator} pool={data.pool} />}
+    <div className={styles.feeDelay}>
+      <span role="status">{data ? "Last update · Retrying automatically" : "Fees delayed · Retrying automatically"}</span>
+      <Button size="sm" variant="ghost" loading={isFetching} loadingLabel="Checking fees" onClick={() => void refetch()}>Refresh</Button>
+    </div>
+    {rights}
+  </>;
+  if (!data) return <><SkeletonLine label="Checking fees" />{rights}</>;
+  return <>
+    <FeeSummary units={units} creator={data.creator} pool={data.pool} />
+    {rights}
+    {signedIn && !recipientPending && capId && (claimPathSupports(path, "claim_launch_fees") || (data.pool && claimPathSupports(path, "claim_launch_lp_fees"))) &&
+      <OwnedFees key={key} visible={visible} capId={capId} launch={launch} curve={data.creator} pool={data.pool} refresh={() => void refetch()} />}
+  </>;
 }

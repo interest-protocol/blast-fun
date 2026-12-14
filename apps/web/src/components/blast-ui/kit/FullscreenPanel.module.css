@@ -1,0 +1,16 @@
+.fullChart[open] {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  padding: max(.5rem, env(safe-area-inset-top)) env(safe-area-inset-right) max(.5rem, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  background: var(--bg);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+:global(body):has(.fullChart[open]) { overflow: hidden; }

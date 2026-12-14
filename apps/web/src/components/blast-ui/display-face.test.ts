@@ -72,8 +72,11 @@ const ROLES = [
   // The upcoming sale's whitelist answer (2026-11-20): the viewer's amount, set like the raise above.
   ["components/presale-pages/presales.module.css", `${SCOPE}.access-figure > b`, { weight: "650", spacing: "-.04em", tabular: false }],
   ["components/social/coins/coins.module.css", ".swapDialog.flow .head h2", { weight: "700", spacing: null, tabular: false }],
-  ["components/social/bonding/bonding-coin.module.css", ".marketPrice strong", { weight: "650", spacing: "-.04em", tabular: false }],
-  ["components/social/bonding/bonding-coin.module.css", ".raised b", { weight: "650", spacing: "-.04em", tabular: false }],
+  ["components/blast-ui/blocks/coin/bonding-coin.module.css", ".marketPrice strong", { weight: "650", spacing: "-.04em", tabular: false }],
+  // The Coin board's bonding block (`.gr-n`, 34/700 at -.02em, tabular): the coin page's own figure
+  // role, where `.raised b` used to stand. The block it belonged to drew the amount paid in at hero
+  // size; the board leads on how far the curve has filled, which is a figure in a row, not a hero.
+  ["components/blast-ui/blocks/coin/bonding-coin.module.css", ".bondPercent", FIGURE],
   // Accepted I008 workspace roles retain their typography; the price explicitly preserves tabular figures after its font shorthand.
   ["components/social/blast-mode/workspace/WorkspaceHost.module.css", ".brand strong", BOARD_WORDMARK],
   ["components/social/blast-mode/workspace/WorkspaceHost.module.css", ".dataViewPicker select", { weight: "550", spacing: null, tabular: false }],

@@ -1,0 +1,11 @@
+.inline > select[data-ui-input][data-ui-size] {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+  color: var(--ink-2);
+  font-weight: 600;
+  --control-height: 2.75rem;
+  cursor: pointer;
+}
+.inline option { background: var(--card); color: var(--ink); }
+.inline > select:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }

@@ -50,6 +50,14 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `empty-compact` | Compact | both |
 | `empty-failure` | Failure | both |
 
+### Icons
+
+[Icons.tsx](Icons.tsx) · examples [Icons.example.tsx](Icons.example.tsx) · `/dev/ui#Icons`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-creator-icons` | Creator and claim | both |
+
 ### NotFoundPanel
 
 [NotFoundPanel.tsx](NotFoundPanel.tsx) · examples [NotFoundPanel.example.tsx](NotFoundPanel.example.tsx) · `/dev/ui#NotFoundPanel`
@@ -269,9 +277,20 @@ The shared trigger owns the chevron for menus, panels and quote details.
 | `fields-disabled` | Disabled | both |
 | `fields-invalid` | Invalid | both |
 | `fields-textarea` | Description | both |
+| `fields-inline` | Price currency | both |
 | `fields-select` | Currency | both |
 | `fields-file` | Upload | both |
 | `fields-radio` | Select one | both |
+
+### FullscreenPanel
+
+[kit/FullscreenPanel.tsx](kit/FullscreenPanel.tsx) · examples [kit/FullscreenPanel.example.tsx](kit/FullscreenPanel.example.tsx) · `/dev/ui#kit/FullscreenPanel`
+
+Preserve the mounted panel, including canvas state and nested popup targets, in the top layer.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-fullscreen` | Expand and restore focus | both |
 
 ### Glass
 
@@ -408,6 +427,16 @@ Mounts and coverage gaps have no preceding figure to animate from; a missing fig
 | --- | --- | --- |
 | `roll-figure` | Market cap | both |
 | `roll-price` | Tiny price | both |
+
+### MetricButton
+
+[kit/MetricButton.tsx](kit/MetricButton.tsx) · examples [kit/MetricButton.example.tsx](kit/MetricButton.example.tsx) · `/dev/ui#kit/MetricButton`
+
+A selectable figure with a short label above it, for equal-width dashboard columns.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-metric` | Selected range | both |
 
 ### MoreButton
 
@@ -580,6 +609,115 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | `bridge-live-phone` | Phone wallet, Bridge, live panel: signed in, stub Privy | phone |
 
 ## Layer 3: blocks
+
+### CoinEditForm
+
+[blocks/coin/CoinEditForm.tsx](blocks/coin/CoinEditForm.tsx) · examples [blocks/coin/CoinEditForm.example.tsx](blocks/coin/CoinEditForm.example.tsx) · `/dev/ui#blocks/coin/CoinEditForm`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-edit` | Admin editing | both |
+| `coin-edit-busy` | Wallet approval | both |
+| `coin-edit-check` | Previous transaction | both |
+| `coin-edit-failed` | Retry changes | both |
+
+### CoinMetadataRow
+
+[blocks/coin/CoinMetadataRow.tsx](blocks/coin/CoinMetadataRow.tsx) · examples [blocks/coin/CoinMetadataRow.example.tsx](blocks/coin/CoinMetadataRow.example.tsx) · `/dev/ui#blocks/coin/CoinMetadataRow`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-details` | Token details | both |
+
+### CoinPosition
+
+[blocks/coin/CoinPosition.tsx](blocks/coin/CoinPosition.tsx) · examples [blocks/coin/CoinPosition.example.tsx](blocks/coin/CoinPosition.example.tsx) · `/dev/ui#blocks/coin/CoinPosition`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-held` | Open gain | both |
+| `coin-loss` | Open loss | both |
+| `coin-untracked` | Unknown cost basis | both |
+
+### CoinReturnStrip
+
+[blocks/coin/CoinReturnStrip.tsx](blocks/coin/CoinReturnStrip.tsx) · examples [blocks/coin/CoinReturnStrip.example.tsx](blocks/coin/CoinReturnStrip.example.tsx) · `/dev/ui#blocks/coin/CoinReturnStrip`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-returns` | Weekly and launch returns | both |
+| `coin-sparse` | Missing history | both |
+
+### FeeSummary
+
+[blocks/coin/FeeSummary.tsx](blocks/coin/FeeSummary.tsx) · examples [blocks/coin/FeeSummary.example.tsx](blocks/coin/FeeSummary.example.tsx) · `/dev/ui#blocks/coin/FeeSummary`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-fees-curve` | Public history | both |
+| `coin-fees-pool` | Curve and pool | both |
+| `coin-fees-claimed` | Fully claimed | both |
+
+### HolderResults
+
+[blocks/coin/HolderResults.tsx](blocks/coin/HolderResults.tsx) · examples [blocks/coin/HolderResults.example.tsx](blocks/coin/HolderResults.example.tsx) · `/dev/ui#blocks/coin/HolderResults`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-holders-recovery` | Waiting for the next read | both |
+
+### HoldersSkeleton
+
+[blocks/coin/HoldersSkeleton.tsx](blocks/coin/HoldersSkeleton.tsx) · examples [blocks/coin/HoldersSkeleton.example.tsx](blocks/coin/HoldersSkeleton.example.tsx) · `/dev/ui#blocks/coin/HoldersSkeleton`
+
+The Holders tape waiting for its read.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-holders-pending` | Loading holders | both |
+
+### HoldersTape
+
+[blocks/coin/HoldersTape.tsx](blocks/coin/HoldersTape.tsx) · examples [blocks/coin/HoldersTape.example.tsx](blocks/coin/HoldersTape.example.tsx) · `/dev/ui#blocks/coin/HoldersTape`
+
+The board's Holders tape: who is in this coin, how much of it they hold, what they paid, what they are up, and the thesis they wrote.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-holders` | Accounted position | both |
+| `coin-holders-stale` | Previous snapshot | both |
+| `coin-holders-empty` | No holders | both |
+
+### PoolFeeSkeleton
+
+[blocks/coin/PoolFeeSkeleton.tsx](blocks/coin/PoolFeeSkeleton.tsx) · examples [blocks/coin/PoolFeeSkeleton.example.tsx](blocks/coin/PoolFeeSkeleton.example.tsx) · `/dev/ui#blocks/coin/PoolFeeSkeleton`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-split-loading` | Loading pool fee split | both |
+
+### PriceCurrencySelect
+
+[blocks/coin/PriceCurrencySelect.tsx](blocks/coin/PriceCurrencySelect.tsx) · examples [blocks/coin/PriceCurrencySelect.example.tsx](blocks/coin/PriceCurrencySelect.example.tsx) · `/dev/ui#blocks/coin/PriceCurrencySelect`
+
+The market cap stays in USD.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-currency` | Price in USD or SUI | both |
+| `coin-no-rate` | USD unavailable | both |
+
+### TraderResults
+
+[blocks/coin/TraderResults.tsx](blocks/coin/TraderResults.tsx) · examples [blocks/coin/TraderResults.example.tsx](blocks/coin/TraderResults.example.tsx) · `/dev/ui#blocks/coin/TraderResults`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-traders-exit` | Full exit | both |
+| `coin-traders-hidden` | Hidden amounts | both |
+| `coin-traders-retry` | Recover and show empty ranking | both |
+| `coin-buyers-missing` | Unavailable buyer share | both |
+| `coin-buyers` | New to Blast | both |
 
 ### BridgeView
 

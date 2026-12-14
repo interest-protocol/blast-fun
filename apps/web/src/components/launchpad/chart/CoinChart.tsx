@@ -1,14 +1,15 @@
 "use client";
 
 import { ChartTouchInspection, useChartInspection } from "#web/components/charts/kline/chart-inspection.ts";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
 import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "./chart-model";
+import { burstInterval, overviewInterval } from "./chart-overview.ts";
 import { contextImproves } from "./chart-context.ts";
-import { ContextRetry, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
+import { ContextRetry, openingHistory, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
 import styles from "./Chart.module.css";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency";
@@ -22,6 +23,11 @@ import { useLiveScreen } from "../coin/LiveScreen";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
 export { CompactChartLoading } from "./ChartView";
+
+function coversRoute(candidate: ChartSnapshot, pools: readonly string[], marker: ChartSource["migration"], route: ChartSource) {
+  const returnedPools = new Set(candidate.pools.map(([pool]) => pool));
+  return pools.every(pool => returnedPools.has(pool)) && (!marker || sameChartMigration(marker, route.migration));
+}
 
 function plotForControls(state: ReturnType<typeof initialChart>, source: ChartSource, controls: ChartControls, committed: ChartSource["migration"], venuePoolKey: string | null, requestAt: number) {
   const key = chartKey(controls);
@@ -42,7 +48,7 @@ export function CoinChart({
   const { quoteUsd: rate, holding } = useChartRate(source.quoteType ?? null);
   const { quoteUsd, tradeUsd, marketCap, holding: unitHolding, unitChoice } = useChartUnits({ compact, standaloneRate: rate });
   const [entry] = useState(initialSnapshot);
-  const { controls, ready, commit, resolveAuto, applyAuto } = useCoinChartControls(compact, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
+  const { controls, ready, commit, resolveAuto, applyAuto, chosen } = useCoinChartControls(compact, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
   const [state, setState] = useState(() => chartFromSnapshot(source, initialControls, initialSnapshot));
   const [hidden, setHidden] = useState<readonly ChartSourceName[]>([]);
   const [pending, setPending] = useState(false);
@@ -57,7 +63,7 @@ export function CoinChart({
   const checkpoints = useRef<{ key: string; pools: Map<string, number> } | undefined>(undefined);
   const venuePoolKey = source.venuePoolKey ?? state.migration?.venuePoolKey ?? null;
   const curvePoolKey = source.curvePoolKey;
-  const currentPrice = useShownPrice(venuePoolKey ?? curvePoolKey);
+  const currentPrice = useShownPrice(venuePoolKey ?? curvePoolKey, compact);
   const migrationCursor = source.migration?.cursor ?? null;
   const migrationTimestamp = source.migration?.timestampMs ?? null;
   const migrationCurve = source.migration?.curvePoolKey ?? null;
@@ -73,7 +79,25 @@ export function CoinChart({
   const [contextRetry] = useState(() => new ContextRetry());
   const host = useRef<HTMLDivElement>(null);
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
+  const [overview, setOverview] = useState<ChartControls | null>(null);
+  const opening = useRef<{ times: number[]; model: ChartControls } | null>(null);
+  const refit = useCallback(() => {
+    const width = host.current?.clientWidth;
+    if (!width || !opening.current || inspectedRef.current) return;
+    const { times, model } = opening.current;
+    const interval = overviewInterval(times, model.interval, width);
+    setOverview(previous => previous?.interval === interval ? previous : { range: "all", interval });
+  }, [inspectedRef]);
+  useEffect(() => {
+    if (!host.current || !compact || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => refit());
+    observer.observe(host.current);
+    return () => observer.disconnect();
+  }, [compact, refit]);
+
   const change = (choice: ChartControls) => {
+    opening.current = null;
+    setOverview(null);
     entryRange.picked();
     contextRetry.cancel();
     pendingRange.current = null;
@@ -81,19 +105,38 @@ export function CoinChart({
     stream.current?.stop();
     stream.current = null;
     handoff.current = undefined;
-    const next = commit(choice);
+    const next = commit(choice, true, overview ?? controls);
     setState((shown) => initialChart(chartKey(next), shown.venue !== null, shown.migration));
   };
 
   // It decides once every pool the chart reads has answered, on their traded buckets together.
+  const adaptive = compact && !chosen;
+  const fitOverview = (sections: readonly Section<ChartCandlePage>[], model: ChartControls) => {
+    const history = openingHistory(sections);
+    if (!history) return;
+    opening.current = { times: history.times, model };
+    refit();
+    if (!history.fresh) return;
+    densityChecked.current = true;
+    return burstInterval(history.times, model.interval);
+  };
+
+  function nextContext(sections: readonly Section<ChartCandlePage>[]) {
+    if (controls.range === "all" && adaptive) {
+      const interval = fitOverview(sections, controls);
+      return interval ? { ...controls, interval } : null;
+    }
+    const wide = pendingRange.current ?? entryRange.step(controls, sections);
+    return wide && resolveAuto(wide);
+  }
+
   const stepToDensity = useEffectEvent(async (reads: ReadonlyMap<string, Section<ChartCandlePage>>, pools: readonly string[], current: () => boolean) => {
     if (reads.size < pools.length || inspectedRef.current) return;
     const sections = [...reads.values()];
     const now = Date.now();
     if (contextRetry.blocks(densityChecked.current, now, sections)) return;
-    const wide = pendingRange.current ?? entryRange.step(controls, sections);
-    pendingRange.current = wide;
-    const next = wide && resolveAuto(wide);
+    const next = nextContext(sections);
+    pendingRange.current = next;
     if (!next) return;
     densityChecked.current = true;
     const route = { ...source, venuePoolKey, migration: committed ?? known.current };
@@ -102,12 +145,9 @@ export function CoinChart({
     if (!current() || inspectedRef.current) return;
     pendingRange.current = null;
     if (!candidate) return;
-    const returnedPools = new Set(candidate.pools.map(([pool]) => pool));
-    if (pools.some(pool => !returnedPools.has(pool))) return;
-    const marker = committed ?? known.current;
-    if (marker && !sameChartMigration(marker, route.migration)) return;
+    if (!coversRoute(candidate, pools, committed ?? known.current, route)) return;
     if (!candidate.pools.every(([pool, read]) => canWidenPool(read.section, reads.get(pool)))) {
-      if (contextRetry.defer(candidate.pools, reads, Date.now())) pendingRange.current = wide;
+      if (contextRetry.defer(candidate.pools, reads, Date.now())) pendingRange.current = next;
       return;
     }
     if (!contextImproves(snapshotTrades(candidate), next, sectionTrades(reads.values()), controls, Date.now())) return;
@@ -119,6 +159,7 @@ export function CoinChart({
     handoff.current = candidate;
     setRequestAt(candidate.readAt);
     applyAuto(next);
+    if (adaptive && next.range === "all") fitOverview(candidate.pools.map(([, read]) => read.section), next);
     // Widen at most once for this visit.
     densityChecked.current = true;
   });
@@ -189,7 +230,6 @@ export function CoinChart({
     <ChartView
       compact={compact}
       state={holding || unitHolding ? initialChart(key, shown.venue !== null, shown.migration) : shown}
-      // Until the stream's first price arrives, the last REST close is the price shown (while the chart is not holding for the rate).
       currentPrice={currentPrice}
       source={source}
       omitCurve={!plotCurve}
@@ -197,7 +237,7 @@ export function CoinChart({
       tradeUsd={tradeUsd}
       marketCap={marketCap}
       unitChoice={unitChoice}
-      controls={controls}
+      controls={overview ?? controls}
       request={chartRequest(controls, requestAt)}
       hidden={hidden}
       pending={pending}
@@ -222,10 +262,10 @@ function useChartRate(quoteType: string | null): Readonly<{ quoteUsd: string | n
   return currency ? { quoteUsd: currency.quoteUsd, holding: currency.pending } : { quoteUsd: standalone.rate, holding: standalone.pending };
 }
 
-/** The chart's price: `undefined` until the stream's first price (the last close shows), `null` once the stream withdraws it. */
-function useShownPrice(poolKey: string | null): string | null | undefined {
+/** The compact chart labels only a proven close. The legacy view falls back to history until its first price. */
+function useShownPrice(poolKey: string | null, compact = false): string | null | undefined {
   const price = useChartPrice(poolKey);
   const [pricedPool, setPricedPool] = useState<string | null>(null);
   if (price && pricedPool !== poolKey) setPricedPool(poolKey);
-  return price?.price ?? (pricedPool === poolKey ? null : undefined);
+  return price?.price ?? (compact || pricedPool === poolKey ? null : undefined);
 }

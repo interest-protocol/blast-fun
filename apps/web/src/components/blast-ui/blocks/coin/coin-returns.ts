@@ -1,0 +1,9 @@
+import { createContext } from "react";
+
+export const RETURN_WINDOWS = ["1h", "6h", "24h", "7d", "all"] as const;
+export type CoinReturns = Readonly<Partial<Record<(typeof RETURN_WINDOWS)[number], number | null>>>;
+
+/** Only the launch page has rolling USD returns. An empty object still keeps all five ranges usable. */
+export const CoinPageRanges = createContext<CoinReturns | null>(null);
+
+export type ReturnWindow = (typeof RETURN_WINDOWS)[number];

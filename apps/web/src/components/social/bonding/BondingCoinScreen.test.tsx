@@ -1,3 +1,4 @@
+import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act } from "react";
@@ -19,9 +20,9 @@ import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-clie
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 
-function coinScreen(page: CoinPage, verified = false, charted = true, postQuantum?: string) {
-  return <BondingCoinScreen page={page} verified={verified} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [], postQuantum }} slots={{
-    chart: charted ? <p>Chart fixture</p> : null, execution: <CoinExecution page={page} />,
+function coinScreen(page: CoinPage, verified = false, charted = true, postQuantum?: string, activityAnchored = false) {
+  return <BondingCoinScreen page={page} verified={verified} activityAnchored={activityAnchored} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [], postQuantum }} slots={{
+    chart: charted ? <><PriceCurrencySelect /><p>Chart fixture</p></> : null, execution: <CoinExecution page={page} />,
     activity: <p>Recent trades fixture</p>, holders: <p>Top holders fixture</p>,
     theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
   }} />;
@@ -36,7 +37,7 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   const doc = render(page);
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   // While the dollar rate is read, a coin with a supply leads with its market cap as a dash; the price waits under it.
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*24h volume.*Holders.*FDV.*\$53\.9K.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Chart fixture.*24h volume.*Holders.*FDV.*\$53\.9K/);
   // The board's row, in the board's order, with FDV last: Supply left it for the Tokenomics card.
   assert.match(overview.textContent!, /Liquidity.*24h volume.*Buyers.*Holders.*Top.*FDV/);
   assert.doesNotMatch(overview.textContent!, /Supply1B/);
@@ -49,7 +50,7 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.match(header.querySelector('a[target="_blank"]')!.getAttribute("href")!, /^https:\/\/suiscan\.xyz\/mainnet\/coin\//);
   assert.ok(header.querySelector("time[datetime]"));
   assert.ok(header.querySelector('button[aria-label="Read token description"]'));
-  assert.equal(doc.querySelector("progress"), null);
+  assert.equal(doc.querySelector('[role="progressbar"]'), null);
   assert.doesNotMatch(doc.body.textContent!, /to graduate|Locked forever|Graduates to|Starting liquidity/);
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch progress"]'), null);
@@ -170,16 +171,19 @@ test("fresh graduation wins over a lagging curve lifecycle and source", () => {
   assert.match(doc.body.textContent!, /Graduated.*index is catching up/);
 });
 
-test("graduated reading order groups market stats above the chart and recent trades", () => {
+test("graduated reading order puts market stats between the chart and the holders tape", () => {
   const text = render(coinScreenFixture()).body.textContent!;
-  assert.ok(text.indexOf("FDV") < text.indexOf("Chart fixture"));
-  assert.ok(text.indexOf("FDV") < text.indexOf("Recent trades fixture"));
-  assert.ok(text.indexOf("Recent trades fixture") < text.indexOf("Top holders fixture"));
-  assert.ok(text.indexOf("Top holders fixture") < text.indexOf("A permanent coin"));
-  assert.ok(text.indexOf("Recent trades fixture") < text.indexOf("Tokenomics"));
+  assert.ok(text.indexOf("Chart fixture") < text.indexOf("FDV"));
+  assert.ok(text.indexOf("FDV") < text.indexOf("Top holders fixture"));
+  // Holders leads the tape and Trades follows it: who holds the coin is the question the board
+  // puts first (Jose, 2026-12-12), so the panels sit in that order in the document too.
+  assert.ok(text.indexOf("Top holders fixture") < text.indexOf("Recent trades fixture"));
+  assert.ok(text.indexOf("Recent trades fixture") < text.indexOf("A permanent coin"));
+  assert.ok(text.indexOf("Top holders fixture") < text.indexOf("Tokenomics"));
   assert.equal(text.split("Recent trades fixture").length - 1, 1);
   assert.equal(text.split("Top holders fixture").length - 1, 1);
   assert.match(text, /Pool fees.*Pool trading fee/);
+  assert.match(text, /Pool fee split at launch/);
   assert.doesNotMatch(text, /Curve fees|Trade fee · Quote/);
 });
 
@@ -215,7 +219,7 @@ test("coin fee splits show only funded shares, with exact percentages", () => {
 test("venue facts remain visible when curve history cannot be read", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*24h volume.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Chart fixture.*24h volume/);
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch history"]'), null);
 });
@@ -223,7 +227,7 @@ test("venue facts remain visible when curve history cannot be read", () => {
 test("venue economics retain their own units when both coin and curve reads fail", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" }, coin: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*24h volume.*FDV.*\$53\.9K.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Chart fixture.*24h volume.*FDV.*\$53\.9K/);
 });
 
 test("venue outage retains graduation and recovery without curve-price fallback or active trade controls", () => {
@@ -291,7 +295,7 @@ test("missing USD conversion omits FDV without relabeling quote amounts as dolla
   client.clear();
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   assert.doesNotMatch(overview.textContent!, /FDV/);
-  assert.match(doc.body.textContent!, /Current pool price.*SUI.*24h volume.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Current pool price.*SUI.*Chart fixture.*24h volume/);
   assert.doesNotMatch(doc.body.textContent!, /Market cap/);
 });
 
@@ -309,17 +313,22 @@ test("test quote amounts use the same TSUI display alias after graduation", () =
   const curve = page.curve.data;
   const doc = render({ ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } });
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
-  assert.match(doc.body.textContent!, /Market cap—.*Price.*TSUI.*24h volume.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price.*TSUI.*Chart fixture.*24h volume/);
   assert.match(overview.textContent!, /FDV\$53\.9K/);
 });
 
 test("bonding keeps progress while migration-ready shows target reached and keeps curve trading closed", () => {
   const bonding = render(coinScreenFixture("live"));
-  assert.ok(bonding.querySelector("progress"));
+  // The bar is a `role="progressbar"` span drawing an SVG rect, not a `<progress>`: the fill takes
+  // the coin's tier colour, which a `progress` element's bar cannot be given per instance.
+  const bar = bonding.querySelector('[role="progressbar"][aria-label="Bonding progress"]');
+  assert.ok(bar, "a coin on its curve draws the bar");
+  assert.equal(bar.getAttribute("aria-valuemax"), "100");
+  assert.ok(bar.querySelector("rect"), "and the rect is in the server's HTML, already at its length");
   assert.match(bonding.body.textContent!, /to graduate/);
   const pending = render(coinScreenFixture("migration_ready"));
   assert.match(pending.body.textContent!, /Graduation target reachedMigration pending/);
-  assert.equal(pending.querySelector("progress"), null);
+  assert.equal(pending.querySelector('[role="progressbar"]'), null);
   assert.equal(pending.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
 });
 
@@ -373,13 +382,20 @@ test("a bonding page's 24h volume is Home's figure for the coin on first load, a
 });
 
 
-test("active curve puts activity before tokenomics and exposes a single Trades/Holders switch", () => {
+test("active curve puts activity before tokenomics and opens on Holders beside Trades and Theses", () => {
   const doc = render(coinScreenFixture("live"));
   const words = doc.body.textContent!;
-  assert.ok(words.indexOf("Chart fixture") < words.indexOf("Recent trades fixture"));
-  assert.ok(words.indexOf("Recent trades fixture") < words.indexOf("Tokenomics"));
+  assert.ok(words.indexOf("Chart fixture") < words.indexOf("Top holders fixture"));
+  assert.ok(words.indexOf("Top holders fixture") < words.indexOf("Tokenomics"));
+  const card = doc.querySelector('section[aria-label="Trading activity"]')!;
   assert.equal(doc.querySelectorAll('[role="tablist"][aria-label="Trading activity"]').length, 1);
-  assert.equal(doc.querySelector('[role="tabpanel"][hidden]')?.textContent, "Top holders fixture");
+  assert.deepEqual([...card.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Holders", "Trades", "Top traders", "Theses"]);
+  assert.equal(card.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Holders");
+  // One panel on show, the rest still in the document at the same reserved height, so switching
+  // tabs moves nothing under the card.
+  const panels = [...card.querySelectorAll('[role="tabpanel"]')];
+  assert.equal(panels.length, 4);
+  assert.deepEqual(panels.filter((panel) => !panel.hasAttribute("hidden")).map((panel) => panel.textContent), ["Top holders fixture"]);
 });
 
 test("known TSUI decimals fill missing indexed fields and unknown quote amounts stay hidden", () => {
@@ -398,7 +414,9 @@ test("known TSUI decimals fill missing indexed fields and unknown quote amounts 
   const known = missingScale(CREATE_TEST_SUI_QUOTE_TYPE);
   known.querySelectorAll('[aria-hidden="true"]').forEach((mark) => mark.remove());
   const text = known.body.textContent!;
-  assert.match(text, /0TSUIof 8,000TSUI to graduate/);
+  // The board leads on how far the curve has filled and says what is left against it, so a coin
+  // with nothing paid in reads "8,000 left of 8,000 to graduate", both at the quote's own scale.
+  assert.match(text, /8,000TSUI leftof 8,000TSUI to graduate/);
   assert.match(text, /Graduates toBluefin/);
   assert.doesNotMatch(text, /8000000000000/);
   const unknown = missingScale("0x123::test_sui::TEST_SUI").body.textContent!;
@@ -444,4 +462,66 @@ test("a coin missing from Home uses coin-wide volume, and a chartless page retai
     assert.doesNotMatch(overview.textContent!, /DEX/);
     assert.equal(doc.querySelector("[data-coin-chart-header]"), null);
   } finally { client.clear(); }
+});
+
+
+/** The tape's panels, in the order they are drawn, with which one is showing. */
+function panels(doc: Document) {
+  return [...doc.querySelectorAll('[aria-label="Trading activity"] [role="tabpanel"]')].map((panel) => ({
+    shown: !panel.hasAttribute("hidden"),
+    reserved: panel.hasAttribute("data-reserve"),
+    text: panel.textContent,
+  }));
+}
+
+/*
+ * Theses reads the theses list AND mounts the wallet-signing provider when it mounts. Before Holders
+ * led, it sat in a closed disclosure and never mounted its contents; as a hidden mounted tab it cost
+ * every visitor a request and a signing provider for a tab they did not open.
+ */
+test("Theses is not mounted until it is asked for, and the other two are", () => {
+  const drawn = panels(render(coinScreenFixture()));
+  assert.equal(drawn.length, 4);
+  assert.equal(drawn[2]!.text, "", "Top traders does not request the ledger before selection");
+  assert.match(drawn[0]!.text!, /Top holders fixture/, "Holders leads and is mounted");
+  assert.match(drawn[1]!.text!, /Recent trades fixture/, "Trades is mounted behind hidden: it publishes the last trade");
+  assert.equal(drawn[3]!.text, "", "Theses is an empty panel until selected");
+});
+
+/*
+ * Measured on the real card: the skeleton stood 448px, eight holders made it 540px and a coin with
+ * four made it 269px, so it moved twice on every visit and by a different amount per coin. The
+ * phone used to drop the reserve, which is where it was needed most. Jose ruled it directly:
+ * reserve unconditionally, an empty band is fine.
+ */
+test("every panel reserves its height, at every width", () => {
+  for (const panel of panels(render(coinScreenFixture()))) assert.equal(panel.reserved, true);
+});
+
+/*
+ * `?activity=<position>` puts one trade at the top of the Trades list and scrolls it into view. It
+ * used to do both inside a hidden panel, so the link landed on Holders and the trade it named was
+ * nowhere on screen. A permalink opens where the thing it names is.
+ */
+test("a trade permalink opens Trades, and without one Holders still leads", () => {
+  const linked = panels(new JSDOM(renderToStaticMarkup(coinScreen(coinScreenFixture(), false, true, undefined, true))).window.document);
+  assert.equal(linked[1]!.shown, true, "Trades is the open tab");
+  assert.equal(linked[0]!.shown, false);
+  const plain = panels(render(coinScreenFixture()));
+  assert.equal(plain[0]!.shown, true, "and Holders leads for everyone else");
+  assert.equal(plain[1]!.shown, false);
+});
+
+test("details offer supply, lifecycle, fees and metadata on both sides of graduation", () => {
+  for (const page of [coinScreenFixture("live"), coinScreenFixture()]) {
+    const doc = render(page);
+    const tabs = doc.querySelectorAll('[role="tablist"][aria-label="Coin details"] [role="tab"]');
+    assert.deepEqual(Array.from(tabs, tab => tab.textContent), ["Supply", "Curve", "Fees", "About"]);
+    for (const tab of tabs) {
+      const panel = doc.getElementById(tab.getAttribute("aria-controls")!);
+      assert.equal(panel?.getAttribute("aria-labelledby"), tab.id);
+      assert.equal(panel?.hidden, tab.getAttribute("aria-selected") !== "true");
+    }
+    assert.doesNotMatch(doc.body.textContent!, /Locked forever/);
+  }
 });

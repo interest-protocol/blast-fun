@@ -123,10 +123,12 @@ test("trader stats: First buy is a lifetime fact, and TX holds when the tape lap
   assert.deepEqual(windowTrades(quietNow, { ...liveFigures(quietNow), tapeTrades: { buys: 9, sells: 6, atMs: NOW } }, "24h"), { total: 15, buys: 9, sells: 6 });
 });
 
-test("trader stats: shares never read as zero or round up to a milestone", () => {
-  assert.equal(shareText(null), null);
-  assert.equal(shareText(0), null);
-  assert.equal(shareText(-4), null);
+test("trader stats: a share reads as nothing only for nothing, and never rounds up to a milestone", () => {
+  assert.equal(shareText(null), null, "unknown draws nothing");
+  assert.equal(shareText(-4), null, "and so does a negative, which is not a quantity this can mean");
+  // An exact zero is a figure and is drawn. A blank says "we do not know", which is a different
+  // and worse claim than "none" -- and no snipers is good news a trader wants to see.
+  assert.equal(shareText(0), "0%");
   assert.equal(shareText(9), "<0.1%");
   assert.equal(shareText(10), "0.1%");
   assert.equal(shareText(450), "4.5%");

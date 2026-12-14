@@ -77,7 +77,7 @@ export type CompletionExpectation =
   | Readonly<{ kind: "event"; source: "migrators"; event: MigratorsEventKind }>
   | Readonly<{ kind: "created-object"; lineage: PackageLineage; module: string; name: string }>
   /** The completed transaction must pass `check`, such as an SDK reconciliation against the signed quote. */
-  | Readonly<{ kind: "check"; check(transaction: SimulatedTransaction): boolean }>;
+  | Readonly<{ kind: "check"; check(transaction: Omit<SimulatedTransaction, "events"> & { events: SuiClientTypes.EventEntry[] }): boolean }>;
 
 /**
  * What each financial vertical supplies. Every step works from fresh chain

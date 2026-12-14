@@ -75,6 +75,9 @@ test("estimates show buy refunds separately and omit zero sell burn and Meme fee
   if (read.status !== "ok") return assert.fail("curve read");
   const buy = indicativeEstimate(read.curve, { launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "50000", slippageBps: 100n }, "buy");
   const sell = indicativeEstimate(read.curve, { launchId: TRADE_LAUNCH_ID, direction: "sell", amount: "100", slippageBps: 100n }, "sell");
+  assert.equal(buy?.bond?.afterBps, 10_000n);
+  assert.equal(buy?.bond?.reserve, read.curve.launch.realQuoteReserve);
+  assert.equal(sell?.bond, undefined);
   assert.match(buy?.refund ?? "", /^[\d.,]+ SUI$/);
   assert.match(buy?.detail ?? "", /^[\d.,]+ SUI$/);
   assert.match(sell?.detail ?? "", /^[\d.,]+ SUI$/);

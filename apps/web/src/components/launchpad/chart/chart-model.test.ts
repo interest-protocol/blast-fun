@@ -6,7 +6,7 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 
 import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, fitControls, initialChart, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals } from "./chart-model.ts";
 
-import { ContextRetry } from "./chart-context-read.ts";
+import { ContextRetry, openingHistory } from "./chart-context-read.ts";
 import { canWidenPool, chartPoolKeys, type ChartSnapshot } from "./chart-client.ts";
 import type { ChartControls } from "./chart-model.ts";
 
@@ -107,6 +107,16 @@ const VENUE_PAGE = migrated([candle(T0 + 240_000, "5", "6")], VENUE_KEY);
 const answered = (data: PoolCandlePage) => ({ state: "available" as const, data, provenance: PROVENANCE });
 const down = (reason: string) => ({ state: "unavailable" as const, reason, provenance: { ...PROVENANCE, reason } });
 
+test("an expired close still fits the launch and venue together without triggering a finer read", () => {
+  const curve = answered(CURVE_PAGE);
+  const venue = answered(VENUE_PAGE);
+  const history = openingHistory([curve, venue]);
+  assert.ok(history?.fresh && history.times.length === 3);
+  assert.deepEqual(openingHistory([curve, { ...venue, state: "stale", reason: "expired-snapshot" }]),
+    { times: history.times, fresh: false });
+  assert.equal(openingHistory([curve, down("missing")]), null);
+});
+
 test("an outage keeps each source's last answer Stale with its own provenance, and never another range's", () => {
   const first: MigratedChart = { curve: answered(CURVE_PAGE), venue: answered(VENUE_PAGE), migration: MIGRATION };
   const shown = afterChartRead(initialChart("1m|all"), "1m|all", first, MIGRATION);
@@ -157,14 +167,14 @@ test("the marker is the committed migration; a page about another migration is n
   assert.equal(learned.venue, null);
 });
 
-test("default history keeps recent structure on old, unknown and young coins", () => {
-  const hour = 3_600_000;
+test("the initial read covers the launch without paging through a busy coin", () => {
+  const day = 86_400_000;
   assert.equal(allChartInterval(undefined, NOW), "15m");
-  assert.equal(allChartInterval(NOW - 90 * 24 * hour, NOW), "15m");
-  assert.equal(allChartInterval(NOW - 6 * hour, NOW), "15m");
-  assert.equal(allChartInterval(NOW - 6 * hour + 1, NOW), "5m");
-  assert.equal(allChartInterval(NOW - hour, NOW), "5m");
-  assert.equal(allChartInterval(NOW - hour + 1, NOW), "1m");
+  assert.equal(allChartInterval(NOW - 90 * day, NOW), "4h");
+  assert.equal(allChartInterval(NOW - 22 * day, NOW), "1h");
+  assert.equal(allChartInterval(NOW - 8 * day, NOW), "15m");
+  assert.equal(allChartInterval(NOW - 3 * day, NOW), "15m");
+  assert.equal(allChartInterval(NOW - day, NOW), "5m");
   assert.equal(allChartInterval(NOW + 1000, NOW), "1m");
 });
 

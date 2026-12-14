@@ -34,6 +34,16 @@ const { FeedOverlaysProvider } = await import("#web/components/social/feed-ui/sh
 const { CreatorFees } = await import("./CreatorFees.tsx");
 
 test("only the assigned account can claim rights and the fee-cap wallet can withdraw", async (t) => {
+  let inView: (visible: boolean) => void = () => {};
+  const observer = globalThis.IntersectionObserver;
+  globalThis.IntersectionObserver = class extends observer {
+    constructor(callback: IntersectionObserverCallback) {
+      super(callback);
+      inView = (visible) => callback([{ isIntersecting: visible } as IntersectionObserverEntry], this);
+    }
+  };
+  t.after(() => { globalThis.IntersectionObserver = observer; });
+  let feeReads = 0;
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -46,13 +56,18 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   let eligibilityReads = 0;
   const actions: string[] = [];
   let status = "fresh";
-  let quote = { outstanding: 2_000_000_000n, claimed: 0n };
+  let quote = { accrued: 2_000_000_000n, outstanding: 2_000_000_000n, claimed: 0n };
+  let pool: typeof quote | null = null;
   const chain = globalThis as typeof globalThis & {
     readFeeTestRewards?: () => unknown;
   };
-  chain.readFeeTestRewards = async () => ({ status, data: { kind: "accepted", value: {
-    creator: { meme: { outstanding: 0n, claimed: 0n }, quote },
-  } } });
+  chain.readFeeTestRewards = async () => {
+    feeReads++;
+    return { status, data: { kind: "answer", value: {
+      creator: { meme: { accrued: 0n, outstanding: 0n, claimed: 0n }, quote },
+      vault: pool ? { creator: { meme: { accrued: 0n, outstanding: 0n, claimed: 0n }, quote: pool } } : null,
+    } } };
+  };
   t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
     const path = new URL(input, "http://localhost").pathname;
     const account = new Headers(init.headers).get("authorization");
@@ -79,14 +94,16 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
     if (target.kind === "claim_creator_caps") {
       claimed = true;
       owner = capOwner;
+    } else if (target.kind === "claim_launch_lp_fees" && pool) {
+      pool = { ...pool, claimed: pool.accrued, outstanding: 0n };
     } else {
-      quote = { claimed: quote.outstanding, outstanding: 0n };
+      quote = { ...quote, claimed: quote.outstanding, outstanding: 0n };
     }
     return { status: "confirmed", digest: "1".repeat(32) };
   };
   const router = { bfcacheId: "test", push() {}, replace() {}, back() {}, forward() {}, prefetch() {}, hmrRefresh() {}, refresh() { refreshed += 1; } };
   const panel = () => container.querySelector('section[aria-label="Creator fees"]');
-  const button = () => panel()?.querySelector("button");
+  const button = () => panel()?.querySelector<HTMLButtonElement>("button:not([aria-expanded])");
   function Fund() {
     useShellAction("openFund", () => {
       fundOpens += 1;
@@ -114,12 +131,24 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
     await act(async () => settleQueries(client));
   }
 
+  const quoteRow = () => panel()?.querySelector("li:first-child > div:first-child")?.textContent;
+  const details = () => panel()?.querySelector<HTMLButtonElement>("button[aria-expanded]");
   await render();
-  assert.equal(panel(), null);
+  assert.equal(feeReads, 0, "the ledger adds no requests above the chart");
+  await act(async () => inView(true));
+  await act(async () => settleQueries(client));
+  assert.equal(quoteRow(), "SUI2");
+  assert.equal(button(), null);
+  await act(async () => details()?.click());
+  assert.match(panel()?.textContent ?? "", /Earned 2 · Claimed 0/);
+  assert.equal(panel()?.querySelector('[aria-label="Edit coin details"]'), null);
+  await act(async () => details()?.click());
   assert.equal(eligibilityReads, 0);
   await render("launcher");
-  assert.equal(panel(), null);
+  assert.equal(button(), null);
+  assert.equal(quoteRow(), "SUI2");
   await render("recipient");
+  assert.equal(feeReads, 1, "wallet changes reuse public figures");
   assert.equal(button()?.textContent, "Set up wallet");
   await act(async () => button()?.click());
   assert.equal(fundOpens, 1);
@@ -130,17 +159,41 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   assert.deepEqual(actions, ["claim_creator_caps"]);
 
   await render("launcher");
-  assert.equal(panel(), null);
+  assert.equal(button(), null);
+  assert.equal(quoteRow(), "SUI2");
   status = "stale";
+  await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });
   await render("recipient");
-  assert.equal(panel()?.querySelector('[role="alert"]')?.textContent, "Fees unavailableTry again");
-  assert.equal(button()?.textContent, "Try again");
+  assert.match(panel()?.textContent ?? "", /Retrying automatically/);
+  assert.equal(quoteRow(), "SUI2", "keep the public balance while the next read recovers");
+  assert.equal(button()?.textContent, "Refresh");
   status = "fresh";
   await act(async () => button()?.click());
-  await waitFor(() => button()?.textContent === "Withdraw fees", "the fresh balance after retry");
-  assert.equal(panel()?.querySelector('[title="SUI"]')?.textContent?.trim(), "2 SUI");
+  await waitFor(() => button()?.textContent === "Claim fees", "the fresh balance after retry");
+  assert.equal(quoteRow(), "SUI2");
   await act(async () => button()?.click());
   await waitFor(() => button()?.disabled, "the withdrawn balance to disable withdrawals");
   assert.deepEqual(actions, ["claim_creator_caps", "claim_launch_fees"]);
-  assert.equal(panel()?.querySelector('[title="SUI"]')?.textContent?.trim(), "0 SUI");
+  assert.equal(quoteRow(), "SUI0");
+  pool = { accrued: 1_000_000_000n, claimed: 0n, outstanding: 1_000_000_000n };
+  await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });
+  const poolAction = () => panel()?.querySelector<HTMLButtonElement>('[data-claim="claim_launch_lp_fees"]');
+  await waitFor(() => poolAction()?.textContent === "Claim pool fees", "pool claim after graduation");
+  assert.equal(quoteRow(), "SUI1");
+  assert.ok(button()?.disabled, "the spent curve cannot be claimed again");
+  await act(async () => poolAction()?.click());
+  await waitFor(() => panel()?.querySelectorAll("button:disabled").length === 2, "pool claim settles");
+  assert.deepEqual(actions, ["claim_creator_caps", "claim_launch_fees", "claim_launch_lp_fees"]);
+  await render("launcher");
+  assert.equal(quoteRow(), "SUI0");
+  assert.doesNotMatch(panel()?.textContent ?? "", /Earned/);
+  await act(async () => details()?.click());
+  assert.equal(details()?.getAttribute("aria-expanded"), "true");
+  assert.match(panel()?.textContent ?? "", /Curve 0 · Earned 2 · Claimed 2/);
+  assert.match(panel()?.textContent ?? "", /Pool 0 · Earned 1 · Claimed 1/);
+  await act(async () => details()?.click());
+  assert.equal(details()?.getAttribute("aria-expanded"), "false");
+  assert.equal(button(), null, "changing wallets drops withdrawal rights");
+  await render();
+  assert.equal(button(), null);
 });

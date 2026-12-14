@@ -1,4 +1,6 @@
 "use client";
+import { useTradeSideRequest } from "./coin-trade-visibility.ts";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { AmountPresets } from "./AmountPresets.tsx";
@@ -438,6 +440,15 @@ export function useSwapFormControls({
     trading, inCoin, outCoin, atoms, enabled: balanceKnown && active, locked, waiting, surface: draftSurface,
   });
 
+  useTradeSideRequest(side => {
+    const { direction } = swapDirection(inCoin, outCoin, focus, persistent);
+    if (direction && direction !== side && !locked) {
+      setFailure(null);
+      setFee(null);
+      onFlip(flippedField(null, outCoin.decimals));
+    }
+  });
+
   const flip = () => {
     const out = quote !== null && quote.out_coin === outCoin.coinType && quote.amount_out !== null ? BigInt(quote.amount_out) : null;
     setFailure(null);
@@ -559,11 +570,14 @@ export function SwapForm(props: Parameters<typeof useSwapFormControls>[0]) {
     if (!usesExactBalance || preset.mode !== "all") return onField(preset);
     onField(exactMaxAmount(inCoin));
   };
-  const { payLabel, flipWord } = sideWords(sideInFocus(props.focus ?? null) ? tradeAction(inCoin, outCoin, props.focus ?? null) : null);
+  const { payLabel, flipWord, direction } = swapDirection(inCoin, outCoin, props.focus ?? null, props.persistent);
   const swapAction = <SwapAction describedBy={describedBy} waiting={waiting} sessionPending={props.trading.sessionPending && !balancePending} cta={pending ? { ...cta, enabled: false, busy: false, label: `${verb}…` } : cta} pending={pending} successful={successful} onPress={press} />;
   return (
-    <div className={styles.tradeBody} ref={scope}>
-      <SwapPair balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} receiveLabel={props.persistent ? "You get" : "Receive"} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
+    <div className={styles.tradeBody} ref={scope} data-inline-direction={direction ?? undefined}>
+      {direction && <Seg aria-label="Trade direction" size="lg" disabled={locked}
+        items={[{ value: "buy", label: "Buy" }, { value: "sell", label: "Sell" }]} value={direction}
+        onValueChange={next => { if (next !== direction) flip(); }} />}
+      <SwapPair directional={direction !== null} balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} receiveLabel={props.persistent ? "You get" : "Receive"} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
         presets={<AmountPresets selected={selectedSellPreset(field, inCoin)} disabled={locked || !balanceKnown} onPick={pickPreset} />} />
       <TradeLine cancelled={cancelled} cost={cost} costId={`${id}-cost`} message={quoteError} noticeId={`${id}-notice`} review={review} symbols={[inCoin.symbol, outCoin.symbol]} warning={warning} />
       {retryBalance ? <Button onClick={retryBalance} size="sm" variant="secondary">Retry balance</Button> : null}
@@ -586,24 +600,14 @@ function swapDescription({ id, balancePending, warning, review, quoteError, cost
   ].filter(Boolean).join(" ") || undefined;
 }
 
-/**
- * What the pay field and the flip control are called, for the side the trade is on.
- *
- * The word on the flip is the side it switches to, and it is the only place a trader buying a
- * graduated coin can see "Sell" at all: that panel has no Buy/Sell tabs, and the pay field says
- * "You sell" only once you are already selling. A bare arrow carried the whole sell action, which
- * is the case the icons-with-words rule exists for.
- *
- * A pair with no coin in focus is a swap, and neither side of it is a buy or a sell (`tradeAction`
- * calls that "trade"), so the control stays the square it was rather than inventing a side: the
- * Swap board would otherwise read "Buy". Written here rather than in the component because two
- * more ternaries in it crossed the complexity the react-doctor gate allows.
- */
+/** Inline trades name both sides only while the coin in focus is part of the pair. */
+function swapDirection(input: WalletCoinView, output: WalletCoinView, focus: string | null, inline = false) {
+  const action = sideInFocus(focus) ? tradeAction(input, output, focus) : null;
+  return { ...sideWords(action), direction: inline && action !== "trade" ? action : null };
+}
 
-
-
-function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWord, receiveLabel, id, field, inCoin, outCoin, locked, onField, inputRef, onPick, panels, flip, presets }: Readonly<{
-  balancePending: boolean; inBalanceShown: boolean; outReading: boolean; payLabel: string; flipWord?: string | null; receiveLabel: string; id: string; field: TradeAmount; inCoin: WalletCoinView; outCoin: WalletCoinView; locked: boolean;
+function SwapPair({ directional, balancePending, inBalanceShown, outReading, payLabel, flipWord, receiveLabel, id, field, inCoin, outCoin, locked, onField, inputRef, onPick, panels, flip, presets }: Readonly<{
+  directional: boolean; balancePending: boolean; inBalanceShown: boolean; outReading: boolean; payLabel: string; flipWord?: string | null; receiveLabel: string; id: string; field: TradeAmount; inCoin: WalletCoinView; outCoin: WalletCoinView; locked: boolean;
   onField: (next: TradeAmount) => void; inputRef: RefObject<HTMLInputElement | null>; onPick: (side: "in" | "out") => void;
   panels: ReturnType<typeof swapPanels>; flip: () => void; presets: ReactNode;
 }>) {
@@ -636,16 +640,16 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWo
             <span className={clsx(panels.out.pending && styles.pending)} id={`${id}-in-usd`}><UsdFigure text={panels.inUsd} /></span>
             {/* The selected Max chip shows whole-balance mode; the field names it to screen readers only. */}
             {(field.mode === "all") ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}
+            {directional && presets}
           </div>
         </div>
-        {/* The presets are shares of the coin you pay with, so they sit under its box, before the flip. */}
-        {presets}
-        <div className={styles.flipSlot}>
+        {!directional && presets}
+        {!directional && <div className={styles.flipSlot}>
           <ButtonBase aria-label={flipLabel(flipWord, inCoin.symbol, outCoin.symbol)} className={styles.swapFlip} data-flip="" data-worded={flipWord ? "" : undefined} disabled={locked} onClick={flip} title="Flip">
             <span className={styles.swapFlipIcon} data-flip-icon=""><FlipIcon /></span>
             {flipWord ? <span aria-hidden="true">{flipWord}</span> : null}
           </ButtonBase>
-        </div>
+        </div>}
         <div aria-live="polite" className={clsx(styles.amt, styles.amtOut)} data-panel="">
           <div className={styles.amtTop}>
             <span className={styles.lbl}>{receiveLabel}</span>

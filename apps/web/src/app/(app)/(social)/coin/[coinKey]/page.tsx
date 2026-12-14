@@ -11,7 +11,7 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 
 import { BondingCoinScreen, LegacyCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
-import { allChartInterval, CHART_CONTROLS_COOKIE, LIVE_CHART_INTERVALS, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
+import { allChartInterval, CHART_CONTROLS_COOKIE, linkedInterval, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { coinIdentity, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
@@ -25,7 +25,7 @@ import { openingBidActions } from "#web/components/launchpad/opening/opening-slo
 import { CoinTradeExecution, GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
 import { coinTradeActions } from "#web/components/launchpad/trade/coin-trade-slot.tsx";
 import { CoinThesesSlot } from "#web/components/launchpad/theses/CoinThesesSlot.tsx";
-import { serverTradeAvailability, serverOpeningAvailability } from "#web/components/launchpad/trade/server-availability.ts";
+import { hasReleasedSigningDeployment, serverTradeAvailability, serverOpeningAvailability } from "#web/components/launchpad/trade/server-availability.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
@@ -33,6 +33,7 @@ import { refreshIntervalMs } from "@blast/core/modules/launchpad-coin/contracts.
 import { parseCoinRouteKey, readCoinRoute } from "#web/modules/launchpad-coin/read.ts";
 import { coinShareIdentity, coinShareMetadata } from "#web/modules/launchpad-coin/share.ts";
 import { activityAnchor } from "@blast/core/modules/launchpad-contract/activity.ts";
+import type { FreshLaunch } from "@blast/core/modules/launchpad-coin/fresh-types.ts";
 import type { CoinPageTransfer } from "@blast/core/modules/launchpad-coin/transfer.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
@@ -86,12 +87,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   return missingMetadata;
 }
 
-function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, query: URLSearchParams, saved: string) {
+function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, query: URLSearchParams) {
   if (typeof chart === "string" || chart.initialControls.range !== "all") return chart;
-  const preferences = new URLSearchParams(saved);
-  const explicit = query.getAll("interval").length === 1 ? query.get("interval") : null;
-  const stored = preferences.get("interval.all") ?? (preferences.get("range") === "all" ? preferences.get("interval") : null);
-  if (LIVE_CHART_INTERVALS.some(interval => interval === explicit || interval === stored)) return chart;
+  // An interval in a link is intentional. A global All preference can belong to a different coin.
+  if (linkedInterval(query.toString())) return chart;
   return { ...chart, initialControls: { ...chart.initialControls, interval: allChartInterval(chart.source.launchAt, Date.now()) } };
 }
 
@@ -185,6 +184,12 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   );
 }
 
+function creatorSetup(fresh: FreshLaunch, config: ReturnType<typeof webConfig>, nonce: string) {
+  if (fresh.status !== "read") return null;
+  if (!config.signingChain || !hasReleasedSigningDeployment(config.expectedDeployment)) return null;
+  return { config: config.signingChain, privyAppId: config.privyAppId, nonce };
+}
+
 async function renderLaunchCoin(
   coinKey: string,
   launchId: string,
@@ -202,12 +207,14 @@ async function renderLaunchCoin(
   // They need a released, connected deployment; until then each says why
   // nothing can be signed.
   const [flags, requestHeaders, requestCookies, query] = await Promise.all([requestLaunchFlags(), headers(), cookies(), searchParams]);
-  const tradeAvailability = serverTradeAvailability(webConfig(), flags.trading);
+  const config = webConfig();
+  const tradeAvailability = serverTradeAvailability(config, flags.trading);
   const connection = {
-    privyAppId: webConfig().privyAppId,
+    privyAppId: config.privyAppId,
     nonce: requestHeaders.get("x-nonce") ?? "",
     migrationPosition: venueRoute(page)?.migration?.cursor ?? null,
   };
+  const creator = creatorSetup(page.fresh, config, connection.nonce);
   const actions = {
     ...coinTradeActions(tradeAvailability),
     ...openingBidActions(
@@ -231,7 +238,7 @@ async function renderLaunchCoin(
     ? initialMarketDependencies(browserMarket.expected, new Headers(requestHeaders))
     : null;
   const chartFor = (query: URLSearchParams) =>
-    chartWithAllInterval(coinChartOptions(page, browserMarket, preferredChartControls(savedControls, query.toString(), urlControls)), query, savedControls);
+    chartWithAllInterval(coinChartOptions(page, browserMarket, preferredChartControls(savedControls, query.toString(), urlControls)), query);
   const chart = chartFor(chartQuery);
   // A quiet chart may check one wider range while the rest of the screen streams.
   const chartStarted = performance.now();
@@ -265,7 +272,7 @@ async function renderLaunchCoin(
   return (
     <LiveScreen enabled={flags.liveScreen}>
       <HydrationBoundary state={quoteRate ?? undefined}>
-        <BondingCoinScreen page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} />
+        <BondingCoinScreen creator={creator} page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
       </HydrationBoundary>
       <CoinLive launchId={launchId} coinType={identity.coinType} tradable={page.tradable} refreshMs={refreshMs} restWhileListening={flags.liveScreen && healthy} />
     </LiveScreen>

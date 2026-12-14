@@ -1,3 +1,5 @@
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CoinTradeListener, MarketStreamListener, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
@@ -10,6 +12,21 @@ import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 
 installTestDom();
+const { PriceCurrencySelect } = await import("#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx");
+
+function priceCurrency(container: HTMLElement) {
+  const selector = () => container.querySelector<HTMLSelectElement>('select[aria-label="Price currency"]')!;
+  return {
+    selector,
+    async choose(value: "usd" | "quote") {
+      await act(async () => {
+        selector().value = value;
+        selector().dispatchEvent(new window.Event("change", { bubbles: true }));
+      });
+    },
+  };
+}
+
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { coinKey, MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
@@ -25,7 +42,7 @@ const { noteOwnTrade, publishChartPrice, useChartPrice } = await import("#web/co
 const { BondingCoinScreen } = await import("./BondingCoinScreen.tsx");
 const { CoinPriceFigure } = await import("./CoinPageParts.tsx");
 const { coinsByIdsQuery } = await import("#web/components/social/coin-home/home-client.ts");
-const { fixtureMarket } = await import("../../../../test/fixtures/presale-pages/market-fixtures.ts");
+const { fixtureCoinMarket, fixtureMarket } = await import("../../../../test/fixtures/presale-pages/market-fixtures.ts");
 
 test("a new trade flashes a price change below display precision", async (t) => {
   const container = document.createElement("div");
@@ -195,7 +212,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
     else Reflect.deleteProperty(globalThis, "WebSocket");
     client.clear();
   });
-  const slots = { activity: null, chart: <><ChartLastTrade /><ChartCurrencyProbe /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <><ChartLastTrade /><PriceCurrencySelect /><ChartCurrencyProbe /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   const render = (data: CoinPage) => act(async () => root.render(
     <QueryProvider client={client}>
       <BondingCoinScreen page={data} details={null} slots={slots} />
@@ -206,8 +223,8 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const tradeTitle = tradeIso.slice(0, 19).replace("T", " ") + " UTC";
   const summary = curvePoolSummary("live");
   const after = { ...summary, price: "1", market_cap: "5000000000000", inputs: { ...summary.inputs as object, quote_reserve: "1500000000000" } };
-  const send = (position: number, data: unknown, poolKey = CURVE_POOL_KEY, quoteAmount = 1_000_000_000n) => act(async () => listener.trade({
-    checkpoint, poolKey, summary: data, trade: { cursor: `${checkpoint}:0:${position}:0`, timestampMs: tradeTime, side: "buy", kind: "buy", price: "0.8", quoteAmount } as MarketTrade["trade"],
+  const send = (position: number, data: unknown, poolKey = CURVE_POOL_KEY, quoteAmount = 1_000_000_000n, side: "buy" | "sell" = "buy") => act(async () => listener.trade({
+    checkpoint, poolKey, summary: data, trade: { cursor: `${checkpoint}:0:${position}:0`, timestampMs: tradeTime, side, kind: side, price: "0.8", quoteAmount } as MarketTrade["trade"],
   }));
   const price = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("strong")?.textContent;
   const figures = () => {
@@ -215,8 +232,10 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
     // FDV by name, not the first `dd`: the facts row is the board's now, so which fact comes first is
     // a layout decision, and this test is about a figure not going backwards when a late read lands.
     const fdv = [...card.querySelectorAll("dt")].find((label) => label.textContent === "FDV");
-    return [card.querySelector("b")?.textContent, card.querySelector("strong")?.textContent,
-      card.querySelector("progress")?.value, price(), fdv?.nextElementSibling?.textContent];
+    // Each figure by its own class, not by tag: the block's amount and percentage are both `b` now,
+    // and its bar is a `role="progressbar"` span drawing an SVG rect rather than a `<progress>`.
+    return [card.querySelector('[class*="bondLeft"] b')?.textContent, card.querySelector('[class*="bondPercent"]')?.textContent,
+      card.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow"), price(), fdv?.nextElementSibling?.textContent];
   };
   await render({
     ...page,
@@ -225,11 +244,11 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   });
   assert.equal(observing, false);
   await render(page);
-  const findCurrency = (unit: string) => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent === unit)!;
+  const { selector, choose } = priceCurrency(container);
   const chartCurrency = () => container.querySelector('[aria-label="Chart currency"]')?.textContent?.trim();
   assert.equal(chartCurrency(), "USD 2");
   assert.equal(price(), "—");
-  await act(async () => findCurrency("SUI").click());
+  await choose("quote");
   assert.equal(chartCurrency(), "SUI");
   assert.equal(price(), "—");
   const baseline = figures();
@@ -241,10 +260,13 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(status(), "");
   assert.equal(tradeAge(), null);
   assert.equal(tradeCue(), null);
-  assert.equal(container.querySelectorAll('[role="group"][aria-label="Price currency"]').length, 1);
+  assert.equal(container.querySelectorAll('select[aria-label="Price currency"]').length, 1);
   await send(9, summary);
+  assert.equal(tradeCue()?.textContent, "Buy 1\u00a0SUI", "the first receipt is immediate");
   await send(10, after);
-  assert.deepEqual(figures(), ["1,500SUI", "50%", 50, "—", "$2M"]);
+  await send(9, summary);
+  await waitFor(() => figures()[1] === "50%", "a burst finishes on the newest valid summary", 1500);
+  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
   const firstAge = tradeAge();
   assert.equal(container.querySelector('[aria-label="Price chart"] [data-chart-last-trade]:not([data-chart-last-trade="headline"])'), null);
   assert.equal(firstAge?.getAttribute("datetime"), tradeIso);
@@ -256,7 +278,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await send(9, summary);
   await send(10, summary);
   assert.equal(tradeAge(), firstAge);
-  assert.deepEqual(figures(), ["1,500SUI", "50%", 50, "—", "$2M"]);
+  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
   // Equal-size trades preserve the inline age element when figures stay the same.
   await send(11, after);
   assert.equal(tradeAge()?.getAttribute("datetime"), firstAge!.getAttribute("datetime"));
@@ -269,9 +291,9 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await send(13, { ...summary, pool_id: otherId, pool_key: `blast_curve:${otherId}` });
   await send(14, curvePoolSummary("migrated"));
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint: null } } });
-  assert.deepEqual(figures(), ["1,500SUI", "50%", 50, "—", "$2M"]);
+  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
   await render({ ...page });
-  assert.deepEqual(figures(), ["1,500SUI", "50%", 50, "—", "$2M"]);
+  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint } } });
   assert.deepEqual(figures(), baseline);
   assert.equal(tradeAge(), secondAge, "confirming history preserves the observed buy");
@@ -288,6 +310,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(animations.all.length, 0, "catch-up can change the figures without cueing any of them");
   await act(async () => listener.live(true));
   await send(16, after);
+  await waitFor(() => figures()[1] === "50%", "live figures resume after catch-up", 1500);
   assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
   assert.equal(tradeCue()?.textContent, "Buy 1\u00a0SUI");
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint: checkpoint + 1 } } });
@@ -297,8 +320,10 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(animations.all.length, whileDelayed, "late receipts behind the page stay quiet");
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint: null } } });
   await send(17, summary);
+  await waitFor(() => figures()[1] === baseline[1], "the valid receipt replaces the prior summary", 1500);
   assert.deepEqual(figures(), baseline, "a rejected stale receipt cannot consume the cursor of a later valid trade");
   await send(18, summary, CURVE_POOL_KEY, 500_000_000_000n);
+  await waitFor(() => tradeCue()?.textContent === "Buy 500\u00a0SUI", "the trailing trade drives the cue", 1500);
   assert.equal(tradeCue()?.textContent, "Buy 500\u00a0SUI");
   assert.equal(tradeCue()?.getAttribute("data-large"), "true", "the current rate values a 500 SUI buy at $1,000");
   await act(async () => setShellPref("amountsHidden", true));
@@ -307,6 +332,15 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
   assert.equal(tradeAge()?.getAttribute("title"), tradeTitle, "hiding amounts keeps the exact trade time inspectable");
   await act(async () => setShellPref("amountsHidden", false));
+  // Same page, same checkpoint. The sell is newer even when the buy is delivered again.
+  await send(19, after);
+  await waitFor(() => figures()[2] === "50", "a buy advances the bonding bar", 1500);
+  const sold = { ...after, inputs: { ...after.inputs, quote_reserve: "1200000000000" } };
+  await send(20, sold, CURVE_POOL_KEY, 300_000_000_000n, "sell");
+  await send(19, after);
+  await waitFor(() => figures()[2] === "40", "a sell lowers bonding without a page read", 1500);
+  assert.deepEqual(figures().slice(0, 3), ["1,800SUI left", "40%", "40"]);
+  assert.equal(tradeCue()?.getAttribute("data-solid-activity"), "sell");
   const graduated = coinScreenFixture("migrated");
   const venueCheckpoint = graduated.venue?.provenance?.checkpoint;
   assert.ok(venueCheckpoint != null);
@@ -331,10 +365,10 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(tradeAge(), null, "an unrelated venue trade stays silent");
   await swap(21, "sell");
   assert.deepEqual(headlines(), ["—", "$37.2K"]);
-  await act(async () => findCurrency("USD").click());
+  await choose("usd");
   assert.equal(chartCurrency(), "USD 2");
   assert.equal(price(), "—");
-  await act(async () => findCurrency("SUI").click());
+  await choose("quote");
   const sellAge = tradeAge();
   assert.equal(sellAge?.getAttribute("datetime"), tradeIso);
   const sellCue = tradeCue();
@@ -343,12 +377,15 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(tradeAge(), sellAge);
   assert.equal(tradeCue(), sellCue, "a second receipt for the same swap cannot flash twice");
   await swap(22, "buy", VENUE_POOL_KEY, checkpoint, "0.6", "38100");
+  await swap(21, "sell");
+  await waitFor(() => headlines()[1] === "$38.1K", "a late swap cannot displace the pending swap", 1500);
   assert.deepEqual(headlines(), ["—", "$38.1K"]);
   await swap(21, "sell");
   assert.deepEqual(headlines(), ["—", "$38.1K"], "a late swap in the same checkpoint cannot undo both figures");
   assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
   assert.equal(tradeCue()?.getAttribute("data-solid-activity"), "buy");
   await swap(23, "buy", VENUE_POOL_KEY, checkpoint, "0.7", null);
+  await act(async () => listener.live(false));
   assert.deepEqual(headlines(), ["—", undefined], "a missing USD rate cannot label an older cap as current");
   assert.ok(graduated.venue);
   await render({ ...graduated, venue: { ...graduated.venue, provenance: { ...graduated.venue.provenance!, checkpoint } } });
@@ -356,12 +393,12 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await act(async () => listener.live(false));
   assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso, "the latest venue trade stays readable across the disconnect");
   assert.equal(tradeCue()?.textContent, "BluefinBuy 1\u00a0SUI", "the latest venue trade stays readable across the disconnect");
-  await act(async () => findCurrency("USD").click());
+  await choose("usd");
   await act(async () => {
     client.setQueryData(priceQuery(ask).queryKey, null);
   });
-  await waitFor(() => findCurrency("USD").disabled, "USD is unavailable when its rate disappears");
-  assert.equal(findCurrency("SUI").getAttribute("aria-pressed"), "true");
+  await waitFor(() => selector().querySelector<HTMLOptionElement>('option[value="usd"]')!.disabled, "USD is unavailable when its rate disappears");
+  assert.equal(selector().value, "quote");
   assert.equal(chartCurrency(), "SUI");
   assert.equal(price(), "—");
 });
@@ -398,8 +435,13 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
     else Reflect.deleteProperty(globalThis, "WebSocket");
     client.clear();
   });
+  const coin = read.data.launch.coinType;
+  client.setQueryData([...queryKeys.home.all, "market", coin, "returns"], {
+    ...fixtureCoinMarket({ coin_type: coin }), price_as_of_ms: 1, open_7d_usd: "0.001", launch_usd: "0.0005",
+  });
+  t.after(() => publishChartPrice(CURVE_POOL_KEY, null));
   const unknown = { ...page, coin: { ...page.coin, data: { ...page.coin.data, stats: { ...page.coin.data.stats, holders: null } } } };
-  const slots = { activity: null, chart: <ChartCurrencyProbe />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <><ChartCurrencyProbe /><CoinReturnStrip active="all" onRange={() => {}} /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(
     <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
       <QueryProvider client={client}>
@@ -416,25 +458,41 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
   assert.equal(rate(), "USD 2", "the 60 s read stands in before the stream's first price");
   // A quiet coin's replayed frame sits at or before the page's read: its 24h move still shows, since the read has none.
   const quiet = read.provenance.checkpoint!;
-  const row = () => container.querySelector('[class*="marketPrice"]')?.textContent ?? "";
+  const row = () => container.querySelector('[data-return-window="24h"]')?.textContent ?? "";
   await act(async () => {
     for (const listener of listeners) {
       listener.state("live");
       listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint: quiet, timestamp_ms: Date.now(), cursor: `${quiet}:0:0:0`, provenance: {}, market: { change_24h_bps: "1250" } });
     }
   });
-  await waitFor(() => /\+12\.50%/.test(row()), "the replayed frame's 24h move", 5_000);
+  await waitFor(() => /\+12\.5%/.test(row()), "the replayed frame's 24h move", 5_000);
   const checkpoint = read.provenance.checkpoint! + 5;
   const quoteKey = coinKey(quote);
   assert.ok(quoteKey);
+  const close = (price: string, offset: number) => act(async () => publishChartPrice(CURVE_POOL_KEY, {
+    provenance: { ...read.provenance, timestampMs: Date.now(), checkpoint: checkpoint + offset },
+    poolKey: CURVE_POOL_KEY, price, cursor: null,
+  }));
+  const move = (range: string) => container.querySelector(`[data-return-window="${range}"]`)?.getAttribute("aria-label") ?? "";
+  await close("1", 0);
+  assert.match(move("7d"), /\+100(\.0+)?%/);
+  assert.match(move("all"), /\+300(\.0+)?%/);
+  await close("0.5", 1);
+  assert.match(move("all"), /\+100(\.0+)?%/);
   await act(async () => {
     for (const listener of listeners) {
-      listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, holders: 1_204 });
+      listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, holders: 1_204,
+        windows: { "1h": { change_bps: "310" }, "6h": { change_bps: "-720" } },
+        volume_24h: { usd: "42000", usd_complete: true },
+      });
       listener.state("live");
       listener.prices?.({ checkpoint, prices: [{ coin_type: quoteKey, usd_price: "3.42", as_of_ms: Date.now() }] });
     }
   });
   await waitFor(() => /Holders1,204/.test(progress()), "the stream's holder count", 5_000);
+  assert.match(container.querySelector('[data-return-window="1h"]')?.textContent ?? "", /\+3\.10%/);
+  assert.match(container.querySelector('[data-return-window="6h"]')?.textContent ?? "", /[−-]7\.20%/);
+  assert.match(progress(), /24h volume\$42K/);
   await waitFor(() => rate() === "USD 3.42", "the stream's quote price", 5_000);
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   await act(async () => {
@@ -556,13 +614,17 @@ test("the market cap leads in USD whichever currency the price line shows", asyn
   assert.equal(label(), "Market cap");
   assert.equal(lead(), "$2M");
   assert.equal(small(), "Price $0.002");
-  const sui = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent === "SUI")!;
-  await act(async () => sui.click());
+  const fdv = () => [...container.querySelectorAll("dt")].find(label => label.textContent === "FDV")?.nextElementSibling?.textContent;
+  assert.equal(fdv(), "$2M", "the chart close also prices total supply");
+  await priceCurrency(container).choose("quote");
   assert.equal(lead(), "$2M");
   assert.match(small()!, /^Price 0\.001\s*SUI$/);
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, poolKey: CURVE_POOL_KEY, cursor: null, price: "1.5" }));
+  assert.equal(lead(), "$3M");
+  assert.equal(fdv(), "$3M", "FDV stays in dollars and follows the chart while the unit price is in SUI");
 });
 
-test("a bonding page shows the day move once in its header and keeps space only while it is pending", async (t) => {
+test("a bonding page keeps one day tile across pending, missing and streaming prices", async (t) => {
   const page = { ...coinScreenFixture("live"), launchId: "move-slot-launch" };
   assert.ok(page.curve.state === "available");
   const read = page.curve;
@@ -596,7 +658,7 @@ test("a bonding page shows the day move once in its header and keeps space only 
     publishChartPrice(CURVE_POOL_KEY, null);
     client.clear();
   });
-  const slots = { activity: null, chart: <div>Chart fixture</div>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <CoinReturnStrip active="all" onRange={() => {}} />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(
     <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
       <QueryProvider client={client}>
@@ -606,7 +668,7 @@ test("a bonding page shows the day move once in its header and keeps space only 
       </QueryProvider>
     </AppRouterContext>,
   ));
-  const footMove = () => container.querySelector("[data-coin-chart-header] [class*='priceChange']");
+  const footMove = () => container.querySelector("[data-return-window='24h']");
   assert.equal(container.querySelector("[data-chart-foot] [class*='priceChange']"), null);
   const lead = () => container.querySelector('[class*="marketPrice"] strong')?.textContent;
   const frame = (checkpoint: number, market: Record<string, unknown>) => act(async () => {
@@ -617,9 +679,9 @@ test("a bonding page shows the day move once in its header and keeps space only 
   });
   // The rate is still read: the cap is a dash, and Home's known move shows beside it.
   assert.equal(lead(), "—");
-  await waitFor(() => /^\+8\.00% 24h price$/.test(footMove()?.textContent ?? ""), "Home's move while the rate is read", 5_000);
+  await waitFor(() => /^1D\+8\.00%$/.test(footMove()?.textContent ?? ""), "Home's move while the rate is read", 5_000);
   assert.equal(footMove()?.getAttribute("data-held"), null);
-  // The rate lands; a coin Home does not list has no move until the stream's first frame: its slot waits unseen.
+  // The rate lands; a coin Home does not list has no move until the stream's first frame: its return waits.
   await act(async () => {
     client.setQueryData<SocialPriceHistory | null>(priceQuery({ kind: "coin", id: quote, window: "1h" }).queryKey, () => ({
       presale_id: null, coin_type: quote, tier: "5m", from_ms: 0, points: [],
@@ -628,11 +690,11 @@ test("a bonding page shows the day move once in its header and keeps space only 
     }));
     homeRead([]);
   });
-  await waitFor(() => footMove()?.getAttribute("data-held") === "true", "the held slot before the first frame", 5_000);
-  // A frame that knows there is no day's move: the slot goes, nothing holds space for it.
+  await waitFor(() => footMove()?.textContent === "1D—", "the held slot before the first frame", 5_000);
+  // A frame that knows there is no day's move: keep the same dash.
   const at = read.provenance.checkpoint! + 2;
   await frame(at, { change_24h_bps: null });
-  await waitFor(() => footMove() === null, "no slot for a known-absent move", 5_000);
+  await waitFor(() => footMove()?.textContent === "1D—", "keep the shortcut for a known-absent move", 5_000);
   await frame(at + 1, { change_24h_bps: "500" });
-  await waitFor(() => /^\+5\.00% 24h price$/.test(footMove()?.textContent ?? ""), "the streamed move", 5_000);
+  await waitFor(() => /^1D\+5\.00%$/.test(footMove()?.textContent ?? ""), "the streamed move", 5_000);
 });

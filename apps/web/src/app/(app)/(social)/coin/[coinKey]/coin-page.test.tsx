@@ -356,7 +356,9 @@ test("WP2: the server reads keyed blast-infra; the browser's market slots are ha
     assert.ok(!props.includes(fixture.origin), `${slot}: ${props.slice(0, 200)}`);
     assert.ok(!props.includes(TEST_BLAST_INFRA_KEY), slot);
   }
-  assert.deepEqual(terminal.props.holders.props.market, { expected: null });
+  // Holders is handed no blast-infra at all, not even the expected deployment: the tape reads this
+  // app's own social holders route, so there is no origin on the slot for a leak to come from.
+  assert.deepEqual(Object.keys(terminal.props.holders.props), ["page"]);
 });
 
 test("a blast-infra outage keeps a known launch's page instead of a 404", async () => {
@@ -454,7 +456,8 @@ test("the confirmed coin route is ready while entry chart and activity reads wai
   }
 });
 
-test("a direct link's chart interval and range reach the chart, so a reload reads the same history", async () => {
+test("a direct link's chart interval and range reach the chart, so a reload reads the same history", async (t) => {
+  t.mock.method(Date, "now", () => 1_790_200_000_000 + 22 * 86_400_000);
   Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
   const chart = async (search: Record<string, string>) => {
     const element = (await CoinPage(params(COIN_FIXTURE.launchId, search))) as ReactElement;
@@ -467,17 +470,18 @@ test("a direct link's chart interval and range reach the chart, so a reload read
     assert.equal(details, null);
     // A failed read preserves the age-based overview, rather than inventing activity.
     const plain = await chart({ interval: "bogus" });
-    assert.deepEqual(plain.props.controls, { interval: "15m", range: "all" }, "a failed chart read keeps the chosen default");
-    assert.deepEqual((await chart({ range: "all" })).props.controls, { interval: "15m", range: "all" });
+    assert.deepEqual(plain.props.controls, { interval: "1h", range: "all" }, "a failed chart read keeps the chosen default");
+    assert.deepEqual((await chart({ range: "all" })).props.controls, { interval: "1h", range: "all" });
     assert.deepEqual((await chart({ range: "live", interval: "1h" })).props.controls, { interval: "1s", range: "live" });
     Object.assign(fixture.state, { indexed: "live", fresh: "live" });
-    assert.deepEqual((await chart({})).props.controls, { interval: "15m", range: "all" });
+    assert.deepEqual((await chart({})).props.controls, { interval: "1h", range: "all" });
   } finally {
     Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok", venue: "ok" });
   }
 });
 
-test("fresh graduated entries start with an overview and a linked range stays", async () => {
+test("fresh graduated entries start with an overview and a linked range stays", async (t) => {
+  t.mock.method(Date, "now", () => 1_790_200_000_000 + 22 * 86_400_000);
   // Old trades remain in the opening overview; an explicit 24-hour link remains bounded.
   Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
   (globalThis as { coinPageMarket?: string }).coinPageMarket = fixture.origin;
@@ -486,7 +490,7 @@ test("fresh graduated entries start with an overview and a linked range stays", 
     return terminalOf<{ chart: ReactElement<{ controls: ChartControls }> }>(element).props.chart;
   };
   try {
-    assert.deepEqual((await chart({})).props.controls, { interval: "15m", range: "all" }, "the unsaved default retains recent price structure");
+    assert.deepEqual((await chart({})).props.controls, { interval: "1h", range: "all" }, "the unsaved default retains recent price structure");
     assert.deepEqual((await chart({ range: "24h" })).props.controls, { interval: "15m", range: "24h" }, "a linked range is what the link asked for");
   } finally {
     delete (globalThis as { coinPageMarket?: string }).coinPageMarket;
@@ -523,13 +527,13 @@ test("the first quiet saved chart retains verified older trades, while a linked 
   };
   try {
     const saved = await chart({});
-    assert.deepEqual(saved.controls, { range: "all", interval: "15m" });
+    assert.deepEqual(saved.controls, { range: "all", interval: "1m" });
     assert.equal(saved.snapshot.key, chartKey(saved.controls));
     const from = chartRequest({ range: "1h", interval: "1m" }, now).from!;
     const candles = saved.snapshot.pools.flatMap(([, read]) => read.page?.candles ?? []);
     assert.ok(candles.some((candle) => candle.bucketStart < from && candle.volumeQuote > 0n), "older trades are real data");
     assert.ok(candles.some((candle) => candle.bucketStart >= from && candle.volumeQuote > 0n), "recent trades are retained");
-    assert.deepEqual(intervals, new Set(["1m", "15m"]));
+    assert.deepEqual(intervals, new Set(["1m"]));
 
     intervals.clear();
     const linked = await chart({ range: "1h" });
@@ -633,7 +637,9 @@ test("the Blast coin page uses quote and venue icons, preserves cover and links,
   const document = JSDOM.fragment(html);
   const identity = document.querySelector("[data-coin-identity]");
   assert.equal(identity?.querySelector("h1 .ticker")?.textContent, "$FROGGY");
-  assert.equal(identity?.querySelector(".status")?.textContent, "Bonding");
+  const progress = document.querySelector('[role="progressbar"][aria-label="Bonding progress"]');
+  assert.equal(progress?.getAttribute("aria-valuenow"), "8.66");
+  assert.match(words, /8[.]7% bonded 2,740 SUI left of 3,000 SUI to graduate/);
   assert.match(words, /Created by creator\.sui/);
   assert.match(words, /A permanent launch/);
   assert.match(html, /https:\/\/example.com\/cover.webp/);

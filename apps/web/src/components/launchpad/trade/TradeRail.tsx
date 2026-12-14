@@ -1,5 +1,6 @@
 "use client";
 
+import { useTradeSideRequest } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { TradeDirectionTabs } from "./TradeDirectionTabs.tsx";
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -13,7 +14,7 @@ import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { compactTradeText, tradePresetAmount } from "./trade-display.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -38,6 +39,7 @@ import swapStyles from "#web/components/social/coins/coins.module.css";
 import { AMOUNT_REFUSALS, parseFormattedAtomic, parseTradeAmount } from "./amount";
 import type { TradeDirection } from "./curve-adapter";
 import { unresolvedTrade } from "./curve-trade-provider-model";
+import { useConfirmedBondPreview, usePublishBondPreview } from "./BondPreview.tsx";
 import type { IndicativeEstimate } from "./curve-trade-rail-model";
 import type { QuoteAsset } from "./quote-asset";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
@@ -329,6 +331,9 @@ export function TradeRail<Input extends TradeInput>({
   const state = { buy, sell }[direction];
   const controller = session.controllers[direction];
   const unresolved = unresolvedTrade({ buy, sell });
+  useTradeSideRequest(side => {
+    if (!unresolved && direction !== side) session.setDirection(side);
+  });
   const blockedByOther =
     unresolved !== null && unresolved.direction !== direction;
   const amountAsset = direction === "buy" ? payAsset ?? asset : asset;
@@ -346,6 +351,7 @@ export function TradeRail<Input extends TradeInput>({
   const rate = curveRate(state.input.amount, amountAsset, asset, direction, received);
   const hasQuote = Boolean(venue) || preview?.minimumAtomic !== undefined;
   const canReview = canReviewTrade(ready, paymentReady, amount.valid, unresolved === null, hasQuote);
+  usePublishBondPreview(shownEstimate?.bond, canReview, state.phase);
   const payment = paymentNotes(paymentReady, paymentNote);
   const action = <TradeAction
     state={state}
@@ -438,8 +444,7 @@ function TradeOptions({ compactSell, holdSellNote, direction, venue, estimate, b
   const slippage = <SlippageChoices bps={bps} disabled={disabled} onChange={setSlippage} />;
   if (compactSell) return <SellQuote {...estimate} bps={bps} slippage={slippage} />;
   return <>
-    <span aria-hidden="true" className={styles.label}>{SLIPPAGE_LABEL}</span>
-    {slippage}
+    <SlippageDisclosure bps={bps}>{slippage}</SlippageDisclosure>
     <TradeEstimate {...estimate} />
     <CurveSellNote direction={direction} hold={holdSellNote} venue={venue} asset={estimate.asset} />
   </>;
@@ -457,6 +462,17 @@ function dockTradePhase(phase: ActionState<unknown>["phase"]) {
 
 function paymentNotes(ready: boolean, note: ReactNode) {
   return ready ? { details: note, notice: null } : { details: null, notice: note };
+}
+
+function SlippageDisclosure({ bps, children }: Readonly<{ bps: bigint; children: ReactNode }>) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return <div className={styles.sellQuote}>
+    <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.sellSettings} onClick={() => setOpen(!open)} variant="ghost">
+      <span>{SLIPPAGE_LABEL}</span><span>{bpsPercent(bps)}</span>
+    </DisclosureButton>
+    <Collapse id={id} open={open}>{children}</Collapse>
+  </div>;
 }
 
 function SlippageChoices({ bps, disabled, onChange }: Readonly<{ bps: bigint; disabled: boolean; onChange: (bps: bigint) => void }>) {
@@ -576,8 +592,8 @@ function TradeAmount<Input extends TradeInput>({
           </AmountFit>
           {paymentControl ?? <AmountUnit coin={units.pay} />}
         </div>
+        <TradeAmountPresets ready={ready} amount={amount} state={state} controller={controller} />
       </FieldGroup>
-      <TradeAmountPresets ready={ready} amount={amount} state={state} controller={controller} />
       <TradeReceive asset={receiveAsset} unit={units.receive} received={received} buying={amount.buying} compactSell={compactSell} />
     </div>
   );
@@ -738,10 +754,12 @@ function SellQuote({ preview, price, rate, asset, paymentNote, bps, slippage }: 
 function QuoteFacts({ preview, asset, className, compact }: Readonly<{
   preview?: IndicativeEstimate | null; asset: Asset | null; className: string; compact?: boolean;
 }>) {
+  const bonded = useConfirmedBondPreview(preview?.bond);
   if (!preview) return null;
   const facts = [
     ["Minimum receive", preview.minimum],
     [compact ? "Fee" : "Trade fee", preview.detail ?? (compact ? undefined : null)],
+    ["Bonded after buy", bonded],
     ["Refund", preview.refund],
     ["Burned", preview.burn],
   ] as const;

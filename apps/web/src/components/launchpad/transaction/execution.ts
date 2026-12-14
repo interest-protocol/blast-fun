@@ -137,7 +137,7 @@ function hasCompletionEvidence(
 ): boolean {
   if (completion.kind === "check") {
     try {
-      return completion.check({ digest: transaction.digest, status: transaction.status, events: transaction.events ?? [] });
+      return completion.check({ digest: transaction.digest, status: transaction.status, events: eventEntries(transaction, checkpoint) });
     } catch {
       return false;
     }

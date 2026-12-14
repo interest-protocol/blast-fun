@@ -22,6 +22,8 @@ type Kind = "spacing" | "offset" | "layout" | "size" | "line-height" | "radius" 
 
 /** Custom properties by kind. A custom property with a length that is not listed fails: give it a kind. */
 const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
+  [/^--coin-chart-heading-inset$/, "spacing"],
+  [/^--coin-banner$/, "layout"],
   [/^--blast-(space-\d+|gutter)$/, "spacing"],
   [/^--(pad|px|py|gap|sheet-px|page-gutter|phone-gutter|shell-page-inline|control-pad(-start|-end|-block)?|control-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|lead|rail-footer-(padding|control-gap|glyph-inset))$/, "spacing"],
   [/^--(pop-[rltb]|pin-top|lane-header-top|coin-post-quantum-(hit-block|link-margin))$/, "offset"],

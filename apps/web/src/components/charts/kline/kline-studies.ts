@@ -1,17 +1,15 @@
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
-import { capText, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
+import { capText, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
 
+export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
 export const BLAST_FLOOR_VOLUME = "blastFloorVolume";
 /** The price axis in USD market cap: the last-price mark and the crosshair read like the headline ($84.2K). */
 export const BLAST_MARKET_CAP_AXIS = "blastMarketCap";
 /** Per-token USD price with the same precision as the regular price axis. */
 export const BLAST_USD_PRICE_AXIS = "blastUsdPrice";
-/** "Graduated" at 11 px with its 4 px side padding, a little over its measured 60 px. */
-const GRADUATED_CHIP_WIDTH = 64;
-
 /** Text styles for a label drawn straight on the plot, in the axis colour. */
 function plainText(chart: Chart) {
   const { color, family } = chart.getStyles().yAxis.tickText;
@@ -27,6 +25,37 @@ export type FloorVolumeColors = Readonly<{ up: string; down: string; flat: strin
 export function registerStudies() {
   if (registered) return;
   registered = true;
+
+  // The time scale compresses inactive buckets. Join only separated prices, behind the
+  // candles, without changing either fill, manufacturing volume or crossing graduation.
+  registerIndicator<unknown, unknown, number | undefined>({
+    name: BLAST_CONTINUITY,
+    precision: 16,
+    figures: [],
+    calc: () => [],
+    createTooltipDataSource: () => ({ name: "", calcParamsText: "", features: [], legends: [] }),
+    draw: ({ ctx, chart, indicator, xAxis, yAxis }) => {
+      const bars = chart.getDataList();
+      const { realFrom, realTo } = chart.getVisibleRange();
+      const migration = indicator.extendData;
+      ctx.save();
+      ctx.strokeStyle = chart.getStyles().yAxis.tickText.color;
+      ctx.globalAlpha = .65;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = Math.max(1, realFrom); i < Math.min(realTo, bars.length); i++) {
+        const before = bars[i - 1];
+        const after = bars[i];
+        if (!before || !after || (migration !== undefined && before.timestamp < migration && after.timestamp >= migration)) continue;
+        if (before.high >= after.low && before.low <= after.high && before.high !== before.low && after.high !== after.low) continue;
+        ctx.moveTo(xAxis.convertToPixel(i - 1), yAxis.convertToPixel(before.close));
+        ctx.lineTo(xAxis.convertToPixel(i), yAxis.convertToPixel(after.open));
+      }
+      ctx.stroke();
+      ctx.restore();
+      return true;
+    },
+  });
 
   // A phone's volume: faint bars on the price pane's floor, each its share of the tallest bar in view, up to
   // FLOOR_VOLUME_SHARE of the pane. It has no figures, so it never widens the price axis; the price pane's
@@ -80,12 +109,12 @@ export function registerStudies() {
     },
     // The event's name sits on the time axis, as charting apps mark events, clear of the candles, price marks and legends.
     // Near either edge the chip slides inward, so it is never cut.
-    createXAxisFigures: ({ chart, coordinates, bounding }) => {
+    createXAxisFigures: ({ chart, coordinates, bounding, xAxis }) => {
       const x = coordinates[0]?.x;
       if (x === undefined || x < 0 || x > bounding.width) return [];
       const styles = chart.getStyles();
-      const half = GRADUATED_CHIP_WIDTH / 2;
-      const at = Math.min(Math.max(x, half), bounding.width - half);
+      const at = graduationLabelX(x, bounding.width, xAxis?.getTicks() ?? []);
+      if (at === null) return [];
       return [{ type: "text", attrs: { x: at, y: 4, text: "Graduated", align: "center", baseline: "top" }, styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2, borderRadius: 2 }, ignoreEvent: true }];
     },
   });
