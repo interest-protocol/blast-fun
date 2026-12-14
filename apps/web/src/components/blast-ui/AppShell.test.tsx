@@ -252,6 +252,8 @@ test("the phone bar is Home, Swap, a raised Launch, Search and Profile", () => {
   assert.equal(homeProfile.getAttribute("aria-haspopup"), "menu");
   assert.ok(homeProfile.querySelector(".tabAvatar .av"));
   assert.equal(navOf(shell()).querySelector('a[aria-label="Your profile"]'), null);
+  const setup = navOf(shell({ viewer: { ...KAI, callsign: null } }, "/launch"));
+  assert.equal(setup.querySelector('a[aria-label="Your profile"]')?.getAttribute("href"), "/settings");
   const visitor = navOf(shell({ signedIn: false, viewer: null }));
   assert.equal(visitor.querySelector('a[aria-label="Your profile"]')?.getAttribute("href"), "/sign-in?next=%2F");
   assert.ok(visitor.querySelector('a[aria-label="Your profile"] .tabAvatar svg'));

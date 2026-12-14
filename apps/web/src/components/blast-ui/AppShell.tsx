@@ -467,9 +467,10 @@ function shellHeaderViewer({
   viewer, signedIn, viewerLoading, headerActions, signInHref,
 }: Pick<AppShellProps, "viewer" | "signedIn" | "viewerLoading" | "headerActions" | "signInHref">) {
   const phoneLoading = Boolean(viewerLoading) || headerActions?.state === "loading" || headerActions?.state === "guest-pending";
+  const account = signedIn && !viewerLoading && (!headerActions || headerActions.state === "signed-in") ? viewer : null;
   return {
-    account: signedIn && !viewerLoading && (!headerActions || headerActions.state === "signed-in") ? viewer : null,
-    ownProfile: viewer?.callsign ? profilePath(viewer.callsign) : signedIn ? SETTINGS_PATH : signInHref,
+    account,
+    ownProfile: account?.callsign ? profilePath(account.callsign) : account ? SETTINGS_PATH : signInHref,
     phoneLoading,
     guest: !signedIn && !phoneLoading,
   };
