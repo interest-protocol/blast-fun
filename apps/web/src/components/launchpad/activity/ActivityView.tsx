@@ -551,13 +551,17 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   const { profiles, sellReturns } = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, visibility.rows.slice(0, RECENT_TRADES_LIMIT), leaving);
   usePublishWalletSellReturns(sellReturns);
   if (!rows.length) return <EmptyState icon={<SwapIcon />} title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} />;
-  return <CompactTradeList visibility={visibility} market entering={entering} leaving={leaving} slide={slide} hold={hold}>
+  return <CompactTradeList visibility={visibility} marketSide={tradeSide} entering={entering} leaving={leaving} slide={slide} hold={hold}>
     {(row, state) => <LaunchTradeRow launchId={launchId} key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
       sellReturn={row.kind === "curve_sell" ? sellReturns[row.position] : undefined}
       profile={row.actor ? profiles[traderProfileKey({ address: row.actor, timestampMs: row.timestampMs })] ?? null : null}
     />}
   </CompactTradeList>;
 });
+
+function tradeSide(row: ActivityRow) {
+  return row.kind === "curve_sell" || row.kind === "venue_sell" ? "sell" : "buy";
+}
 
 function executionFigures(row: ActivityRow, units: ActivityUnits, supply: MarketCapSupply | null | undefined) {
   const paid = exactAtoms(row.amounts.quote, units.quoteDecimals);
@@ -590,17 +594,15 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, expl
       ...executionFigures(row, units, supply),
     }}
     {...state}
-    side={row.kind === "curve_sell" || row.kind === "venue_sell" ? "sell" : "buy"}
-    trader={row.actor ? <WalletAddress address={row.actor} row={row} label="trader address" onInspect={onInspect}>{profile ? `@${profile.callsign}` : <>
-        <span className={styles.fullWallet}>{shortId(row.actor)}</span>
-        <span className={styles.shortWallet}>…{row.actor.slice(-4)}</span>
-      </>}</WalletAddress> : <span>Unknown trader</span>}
+    side={tradeSide(row)}
+    trader={row.actor ? <WalletAddress address={row.actor} row={row} label="trader address"
+      copyName={profile ? `@${profile.callsign}` : shortId(row.actor)} /> : <span className={styles.tradeWallet}>Unknown trader</span>}
     profile={profile}
     sellReturn={sellReturn}
     wallet={row.actor}
     timestampMs={row.timestampMs}
-    tokens={<ActivityAmount amount={row.amounts.meme} fee={row.fees?.meme} {...unitOf(units, "meme")} compact onInspect={onInspect} />}
-    quote={<ActivityAmount amount={row.amounts.quote} fee={row.fees?.quote} {...unitOf(units, "quote")} compact onInspect={onInspect} />}
+    tokens={<ActivityAmount amount={row.amounts.meme} fee={row.fees?.meme} {...unitOf(units, "meme")} compact iconOnly onInspect={onInspect} />}
+    quote={<ActivityAmount amount={row.amounts.quote} fee={row.fees?.quote} {...unitOf(units, "quote")} compact iconOnly onInspect={onInspect} />}
     digest={row.digest}
     explorer={explorer}
   />;

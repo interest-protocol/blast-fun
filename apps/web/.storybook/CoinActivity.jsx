@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { CoinTradingActivity } from '#web/components/social/bonding/CoinPageParts.tsx';
 import { HoldersTape } from '#web/components/blast-ui/blocks/coin/HoldersTape.tsx';
 import { TraderResults } from '#web/components/blast-ui/blocks/coin/TraderResults.tsx';
-import { CompactTradeList, CompactTradeRow, useTradeVisibility } from '#web/components/launchpad/activity/CompactTradeList.tsx';
+import { ActivityAmount, CompactTradeList, CompactTradeRow, useTradeVisibility } from '#web/components/launchpad/activity/CompactTradeList.tsx';
 import { WalletAddress } from '#web/components/launchpad/activity/WalletAddress.tsx';
 import { WalletTradesProvider } from '#web/components/launchpad/activity/wallet-trades.tsx';
 import { isTradeUnderDollar } from '#web/components/launchpad/activity/small-trades.ts';
 import { ThesesView } from '#web/components/launchpad/theses/ThesesView.tsx';
-import activity from '#web/components/launchpad/activity/Activity.module.css';
+import { shortAddress } from '@blast/core/lib/format.ts';
 import layout from '#web/components/blast-ui/blocks/coin/bonding-coin.module.css';
 
 const samples = [
@@ -32,13 +32,14 @@ function Trades() {
   const filter = useState(false);
   const [now] = useState(() => Date.now());
   const visibility = useTradeVisibility(trades, undefined, isTradeUnderDollar, filter);
-  return <WalletTradesProvider deployer={trades[1].wallet}><CompactTradeList market visibility={visibility}>
+  return <WalletTradesProvider deployer={trades[1].wallet}><CompactTradeList marketSide={row => row.side} visibility={visibility}>
     {(row, state) => <CompactTradeRow key={row.position} {...state} wallet={row.wallet} side={row.side}
       profile={row.name ? { callsign: row.name, avatarUrl: null } : null}
-      trader={<WalletAddress address={row.wallet} label="trader address">{row.name ? '@' + row.name : <><span className={activity.fullWallet}>0x2222…2222</span><span className={activity.shortWallet}>…2222</span></>}</WalletAddress>} digest={"1".repeat(32)} explorer="suiscan"
+      trader={<WalletAddress address={row.wallet} label="trader address" copyName={row.name ? '@' + row.name : shortAddress(row.wallet)} />} digest={"1".repeat(32)} explorer="suiscan"
       timestampMs={now - 10000 - trades.indexOf(row) * 65000}
-      figures={{ cap: '$3K', value: '$' + row.usd }}
-      tokens={row.amount + ' PICO'} quote={row.paid + ' SUI'} />}
+      figures={{ href: '?activity=' + row.position, cap: '$3K', value: '$' + row.usd }}
+      tokens={<ActivityAmount compact iconOnly amount={BigInt(Math.round(parseFloat(row.amount) * (row.amount.endsWith('M') ? 1e6 : 1e3)))} decimals={0} symbol="PICO" iconUrl="/blast-star-eyes-logo.png" />}
+      quote={<ActivityAmount compact iconOnly amount={BigInt(row.paid)} decimals={0} symbol="SUI" coinType="0x2::sui::SUI" />} />}
   </CompactTradeList></WalletTradesProvider>;
 }
 

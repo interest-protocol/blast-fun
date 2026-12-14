@@ -12,7 +12,7 @@ const capOwner = normalizeSuiAddress("0x2");
 const launchId = normalizeSuiAddress("0x3");
 
 registerHooks({ resolve(specifier, context, next) {
-  if (context.parentURL?.endsWith("/bonding/CreatorFees.tsx")) {
+  if (context.parentURL?.endsWith("/bonding/creator-rewards.ts")) {
     if (specifier.endsWith("/browser-rewards.ts")) {
       return {
         shortCircuit: true,

@@ -125,11 +125,21 @@ export function useTradeVisibility<Row extends { position: string }>(
   };
 }
 
+/** Count the rows being read, excluding the previous tick still animating off the list. */
+function TradeCounts<Row>({ rows, side }: Readonly<{ rows: readonly Row[]; side: (row: Row) => "buy" | "sell" }>) {
+  const buys = rows.reduce((count, row) => side(row) === "buy" ? count + 1 : count, 0);
+  const sells = rows.length - buys;
+  return <div className={styles.tradeCounts} role="group" aria-label="Trades shown">
+    <span>{buys} {buys === 1 ? "buy" : "buys"}</span>
+    <span>{sells} {sells === 1 ? "sell" : "sells"}</span>
+  </div>;
+}
+
 /** Both launch types use the same motion, focus hold and row spacing. */
 export function CompactTradeList<Row extends { position: string }>({
-  visibility, entering, leaving, slide, hold, market, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
+  visibility, entering, leaving, slide, hold, marketSide, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
 }: Readonly<{
-  market?: boolean;
+  marketSide?: (row: Row) => "buy" | "sell";
   visibility: ReturnType<typeof useTradeVisibility<Row>>;
   /** With the switch on, the read leaves trades under $1 out of the rows, so an empty list proves nothing about them. */
   filteredRead?: boolean;
@@ -170,13 +180,14 @@ export function CompactTradeList<Row extends { position: string }>({
   const lastFailure = useHeldFailure(failure, switching);
   const empty = emptyTrades({ switching, failed: failure !== undefined, onlySmall: onlySmall || (hideSmallTrades && allSmall), hidden: hideSmallTrades && filteredRead });
   return <>
-    {market ? <div className={styles.tradeColumns}>
+    {marketSide ? <div className={styles.tradeColumns}>
       <span>Side</span><span>Age</span><span>Trader</span><span>Value</span>
+      {visibleRows.length > 0 && <TradeCounts rows={visibleRows} side={marketSide} />}
       <SmallTradeSwitch compact ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
     </div> : <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />}
     {visibleRows.length ? (
       <TradeInspectContext value={onInspect}>
-        <div className={styles.tradeViewport} data-market-table={market ? "" : undefined}>
+        <div className={styles.tradeViewport} data-market-table={marketSide ? "" : undefined}>
           <ol ref={list} className={styles.tradeList} aria-label="Recent trades"
             onFocusCapture={(event) => {
               keyboardFocus.current = event.target.matches(":focus-visible");
@@ -302,25 +313,31 @@ function MarketTradeRow({ side, trader, profile, figures, sellReturn, wallet = n
   return <li className={styles.tradeRow} data-live-trade={entering ? side : undefined} data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
     <KitButton variant="text" className={styles.tradeSummary} aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
       <b data-side={side}>{side === "sell" ? "Sell" : "Buy"}</b>
-      <MarketAge at={timestampMs} />
       <span className="sr">{profile ? `@${profile.callsign}` : wallet ? `Wallet ending ${wallet.slice(-4)}` : "Unknown"}</span>
       <span className={styles.tradeValue} title={figures.value}>{figures.value}</span>
       <ControlChevron />
     </KitButton>
+    {figures.href
+      ? <Link className={styles.tradeAge} href={figures.href} prefetch={false} title="Open this trade"><MarketAge at={timestampMs} /></Link>
+      : <span className={styles.tradeAge}><MarketAge at={timestampMs} /></span>}
     <span className={styles.tradeIdentity}>
       <TraderAvatar profile={profile} wallet={wallet} compact />
       {trader}
     </span>
-    <div id={id} hidden={!open} className={styles.receipt}>
-      <dl className={styles.execution}>
-        <div><dt>{side === "sell" ? "Sold" : "Bought"}</dt><dd>{tokens}</dd></div>
-        <div><dt>{side === "sell" ? "Received" : "Paid"}</dt><dd>{quote}</dd></div>
-        <div title="Fill price × current circulating supply"><dt>Est. market cap</dt>
-          <dd>{figures.href ? <Link href={figures.href} prefetch={false} title="Open this trade">{figures.cap ?? "—"}</Link> : figures.cap ?? "—"}</dd>
+    {digest && explorer && <Transaction digest={digest} explorer={explorer} iconOnly />}
+    <div id={id} aria-hidden={!open} inert={!open} className={styles.reveal}>
+      <div className={styles.receiptClip}>
+        <div className={styles.receipt}>
+          <dl className={styles.execution}>
+            <div><dt>{side === "sell" ? "Sold" : "Bought"}</dt><dd>{tokens}</dd></div>
+            <div><dt>{side === "sell" ? "Received" : "Paid"}</dt><dd>{quote}</dd></div>
+            <div title="Fill price × current circulating supply"><dt>Market cap</dt>
+              <dd>{figures.cap ?? "—"}</dd>
+            </div>
+          </dl>
+          {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
         </div>
-      </dl>
-      {digest && explorer && <Transaction digest={digest} explorer={explorer} iconOnly />}
-      {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
+      </div>
     </div>
   </li>;
 }

@@ -19,7 +19,7 @@ export function CoinMetadataRow({ metadata, stats, showCurrency = false }: Reado
 function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadata: ReactNode; stats?: ReactNode; showCurrency: boolean }>) {
   const [open, setOpen] = useState(false);
   return <KitSheet open={open} onOpenChange={setOpen}>
-    <KitSheetTrigger render={<KitButton variant="text" size="lg" aria-label={showCurrency ? "Token details and price currency" : "Token details"}>Stats</KitButton>} />
+    <KitSheetTrigger render={<KitButton variant="text" size="lg" aria-label={showCurrency ? "Stats and price currency" : "Stats"}>Stats</KitButton>} />
     <KitSheetPopup>
       <KitSheetHeader title="Token details" />
       <div className={styles.headerDetails}>
