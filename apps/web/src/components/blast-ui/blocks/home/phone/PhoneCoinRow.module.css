@@ -7,6 +7,7 @@
   flex-wrap: wrap;
   align-items: center;
   min-inline-size: 0;
+  border-radius: var(--rd-m);
 }
 
 [data-blast-ui] .enter[data-enter="1"] {
@@ -68,61 +69,6 @@
    Positioning Buy also anchors the kit's pending spinner. */
 [data-blast-ui] .sell { display: inline-flex; }
 [data-blast-ui] .wrap .sell :global(.k-btn) { inline-size: 100%; }
-
-[data-blast-ui] .wrap .actions :is(:global(.k-btn[data-card]), :global(.k-qbuy.m-qb)) {
-  position: relative;
-  isolation: isolate;
-  inset: auto;
-  margin: 0;
-  height: auto;
-  min-block-size: 44px;
-  min-inline-size: 44px;
-  padding-inline: .25rem;
-  font-size: .75rem;
-  font-weight: 620;
-  background: none;
-  box-shadow: none;
-}
-
-[data-blast-ui] .wrap .actions :is(:global(.k-btn[data-card]), :global(.k-qbuy.m-qb))::before {
-  content: "";
-  position: absolute;
-  inset: .375rem 0;
-  z-index: -1;
-  background: color-mix(in srgb, var(--ink) 10%, var(--card));
-  box-shadow: inset 0 0 0 1px var(--hair-2);
-  border-radius: var(--rd-m);
-  opacity: 1;
-}
-
-[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) {
-  grid-column: 2;
-  min-inline-size: 3.75rem;
-  max-inline-size: 100%;
-  font-variant-numeric: tabular-nums;
-}
-
-[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb)::before { background: var(--chip); }
-[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb)::after { content: none; }
-[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true]) {
-  color: var(--pink-text);
-}
-[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true])::before {
-  background: color-mix(in srgb, var(--pink-text) 12%, var(--card));
-  box-shadow: inset 0 0 0 1px var(--pink-line);
-}
-
-/* An exact preset can need three lines including “Buy”. Keep all the digits
-   inside the same action column without taking space from Sell. */
-[data-blast-ui] .wrap .actions[data-long-amount] { max-inline-size: min(54%, 9.75rem); }
-[data-blast-ui] .actions[data-long-amount] :global(.m-qb [data-row]) {
-  font-size: .75rem;
-  padding-block: .25rem;
-  word-break: break-all;
-  text-wrap: balance;
-}
-
-[data-blast-ui] .wrap .actions[data-long-amount] > :global(.k-qbuy.m-qb)::before { inset-block: 0; }
 
 /* Reserve both second lines even when metadata or the percentage is missing.
    Title and cap have the same center, with 1.25rem below each for details. */
@@ -249,36 +195,32 @@
   place-items: center;
   padding: .125rem;
   border-radius: 50%;
-  background: var(--card-ground, #0a0a0d);
+  background: var(--card-ground);
   pointer-events: none;
 }
 
 [data-blast-ui] .rowLink:focus-visible {
-  outline: 0.125rem solid var(--focus-color, var(--c-ink, #F5F5F7));
+  outline: 0.125rem solid var(--focus-color, var(--ink));
   outline-offset: -0.125rem;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  [data-blast-ui] .row:has(> .rowLink:hover) {
-    background-color: var(--c-fill, #1D1D23);
-  }
-}
-
-[data-blast-ui] .row:has(> .rowLink:active) {
-  background-color: var(--c-fill, #1D1D23);
-}
-
+/* Paint behind the entire row without moving targets or linking the trade
+   buttons. The publication link and First buy have their own feedback too. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-blast-ui] .row:has(> .rowLink:active) {
-    transform: scale(0.99);
+  [data-blast-ui] .wrap {
+    transition: background-color var(--t1) var(--ease-std);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  [data-blast-ui] .row:has(> .rowLink:active) {
-    transform: none;
-    opacity: .7;
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .wrap:has(> .row > .rowLink:hover) {
+    background-color: var(--chip);
   }
+}
+
+[data-blast-ui] .wrap:has(> .row > .rowLink:active) {
+  background-color: var(--chip);
+  transition: none;
 }
 
 /* Keep AUTOBOTS and its publication link together on 320px screens. */
@@ -288,6 +230,4 @@
   [data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title)),
   [data-blast-ui] .row .figures > :global(.lr-mc) { font-size: .75rem; }
   [data-blast-ui] .wrap .actions { padding-inline-end: .125rem; }
-  [data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) { min-inline-size: 3.25rem; padding-inline: .125rem; }
-  [data-blast-ui] .actions :global(.m-qb [data-row]) { gap: .125rem; }
 }

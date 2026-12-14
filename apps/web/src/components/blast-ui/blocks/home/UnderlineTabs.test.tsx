@@ -6,11 +6,11 @@ import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts"
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { UnderlineTabs, useTabMotion } = await import("./UnderlineTabs.tsx");
+const { UnderlineTabs, useTabMotion } = await import("../../kit/UnderlineTabs.tsx");
 
 function Board({ phone, tab }: Readonly<{ phone: boolean; tab: string }>) {
   const shared = useTabMotion();
-  return <UnderlineTabs key={phone ? tab : "desktop"} motion={phone ? shared : undefined}
+  return <UnderlineTabs label="Test tabs" key={phone ? tab : "desktop"} motion={phone ? shared : undefined}
     tabs={["a", "b"]} names={{ a: "First", b: "Second" }} tab={tab} onTab={() => {}} />;
 }
 

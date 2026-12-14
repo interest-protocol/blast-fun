@@ -20,6 +20,7 @@ import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.
 import { CREATE_DRAFT_ID_PATTERN } from "@blast/core/modules/social/contracts/create.ts";
 import {
   LAUNCH_RECIPIENT_CAPABILITY,
+  LAUNCH_PROGRESS_CAPABILITY,
   LAUNCH_DRAFT_BODY_LIMIT_BYTES,
   LAUNCH_DRAFT_LIMIT,
   LAUNCH_PUBLISH_STEPS,
@@ -237,6 +238,15 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     };
   }
 
+  function progressStep(saved?: LaunchStepPlan) {
+    if (!saved) return undefined;
+    return {
+      digest: saved.digest,
+      package: saved.plan.launchpad_original_package_id,
+      corePackage: saved.plan.core_original_package_id,
+    };
+  }
+
   async function ownedDraft(context: Context): Promise<LaunchDraftRow> {
     const row = await read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftIdOf(context.request), supportsCreatorRecipient(context.request)));
     if (!row) throw new SocialRouteError("not_found");
@@ -378,7 +388,18 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
     draft: Object.freeze({
       GET: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_READ_ROUTE, bucket: "social_read" }, async (context) => {
-        const body = await timed("social.launch", async () => respond(await ownedDraft(context)), { operation: "read" }, { sampleRate: 0.1 });
+        const body = await timed("social.launch", async () => {
+          const row = await ownedDraft(context);
+          const draft = await respond(row);
+          const requested = new URL(context.request.url).searchParams.get(LAUNCH_PROGRESS_CAPABILITY) === "1";
+          if (!requested || !row.publication || row.publishedLaunchId) return draft;
+          const { creator, steps } = row.publication;
+          return { ...draft, launch_progress: {
+            creator,
+            publish_coin: progressStep(steps.publish_coin),
+            create_launch: progressStep(steps.create_launch),
+          } } satisfies LaunchDraftResponse;
+        }, { operation: "read" }, { sampleRate: 0.1 });
         return context.json(body);
       }),
 

@@ -4,10 +4,10 @@
  * saturation following the fill (0 at empty, 100 from 90%) and the lightness easing from 62% to 56%.
  * The server renders no inline style, so each whole saturation has its own rule.
  */
-.tile[data-tone="violet"] { --k-tile-bg: rgba(169,152,255,0.16); --k-tile-fg: var(--c-violet-ink,#C9BEFF); }
-.tile[data-tone="cyan"] { --k-tile-bg: rgba(95,214,242,0.14); --k-tile-fg: var(--c-cyan-ink,#9BE5F7); }
-.tile[data-tone="warn"] { --k-tile-bg: rgba(244,192,99,0.14); --k-tile-fg: var(--c-warn,#F4D08F); }
-.tile[data-tone="neutral"] { --k-tile-bg: rgba(var(--c-fg-rgb,255,255,255),0.08); --k-tile-fg: var(--c-ink-2,#D1D1D6); }
+.tile[data-tone="violet"] { --k-tile-bg: var(--violet-16); --k-tile-fg: var(--board-violet-ink); }
+.tile[data-tone="cyan"] { --k-tile-bg: var(--cyan-14); --k-tile-fg: var(--board-cyan-ink); }
+.tile[data-tone="warn"] { --k-tile-bg: var(--gold-14); --k-tile-fg: var(--warn); }
+.tile[data-tone="neutral"] { --k-tile-bg: var(--board-tint-8); --k-tile-fg: var(--ink-2); }
 
 /* The brand owns its silhouette once decoded. */
 :global([data-blast-ui]) .tile[data-brand-shape][data-brand-ready] { background: none; }
@@ -126,8 +126,8 @@
  * the art is white wherever the board draws it (rich row, grid card, swap dialog).
  */
 .face.face[data-face] {
-  color: #fff;
-  background: radial-gradient(120% 120% at 28% 18%, rgba(255,255,255,.34), rgba(255,255,255,0) 52%), linear-gradient(150deg, hsl(var(--face) 72% 56%), hsl(calc(var(--face) + 48) 64% 26%));
+  color: var(--white);
+  background: var(--coin-art-gradient);
 }
 .face[data-face="0"] { --face: 0; }
 .face[data-face="1"] { --face: 1; }

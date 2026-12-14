@@ -47,7 +47,7 @@ function HomeReceiptDock() {
       shell.removeAttribute("data-top-receipt");
     };
   }, []);
-  return <div ref={dock}><KitToaster /></div>;
+  return <div className={styles.receiptDock} ref={dock}><KitToaster /></div>;
 }
 
 /**

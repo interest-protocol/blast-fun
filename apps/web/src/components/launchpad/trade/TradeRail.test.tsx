@@ -46,9 +46,17 @@ test("the coin trade rail uses quote marks, exact balances and shared controls w
   assert.doesNotMatch(text, /TEST_SUI|\bSUI\b|\bUSDC\b/);
   assert.match(html, /aria-label="Trade direction"/);
   assert.match(text, /Slippage tolerance 0\.5% 1% 2%/);
-  assert.match(html, /aria-label="Slippage tolerance"[^>]*role="group"/);
+  assert.match(html, /<[^>]*?(?=[^>]*aria-label="Slippage tolerance")(?=[^>]*role="radiogroup")/);
   assert.match(text, /Buy TOAD/);
   assert.equal(bridges, 0);
+});
+
+test("the selected slippage percentage reflects a nonstandard prefill", () => {
+  for (const slippageBps of [300n, 500n]) {
+    const { html } = render({ ...editing, input: { ...input, slippageBps } });
+    const checked = [...html.matchAll(/<button[^>]*aria-checked="true"[^>]*>([^<]*)<\/button>/g)];
+    assert.deepEqual(checked.map(match => match[1]), [String(slippageBps / 100n) + "%"]);
+  }
 });
 
 test("a copied TEST_SUI ticker does not receive the canonical quote alias", () => {

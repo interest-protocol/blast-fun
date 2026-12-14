@@ -77,7 +77,8 @@ test("Increase Contrast edges every surface, with the sheet's stronger ink outli
 
 test("OA-31: the gold card's glass chips turn solid in both modes", () => {
   const profile = read("../social/profile/Profile.module.css");
-  for (const query of [TRANSPARENCY, CONTRAST]) assert.ok(media(profile, query).includes(".glassChip { background: rgba(15, 14, 19, .86); }"), query);
+  assert.ok(read("./blast-ui.css").includes("--shade-86: rgba(15,14,19, 0.86);"));
+  for (const query of [TRANSPARENCY, CONTRAST]) assert.ok(media(profile, query).includes(".glassChip { background: var(--shade-86); }"), query);
 });
 
 test("the phone tab bars keep the thick fill with the thin 24px blur, and drop it in both modes", () => {

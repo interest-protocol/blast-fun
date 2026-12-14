@@ -89,7 +89,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
         wide
       >
         <KitDialogHeader title="Search" />
-        <FieldBox element="div" size="md">
+        <FieldBox element="div" size="md" surface="toolbar">
           <FieldBoxIcon htmlFor={inputId}><SearchIcon /></FieldBoxIcon>
           <FieldBoxInput
             aria-activedescendant={activeId}

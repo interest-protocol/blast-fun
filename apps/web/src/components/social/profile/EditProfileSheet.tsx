@@ -1,12 +1,13 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
-import { TextArea } from "#web/components/blast-ui/TextField.tsx";
+import { FieldInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { FileField, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { PROFILE_PICTURE_MAX_BYTES, type SocialProfileEdit, type SocialProfileEditRequest } from "@blast/core/web/contracts/profile-page.ts";
@@ -246,23 +247,21 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
       <ProfilePictureEditor canUpload={canUpload} callsign={callsign} preview={preview} openPicker={openPicker} picking={picking} choose={choose} ready={ready} canUseSource={canUseSource} canRemove={canRemove} saving={saving} setPicture={setPicture} />
       <div className={styles.field}>
         <label htmlFor="edit-profile-name">Display name</label>
-        <div className={styles.input}>
-          <input
-            aria-describedby="edit-profile-name-msg"
-            aria-invalid={bad || undefined}
-            autoComplete="nickname"
-            disabled={!ready || saving}
-            id="edit-profile-name"
-            maxLength={64}
-            onChange={(event) => setProfileText("name", event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (isEnterSubmit(event)) void save();
-            }}
-            ref={nameInput}
-            spellCheck={false}
-            value={name}
-          />
-        </div>
+        <FieldInput
+          aria-describedby="edit-profile-name-msg"
+          aria-invalid={bad || undefined}
+          autoComplete="nickname"
+          disabled={!ready || saving}
+          id="edit-profile-name"
+          maxLength={64}
+          onChange={(event) => setProfileText("name", event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (isEnterSubmit(event)) void save();
+          }}
+          ref={nameInput}
+          spellCheck={false}
+          value={name}
+        />
         <p aria-live="polite" className={styles.msg} data-tone={bad ? "bad" : undefined} id="edit-profile-name-msg">
           {nameMessage}
         </p>
@@ -290,16 +289,9 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
         </p>
       </div>
       {message ? <p className={styles.msg} data-tone="bad" role="alert">{message}</p> : null}
-      <ButtonBase aria-describedby={badBio ? "edit-profile-bio-hint" : undefined} look="widePrimary" disabled={!canSave} onClick={() => void save()}>
-        {saving ? (
-          <>
-            <span aria-hidden="true" className={styles.spin} />
-            Saving
-          </>
-        ) : (
-          "Save"
-        )}
-      </ButtonBase>
+      <KitButton aria-describedby={badBio ? "edit-profile-bio-hint" : undefined} variant="primary" size="xl" block disabled={!canSave} loading={saving} loadingLabel="Saving profile" onClick={() => void save()}>
+        {saving ? "Saving" : "Save"}
+      </KitButton>
     </Sheet>
   );
 }
@@ -429,12 +421,11 @@ function ProfilePictureEditor({ canUpload, callsign, preview, openPicker, pickin
         {canUpload ? (
           <label className={styles.epAv} onKeyDown={openPicker} tabIndex={0} title="Change picture">
             <Avatar seed={callsign} size={89} url={preview} />
-            <input
+            <FileField
               accept="image/png,image/jpeg,image/webp"
               disabled={picking}
               hidden
               onChange={(event) => void choose(event.currentTarget)}
-              type="file"
             />
             <span aria-hidden="true" className={styles.epBadge}>
               <UploadIcon />
@@ -452,14 +443,14 @@ function ProfilePictureEditor({ canUpload, callsign, preview, openPicker, pickin
           {canUseSource || canRemove ? (
             <div className={styles.epActs}>
               {canUseSource ? (
-                <ButtonBase look="smallQuiet" disabled={saving} onClick={() => setPicture({ kind: "source" })}>
+                <KitButton variant="text" size="xs" disabled={saving} onClick={() => setPicture({ kind: "source" })}>
                   Use X photo
-                </ButtonBase>
+                </KitButton>
               ) : null}
               {canRemove ? (
-                <ButtonBase look="smallQuiet" disabled={saving} onClick={() => setPicture({ kind: "none" })}>
+                <KitButton variant="text" size="xs" disabled={saving} onClick={() => setPicture({ kind: "none" })}>
                   Remove photo
-                </ButtonBase>
+                </KitButton>
               ) : null}
             </div>
           ) : null}

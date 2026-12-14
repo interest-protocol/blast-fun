@@ -27,4 +27,4 @@
 .table { width: 1084px; margin: 64px 16px 8px; will-change: transform; }
 /* The corner's services dot in the catalog: a still green dot, so no frame polls the health route. */
 .cornerDot { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; }
-.cornerDot::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--up, #2ecc71); box-shadow: 0 0 0 .3125rem color-mix(in srgb, var(--up, #2ecc71) 14%, transparent); }
+.cornerDot::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--up); box-shadow: 0 0 0 .3125rem var(--up-tint-14); }

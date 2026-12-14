@@ -15,7 +15,7 @@
   display: inline-flex;
   padding: 0.125rem;
   border-radius: 50%;
-  background: var(--card-ground, #0a0a0d);
+  background: var(--card-ground);
 }
 
 /* Wrap controls before breaking a symbol. Keep project links together on the next line. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import fadeCard from "../../../FadeCard.module.css";
 import type { ReactNode, Ref } from "react";
@@ -65,10 +65,10 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   const { frame, posts, newPosts, onShowNew } = props;
   const grid = frame === "desktop" && props.view === "grid";
   const pill = newPosts ? (
-    <Button className="np" onClick={onShowNew}>
+    <BoardAction surface="newPosts" onClick={onShowNew}>
       <UpArrowIcon form={frame} />
       {newPosts}
-    </Button>
+    </BoardAction>
   ) : null;
   const list = <PostList {...props} grid={grid} />;
   const sort = props.onSort ? (

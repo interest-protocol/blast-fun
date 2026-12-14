@@ -13,7 +13,7 @@
 
 .ok {
   opacity: 0;
-  color: var(--c-up, #3fd38b);
+  color: var(--up);
 }
 
 .icon[data-copied] > .ok {

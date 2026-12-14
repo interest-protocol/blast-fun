@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -274,7 +275,8 @@ test("R3-63: with the shell's claim path the side box claims: the refund and a l
   assert.match(text(usdSuiRefund), /Your refund 250 USDsui Claim refund/);
   assert.doesNotMatch(refund, /once the sale contract is live/, "a working claim carries no 'not yet' note");
   views[`refund:${hlcn}`] = { state: "claiming" };
-  assert.match(box("hlcn"), /aria-busy="true" aria-disabled="true"[^>]*data-claim="claim_refund" type="button"><span aria-label="Claiming"[^>]*role="status">/);
+  const claiming = JSDOM.fragment(box("hlcn")).querySelector('button[type="button"][data-claim="claim_refund"][aria-busy="true"][aria-disabled="true"]');
+  assert.ok(claiming?.querySelector('span[aria-label="Claiming"][role="status"]'));
   views[`refund:${hlcn}`] = claimSettled({ status: "failed", code: "already_claimed" });
   assert.match(
     box("hlcn"),

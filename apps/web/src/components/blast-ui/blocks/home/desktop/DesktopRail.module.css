@@ -16,7 +16,7 @@
   display: flex;
   flex-direction: column;
   gap: .25rem;
-  background: var(--c-bg, #0A0A0D);
+  background: var(--bg);
   overflow-x: clip;
   overflow-y: auto;
   scrollbar-width: none;
@@ -28,7 +28,7 @@
 .rail > * { flex-shrink: 0; }
 .rail[data-open] {
   width: 12rem;
-  box-shadow: 0 .125rem .25rem rgba(0, 0, 0, calc(.2 * var(--c-sh, 1))), 0 .75rem 2rem rgba(0, 0, 0, calc(.35 * var(--c-sh, 1))), 0 2rem 4rem rgba(0, 0, 0, calc(.3 * var(--c-sh, 1)));
+  box-shadow: 0 .125rem .25rem var(--board-shadow-20), 0 .75rem 2rem var(--board-shadow-35), 0 2rem 4rem var(--board-shadow-30);
 }
 
 /* The helmet heads the rail; "Blast" joins it when the rail opens. */
@@ -41,7 +41,7 @@
   display: flex;
   align-items: center;
   gap: .5rem;
-  color: var(--c-ink, #F5F5F7);
+  color: var(--ink);
   font-size: 1.125rem;
   font-weight: 700;
   letter-spacing: -.02em;
@@ -62,7 +62,7 @@
   display: flex;
   align-items: center;
   gap: .75rem;
-  color: var(--c-ink, #F5F5F7);
+  color: var(--ink);
   background: transparent;
   font: inherit;
   font-size: .875rem;
@@ -73,8 +73,8 @@
 }
 .nav > .ball { margin-inline: calc((1.125rem - 1.75rem) / 2); flex: none; }
 /* Beats the kit's link and button resets (`a:where([data-kit] *)` muted, `button:where(…)` its own padding, size and weight). */
-.rail .nav { padding: 0 calc((3rem - 1.125rem) / 2); color: var(--c-ink, #F5F5F7); font-size: .875rem; font-weight: 500; }
-.rail .brand { color: var(--c-ink, #F5F5F7); }
+.rail .nav { padding: 0 calc((3rem - 1.125rem) / 2); color: var(--ink); font-size: .875rem; font-weight: 500; }
+.rail .brand { color: var(--ink); }
 
 /* A name fades in once the rail has started to open, and out at once. */
 .name { opacity: 0; visibility: hidden; transform: translateX(-.25rem); transition: opacity 160ms cubic-bezier(.23, 1, .32, 1), transform 200ms cubic-bezier(.23, 1, .32, 1), visibility 0s linear 160ms; }
@@ -90,16 +90,16 @@
 .nav > svg { width: 1.125rem; height: 1.125rem; flex: none; }
 .nav > .bolt { width: .75rem; height: 1.125rem; margin-inline: calc((1.125rem - .75rem) / 2); }
 /* The foot's tools are quieter than the places. */
-.rail .nav.muted { color: var(--c-muted, #98989F); }
+.rail .nav.muted { color: var(--muted); }
 
 /* The current place: a flat tint with its icon in ink, as in the shell's rail; pink is for Launch, the action. */
 .nav[aria-current="page"] {
-  color: var(--c-ink, #F5F5F7);
-  background: color-mix(in srgb, var(--c-ink, #F5F5F7) 10%, transparent);
+  color: var(--ink);
+  background: var(--ink-tint-10);
 }
 /* Hovered, the current row keeps its tint: beats the kit's `[data-blast-ui] .nav:hover` 6% tint. */
-.rail .nav[aria-current="page"]:hover { background: color-mix(in srgb, var(--c-ink, #F5F5F7) 10%, transparent); }
-.nav[aria-current="page"] > svg { stroke: var(--c-ink, #F5F5F7); }
+.rail .nav[aria-current="page"]:hover { background: var(--ink-tint-10); }
+.nav[aria-current="page"] > svg { stroke: var(--ink); }
 
 /*
  * Launch (Jose, 2026-12-08): a quiet outlined pill whose plus is the rail's one pink, so pink means an
@@ -109,18 +109,18 @@
  */
 .rail .launch {
   margin-bottom: .75rem;
-  color: var(--c-ink, #F5F5F7);
+  color: var(--ink);
   font-weight: 600;
-  background: var(--rail-action-bg, rgba(255, 255, 255, .06));
-  box-shadow: var(--rail-action-edge, inset 0 0 0 1px rgba(255, 255, 255, .08));
+  background: var(--rail-action-bg, var(--white-6));
+  box-shadow: var(--rail-action-edge, inset 0 0 0 1px var(--white-8));
 }
-.rail .launch > svg { stroke: var(--pink-accent, #FF4C98); stroke-width: 2.4; }
+.rail .launch > svg { stroke: var(--pink-accent); stroke-width: 2.4; }
 @media (hover: hover) {
   /* Doubled class: beats the kit's `.nav:hover` tint whatever the stylesheet order. */
-  .rail .launch.launch:hover { background: var(--rail-action-bg-hover, rgba(255, 255, 255, .11)); box-shadow: var(--rail-action-ring, inset 0 0 0 1px rgba(255, 76, 152, .35)); }
+  .rail .launch.launch:hover { background: var(--rail-action-bg-hover, var(--white-11)); box-shadow: var(--rail-action-ring, inset 0 0 0 1px var(--pink-glow-35)); }
 }
 /* A press settles below rest; three classes beat the hover rule whatever the order. */
-.rail .launch.launch.launch:active { background: var(--rail-action-bg-press, rgba(255, 255, 255, .05)); }
+.rail .launch.launch.launch:active { background: var(--rail-action-bg-press, var(--white-5)); }
 /* Keyboard focus is the kit's solid ink outline (`kit.css`), as on the other rows: unlike the faint pink hover edge. */
 
 /* The profile ball: the account ball's material at 28 px. */
@@ -131,9 +131,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--c-ink-2, #D1D1D6);
-  background: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, 0.16), transparent 46%), linear-gradient(150deg, var(--c-ball-hi, #36363E), var(--c-ball-lo, #1D1D23) 70%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 1px rgba(0, 0, 0, calc(0.45 * var(--c-sh, 1))), 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, calc(0.8 * var(--c-sh, 1)));
+  color: var(--ink-2);
+  background: radial-gradient(120% 120% at 28% 18%, var(--white-16), transparent 46%), linear-gradient(150deg, var(--board-ball-hi), var(--board-ball-lo) 70%);
+  box-shadow: inset 0 1px 0 var(--white-14), inset 0 -1px 1px var(--board-shadow-45), 0 0 0 1px var(--board-tint-5), 0 .5rem 1rem -.5rem var(--board-shadow-80);
 }
 .ball > svg { width: 1rem; height: 1rem; }
 

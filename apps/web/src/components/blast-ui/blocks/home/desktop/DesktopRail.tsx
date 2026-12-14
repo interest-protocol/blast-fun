@@ -1,7 +1,7 @@
 "use client";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { Fragment, useId, useState, type ReactNode } from "react";
@@ -92,10 +92,10 @@ export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMo
         </div>
         <div className={clsx("rail-foot", styles.foot)}>
           {onFeedback ? (
-            <Button aria-haspopup="dialog" aria-label="Send feedback" className={clsx("nav press", styles.nav, styles.muted)} onClick={onFeedback}>
+            <BoardAction surface="navigation" aria-haspopup="dialog" aria-label="Send feedback" className={clsx(styles.nav, styles.muted)} onClick={onFeedback}>
               <FeedbackIcon />
               <Name>Send feedback</Name>
-            </Button>
+            </BoardAction>
           ) : feedbackHref ? (
             <Link aria-label="Send feedback" className={clsx(kitSlots.navigation, styles.nav, styles.muted)} href={feedbackHref}>
               <FeedbackIcon />
@@ -109,12 +109,12 @@ export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMo
             </Link>
           )}
           {theme ? (
-            <Button aria-label={`Theme: ${theme.current}`} className={clsx("nav press", styles.nav, styles.muted)} onClick={theme.onToggle}>
+            <BoardAction surface="navigation" aria-label={`Theme: ${theme.current}`} className={clsx(styles.nav, styles.muted)} onClick={theme.onToggle}>
               {/* kit.css shows the moon in dark and the sun in light. */}
               <MoonIcon className="th-moon" />
               <SunIcon className="th-sun" />
               <Name>Theme</Name>
-            </Button>
+            </BoardAction>
           ) : null}
           <Link aria-label="Notifications" className={clsx(kitSlots.navigation, styles.nav, styles.muted)} href={notificationsHref}>
             <BellIcon />
@@ -151,19 +151,19 @@ function RailItem({ item, active }: Readonly<{ item: DesktopRailItem; active: bo
       {content}
     </Link>
   ) : (
-    <Button aria-current={active ? "page" : undefined} aria-haspopup="dialog" aria-keyshortcuts={item.hotkey} aria-label={item.label} className={className} onClick={item.onPress}>
+    <BoardAction surface="navigation" aria-current={active ? "page" : undefined} aria-haspopup="dialog" aria-keyshortcuts={item.hotkey} aria-label={item.label} className={styles.nav} onClick={item.onPress}>
       {content}
-    </Button>
+    </BoardAction>
   );
 }
 
 function RailSound({ sound }: Readonly<{ sound: DesktopRailProps["sound"] }>) {
   if (!sound) return null;
   return (
-    <Button aria-keyshortcuts={sound.hotkey} aria-label="Sound" aria-pressed={sound.on} className={clsx("nav press", styles.nav, styles.muted)} onClick={sound.onToggle}>
+    <BoardAction surface="navigation" aria-keyshortcuts={sound.hotkey} aria-label="Sound" aria-pressed={sound.on} className={clsx(styles.nav, styles.muted)} onClick={sound.onToggle}>
       {sound.on ? <SoundIcon /> : <SoundOffIcon />}
       <Name>{sound.on ? "Sound on" : "Sound off"}</Name>
-    </Button>
+    </BoardAction>
   );
 }
 

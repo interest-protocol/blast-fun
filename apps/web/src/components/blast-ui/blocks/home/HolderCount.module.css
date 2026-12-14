@@ -6,7 +6,7 @@
   /* The icon and "9,999", the widest count before the short form. */
   inline-size: 3rem;
   min-block-size: 1rem;
-  color: var(--c-muted, #98989F);
+  color: var(--muted);
   font-size: .75rem;
   font-weight: 500;
   line-height: 1rem;
@@ -31,5 +31,5 @@
   white-space: nowrap;
 }
 
-.change[data-direction="up"] { color: var(--c-up, #3FD38B); }
-.change[data-direction="down"] { color: var(--c-down, #FF6B7E); }
+.change[data-direction="up"] { color: var(--up); }
+.change[data-direction="down"] { color: var(--down); }

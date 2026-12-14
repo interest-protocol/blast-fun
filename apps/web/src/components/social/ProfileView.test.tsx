@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -86,7 +87,9 @@ test("UI-06, KA-2: the server HTML is the public profile with no back bar: ident
   assert.doesNotMatch(html, /Unverified/);
   assert.match(html, /href="https:\/\/x\.com\/kai_x"[^>]*rel="noopener noreferrer"[^>]*target="_blank"/);
   // A visitor's Follow is the sign-in link back to /@kai.
-  assert.match(html, /<a class="btn btn-ink follow" data-gated="sign-in" href="\/sign-in\?next=%2F%40kai">Follow/);
+  const follow = JSDOM.fragment(html).querySelector('a.k-btn.follow[data-gated="sign-in"]');
+  assert.equal(follow?.getAttribute("href"), "/sign-in?next=%2F%40kai");
+  assert.equal(follow?.textContent, "Follow @kai");
   // OA-14: exactly three tiles.
   assert.deepEqual([...text(html).matchAll(/(Presales backed|Backed, now trading|Launched|PnL|Best call|Hit rate)/g)].map((m) => m[1]), ["Presales backed", "Backed, now trading", "PnL"]);
   assert.match(text(html), /PnL since launchPrivate/);
@@ -156,11 +159,9 @@ const LUCA_GOLD: ProfileScreenData["gold"] = { status: "ready", value: { total: 
 test("R3-76-AC-1 (OA-14): one's own profile: the Profile header, Edit profile (a dialog) alone (Invites and Settings live in the account menu), status; no gold card or holdings", () => {
   const html = at(<ProfileScreen data={OWN_DATA} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />, { callsign: "kai" });
   assert.match(html, /<h1[^>]*>Profile<\/h1>/);
-  // All owner actions are the shared secondary control with decorative icons; Edit opens the sheet.
-  assert.match(
-    html,
-    /<div class="profActs"><button aria-haspopup="dialog" aria-label="Edit profile"[^>]*data-ui-icon=""[^>]*><svg aria-hidden="true"[^>]*>.*?<\/svg><\/button><\/div>/,
-  );
+  const actions = JSDOM.fragment(html).querySelector(".profActs");
+  assert.equal(actions?.childElementCount, 1);
+  assert.ok(actions?.querySelector('button.k-ib[aria-haspopup="dialog"][aria-label="Edit profile"] > svg[aria-hidden="true"]'));
   assert.match(text(html), /Sharing activity/);
   // R3-04: the chip uses the one app-wide `.status` definition (Open pink, Trading neutral),
   // not a hashed module class that would miss it.

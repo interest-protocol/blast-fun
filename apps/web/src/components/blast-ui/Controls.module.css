@@ -109,7 +109,8 @@
 /* An icon-only disclosure keeps the 16px glyph at every size. */
 .button[data-ui-icon] > .disclosureIcon { --control-chevron:1rem; }
 .button:is([data-ui-variant="secondary"],[data-ui-variant="picker"],[data-ui-variant="nav"]) > .disclosureIcon { color:var(--muted); }
-.button[aria-expanded="true"] > .disclosureIcon { transform:rotate(180deg); }
+.button[aria-expanded="true"] > .disclosureIcon,
+[data-ui-disclosure][aria-expanded="true"] > :global(.ws-dtl) > .disclosureIcon { transform:rotate(180deg); }
 .summary { list-style:none; justify-content:space-between; }
 .summary::-webkit-details-marker { display:none; }
 details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }
@@ -218,46 +219,6 @@ label:has(> .checkbox:disabled) { color:var(--faint); cursor:not-allowed; }
 .checkbox:focus-visible { outline:0.125rem solid var(--control-focus) !important; outline-offset:0.125rem !important; box-shadow:inset 0 0 0 1.5px var(--muted) !important; }
 .checkbox:is(:checked,:disabled):focus-visible { box-shadow:none !important; }
 
-/* ---------- Switch (System board): a 48 × 28 pill with a 20px knob, 4px in; on is the ink track with the ground's knob. ---------- */
-.switch {
-  position:relative; display:inline-flex; flex:none; align-items:center; box-sizing:border-box; width:3rem; height:1.75rem;
-  min-width:0; min-height:0;
-  margin:0; padding:0.25rem; border:0; border-radius:62.4375rem; background:var(--hair-2);
-  vertical-align:middle; cursor:pointer; transition:background var(--t2) var(--ease-std),transform var(--t1) var(--ease-std);
-}
-.switchKnob { display:block; width:1.25rem; height:1.25rem; border-radius:50%; background:var(--ink); transition:transform var(--t2) var(--ease-std),background var(--t2) var(--ease-std); }
-.switch[aria-checked="true"] { background:var(--ink); }
-.switch[aria-checked="true"] > .switchKnob { background:var(--bg); transform:translateX(1.25rem); }
-.switch:disabled { background:var(--track); cursor:not-allowed; }
-.switch:disabled > .switchKnob { background:var(--faint); }
-.switch:focus-visible { outline:0.125rem solid var(--focus-color,var(--ink)) !important; outline-offset:0.125rem !important; box-shadow:none !important; }
-.switch:not(:disabled):active { transform:scale(.97); }
-/* Settings: keep the ink track inside the button so adjacent rows never share a tap. */
-.switch.settings {
-  width:2.75rem;
-  height:max(44px, 2.75rem);
-  padding:0;
-  justify-content:center;
-  background:transparent;
-}
-.switch.settings::before {
-  content:"";
-  position:absolute;
-  inset-inline:0;
-  height:1.75rem;
-  border-radius:inherit;
-  background:var(--hair-2);
-  transition:background-color var(--t2) var(--ease-std);
-}
-.settings > .switchKnob { position:relative; width:1.375rem; height:1.375rem; transform:translateX(-.5rem); }
-.settings[aria-checked="true"]::before { background:var(--ink); }
-.settings[aria-checked="true"] > .switchKnob { transform:translateX(.5rem); }
-.settings:disabled { opacity:.5; }
-@media (hover:hover) and (pointer:fine) {
-  .settings:not(:disabled):hover::before { background:color-mix(in srgb, var(--hair-2) 85%, var(--ink)); }
-  .settings[aria-checked="true"]:not(:disabled):hover::before { background:var(--ink-2); }
-}
-label:has(> .switch:disabled) { color:var(--faint); cursor:not-allowed; }
 
 @media (hover:hover) and (pointer:fine) {
   .button:not(:disabled,[aria-disabled="true"]):hover { background:var(--control-hover,var(--hair-2)); }
@@ -287,22 +248,17 @@ label:has(> .switch:disabled) { color:var(--faint); cursor:not-allowed; }
   .input[data-ui-size] { --control-height:44px; }
   label:has(> .checkbox) { min-height:44px; }
   /* The 28px switch keeps a 44px target. */
-  .switch:not(.settings)::after { content:""; position:absolute; inset:-8px 0; }
 }
 /* Under reduced motion a press dips instead of scaling (OA-31: transform none, opacity .7); colours still fade, the knob lands at once. */
 @media (prefers-reduced-motion:reduce) {
   .button:active { transform:none !important; }
   .button:not(:disabled,[aria-disabled="true"]):active:not(:focus-visible) { transform:none !important; opacity:.7; }
-  .settings::before, .settings > .switchKnob { transition:none; }
-  .switch:not(:disabled):active { transform:none; opacity:.7; }
 }
 @media (forced-colors:active) {
-  .button,.input,.fieldGroup,.switch { border:1px solid ButtonText; }
+  .button,.input,.fieldGroup { border:1px solid ButtonText; }
   .button:disabled { color:GrayText; border-color:GrayText; }
-  .button:focus-visible,.input:focus-visible,.checkbox:focus-visible,.switch:focus-visible { outline-color:Highlight !important; }
+  .button:focus-visible,.input:focus-visible,.checkbox:focus-visible { outline-color:Highlight !important; }
   .fieldGroup:has(.input:focus-visible) { outline:0.125rem solid Highlight !important; outline-offset:-0.125rem !important; }
   .checkbox { appearance:auto; background:revert; border:revert; color:revert; box-shadow:none; }
   .checkbox::before { display:none; }
-  .switchKnob { background:ButtonText; forced-color-adjust:none; }
-  .switch[aria-checked="true"] { background:Highlight; forced-color-adjust:none; }
 }

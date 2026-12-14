@@ -1,11 +1,10 @@
 "use client";
 
-import { actionClasses, uiSlots } from "#web/components/blast-ui/control-classes.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { personName } from "@blast/core/web/format.ts";
-import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import clsx from "clsx";
-import Link from "next/link";
 import { useState, type MouseEvent, type ReactNode } from "react";
 
 import { PencilIcon, VerifiedBadge, XLogo } from "#web/components/blast-ui/Icons.tsx";
@@ -35,14 +34,14 @@ function followActionLabel(callsign: string, following: boolean, undo: boolean) 
 }
 
 function FollowReadStatus({ callsign, failed, onRetry }: Readonly<{ callsign: string; failed: boolean; onRetry?: () => void }>) {
-  return <Button
+  return <KitButton
     aria-label={failed ? `Relationship unavailable. Retry status for @${callsign}` : `Checking follow status for @${callsign}`}
     aria-busy={!failed || undefined}
     className={styles.follow}
     disabled={!failed}
     onClick={onRetry}
-    variant="ink"
-  >{failed ? "Retry status" : <SkeletonText>Following</SkeletonText>}</Button>;
+    variant="primary"
+  >{failed ? "Retry status" : <SkeletonText>Following</SkeletonText>}</KitButton>;
 }
 
 /** Follow's markup for a state (§3.3, 40 high), without the viewer wiring. */
@@ -70,19 +69,19 @@ export function ProfileFollowView({
 }>) {
   if (signInHref !== null) {
     return (
-      <Link className={clsx("btn btn-ink", styles.follow)} data-gated="sign-in" href={signInHref} onClick={onSignIn} prefetch={false}>
+      <KitButtonLink variant="primary" className={styles.follow} data-gated="sign-in" href={signInHref} onClick={onSignIn} prefetch={false}>
         Follow<span className="sr"> @{callsign}</span>
-      </Link>
+      </KitButtonLink>
     );
   }
   if (following === undefined) return <FollowReadStatus callsign={callsign} failed={readFailed} onRetry={onRetryRead} />;
   const on = following;
   return (
     <div>
-      <ButtonBase
+      <KitButton
         aria-label={followActionLabel(callsign, on, undo)}
         aria-pressed={on}
-        className={clsx(actionClasses.ink, styles.follow)}
+        variant={on ? "line" : "primary"} className={styles.follow}
         data-feel-follow=""
         data-state={on ? "following" : "not-following"}
         onClick={onToggle}
@@ -96,10 +95,10 @@ export function ProfileFollowView({
           "Follow"
         )}
         <span className="sr"> @{callsign}</span>
-      </ButtonBase>
+      </KitButton>
       {error ? (
         <p className={styles.followError} role="alert">
-          {error} <ButtonBase className={styles.followRetry} aria-label={`Retry follow action for @${callsign}`} onClick={onToggle}>Retry</ButtonBase>
+          {error} <KitButton variant="text" size="xs" aria-label={`Retry follow action for @${callsign}`} onClick={onToggle}>Retry</KitButton>
         </p>
       ) : null}
     </div>
@@ -223,7 +222,7 @@ function ProfileActions({ callsign, own, loading, onEdit }: Readonly<{
   return (
     <div className={styles.profActs}>
       {loading ? <SkeletonBox className={styles.editSkeleton} /> : (
-        <IconButton aria-haspopup="dialog" aria-label="Edit profile" onClick={onEdit} size="touch" title="Edit profile" variant="secondary">
+        <IconButton aria-haspopup="dialog" aria-label="Edit profile" onClick={onEdit} size="lg" title="Edit profile" tone="raised">
           <PencilIcon />
         </IconButton>
       )}

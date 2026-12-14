@@ -42,10 +42,6 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-/* A grown button keeps the label off its edges; one line still sits at the 52px control height. */
-.actions [data-trade] {
-  --control-pad-block: 0.625rem;
-}
 .note,
 .error,
 .digest {

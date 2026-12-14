@@ -1,17 +1,19 @@
 [data-blast-ui] :where([data-list-row][data-stat], [data-coin-identity]) { position: relative; }
 [data-blast-ui] .blast-energy {
   --energy: var(--pink);
+  --highlight-tint: var(--coin-spawn-tint);
+  --pulse-tint: var(--coin-pulse-tint);
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
   border-radius: var(--rd-m);
   overflow: clip;
-  background: radial-gradient(ellipse 95% 140% at var(--origin-x, 50%) var(--origin-y, 50%), color-mix(in srgb, var(--energy) 24%, transparent), transparent 92%);
+  background: radial-gradient(ellipse 95% 140% at var(--origin-x, 50%) var(--origin-y, 50%), var(--highlight-tint), transparent 92%);
 }
-[data-blast-ui] .blast-energy[data-gold] { --energy: var(--c-warn, var(--warn)); }
+[data-blast-ui] .blast-energy[data-gold] { --energy: var(--warn); --highlight-tint: var(--coin-graduation-tint); --pulse-tint: var(--coin-milestone-tint); }
 [data-blast-ui] .blast-energy:is([data-cue="activation"], [data-cue="milestone"]) {
-  background: radial-gradient(circle 60px at var(--origin-x, 50%) var(--origin-y, 50%), color-mix(in srgb, var(--energy) 18%, transparent), transparent);
+  background: radial-gradient(circle 60px at var(--origin-x, 50%) var(--origin-y, 50%), var(--pulse-tint), transparent);
 }
 .blast-origin { position: absolute; top: var(--origin-y, 50%); left: var(--origin-x, 50%); }
 .blast-wave { position: absolute; inset: -23px; border: 1.5px solid var(--energy); border-radius: 50%; }

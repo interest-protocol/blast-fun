@@ -66,7 +66,7 @@ test("Resume explains a missing publishing wallet until it is verified", () => {
 test("the gas sheet copies the full launching address and resumes the same draft", async (t) => {
   const address = `0x${"b7".repeat(32)}`;
   const state = review({ selfAddress: address, sheetOpen: true, publishStep: "publish_coin",
-    deposit: { address, title: "Deposit 1.98 SUI", quoted: true }, publishError: "You have 0.02 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas." });
+    deposit: { address, title: "Deposit 1.98 SUI", quoted: true }, publishError: "Unused gas stays in your wallet. Code: insufficient_gas." });
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.append(container);

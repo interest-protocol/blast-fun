@@ -2,7 +2,7 @@
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import type { ReactNode } from "react";
 
@@ -32,16 +32,16 @@ export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHre
       <Link aria-current={current === "home" ? "page" : undefined} aria-label="Home" className={clsx(kitSlots.tab, styles.tab)} href={homeHref}>
         <TabGlyph current={current === "home"} kind="home" />
       </Link>
-      <Button aria-expanded={swapOpen} aria-haspopup="dialog" aria-label="Swap" className={clsx("tab press", styles.tab)} onClick={onSwap}>
+      <BoardAction surface="tab" aria-expanded={swapOpen} aria-haspopup="dialog" aria-label="Swap" className={styles.tab} onClick={onSwap}>
         <TabGlyph kind="swap" />
-      </Button>
+      </BoardAction>
       <Link aria-label="Launch a coin" className={kitSlots.launchTab} data-header-launch="" href={launchHref} prefetch>
         <span aria-hidden="true" className="tab-ln-c"><LaunchPlus /></span>
       </Link>
       {onSearch ? (
-        <Button aria-haspopup="dialog" aria-label="Search" className={clsx("tab press", styles.tab)} onClick={onSearch}>
+        <BoardAction surface="tab" aria-haspopup="dialog" aria-label="Search" className={styles.tab} onClick={onSearch}>
           <TabGlyph kind="search" />
-        </Button>
+        </BoardAction>
       ) : (
         <Link aria-current={current === "search" ? "page" : undefined} aria-label="Search" className={clsx(kitSlots.tab, styles.tab)} href={searchHref}>
           <TabGlyph kind="search" />

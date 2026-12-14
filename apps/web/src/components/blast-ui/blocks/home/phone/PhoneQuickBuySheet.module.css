@@ -7,7 +7,7 @@
 }
 
 [data-blast-ui] .label.label {
-  color: var(--c-ink-3, #b4b4bb);
+  color: var(--board-ink-soft);
 }
 
 /* Pay with: 44 px segments (the board sets the Seg's height inline; the height is set here, not
@@ -42,9 +42,9 @@
   min-height: 18px;
   font-size: 13px;
   line-height: 20px;
-  color: var(--c-ink-3, #b4b4bb);
+  color: var(--board-ink-soft);
 }
 
 [data-blast-ui] .note.note[data-low] {
-  color: var(--c-down, #ff6b7e);
+  color: var(--down);
 }
