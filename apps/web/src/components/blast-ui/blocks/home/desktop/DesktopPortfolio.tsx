@@ -276,9 +276,10 @@ function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps 
 function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { total, today, todayUsd } = portfolio;
   const [whole, cents] = splitCents(total ?? "$—");
+  const amount = <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small>{portfolio.hasUnpricedAssets ? "*" : null}</span>;
   return (
     <div className={styles.hero}>
-      <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small>{portfolio.hasUnpricedAssets ? "*" : null}</span>
+      {portfolio.hasUnpricedAssets ? <HoverTip say={UNPRICED_NOTE}>{amount}</HoverTip> : amount}
       {today ? (
         <span aria-hidden="true" className={clsx("k-delta num", styles.today)} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {todayUsd ? `${SIGN[today.dir]}${todayUsd} · ` : ""}{today.amount} 24h

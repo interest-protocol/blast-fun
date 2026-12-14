@@ -108,6 +108,7 @@ test("a wallet without a total opens to quantities and funding actions", async (
     assert.doesNotMatch(pill?.textContent ?? "", /Portfolio/);
     await act(async () => pill?.click());
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
+    assert.equal(dialog.querySelector(".big[data-base-ui-tooltip-trigger]")?.textContent, "$—*");
     assert.equal(dialog.querySelector(".pf-val")?.textContent, "12 MOON");
     assert.equal(dialog.querySelector('a[href="/coin/moon"]')?.getAttribute("aria-label"), "Paper Moon, 12 MOON. Open coin");
     assert.match(dialog.textContent!, /Deposit.*Withdraw/);
