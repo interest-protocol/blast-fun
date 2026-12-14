@@ -127,7 +127,7 @@ function OwnerProfile(props: ComponentProps<typeof ProfileScreen>) {
   usePublishHeaderExtras({ buy: null, money });
   const snapshot = useWalletPnl(portfolio.address);
   const pnl = snapshot.status === "ready" ? { ...snapshot, value: markWallet(snapshot.value, portfolio.liveMarks) } : snapshot;
-  const record = useAccountRecord(portfolio.address, pnl);
+  const record = useAccountRecord(portfolio.address, pnl, !portfolio.address && portfolio.positions === "pending");
   const rewards = portfolio.commitments;
   const period = usePeriodPnl(Boolean(props.data.hidden));
   if (switchingWallet) return <ProfileSkeleton callsign={props.profile.callsign} nowMs={props.nowMs} own profile={props.profile} />;

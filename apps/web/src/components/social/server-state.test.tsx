@@ -123,6 +123,34 @@ test("navigating elsewhere does not warm the owner's private profile data", asyn
   });
 });
 
+test("opening a linked account warms one portfolio PnL read without guessing the signer", async () => {
+  const client = createTestQueryClient();
+  const linked = `0x${"b".repeat(64)}`;
+  const api = routes(() => new Response(null, { status: 403 }));
+  const account = {
+    ...ME_ACCOUNT, kind: "new" as const, privacy: "public" as const,
+    wallets: [{ address: linked, kind: "slush" as const, linked_at_ms: 0 }, { address: ADDRESS, kind: "embedded" as const, linked_at_ms: 0 }],
+  };
+  function Navigate() {
+    const warm = useWarmProfile();
+    useEffect(() => { warm("/@kai"); }, [warm]);
+    return null;
+  }
+  await withFetch(api.fetch, async () => {
+    const page = await mount(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={token}>
+      <SocialAccountContext value={{ status: "ready", account, refresh() {} }}><Navigate /></SocialAccountContext>
+    </SocialViewerProvider>);
+    try {
+      assert.equal(api.count("/api/social/me/pnl"), 1);
+      assert.equal(api.count("/api/social/me/pnl?card=portfolio"), 1);
+      assert.ok(client.getQueryState(queryKeys.me.portfolioPnl(`${ADDRESS},${linked}`)));
+    } finally {
+      await page.unmount();
+      client.clear();
+    }
+  });
+});
+
 function Coins({ seen }: Readonly<{ seen: string[] }>) {
   const read = useWalletCoins();
   useEffect(() => void seen.push(`${read.status}:${read.coins.length}`));

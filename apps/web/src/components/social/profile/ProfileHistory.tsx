@@ -14,6 +14,7 @@ import { downloadBlob } from "#web/lib/download-blob.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
+import { linkedWalletScope } from "../queries";
 import { useSocialAccount } from "../use-social-account";
 import { historyCsv, historyPage } from "./history";
 import { useAmountsHidden } from "./use-profile-data";
@@ -100,7 +101,7 @@ export function ProfileHistory() {
   const { account, status, refresh, message } = useSocialAccount();
   const hidden = useAmountsHidden();
   const { signedIn } = useSocialViewer();
-  const scope = account?.wallets.map((wallet) => wallet.address).sort().join(",") ?? "";
+  const scope = linkedWalletScope(account?.wallets);
   if (hidden) return <ProfileListNote>Show balances to see history.</ProfileListNote>;
   if (signedIn && status === "loading") return <ProfileListNote>Reading wallets…</ProfileListNote>;
   if (signedIn && status === "error") return <ProfileListEnd><DiagnosticText message={message ?? diagnosticMessage("Wallets unavailable.")} /> <KitButton size="sm" onClick={refresh}>Retry</KitButton></ProfileListEnd>;

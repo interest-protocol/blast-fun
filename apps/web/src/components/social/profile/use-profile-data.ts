@@ -14,7 +14,7 @@ import type { SocialMePresales, SocialProfileCalls, SocialProfileMutuals } from 
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
-import { mePresalesQuery, mutualsQuery, profileCallsQuery, portfolioPnlQuery, profilePnlQuery, publicPortfolioQuery, walletPnlQuery } from "../queries";
+import { linkedWalletScope, mePresalesQuery, mutualsQuery, profileCallsQuery, portfolioPnlQuery, profilePnlQuery, publicPortfolioQuery, walletPnlQuery } from "../queries";
 import { useSocialAccount } from "../use-social-account";
 import { useSocialViewer } from "../SignInGate";
 
@@ -70,20 +70,22 @@ export function useWalletPnl(address?: string): Loadable<SocialPnl> & Readonly<{
 function usePnlScope() {
   const { account, status, refresh } = useSocialAccount();
   const viewer = useSocialViewer();
-  const scope = account?.wallets.map(w => w.address).sort().join(",") ?? "";
+  const scope = linkedWalletScope(account?.wallets);
   const loading = status === "loading" || viewer.sessionPending;
   const ready = useHydrated() && !loading && viewer.signedIn && status === "ready" && !!scope;
-  return { scope, ready, loading, failed: status === "error", refresh, token: viewer.getAccessToken ?? noToken };
+  return { scope, walletCount: account?.wallets.length, ready, loading, failed: status === "error", refresh, token: viewer.getAccessToken ?? noToken };
 }
 
 /** The account record may reuse the selected wallet only when it is the entire linked set. */
-export function useAccountRecord(address: string | undefined, wallet: ReturnType<typeof useWalletPnl>): ReturnType<typeof useWalletPnl> {
-  const { scope, ready, loading, failed, refresh, token } = usePnlScope();
+export function useAccountRecord(address: string | undefined, wallet: ReturnType<typeof useWalletPnl>, signerPending: boolean): ReturnType<typeof useWalletPnl> {
+  const { scope, walletCount, ready, loading, failed, refresh, token } = usePnlScope();
   const single = ready && scope === address;
-  const enabled = ready && !single;
+  // Only fall back to the account read when a sole wallet cannot resolve.
+  const waiting = ready && walletCount === 1 && signerPending;
+  const enabled = ready && !single && !waiting;
   const query = useQuery({ ...portfolioPnlQuery(token, scope), enabled }, useAppQueryClient());
   if (failed) return { status: "error", retry: refresh };
-  if (loading) return { status: "loading", retry: refresh };
+  if (loading || waiting) return { status: "loading", retry: refresh };
   if (single) return wallet;
   if (!enabled) return { status: "none", retry: refresh };
   return { ...loadableOf(query, true), retry: () => void query.refetch() };

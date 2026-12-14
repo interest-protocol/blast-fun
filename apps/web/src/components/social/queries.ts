@@ -136,6 +136,11 @@ export function publicPortfolioQuery(callsign: string) {
   });
 }
 
+/** Stable across link ordering, distinct after any wallet is added or removed. */
+export function linkedWalletScope(wallets: readonly { readonly address: string }[] | undefined) {
+  return wallets?.map(wallet => wallet.address).sort().join(",") ?? "";
+}
+
 export function portfolioPnlQuery(getAccessToken: Token, scope: string) {
   return queryOptions({
     queryKey: queryKeys.me.portfolioPnl(scope),

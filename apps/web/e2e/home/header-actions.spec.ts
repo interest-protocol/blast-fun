@@ -454,18 +454,13 @@ for (const frame of ["desktop", "phone"] as const) {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents.push(request.url());
       if (combinedSummary(new URL(request.url()))) combinedSummaries += 1;
     });
-    let pnlReads = 0;
-    await page.route("**/api/social/me/pnl", async (route) => {
-      pnlReads += 1;
-      await route.fulfill({ json: PROFILE_PNL });
+    const pnlReads: string[] = [];
+    const walletPnl = "/api/social/me/pnl?wallet=" + VIEWER.address;
+    await page.route((url) => url.pathname === "/api/social/me/pnl", async (route) => {
+      const url = new URL(route.request().url());
+      pnlReads.push(url.pathname + url.search);
+      await route.fulfill({ json: { ...PROFILE_PNL, wallet: VIEWER.address } });
     });
-    const positions = page.waitForResponse((response) => {
-      const url = new URL(response.url());
-      return url.pathname === "/api/social/me/presales" && url.searchParams.get("view") === "positions";
-    }, { timeout: 30_000 });
-    const [response] = await Promise.all([positions, page.locator(account).click({ timeout: 30_000 })]);
-    assert.equal(response.status(), 200, "the menu starts the owner's profile read before navigation");
-    assert.equal(pnlReads, 0, "opening a menu alone does not fetch private PnL");
     // Hold the destination so a request started only on profile mount cannot pass.
     const release = Promise.withResolvers<void>();
     await page.route((url) => url.pathname === `/@${VIEWER.callsign}`, async (route) => {
@@ -473,13 +468,21 @@ for (const frame of ["desktop", "phone"] as const) {
       await route.continue();
     });
     try {
-      await Promise.all([page.waitForRequest("**/api/social/me/pnl"), link.click()]);
+      const positions = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return url.pathname === "/api/social/me/presales" && url.searchParams.get("view") === "positions";
+      }, { timeout: 30_000 });
+      const [response] = await Promise.all([positions, page.locator(account).click({ timeout: 30_000 })]);
+      assert.equal(response.status(), 200, "the menu starts the owner's profile read before navigation");
+      assert.deepEqual(pnlReads, [], "opening a menu alone does not fetch private PnL");
+      await Promise.all([page.waitForRequest((request) => request.url().endsWith(walletPnl)), link.click()]);
     } finally {
       release.resolve();
     }
     await page.getByRole("button", { name: "Edit profile" }).waitFor({ timeout: 30_000 });
     assert.equal(new URL(page.url()).pathname, `/@${VIEWER.callsign}`);
-    assert.equal(pnlReads, 1, "the destination reuses the owner's navigation read");
+    await page.getByText("Realized −$130.00", { exact: true }).first().waitFor({ timeout: 30_000 });
+    assert.deepEqual(pnlReads, [walletPnl], "the destination reuses the owner's navigation read");
     if (frame === "phone") {
       const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
       const title = await page.getByRole("heading", { level: 1, name: VIEWER.displayName }).boundingBox();
