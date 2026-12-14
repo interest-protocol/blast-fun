@@ -135,6 +135,18 @@ function overviewFallback(chart: Exclude<ReturnType<typeof chartWithAllInterval>
   return count === 0 || count >= CANDLE_PAGE.max ? chart.fallback : null;
 }
 
+function freshComparison(snapshot: ChartSnapshot, candidate: ChartSnapshot, fallback: boolean) {
+  const now = Date.now();
+  return currentChartSnapshot(candidate, now) && (fallback || currentChartSnapshot(snapshot, now));
+}
+
+function coversEntryPools(snapshot: ChartSnapshot, candidate: ChartSnapshot) {
+  const previous = new Map(snapshot.pools);
+  const returned = new Map(candidate.pools);
+  return snapshot.pools.every(([pool]) => returned.has(pool))
+    && candidate.pools.every(([pool, result]) => canWidenPool(result.section, previous.get(pool)?.section));
+}
+
 /** Decide the opening interval before streaming the plot. A saved quiet range
  * may widen, or a sparse launch overview may gain detail, never both here. */
 async function readEntryChart(
@@ -156,16 +168,11 @@ async function readEntryChart(
   const read = readChartSnapshot({ ...source, migration }, next, market, Date.now());
   const candidate = await (overview && !fallback ? withinMarketTimeout(read, DETAIL_BUDGET_MS) : read).catch(() => null);
   if (!candidate) return first;
-  const checkedAt = Date.now();
-  if (overview && !currentChartSnapshot(candidate, checkedAt)) return first;
-  if (overview && !fallback && !currentChartSnapshot(snapshot, checkedAt)) return first;
-  const previous = new Map(snapshot.pools);
-  const returned = new Map(candidate.pools);
-  if (snapshot.pools.some(([pool]) => !returned.has(pool))) return first;
-  if (!candidate.pools.every(([pool, result]) => canWidenPool(result.section, previous.get(pool)?.section))) return first;
+  if (overview && !freshComparison(snapshot, candidate, fallback !== null)) return first;
+  if (!coversEntryPools(snapshot, candidate)) return first;
   if (fallback) {
     // Venue trades cannot fill a gap in the curve history.
-    const curve = returned.get(source.curvePoolKey);
+    const curve = candidate.pools.find(([pool]) => pool === source.curvePoolKey)?.[1];
     return curve && contextImproves(sectionTrades([curve.section]), fallback, snapshotTrades(snapshot), controls, now)
       ? { controls: fallback, snapshot: candidate } : first;
   }
