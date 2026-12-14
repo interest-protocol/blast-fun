@@ -1354,7 +1354,7 @@
 .allocation { display: block; inline-size: 100%; block-size: .5rem; border-radius: var(--rd-f); overflow: hidden; fill: var(--muted); }
 .allocation rect:first-child { fill: var(--up); }
 .allocation rect:nth-child(2) { fill: var(--ink); }
-.allocation rect:nth-child(3) { fill: var(--accent); }
+.allocation rect:nth-child(3) { fill: var(--pink-text); }
 .splitTitle, .projectDescription { margin: 1rem 0 0; border-top: 1px solid var(--hair); padding-top: 1rem; }
 .splitTitle { font-size: .875rem; font-weight: 600; }
 .projectDescription { display: grid; gap: .75rem; font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }

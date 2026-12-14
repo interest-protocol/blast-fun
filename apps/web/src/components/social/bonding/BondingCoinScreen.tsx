@@ -576,7 +576,7 @@ function AboutCard({ details, view }: Readonly<{ details: LaunchPageDetails | nu
       {curve?.launch.metadata?.description && curve.launch.metadata.description.trim() !== details?.tagline.trim() &&
         <p className={styles.note}>{curve.launch.metadata.description}</p>}
       {details?.links.length ? <AboutLinks links={details.links} /> : null}
-      {details?.cover && <Disclosure title="View cover"><CoinCover cover={details.cover} /></Disclosure>}
+      {details?.cover && <Disclosure title="View cover" keepMounted><CoinCover cover={details.cover} /></Disclosure>}
     </div>
   );
 }
