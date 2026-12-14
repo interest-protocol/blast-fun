@@ -63,6 +63,7 @@ test("primary navigation marks a pending link without a loading overlay; prevent
 
 test("route feedback survives the initiating control and clears on commit or browser Back", async () => {
   const requests: string[] = [];
+  const starts: string[] = [];
   const router = {
     bfcacheId: "test", back() {}, forward() {}, refresh() {}, prefetch() {}, replace() {},
     push(href: string) { requests.push(href); },
@@ -84,7 +85,7 @@ test("route feedback survives the initiating control and clears on commit or bro
       <AppRouterContext value={router}>
         <RouterContext value={linkRouter}>
           <PathnameContext value={pathname}>
-            <RouteFeedback>
+            <RouteFeedback onBegin={(path) => starts.push(path)}>
               <Menu />
               <RouteLink href="/invites" prefetch={false}>Invites</RouteLink>
               <RouteLink href={pathname + "#top"} prefetch={false}>This page</RouteLink>
@@ -110,6 +111,7 @@ test("route feedback survives the initiating control and clears on commit or bro
 
     await act(async () => host.querySelector("button")!.click());
     assert.deepEqual(requests, ["/settings"]);
+    assert.deepEqual(starts, ["/settings"], "cancelled, modified and same-page clicks do not warm routes");
     assert.equal(host.querySelector("button"), null);
     assert.equal(status()?.textContent, "Opening page");
 
@@ -128,6 +130,7 @@ test("route feedback survives the initiating control and clears on commit or bro
     await act(async () => link("/invites").click());
     assert.ok(status());
 
+    assert.deepEqual(starts, ["/settings", "/invites", "/invites"]);
     await act(async () => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")));
     assert.equal(status(), null);
   } finally {

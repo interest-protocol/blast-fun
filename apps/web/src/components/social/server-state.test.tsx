@@ -27,6 +27,7 @@ const { createTestQueryClient, settleQueries, withQueryClient } = await import("
 const { SocialViewerProvider } = await import("./SignInGate");
 const { useWalletCoins } = await import("./coins/use-wallet");
 const { useShellPortfolio } = await import("./use-shell-portfolio");
+const { useWarmProfile } = await import("./use-warm-profile");
 const { SocialAccountContext, useSocialAccountRead } = await import("./use-social-account");
 const { ShellPortfolioProvider } = await import("./shell-portfolio-context");
 const { useHomeTradingPortfolio } = await import("./app-home/use-trading-portfolio");
@@ -97,6 +98,30 @@ async function mount(client: QueryClient, node: React.ReactNode) {
 }
 
 const token = async () => "token";
+
+test("navigating elsewhere does not warm the owner's private profile data", async () => {
+  const client = createTestQueryClient();
+  const api = routes(() => new Response(null, { status: 403 }));
+  function OtherRoutes() {
+    const warm = useWarmProfile();
+    useEffect(() => {
+      warm("/@another");
+      warm("/crew/another");
+      warm("/launch");
+    }, [warm]);
+    return null;
+  }
+  await withFetch(api.fetch, async () => {
+    const page = await mount(client, <SocialViewerProvider signedIn callsign="pilot" getAccessToken={token}><OtherRoutes /></SocialViewerProvider>);
+    try {
+      assert.equal(api.count("/api/social/me/pnl"), 0);
+      assert.equal(api.count("/api/social/me/presales"), 0);
+    } finally {
+      await page.unmount();
+      client.clear();
+    }
+  });
+});
 
 function Coins({ seen }: Readonly<{ seen: string[] }>) {
   const read = useWalletCoins();
