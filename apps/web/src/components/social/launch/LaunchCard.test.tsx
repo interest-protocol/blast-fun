@@ -152,20 +152,6 @@ test("waiting for default amounts never asks for a graduation correction", () =>
   assert.ok(issuesOf(pending).length > 0, "publishing still requires valid amounts");
 });
 
-test("leaving identity fields stays quiet until validation, then each correction clears its own error", () => {
-  const base = ready({ logoUrl: null, touched: new Set(["name", "symbol", "logo"]) });
-  const state = { ...base, draft: { ...base.draft, name: "", symbol: "" } };
-  const blank = card(state);
-  assert.doesNotMatch(blank, /aria-invalid="true"/);
-  const picker = blank.match(/<button[^>]*data-f="logo"[^>]*>/)?.[0];
-  assert.ok(picker);
-  assert.doesNotMatch(picker, /data-ui-icon/, "an icon button would constrain the upload tile to toolbar size");
-  const reviewed = { ...state, reviewed: true };
-  assert.equal(card(reviewed).match(/aria-invalid="true"/g)?.length, 3);
-  assert.equal(card({ ...reviewed, draft: { ...state.draft, name: "Pip" } }).match(/aria-invalid="true"/g)?.length, 2);
-  assert.match(text(card({ ...state, logoFailed: true })), /Upload the logo again/);
-});
-
 test("a failed allocation name lookup on blur stays quiet until validation", async t => {
   const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
   const { document } = installTestDom();

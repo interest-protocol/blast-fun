@@ -1,3 +1,4 @@
+import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
@@ -9,6 +10,9 @@ const index = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8'));
 const queue = Object.values(index.entries)
   .filter(entry => entry.type === 'story')
   .map(({ id, tags }) => ({ id, width: tags.includes('blast-phone') ? 390 : 1440 }));
+for (const id of launchStates) {
+  if (!queue.some(story => story.id === id)) throw new Error('Missing required Launch story ' + id);
+}
 const count = queue.length;
 const errors = [];
 const menuStories = new Set(['components-accountmenu--story-account-menu', 'components-accountmenu--story-account-menu-phone']);
@@ -82,6 +86,12 @@ async function worker() {
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
+      if (launchStates.includes(id)) {
+        await checkLaunchStory(page, id);
+        await page.goto(page.url() + '&globals=theme:light', { waitUntil: 'domcontentloaded' });
+        await page.locator('.story-root[data-theme="light"]').waitFor();
+        await checkLaunchStory(page, id);
+      }
       if (id === 'blocks-launch-launchoverview--story-launch-overview-separate-minimum' || id === 'blocks-launch-launchoverview--story-launch-overview-large') await checkLaunchOverview(page);
       if (menuStories.has(id)) {
         const menu = page.getByRole('menu');

@@ -1,9 +1,13 @@
+import clsx from 'clsx';
 import { useLayoutEffect } from 'react';
 import { launchRules } from '../e2e/stub/launch.ts';
+import { cx } from '#web/components/social/create/cx.ts';
+import { lcx } from '#web/components/social/launch/lcx.ts';
 import { LaunchCard } from '#web/components/social/launch/LaunchCard.tsx';
 import { initialLaunchState, issuesOf, launchStore, useLaunchState } from '#web/components/social/launch/launch-store.ts';
 
-export default { title: 'Launch/Identity' };
+const meta = { title: 'Launch/Identity' };
+export default meta;
 
 function Example({ reviewed = false, logoUrl = null, logoPreview = null, logoFailed = false }) {
   const state = useLaunchState();
@@ -16,7 +20,7 @@ function Example({ reviewed = false, logoUrl = null, logoPreview = null, logoFai
     });
   }, [reviewed, logoUrl, logoPreview, logoFailed]);
   if (!state.rules) return null;
-  return <div style={{ maxWidth: '44rem', marginInline: 'auto' }}>
+  return <div className={clsx(cx('createPage'), lcx('lc-page'))} data-create-page="" data-launch-page="">
     <LaunchCard form={{ state, rules: state.rules, issues: issuesOf(state) }}
       onLogo={() => launchStore.set({ logoUrl: sample, logoFailed: false })} />
   </div>;
