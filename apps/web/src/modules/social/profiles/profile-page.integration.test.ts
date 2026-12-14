@@ -536,6 +536,18 @@ test("UI-06: the viewer's own presales (positions and watchlist) for the right c
     ]);
     const positionsOnly = await ok<SocialMePresales>(await get("/api/social/me/presales?view=positions", { authorization: KAI }), "me-presales-response", "private, no-store");
     assert.deepEqual(positionsOnly, { ...body, coins: [] });
+    const read = (wallet: string) => get("/api/social/me/presales?view=positions&wallet=" + wallet, { authorization: KAI });
+    await refused(await read(CLAIMER), 404, "not_found");
+    await refused(await read(CLAIMER + "&wallet=" + FEED_STORY_WALLETS.kai), 400, "invalid_parameter");
+    await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, now())", [CLAIMER, FEED_STORY_ACCOUNTS.kai]);
+    await admin.query("UPDATE blast_infra_fixture.presale_positions SET claim_digest = NULL, claimed_tokens = NULL, claimed_quote_refund = NULL, claimed_ms = NULL WHERE wallet = $1", [CLAIMER]);
+    const first = await ok<SocialMePresales>(await read(FEED_STORY_WALLETS.kai), "me-presales-response", "private, no-store");
+    const second = await ok<SocialMePresales>(await read(CLAIMER), "me-presales-response", "private, no-store");
+    assert.equal(first.wallet, FEED_STORY_WALLETS.kai);
+    assert.equal(second.wallet, CLAIMER);
+    assert.equal(first.positions[0]?.status, "delivered");
+    assert.equal(second.positions[0]?.status, "claimable");
+    await admin.query("DELETE FROM social_account_wallets WHERE address = $1", [CLAIMER]);
     // Coins: the sale coin Kai's wallet holds at its fresh price; another wallet's balance is not Kai's.
     assert.deepEqual(body.coins.map((coin) => [coin.presale.presale_id, coin.quantity, coin.value_usd, coin.multiple]), [[P.migratedRecently, "250000", "1050.00", "4.2000"]]);
     // R3-32: Kai bought 900 for $12.50 and claimed 800,000 for $800 (1,000 USDC, 200 back): 800,900 for $812.50.

@@ -229,9 +229,15 @@ export function createSocialProfileRoutes(dependencies: SocialProfileRouteDepend
     mePresales: Object.freeze({
       GET: kit.route(viewerSpec(SOCIAL_ME_PRESALES_ROUTE), async (context) => {
         const accountId = context.account!.account_id;
-        const body = await timed("social.profile_viewer", () => onPrimary((db) => readMePresales(db, accountId, now())),
+        const params = new URL(context.request.url).searchParams;
+        const wallet = socialSingle(params, "wallet");
+        const positions = params.get("view") === "positions";
+        if (wallet !== null && (!positions || !/^0x[0-9a-f]{64}$/.test(wallet))) {
+          throw new SocialRouteError("invalid_parameter", { extra: { parameter: "wallet" } });
+        }
+        const body = await timed("social.profile_viewer", () => onPrimary((db) => readMePresales(db, accountId, now(), wallet)),
           { part: "me_presales" }, { sampleRate: 0.1 });
-        return context.json(new URL(context.request.url).searchParams.get("view") === "positions" ? { ...body, coins: [] } : body);
+        return context.json(positions ? { ...body, coins: [] } : body);
       }),
     }),
   });
