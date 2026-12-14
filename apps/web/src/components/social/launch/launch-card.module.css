@@ -330,11 +330,12 @@
   .finish { border-top-color: var(--ink-2); }
 }
 .waitLogo { width: 100%; aspect-ratio: 1; }
-.waitPair { height: 52px; width: min(45%, 12rem); }
+.waitPair { height: 3.25rem; width: min(45%, 12rem); }
 .waitRow { height: 3.375rem; width: 100%; }
 .waitAction { height: 48px; width: 100%; }
 @media (pointer: coarse) {
   /* Avoid iOS focus zoom while allowing larger text settings to scale. */
+  .card .waitPair { height: 52px; }
   .names .waitInput { height: 44px; }
 }
 .waitInput { width: 100%; height: 2.75rem; }
