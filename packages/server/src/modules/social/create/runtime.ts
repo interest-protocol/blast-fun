@@ -20,7 +20,7 @@ import { findOwnedAllowlistCapRange } from "@blast/server/modules/presale/allowl
 import { presaleNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
 import { presaleDeploymentGate, presaleSigningIdentity } from "@blast/server/modules/presale/deployment/runtime.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
-import { PRESALE_QUOTES, type CreateFeePolicy, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_QUOTES, PRESALE_QUOTES, type CreateFeePolicy, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { saleEditor } from "@blast/server/modules/social/sales/runtime.ts";
@@ -32,15 +32,15 @@ import { allowlistCapRange, createSocialCreateRoutes, offeredQuotes, type Creati
 import { readBluefinCreateOptions } from "@blast/server/modules/social/create/bluefin-chain.ts";
 import { readCreateCetusTiers } from "@blast/server/modules/social/create/cetus-chain.ts";
 
-export async function createQuoteOptions() {
+export async function createQuoteOptions(catalog = false) {
   const identity = mainnetIdentity(presaleDeploymentGate().state);
   const [suiPrice, policy, cetusTiers, bluefinOptions] = await settledAll([
     readSuiQuotePrice(() => autocommitReader(replicaPool(), "social", { label: "social.create_quote_price" })),
     identity ? creationPolicy(identity) : Promise.resolve(undefined),
-    createCetusTiers(),
+    createCetusTiers(catalog ? CREATE_QUOTES : PRESALE_QUOTES),
     createBluefinOptions(),
   ]);
-  return { cetusTiers, bluefinOptions, quotes: offeredQuotes(suiPrice, policy === undefined ? undefined : policy?.quotes ?? null), suiPrice, policyUnavailable: policy === null };
+  return { cetusTiers, bluefinOptions, quotes: offeredQuotes(suiPrice, policy === undefined ? undefined : policy?.quotes ?? null, catalog), suiPrice, policyUnavailable: policy === null };
 }
 
 export function createBluefinOptions() {

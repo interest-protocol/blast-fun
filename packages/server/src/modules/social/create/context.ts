@@ -5,8 +5,8 @@ import { publishAvailability } from "./chain.ts";
 import { presaleCoinTemplate } from "./coin-template.ts";
 import { createFeePolicy, createQuoteOptions } from "./runtime.ts";
 
-export async function createPageContext(): Promise<CreatePageContext> {
-  const [fees, { policyUnavailable, ...quoteOptions }] = await settledAll([createFeePolicy(), createQuoteOptions()]);
+export async function createPageContext(catalog = false): Promise<CreatePageContext> {
+  const [fees, { policyUnavailable, ...quoteOptions }] = await settledAll([createFeePolicy(), createQuoteOptions(catalog)]);
   const availability = publishAvailability({ state: presaleDeploymentGate().state, template: presaleCoinTemplate, draft: null });
   const publish = availability.available && quoteOptions.quotes.length === 0
     ? { available: false, reasons: [policyUnavailable ? "creation_policy" : "quote_unavailable"] } as const

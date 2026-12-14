@@ -32,11 +32,12 @@ function client() {
 
 test("Cetus intersects registered fees with each quote's reservation spacings", async () => {
   const node = client();
+  const blub = CREATE_QUOTES.find((quote) => quote.symbol === "BLUB")!.quote_type;
   const read = mock.method(node.core, "getDynamicField", async (input: Parameters<typeof node.core.getDynamicField>[0]) => {
     assert.equal(input.parentId, tableId);
     assert.equal(input.name.type, "0x1::type_name::TypeName");
     const quote = `0x${bcs.string().parse(input.name.bcs)}`;
-    if (quote !== CREATE_SUI_QUOTE_TYPE && quote !== CREATE_QUOTE_TYPE && quote !== CREATE_WAL_QUOTE_TYPE) throw new ObjectError("dynamicFieldNotFound", "No quote permission", { reason: "notFound" });
+    if (quote !== CREATE_SUI_QUOTE_TYPE && quote !== CREATE_QUOTE_TYPE && quote !== CREATE_WAL_QUOTE_TYPE && quote !== blub) throw new ObjectError("dynamicFieldNotFound", "No quote permission", { reason: "notFound" });
     return { dynamicField: { value: { type: "0x2::vec_set::VecSet<u32>", bcs: bcs.vector(bcs.u32()).serialize([200, 999]).toBytes() } } };
   });
   const tiers = await readCreateCetusTiers(node, identity);
@@ -47,8 +48,9 @@ test("Cetus intersects registered fees with each quote's reservation spacings", 
   assert.deepEqual(tiers[CREATE_WAL_QUOTE_TYPE], [[200, 10_000]]);
   assert.equal(read.mock.callCount(), PRESALE_QUOTES.length);
   read.mock.resetCalls();
-  const launch = await readCreateCetusTiers(node, identity, CREATE_QUOTES);
-  assert.ok(launch);
+  assert.equal(tiers[blub], undefined);
+  const catalog = await readCreateCetusTiers(node, identity, CREATE_QUOTES);
+  assert.deepEqual(catalog?.[blub], [[200, 10_000]]);
   assert.equal(read.mock.callCount(), CREATE_QUOTES.length);
 });
 

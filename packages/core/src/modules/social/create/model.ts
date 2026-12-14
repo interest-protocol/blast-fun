@@ -21,10 +21,11 @@ import {
   CREATE_MAX_FEE_RECIPIENTS,
   CREATE_MAX_RECIPIENTS,
   CREATE_MAX_USD,
+  presaleMaxTarget,
   CREATE_MAX_WALLETS,
   CREATE_NAME_MAX,
   CREATE_QUOTE_TYPE,
-  PRESALE_QUOTES,
+  CREATE_QUOTES,
   CREATE_USDSUI_QUOTE_TYPE,
   CREATE_SALE_DAYS,
   CREATE_START_MAX_AHEAD_MS,
@@ -166,7 +167,7 @@ export const sumBps = (shares: readonly { bps: number }[]): number => shares.red
 
 /** The draft's quote coin: its own `quote_type`, USDC for anything Create does not raise. */
 export function draftQuote(draft: Pick<CreateDraft, "quote_type">): CreateQuote {
-  return PRESALE_QUOTES.find((quote) => quote.quote_type === draft.quote_type) ?? PRESALE_QUOTES.find((quote) => quote.symbol === "USDC")!;
+  return CREATE_QUOTES.find((quote) => quote.quote_type === draft.quote_type) ?? CREATE_QUOTES.find((quote) => quote.symbol === "USDC")!;
 }
 
 /**
@@ -244,7 +245,7 @@ export function allowlistFitsQuote(listQuote: string, saleQuote: string): boolea
  */
 export function switchDraftQuote(draft: CreateDraft, to: string, price: CreateQuotePrice | null): CreateDraft | null {
   const from = draftQuote(draft);
-  const target = PRESALE_QUOTES.find((quote) => quote.quote_type === to);
+  const target = CREATE_QUOTES.find((quote) => quote.quote_type === to);
   if (!target || target.quote_type === from.quote_type) return null;
   // Only SUI/USDC have a conversion price. Keep other coin amounts explicit.
   if (![from.symbol, target.symbol].every((symbol) => symbol === "SUI" || symbol === "USDC")) {
@@ -364,7 +365,11 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
     if (!normalizeXHandle(draft.x_handle).ok) add("links", "x_handle", "X handles are up to 15 letters, digits or _");
     if (!normalizeTelegram(draft.telegram).ok) add("links", "telegram", "Telegram names are 5 to 32 letters, digits or _");
     if (!(draft.target > 0)) add("raise", "target", "Set a target");
-    else if (draft.target > CREATE_MAX_USD) add("raise", "target", draftQuote(draft).symbol === "SUI" ? "Use at most 10B SUI" : "Use at most $10B");
+    else if (draft.target > presaleMaxTarget(draft.quote_type)) {
+      const quote = draftQuote(draft);
+      const maximum = quote.decimals === 2 ? `10T ${quote.symbol}` : quote.symbol === "SUI" ? "10B SUI" : "$10B";
+      add("raise", "target", `Use at most ${maximum}`);
+    }
 
   }
 
@@ -564,7 +569,7 @@ export function parseDraft(value: unknown): CreateDraft {
   draftField(z.string().regex(/^[A-Z0-9]*$/), symbol, "symbol");
   const allowlistId = raw.allowlist_id;
   const parsedAllowlistId = draftField(z.string().regex(UUID).nullable(), allowlistId, "allowlist_id");
-  const quoteType = optionalOf(raw, "quote_type", CREATE_QUOTE_TYPE, (quote) => oneOf(quote, PRESALE_QUOTES.map((one) => one.quote_type), "quote_type"));
+  const quoteType = optionalOf(raw, "quote_type", CREATE_QUOTE_TYPE, (quote) => oneOf(quote, CREATE_QUOTES.map((one) => one.quote_type), "quote_type"));
   const target = draftField(draftAmountSchema.refine((value) => Number(value.toFixed(presaleTargetDecimals(quoteType))) === value), raw.target, "target");
   return {
     name: text(raw.name, CREATE_NAME_MAX, "name"),

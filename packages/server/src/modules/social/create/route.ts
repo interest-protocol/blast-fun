@@ -23,7 +23,7 @@ import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { PresaleDeploymentState, PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, PRESALE_QUOTES, CREATE_QUOTE_TYPE, createQuoteOf, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateFeePolicy, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_CATALOG_QUOTES_CAPABILITY, CREATE_QUOTES, createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, PRESALE_QUOTES, CREATE_QUOTE_TYPE, createQuoteOf, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateQuote, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { minimumRaiseIssue } from "@blast/core/modules/social/create/minimum-raise.ts";
 import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/creation.ts";
@@ -65,7 +65,7 @@ export type SocialCreateRoutesDependencies = Readonly<{
   /** The deployment identity once its node answers with the same chain (`PresaleDeploymentGate.authorize`). */
   authorize: (venue: CreateDraft["venue"], signal: AbortSignal) => Promise<PresaleRuntimeIdentity>;
   creationPolicy: CreationPolicyReader;
-  cetusTiers: () => Promise<CreateCetusTiers | null>;
+  cetusTiers: (quotes: readonly CreateQuote[]) => Promise<CreateCetusTiers | null>;
   bluefinOptions: () => Promise<BluefinCreateOptions>;
   /** The standalone presale coin template. */
   template: CoinTemplate | null;
@@ -110,10 +110,17 @@ export function allowlistCapRange(found: Readonly<{ root: string; leafCount: num
   return { root: found.root, leaf_count: found.leafCount, min_cap: coins(found.minCap), max_cap: coins(found.maxCap), quote_type: quoteType };
 }
 
-/** Quotes admitted by the deployed policy, with a conversion price when required. */
-export function offeredQuotes(price: CreateQuotePrice | null, allowed?: readonly string[] | null): readonly string[] {
+export function catalogRequested(request: Request): boolean {
+  return new URL(request.url).searchParams.get(CREATE_CATALOG_QUOTES_CAPABILITY) === "1";
+}
+
+const catalogTypes = CREATE_QUOTES.slice(PRESALE_QUOTES.length).map((quote) => quote.quote_type);
+const hiddenQuotes = (context: Context) => catalogRequested(context.request) ? [] : catalogTypes;
+
+/** Only opt-in clients with a live policy can offer catalog quotes. */
+export function offeredQuotes(price: CreateQuotePrice | null, allowed?: readonly string[] | null, catalog = false): readonly string[] {
   const allowedQuotes = allowed === undefined ? null : new Set(allowed ?? []);
-  return PRESALE_QUOTES.filter((quote) => (!allowedQuotes || allowedQuotes.has(quote.quote_type)) && (quote.symbol !== "SUI" || price !== null)).map((quote) => quote.quote_type);
+  return (catalog && allowed ? CREATE_QUOTES : PRESALE_QUOTES).filter((quote) => (!allowedQuotes || allowedQuotes.has(quote.quote_type)) && (quote.symbol !== "SUI" || price !== null)).map((quote) => quote.quote_type);
 }
 
 type Context = SocialRequestContext;
@@ -261,14 +268,14 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
     return plan;
   }
 
-  async function respond(row: DraftRow, fees?: CreateFeePolicy): Promise<CreateDraftResponse> {
+  async function respond(context: Context, row: DraftRow): Promise<CreateDraftResponse> {
     const draft = storedDraftOf(row.body);
     const identity = mainnetIdentity(dependencies.deployment());
     const [feePolicy, suiPrice, policy, cetusTiers, bluefinOptions] = await settledAll([
-      fees ?? dependencies.feePolicy(),
+      dependencies.feePolicy(),
       dependencies.quotePrice(),
       identity ? dependencies.creationPolicy(identity) : Promise.resolve(undefined),
-      dependencies.cetusTiers(),
+      dependencies.cetusTiers(catalogRequested(context.request) ? CREATE_QUOTES : PRESALE_QUOTES),
       dependencies.bluefinOptions(),
     ]);
     return {
@@ -283,7 +290,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
       allowlist: row.allowlist,
       issues: [...createIssues(draft, { fees: feePolicy, allowlist: row.allowlist, nowMs: now() }), ...[cetusDraftIssue(draft, cetusTiers), bluefinDraftIssue(draft, bluefinOptions)].filter((issue) => issue !== null)],
       fee_policy: feePolicy,
-      quotes: offeredQuotes(suiPrice, policy === undefined ? undefined : policy?.quotes ?? null),
+      quotes: offeredQuotes(suiPrice, policy === undefined ? undefined : policy?.quotes ?? null, catalogRequested(context.request)),
       sui_price: suiPrice,
       cetus_tiers: cetusTiers,
       bluefin_options: bluefinOptions,
@@ -291,7 +298,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
   }
 
   async function ownedDraft(context: Context, label: string): Promise<DraftRow> {
-    const row = await read(context, label, (db) => readDraft(db, context.account!.account_id, draftIdOf(context.request)));
+    const row = await read(context, label, (db) => readDraft(db, context.account!.account_id, draftIdOf(context.request), hiddenQuotes(context)));
     if (!row) throw new SocialRouteError("not_found");
     return row;
   }
@@ -303,9 +310,9 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
 
   /** R3-25: sets or removes the draft's cover; a draft that is gone is not found, a published one keeps its cover. */
   async function coverChange(context: Context, accountId: string, draftId: string, cover: StoredCover | null) {
-    const changed = await context.transaction((social) => setDraftCover(social, accountId, draftId, cover), { label: "social.create_cover" });
+    const changed = await context.transaction((social) => setDraftCover(social, accountId, draftId, cover, hiddenQuotes(context)), { label: "social.create_cover" });
     if (changed) return changed;
-    const row = await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId));
+    const row = await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId, hiddenQuotes(context)));
     throw new SocialRouteError(row ? "draft_published" : "not_found");
   }
 
@@ -337,7 +344,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         const page = parseDraftPage(new URL(context.request.url).searchParams);
         const body = await timed(
           "social.create",
-          () => read(context, "social.create_list", (db) => readDraftPage(db, context.account!.account_id, page)),
+          () => read(context, "social.create_list", (db) => readDraftPage(db, context.account!.account_id, page, hiddenQuotes(context))),
           { operation: "list" },
           { sampleRate: 0.1 },
         );
@@ -347,7 +354,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
 
     draft: Object.freeze({
       GET: kit.route({ ...account, name: SOCIAL_CREATE_DRAFT_READ_ROUTE, bucket: "social_read" }, async (context) => {
-        const body = await timed("social.create", async () => respond(await ownedDraft(context, "social.create_read")), { operation: "read" }, { sampleRate: 0.1 });
+        const body = await timed("social.create", async () => respond(context, await ownedDraft(context, "social.create_read")), { operation: "read" }, { sampleRate: 0.1 });
         return context.json(body);
       }),
 
@@ -357,12 +364,14 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         exactKeys(body, ["version", "draft"]);
         const version = versionOf(body.version);
         const draft = draftOf(body.draft);
+        const hidden = hiddenQuotes(context);
+        if (hidden.includes(draft.quote_type)) throw new SocialRouteError("invalid_request", { extra: { field: "quote_type" } });
         const accountId = context.account!.account_id;
         const answer = await timed("social.create", async () => {
-          const before = version === 0 ? null : await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId));
+          const before = version === 0 ? null : await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId, hiddenQuotes(context)));
           const allowlist = await allowlistFor(context, draft, before?.allowlist ?? null);
           const outcome = await context.transaction(
-            (social) => saveDraft(social, { accountId, draftId, version, draft, allowlist, limit: dependencies.draftLimit }),
+            (social) => saveDraft(social, { accountId, draftId, version, draft, allowlist, hidden, limit: dependencies.draftLimit }),
             { label: "social.create_save" },
           );
           if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
@@ -371,18 +380,18 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
             // A retry of a save that already landed: the stored draft is this one.
             if (sameDraft(storedDraftOf(outcome.stored.body), draft)) return { status: 200, row: outcome.stored };
             recordMetric("social.create", { operation: "save", outcome: "conflict" });
-            throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(outcome.stored) } });
+            throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, outcome.stored) } });
           }
           return { status: version === 0 ? 201 : 200, row: outcome.row };
         }, { operation: version === 0 ? "create" : "save" });
-        return context.json(await respond(answer.row), answer.status);
+        return context.json(await respond(context, answer.row), answer.status);
       }),
 
       DELETE: kit.route({ ...account, name: SOCIAL_CREATE_DRAFT_DELETE_ROUTE, bucket: "social_create" }, async (context) => {
         const draftId = draftIdOf(context.request);
         await timed(
           "social.create",
-          () => context.transaction((social) => deleteDraft(social, context.account!.account_id, draftId), { label: "social.create_delete" }),
+          () => context.transaction((social) => deleteDraft(social, context.account!.account_id, draftId, hiddenQuotes(context)), { label: "social.create_delete" }),
           { operation: "delete" },
         );
         return new Response(null, { status: 204, headers: { "Cache-Control": "private, no-store", "X-Request-ID": context.requestId } });
@@ -397,16 +406,16 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         const declared = context.request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
         const bytes = await readSocialBody(context.request, CREATE_LOGO_MAX_BYTES);
         const accountId = context.account!.account_id;
-        if (!(await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId)))) throw new SocialRouteError("not_found");
+        if (!(await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId, hiddenQuotes(context))))) throw new SocialRouteError("not_found");
         const row = await timed("social.create", async () => {
           const sanitized = await sanitizeSquareImage(bytes, declared, CREATE_LOGO_IMAGE);
           if (!sanitized.ok) throw new SocialRouteError("invalid_logo", { extra: { reason: sanitized.reason } });
           const url = await storeSquareImage(store, CREATE_LOGO_FOLDER, sanitized);
           if (!url) throw new SocialRouteError("logo_upload_unavailable");
-          return context.transaction((social) => setDraftLogo(social, accountId, draftId, url), { label: "social.create_logo" });
+          return context.transaction((social) => setDraftLogo(social, accountId, draftId, url, hiddenQuotes(context)), { label: "social.create_logo" });
         }, { operation: "logo" });
         if (!row) throw new SocialRouteError("not_found");
-        return context.json(await respond(row));
+        return context.json(await respond(context, row));
       }),
     }),
 
@@ -417,7 +426,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         if (!store) throw new SocialRouteError("cover_upload_unavailable");
         const upload = await readCoverUpload(context.request);
         const accountId = context.account!.account_id;
-        const draft = await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId));
+        const draft = await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId, hiddenQuotes(context)));
         if (!draft) throw new SocialRouteError("not_found");
         if (draft.publishedPresaleId) throw new SocialRouteError("draft_published");
         const changed = await timed("social.create", async () => {
@@ -428,14 +437,14 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
           return coverChange(context, accountId, draftId, cover);
         }, { operation: "cover" });
         await removeReplaced(changed.replaced, changed.row.cover);
-        return context.json(await respond(changed.row));
+        return context.json(await respond(context, changed.row));
       }),
       DELETE: kit.route({ ...account, name: SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, bucket: "social_create_logo" }, async (context) => {
         const draftId = draftIdOf(context.request);
         const accountId = context.account!.account_id;
         const changed = await timed("social.create", () => coverChange(context, accountId, draftId, null), { operation: "cover_delete" });
         await removeReplaced(changed.replaced, null);
-        return context.json(await respond(changed.row));
+        return context.json(await respond(context, changed.row));
       }),
     }),
 
@@ -458,7 +467,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         const tagline = line.ok && line.value && (await dependencies.findBlockedTerm(line.value)) === null ? line.value : null;
         const answer = await timed("social.create", () =>
           context.transaction(async (social) => {
-            const outcome = await recordDraftPublished(social, accountId, row.draftId, presaleId);
+            const outcome = await recordDraftPublished(social, accountId, row.draftId, presaleId, hiddenQuotes(context));
             if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
             if (outcome.kind === "conflict") throw new SocialRouteError("draft_published");
             if (outcome.kind === "already") return readStoredSaleMetadata(social, presaleId);
@@ -486,7 +495,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
           recordMetric("social.create", { operation: "publish", outcome: "unavailable", reasons: availability.reasons.join(",") });
           throw new SocialRouteError("publish_unavailable", { extra: { reasons: availability.reasons } });
         }
-        if (versionOf(body.version) !== row.version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(row) } });
+        if (versionOf(body.version) !== row.version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, row) } });
         const creator = addressOf(body.creator);
         if (!(await dependencies.wallets(context.account!.account_id)).includes(creator)) throw new SocialRouteError("invalid_request", { extra: { field: "creator" } });
         const fees = await dependencies.feePolicy();
@@ -502,7 +511,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
           if (!mainnetIdentity({ status: "ready", identity })) throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["presale_not_deployed"] } });
           const policy = await dependencies.creationPolicy(identity);
           const witness = normalizeStructTag(`${identity.presale.migrators.originalPackageId}::${draft.venue}::Venue`);
-          // R3-42: the chain's CreationPolicy must admit the coin this draft raises (USDC or SUI).
+          // R3-42: the chain's CreationPolicy must admit the coin this draft raises.
           if (!policy) throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["creation_policy"] } });
           if (!policy.quotes.includes(normalizeStructTag(draft.quote_type))) {
             throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["creation_policy"], contract_error: "EQuoteNotAllowed" } });
@@ -511,7 +520,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
             throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["creation_policy"], contract_error: "EMigrationWitnessNotAllowed" } });
           }
           if (draft.venue === "cetus") {
-            const supported = await dependencies.cetusTiers();
+            const supported = await dependencies.cetusTiers(catalogRequested(context.request) ? CREATE_QUOTES : PRESALE_QUOTES);
             const issue = cetusDraftIssue(draft, supported);
             if (issue) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: 1, issues: [issue] } });
           } else {
