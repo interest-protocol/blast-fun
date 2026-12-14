@@ -482,6 +482,8 @@ it is null. A card page holds up to 30 sales. Chart pages examine up to 300
 fills, so a page without markers can still have a continuation. A wallet
 with newer activity waits for the worker. A missing row conveys no tag.
 A 503 means coverage is unavailable or still catching up. Retry later.
+The replica supplies history. On every uncached read the primary checks
+sharing, profile membership and identity for the returned wallets.
 Visibility changes can take up to ten seconds to leave the read cache.
 
 The worker scores each address separately over the indexed PnL period.
@@ -494,7 +496,8 @@ Each sale removes the average cost of its quantity. Open positions have
 no unrealized contribution. The ledger supplies execution values. Network
 gas and transfers have no assumed USD value.
 
-`amount` and `quoteAmount` are integer atom strings. `usd`, `costUsd`,
+`amount` and `quoteAmount` are integer atom strings. A missing fill
+quantity has null `amount`, cost and profit. `usd`, `costUsd`,
 `profitUsd`, `realizedUsd` and `returnPct` are decimal strings or null.
 A return of `12.5000` means 12.5%. Keep unknown values separate from zero.
 Unknown sale results withhold the aggregate tag. An independently priced

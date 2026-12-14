@@ -24,7 +24,7 @@ export type SmartMoneyFill = {
   symbol: string;
   decimals: number;
   icon: string | null;
-  amount: string;
+  amount: string | null;
   quote: string;
   quoteAmount: string;
   usd: string | null;

@@ -128,15 +128,17 @@ function applyRow(entry: ReturnType<typeof resume>, row: Trade) {
   // The accumulator holds one wallet and one sale token. Venue fills can
   // omit the presale id, including on the first row after a restart.
   const profit = book.apply({ ...row, presale_id: null }) ?? null;
-  if (!row.accounting_complete) {
+  const missingAmount = (row.kind === "trade_buy" || row.kind === "trade_sell") && row.coin_amount === null;
+  if (!row.accounting_complete || missingAmount) {
     coin.realised = null;
-    coin.unknown = true;
+    // A known disposal can empty an uncertain lot. A missing quantity cannot prove that.
+    coin.unknown = missingAmount || coin.tracked > 0n;
   }
   if (row.kind !== "trade_sell" && row.kind !== "trade_buy") return null;
   const sell = row.kind === "trade_sell";
   if (sell) state.sells++;
   else state.buys++;
-  return tradeRow(row, row.accounting_complete ? profit : null, entry);
+  return tradeRow(row, row.accounting_complete && !missingAmount ? profit : null, entry);
 }
 
 function tradeRow(row: Trade, profit: bigint | null, { state, coin }: ReturnType<typeof resume>) {

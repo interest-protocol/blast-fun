@@ -22,6 +22,7 @@ test(
     const admin = createPool(database.url, { max: 1 });
     const watcher = createPool(urlAs(database.url, "blast_watcher"), { max: 1 });
     const replica = createPool(urlAs(database.url, "blast_replica"), { max: 1 });
+    const primary = createPool(urlAs(database.url, "blast_web"), { max: 1 });
     const now = Date.now();
     const run = (checkpoint = 900) =>
       withTransaction(watcher, (tx) =>
@@ -32,7 +33,11 @@ test(
         ),
       );
     const read = (params: Record<string, string>) =>
-      readSmartMoney(autocommitReader(replica, "social"), parseSmartMoney(new URLSearchParams(params)));
+      readSmartMoney(
+        autocommitReader(replica, "social"),
+        autocommitReader(primary, "social"),
+        parseSmartMoney(new URLSearchParams(params)),
+      );
     try {
       await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive=901");
       // An excluded presale has an opening commitment, but no public sale token.
@@ -100,12 +105,12 @@ test(
         "newer fills invalidate the stale score even at unchanged balances",
       );
       await assert.rejects(read({ positions: "901:0:0:0" }));
-      await run(901);
-      assert.equal((await read({ wallet })).wallets[0]!.smart, true, "unrelated pools excluded");
       await admin.query(
         "INSERT INTO coins(coin_type,decimals,launcher,pool_key,created_checkpoint,created_at_ms) VALUES($1,9,'0x1','blast_curve:0x2',900,1)",
         [second],
       );
+      await run(901);
+      assert.equal((await read({ wallet })).wallets[0]!.smart, true, "unrelated pools excluded");
       await admin.query("INSERT INTO pools VALUES ('blast_curve:0x2','blast_curve',$1,'SUI','live',900,1,0,NULL)", [
         second,
       ]);
@@ -143,8 +148,24 @@ test(
       assert.deepEqual(unverified.trades, []);
       assert.equal(unverified.wallets[0]!.realizedUsd, null);
       assert.equal(unverified.wallets[0]!.smart, false);
+
+      await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive=906");
+      await admin.query(
+        `INSERT INTO blast_infra_fixture.activity
+        (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,coin_type,
+         quote_type,quote_amount,coin_amount,venue,usd_value)
+        VALUES (906,1,0,0,$1,'missing','trade_sell','market',$2,$2,$3,'SUI',1,NULL,'cetus',100)`,
+        [now, hex(5), coin],
+      );
+      await run(906);
+      const unknown = await read({ positions: "906:1:0:0" });
+      assert.equal(unknown.checkpoint, "906");
+      assert.equal(unknown.trades[0]!.amount, null);
+      assert.equal(unknown.trades[0]!.costUsd, null);
+      assert.equal(unknown.trades[0]!.profitUsd, null);
+      assert.equal(unknown.trades[0]!.smart, false);
     } finally {
-      await Promise.all([admin.end(), watcher.end(), replica.end()]);
+      await Promise.all([admin.end(), watcher.end(), replica.end(), primary.end()]);
       await database.drop();
     }
   },

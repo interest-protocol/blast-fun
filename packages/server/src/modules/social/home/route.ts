@@ -346,7 +346,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const query = parseSmartMoney(new URL(ctx.request.url).searchParams);
       if (ctx.hiddenKinds.some((kind) => TAPE_TRADE_KINDS.has(kind))) throw new SocialRouteError("not_found");
       return cachedResponse(ctx, dependencies.caches?.smartMoney, JSON.stringify(query),
-        () => readSmartMoney(database(), query), { fresh: true });
+        () => readSmartMoney(database(), ledgerDatabase(), query), { fresh: true });
     }),
     TRADER_PROFILES: kit.route({ name: `GET ${TRADER_PROFILES_PATH}`, auth: "none", bucket: "social_read", cache: "private" }, async (ctx) => {
       const traders = parseTraderProfilesRequest(new URL(ctx.request.url), now());

@@ -572,26 +572,36 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER TABLE blast_infra_fixture.balance_integrals OWNER TO blast_indexer;
   ALTER TABLE blast_infra_fixture.balance_history_faults OWNER TO blast_indexer;
   ALTER TABLE blast_infra_fixture.balance_history_coverage OWNER TO blast_indexer;
+  CREATE TABLE blast_infra_fixture.sale_coins (coin_type text PRIMARY KEY, created_checkpoint bigint NOT NULL, presale_id text UNIQUE);
+  ALTER TABLE blast_infra_fixture.sale_coins OWNER TO blast_indexer;
   CREATE VIEW chain_read_v1.blast_pnl_inventory AS
   SELECT a.*, prior.checkpoint AS previous_change,
          coalesce(current_point.balance, prior.balance, 0)::numeric AS balance_after,
          coalesce(c.first_checkpoint <= p.first_checkpoint AND c.checkpoint >= a.checkpoint
-           AND NOT EXISTS (SELECT FROM blast_infra_fixture.balance_history_faults f WHERE f.coin_type = a.coin_type), false)
+           -- Native deltas start at zero. Require a known issuance inside coverage,
+           -- including presales from before the unified coin registry.
+           AND least(launch.created_checkpoint, sale.created_checkpoint)
+               BETWEEN c.first_checkpoint AND a.checkpoint
+           AND NOT EXISTS (SELECT FROM blast_infra_fixture.balance_history_faults f WHERE f.coin_type = asset.coin_type), false)
            AS inventory_covered
   FROM chain_read_v1.blast_pnl_activity a
   CROSS JOIN chain_read_v1.blast_pnl_period p
   LEFT JOIN blast_infra_fixture.balance_history_coverage c ON true
+  -- Synthetic opening commitments name the sale but have no coin_type.
+  LEFT JOIN blast_infra_fixture.sale_coins opening ON a.coin_type IS NULL AND opening.presale_id = a.presale_id
+  CROSS JOIN LATERAL (SELECT coalesce(a.coin_type, opening.coin_type) AS coin_type) asset
+  LEFT JOIN public.coins launch ON launch.coin_type = asset.coin_type
+  LEFT JOIN blast_infra_fixture.sale_coins sale ON sale.coin_type = asset.coin_type
   LEFT JOIN LATERAL (
       SELECT b.checkpoint, b.balance FROM blast_infra_fixture.balance_integrals b
-      WHERE b.coin_type = a.coin_type AND b.owner = a.actor AND b.checkpoint < a.checkpoint
+      WHERE b.coin_type = asset.coin_type AND b.owner = a.actor AND b.checkpoint < a.checkpoint
       ORDER BY b.checkpoint DESC, b.tx_slot DESC LIMIT 1
   ) prior ON true
   LEFT JOIN LATERAL (
       SELECT b.balance FROM blast_infra_fixture.balance_integrals b
-      WHERE b.coin_type = a.coin_type AND b.owner = a.actor AND b.checkpoint = a.checkpoint
+      WHERE b.coin_type = asset.coin_type AND b.owner = a.actor AND b.checkpoint = a.checkpoint
       ORDER BY b.tx_slot DESC LIMIT 1
   ) current_point ON true;
-
   ALTER VIEW chain_read_v1.blast_pnl_inventory OWNER TO blast_indexer;
   REVOKE ALL ON chain_read_v1.blast_pnl_inventory FROM PUBLIC;
   GRANT SELECT ON chain_read_v1.blast_pnl_inventory TO blast_watcher;

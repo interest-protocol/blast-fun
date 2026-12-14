@@ -29,7 +29,7 @@ CREATE TABLE social_smart_trades (
   digest text NOT NULL,
   venue text NOT NULL,
   side text NOT NULL CHECK (side IN ('buy','sell')),
-  coin_amount numeric NOT NULL,
+  coin_amount numeric,
   quote_type text NOT NULL,
   quote_amount numeric NOT NULL,
   usd_value numeric,

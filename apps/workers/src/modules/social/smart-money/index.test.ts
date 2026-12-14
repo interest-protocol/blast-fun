@@ -3,7 +3,7 @@ import test from "node:test";
 import { projectTrades } from "./index.ts";
 
 type Row = Parameters<typeof projectTrades>[0][number];
-function row(kind: Row["kind"], amount: string, usd: string | null, fields: Partial<Row> = {}): Row {
+function row(kind: Row["kind"], amount: string | null, usd: string | null, fields: Partial<Row> = {}): Row {
   return {
     previous_change: null,
     balance_after: "0",
@@ -110,4 +110,26 @@ test("checkpoint history catches offsetting transfers and unavailable inventory 
   }
   const known = row("trade_sell", "10", "100", { checkpoint: "4", previous_change: "1" });
   assert.equal(projectTrades([known], opening.positions).positions[0]!.reconciled, true);
+});
+
+test("an incomplete exit keeps the net unknown but allows a later fresh lot to win", () => {
+  const page = projectTrades(
+    [row("trade_buy", "2", "6"), row("trade_sell", "2", "10", { accounting_complete: false })],
+    [],
+  );
+  const result = projectTrades([row("trade_buy", "2", "3"), row("trade_sell", "2", "5")], page.positions);
+  assert.equal(page.trades[1]!.profit, null);
+  assert.equal(result.positions[0]!.realised, null);
+  assert.equal(result.positions[0]!.wins, 1);
+  assert.equal(result.trades[1]!.profit, String(2n * unit));
+});
+
+test("missing fill amounts never invent quantities or profits", () => {
+  for (const kind of ["trade_buy", "trade_sell"] as const) {
+    const page = projectTrades([row(kind, null, "5")], []);
+    assert.equal(page.positions[0]!.realised, null);
+    assert.equal(page.trades[0]!.coin_amount, null);
+    assert.equal(page.trades[0]!.profit, null);
+    assert.equal(page.trades[0]!.cost, null);
+  }
 });

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { parseSmartMoney, readSmartMoney } from "./smart-money.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { SMART_MONEY_PATH } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
@@ -87,7 +89,42 @@ test(
       for (const wallet of [activityWallets.private, activityWallets.late]) {
         assert.deepEqual((await read("wallet=" + wallet)).wallets, []);
       }
-      await admin.query("UPDATE social_accounts SET portfolio_public=false");
+      assert.ok(!("firstMs" in shared.trades[0]));
+      assert.ok(!("firstMs" in leaders.wallets[0]));
+      // Give Maya a second wallet and put its sale at the page boundary.
+      const moveWallet = (callsign: string) => admin.query(
+        "UPDATE social_account_wallets SET account_id=(SELECT account_id FROM social_accounts WHERE callsign=$1) WHERE address=$2",
+        [callsign, activityWallets.private],
+      );
+      await moveWallet("maya");
+      await admin.query("UPDATE social_smart_trades SET actor=$1 WHERE activity_id='900:2:0:0'", [activityWallets.private]);
+      // Freeze the read-side snapshot while the owner revokes sharing on the primary.
+      await withTransaction(
+        fixture.replica,
+        async (tx) => {
+          const stale = tx.forModule("social");
+          const primary = autocommitReader(fixture.web, "social");
+          const fromSnapshot = (q: string) => readSmartMoney(stale, primary, parseSmartMoney(new URLSearchParams(q)));
+          const both = await fromSnapshot("callsign=maya");
+          assert.equal(both.wallets.length, 2);
+          assert.ok(both.next?.endsWith(",900:2:0:0"));
+          await moveWallet("private");
+          const partial = await fromSnapshot("callsign=maya");
+          assert.equal(partial.wallets.length, 1);
+          assert.equal(partial.trades.length, 29);
+          assert.equal(partial.next, null);
+          assert.equal((await fromSnapshot("leaderboard=1")).wallets.length, 1);
+          await admin.query("UPDATE social_accounts SET portfolio_public=false");
+          assert.equal((await stale.read("SELECT 1 FROM social_accounts WHERE portfolio_public LIMIT 1")).rows.length, 1);
+          for (const q of ["leaderboard=1", "callsign=maya", "wallet=" + activityWallets.public, "positions=900:1:0:0"]) {
+            const revoked = await fromSnapshot(q);
+            assert.deepEqual(revoked.wallets, []);
+            assert.deepEqual(revoked.trades, []);
+            assert.equal(revoked.next, null);
+          }
+        },
+        { isolationLevel: "REPEATABLE READ" },
+      );
       const hidden = await read("wallet=" + activityWallets.public);
       assert.deepEqual(hidden.trades, []);
       assert.equal(hidden.next, null);
