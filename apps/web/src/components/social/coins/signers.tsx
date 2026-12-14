@@ -45,7 +45,8 @@ export function PrivyCoinSignerBridge({ onChange }: Readonly<{ onChange: (signer
       return;
     }
     let registered = true;
-    const isActive = () => registered && !accountSwitchSignal.aborted;
+    const signal = accountSwitchSignal;
+    const isActive = () => registered && !signal.aborted;
     const embedded = () => (isActive() && latest.current?.authenticated ? findEmbeddedSuiWallet(latest.current.user) : null);
     function signingRuntime(address: string) {
       const current = latest.current;

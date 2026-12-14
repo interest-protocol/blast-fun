@@ -83,6 +83,7 @@ export function CurveTradeProvider({
   onInvalidate,
   showPendingReceipt = false,
   displayBalances = true,
+  preflightOnly = false,
   initialCurve,
   controllers: provided,
   children,
@@ -95,6 +96,8 @@ export function CurveTradeProvider({
   showPendingReceipt?: boolean;
   /** Headless quick trades need only the fresh balances checked by the transaction adapter. */
   displayBalances?: boolean;
+  /** A direct, headless buy uses its fresh transaction read for the receipt too. */
+  preflightOnly?: boolean;
   report?: (diagnostic: CurveDiagnostic) => void;
   /** Reports a completed Buy for server verification (default `reportVerifiedOutcome`); fire-and-forget. */
   reportOutcome?: (outcome: VerifiedOutcomeReport) => void;
@@ -117,6 +120,10 @@ export function CurveTradeProvider({
   const walletIdentity = wallet?.identity ?? "standalone";
   const [deployment] = useState(() => defineBlastDeployment(chain.manifest));
   const [confirmationToasts] = useState(() => new Map<string, ReturnType<typeof captureToast>>());
+  const [{ curve, generation: curveGeneration }, setCurveRead] = useState<Readonly<{ curve: CurveTradeSession["curve"]; generation: number }>>({
+    curve: initialCurve ?? { status: "reading" },
+    generation: 0,
+  });
   const [controllers] = useState(() => provided ?? createCurveTradeControllers({
     canSubmit: expectedWalletAddress === undefined ? canSubmit : () => {
       const address = signers.current()?.address;
@@ -126,6 +133,7 @@ export function CurveTradeProvider({
     signers,
     launchId,
     commitOutcome,
+    onFreshCurve: preflightOnly ? (value) => setCurveRead({ curve: { status: "ok", curve: value }, generation: 0 }) : undefined,
     captureReceipt(direction, signer) {
       const show = captureToast(signer);
       return ({ digest, explorerUrl, status }) => {
@@ -142,10 +150,6 @@ export function CurveTradeProvider({
   }));
   const [gated] = useState(() => gateWhileUnresolved(controllers));
   const [trades] = useState(() => ledger ?? tradeLedger());
-  const [{ curve, generation: curveGeneration }, setCurveRead] = useState<Readonly<{ curve: CurveTradeSession["curve"]; generation: number }>>({
-    curve: initialCurve ?? { status: "reading" },
-    generation: 0,
-  });
   const [refreshes, setRefreshes] = useState(0);
   const nextRefresh = useRef(0);
   const [balanceRead, setBalanceRead] = useState<Readonly<{ identity: string; value: Balances }> | null>(null);
@@ -244,6 +248,7 @@ export function CurveTradeProvider({
 
   // The curve (and, once a wallet is connected, its balances) read fresh from the node.
   useEffect(() => {
+    if (preflightOnly) return;
     let current = true;
     void readCurve(chain.client, deployment, launchId, Date.now()).then(async (read) => {
       if (!current) return;
@@ -269,7 +274,7 @@ export function CurveTradeProvider({
     return () => {
       current = false;
     };
-  }, [chain, deployment, launchId, refreshes, signers, balanceKey, displayBalances]);
+  }, [chain, deployment, launchId, refreshes, signers, balanceKey, displayBalances, preflightOnly]);
 
   // A completed trade invalidates every affected read: this rail refreshes its own, the page the rest.
   const invalidateRef = useRef(onInvalidate);

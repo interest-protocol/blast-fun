@@ -1,5 +1,6 @@
 "use client";
 
+import { accountSwitchSignal } from "../account-selection.ts";
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -860,7 +861,7 @@ async function runLaunch(
     import("../sponsored-transaction.ts"),
   ]);
   requireSameDraft();
-  const options = api();
+  const options = api(accountSwitchSignal);
   // The creator pays launch gas (owner ruling 2026-12-05); Create's presale steps stay sponsored.
   const signer = await loadPublishSigner(options, creator, privy, "wallet");
   return publishWithDraftLock("launch", draftId, signer.address, async () => {

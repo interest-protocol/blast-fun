@@ -228,7 +228,7 @@ export function buySigns(route: HomeBuyRoute): boolean {
 }
 
 /** What one row's ⚡ does and shows: the route, the trade it starts, and its pill (null: no ⚡). */
-export type RowBuy = Readonly<{ route: HomeBuyRoute; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
+export type RowBuy = Readonly<{ route: HomeBuyRoute; curveQuoteType?: string; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
 
 /**
  * The Launches rows' and cards' Sell needs the held coins: the full holdings read, as desktop Home
@@ -256,6 +256,7 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   const enough = held === undefined || want === null || BigInt(held) >= want;
   return {
     route, action, pay: spend.pay, amount: spend.amount,
+    ...(route === "curve" && home.quote?.type ? { curveQuoteType: home.quote.type } : {}),
     pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], enough, held: held === undefined ? null : heldText(held, spend.pay), signs: buySigns(route) },
   };
 }
