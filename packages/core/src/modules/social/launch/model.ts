@@ -5,6 +5,7 @@ import { addProtocolAllocation, apportionMeme, deriveLaunchEconomics, previewBuy
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import { z } from "zod";
 
+import { launchMaxAmount, validLaunchAmount } from "../contracts/launch-amount.ts";
 import { createQuoteOf, CREATE_LOGO_MAX_BYTES, CREATE_SUI_QUOTE_TYPE, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 import { bluefinTierSupported, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
@@ -104,13 +105,7 @@ export const LAUNCH_CREATOR_RECIPIENT_MAX = 256;
 export const LAUNCH_MAX_RECIPIENTS = 16;
 export const LAUNCH_DEAD_ADDRESS = `0x${"dead".padStart(64, "0")}`;
 export const LAUNCH_MAX_SELL_BURN_BPS = 5_000;
-/**
- * Largest whole-coin amount a draft holds for a nine-decimal coin, and the
- * fallback for a coin the registry does not know. `launchMaxAmount` is what
- * callers use: a flat billion is SUI's headroom, and a coin worth a billionth
- * of a cent could not raise three dollars under it.
- */
-export const LAUNCH_MAX_AMOUNT = 1_000_000_000;
+export { launchMaxAmount };
 /** Decimal places a typed Quote amount keeps. */
 export const LAUNCH_AMOUNT_DECIMALS = 4;
 export const LAUNCH_LOGO_MAX_BYTES = CREATE_LOGO_MAX_BYTES;
@@ -137,27 +132,6 @@ export const LAUNCH_DEFAULT_RAISE_USD = 3_000;
  * saved draft must keep.
  */
 export const launchAmountDecimals = (quoteType: string): number => Math.min(presaleTargetDecimals(quoteType), LAUNCH_AMOUNT_DECIMALS);
-
-/**
- * The largest whole-coin amount a draft may hold in the coin it raises in.
- * Two real ceilings, and the lower one wins, rounded down to a power of ten
- * so the limit reads as a number rather than a remainder:
- *
- * - On chain the amount becomes atoms, so `amount x 10^decimals` must fit
- *   u64, with a decade left over for the curve's own products.
- * - In the browser it is a JS number that has to stay exact at the places the
- *   field keeps (`launchAmountDecimals`).
- *
- * A nine-decimal coin keeps the billion it has always had; BLUB, which holds
- * two decimals, gets ten trillion, because its ceiling was never u64.
- */
-export function launchMaxAmount(quoteType: string): number {
-  const decimals = createQuoteOf(quoteType)?.decimals;
-  if (decimals === undefined) return LAUNCH_MAX_AMOUNT;
-  const chain = Number((2n ** 64n - 1n) / (10n ** BigInt(decimals) * 10n));
-  const exact = Number.MAX_SAFE_INTEGER / 10 ** launchAmountDecimals(quoteType);
-  return 10 ** Math.floor(Math.log10(Math.min(chain, exact)));
-}
 
 const significant = (value: number, digits: number): number => Number(value.toPrecision(digits));
 
@@ -449,8 +423,8 @@ function field<T>(schema: z.ZodType<T>, value: unknown, name: string): T {
 const text = (value: unknown, max: number, name: string) => field(z.string().max(max), value, name);
 const bps = (value: unknown, name: string) => field(z.number().int().min(0).max(BPS), value, name);
 const amount = (value: unknown, name: string, quoteType: string) => {
-  const parsed = field(z.number().min(0).max(launchMaxAmount(quoteType)), value, name);
-  if (Number(parsed.toFixed(LAUNCH_AMOUNT_DECIMALS)) !== parsed) throw new LaunchDraftShapeError(name);
+  const parsed = field(z.number(), value, name);
+  if (!validLaunchAmount(parsed, quoteType)) throw new LaunchDraftShapeError(name);
   return parsed;
 };
 
@@ -539,7 +513,7 @@ export function sameLaunchDraft(a: LaunchDraft, b: LaunchDraft): boolean {
 
 /** Whole coins (at most `LAUNCH_AMOUNT_DECIMALS` places) as atomic units of a coin with `decimals`. */
 export function toAtomic(value: number, decimals: number): bigint {
-  const [whole, fraction = ""] = value.toFixed(LAUNCH_AMOUNT_DECIMALS).split(".");
+  const [whole, fraction = ""] = value.toFixed(Math.min(decimals, LAUNCH_AMOUNT_DECIMALS)).split(".");
   const scaled = BigInt(whole!) * 10n ** BigInt(decimals);
   const places = Math.min(decimals, LAUNCH_AMOUNT_DECIMALS);
   const kept = fraction.slice(0, places).padEnd(places, "0");

@@ -2,6 +2,7 @@ import {
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
   LAUNCH_DRAFT_RECOVERY_CAPABILITY,
   LAUNCH_COIN_PUBLISHED_CAPABILITY,
+  LAUNCH_CATALOG_QUOTES_CAPABILITY,
   LAUNCH_PROGRESS_CAPABILITY,
   LAUNCH_POST_QUANTUM_CAPABILITY,
   LAUNCH_RECIPIENT_CAPABILITY,
@@ -39,20 +40,21 @@ export type LaunchApiOptions = CreateApiOptions;
 export type LaunchApiResult<Body> = CreateApiResult<Body>;
 
 /** This client renders a creator-fee recipient, so the server shows and saves drafts that have one. */
-const recipientPath = (path: string) => `${path}?${LAUNCH_RECIPIENT_CAPABILITY}=1`;
+const draftCapabilities = { [LAUNCH_RECIPIENT_CAPABILITY]: "1", [LAUNCH_CATALOG_QUOTES_CAPABILITY]: "1" };
+const draftPath = (path: string) => `${path}?${new URLSearchParams(draftCapabilities)}`;
 
 function generationPath(path: string, version?: number): string {
-  const query = new URLSearchParams({ [LAUNCH_RECIPIENT_CAPABILITY]: "1", [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1", [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1", [LAUNCH_COIN_PUBLISHED_CAPABILITY]: "1", [LAUNCH_POST_QUANTUM_CAPABILITY]: "1" });
+  const query = new URLSearchParams({ ...draftCapabilities, [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1", [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1", [LAUNCH_COIN_PUBLISHED_CAPABILITY]: "1", [LAUNCH_POST_QUANTUM_CAPABILITY]: "1" });
   if (version !== undefined) query.set("version", String(version));
   return `${path}?${query}`;
 }
 
 export function fetchLaunchDrafts(options: LaunchApiOptions): Promise<LaunchApiResult<LaunchDraftList>> {
-  return call(options, recipientPath(SOCIAL_LAUNCH_DRAFTS_PATH), { method: "GET" }, launchDraftListSchema);
+  return call(options, draftPath(SOCIAL_LAUNCH_DRAFTS_PATH), { method: "GET" }, launchDraftListSchema);
 }
 
 export function abandonLaunchDraft(options: LaunchApiOptions, draftId: string, creationStamp?: string) {
-  return call(options, recipientPath(socialLaunchDraftPath(draftId)), {
+  return call(options, draftPath(socialLaunchDraftPath(draftId)), {
     method: "PUT", json: { abandon: true, ...(creationStamp ? { creation_stamp: creationStamp } : {}) },
   }, launchDraftAbandonedSchema);
 }
@@ -100,7 +102,7 @@ export function requestLaunchStep(
   coin: LaunchPublishCoin | null,
   fee: "sponsored" | "wallet",
 ): Promise<LaunchApiResult<LaunchPublishPlan>> {
-  return call(options, recipientPath(socialLaunchDraftPublishPath(draftId)), { method: "POST", json: { version, step, creator, fee, ...(coin ? { coin } : {}) } }, launchPublishResponseSchema);
+  return call(options, draftPath(socialLaunchDraftPublishPath(draftId)), { method: "POST", json: { version, step, creator, fee, ...(coin ? { coin } : {}) } }, launchPublishResponseSchema);
 }
 
 export function requestPostQuantumPublication(
