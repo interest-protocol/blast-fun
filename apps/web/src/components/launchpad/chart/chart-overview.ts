@@ -7,13 +7,14 @@ export function overviewInterval(times: readonly number[], source: ChartInterval
   // Match barFit's minimum readable spacing. On narrow plots an oversized
   // gutter can turn six hours of five-minute bars into just 24 candles.
   const capacity = Math.max(24, width <= 500 ? Math.floor((width - 84) / 4) : Math.floor((width - 120) / 5));
+  const fourHourCapacity = Math.max((Math.min(width, 500) - 84) / 2, (width - 120) / 4);
   let previous = source;
   for (const interval of CHART_INTERVALS) {
     if (candleIntervalMs(interval) < candleIntervalMs(source)) continue;
     const count = new Set(times.map(time => candleBucketStart(interval, time))).size;
-    // A full day can hide six four-hour swings. Allow denser bars here only
-    // when the launch still fits at two pixels per candle on the phone.
-    if (interval === "4h" && width <= 500 && count * 2 <= width - 84) return interval;
+    // A full day can hide six four-hour swings. Keep at least the history
+    // the phone can fit at 2 px per bar when the trade panel takes desktop space.
+    if (interval === "4h" && count <= fourHourCapacity) return interval;
     // A wide step (notably 4h to 1d) can flatten a short burst into just a few bars.
     if (count < Math.min(20, capacity / 3)) return previous;
     if (count <= capacity) return interval;
