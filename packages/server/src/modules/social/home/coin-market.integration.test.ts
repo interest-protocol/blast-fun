@@ -13,6 +13,8 @@ import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/dat
 import type { PresaleTerms, PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createSocialConfigReader } from "@blast/core/modules/social/config/reader.ts";
+import { HOME_CHART_TRADES_MAX } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -95,10 +97,11 @@ type Fixture = Readonly<{
   activity: readonly ChainActivityRow[];
   market(query: string, trades?: boolean): Promise<Response>;
   holders(query: string, trades?: boolean): Promise<Response>;
+  cachedMarket(query: string): Promise<Response>;
   cachedHolders(query: string): Promise<Response>;
   holdersSql(query: string): Promise<readonly { sql: string; params: readonly unknown[] }[]>;
   scansOf(statements: readonly { sql: string; params: readonly unknown[] }[], relation: string): Promise<number>;
-  trades(query: string): Promise<Response>;
+  trades(query: string, shown?: boolean): Promise<Response>;
   mine(callsign: string | null, query: string): Promise<Response>;
 }>;
 
@@ -190,7 +193,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     /* The production runtime gives HOLDERS a 10 s in-process cache. Without one here the cache key
        is never exercised, so a key that forgets a parameter reads as correct however carefully. */
-    const cached = createSocialHomeRoutes({ ...common, kit: kitWith(true), caches: { holders: createReadCache<HomeHoldersPage>(10_000, 128) } });
+    const cached = createSocialHomeRoutes({ ...common, kit: kitWith(true), caches: { market: createReadCache<HomeCoinMarket>(10_000, 128), holders: createReadCache<HomeHoldersPage>(10_000, 128) } });
     /* A reader that records the SQL it is handed. The response is identical whichever why shape ran,
        so no assertion on the body can tell them apart: forcing the flagged shape on every read left
        both suites green. Only the statement itself shows which one the read chose. */
@@ -225,6 +228,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
       activity: rows,
       market: (query, trades = true) => (trades ? all : hidden).MARKET(get(`/api/social/home/market${query}`), testClient()),
       holders: (query, trades = true) => (trades ? all : hidden).HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
+      cachedMarket: (query) => cached.MARKET(get(`/api/social/home/market${query}`), testClient()),
       cachedHolders: (query) => cached.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       /*
        * Runs the recorded statements and asks the server what they touched, rather than reading
@@ -266,7 +270,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
         assert.equal(response.status, 200, await response.clone().text());
         return [...sqlSeen];
       },
-      trades: (query) => all.TRADES(get(`/api/social/home/trades${query}`), testClient()),
+      trades: (query, shown = true) => (shown ? all : hidden).TRADES(get(`/api/social/home/trades${query}`), testClient()),
       mine: (callsign, query) => all.MY_TRADES(get(`/api/social/me/home/trades${query}`, { origin: ORIGIN, ...(callsign ? { authorization: bearer(did(callsign)) } : {}) }), testClient()),
     });
   } finally {
@@ -284,6 +288,99 @@ async function ok<T>(response: Response, schema: Parameters<typeof validator.val
 }
 
 const coin = `?coin=${encodeURIComponent(ORBIT)}`;
+
+const CURVE = `${hex("c0de")}::coin::CURVE`;
+const CURVE_POOL = `blast_curve:${hex("c701")}`;
+
+/** CURVE: a coin launched on a bonding curve that is still filling, no sale anywhere. */
+async function launchCurve(admin: Fixture["admin"], now: number, launcher: string, creator = launcher): Promise<void> {
+  await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'CURVE','CURVE',9),($2,'USDC','USDC',6) ON CONFLICT DO NOTHING", [CURVE, QUOTE]);
+  await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+    VALUES ($1,'blast_curve',$2,$3,'live',41000,$4,'7000000000',$5)`, [CURVE_POOL, CURVE, QUOTE, now - DAY, { graduation_target: "8000000000" }]);
+  await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
+    VALUES ($1,9,$2,$3,'{}',$4,41000,$5,1000000000000,0)`, [CURVE, launcher, creator, CURVE_POOL, now - DAY]);
+}
+
+/** CURVE graduates: its curve is done and the coin has a launch vault. */
+async function graduateCurve(admin: Fixture["admin"]): Promise<void> {
+  await admin.query("UPDATE pools SET lifecycle = 'migrated' WHERE pool_key = $1", [CURVE_POOL]);
+  await admin.query(`INSERT INTO blast_infra_fixture.vaults
+    (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot)
+    VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,42000,0)`, [hex("fa01"), CURVE, `${hex("f")}::cetus::Venue`, QUOTE]);
+}
+
+/** A trade on CURVE's own curve: no sale, at its event's slot. */
+const onCurve = (at: number, side: "buy" | "sell", actor: string, dollars: number, checkpoint: number, extra: Partial<ChainActivityRow> = {}): ChainActivityRow =>
+  ({ ...trade(side, actor, dollars, at), checkpoint, coin_type: CURVE, presale_id: null, venue: "blast_curve", ...extra });
+/** A trade of CURVE on another venue, read from the transaction's balance changes. */
+const offCurve = (...args: Parameters<typeof onCurve>): ChainActivityRow => ({ ...onCurve(...args), event_slot: 4_294_967_295, venue: "cetus" });
+
+test("a public curve keeps its market windows and public and private chart trades through graduation", { skip }, () =>
+  withFixture(async ({ admin, now, market, trades, mine }) => {
+    await launchCurve(admin, now, hex("de02"));
+    const bucket = Math.floor((now - 4 * HOUR - 10 * MINUTE) / 300_000) * 300_000;
+    await seedChainRead(admin, {
+      prices: [{ coin_type: CURVE, usd_price: "0.05", as_of_ms: now - 10_000, source: "pool" }],
+      price_history: [{ coin_type: CURVE, resolution: "5m", bucket_ms: bucket, usd_price: "0.04", as_of_ms: bucket + MINUTE, source: "pool" }],
+      activity: [
+        onCurve(now - 2 * MINUTE, "buy", W.mayaA, 20, 57_000),
+        onCurve(now - MINUTE, "sell", W.anon, 1_500, 57_001),
+      ],
+    });
+    const query = `?coin=${encodeURIComponent(CURVE)}`;
+    const span = `${query}&from_ms=${now - HOUR}&to_ms=${now}`;
+    const check = async (afterPoolBuy = false) => {
+      const answer = await ok<HomeCoinMarket>(await market(query), "home-coin-market");
+      assert.deepEqual([answer.coin_type, answer.presale_id, answer.quote.symbol, answer.price_usd], [CURVE, null, "USDC", "0.05"]);
+      assert.equal(answer.windows["4h"].change_bps, 2500);
+      const recent = answer.windows["5m"];
+      assert.deepEqual([recent.buys, recent.sells, recent.bought_usd, recent.sold_usd, recent.change_bps], [afterPoolBuy ? 2 : 1, 1, afterPoolBuy ? "1220.00" : "20.00", "1500.00", null]);
+      const latest = afterPoolBuy ? ["1200.00"] : [];
+      const big = await ok<HomeChartTradesPage>(await trades(span), "home-chart-trades-page");
+      assert.deepEqual(big.trades.map((fill) => fill.usd), [...latest, "1500.00"]);
+      const own = await ok<HomeChartTradesPage>(await mine("maya", span), "home-chart-trades-page", "private, no-store");
+      assert.deepEqual(own.trades.map((fill) => fill.usd), [...latest, "20.00"]);
+    };
+    const setLifecycle = (state: string) => admin.query("UPDATE pools SET lifecycle = $2 WHERE pool_key = $1", [CURVE_POOL, state]);
+    await setLifecycle("opening_round");
+    assert.equal((await market(query)).status, 404);
+    assert.equal((await trades(span)).status, 404);
+    await setLifecycle("live");
+    await check();
+    await setLifecycle("migration_ready");
+    await check();
+    await graduateCurve(admin);
+    await seedChainRead(admin, { activity: [offCurve(now - 15_000, "buy", W.mayaA, 1_200, 57_002)] });
+    await check(true);
+    const tracked = `?coin=${encodeURIComponent(INDEXED_POOL_COINS[0]!.coinType)}`;
+    assert.equal((await market(tracked)).status, 404);
+    assert.equal((await trades(`${tracked}&from_ms=${now - HOUR}&to_ms=${now}`)).status, 404);
+  }));
+
+test("chart returns are opt-in, use the cutoff price and leave daily pressure unchanged", { skip }, () =>
+  withFixture(async ({ admin, now, market, cachedMarket }) => {
+    const returns = `${coin}&returns=1`;
+    assert.equal((await (await market(returns)).json()).change_7d_bps, null);
+    const cutoff = now - 7 * DAY;
+    const bucket = Math.floor(cutoff / (5 * MINUTE)) * 5 * MINUTE;
+    await seedChainRead(admin, { price_history: [
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - DAY, usd_price: "0.02", as_of_ms: bucket - DAY + MINUTE, source: "pool" },
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket + 7 * DAY - 6 * HOUR - 5 * MINUTE, usd_price: "0.025", as_of_ms: bucket + 7 * DAY - 6 * HOUR - MINUTE, source: "pool" },
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - 5 * MINUTE, usd_price: "0.04", as_of_ms: bucket - MINUTE, source: "pool" },
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: Math.floor((cutoff + 1) / (5 * MINUTE)) * 5 * MINUTE, usd_price: "0.06", as_of_ms: cutoff + 1, source: "pool" },
+    ] });
+    const normal = await (await cachedMarket(coin)).json();
+    const extended = await cachedMarket(returns);
+    assert.equal(extended.status, 200);
+    const { open_6h_usd, open_7d_usd, launch_usd, change_6h_bps, change_7d_bps, change_launch_bps, ...rest } = await extended.json();
+    assert.deepEqual([open_6h_usd, open_7d_usd, launch_usd], ["0.025", "0.04", "0.02"]);
+    assert.equal("launch_usd" in normal, false);
+    assert.equal(change_6h_bps, 10000);
+    assert.equal(change_7d_bps, 2500);
+    assert.equal(change_launch_bps, 15000);
+    assert.deepEqual(rest.windows, normal.windows);
+    assert.equal("change_7d_bps" in await (await cachedMarket(coin)).json(), false);
+  }));
 
 test("gaps 1, 2, 8, 10: each window's opening price and move, per-side pressure, FDV, market cap and liquidity", { skip }, () =>
   withFixture(async ({ market, now }) => {
@@ -393,6 +490,55 @@ test("gap 7: big trades are the span's trades of at least $1,000; my swaps are e
     assert.equal((await mine(null, span)).status, 401);
   }));
 
+
+test("creator=1: a sale creator's trades at any size but dust, newest first, cut at the cap and said so", { skip }, () =>
+  withFixture(async ({ admin, now, trades }) => {
+    const dev = hex("de01");
+    const span = `${coin}&from_ms=${now - 2 * DAY}&to_ms=${now}`;
+    const creatorTrades = async () => ok<HomeChartTradesPage>(await trades(`${span}&creator=1`), "home-chart-trades-page");
+    assert.deepEqual((await creatorTrades()).trades, [], "no creator indexed: none, not everyone's");
+    await admin.query("UPDATE blast_infra_fixture.presales SET creator = $2 WHERE presale_id = $1", [ORBIT_ID, dev]);
+    const at = (row: ChainActivityRow, checkpoint: number): ChainActivityRow => ({ ...row, checkpoint });
+    await seedChainRead(admin, { activity: [
+      at(trade("buy", dev, 3, now - 5 * HOUR), 58_000),
+      at(trade("sell", dev, 400, now - 4 * HOUR), 58_001),
+      at(trade("sell", dev, 0.005, now - 3 * HOUR, "0.005"), 58_002),
+      at(trade("sell", dev, 50, now - 3 * DAY), 58_003),
+    ] });
+    const page = await creatorTrades();
+    assert.deepEqual(page.trades.map((row) => [row.side, row.usd]), [["sell", "400.00"], ["buy", "3.00"]], "under $1,000 kept; dust, other wallets and the span's outside left out");
+    assert.deepEqual([page.min_usd, page.truncated], [null, false]);
+    assert.deepEqual((await ok<HomeChartTradesPage>(await trades(`${span}&creator=1`, false), "home-chart-trades-page")).trades, [], "trading hidden: none");
+    const big = await ok<HomeChartTradesPage>(await trades(span), "home-chart-trades-page");
+    assert.deepEqual(big.trades.map((row) => row.usd), ["1500.00", "2000.00"], "everyone else's floor stands");
+    // As many more as a page holds, all newer: the page keeps the newest and says it was cut.
+    await seedChainRead(admin, { activity: Array.from({ length: HOME_CHART_TRADES_MAX }, (_, i) => at(trade("sell", dev, 2, now - 2 * HOUR + i * 1_000), 58_100 + i)) });
+    const cut = await creatorTrades();
+    assert.deepEqual([cut.trades.length, cut.truncated], [HOME_CHART_TRADES_MAX, true]);
+    assert.ok(cut.trades.every((row) => row.usd === "2.00"));
+    const rest = await ok<HomeChartTradesPage>(await trades(`${coin}&from_ms=${now - 2 * DAY}&to_ms=${cut.trades.at(-1)!.timestamp_ms - 1}&creator=1`), "home-chart-trades-page");
+    assert.deepEqual([rest.trades.map((row) => row.usd), rest.truncated], [["400.00", "3.00"], false], "an earlier to_ms reads on");
+  }));
+
+test("creator=1: a curve coin answers its launcher's trades, filling or graduated; a coin nobody launched here has none, an unknown one is not found", { skip }, () =>
+  withFixture(async ({ admin, now, trades }) => {
+    const launcher = hex("de02");
+    const claimer = hex("de03");
+    await launchCurve(admin, now, launcher, claimer);
+    await seedChainRead(admin, { activity: [onCurve(now - HOUR, "buy", launcher, 20, 57_000), onCurve(now - HOUR, "sell", launcher, 15, 57_001), onCurve(now - HOUR, "buy", claimer, 9, 57_002), onCurve(now - HOUR, "buy", W.anon, 30, 57_003)] });
+    const span = `&from_ms=${now - DAY}&to_ms=${now}&creator=1`;
+    const sides = async (coinType: string) => (await ok<HomeChartTradesPage>(await trades(`?coin=${encodeURIComponent(coinType)}${span}`), "home-chart-trades-page")).trades.map((row) => [row.side, row.usd]);
+    const launched = [["sell", "15.00"], ["buy", "20.00"]];
+    assert.deepEqual(await sides(CURVE), launched, "the launcher's, not the wallet that claimed the creator's rights");
+    await graduateCurve(admin);
+    assert.deepEqual(await sides(CURVE), launched);
+    const tracked = INDEXED_POOL_COINS[0]!.coinType;
+    await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
+      VALUES ($1,9,$2,$2,'{}',$3,41000,$4,1000000000000,0)`, [tracked, launcher, INDEXED_POOL_COINS[0]!.poolKey, now - DAY]);
+    await seedChainRead(admin, { activity: [{ ...onCurve(now - HOUR, "buy", launcher, 30, 57_004), coin_type: tracked, venue: "cetus" }] });
+    assert.deepEqual(await sides(tracked), [], "partial pool history cannot identify creator trades from metadata");
+    assert.equal((await trades(`?coin=${encodeURIComponent(`${hex("dead")}::coin::NOPE`)}${span}`)).status, 404);
+  }));
 
 test("Home keeps market and holder data when its runtime terms source is unavailable", { skip }, async (t) => {
   installRuntimeConfig();
