@@ -372,7 +372,7 @@ for (const frame of ["phone", "desktop"] as const) {
 }
 
 test("phone: the bell shows the dot while notifications are unread", async (t) => {
-  const home = await openHome(t, { frame: "phone", signedIn: true });
+  const home = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
   // The stub starts with three unread notifications.
   const bell = home.page.getByRole("menuitem", { name: /^Notifications/ });
   await home.page.getByRole("button", { name: "Your profile, unread notifications" }).tap({ timeout: 30_000 });
@@ -427,8 +427,7 @@ async function assertEventually(check: () => boolean, what: string | (() => stri
 }
 
 test("phone: the profile menu opens Sound above the coin trade dock", async (t) => {
-  const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
-  await row("MOON").tap({ position: { x: 24, y: 12 } });
+  const { page } = await openHome(t, { frame: "phone", path: `/coin/${encodeURIComponent(COINS.MOON!.coinType)}`, reducedMotion: true });
   await page.locator("[data-coin-trade-dock] button").waitFor({ timeout: 30_000 });
   await page.getByRole("button", { name: "Profile menu", exact: true }).tap();
   await page.getByRole("menuitem", { name: "Sound", exact: true }).tap();
