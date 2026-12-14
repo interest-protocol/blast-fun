@@ -133,17 +133,7 @@ export function DesktopHeader({
             </> : money ?? <DesktopMoneySkeleton guest={accountState === "guest" || accountState === "guest-pending"} switching={switchingWallet} />}
           </div>
           <div className={styles.account} data-header-account={accountState}>
-            {accountFailure ? (
-              <KitButton aria-label="Retry loading account" className={styles.retry} data-header-profile="" onClick={accountFailure.retry} size="sm" variant="text">Retry</KitButton>
-            ) : accountState === "loading" ? (
-              <span data-header-profile=""><HeaderPendingProfile /></span>
-            ) : accountState === "signed-in" && account ? (
-              <AccountMenu account={account} switchingWallet={switchingWallet} />
-            ) : (
-              <KitButton aria-disabled={accountState === "guest-pending" || undefined} className={styles.signIn} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest-pending" ? undefined : onSignIn}>
-                Sign in
-              </KitButton>
-            )}
+            <DesktopAccountAction account={account} state={accountState} failure={accountFailure} switchingWallet={switchingWallet} onSignIn={onSignIn} />
           </div>
         </div>
       </div>
@@ -159,6 +149,26 @@ export function DesktopMoneySkeleton({ guest = false, switching }: Readonly<{ gu
       <span data-header-preset="loading"><HeaderWalletSkeleton /></span>
       {guest ? null : <span data-header-wallet="loading"><HeaderWalletSkeleton /></span>}
     </SkeletonRegion>
+  );
+}
+
+function DesktopAccountAction({ account, state, failure, switchingWallet, onSignIn }: Readonly<{
+  account: DesktopHeaderProps["account"];
+  state: HeaderAccountState;
+  failure?: DesktopHeaderProps["accountFailure"];
+  switchingWallet: boolean;
+  onSignIn?: () => void;
+}>) {
+  if (failure) {
+    return <KitButton aria-label="Retry loading account" className={styles.retry} data-header-profile="" onClick={failure.retry} size="sm" variant="text">Retry</KitButton>;
+  }
+  if (state === "loading") return <span data-header-profile=""><HeaderPendingProfile /></span>;
+  if (state === "signed-in" && account) return <AccountMenu account={account} switchingWallet={switchingWallet} />;
+  const pending = state === "guest-pending";
+  return (
+    <KitButton aria-disabled={pending || undefined} className={styles.signIn} data-header-sign-in="" size="sm" variant="primary" onClick={pending ? undefined : onSignIn}>
+      Sign in
+    </KitButton>
   );
 }
 

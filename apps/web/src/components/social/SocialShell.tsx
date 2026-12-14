@@ -93,7 +93,7 @@ function isLaunchOrProfile(pathname: string | null) {
 }
 
 function useSocialHeader({
-  pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message,
+  pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
 }: Readonly<{
   pathname: string | null;
   initialSession: HeaderSession | null;
@@ -101,6 +101,7 @@ function useSocialHeader({
   viewer: ReturnType<typeof useSocialViewer>;
   shellViewer: HeaderSession["viewer"];
   status: ReturnType<typeof useSocialAccount>["status"];
+  refreshAccount: () => void;
   message?: string;
   sessionIdentity: ReturnType<typeof useSocialAccount>["sessionIdentity"];
 }>) {
@@ -123,9 +124,11 @@ function useSocialHeader({
   const desktopSeed = isHomePath(pathname) && headerSession.signedIn && status === "loading"
     ? { ...headerSession, viewerLoading: true }
     : headerSession;
+  const desktopSession = shellHeaderSession(desktopSeed, { state, switchingWallet });
   return {
     headerSession,
-    desktopSession: shellHeaderSession(desktopSeed, { state, switchingWallet }),
+    desktopSession,
+    accountFailure: headerSession.viewerError && !desktopSession.switchingWallet ? { message, retry: refreshAccount } : undefined,
     headerActions: stable ? { state, switchingWallet, accountError: message } : undefined,
     previewAvatar: viewer.signingOut ? null : shellViewer?.avatarUrl ?? initialAvatar,
   };
@@ -147,7 +150,9 @@ function SocialShellContent({
   const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
   const watchlistViewerKey = viewerStoreKey(viewer.signedIn, shellViewer?.accountId ?? viewer.callsign, viewer.sessionIdentity);
-  const { desktopSession, headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message });
+  const { desktopSession, accountFailure, headerActions, headerSession, previewAvatar } = useSocialHeader({
+    pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
+  });
   const warmSettings = useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
   const setSound = useSoundSwitch();
   const portfolio = useShellPortfolio({
@@ -190,7 +195,7 @@ function SocialShellContent({
         <ShellDesktopHeader
           home={isHomePath(pathname)}
           session={desktopSession}
-          accountFailure={headerSession.viewerError && !desktopSession.switchingWallet ? { message, retry: refreshAccount } : undefined}
+          accountFailure={accountFailure}
           onAccountMenuOpen={warmSettings}
           signInHref={signInHref(pathname)}
           profileHref={shellViewer?.callsign ? profilePath(shellViewer.callsign) : null}
