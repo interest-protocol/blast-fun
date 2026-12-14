@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { FEEL_CHARGING_CLASS, flashBar, flyBall, shakeBall } from "./feel-ball.ts";
@@ -167,10 +168,10 @@ export function useFeelHold(options: FeelHoldOptions): FeelHold {
             bar = now.bar?.(button) ?? null;
             return bar ? barLandingPoint(bar.getBoundingClientRect(), now.fill ?? 0, 1) : null;
           },
-          shake: () => shakeBall(host, rect, release.level),
-          fly: (landing) => flyBall(host, rect, landing, release.level),
+          shake: () => behindModal(button) ? Promise.resolve() : shakeBall(host, rect, release.level),
+          fly: (landing) => behindModal(button) ? Promise.resolve() : flyBall(host, rect, landing, release.level),
           flash: () => {
-            if (bar) flashBar(bar);
+            if (bar && !behindModal(bar)) flashBar(bar);
           },
           commit: (amountUsd) => latest.current.onBlast(amountUsd),
           refused: (message) => latest.current.onRefused?.(message),

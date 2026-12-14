@@ -24,6 +24,7 @@ import styles from "./example-home.module.css";
 import { BOARD_CASH } from "./example-cash-data.ts";
 import { BOARD_TRENDING } from "./example-trending-data.ts";
 import { DEFAULT_HOTKEYS, type HomeHotkeys } from "./hotkeys.ts";
+import { BUY_TICKER_MS } from "../buy-ticker.ts";
 import type { QuickPreset } from "../quick-preset.ts";
 import type { WalletTab } from "../wallet/wallet-icons.tsx";
 import { WalletPanelExample } from "../wallet/example-wallet.tsx";
@@ -168,13 +169,16 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
   const [slippage, setSlippage] = useState("1");
   const [keys, setKeys] = useState<HomeHotkeys>(DEFAULT_HOTKEYS);
   const [pending, setPending] = useState<Pending>(null);
-  const [tick, setTick] = useState(0);
+  const [{ tick, expiresAt }, setTick] = useState({ tick: 0, expiresAt: 0 });
   useEffect(() => {
     if (!live) return;
-    const timer = setInterval(() => setTick((n) => n + 1), 3000);
+    const timer = setInterval(() => {
+      const end = Date.now() + BUY_TICKER_MS;
+      setTick(previous => ({ tick: previous.tick + 1, expiresAt: end }));
+    }, 3000);
     return () => clearInterval(timer);
   }, [live]);
-  const shownBuy = live && tick ? LIVE_BUYS[(tick - 1) % LIVE_BUYS.length]! : buy;
+  const shownBuy = live && tick ? { ...LIVE_BUYS[(tick - 1) % LIVE_BUYS.length]!, expiresAt } : buy;
   const shownToday = live && tick && today ? { ...today, amount: TODAY_MOVES[tick % TODAY_MOVES.length]!, tick } : today;
   const quick = amounts[pay];
   const signedIn = who !== "guest";

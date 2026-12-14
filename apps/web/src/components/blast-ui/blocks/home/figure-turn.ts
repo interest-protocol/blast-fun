@@ -1,5 +1,6 @@
 "use client";
 
+import { modalOpen } from "#web/components/ui-libraries/modal-focus.ts";
 import { useSyncExternalStore } from "react";
 
 import { useReducedMotion } from "../../use-shell-prefs";
@@ -43,6 +44,7 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   if (timer === null) {
     timer = setInterval(() => {
+      if (modalOpen()) return;
       turn += 1;
       for (const each of listeners) each();
     }, FIGURE_TURN_MS);

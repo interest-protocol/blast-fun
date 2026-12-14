@@ -44,6 +44,17 @@ Compatibility controls still serve existing call sites. Do not copy them into
 new work. Static checks cover source patterns, so verify computed appearance
 and interactions at phone and desktop sizes too.
 
+## Modal focus
+
+A drawer, dialog or docked sheet owns attention from mount through exit.
+Use the kit's modal primitives. They attach `focusModal` to the portal and
+desaturate the backdrop. A native modal holds the same focus while shown.
+Keep financial updates and expiry times live. Skip background feedback with
+`behindModal(element)` after recording the latest value so a missed trade
+cannot flash on dismissal. CSS loops resume in place. Mark finite playback
+clocks with `data-playback-clock` to pause them too. Keep anchored menus
+and ordinary popovers non-modal.
+
 ## Direction
 
 A plain frame and a loud, live game. The frame (layout, navigation, labels,

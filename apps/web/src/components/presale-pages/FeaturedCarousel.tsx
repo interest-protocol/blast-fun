@@ -196,7 +196,7 @@ export function FeaturedCarousel({ children, kind = "presales" }: Readonly<{ chi
           {/* One thin segment per slide; the current one fills in ink while its slide is shown. */}
           <span aria-hidden="true" className={styles.segments}>
             {Array.from({ length: count }, (_, index) => <span className={styles.segment} data-current={index + 1 === position || undefined} key={index}>
-              {index + 1 === position ? <span className={styles.timer} key={`${count}-${position}`} onAnimationEnd={advance} /> : null}
+              {index + 1 === position ? <span data-playback-clock="" className={styles.timer} key={`${count}-${position}`} onAnimationEnd={advance} /> : null}
             </span>)}
           </span>
           <span aria-label={`${slideLabels[kind]} ${position} of ${count}`} aria-live={playback.automatic ? "off" : undefined} className={clsx(styles.position, "sr-only")} role="status">{position} / {count}</span>
