@@ -18,7 +18,7 @@ import walletStyles from "#web/components/social/HomeWalletSwitcher.module.css";
 
 /** Sample wallets for the catalog only; the X wallet is a Privy embedded wallet. */
 const X_WALLET = "0x7a3f0c21e9b4d5a6f1c2b3a4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2e147";
-const SLUSH_WALLET = "0xce40263c426e4f8a7f7a0fd8b31051fc79fbc2daba326e274f7e42ab9fdde147";
+const SLUSH_WALLET = "0xce40263c426e4f8a7f7a0fd8b31051fc79fbc2daba326e274f7e42ab9fdd8888";
 const NIGHTLY_WALLET = "0x12ab9f0352c4e1d7a8b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d69f03";
 const NAMED_WALLET = "0x5be1c0a9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3a2b1";
 
@@ -52,34 +52,37 @@ export type WalletMenuState = keyof typeof STATES;
 const nothing = () => undefined;
 
 /** Home's Wallets menu with sample rows (catalog only): the same rows and controls as `HomeWalletSwitcher`, no session behind them. */
-export function WalletMenuFrame({ state }: Readonly<{ state: WalletMenuState }>) {
+export function WalletMenuFrame({ state, header = false }: Readonly<{ state: WalletMenuState; header?: boolean }>) {
   const { rows, active, pending: pendingValue, action } = STATES[state];
   const menu = useRef<Menu.Root.Actions>(null);
   const phone = usePhoneLayout();
   const current = rows.find((row: FixtureRow) => row.value === active);
+  const label = header && current?.address ? `…${current.address.slice(-4)}` : current?.name ?? "Wallets";
+  const picker = (
+    <BlastMenu actionsRef={menu} anchored={!phone} className={walletStyles.picker} label="Wallets" placement={accountMenuPlacement} surface="kit"
+      trigger={(
+        <BlastMenuTrigger data-header-wallet={header ? "" : undefined} aria-label="Wallets" className={walletStyles.trigger}
+          render={<DisclosureButton leadingIcon={<ProviderMark name={current?.name ?? "Wallets"} />} size="chip">
+            <span className={walletStyles.label}>{label}</span>
+          </DisclosureButton>} />
+      )}>
+      <BlastMenuRadioGroup value={active}>
+        {rows.map((row: FixtureRow) => (
+          <AccountRow key={row.value} value={row.value} name={row.name} address={row.address} home pending={pendingValue !== null}
+            pendingValue={pendingValue} onChoose={nothing} onDisconnect={row.disconnect ? nothing : undefined}
+            disconnectSlot={rows.some((each: FixtureRow) => each.disconnect)} knownSuiName={row.suiName ?? null} />
+        ))}
+      </BlastMenuRadioGroup>
+      <BlastMenuSeparator className={walletStyles.actionRule} />
+      <BlastMenuItem className={clsx(kitSlots.menuItem, walletStyles.action)} closeOnClick={false} onClick={nothing}>
+        <PlusIcon /> {action === "connect" ? "Connect wallet" : "Add Blast account"}
+      </BlastMenuItem>
+    </BlastMenu>
+  );
+  if (header) return picker;
   return (
     <div className={frameStyles.frame}>
-      <div className={frameStyles.slot}>
-        <BlastMenu actionsRef={menu} anchored={!phone} className={walletStyles.picker} label="Wallets" placement={accountMenuPlacement} surface="kit"
-          trigger={(
-            <BlastMenuTrigger aria-label="Wallets" className={walletStyles.trigger}
-              render={<DisclosureButton leadingIcon={<ProviderMark name={current?.name ?? "Wallets"} />} size="chip">
-                <span className={walletStyles.label}>{current?.name ?? "Wallets"}</span>
-              </DisclosureButton>} />
-          )}>
-          <BlastMenuRadioGroup value={active}>
-            {rows.map((row: FixtureRow) => (
-              <AccountRow key={row.value} value={row.value} name={row.name} address={row.address} home pending={pendingValue !== null}
-                pendingValue={pendingValue} onChoose={nothing} onDisconnect={row.disconnect ? nothing : undefined}
-                disconnectSlot={rows.some((each: FixtureRow) => each.disconnect)} knownSuiName={row.suiName ?? null} />
-            ))}
-          </BlastMenuRadioGroup>
-          <BlastMenuSeparator className={walletStyles.actionRule} />
-          <BlastMenuItem className={clsx(kitSlots.menuItem, walletStyles.action)} closeOnClick={false} onClick={nothing}>
-            <PlusIcon /> {action === "connect" ? "Connect wallet" : "Add Blast account"}
-          </BlastMenuItem>
-        </BlastMenu>
-      </div>
+      <div className={frameStyles.slot}>{picker}</div>
     </div>
   );
 }
