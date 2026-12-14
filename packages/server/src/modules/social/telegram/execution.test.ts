@@ -29,9 +29,15 @@ import {
   fixtureSharedContent,
   runtimeFor,
 } from "../../../../../core/test/fixtures/modules/launchpad-coin/deployment-runtime.ts";
-import { createExecutionWithClient, reviewedMinimum, reconcileExecution } from "./execution.ts";
+import {
+  createExecutionWithClient,
+  reviewedMinimum,
+  reconcileExecution,
+  type Outcome,
+} from "./execution.ts";
 import type { Order } from "./manual-store.ts";
 import { createBlastMarket, type Market } from "./market.ts";
+import { settlementPass, startSettlement } from "./trades/settlement.ts";
 
 const deployment = getBlastDeployment("mainnet");
 const original = deployment.packages.launchpad.originalPackageId;
@@ -141,6 +147,7 @@ async function fixture(side: Order["side"] = "buy") {
     loseResponse: false,
     pending: false,
     aborted: false,
+    contradictoryFill: false,
     chainIdentifier: deployment.chainIdentifier,
     gas: 150_000_000n,
     simulation: true,
@@ -159,7 +166,9 @@ async function fixture(side: Order["side"] = "buy") {
       }),
     },
     core: {
-      getChainIdentifier: async () => ({ chainIdentifier: state.chainIdentifier }),
+      getChainIdentifier: async () => ({
+        chainIdentifier: state.chainIdentifier,
+      }),
       getObjects: async ({ objectIds }: { objectIds: string[] }) => ({
         objects: objectIds.map((objectId) => {
           const [name, ref] = Object.entries(runtime.sharedObjects).find(
@@ -167,7 +176,10 @@ async function fixture(side: Order["side"] = "buy") {
           )!;
           return {
             ...ref,
-            owner: { $kind: "Shared", Shared: { initialSharedVersion: ref.initialSharedVersion } },
+            owner: {
+              $kind: "Shared",
+              Shared: { initialSharedVersion: ref.initialSharedVersion },
+            },
             content: fixtureSharedContent(name, objectId),
           };
         }),
@@ -191,7 +203,10 @@ async function fixture(side: Order["side"] = "buy") {
           Transaction: {
             digest,
             sender: wallet.address,
-            effects: { transactionDigest: digest, status: { success: state.simulation } },
+            effects: {
+              transactionDigest: digest,
+              status: { success: state.simulation },
+            },
             events: [state.simulatedEvent],
           },
           gasPaymentMocked: state.simulateMocked,
@@ -217,13 +232,22 @@ async function fixture(side: Order["side"] = "buy") {
           sender: wallet.address,
           checkpoint: "42",
           bcs: state.badBcs ? state.sent.slice(1) : state.sent,
-          effects: { transactionDigest: digest, status: { success: !state.aborted } },
-          events: state.duplicate ? [event, event] : [event],
+          effects: {
+            transactionDigest: digest,
+            status: { success: !state.aborted },
+          },
+          events:
+            state.aborted && !state.contradictoryFill
+              ? []
+              : state.duplicate
+                ? [event, event]
+                : [event],
         };
         return state.aborted ? { FailedTransaction: tx } : { Transaction: tx };
       },
     },
   } as unknown as SuiGrpcClient;
+  client.core.getTransaction = client.core.waitForTransaction.bind(client.core);
   const sign = key.signTransaction.bind(key);
   key.signTransaction = async (bytes) => {
     state.calls.push("sign");
@@ -391,7 +415,9 @@ test("lost response only reconciles by digest, missing or unrelated evidence sta
 test("price drift below the approved minimum and a closed curve both prevent signing", async () => {
   const { run, state, market } = await fixture();
   const launch = market.launch;
-  Object.assign(market, { launch: { ...launch, memeReserve: launch.memeReserve / 2n } });
+  Object.assign(market, {
+    launch: { ...launch, memeReserve: launch.memeReserve / 2n },
+  });
   assert.equal((await run()).status, "failed");
   Object.assign(market, { launch: { ...launch, lifecycle: "Migrated" } });
   assert.equal((await run()).status, "failed");
@@ -411,7 +437,13 @@ test("expiry during wallet signing prevents submission", async (t) => {
 });
 
 test("reviewed prices round up to atoms, respect explicit bps and never exceed the pilot cap", () => {
-  const buy = { side: "buy" as const, amount: "1", decimals: 6, slippageBps: 33, output: "3.34" };
+  const buy = {
+    side: "buy" as const,
+    amount: "1",
+    decimals: 6,
+    slippageBps: 33,
+    output: "3.34",
+  };
   assert.equal(reviewedMinimum(buy), "3.328978");
   assert.equal(reviewedMinimum({ ...buy, limitPrice: "0.3" }), "3.333334");
   const sell = {
@@ -479,11 +511,16 @@ test("reject unauthorized coins, stale data and simulated fills lacking exact tr
     { quote_in: p.quote_in - 1n, quote_refund: 1n },
     { meme_out_net: 1n, meme_out_gross: 1n },
   ]) {
-    state.simulatedEvent.bcs = launchpadEventBcs.Bought.serialize({ ...p, ...change }).toBytes();
+    state.simulatedEvent.bcs = launchpadEventBcs.Bought.serialize({
+      ...p,
+      ...change,
+    }).toBytes();
     assert.equal((await run()).status, "failed");
   }
   state.simulatedEvent.bcs = state.event.bcs;
-  Object.assign(market, { asOf: new Date(order.expiresAtMs - 60_000).toISOString() });
+  Object.assign(market, {
+    asOf: new Date(order.expiresAtMs - 60_000).toISOString(),
+  });
   assert.equal((await run()).status, "failed");
   assert.deepEqual(state.calls, []);
 });
@@ -493,7 +530,12 @@ test("unverified settlement remains pending; a restart only reads the persisted 
   state.pending = true;
   const outcome = await run();
   assert.equal(outcome.status, "submitted");
-  const submitted = { ...order, status: "submitted" as const, digest: state.saved, expiresAtMs: 1 };
+  const submitted = {
+    ...order,
+    status: "submitted" as const,
+    digest: state.saved,
+    expiresAtMs: 1,
+  };
   state.pending = false;
   state.chainIdentifier = "wrong";
   assert.equal((await reconcileExecution(client, submitted, 9)).status, "submitted");
@@ -512,6 +554,19 @@ test("unverified settlement remains pending; a restart only reads the persisted 
   assert.equal(state.calls.filter((call) => call === "send").length, 1);
   assert.equal(state.calls.filter((call) => call === "sign").length, 1);
 });
+test("a reported failure with a fill cannot release a submitted wallet", async () => {
+  const { run, state, order, client } = await fixture();
+  state.aborted = true;
+  state.contradictoryFill = true;
+  const outcome = await run();
+  assert.ok(outcome.status === "submitted");
+  const saved = { ...order, status: "submitted" as const, digest: outcome.digest };
+  assert.equal((await reconcileExecution(client, saved, 9)).status, "submitted");
+  state.contradictoryFill = false;
+  assert.equal((await reconcileExecution(client, saved, 9)).status, "failed");
+  assert.equal(state.calls.filter((call) => call === "send").length, 1);
+});
+
 test("a synthetic paper wallet cannot be upgraded by relabeling the approval live", async () => {
   const { client, markets, order, wallet, state } = await fixture();
   const walletId = "ai-" + randomUUID();
@@ -522,6 +577,109 @@ test("a synthetic paper wallet cannot be upgraded by relabeling the approval liv
     async () => true,
     async () => true,
   );
-  assert.deepEqual(outcome, { status: "failed", digest: null, reason: "Order unavailable." });
+  assert.deepEqual(outcome, {
+    status: "failed",
+    digest: null,
+    reason: "Order unavailable.",
+  });
   assert.deepEqual(state.calls, []);
+});
+
+test("recovery coalesces launch reads, walks past unknown digests and never resubmits", async () => {
+  const { run, state, order, client, markets } = await fixture();
+  state.pending = true;
+  const outcome = await run();
+  assert.ok(outcome.status === "submitted");
+  const saved = {
+    ...order,
+    digest: outcome.digest,
+    status: "submitted" as const,
+    expiresAtMs: 1,
+  };
+  const failed = {
+    ...saved,
+    id: randomUUID(),
+    launchId: "0x" + "4".repeat(64),
+  };
+  const stale = {
+    ...saved,
+    id: randomUUID(),
+    walletAddress: "0x" + "5".repeat(64),
+  };
+  const read = test.mock.fn(markets.read);
+  const settle = test.mock.fn(async (candidate: Order, result: Outcome) => {
+    assert.deepEqual(candidate, saved);
+    assert.equal(result.digest, saved.digest);
+    return true;
+  });
+  let page = 0;
+  const store = {
+    settle,
+    async pending(after?: string, limit?: number) {
+      assert.equal(limit, 2);
+      assert.equal(after, page === 1 ? stale.id : undefined);
+      return page++ === 0 ? [failed, stale] : [saved];
+    },
+  };
+  state.calls.length = 0;
+  client.core.waitForTransaction = async () => assert.fail("Recovery must only read once");
+  const pass = settlementPass(store, { read }, client, 2);
+  await pass();
+  assert.equal(settle.mock.callCount(), 0);
+  assert.equal(read.mock.callCount(), 2);
+  state.pending = false;
+  await pass();
+  assert.equal(settle.mock.callCount(), 1);
+  assert.deepEqual(settle.mock.calls[0].arguments[0], saved);
+  assert.equal(settle.mock.calls[0].arguments[1].status, "confirmed");
+  state.aborted = true;
+  await pass();
+  const rejection = settle.mock.calls[1].arguments[1];
+  assert.ok(rejection.status === "failed");
+  assert.equal(rejection.checkpoint, "42");
+  assert.deepEqual(state.calls, ["read", "read", "read"]);
+
+  const shared = settlementPass(
+    { ...store, pending: async () => [stale, saved] },
+    { read },
+    client,
+    2,
+  );
+  const before = read.mock.callCount();
+  await shared();
+  assert.equal(read.mock.callCount(), before + 1);
+  assert.equal(settle.mock.callCount(), 3);
+});
+
+test("recovery is opt-in and stop waits for an active page without starting another", async () => {
+  const page = Promise.withResolvers<Order[]>();
+  const pending = test.mock.fn(() => page.promise);
+  const store = { pending, settle: async () => assert.fail() };
+  const market = { read: async () => assert.fail() };
+  const signal = new AbortController().signal;
+  const url = "https://unused.invalid";
+  assert.equal(startSettlement({}, url, store, market, signal), undefined);
+  assert.equal(pending.mock.callCount(), 0);
+  const enabled = { BLAST_TELEGRAM_SETTLEMENT: "true" };
+  assert.throws(() =>
+    startSettlement(
+      { ...enabled, BLAST_TELEGRAM_SETTLEMENT_CONCURRENCY: "9" },
+      url,
+      store,
+      market,
+      signal,
+    ),
+  );
+  const stop = startSettlement(enabled, url, store, market, signal);
+  assert.ok(stop);
+  let stopped = false;
+  const drain = stop().then(() => {
+    stopped = true;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(stopped, false);
+  page.resolve([]);
+  await drain;
+  assert.equal(stopped, true);
+  assert.equal(pending.mock.callCount(), 1);
 });

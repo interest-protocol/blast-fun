@@ -71,8 +71,44 @@ test(
       return order;
     }
 
+    const settlement = {
+      output: "1.25",
+      checkpoint: "355844240",
+      eventIndex: 0,
+    };
+    function proof(digest: string) {
+      return {
+        status: "confirmed",
+        digest,
+        receipt: {
+          address: main.address,
+          side: quote.side,
+          launchId: quote.launchId,
+          coinType: quote.coinType,
+          amount: "0.10",
+          ...settlement,
+        },
+      } as const;
+    }
+
     const alice = await connect();
     const bob = await connect(b, other.address, "1234");
+    const migration = (direction: "up" | "down") =>
+      readFile(
+        new URL(
+          "../../../../../core/src/modules/database/migrations/0197_social_telegram_settlement." +
+            direction +
+            ".sql",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+
+    await t.test("empty settlement schema rolls back and reapplies", async () => {
+      await admin.query(await migration("down"));
+      assert.deepEqual(await store.pending(), []);
+      await admin.query(await migration("up"));
+    });
 
     await t.test(
       "opt-in is explicit for each existing wallet, scoped to the live grant",
@@ -126,7 +162,7 @@ test(
         assert.equal(await store.claim({ ...alice, telegramId: bob.telegramId }, order.id), null);
         assert.equal(await foreign.claim(alice, order.id), null);
         assert.equal(await store.claim(alice, "malformed"), null);
-        assert.equal(await store.finish(order.id, "failed", null), false);
+        assert.equal(await store.failSigning(order.id), false);
         assert.equal(await store.cancel(alice, order.id), true);
         assert.equal(await store.cancel(alice, order.id), false);
         assert.equal(await store.claim(alice, order.id), null);
@@ -182,13 +218,13 @@ test(
           sell.id,
         ]);
         assert.equal(await store.canSubmit(alice, signingSell), false);
-        assert.equal(await store.finish(sell.id, "failed", null), true);
+        assert.equal(await store.failSigning(sell.id), true);
         const digest = "A".repeat(44);
         assert.equal(await foreign.persist(alice, claimed, digest), false);
         assert.equal(await store.persist(bob, claimed, digest), false);
         assert.equal(await store.persist(alice, claimed, "invalid"), false);
         assert.equal(await store.persist(alice, signingSell, digest), false);
-        assert.equal(await store.finish(claimed.id, "confirmed", digest), false);
+        assert.equal(await store.settle(claimed, proof(digest)), false);
         for (const input of [
           { amount: "0.2" },
           { minimum: "1" },
@@ -209,15 +245,56 @@ test(
         assert.equal(await store.canSubmit(alice, claimed), false);
         assert.equal(await store.canSubmit(alice, claimed, "B".repeat(44)), false);
         assert.equal(await store.canSubmit(alice, claimed, digest), true);
-        assert.equal(await store.finish(claimed.id, "failed", null), false);
+        assert.equal(await store.failSigning(claimed.id), false);
         assert.deepEqual(await store.pending(), [{ ...claimed, status: "submitted", digest }]);
         assert.deepEqual(await store.pending(claimed.id), []);
         assert.deepEqual(await foreign.pending(), []);
         const blocked = claimed.id === first.id ? next : first;
         assert.equal(await store.claim(alice, blocked.id), null);
-        assert.equal(await store.finish(claimed.id, "confirmed", "B".repeat(44)), false);
-        assert.equal(await store.finish(claimed.id, "confirmed", digest), true);
-        assert.equal(await store.finish(claimed.id, "failed", null), false);
+        const [submitted] = await store.pending();
+        const fill = proof(digest);
+        assert.equal(await store.settle(submitted, proof("B".repeat(44))), false);
+        assert.equal(await store.settle(submitted, { status: "submitted", digest }), false);
+        assert.equal(await foreign.settle(submitted, fill), false);
+        assert.equal(await store.settle({ ...submitted, minimum: "1" }, fill), false);
+        for (const change of [
+          { output: "1.1" },
+          { checkpoint: "0" },
+          { eventIndex: -1 },
+          { address: second.address },
+          { amount: "1" },
+          { launchId: second.address },
+          { coinType: "wrong" },
+          { side: "sell" as const },
+        ]) {
+          assert.equal(
+            await store.settle(submitted, {
+              ...fill,
+              receipt: { ...fill.receipt, ...change },
+            }),
+            false,
+          );
+        }
+        await assert.rejects(
+          pool.query("UPDATE social_telegram_orders SET status='confirmed' WHERE id=$1", [
+            submitted.id,
+          ]),
+          { code: "23514" },
+        );
+        const settled = await Promise.all(
+          [store, createManualStore(pool, "101")].map((s) => s.settle(submitted, fill)),
+        );
+        assert.equal(settled.filter(Boolean).length, 1);
+        assert.equal(
+          await store.settle(submitted, {
+            status: "failed",
+            digest,
+            reason: "late",
+            checkpoint: "355844240",
+          }),
+          false,
+        );
+        assert.equal(await store.failSigning(claimed.id), false);
         assert.equal(await store.canSubmit(alice, claimed), false);
         const signingBlocked = await store.claim(alice, blocked.id);
         assert.ok(signingBlocked);
@@ -225,13 +302,18 @@ test(
         assert.equal(await store.disable(alice, main.walletId), true);
         assert.equal(await store.enable(alice, main), true);
         assert.equal(await store.canSubmit(alice, signingBlocked), false);
-        assert.equal(await store.finish(blocked.id, "failed", null), true);
+        assert.equal(await store.failSigning(blocked.id), true);
         const receipts = await store.recent(alice);
+        await assert.rejects(
+          admin.query(await migration("down")),
+          /Preserve verified Telegram receipts/,
+        );
+        assert.deepEqual(await store.recent(alice), receipts);
         assert.equal(receipts.length, 5);
         assert.equal(receipts[0].id, sell.id);
         assert.deepEqual(
           receipts.find((o) => o.id === claimed.id),
-          { ...claimed, status: "confirmed", digest },
+          { ...claimed, status: "confirmed", digest, settlement },
         );
         assert.deepEqual(await store.recent(bob), []);
         assert.deepEqual(await foreign.recent(alice), []);
@@ -242,7 +324,10 @@ test(
       "paper reviews bind exact quote and grant, never create signer authority",
       async () => {
         const worker = createManualStore(pool, "101");
-        const ai = { walletId: "ai-" + alice.accountId, address: "0x" + "9".repeat(64) };
+        const ai = {
+          walletId: "ai-" + alice.accountId,
+          address: "0x" + "9".repeat(64),
+        };
         const paper: OrderInput = {
           ...quote,
           mode: "paper",
@@ -286,7 +371,10 @@ test(
           [store, worker].map((s) => s.reviewPaper(alice, order.id)),
         );
         assert.equal(reviews.filter(Boolean).length, 1);
-        assert.deepEqual(await store.get(alice, order.id), { ...order, status: "reviewed" });
+        assert.deepEqual(await store.get(alice, order.id), {
+          ...order,
+          status: "reviewed",
+        });
         assert.equal(await store.claimPaper(bob, order.id), null);
         const attempts = await Promise.all(
           [store, worker].map((s) => s.claimPaper(alice, order.id)),
@@ -306,7 +394,7 @@ test(
           ),
           false,
         );
-        assert.equal(await store.finish(order.id, "failed", null), false);
+        assert.equal(await store.failSigning(order.id), false);
         const simulation = { output: "1.2", checkpoint: "12345678901234567" };
         assert.equal(await store.finishPaper(bob, order.id, "simulated", simulation), false);
         assert.equal(await store.finishPaper(alice, order.id, "simulated"), false);
@@ -382,10 +470,10 @@ test(
         ]);
         const next = await open(alice);
         assert.equal(await store.claim(alice, next.id), null);
-        assert.equal(await store.finish(claimed.id, "failed", null), false);
-        assert.ok(await store.finish(claimed.id, "confirmed", digest));
+        assert.equal(await store.failSigning(claimed.id), false);
+        assert.ok(await store.settle((await store.pending())[0], proof(digest)));
         assert.ok(await store.claim(alice, next.id));
-        assert.ok(await store.finish(next.id, "failed", null));
+        assert.ok(await store.failSigning(next.id));
       },
     );
 
@@ -441,11 +529,34 @@ test(
         assert.equal(await store.claim(fresh, current.id), null);
         const restarted = createManualStore(pool, "101");
         assert.deepEqual(await restarted.pending(), [{ ...signing, status: "submitted", digest }]);
-        assert.equal(await restarted.finish(pending.id, "failed", null), false);
-        assert.equal(await restarted.finish(pending.id, "failed", digest), true);
+        assert.equal(await restarted.failSigning(pending.id), false);
+        const [submitted] = await restarted.pending();
+        assert.equal(
+          await restarted.settle(submitted, {
+            status: "failed",
+            digest,
+            reason: "no chain evidence",
+          }),
+          false,
+        );
+        await assert.rejects(
+          pool.query("UPDATE social_telegram_orders SET status='failed' WHERE id=$1", [
+            submitted.id,
+          ]),
+          { code: "23514" },
+        );
+        assert.equal(
+          await restarted.settle(submitted, {
+            status: "failed",
+            digest,
+            reason: "chain rejection",
+            checkpoint: "355844241",
+          }),
+          true,
+        );
         assert.deepEqual(await restarted.pending(), []);
         assert.ok(await store.claim(fresh, current.id));
-        assert.equal(await store.finish(current.id, "failed", null), true);
+        assert.equal(await store.failSigning(current.id), true);
       },
     );
 
@@ -473,12 +584,16 @@ test(
         assert.deepEqual(await store.recent(bob), []);
         assert.deepEqual(await store.subscribers(), []);
         assert.equal(await store.alerts(bob), false);
-        assert.equal(await store.finish(pending.id, "failed", null), true);
+        assert.equal(await store.failSigning(pending.id), true);
         assert.equal(await store.claim(bob, order.id), null);
         assert.equal(
           await store.create(
             bob,
-            { ...quote, walletId: other.walletId, walletAddress: other.address },
+            {
+              ...quote,
+              walletId: other.walletId,
+              walletAddress: other.address,
+            },
             randomUUID(),
           ),
           null,

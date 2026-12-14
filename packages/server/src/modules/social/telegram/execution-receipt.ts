@@ -19,7 +19,11 @@ export type Receipt = Pick<ExpectedTrade, "address" | "side" | "launchId" | "coi
 export type Outcome =
   | { status: "confirmed"; digest: string; receipt: Receipt }
   | { status: "submitted"; digest: string }
-  | { status: "failed"; digest: string | null; reason: string };
+  | { status: "failed"; digest: string | null; reason: string; checkpoint?: string };
+
+export function validCheckpoint(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9]\d{0,19}$/.test(value) && BigInt(value) < 1n << 64n;
+}
 
 const deployment = getBlastDeployment("mainnet");
 const launchpad = deployment.packages.launchpad;
@@ -73,30 +77,43 @@ export async function reconcile(
   client: SuiGrpcClient,
   digest: string,
   trade: ExpectedTrade,
+  lookup: "once" | "wait" = "wait",
 ): Promise<Outcome> {
   const pending: Outcome = { status: "submitted", digest };
   try {
     const { chainIdentifier } = await client.core.getChainIdentifier();
     if (chainIdentifier !== deployment.chainIdentifier) return pending;
-    const result = await client.core.waitForTransaction({
+    const request = {
       digest,
-      timeout: 8_000,
       include: { effects: true, events: true, bcs: true },
-    });
+    } as const;
+    const result =
+      lookup === "once"
+        ? await client.core.getTransaction(request)
+        : await client.core.waitForTransaction({ ...request, timeout: 8_000 });
+    if (result.Transaction && result.FailedTransaction) return pending;
     const tx = result.Transaction ?? result.FailedTransaction;
     if (
-      !tx.checkpoint ||
-      !/^[1-9]\d{0,19}$/.test(tx.checkpoint) ||
+      !validCheckpoint(tx.checkpoint) ||
       tx.sender !== trade.address ||
       tx.digest !== digest ||
       tx.effects.transactionDigest !== digest ||
       TransactionDataBuilder.getDigestFromBytes(tx.bcs) !== digest
     )
       return pending;
-    if (result.FailedTransaction && tx.effects.status.success === false) {
-      return { status: "failed", digest, reason: "Trade failed on Sui. Network fees may apply." };
+    if (result.FailedTransaction) {
+      // Failed transactions cannot commit events. Conflicting evidence must
+      // leave the submitted wallet locked until a consistent read arrives.
+      if (tx.effects.status.success !== false || !Array.isArray(tx.events) || tx.events.length)
+        return pending;
+      return {
+        status: "failed",
+        digest,
+        checkpoint: tx.checkpoint,
+        reason: "Trade failed on Sui. Network fees may apply.",
+      };
     }
-    if (!result.Transaction || !tx.effects.status.success) return pending;
+    if (!result.Transaction || tx.effects.status.success !== true) return pending;
     const fill = matchFill(tx.events, trade);
     if (!fill) return pending;
     const { side, launchId, address, coinType, decimals } = trade;
@@ -107,8 +124,14 @@ export async function reconcile(
       launchId,
       address,
       coinType,
-      amount: exactText({ n: trade.amount, scale: side === "buy" ? SUI_DECIMALS : decimals }),
-      output: exactText({ n: fill.output, scale: side === "buy" ? decimals : SUI_DECIMALS }),
+      amount: exactText({
+        n: trade.amount,
+        scale: side === "buy" ? SUI_DECIMALS : decimals,
+      }),
+      output: exactText({
+        n: fill.output,
+        scale: side === "buy" ? decimals : SUI_DECIMALS,
+      }),
     };
     return { status: "confirmed", digest, receipt };
   } catch {
@@ -131,5 +154,5 @@ export async function reconcileExecution(
   ) {
     throw new TypeError("Expected a submitted live order.");
   }
-  return reconcile(client, order.digest, expectedTrade(order, decimals));
+  return reconcile(client, order.digest, expectedTrade(order, decimals), "once");
 }
