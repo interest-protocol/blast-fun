@@ -60,37 +60,37 @@ through the release PR, not through a feature branch. Dev web reads main's backe
 an additive route on `main` already serves dev. Use the
 [contributor checks](README.md#check-a-change) to verify the affected workspace.
 
-Either Fable or Astra must review every PR.
+## PR reviews
 
-CodeRabbit is a second reviewer we ask for, not an automatic one. One seat covers
-this repository and blast-infra, and its hourly allowance shrinks with the reviews
-spent in a rolling seven days — 10 an hour while we stay under 50 a week, 1 an hour
-past 80 — so spend it where a bug costs money.
+Run affected tests and verify user-facing changes visually on desktop and
+mobile. Iterate until the behavior holds. Get one independent Fable or Astra
+review when the change is stable. Fix findings, rerun affected checks and
+record evidence on the PR. Respect explicit holds, resolve existing review
+threads and merge the tested head once its required checks pass.
 
-Ask for it when the PR touches `packages/server`, `packages/core`, `apps/workers`,
-a database migration, or a money path (sponsor, launch, bridge, trading), and on
-any PR over about 400 changed lines. Put the `deep-review` label on the PR, or type
-`@coderabbitai full review` once the head is final — any push while that review
-runs cancels it, so ask when you are done pushing. Never ask again after each fix:
-one review for the finished branch, a second only if the fix round changes it.
+**Routine PRs into `dev` and API-only PRs into `main`** never request, schedule, retry or wait for CodeRabbit.
+This includes large features, server, core, workers, migrations and money paths.
+Remove obsolete `deep-review` labels on these PRs. Keep testing and fixing even
+if the bot is unavailable. The same applies to small releases, subject to
+GitHub's required checks. Major infrastructure changes in blast-infra follow
+that repository's review policy.
 
-Do not ask on anything smaller — web UI, CSS, copy, docs, config, the registry.
-Those merge on the gates and the model review.
+**Large `dev` → `main` releases and major infrastructure changes** also require
+CodeRabbit before merge. Mark a large release with `deep-review` or
+a major infrastructure change with `major-infra` and explain the scope
+(e.g. multiple product areas shipping together or replacing a shared data
+pipeline). The label records the decision. It does not start a review.
+Keep the release draft through integration and visual testing.
 
-When you did ask, CodeRabbit has to agree before you queue: fix every CodeRabbit
-thread, or answer it in the thread with the reason it stays, and check that its
-newest real review names the head commit. The check alone proves nothing — it
-reads skipped, and still passes, when no review ran:
-
-```bash
-gh api --paginate repos/interest-protocol/blast-fun/pulls/<n>/reviews \
-  --jq '.[] | select(.user.login == "coderabbitai[bot]") | select((.body|length) > 800) | "\(.submitted_at) \(.commit_id) \(.body|length)B"'
-```
-
-`--paginate` because GitHub returns 30 reviews a page, the exact login because
-anyone with read access can file a review and a look-alike account would pass a
-substring match, and the length filter because CodeRabbit files near-empty review
-records when it answers a thread. The
-last line must name the head commit; anything else means ask again and wait for
-it. A PR whose only changed files are excluded by `path_filters` — a lock file on
-its own — cannot be reviewed at all: say so in the PR and merge on the gates.
+1. Check the [file limits](https://docs.coderabbit.ai/management/plans) before
+   requesting review. More than 500 selected files cannot be reviewed in one
+   pass. Split oversized changes into reviewable releases before requesting
+   review. Preserve the release hold and all changes. Retrying cannot fix size.
+2. On the stable, ready PR, one owner requests `@coderabbitai full review` once.
+   The [rolling allowance](https://docs.coderabbit.ai/management/rate-limits)
+   is shared with blast-infra. If limited, hold only this PR, follow the bot's
+   availability notice and continue other work. Never loop or enable overages.
+3. Before queueing, verify a substantive review by `coderabbitai[bot]` on
+   the final SHA and resolve its findings. A skipped status or a reply in a
+   thread is insufficient. Batch fixes before requesting a changed head.
+   Check **Deep review** as well as the required checks and merge queue.
