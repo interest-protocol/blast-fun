@@ -139,3 +139,87 @@ test("opt in once, read the routed history and clear the study with the same swi
     host.remove();
   }
 });
+
+const { traderLevels } = await import("./trader-groups.ts");
+const { traderMarks } = await import("../../charts/kline/trader-marks.ts");
+const quote = "0x" + "2".padStart(64, "0") + "::sui::SUI";
+const coin = "0x" + "9".repeat(64) + "::orb::ORB";
+const flow = { venue: "blast_curve", quote, side: "buy", amount: "3", quoteAmount: "9000", fills: 3 } as const;
+const cohort = {
+  wallets: 2,
+  totals: [flow, { ...flow, venue: "cetus", amount: "1", quoteAmount: "7000", fills: 1 },
+    { ...flow, quote: coin }, { ...flow, side: "sell" as const, amount: "0" }],
+  recent: [{ ...flow, timestampMs: 120001 }, { ...flow, timestampMs: 190001 }],
+};
+
+test("profitable groups share the candle valuation and follow the selected venues and quote", () => {
+  const market = { ...native, quoteType: quote, curve: true, venue: "cetus" };
+  const smart = traderLevels(cohort, "Smart", market, true);
+  assert.deepEqual(smart.map(l => [l.value, l.side, l.count]), [[4, "buy", 4]]);
+  const top = traderLevels(cohort, "Top 10%", { ...market, curve: false }, false);
+  assert.deepEqual(top.map(l => [l.value, l.count, l.marks]), [[7, 1, []]]);
+  assert.deepEqual(traderLevels(cohort, "Smart", native, true), []);
+  const merged = [...smart, ...traderLevels(cohort, "Top 10%", market, true)];
+  const labels = levelLabels(merged, () => 10, 300);
+  assert.equal(labels.length, 1);
+  assert.equal(labels[0].both, true);
+  const marks = traderMarks(merged, "1m", new Map([[120000, 77]]), value => value * 40, 300);
+  assert.deepEqual(marks, [{ x: 77, y: 120, side: "buy", smart: true, top: true }]);
+});
+
+test("six nearby prices keep distinct labels inside the mobile plot", () => {
+  const levels = Array.from({ length: 6 }, (_, index) => ({ side: "buy" as const, value: index, label: "buy", count: 2 }));
+  for (const y of [0, 130, 219]) {
+    const labels = levelLabels(levels, () => y, 220);
+    assert.equal(labels.length, 6);
+    assert.ok(labels[0].center >= 43 && labels[5].center <= 209);
+    assert.ok(labels.every((row, i) => row.y === y && (!i || row.center - labels[i - 1].center >= 23)));
+  }
+});
+
+function WalletStudy({ asset }: { asset: string }) {
+  const settings = useTradeLevels({ ...native, quoteType: quote, curve: true, coin: asset, expected: null, pool: "pool" });
+  return settings && <TradeLevelSettings {...settings} />;
+}
+
+test("wallet groups switch independently, share one request, and clear between coins", async () => {
+  const previous = globalThis.fetch;
+  const paths: string[] = [];
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const client = createTestQueryClient();
+  globalThis.fetch = async input => {
+    paths.push(String(input));
+    return Response.json({ levels: { coin, profitable: 12, smart: cohort, top: cohort } });
+  };
+  const render = (asset: string) => act(async () => root.render(withQueryClient(client, <WalletStudy asset={asset} />)));
+  const toggle = async (label: string) => {
+    const sw = host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="' + label + '"]')!;
+    await act(async () => sw.click());
+    await act(async () => settleQueries(client));
+  };
+  try {
+    await render(coin);
+    assert.equal(paths.length, 0);
+    await toggle("Smart Money");
+    await toggle("Top Traders");
+    assert.deepEqual(paths, ["/api/social/home/smart-money?coin=" + encodeURIComponent(coin) + "&levels=1"]);
+    assert.equal(host.textContent?.match(/Avg buy/g)?.length, 2);
+    await toggle("Trade markers");
+    await toggle("Smart Money");
+    assert.equal(host.textContent?.match(/Avg buy/g)?.length, 1);
+    assert.equal(localStorage.getItem("blast.coin-chart.top-traders"), "on");
+    assert.equal(localStorage.getItem("blast.coin-chart.smart-money"), "off");
+    await render(quote);
+    assert.doesNotMatch(host.textContent ?? "", /Avg buy/);
+    await toggle("Top Traders");
+    assert.doesNotMatch(host.textContent ?? "", /Trade markers/);
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previous;
+    client.clear();
+    host.remove();
+    for (const name of ["top-traders", "smart-money", "trader-marks"]) localStorage.removeItem("blast.coin-chart." + name);
+  }
+});

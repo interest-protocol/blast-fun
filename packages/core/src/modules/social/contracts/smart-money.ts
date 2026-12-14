@@ -34,6 +34,7 @@ export type SmartMoneyFill = {
   smart: boolean;
 };
 export type SmartMoneyPage = {
+  levels?: TraderLevels;
   asOfMs: number;
   /** Absolute upper bound on browser reuse, from the original public wallet read. */
   reuseUntilMs?: number;
@@ -41,4 +42,26 @@ export type SmartMoneyPage = {
   wallets: SmartMoneyScore[];
   trades: SmartMoneyFill[];
   next: string | null;
+};
+
+/** Raw atoms, grouped by market so hiding a venue also hides its contribution. */
+export type TraderFlow = {
+  side: "buy" | "sell";
+  quote: string;
+  venue: string;
+  amount: string;
+  quoteAmount: string;
+};
+
+export type TraderGroup = {
+  wallets: number;
+  totals: (TraderFlow & { fills: number })[];
+  recent: (TraderFlow & { timestampMs: number })[];
+};
+
+export type TraderLevels = {
+  coin: string;
+  profitable: number;
+  smart: TraderGroup;
+  top: TraderGroup;
 };

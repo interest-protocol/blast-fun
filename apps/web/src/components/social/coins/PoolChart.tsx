@@ -179,7 +179,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const view = <div ref={host} className={styles.chartHost} {...gestures}><ChartView
     compact
     keepContext={coinPage}
-    source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol }}
+    source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteType: quote.coinType, quoteSymbol: quote.symbol }}
     // While the dollar rate is still being read, the chart holds its loading frame rather than plot in the quote coin first.
     state={state.key === key && !holding ? state : initialChart(key, true)}
     currentPrice={latest?.price ?? null}

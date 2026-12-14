@@ -1,0 +1,55 @@
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { SMART_MONEY_PATH, type SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { saveChartPreference, useChartPreference } from "./chart-preferences.ts";
+import { traderLevels, type TraderMarket } from "./trader-groups.ts";
+
+function useSwitch(key: "smart-money" | "top-traders" | "trader-marks") {
+  const saved = useChartPreference(key);
+  const [picked, set] = useState<boolean>();
+  return {
+    on: picked ?? saved === "on",
+    toggle(value: boolean) {
+      set(value);
+      saveChartPreference(key, value ? "on" : "off");
+    },
+  };
+}
+
+async function readGroups(coin: string, signal: AbortSignal) {
+  const url = SMART_MONEY_PATH + "?" + new URLSearchParams({ coin, levels: "1" });
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error("Trader history unavailable");
+  const { levels }: SmartMoneyPage = await response.json();
+  if (!levels || levels.coin !== coin) throw new Error("Missing trader history");
+  return levels;
+}
+
+/** One cached read across both switches. Ranking depends on the ledger, not the current zoom. */
+export function useTraderGroups(coin: string | null, market: TraderMarket) {
+  const smart = useSwitch("smart-money");
+  const top = useSwitch("top-traders");
+  const marks = useSwitch("trader-marks");
+  const enabled = !!coin && (smart.on || top.on);
+  const query = useQuery({
+    queryKey: ["coin-trader-groups", coin],
+    enabled,
+    queryFn: ({ signal }) => readGroups(coin!, signal),
+    refetchInterval: 15_000, staleTime: 10_000, gcTime: 0, retry: 1,
+  }, useAppQueryClient());
+  const data = enabled && !query.isError ? query.data : undefined;
+  const { quoteType, curve, venue, quoteUsd, quoteDecimals, memeDecimals, marketCap } = market;
+  const [smartLevels, topLevels] = useMemo(() => {
+    const units = { quoteType, curve, venue, quoteUsd, quoteDecimals, memeDecimals, marketCap };
+    return [
+      smart.on && data ? traderLevels(data.smart, "Smart", units, marks.on) : [],
+      top.on && data ? traderLevels(data.top, "Top 10%", units, marks.on) : [],
+    ];
+  }, [data, smart.on, top.on, marks.on, quoteType, curve, venue, quoteUsd, quoteDecimals, memeDecimals, marketCap]);
+  return coin ? {
+    smart: { ...smart, wallets: data?.smart.wallets, levels: smartLevels },
+    top: { ...top, wallets: data?.top.wallets, levels: topLevels },
+    marks, loading: query.isPending, profitable: data?.profitable,
+  } : null;
+}

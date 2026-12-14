@@ -5,7 +5,9 @@ import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/
 import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { indexedPoolPolling, readIndexedPool } from "#web/components/social/coins/indexed-pool-query.ts";
-import { LEVEL_WINDOW, withLevelHistory, tradeLevels, type LevelMarket } from "#web/components/charts/kline/trade-levels.ts";
+import { LEVEL_WINDOW, withLevelHistory, tradeLevels } from "#web/components/charts/kline/trade-levels.ts";
+import { useTraderGroups } from "./use-trader-groups.ts";
+import type { TraderMarket } from "./trader-groups.ts";
 import { levelStream } from "./level-stream.ts";
 import { atCheckpoint, BEHIND_RETRY_MS } from "../blast-infra-browser.ts";
 import { LIVE_POLL_MS } from "../use-market-poll.ts";
@@ -21,10 +23,13 @@ async function levelHistory(pool: string, expected: ExpectedDeployment | null, s
   return { trades: read.data.value.trades, checkpoint: read.provenance.checkpoint };
 }
 
-export function useTradeLevels({ pool, expected, quoteUsd, quoteDecimals, memeDecimals, marketCap }: LevelMarket & Readonly<{
+export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket & Readonly<{
+  coin?: string | null;
   pool: string | null;
   expected: ExpectedDeployment | null;
 }>) {
+  const { quoteUsd, quoteDecimals, memeDecimals, marketCap } = market;
+  const groups = useTraderGroups(pool && coin ? coin : null, market);
   const saved = useChartPreference("large-trades");
   const [picked, setPicked] = useState<boolean>();
   const on = picked ?? saved === "on";
@@ -37,7 +42,7 @@ export function useTradeLevels({ pool, expected, quoteUsd, quoteDecimals, memeDe
     setPicked(value);
     saveChartPreference("large-trades", value ? "on" : "off");
   }
-  return pool ? { on, toggle, result, pending } : null;
+  return pool ? { on, toggle, result, pending, groups } : null;
 }
 
 function useLevelHistory(pool: string | null, expected: ExpectedDeployment | null) {

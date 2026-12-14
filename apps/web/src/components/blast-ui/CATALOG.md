@@ -884,11 +884,11 @@ The market cap stays in USD.
 
 [blocks/coin/TradeLevelSettings.tsx](blocks/coin/TradeLevelSettings.tsx) · examples [blocks/coin/TradeLevelSettings.example.tsx](blocks/coin/TradeLevelSettings.example.tsx) · `/dev/ui#blocks/coin/TradeLevelSettings`
 
-Optional buy and sell averages in the coin chart's range menu or phone sheet.
+Same controls in the desktop chart menu and phone sheet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-levels` | Large trade averages | both |
+| `coin-levels` | Smart Money and Top Traders | both |
 | `coin-levels-sparse` | Buy average only | both |
 
 ### TraderResults

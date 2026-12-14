@@ -695,9 +695,16 @@ function ChartStudies({ view, children }: Readonly<{ view: ChartViewControls; ch
   // PoolChart captures Coin-page context before sale embeds install their own marker provider.
   const { source } = view;
   const pool = view.venuePoolKey && view.shown("venue") ? view.venuePoolKey : view.shown("curve") ? source.curvePoolKey : null;
-  const levels = useTradeLevels({ expected: source.expected, pool: view.keepContext ? pool : null, quoteUsd: view.quoteUsd,
+  const coin = useContext(ChartCoin);
+  const levels = useTradeLevels({ coin, expected: source.expected, pool: view.keepContext ? pool : null, quoteUsd: view.quoteUsd,
+    quoteType: source.quoteType, curve: !!source.curvePoolKey && view.shown("curve"),
+    venue: view.shown("venue") ? view.venuePoolKey?.split(":")[0] : null,
     memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
-  return <LevelControls value={levels}><ChartLevels value={levels?.result?.levels ?? null}>{children}</ChartLevels></LevelControls>;
+  const smart = levels?.groups?.smart.levels;
+  const top = levels?.groups?.top.levels;
+  const large = levels?.result?.levels;
+  const plotted = useMemo(() => [...smart ?? [], ...top ?? [], ...large ?? []], [smart, top, large]);
+  return <LevelControls value={levels}><ChartLevels value={plotted.length ? plotted : null}>{children}</ChartLevels></LevelControls>;
 }
 
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {

@@ -1,12 +1,15 @@
 .tradeLevels {
   grid-column: 1 / -1;
   display: grid;
-  gap: .5rem;
   font-size: .8125rem;
   font-variant-numeric: tabular-nums;
 }
-.tradeLevels > div:first-child, .summary > div { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.tradeLevels > div:first-child { min-block-size: 44px; font-size: .875rem; }
-.tradeLevels > span, .summary > span { color: var(--ink-2); }
-.levelLoading { block-size: 4rem; }
-.summary { display: grid; gap: .5rem; min-block-size: 4.5rem; align-content: start; }
+.choice, .summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.choice { min-block-size: 44px; padding-block: .5rem; }
+.choice > div { display: grid; gap: .125rem; }
+.choice strong { font-size: .875rem; }
+.tally { font-size: .75rem; font-weight: 500; white-space: nowrap; }
+.tradeLevels span { color: var(--ink-2); }
+.summary { flex-wrap: wrap; padding-block-end: .5rem; min-block-size: 2rem; }
+.summary strong { color: var(--ink); }
+.levelLoading { block-size: 1rem; inline-size: 100%; }

@@ -7,7 +7,11 @@ import { chartNumber } from "../chart-price.ts";
 export type Trade = Pick<PoolTrade, "kind" | "price" | "cursor" | "side" | "quoteAmount" | "memeAmount" | "coinSwapAlternate">;
 export const LEVEL_WINDOW = 100;
 type Side = "buy" | "sell";
-export type TradeLevel = Readonly<{ side: Side; count: number; value: number; label: string }>;
+export type TradeLevel = Readonly<{
+  side: Side; count: number; value: number; label: string;
+  group?: "Smart" | "Top 10%";
+  marks?: readonly { timestampMs: number; value: number }[];
+}>;
 export type LevelMarket = Readonly<{
   memeDecimals: number | null;
   quoteDecimals: number | null;
@@ -25,6 +29,11 @@ function average(side: Side, trades: Trade[], market: LevelMarket): TradeLevel[]
   }).slice(0, count);
   const quote = top.reduce((total, row) => total + row.quoteAmount, 0n);
   const tokens = top.reduce((total, row) => total + row.memeAmount, 0n);
+  return scaledLevel(side, count, quote, tokens, market);
+}
+
+export function scaledLevel(side: Side, count: number, quote: bigint, tokens: bigint, market: LevelMarket): TradeLevel[] {
+  if (!tokens || !quote || market.memeDecimals === null || market.quoteDecimals === null || (market.marketCap && !market.quoteUsd)) return [];
   // Sum atoms before conversion. Apply exactly the candle scale, including the current supply for market cap.
   const units = poolPrices(market.memeDecimals, market.quoteDecimals, market.quoteUsd);
   const value = Number(units.price(quote.toString())) / Number(tokens);
