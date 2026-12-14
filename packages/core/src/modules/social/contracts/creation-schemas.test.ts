@@ -8,7 +8,7 @@ import { socialIntentRequestSchema, socialIntentRecordedSchema } from "./intents
 import { socialDepositRequestSchema, socialDepositSchema, socialDepositBridgeSchema } from "./deposits.ts";
 import { socialBridgeWithdrawRequestSchema, socialBridgeWithdrawalSchema, socialBridgeWithdrawQuoteSchema } from "./bridge-withdraw.ts";
 import { saleMetadataRequestSchema, socialSaleMetadataSchema, socialSaleMetadataResponseSchema } from "./sales.ts";
-import { CREATE_QUOTES, createDraftSchema, createDraftRequestSchema, createDraftResponseSchema, createDraftPageSchema } from "./create.ts";
+import { PRESALE_QUOTES, createDraftSchema, createDraftRequestSchema, createDraftResponseSchema, createDraftPageSchema } from "./create.ts";
 import { blankDraft, CREATE_DEFAULT_FEE_POLICY } from "../create/model.ts";
 import { blastWorkspaceRequestSchema, blastWorkspaceResponseSchema, blastWorkspaceAcknowledgementSchema, blastWorkspaceSetupSchema } from "./blast-workspace.ts";
 import { emptyWorkspace } from "../blast-workspace/setup.ts";
@@ -56,7 +56,7 @@ parity("create-draft", createDraftSchema, { ...blankDraft(), tagline: "😀".rep
   { ...blankDraft(), tagline: "😀".repeat(121) },
 ]);
 test("create-draft: every listed raise coin is a valid quote_type", () => {
-  for (const quote of CREATE_QUOTES) assert.ok(createDraftSchema.shape.quote_type.safeParse(quote.quote_type).success, quote.symbol);
+  for (const quote of PRESALE_QUOTES) assert.ok(createDraftSchema.shape.quote_type.safeParse(quote.quote_type).success, quote.symbol);
 });
 parity("create-draft-request", createDraftRequestSchema, { version: 0, draft: blankDraft() }, [{ version: -1, draft: blankDraft() }]);
 parity("create-draft-page", createDraftPageSchema, { items: [], next_cursor: null }, [{ items: [], next_cursor: "invalid" }]);
@@ -67,6 +67,6 @@ parity("blast-workspace-acknowledgement", blastWorkspaceAcknowledgementSchema, {
 parity("create-draft-response", createDraftResponseSchema, {
   draft_id: id, version: 1, created_at_ms: 0, updated_at_ms: 0, draft: blankDraft(),
   logo_url: null, cover: null, published_presale_id: null, allowlist: null, issues: [],
-  fee_policy: CREATE_DEFAULT_FEE_POLICY, quotes: CREATE_QUOTES.map((quote) => quote.quote_type), sui_price: null,
+  fee_policy: CREATE_DEFAULT_FEE_POLICY, quotes: PRESALE_QUOTES.map((quote) => quote.quote_type), sui_price: null,
 }, [{ draft_id: id, version: 1 }]);
 parity("blast-workspace-setup", blastWorkspaceSetupSchema, emptyWorkspace(), [{ ...emptyWorkspace(), schema_version: 2 }]);

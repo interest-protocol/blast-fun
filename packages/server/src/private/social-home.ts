@@ -5,6 +5,7 @@ import { socialPnlRoutes } from "../modules/social/portfolio/pnl-runtime.ts";
 import type { PrivateHandlers } from "./handler.ts";
 
 export const SOCIAL_HOME_HANDLERS = {
+  "social.home.smart-money": (request, { client }) => socialHomeRoutes().SMART_MONEY(request, client),
   "social.home.trader-profiles": (request, { client }) => socialHomeRoutes().TRADER_PROFILES(request, client),
   "social.home.trade-trader": (request, { client }) => socialHomeRoutes().TRADE_TRADER(request, client),
   "social.home": (request, { client }) => socialHomeRoutes().DISCOVER(request, client),
@@ -20,6 +21,7 @@ export const SOCIAL_HOME_HANDLERS = {
   "social.home.my_trades": (request, { client }) => socialHomeRoutes().MY_TRADES(request, client),
   "social.portfolio": (request, { client }) => socialPortfolioRoute().GET(request, client),
   "social.portfolio.coins": (request, { client }) => socialPortfolioRoute().COINS(request, client),
+  "social.account.history": (request, { client }) => socialPortfolioRoute().ACTIVITY(request, client),
   "social.portfolio.history": (request, { client }) => socialPortfolioRoute().HISTORY(request, client),
   "social.pnl": (request, { client }) => socialPnlRoutes().GET(request, client),
   "social.portfolio.public": (request, { client }) => socialPublicPortfolioRoute().GET(request, client),

@@ -5,7 +5,7 @@ import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, type CoinStatsFrame } fro
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
 import type { DiscoveryRow } from "../../launchpad-discovery/rows.ts";
-import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS } from "./create.ts";
+import { CREATE_QUOTES, PRESALE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS } from "./create.ts";
 import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
@@ -165,9 +165,10 @@ function truncate(text: string, max: number): string {
   }
   return out;
 }
-const quoteOf = (coin: AppHomeCoin): HomeLaneCoin["q"] => {
-  const index = CREATE_QUOTES.findIndex((each) => each.quote_type === coin.quote.type);
-  return index >= 0 ? index : { t: coin.quote.type, s: truncate(coin.quote.symbol, 32), d: coin.quote.decimals };
+// Open tabs only understand the original seven indexes. New quotes travel in full.
+const quoteOf = (type: string, symbol: string, decimals: number): HomeLaneCoin["q"] => {
+  const index = PRESALE_QUOTES.findIndex((each) => each.quote_type === type);
+  return index >= 0 ? index : { t: type, s: truncate(symbol, 32), d: decimals };
 };
 const curveStage = (value: string | null | undefined): CurveStage | null => CURVE_STAGES.includes(value as CurveStage) ? value as CurveStage : null;
 
@@ -180,7 +181,7 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
     dec: coin.decimals, x: truncate(coin.lifecycle, 32), venue: truncate(coin.venue, 32), tr: coin.tradable,
     born: coin.launched_ms, ...(coin.graduated_ms ? { g: coin.graduated_ms } : {}),
     pool: coin.pool_key ?? null, ...(coin.launch_id && coin.pool_key !== `blast_curve:${coin.launch_id}` ? { launch: coin.launch_id } : {}), ...(coin.presale_id ? { sale: coin.presale_id } : {}),
-    q: quoteOf(coin), cl: curveStage(coin.curve?.lifecycle),
+    q: quoteOf(coin.quote.type, coin.quote.symbol, coin.quote.decimals), cl: curveStage(coin.curve?.lifecycle),
     s: {
       k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: coin.market_cap_usd, c: coin.change_24h_bps,
       h: coin.holders, p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
@@ -194,15 +195,15 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
  * ticker). The stream's row has no coin decimals: Create's are taken (Home reads none for a curve).
  */
 export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): HomeLaneCoin | null {
-  const q = CREATE_QUOTES.findIndex((each) => each.quote_type === row.quoteType);
-  if (row.lifecycle !== "live" || !row.symbol || q < 0 || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
+  const q = CREATE_QUOTES.find((each) => each.quote_type === row.quoteType);
+  if (row.lifecycle !== "live" || !row.symbol || !q || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
   if (row.progressBps === null || row.progressBps >= APP_HOME_PROGRESS_CUT_BPS) return null;
   const parsed = homeLaneCoinSchema.safeParse({
     i, coin: row.coinType, sym: truncate(row.symbol, 32), name: truncate(row.name || row.symbol, 64),
     ...(row.iconUrl && /^https:\/\/\S+$/.test(row.iconUrl) && row.iconUrl.length <= 256 ? { icon: row.iconUrl } : {}),
     ...(row.verifiedTeam ? { v: 1 } : {}),
     dec: CREATE_TOKEN_DECIMALS, x: "live", venue: "blast_curve", tr: true, born: row.createdAtMs,
-    pool: `blast_curve:${row.launchId}`, q, cl: "live",
+    pool: `blast_curve:${row.launchId}`, q: quoteOf(q.quote_type, q.symbol, q.decimals), cl: "live",
     s: { k: 0, t: atMs, l: "live", m: null, c: null, h: null, p: row.progressBps, w: {} },
   });
   return parsed.success ? parsed.data : null;

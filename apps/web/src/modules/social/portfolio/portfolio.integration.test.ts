@@ -149,6 +149,7 @@ type Fixture = Readonly<{
   story: FeedStory;
   get(headers?: Record<string, string>, query?: string): Promise<Response>;
   getCoins(headers?: Record<string, string>, query?: string): Promise<Response>;
+  getHistory(headers: Record<string, string>, query?: string): Promise<Response>;
   getPnl(headers?: Record<string, string>, query?: string): Promise<Response>;
   publicPnl(callsign: string): Promise<Response>;
   pnlDown(): Promise<Response>;
@@ -204,6 +205,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       story,
       get: (headers = {}, query = "") => route.GET(request(headers, query), testClient()),
       getCoins: (headers = {}, query = "") => route.COINS(new Request(`${ORIGIN}/api/social/me/portfolio/coins${query}`, { headers }), testClient()),
+      getHistory: (headers, query = "") => route.ACTIVITY(new Request(`${ORIGIN}/api/social/me/history${query}`, { headers }), testClient()),
       getPnl: (headers = {}, query = "") => pnlRoutes.GET(new Request(`${ORIGIN}/api/social/me/pnl${query}`, { headers }), testClient()),
       publicPnl: (callsign) => pnlRoutes.PUBLIC(new Request(`${ORIGIN}/api/social/profiles/${callsign}/pnl`), testClient()),
       pnlDown: () => pnlDown.GET(new Request(`${ORIGIN}/api/social/me/pnl`, { headers: { authorization: NOVA } }), testClient()),
@@ -1334,5 +1336,100 @@ test("batched receipt accounting reads the leaderboard's ledgers and gives each 
     } finally {
       await Promise.all([pool.end(), replica.end()]);
     }
+  });
+});
+
+test("history pages equal-time events across linked wallets without leaking another trader or changing scope", { skip }, async () => {
+  await withFixture(async ({ admin, getHistory }) => {
+    await seedBasis(admin);
+    await admin.query("DELETE FROM blast_infra_fixture.activity");
+    const curve = coinOf(hex("fa1"));
+    await admin.query(`INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms)
+      VALUES ($1,'blast_curve',$2,$3,'migrated',900,$4)`, ["blast_curve:" + hex("fa1"), curve, USDC, NOW - DAY]);
+    const activity = Array.from({ length: 99 }, (_, index) => {
+      const actor = index % 2 ? W.kai : KAI_SECOND_WALLET;
+      return { ...tradeRow("buy", TRADED, "1000000000", "100"), actor, tx_sender: actor, timestamp_ms: NOW - 1000 };
+    });
+    const commit = { ...commitRow(TRADED, "2000000", "2"), actor: W.kai, timestamp_ms: NOW - 2000 };
+    const claim = { ...claimRow(TRADED, "100", "123"), actor: W.kai, timestamp_ms: NOW - 1500 };
+    const graduated = { ...tradeRow("sell", TRADED, "10", "20"), actor: W.kai, timestamp_ms: NOW - 3000, presale_id: null, coin_type: curve };
+    await seedChainRead(admin, { activity: [
+      ...activity, commit, claim, graduated, tradeRow("sell", TRADED, "1000000000", "100"),
+      { ...tradeRow("sell", HIDDEN, "10", "20"), actor: W.kai },
+    ] });
+    const read = async (query = "") => {
+      const result = await getHistory({ authorization: KAI }, query);
+      const body = await result.json();
+      assert.equal(result.status, 200, JSON.stringify(body));
+      return body;
+    };
+    assert.deepEqual((await read()).events, []);
+    await admin.query(advanceWatermark(ledgerCheckpoint));
+    const market = await read();
+    assert.equal(market.events.length, 100);
+    assert.equal(market.events[0].settlement, "gross");
+    assert.equal(market.next, null);
+    assert.equal(market.events[99].decimals, null);
+    await admin.query(advanceWatermark(claim.checkpoint, 0, "presale"));
+    const first = await read();
+    assert.equal(first.events[99].kind, "presale_claim");
+    assert.equal(first.events[99].refund_atoms, "123");
+    assert.equal(first.events.length, 100);
+    // A later-indexed event with an earlier timestamp must not slip into a running export.
+    await seedChainRead(admin, { activity: [
+      { ...tradeRow("buy", TRADED, "1000000000", "100"), actor: W.kai, tx_sender: W.kai, timestamp_ms: NOW - 2000 },
+    ] });
+    await admin.query(advanceWatermark(ledgerCheckpoint));
+    const cursor = "?before=" + encodeURIComponent(first.next);
+    const last = await read(cursor);
+    assert.equal(last.events.length, 2);
+    assert.equal(last.events[0].kind, "presale_commit");
+    assert.equal(last.events[1].coin_type, curve);
+    assert.equal(last.events[1].decimals, null);
+    assert.equal(last.next, null);
+    const events = [...first.events, ...last.events];
+    assert.equal(new Set(events.map((event) => event.id)).size, 102);
+    assert.deepEqual(new Set(events.map((event) => event.wallet)), new Set([W.kai, KAI_SECOND_WALLET]));
+    await refused(await getHistory({ authorization: KAI }, cursor + "&wallet=" + W.kai), 400, "invalid_parameter");
+    await refused(await getHistory({ authorization: KAI }, "?wallet=" + W.nova), 404, "not_found");
+  });
+});
+
+test("history includes both directions between linked wallets and paid rewards, with ambiguous movements excluded", { skip }, async () => {
+  await withFixture(async ({ admin, getHistory }) => {
+    await seedBasis(admin);
+    await admin.query("DELETE FROM blast_infra_fixture.activity");
+    await admin.query(advanceWatermark(100000));
+    await admin.query(advanceWatermark(70000, 0, "presale"));
+    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_coverage VALUES ($1,80000,80002)", [coinOf(TRADED)]);
+    await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES
+      ($1,$3,80001,1,$4,'Move',$2,0,500,false), ($2,$3,80001,1,$4,'Move',$1,500,0,false),
+      ($1,$3,80002,1,$4,'Unknown',NULL,0,100,true)`, [W.kai, KAI_SECOND_WALLET, coinOf(TRADED), NOW]);
+    await admin.query(`INSERT INTO blast_infra_fixture.vaults (vault_id,meme_type,venue_type,pool_id,quote_type,created_checkpoint)
+      VALUES ('vault',$1,'cetus','pool',$2,1)`, [coinOf(TRADED), USDC]);
+    await admin.query("INSERT INTO blast_infra_fixture.vault_rounds VALUES ('round','vault',1)");
+    await admin.query(`INSERT INTO blast_infra_fixture.vault_reward_payouts VALUES
+      ('round',1,'vault',$1,5,700,80003,1,1,$2,'Paid',NULL)`, [W.kai, NOW + 1]);
+    const page = await (await getHistory({ authorization: KAI })).json();
+    assert.equal(page.transfers_through, "80002");
+    assert.equal(page.events[1].transfers_from, "80000");
+    assert.deepEqual(page.events.map((row: { kind: string }) => row.kind).sort(), ["reward_paid", "transfer_in", "transfer_out"]);
+    assert.equal(page.events[0].quote_atoms, "700");
+    assert.equal(page.events[1].coin_atoms, "500");
+    assert.equal(page.events[1].usd_value, null);
+    assert.equal(page.events[1].counterparty, page.events[2].wallet);
+    await admin.query(advanceWatermark(80002));
+    await admin.query(advanceWatermark(100000, 0, "presale"));
+    const behind = await (await getHistory({ authorization: KAI })).json();
+    assert.equal(behind.events.length, 2);
+    const sale = { ...tradeRow("sell", TRADED, "1000000000", "100"), actor: W.kai, tx_sender: W.kai };
+    await seedChainRead(admin, { activity: [sale] });
+    await seedTradeReceipts(admin);
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_settlements SET quote_amount=99000000, usd_value=99");
+    const walletPage = await (await getHistory({ authorization: KAI })).json();
+    const trade = walletPage.events.find((event: { kind: string }) => event.kind === "trade_sell");
+    assert.equal(trade.settlement, "wallet");
+    assert.equal(trade.quote_atoms, "99000000");
+    assert.equal(trade.usd_value, "99");
   });
 });

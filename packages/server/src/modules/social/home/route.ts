@@ -1,3 +1,5 @@
+import { SMART_MONEY_PATH, type SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
+import { parseSmartMoney, readSmartMoney } from "./smart-money.ts";
 import { TRADE_TRADER_ROUTE, TRADER_PROFILES_PATH, parseTradeTraderRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { readSellReturns } from "./sell-returns.ts";
 import { type TradeTraderResult, TAPE_TRADE_KINDS, readTradeTrader, readTraderProfiles } from "./trader-profiles.ts";
@@ -61,7 +63,7 @@ import {
   type HomeHoldersPage,
 } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { parseChartTradesQuery, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
-import { parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
+import { parseCoinInsights, parseHolderWallet, parseHoldersAverageBuy, parseHoldersExits, parseHoldersLimit, parseHoldersWhy, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { parseMarketCoin, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
 import type { PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
 import type { HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
@@ -98,6 +100,7 @@ export type SocialHomeRouteDependencies = Readonly<{
     thread?: ReadCache<HomeThreadPage>;
     market?: ReadCache<HomeCoinMarket>;
     holders?: ReadCache<HomeHoldersPage>;
+    smartMoney?: ReadCache<SmartMoneyPage>;
     /** Who made one fill, by its cursor: the live tape asks for the same one from every tab at once. */
     tradeTrader?: ReadCache<TradeTraderResult>;
     trades?: ReadCache<HomeChartTradesPage>;
@@ -326,9 +329,9 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const params = new URL(ctx.request.url).searchParams;
       const coin = parseMarketCoin(params);
       const limit = parseHoldersLimit(params);
-      const ctxRead = { ...context(ctx), trackedPoolMarket, exits: parseHoldersExits(params), why: parseHoldersWhy(params), insights: parseCoinInsights(params), boundedRead: dependencies.boundedRead };
+      const ctxRead = { ...context(ctx), trackedPoolMarket, exits: parseHoldersExits(params), why: parseHoldersWhy(params), averageBuy: parseHoldersAverageBuy(params), holderWallet: parseHolderWallet(params), insights: parseCoinInsights(params), boundedRead: dependencies.boundedRead };
       const day = ctxRead.insights ? Math.floor(ctxRead.nowMs / 86_400_000) : null;
-      const key = JSON.stringify([coin, limit, ctxRead.hiddenKinds, ctxRead.exits, ctxRead.why, day]);
+      const key = JSON.stringify([coin, limit, ctxRead.hiddenKinds, ctxRead.exits, ctxRead.why, ctxRead.averageBuy, ctxRead.holderWallet, day]);
       const response = await cachedResponse(ctx, dependencies.caches?.holders, key, () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });
       // Do not cache yesterday’s cohort at the edge across midnight UTC.
       if (day !== null && now() >= (day + 1) * 86_400_000 - 10_000) response.headers.set("cache-control", "no-store");
@@ -338,6 +341,12 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const query = parseChartTradesQuery(new URL(ctx.request.url).searchParams);
       const ctxRead = context(ctx);
       return cachedResponse(ctx, dependencies.caches?.trades, JSON.stringify([query, ctxRead.hiddenKinds]), () => readChartTrades(database(), query, null, ctxRead));
+    }),
+    SMART_MONEY: kit.route({ name: `GET ${SMART_MONEY_PATH}`, ...publicRead, cache: "public-fresh" }, async (ctx) => {
+      const query = parseSmartMoney(new URL(ctx.request.url).searchParams);
+      if (ctx.hiddenKinds.some((kind) => TAPE_TRADE_KINDS.has(kind))) throw new SocialRouteError("not_found");
+      return cachedResponse(ctx, dependencies.caches?.smartMoney, JSON.stringify(query),
+        () => readSmartMoney(database(), ledgerDatabase(), query), { fresh: true });
     }),
     TRADER_PROFILES: kit.route({ name: `GET ${TRADER_PROFILES_PATH}`, auth: "none", bucket: "social_read", cache: "private" }, async (ctx) => {
       const traders = parseTraderProfilesRequest(new URL(ctx.request.url), now());

@@ -24,6 +24,7 @@ import { intentSteps } from "#workers/modules/social/intents/resolve.ts";
 import { milestoneSteps } from "#workers/modules/social/milestones/generate.ts";
 import { notificationSteps } from "#workers/modules/social/notifications/generate.ts";
 import type { PortfolioFullnode } from "#workers/modules/social/portfolio/balances.ts";
+import { smartMoneyStep } from "../smart-money/index.ts";
 import { registerWalletsStep } from "#workers/modules/social/portfolio/register-wallets.ts";
 import { portfolioSnapshotSteps } from "#workers/modules/social/portfolio/snapshots.ts";
 import { createSocialAlerts } from "./alerts.ts";
@@ -92,6 +93,7 @@ export function openSocialWorker(
     pool,
     steps: [
       registerWalletsStep,
+      smartMoneyStep,
       ...(referralProfile ? [referralRevenueStep(referralProfile)] : []),
       // Intents first: an attribution raises the post's "through" counts and a
       // why joins the new item, both of which the notification steps then read.

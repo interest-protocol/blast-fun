@@ -3,7 +3,8 @@ import { decodeLaunchConfigObject, decodeRuntimeConfigObject } from "@interest-p
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
-import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { LAUNCH_CATALOG_QUOTES_CAPABILITY } from "@blast/core/modules/social/contracts/launch.ts";
+import { CREATE_QUOTES, PRESALE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
 import { expectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
 import type { CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
@@ -70,4 +71,10 @@ export async function readLaunchRules(sources: LaunchRulesSources): Promise<Laun
     cetus_tiers: cetusTiers,
     bluefin_options: bluefinOptions,
   };
+}
+
+// Older tabs cannot label catalog quotes or read large BLUB amounts. Never mutate the shared rules cache.
+export function launchRulesForClient(rules: LaunchRules, params: URLSearchParams): LaunchRules {
+  if (params.get(LAUNCH_CATALOG_QUOTES_CAPABILITY) === "1") return rules;
+  return { ...rules, quotes: rules.quotes.filter((type) => PRESALE_QUOTES.some((quote) => quote.quote_type === type)) };
 }
