@@ -9,9 +9,9 @@ import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { RocketIcon } from "#web/components/blast-ui/blocks/home/posts/post-icons.tsx";
-import { holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
+import { holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "#web/components/social/bonding/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
-import styles from "./bonding-coin.module.css";
+import styles from "#web/components/social/bonding/bonding-coin.module.css";
 
 /**
  * The board's Holders tape: who is in this coin, how much of it they hold, what they paid, what they

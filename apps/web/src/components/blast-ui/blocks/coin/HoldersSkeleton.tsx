@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
-import styles from "./bonding-coin.module.css";
+import styles from "#web/components/social/bonding/bonding-coin.module.css";
 
 /** As many rows as the tape asks the read for (`HOLDERS_SHOWN`), so the bones and the rows measure the same. */
 const ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;

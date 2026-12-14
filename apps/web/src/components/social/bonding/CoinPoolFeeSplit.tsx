@@ -1,5 +1,7 @@
 "use client";
 
+import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
+
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import { defineBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
@@ -18,7 +20,7 @@ import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { formatDuration } from "#web/components/launchpad/coin/coin-format.ts";
 import { feeRouteLabel } from "#web/components/launchpad/coin/coin-view.ts";
-import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
+import { withCoinSigner, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { explorerTransactionUrl } from "#web/components/launchpad/transaction/explorer.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 import { runFreshPreflight } from "#web/components/launchpad/transaction/preflight.ts";
@@ -32,7 +34,7 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { Fact, PoolFeeSkeleton } from "./CoinPageParts.tsx";
+import { Fact } from "./CoinPageParts.tsx";
 import { controlsPoolFees, editHolderShare, isCurrentFeeAction, poolFeeSplitAdapter, readPoolFeeSplit, reconcileFeeSplit, sameFeeSplit, signFeeUpdate, splitShare, type FeeSplit, type FeeSplitAction, type FeeSplitReceipt } from "./pool-fee-split.ts";
 import styles from "./bonding-coin.module.css";
 
@@ -82,13 +84,9 @@ const ZERO_BPS = BigInt(0);
 
 const success = { schedule: "Fee split scheduled.", cancel: "Scheduled split cancelled.", apply: "New fee split applied." } as const;
 
-export function CoinPoolFeeSplit(props: Props) {
-  return (
-    <CoinTradeSignerProvider privyAppId={props.privyAppId} nonce={props.nonce} network={props.config.network}>
-      <PoolFeeSplit {...props} />
-    </CoinTradeSignerProvider>
-  );
-}
+export const CoinPoolFeeSplit = withCoinSigner(PoolFeeSplit, (props) => ({
+  privyAppId: props.privyAppId, nonce: props.nonce, network: props.config.network,
+}));
 
 function SplitRows({ split }: Readonly<{ split: FeeSplit }>) {
   const creatorBps = splitShare(split, "Owner");

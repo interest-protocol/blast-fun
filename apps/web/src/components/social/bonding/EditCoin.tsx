@@ -6,17 +6,14 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { LAUNCH_DESCRIPTION_MAX, LAUNCH_NAME_MAX } from "@blast/core/modules/social/launch/model.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PencilIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { KitDialogPopup, KitDialogHeader } from "#web/components/blast-ui/kit/KitDialog.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { TextArea, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
+import { withCoinSigner, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 import { fetchWalletIdentity } from "#web/components/social/coins/coins-client.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
@@ -25,18 +22,15 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { editProblem, readCoinFields, readEditAuthority, sameFields, type CoinFields, type EditTarget } from "./coin-edit.ts";
 import { confirmCoinEdit, pendingEdit, recordEdit, submitCoinEdit, type EditReceipt } from "./edit-submit.ts";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
-import styles from "./EditCoin.module.css";
+import { CoinEditForm } from "#web/components/blast-ui/blocks/coin/CoinEditForm.tsx";
 
 type Props = Readonly<{ setup: PoolFeeSetup; visible: boolean; target: EditTarget; symbol: string }>;
 type Chain = PoolFeeSetup["config"] & Readonly<{ client: SuiGrpcClient; deployment: BlastDeployment }>;
 type EditorProps = Pick<Props, "target" | "symbol"> & Readonly<{ chain: Chain; address: string }>;
 
-export function EditCoin(props: Props) {
-  const { privyAppId, nonce, config } = props.setup;
-  return <CoinTradeSignerProvider privyAppId={privyAppId} nonce={nonce} network={config.network}>
-    <EditAccess {...props} />
-  </CoinTradeSignerProvider>;
-}
+export const EditCoin = withCoinSigner(EditAccess, ({ setup }) => ({
+  privyAppId: setup.privyAppId, nonce: setup.nonce, network: setup.config.network,
+}));
 
 function EditAccess({ setup: { config }, target, visible, symbol }: Props) {
   const wallet = useCoinTradeWallet();
@@ -169,7 +163,6 @@ function useSaveCoin({ chain, target, before, address, close }: FormProps) {
 }
 
 function EditForm(props: FormProps) {
-  const id = useId();
   const { before, symbol, target } = props;
   const { save, error, status, receipt } = useSaveCoin(props);
   const [draft, setDraft] = useState(receipt?.after ?? before);
@@ -182,31 +175,8 @@ function EditForm(props: FormProps) {
   const problem = editProblem({ before, after });
   const changed = !sameFields(before, after);
   const disabled = !!status || (!pending && (!!problem || !changed));
-  return <form className={styles.form} onSubmit={event => {
-    event.preventDefault();
-    if (!disabled) void save(after);
-  }}>
-    <div className={styles.identity}>
-      <CoinMark coin={{ key: target.coinType, coinType: target.coinType, iconUrl: before.iconUrl }} size={44} />
-      <div><strong>${symbol}</strong><p>The ticker is permanent.</p></div>
-    </div>
-    <fieldset disabled={!!status || pending}>
-      <label htmlFor={id + "-name"}>Name
-        <TextField id={id + "-name"} value={draft.name} required maxLength={LAUNCH_NAME_MAX} onChange={event => setDraft({ ...draft, name: event.target.value })} />
-      </label>
-      <label htmlFor={id + "-description"}>Description
-        <TextArea id={id + "-description"} rows={3} resize="none" maxLength={LAUNCH_DESCRIPTION_MAX} value={draft.description}
-          onChange={event => setDraft({ ...draft, description: event.target.value })} />
-      </label>
-      <label htmlFor={id + "-logo"}>Logo URL
-        <TextField id={id + "-logo"} inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="https://" value={draft.iconUrl}
-          onChange={event => setDraft({ ...draft, iconUrl: event.target.value })} />
-      </label>
-    </fieldset>
-    <p role="status" className={styles.note}>{error || (pending ? "Check the previous transaction before editing again." :
-      problem || "Your wallet will ask you to approve the changes on Sui.")}</p>
-    <KitButton type="submit" variant="primary" size="xl" block disabled={disabled} loading={!!status} loadingLabel={status}>
-      {status || (pending ? "Check transaction" : "Save changes")}
-    </KitButton>
-  </form>;
+  const note = error || (pending ? "Check the previous transaction before editing again." :
+    problem || "Your wallet will ask you to approve the changes on Sui.");
+  return <CoinEditForm draft={draft} setDraft={setDraft} symbol={symbol} coinType={target.coinType} iconUrl={before.iconUrl}
+    disabled={disabled} status={status} pending={pending} note={note} onSave={() => void save(after)} />;
 }

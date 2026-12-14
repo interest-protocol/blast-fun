@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   useState,
   type ReactNode,
+  type ComponentType,
 } from "react";
 
 import { usePrivySession } from "#web/components/auth/privy-session.ts";
@@ -43,6 +44,13 @@ type Props = Readonly<{
   nonce: string;
   children: ReactNode;
 }>;
+
+/** Keep the signing session inside each lazy admin panel. */
+export function withCoinSigner<P extends object>(Panel: ComponentType<P>, setup: (props: P) => Omit<Props, "children">) {
+  return function SignedPanel(props: P) {
+    return <CoinTradeSignerProvider {...setup(props)}><Panel {...props} /></CoinTradeSignerProvider>;
+  };
+}
 
 export function CoinTradeSignerProvider(props: Props) {
   const session = useWalletSession();

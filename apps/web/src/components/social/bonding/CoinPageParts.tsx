@@ -12,28 +12,15 @@ import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
-import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { IconButton } from "#web/components/blast-ui/Button.tsx";
-import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
-import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
-import { PriceCurrencySelect, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
+import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
+import { PriceCurrencySelect, useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
 import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import styles from "./bonding-coin.module.css";
-
-export function PoolFeeSkeleton() {
-  return <SkeletonRegion label="Loading pool fee split" className={styles.feeSplit}>
-    <SkeletonText>Current split after Blast’s fee</SkeletonText>
-    <dl className={styles.facts} aria-hidden="true">
-      <Fact label="Creator"><SkeletonText>00.00%</SkeletonText></Fact>
-      <Fact label="Holder rewards"><SkeletonText>00.00%</SkeletonText></Fact>
-    </dl>
-  </SkeletonRegion>;
-}
 
 export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; width: number; height: number }> }>) {
   const [failed, setFailed] = useState<string | null>(null);
@@ -294,33 +281,6 @@ export function CoinChartHeader({ identity, price, stats, pressure, metadata, sh
         every width and a coin with no facts row still gets its pressure. */}
     {(stats || pressure) && <div className={styles.headerStats}>{stats}{pressure}</div>}
   </div>;
-}
-
-export function CoinMetadataRow({ metadata, stats, showCurrency = false }: Readonly<{
-  metadata: ReactNode; stats?: ReactNode; showCurrency?: boolean;
-}>) {
-  return <div className={styles.headerMetadata} data-coin-actions="">
-    {metadata}
-    <span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span>
-  </div>;
-}
-
-/** Secondary phone information stays available without taking height from the plot. */
-function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadata: ReactNode; stats?: ReactNode; showCurrency: boolean }>) {
-  const [open, setOpen] = useState(false);
-  const title = useId();
-  return <>
-    <IconButton variant="ghost" size="touch" aria-label={showCurrency ? "Token details and price currency" : "Token details"} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><InfoIcon /></IconButton>
-    <Sheet labelledBy={title} open={open} onRequestClose={() => setOpen(false)}>
-      <SheetClose onClick={() => setOpen(false)} />
-      <SheetHeading id={title} title="Token details" />
-      <div className={styles.headerDetails}>
-        {showCurrency && <div className={styles.detailsCurrency}><span>Price currency</span><PriceCurrencySelect /></div>}
-        <div className={styles.detailsStats}>{stats}</div>
-        <div className={styles.detailsMetadata}>{metadata}</div>
-      </div>
-    </Sheet>
-  </>;
 }
 
 /**

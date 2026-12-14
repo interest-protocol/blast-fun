@@ -6,7 +6,7 @@ import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
 import dynamic from "next/dynamic";
 import { KitSheet, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { FullscreenPanel, useFullscreenPanel } from "#web/components/blast-ui/kit/FullscreenPanel.tsx";
-import { PriceCurrencySelect } from "./CoinPriceCurrency.tsx";
+import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
@@ -18,7 +18,7 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { CheckboxInput } from "#web/components/blast-ui/kit/Checkbox.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import { CoinReturnStrip } from "./CoinReturnStrip.tsx";
+import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import { ChartCandlesIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useLaunchWallet, useWalletTrades } from "../activity/wallet-trades";
@@ -44,7 +44,8 @@ import primitives from "../primitives/primitives.module.css";
 import type { ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
-import { ChartCoin, ChartPopupHost, CoinPageRanges, CreatorMarks } from "#web/components/charts/kline/chart-coin.ts";
+import { PortalHost } from "#web/components/ui-libraries/portal.ts";
+import { ChartCoin, CoinPageRanges, CreatorMarks } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -397,7 +398,7 @@ function ChartControlsPanel({ view }: Readonly<{ view: ReturnType<typeof useChar
   );
 }
 
-function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls; portal: HTMLElement | null }>) {
+function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const { controls, unitChoice } = view;
@@ -408,7 +409,7 @@ function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls;
       {range === "live" || range === "30d" ? `${RANGE_LABEL[range]} · ` : ""}{interval}
     </DisclosureButton>
     <KitSheet open={open} onOpenChange={setOpen}>
-      <KitSheetPopup container={portal}>
+      <KitSheetPopup>
       <KitSheetHeader title="Chart settings" />
       <div className={styles.chartSettings}>
         <fieldset>
@@ -442,7 +443,7 @@ function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls;
   </>;
 }
 
-function ChartFilters({ view, ranges, portal }: Readonly<{ view: ChartViewControls; ranges: boolean; portal: HTMLElement | null }>) {
+function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; ranges: boolean }>) {
   const { range, interval } = view.controls;
   // Opening focuses the card itself, which the browser does without scrolling; focusing its first field scrolled the page.
   const card = useRef<HTMLDivElement>(null);
@@ -457,7 +458,7 @@ function ChartFilters({ view, ranges, portal }: Readonly<{ view: ChartViewContro
         {ranges ? <span className={styles.interval}><ChartCandlesIcon />{range === "live" || range === "30d" ? `${RANGE_LABEL[range]} · ` : ""}{interval}</span> :
           <span>{RANGE_LABEL[range]}{range !== "live" && <span className={styles.filterInterval} aria-hidden="true"> · {interval}</span>}</span>}
       </DisclosureButton>} />
-      <PopoverSurface portal={portal}
+      <PopoverSurface
         positioner={{ align: "end", sideOffset: 8, collisionPadding: 12, className: styles.filterLayer }}
         popup={{ className: styles.filters, ref: card, initialFocus: card }}
       >
@@ -672,35 +673,32 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const [traders, setTraders] = useTradersShown();
   const { source, geometry } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
-  return <><CompactChartFrame head={<>
+  return <><PortalHost value={expanded}><CompactChartFrame head={<>
       <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
-        <CompactFilters view={view} ranges={ranges} phone={phone} portal={expanded} />
+        <CompactFilters view={view} ranges={ranges} phone={phone} />
         {pageRanges && <PriceCurrencySelect />}
         {pageRanges && <ExpandChartButton expanded={!!expanded} trigger={trigger} toggle={toggle} phone={phone} />}
         {/* Held while the bars load, so the row never shifts when they arrive. */}
         {(geometry || loadingBars(view)) && <ChartTradersToggle iconOnly={ranges} traders={traders} setTraders={setTraders} />}
       </div>
     </>} footer={<CoinReturnStrip controls={view.controls} onControls={view.onControls} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
-    <ChartPopupHost value={expanded}>
-      <LaunchMarks><CompactChartBody view={view} traders={traders} /></LaunchMarks>
-    </ChartPopupHost>
+    <LaunchMarks><CompactChartBody view={view} traders={traders} /></LaunchMarks>
     <CompactStatus view={view} />
-  </CompactChartFrame>
+  </CompactChartFrame></PortalHost>
     {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
       label={source.symbol + " chart"} onClose={closed} />}
   </>;
 }
 
-function CompactFilters({ view, ranges, phone, portal }: Readonly<{
-  portal: HTMLElement | null;
+function CompactFilters({ view, ranges, phone }: Readonly<{
   view: ChartViewControls; ranges: boolean; phone: boolean;
 }>) {
   const { unitChoice } = view;
-  if (ranges && phone) return <PhoneChartFilters view={view} portal={portal} />;
+  if (ranges && phone) return <PhoneChartFilters view={view} />;
   return <>
     {!ranges && view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
-    <ChartFilters view={view} ranges={ranges} portal={portal} />
+    <ChartFilters view={view} ranges={ranges} />
     {!ranges && unitChoice && <Seg
       aria-label="Chart unit"
       className={styles.unitChoice}

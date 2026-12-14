@@ -1,5 +1,8 @@
 "use client";
 
+import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
+import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
+
 import { claimCue, detailCoins, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -47,7 +50,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { BondPreview, useBondPreview } from "#web/components/launchpad/trade/BondPreview.tsx";
+import { bondPreviewContexts, useBondPreview, useBondPreviewState } from "#web/components/launchpad/trade/BondPreview.tsx";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
@@ -69,7 +72,7 @@ import { ExternalIcon, GlobeIcon, GridIcon, InfoIcon, PreviousIcon, TelegramIcon
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
-import { CoinPositionProvider, CoinPositionSlot } from "./CoinPosition.tsx";
+import { CoinPositionProvider, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { HolderLine } from "./HolderLine.tsx";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { CreatorFees } from "./CreatorFees.tsx";
@@ -98,7 +101,7 @@ import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/pan
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
 import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
-import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinMetadataRow, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PoolFeeSkeleton, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, CoinPageRanges, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -1456,4 +1459,13 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
     </WalletTradesProvider>
     </BondPreview>
   </div>;
+}
+
+/** Scoped to the launch, including the portal that hosts the ticket. The bar checks the preview against the live reserve before the ticket can show it. */
+function BondPreview({ children }: Readonly<{ children: ReactNode }>) {
+  const { Publish, Confirm, Preview, Validated } = bondPreviewContexts;
+  const { value, setValue, checked, setChecked } = useBondPreviewState();
+  return <Publish value={setValue}><Confirm value={setChecked}>
+    <Preview value={value}><Validated value={checked === value ? checked : null}>{children}</Validated></Preview>
+  </Confirm></Publish>;
 }

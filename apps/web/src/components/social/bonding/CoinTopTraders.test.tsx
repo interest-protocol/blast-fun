@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import { BuyerShare, TraderResults } from "./CoinTopTraders.tsx";
+import { BuyerShare, TraderResults } from "#web/components/blast-ui/blocks/coin/TraderResults.tsx";
 
 type Insights = NonNullable<HomeHoldersPage["insights"]>;
 const through_ms = Date.UTC(2026, 11, 13, 12);

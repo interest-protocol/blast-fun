@@ -1,5 +1,5 @@
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { CoinReturnStrip } from "../../launchpad/chart/CoinReturnStrip.tsx";
+import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CoinTradeListener, MarketStreamListener, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
@@ -12,7 +12,7 @@ import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 
 installTestDom();
-const { PriceCurrencySelect } = await import("../../launchpad/chart/CoinPriceCurrency.tsx");
+const { PriceCurrencySelect } = await import("#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx");
 
 function priceCurrency(container: HTMLElement) {
   const selector = () => container.querySelector<HTMLSelectElement>('select[aria-label="Price currency"]')!;

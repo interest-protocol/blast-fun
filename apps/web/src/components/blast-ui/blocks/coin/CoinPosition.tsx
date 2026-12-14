@@ -4,8 +4,8 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import type { HolderLine } from "./holder-line.ts";
-import styles from "./bonding-coin.module.css";
+import type { HolderLine } from "#web/components/social/bonding/holder-line.ts";
+import styles from "#web/components/social/bonding/bonding-coin.module.css";
 
 // Keep the calculation inside the chart's live supply and currency providers. Only
 // its placement changes between the phone market and the desktop execution rail.

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-visibility.ts";
 import type { BondProjection } from "./curve-trade-rail-model.ts";
 
@@ -9,13 +9,12 @@ const Confirm = createContext<((projection: BondProjection | null) => void) | nu
 const Publish = createContext<((projection: BondProjection | null) => void) | null>(null);
 const Preview = createContext<BondProjection | null>(null);
 
-/** Scoped to the launch, including the portal that hosts the ticket. The bar checks the preview against the live reserve before the ticket can show it. */
-export function BondPreview({ children }: Readonly<{ children: ReactNode }>) {
+export const bondPreviewContexts = { Publish, Confirm, Preview, Validated };
+
+export function useBondPreviewState() {
   const [value, setValue] = useState<BondProjection | null>(null);
   const [checked, setChecked] = useState<BondProjection | null>(null);
-  return <Publish value={setValue}><Confirm value={setChecked}>
-    <Preview value={value}><Validated value={checked === value ? checked : null}>{children}</Validated></Preview>
-  </Confirm></Publish>;
+  return { value, setValue, checked, setChecked };
 }
 
 export function usePublishBondPreview(projection: BondProjection | undefined, canReview: boolean, phase: string) {

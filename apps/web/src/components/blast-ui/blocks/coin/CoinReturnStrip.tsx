@@ -4,8 +4,8 @@ import { MetricButton } from "#web/components/blast-ui/kit/MetricButton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CoinPageRanges, RETURN_WINDOWS } from "#web/components/charts/kline/chart-coin.ts";
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
-import { rangeInterval, type ChartControls } from "./chart-model.ts";
-import styles from "./Chart.module.css";
+import { rangeInterval, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
+import styles from "#web/components/launchpad/chart/Chart.module.css";
 
 const labels = { "1h": "1h", "6h": "6h", "24h": "1D", "7d": "1W", all: "Launch" } as const;
 const compactReturn = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1, signDisplay: "always" });

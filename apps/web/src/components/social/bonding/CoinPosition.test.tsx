@@ -8,7 +8,7 @@ import { holderLine } from "./holder-line.ts";
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { CoinPositionProvider, CoinPositionSlot, CoinPosition } = await import("./CoinPosition.tsx");
+const { CoinPositionProvider, CoinPositionSlot, CoinPosition } = await import("#web/components/blast-ui/blocks/coin/CoinPosition.tsx");
 
 for (const phone of [false, true]) {
   test(`a live position moves outside the chart and leaves no numbers after exit on ${phone ? "phone" : "desktop"}`, async t => {

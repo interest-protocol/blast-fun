@@ -3,7 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
-import { ChartCoin, ChartPopupHost, CreatorMarks } from "./chart-coin.ts";
+import { PortalHost } from "#web/components/ui-libraries/portal.ts";
+import { ChartCoin, CreatorMarks } from "./chart-coin.ts";
 import Link from "next/link";
 import type { Chart } from "klinecharts";
 import type { BaseUIEvent } from "@base-ui/react/types";
@@ -44,7 +45,7 @@ const EDGE = 12;
  */
 function useCardPosition() {
   const inspect = useContext(ChartTouchInspection);
-  const portal = useContext(ChartPopupHost);
+  const portal = useContext(PortalHost);
   const [top, setTop] = useState(EDGE);
   const onOpenChange = useCallback((open: boolean) => {
     if (!open) return;
@@ -53,7 +54,7 @@ function useCardPosition() {
     setTop(Math.max(0, bar) + EDGE);
   }, [inspect, portal]);
   const positioner = useMemo(() => ({ ...CARD_POSITION, collisionPadding: { top, right: EDGE, bottom: EDGE, left: EDGE } }), [top]);
-  return { portal, positioner, onOpenChange };
+  return { positioner, onOpenChange };
 }
 
 /** The box the plot and its bubbles share. The bubbles sit beside the plot, not inside its image role. */
@@ -263,7 +264,7 @@ const PersonBubble = memo(function PersonBubble({ person, x, y, size, profile, a
   const badge = person.labels[0];
   const count = person.buys + person.sells;
   const page = useBubblePage(who.anonymous ? explorer?.url : profilePagePath(who.callsign), who.anonymous);
-  const { portal, positioner, onOpenChange } = useCardPosition();
+  const { positioner, onOpenChange } = useCardPosition();
   return <Popover.Root onOpenChange={onOpenChange}>
     <Popover.Trigger
       openOnHover
@@ -285,7 +286,7 @@ const PersonBubble = memo(function PersonBubble({ person, x, y, size, profile, a
       {count > 1 && <span className={styles.count} aria-hidden="true">{count > 9 ? "9+" : count}</span>}
       {badge && <span className={styles.badge}><WalletLabelIcon label={badge} /></span>}
     </Popover.Trigger>
-    <PopoverSurface portal={portal} positioner={positioner} popup={{ className: styles.card }}>
+    <PopoverSurface positioner={positioner} popup={{ className: styles.card }}>
       <PersonCard person={person} who={who} />
       {allVenues && <TradeScope />}
     </PopoverSurface>
@@ -355,7 +356,7 @@ function TradeList({ trades }: Readonly<{ trades: readonly PersonTrade[] }>) {
 
 /** The people one column has no room for, as a "+N" that lists them on hover or tap. */
 function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubble: Extract<Bubble, { kind: "more" }>; size: number; profile: (person: Person) => TraderProfile | null }>) {
-  const { portal, positioner, onOpenChange } = useCardPosition();
+  const { positioner, onOpenChange } = useCardPosition();
   // Keep the wallet under the pointer stable while live trades change the group.
   const [rows, setRows] = useState<readonly { person: Person; who: ReturnType<typeof personIdentity> }[] | null>(null);
   const total = people.length;
@@ -373,7 +374,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
       aria-label={`+${shown}, ${text}`}
       {...dyn({ left: x - size / 2, top: y - size / 2, height: size, width: moreWidth(total, size) })}
     >+{shown}</Popover.Trigger>
-    <PopoverSurface portal={portal} positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
+    <PopoverSurface positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
       <Popover.Title className={styles.cardName}>{cardTotal} more {cardTotal === 1 ? "trader" : "traders"}</Popover.Title>
       <ul className={styles.cardPeople} aria-label="Traders">
         {rows?.map(({ person, who }) => {

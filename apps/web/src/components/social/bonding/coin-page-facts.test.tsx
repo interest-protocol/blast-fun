@@ -1,4 +1,4 @@
-import { CoinReturnStrip } from "../../launchpad/chart/CoinReturnStrip.tsx";
+import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";

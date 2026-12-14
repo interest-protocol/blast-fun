@@ -165,6 +165,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });
   await render("recipient");
   assert.match(panel()?.textContent ?? "", /Retrying automatically/);
+  assert.equal(quoteRow(), "SUI2", "keep the public balance while the next read recovers");
   assert.equal(button()?.textContent, "Refresh");
   status = "fresh";
   await act(async () => button()?.click());

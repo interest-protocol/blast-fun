@@ -1,4 +1,4 @@
-import { PriceCurrencySelect } from "../../launchpad/chart/CoinPriceCurrency.tsx";
+import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act } from "react";
