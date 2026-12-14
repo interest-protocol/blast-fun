@@ -20,7 +20,7 @@ import { findOwnedAllowlistCapRange } from "@blast/server/modules/presale/allowl
 import { presaleNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
 import { presaleDeploymentGate, presaleSigningIdentity } from "@blast/server/modules/presale/deployment/runtime.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
-import type { CreateFeePolicy } from "@blast/core/modules/social/contracts/create.ts";
+import { PRESALE_QUOTES, type CreateFeePolicy, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { saleEditor } from "@blast/server/modules/social/sales/runtime.ts";
@@ -51,11 +51,11 @@ export function createBluefinOptions() {
 }
 
 /** A failed permission read disables Cetus until a fresh read succeeds. */
-export function createCetusTiers() {
+export function createCetusTiers(quotes: readonly CreateQuote[] = PRESALE_QUOTES) {
   return optionalSource("cetus_tiers", async () => {
     const identity = mainnetIdentity(presaleDeploymentGate().state);
     const client = createNode();
-    return identity && client ? readCreateCetusTiers(client, identity) : null;
+    return identity && client ? readCreateCetusTiers(client, identity, quotes) : null;
   }, null);
 }
 

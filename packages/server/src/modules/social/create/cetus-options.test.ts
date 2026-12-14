@@ -7,7 +7,7 @@ import { fromHex } from "@mysten/sui/utils";
 
 import { parsePresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/service.ts";
 import { presaleIdentityFixture } from "../../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
-import { CREATE_QUOTES, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_QUOTES, PRESALE_QUOTES, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { blankDraft } from "@blast/core/modules/social/create/model.ts";
 import { readCreateCetusTiers } from "@blast/server/modules/social/create/cetus-chain.ts";
 import { cetusDraftIssue, cetusTiersForQuote } from "@blast/core/modules/social/create/cetus-options.ts";
@@ -45,6 +45,10 @@ test("Cetus intersects registered fees with each quote's reservation spacings", 
   assert.deepEqual(tiers[CREATE_QUOTE_TYPE], [[200, 10_000]]);
   assert.deepEqual(tiers[CREATE_USDSUI_QUOTE_TYPE], []);
   assert.deepEqual(tiers[CREATE_WAL_QUOTE_TYPE], [[200, 10_000]]);
+  assert.equal(read.mock.callCount(), PRESALE_QUOTES.length);
+  read.mock.resetCalls();
+  const launch = await readCreateCetusTiers(node, identity, CREATE_QUOTES);
+  assert.ok(launch);
   assert.equal(read.mock.callCount(), CREATE_QUOTES.length);
 });
 
@@ -99,7 +103,7 @@ for (const stage of ["initial reads", "quote fanout"] as const) {
     const owner = readCreateCetusTiers(node, identity).then((value) => { completed = true; return value; });
     try {
       await new Promise<void>((resolve) => setImmediate(resolve));
-      assert.equal(started, stage === "initial reads" ? 2 : CREATE_QUOTES.length);
+      assert.equal(started, stage === "initial reads" ? 2 : PRESALE_QUOTES.length);
       assert.equal(completed, false, "a null fallback must not release still-running SDK siblings");
       rejectSibling(new Error("synthetic final sibling failure"));
       assert.equal(await owner, null);

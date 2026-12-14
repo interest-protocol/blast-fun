@@ -62,6 +62,7 @@ import { CREATE_LOGO_IMAGE } from "@blast/server/modules/social/create/logo.ts";
 import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { ACCOUNT_COMMITMENT_BYTES } from "@blast/server/modules/social/creator-claims/commitment.ts";
 import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
+import { launchRulesForClient } from "./rules.ts";
 import { launchStepTransaction } from "@blast/server/modules/social/launch/chain.ts";
 import type { MemeBytecodeInput, MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import {
@@ -474,7 +475,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       cover: publicCover(row.cover),
       published_launch_id: row.publishedLaunchId,
       issues: launchIssues(draft, { rules: current, logoUrl: row.logoUrl }),
-      rules: current,
+      rules: launchRulesForClient(current, searchParams),
     };
   }
 

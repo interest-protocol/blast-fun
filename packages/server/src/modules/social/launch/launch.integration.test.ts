@@ -22,7 +22,7 @@ import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { CREATE_QUOTES, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATOR_CAPS_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
-import { launchDraftResponseSchema, LAUNCH_COIN_PUBLISHED_CAPABILITY, LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
+import { LAUNCH_CATALOG_QUOTES_CAPABILITY, launchDraftResponseSchema, LAUNCH_COIN_PUBLISHED_CAPABILITY, LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
@@ -217,14 +217,18 @@ test("catalog quotes save and reopen on Bluefin at launch scale", { skip }, () =
   withDatabase(async ({ routes: make, png }) => {
     const quotes = CREATE_QUOTES.filter(({ symbol }) => ["LOFI", "BLUB", "MANIFEST", "ONE"].includes(symbol));
     assert.equal(quotes.length, 4);
-    const routes = make({ rules: async () => ({ ...RULES, quotes: quotes.map((coin) => coin.quote_type) }) });
+    const routes = make({ rules: async () => ({ ...RULES, quotes: [CREATE_SUI_QUOTE_TYPE, ...quotes.map((coin) => coin.quote_type)] }) });
+    const legacy = await finishedDraft(routes, png, uuid(0x500));
+    assert.deepEqual(legacy.rules.quotes, [CREATE_SUI_QUOTE_TYPE]);
     for (const [index, quote] of quotes.entries()) {
       const id = uuid(0x501 + index);
       const target = quote.symbol === "BLUB" ? 1_100_000_000_000 : 10_000_000;
       const draft = named({ quote_type: quote.quote_type, venue: "bluefin", virtual_quote: target / 4, graduation_target: target });
       const saved = launchDraftResponseSchema.parse(await finishedDraft(routes, png, id, draft));
       assert.deepEqual(saved.issues, [], quote.symbol);
-      const opened = launchDraftResponseSchema.parse(await ok(await routes.draft.GET(request(KAI.did, path(id)), testClient())));
+      const url = `${path(id)}&${LAUNCH_CATALOG_QUOTES_CAPABILITY}=1`;
+      const opened = launchDraftResponseSchema.parse(await ok(await routes.draft.GET(request(KAI.did, url), testClient())));
+      assert.ok(opened.rules.quotes.includes(quote.quote_type));
       assert.deepEqual(opened.draft, draft);
     }
   }));
