@@ -56,9 +56,12 @@ export function fitControls(controls: ChartControls): ChartControls {
 // and keep a dense first response well below the API's 2,000-candle ceiling.
 const OVERVIEW_BUCKETS = Math.min(800, CANDLE_PAGE.max) - 2;
 
-export function allChartInterval(launchAt: number | undefined, now: number): ChartInterval {
+export function allChartInterval(launchAt: number | undefined, now: number, curveTrades?: number): ChartInterval {
   if (launchAt === undefined) return RANGE_INTERVALS.all;
   const age = Math.max(0, now - launchAt);
+  // Candles only exist for occupied minutes. Even if every trade falls in its own
+  // minute, 60 bars fit a phone. Keep older launches on the wider history check.
+  if (curveTrades !== undefined && curveTrades > 0 && curveTrades <= 60 && age <= OVERVIEW_BUCKETS * candleIntervalMs("15m")) return "1m";
   return CHART_INTERVALS.find(interval => age <= OVERVIEW_BUCKETS * candleIntervalMs(interval)) ?? "1w";
 }
 

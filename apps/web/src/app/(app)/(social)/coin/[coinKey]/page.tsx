@@ -1,3 +1,4 @@
+import { CANDLE_PAGE } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { contextImproves } from "#web/components/launchpad/chart/chart-context.ts";
 import { burstInterval } from "#web/components/launchpad/chart/chart-overview.ts";
 import { currentChartSnapshot, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
@@ -91,11 +92,17 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   return missingMetadata;
 }
 
-function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, query: URLSearchParams) {
+function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, query: URLSearchParams, page: LaunchCoinPage) {
   if (typeof chart === "string" || chart.initialControls.range !== "all") return chart;
   // An interval in a link is intentional. A global All preference can belong to a different coin.
   if (linkedInterval(query.toString())) return chart;
-  return { ...chart, initialControls: { ...chart.initialControls, interval: allChartInterval(chart.source.launchAt, Date.now()) } };
+  const trades = page.source.kind === "curve" && page.curve.state === "available" && !chart.source.migration && !chart.source.venuePoolKey
+    ? page.curve.data.stats.all.trades : undefined;
+  const now = Date.now();
+  const interval = allChartInterval(chart.source.launchAt, now, trades);
+  const coarse = allChartInterval(chart.source.launchAt, now);
+  const fallback = interval === coarse ? null : { ...chart.initialControls, interval: coarse };
+  return { ...chart, initialControls: { ...chart.initialControls, interval }, fallback };
 }
 
 // Keep the first plot usable if the optional, finer history is slow.
@@ -133,20 +140,26 @@ async function readEntryChart(
   const { initialControls: controls, source } = chart;
   const snapshot = await readChartSnapshot(source, controls, market, now);
   const first = { controls, snapshot };
-  const next = entryAlternative(controls, snapshot, query, chartFor);
+  // The trade count only sizes the read. A missing or full page may need the age-based overview.
+  const fine = snapshot.pools[0]?.[1].page;
+  const fallback = "fallback" in chart && snapshot.pools.length === 1
+    && (!fine?.candles.length || fine.candles.length >= CANDLE_PAGE.max) ? chart.fallback : null;
+  const next = fallback ?? entryAlternative(controls, snapshot, query, chartFor);
   if (!next) return first;
   const overview = controls.range === "all";
   // Include a venue discovered by the first curve read even if the page predates migration.
   const migration = source.migration ?? snapshot.pools.find(([pool]) => pool === source.curvePoolKey)?.[1].page?.migration ?? null;
   const read = readChartSnapshot({ ...source, migration }, next, market, Date.now());
-  const candidate = await (overview ? withinMarketTimeout(read, DETAIL_BUDGET_MS) : read).catch(() => null);
+  const candidate = await (overview && !fallback ? withinMarketTimeout(read, DETAIL_BUDGET_MS) : read).catch(() => null);
   if (!candidate) return first;
   const checkedAt = Date.now();
-  if (overview && (!currentChartSnapshot(snapshot, checkedAt) || !currentChartSnapshot(candidate, checkedAt))) return first;
+  if (overview && !currentChartSnapshot(candidate, checkedAt)) return first;
+  if (overview && !fallback && !currentChartSnapshot(snapshot, checkedAt)) return first;
   const previous = new Map(snapshot.pools);
   const returned = new Map(candidate.pools);
   if (snapshot.pools.some(([pool]) => !returned.has(pool))) return first;
   if (!candidate.pools.every(([pool, result]) => canWidenPool(result.section, previous.get(pool)?.section))) return first;
+  if (fallback) return snapshotTrades(candidate).length ? { controls: fallback, snapshot: candidate } : first;
   const improved = contextImproves(snapshotTrades(candidate), next, snapshotTrades(snapshot), controls, now);
   const entry = improved ? { controls: next, snapshot: candidate } : first;
   return overview ? { ...entry, snapshot: { ...entry.snapshot, densityChecked: true } } : entry;
@@ -278,7 +291,7 @@ async function renderLaunchCoin(
     ? initialMarketDependencies(browserMarket.expected, new Headers(requestHeaders))
     : null;
   const chartFor = (query: URLSearchParams) =>
-    chartWithAllInterval(coinChartOptions(page, browserMarket, preferredChartControls(savedControls, query.toString(), urlControls)), query);
+    chartWithAllInterval(coinChartOptions(page, browserMarket, preferredChartControls(savedControls, query.toString(), urlControls)), query, page);
   const chart = chartFor(chartQuery);
   // A quiet chart may check one wider range while the rest of the screen streams.
   const chartStarted = performance.now();
