@@ -91,6 +91,9 @@
 }
 .account > span[data-header-wallet] { display: grid; }
 [data-blast-ui] .bar.bar .account > span[data-header-wallet] > * { block-size: var(--header-action-height); }
+/* Sign in occupies the balance slot even when the address slot is empty. */
+[data-blast-ui] .bar.bar .account > [data-header-sign-in] { margin-inline-start: auto; }
+
 /* Holds a skeleton, Sign in, or the pill, and is the same width for all three. */
 [data-blast-ui] .bar.bar .account > :last-child {
   flex-grow: 0;

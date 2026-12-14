@@ -193,7 +193,7 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
       portfolio={examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, unpriced, ...popover("portfolio") })} />
     {preset}
     <AddressPill />
-  </> : preset;
+  </> : null;
   return (
     <>
       <DesktopHeader buy={shownBuy} money={who === "loading" ? null : money} onSignIn={() => undefined}
@@ -212,7 +212,6 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
 }
 
 function presetBalances(who: HeaderStart["who"]) {
-  if (who === "guest") return null;
   return who === "empty" ? { SUI: "0", USDC: "0" } : { SUI: "140.1", USDC: "1,930" };
 }
 

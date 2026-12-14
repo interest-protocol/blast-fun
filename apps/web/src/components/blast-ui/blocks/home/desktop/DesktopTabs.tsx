@@ -89,8 +89,8 @@ export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilt
           <Seg aria-keyshortcuts={viewKey} aria-label="View" className={kitSlots.viewSwitch} fit
             onValueChange={(next) => onView?.(next)} value={view}
             items={[
-              { value: "list", label: <span>List</span>, icon: <ListIcon /> },
-              { value: "grid", label: <span>Grid</span>, icon: <GridIcon /> },
+              { value: "list", label: null, "aria-label": "List", icon: <ListIcon /> },
+              { value: "grid", label: null, "aria-label": "Grid", icon: <GridIcon /> },
             ]} />
         ) : null}
         {filters ?? <span aria-hidden="true" className={styles.slot} />}

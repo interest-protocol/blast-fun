@@ -94,28 +94,9 @@
 .note { margin: 0; padding: 0 1rem; }
 
 .pageHead { flex: none; display: flex; align-items: center; gap: 0.5rem; padding: 0 4rem 0.75rem 1rem; }
-/*
- * The three pages as tabs wear the outline of the three buttons they slid up from, so the head is
- * one control across the drawer rather than a filled tab bar replacing outlined buttons (Jose,
- * 2026-12-11). The kit's segmented row is already the buttons' 40 px and corner, so only the well
- * and the thumb change: the row keeps the buttons' hairline, and the open page is a quiet fill
- * inside it instead of a raised grey slab.
- */
 .pageTabs { flex: 1; min-inline-size: 0; }
-[data-blast-ui] .pageTabs.pageTabs {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--board-tint-12);
-}
-[data-blast-ui] .pageTabs.pageTabs > :global(.k-thumb) {
-  background: var(--board-tint-10);
-  box-shadow: none;
-}
 /* The kit sizes an icon from the control that holds it; a segment holds a 16 px one, as the buttons do. */
 [data-blast-ui] .pageTabs.pageTabs > button > svg { flex: none; inline-size: 1rem; block-size: 1rem; }
-@media (prefers-contrast: more) {
-  [data-blast-ui] .pageTabs.pageTabs { box-shadow: inset 0 0 0 1px var(--muted); }
-  [data-blast-ui] .pageTabs.pageTabs > :global(.k-thumb) { background: var(--board-tint-22); }
-}
 .pageBody { flex: 1; min-block-size: 0; overflow: hidden auto; overscroll-behavior: contain; margin-block-start: -0.25rem; padding: 0.25rem 1rem 1rem; }
 /* A tall list scrolls; it never squeezes the field above it. */
 .pageBody.pageBody > *,

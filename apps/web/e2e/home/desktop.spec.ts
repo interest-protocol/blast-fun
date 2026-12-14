@@ -218,7 +218,7 @@ test("desktop: a lane's own filter narrows only that lane, and Reset brings it b
 });
 
 test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist and reset", async (t) => {
-  const home = await openHome(t, { frame: "desktop" });
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
   const page = home.page;
   const pop = page.getByRole("dialog", { name: "Hotkeys", exact: true });
@@ -527,6 +527,8 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the rail
   assert.equal(await hotkeys.getAttribute("aria-keyshortcuts"), "Shift+?");
   await hotkeys.click();
   const guide = page.getByRole("dialog", { name: "Hotkeys", exact: true });
+  await guide.waitFor();
+  assert.equal(await guide.getByRole("button", { name: /^SUI \/ USDC hotkey/ }).count(), 0);
   await guide.getByRole("button", { name: "Shortcuts hotkey, ?. Change" }).click();
   await page.keyboard.press("h");
   await guide.getByRole("button", { name: "Shortcuts hotkey, H. Change" }).waitFor();

@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { kitSlots } from "./board-slots.ts";
 import type { KitExample } from "./catalog/example.ts";
 import { GridIcon, ListIcon } from "./icons.tsx";
 import styles from "./Seg.example.module.css";
@@ -24,8 +25,8 @@ const scopes = [
 ] as const;
 
 const views = [
-  { value: "list", label: <span>List</span>, icon: <ListIcon /> },
-  { value: "grid", label: <span>Grid</span>, icon: <GridIcon /> },
+  { value: "list", label: null, "aria-label": "List", icon: <ListIcon /> },
+  { value: "grid", label: null, "aria-label": "Grid", icon: <GridIcon /> },
 ] as const;
 
 const examples: KitExample[] = [
@@ -68,7 +69,7 @@ const examples: KitExample[] = [
   {
     // The desktop board's List or Grid switch, with its hotkey under it.
     id: "seg-view",
-    title: "Small, fit, with icons (View)",
+    title: "List and Grid, icons with accessible names",
     frame: "desktop",
     height: 130,
     render: () => (
@@ -78,14 +79,40 @@ const examples: KitExample[] = [
           <Seg
             aria-keyshortcuts="G"
             aria-label="View"
-            className={styles.view}
+            className={kitSlots.viewSwitch}
             fit
             hotkey={{ key: "G", placement: "below" }}
             items={views}
-            size="sm"
           />
         </div>
       </>
+    ),
+  },
+  {
+    id: "seg-launch-stage",
+    title: "Launch stage",
+    frame: "desktop",
+    height: 80,
+    render: () => (
+      <div className={styles.header}>
+        <Seg aria-label="Lane" fit size="sm" items={[
+          { value: "new", label: "New" },
+          { value: "graduating", label: "Bonding" },
+          { value: "graduated", label: "Graduated" },
+        ]} />
+      </div>
+    ),
+  },
+  {
+    id: "seg-disabled",
+    title: "Timeframe with an unavailable choice",
+    frame: "phone",
+    height: 80,
+    render: () => (
+      <div className={styles.bar}>
+        <Seg aria-label="Timeframe" className={styles.timeframe} defaultValue="1h"
+          items={[...timeframes.slice(0, 3), { ...timeframes[3], disabled: true, "aria-label": "24 hours, unavailable with Following" }]} />
+      </div>
     ),
   },
   {

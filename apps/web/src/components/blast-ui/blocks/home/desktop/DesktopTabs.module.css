@@ -2,14 +2,6 @@
   --toolbar-control-height: 2.5rem;
 }
 
-.toolbar :global(.hm-view) {
-  border-radius: var(--rd-m, 0.5rem);
-}
-
-.toolbar :global(.hm-view) > :is(button, :global(.k-thumb)) {
-  height: calc(var(--toolbar-control-height) - 2 * var(--pad, 0.1875rem));
-}
-
 .toolbar > :global(.hm-srch.md) {
   height: var(--toolbar-control-height);
 }
@@ -79,7 +71,7 @@
 }
 
 @media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) {
-  .toolbar :is(:global(.hm-view), :global(.hm-srch.md)) {
+  .toolbar :global(.hm-srch.md) {
     background-image: linear-gradient(to bottom,var(--board-tint-4-5),transparent);
     box-shadow:inset 0 1px var(--board-tint-9-5), inset 0 0 0 1px var(--board-tint-5);
   }
@@ -91,7 +83,6 @@
   [data-blast-ui] .toolbar[data-personal] > :global(.hm-srch.md) { flex:0 0 2.5rem; justify-content:center; padding:0; overflow:hidden; }
   [data-blast-ui] .toolbar[data-personal] > :global(.hm-srch.md) > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
   [data-blast-ui] .toolbar[data-personal] .actions { padding-left:0; }
-  [data-blast-ui] .toolbar[data-personal] :global(.hm-view) button span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
 }
 
 @media (min-width:761px) and (max-width:860px) {

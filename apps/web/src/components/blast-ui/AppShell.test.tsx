@@ -11,6 +11,7 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import { FeelProvider } from "#web/components/blast-feel/FeelProvider.tsx";
 import { CoinPageWallet } from "./CoinPageWallet";
 import { AppShell } from "./AppShell";
+import { DesktopHeader } from "./blocks/home/desktop/DesktopHeader";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
 import type { PortfolioSummaryState } from "./portfolio";
 import type { ShellViewer } from "./shell-viewer";
@@ -150,6 +151,16 @@ test("one notification bell in the account bar exposes unread state and retains 
   const guest = new JSDOM(shell({ signedIn: false, viewer: null })).window.document;
   assert.equal(guest.querySelector('[data-shell-topbar] [aria-label^="Notifications"]'), null);
   assert.ok(guest.querySelector('[data-shell-rail] [aria-label="Notifications"]'));
+});
+
+test("desktop guests see Sign in without a preset, even while signing in or receiving stale Home controls", () => {
+  for (const accountState of ["guest", "guest-pending"] as const) {
+    for (const money of [null, <button key="preset" data-header-preset="">Preset</button>]) {
+      const html = at("/", <DesktopHeader account={null} accountState={accountState} buy={null} money={money} />);
+      assert.match(html, /data-header-sign-in/);
+      assert.doesNotMatch(html, /data-header-(?:money|preset|balance|wallet)/);
+    }
+  }
 });
 
 test("Home's phone header shows the wallet or Sign in, and leaves notifications to the profile menu", () => {

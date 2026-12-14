@@ -6,7 +6,7 @@ import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, so
 import { homeHolderPositionSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageEntryUsd, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, parseHoldersAverageBuy, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf, usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -167,4 +167,21 @@ test("a plain holders read does not ask the database to count rockets", () => {
   assert.equal(HOLDER_WHYS_SQL.includes("social_reactions"), true, "why=1 still counts rockets");
   /* Both shapes answer the why's text, which is what a plain holders read has always carried. */
   [HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL].forEach((sql) => assert.equal(sql.includes("w.text"), true));
+});
+
+test("average buy counts the dollars and tokens of filled purchases only", () => {
+  const fill = { kind: "trade_buy", coin_amount: "2000000", usd_value: "0.0006" } as const;
+  assert.equal(averageBuyUsd([fill], 6), "0.0003");
+  const more = { ...fill, coin_amount: "8000000", usd_value: "0.0094" };
+  const sale = { ...fill, kind: "trade_sell", usd_value: null } as const;
+  assert.equal(averageBuyUsd([fill, sale, more], 6), "0.001");
+  assert.equal(averageBuyUsd([sale], 6), null);
+  assert.equal(averageBuyUsd([fill, { ...more, usd_value: null }], 6), null);
+  assert.equal(averageBuyUsd([fill, { ...more, coin_amount: "0" }], 6), null);
+  assert.equal(averageBuyUsd([fill, { ...more, kind: "trade_unresolved" }], 6), null);
+  assert.equal(parseHoldersAverageBuy(new URLSearchParams()), false);
+  assert.equal(parseHoldersAverageBuy(new URLSearchParams("avg_buy=1")), true);
+  for (const bad of ["avg_buy=0", "avg_buy=1&avg_buy=1"]) {
+    assert.throws(() => parseHoldersAverageBuy(new URLSearchParams(bad)), invalid("avg_buy"));
+  }
 });
