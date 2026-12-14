@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageEntryUsd, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageBuyUsd, averageEntryUsd, parseHoldersAverageBuy, parseCoinInsights, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin, usdOfSides } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -140,4 +140,21 @@ test("the holders path asks for the why fields only when told to", () => {
   assert.equal(socialHomeHoldersPath(coin).includes("why="), false);
   assert.equal(socialHomeHoldersPath(coin, 10).includes("why="), false);
   assert.equal(new URLSearchParams(socialHomeHoldersPath(coin, 10, { why: true }).split("?")[1]).get("why"), "1");
+});
+
+test("average buy counts the dollars and tokens of filled purchases only", () => {
+  const fill = { kind: "trade_buy", coin_amount: "2000000", usd_value: "0.0006" } as const;
+  assert.equal(averageBuyUsd([fill], 6), "0.0003");
+  const more = { ...fill, coin_amount: "8000000", usd_value: "0.0094" };
+  const sale = { ...fill, kind: "trade_sell", usd_value: null } as const;
+  assert.equal(averageBuyUsd([fill, sale, more], 6), "0.001");
+  assert.equal(averageBuyUsd([sale], 6), null);
+  assert.equal(averageBuyUsd([fill, { ...more, usd_value: null }], 6), null);
+  assert.equal(averageBuyUsd([fill, { ...more, coin_amount: "0" }], 6), null);
+  assert.equal(averageBuyUsd([fill, { ...more, kind: "trade_unresolved" }], 6), null);
+  assert.equal(parseHoldersAverageBuy(new URLSearchParams()), false);
+  assert.equal(parseHoldersAverageBuy(new URLSearchParams("avg_buy=1")), true);
+  for (const bad of ["avg_buy=0", "avg_buy=1&avg_buy=1"]) {
+    assert.throws(() => parseHoldersAverageBuy(new URLSearchParams(bad)), invalid("avg_buy"));
+  }
 });
