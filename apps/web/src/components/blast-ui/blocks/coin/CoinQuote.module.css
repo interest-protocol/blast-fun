@@ -2,9 +2,9 @@
   display: grid;
   gap: var(--blast-space-1);
   margin: 0;
-  padding: 0 .875rem;
+  padding: 0 var(--blast-space-3);
   font-size: .8125rem;
-  line-height: 1.4;
+  line-height: 1.25rem;
 }
 
 .facts > div {
@@ -34,7 +34,7 @@
 .minimum { font-weight: 600; }
 .summary { display: flex; align-items: center; min-block-size: 2.75rem; }
 .summary .toggle { flex: 1; min-block-size: 2.75rem; color: var(--muted); font-size: .8125rem; }
-.details .summary:not([data-alert]) .toggle[data-ui-disclosure] { padding-inline: .875rem; }
+.details .summary:not([data-alert]) .toggle[data-ui-disclosure] { padding-inline: var(--blast-space-3); }
 .summary[data-alert] .toggle { flex: 0 0 2.75rem; padding-inline: var(--blast-space-2); }
 .summary[data-alert] > :first-child { flex: 1; min-inline-size: 0; }
 

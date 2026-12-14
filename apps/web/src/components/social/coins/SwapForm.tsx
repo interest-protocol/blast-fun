@@ -183,11 +183,11 @@ function useSwapFlipMotion(flips: number, scope: RefObject<HTMLDivElement | null
 }
 
 /** Quote presentation is derived once, keeping fee consent and failures tied to their amount. */
-function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, fee, failure, walletFee, focus, atoms }: Readonly<{
+function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, fee, failure, walletFee, focus, atoms, itemized }: Readonly<{
   inLine: ShownBalance; outLine: ShownBalance;
   inCoin: WalletCoinView; outCoin: WalletCoinView; snapshot: TradeQuoteSnapshot; hidden: boolean;
   key: string | null; fee: Readonly<{ key: string | null; mist: string }> | null; failure: Failure | null;
-  walletFee: SwapWalletFee; focus: string | null; atoms: bigint | null;
+  walletFee: SwapWalletFee; focus: string | null; atoms: bigint | null; itemized: boolean;
 }>) {
   const quoteError = quoteDiagnostic(snapshot);
   const panels = swapPanels({ inCoin: inLine.coin, outCoin: outLine.coin, snapshot, hidden, balanceKnown: inLine.known, outBalanceKnown: outLine.known });
@@ -199,8 +199,10 @@ function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, 
   const summary = txSummary({ inCoin, outCoin, quote, shown: quote === null && snapshot.loading ? snapshot.shown : null });
   const rows = txRows({ outCoin, quote, walletFee: effectiveWalletFee });
   const rateState: "failed" | "asking" | "live" = quoteError !== null ? "failed" : quote === null && snapshot.loading ? "asking" : "live";
-  // If sponsorship is unavailable the money sentence names the fee the wallet pays (the quote carries it); the button keeps its verb.
-  const money = costSentence({ inCoin, outCoin, quote, focus, atoms });
+  // Keep the actionable gas shortfall when the other costs have their own rows.
+  const money = itemized && quote?.balance_failure?.reason !== "gas"
+    ? null
+    : costSentence({ inCoin, outCoin, quote, focus, atoms });
   const routeReason = quote?.unavailable_reason;
   const routeError = routeReason === "no_pool" || routeReason === "pool_unavailable"
     ? diagnosticMessage(publicErrorCopy(routeReason), { code: routeReason })
@@ -409,7 +411,7 @@ export function useSwapFormControls({
 
   // Filled as the screen is drawn: a cached quote does not change when a price arrives later.
   const priced = { ...snapshot, quote: quoteWithUsd(snapshot.quote, inPrice, outPrice), shown: quoteWithUsd(snapshot.shown, inPrice, outPrice) };
-  const { panels, quote, quoteError, shownFailure, summary, rows, rateState, routeError, money } = swapDisplay({ inLine: balance.line, outLine, inCoin, outCoin, snapshot: priced, hidden, key, fee, failure, walletFee, focus, atoms });
+  const { panels, quote, quoteError, shownFailure, summary, rows, rateState, routeError, money } = swapDisplay({ inLine: balance.line, outLine, inCoin, outCoin, snapshot: priced, hidden, key, fee, failure, walletFee, focus, atoms, itemized });
   const swapAction = swapCta({
     signedIn: trading.signedIn,
     sessionPending: trading.sessionPending,
@@ -429,9 +431,7 @@ export function useSwapFormControls({
   const review = swapReview(seal, sealed.quote, cta, asked);
   const waiting = seal !== null && !locked && review === null;
   const title = tradeTitle(inCoin, outCoin, focus);
-  // A gas shortfall is an actionable message, even when fees have their own rows.
-  const message = itemized && quote?.balance_failure?.reason !== "gas" ? null : money;
-  const { action, cost } = swapButtonView(cta, title, balancePending, review !== null, pending, message);
+  const { action, cost } = swapButtonView(cta, title, balancePending, review !== null, pending, money);
   const verb = progressVerb(title);
   const funding = useSheetSwapFunding({
     trading, inCoin, outCoin, atoms, enabled: balanceKnown && active, locked, waiting, surface: draftSurface,
@@ -559,26 +559,54 @@ export function useSwapFormControls({
   return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, summary, rows, rateState, hasQuote: quote?.amount_out != null, routeError, cost: swapFundingCost(inCoin, cost, hidden, funding), warning, review, cta: action, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? quoteError, cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, balanceKnown, balancePending, inBalanceShown: balance.line.known, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
 
-export function SwapForm(props: Parameters<typeof useSwapFormControls>[0]) {
-  const { payLabel, flipWord, direction } = swapDirection(props.inCoin, props.outCoin, props.focus ?? null, props.persistent);
-  const itemized = direction !== null;
-  const { inCoin, outCoin, field, onField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, summary, rows, rateState, hasQuote, cost, warning, review, cta, verb, quoteError, cancelled, flip, press, waiting, balanceKnown, balancePending, inBalanceShown, outReading, retryBalance, usesExactBalance, walletSwitch } = useSwapFormControls(props, itemized);
+type SwapFormProps = Parameters<typeof useSwapFormControls>[0];
+type SwapControls = ReturnType<typeof useSwapFormControls>;
+
+function quietNotice({ warning, review, quoteError, cost, retryBalance }: SwapControls) {
+  return !warning && !review && !quoteError && !retryBalance && (!cost || cost === ENTER_AMOUNT_LINE || cost === BALANCE_CHECK_LINE);
+}
+
+function SwapFooter({ controls, itemized, walletFee, slippageBps, sessionPending }: Readonly<{
+  controls: SwapControls; itemized: boolean; walletFee: SwapWalletFee; slippageBps?: number; sessionPending?: boolean;
+}>) {
+  const { inCoin, outCoin, field, detail, onDetail, id, successful, pending, quote, summary, rows, rateState, hasQuote,
+    cost, warning, review, cta, verb, quoteError, cancelled, press, waiting, balancePending, retryBalance, walletSwitch } = controls;
   const describedBy = swapDescription({ id, balancePending, warning, review, quoteError, cost });
+  const quoteId = id + "-facts";
+  const description = itemized ? [quoteId, describedBy].filter(Boolean).join(" ") : describedBy;
+  const swapAction = <SwapAction describedBy={description} waiting={waiting} sessionPending={sessionPending && !balancePending} cta={pending ? { ...cta, enabled: false, busy: false, label: `${verb}…` } : cta} pending={pending} successful={successful} onPress={press} />;
+  const action = walletSwitch ? <WalletFundingSwitch {...walletSwitch} fallback={swapAction} /> : swapAction;
+  const quiet = itemized && quietNotice(controls);
+  const notice = <>
+    <TradeLine quiet={quiet} cancelled={cancelled} cost={cost} costId={`${id}-cost`} message={quoteError} noticeId={`${id}-notice`} review={review} symbols={[inCoin.symbol, outCoin.symbol]} warning={warning} />
+    {retryBalance ? <Button onClick={retryBalance} size="sm" variant="secondary">Retry balance</Button> : null}
+  </>;
+  if (itemized) {
+    return <CoinQuote id={quoteId} facts={coinQuoteFacts({ inCoin, outCoin, quote, walletFee, slippageBps })}
+      open={detail} onOpenChange={onDetail} notice={notice} alert={!quiet}>
+      {action}
+    </CoinQuote>;
+  }
+  return <>
+    {notice}
+    {action}
+    {hasQuote ? <SwapDetails id={id + "-detail"} open={detail} onDetail={onDetail} rows={rows} rate={summary.price}
+      rateState={rateState} showRate={showSwapRate(field, inCoin, outCoin)} />
+      : walletFee === "wallet" ? <dl className={styles.terms}><div><dt>Network fee</dt><dd>Paid from your SUI</dd></div></dl> : null}
+  </>;
+}
+
+export function SwapForm(props: SwapFormProps) {
+  const { payLabel, flipWord, direction } = swapDirection(props.inCoin, props.outCoin, props.focus ?? null, props.persistent);
+  const controls = useSwapFormControls(props, direction !== null);
+  const { inCoin, outCoin, field, onField, onPick, id, locked, inputRef, scope, panels, flip,
+    balanceKnown, balancePending, inBalanceShown, outReading, usesExactBalance } = controls;
   const pickPreset = (value: string) => {
     const preset = sellPresetAmount(value, inCoin);
     if (!usesExactBalance || preset.mode !== "all") return onField(preset);
     onField(exactMaxAmount(inCoin));
   };
 
-  const quoteId = id + "-facts";
-  const description = itemized ? [quoteId, describedBy].filter(Boolean).join(" ") : describedBy;
-  const swapAction = <SwapAction describedBy={description} waiting={waiting} sessionPending={props.trading.sessionPending && !balancePending} cta={pending ? { ...cta, enabled: false, busy: false, label: `${verb}…` } : cta} pending={pending} successful={successful} onPress={press} />;
-  const action = walletSwitch ? <WalletFundingSwitch {...walletSwitch} fallback={swapAction} /> : swapAction;
-  const quiet = itemized && !warning && !review && !quoteError && (!cost || cost === ENTER_AMOUNT_LINE || cost === BALANCE_CHECK_LINE);
-  const notice = <>
-    <TradeLine quiet={quiet} cancelled={cancelled} cost={cost} costId={`${id}-cost`} message={quoteError} noticeId={`${id}-notice`} review={review} symbols={[inCoin.symbol, outCoin.symbol]} warning={warning} />
-    {retryBalance ? <Button onClick={retryBalance} size="sm" variant="secondary">Retry balance</Button> : null}
-  </>;
   return (
     <div className={styles.tradeBody} ref={scope} data-inline-direction={direction ?? undefined}>
       {direction && <Seg aria-label="Trade direction" size="lg" disabled={locked}
@@ -586,16 +614,8 @@ export function SwapForm(props: Parameters<typeof useSwapFormControls>[0]) {
         onValueChange={next => { if (next !== direction) flip(); }} />}
       <SwapPair directional={direction !== null} balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} receiveLabel={props.persistent ? "You get" : "Receive"} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
         presets={<AmountPresets selected={selectedSellPreset(field, inCoin)} disabled={locked || !balanceKnown} onPick={pickPreset} />} />
-      {itemized ? (
-        <CoinQuote id={quoteId} facts={coinQuoteFacts({ inCoin, outCoin, quote, walletFee: props.walletFee, slippageBps: props.slippageBps })}
-          open={detail} onOpenChange={onDetail} notice={notice} alert={!quiet}>
-          {action}
-        </CoinQuote>
-      ) : <>
-        {notice}
-        {action}
-        {hasQuote ? <SwapDetails id={`${id}-detail`} open={detail} onDetail={onDetail} rows={rows} rate={summary.price} rateState={rateState} showRate={showSwapRate(field, inCoin, outCoin)} /> : props.walletFee === "wallet" ? <dl className={styles.terms}><div><dt>Network fee</dt><dd>Paid from your SUI</dd></div></dl> : null}
-      </>}
+      <SwapFooter controls={controls} itemized={direction !== null} walletFee={props.walletFee}
+        slippageBps={props.slippageBps} sessionPending={props.trading.sessionPending} />
     </div>
   );
 }
