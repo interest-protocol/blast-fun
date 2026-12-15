@@ -1,4 +1,5 @@
-.layer { z-index: 48; }
+/* Above the fixed phone bar, on the same layer as the shell balance explanation. */
+.layer { z-index: 70; }
 .note { box-sizing: border-box; width: min(17rem, calc(100vw - 2rem)); line-height: 1.25rem; padding: 0.75rem; border-radius: var(--rd-l); font-size: 0.875rem; color: var(--ink); }
 
 .panelLayer { z-index: 1100; }
@@ -11,4 +12,4 @@
   border-radius: var(--rd-l);
 }
 .head { display: flex; align-items: center; gap: .5rem; margin-block-end: .5rem; }
-.head > :first-child { flex-grow: 1; }
+.head > :first-child { flex-grow: 1; overflow-wrap: anywhere; }

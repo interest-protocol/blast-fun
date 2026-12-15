@@ -87,13 +87,14 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
 
 function warmCoinChart() {
   // Load the shared renderer only. History and route data still require a destination.
-  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (connection?.saveData || connection?.effectiveType?.includes("2g")) return;
   void import("#web/components/charts/kline/KLineCoinChart.tsx").catch(() => undefined);
 }
 
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
-  return <RouteFeedback onBegin={pathname => {
+  return <RouteFeedback onCoinIntent={warmCoinChart} onBegin={pathname => {
     if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
     warmCoinChart();
   }}>{children}</RouteFeedback>;

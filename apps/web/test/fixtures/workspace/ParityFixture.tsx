@@ -260,7 +260,7 @@ function profileWallet(variant: string) {
 }
 
 /**
- * The profile board: `own-profile` is the viewer's own (Edit, Share, the three doors and the claim
+ * The profile board: `own-profile` is the viewer's own (Edit, Share, account navigation and the claim
  * row), `profile` is a visitor's view of the same account with its public portfolio, so the
  * positions rows draw from a real read rather than the live socket.
  */
@@ -288,6 +288,7 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
   return <SignedIn><ProfileScreen
     data={{
       own,
+      onPreview: own ? noop : undefined,
       period: own ? period : undefined,
       ownerPortfolio: own ? {
         state: { status: "ready", summary: shellPortfolioSummary(portfolio, new Map()) },

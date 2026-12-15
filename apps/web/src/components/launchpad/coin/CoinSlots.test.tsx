@@ -26,7 +26,8 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { ChartControls } from "../chart/chart-model";
 import { CoinTheses } from "../theses/CoinTheses";
 import type { ThesesPosting } from "../theses/theses-model";
-import { coinTerminalSlots, type ActivityOptions, type CoinActionSlots, type ThesesSlot } from "./CoinSlots";
+import { coinTerminalSlots } from "./TerminalCoinSlots";
+import type { ActivityOptions, CoinActionSlots, ThesesSlot } from "./CoinSlots";
 
 const NOW = 1_790_235_061_630;
 const ROUTE: RecordedRoute = { venue: "bluefin", tickSpacing: 60, feeRate: 3000n, supported: true, reason: null };

@@ -8,6 +8,8 @@ import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useState } from "react";
 
+import { DotsIcon } from "../../../Icons.tsx";
+import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
@@ -79,6 +81,34 @@ type Before = Readonly<{ marketCap?: string; change?: string }>;
 
 type RowProps = Readonly<{ coin: DesktopCoin; before: Before; tick: number; arrived?: string; lane: DesktopLaneKey }>;
 
+function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
+  const { x, web, telegram } = coin.links;
+  const count = [x, web, telegram, coin.postQuantum].filter(Boolean).length;
+  const copyLabel = `Copy ${coin.name} address`;
+  if (!count) return <CopyControl aria-label={copyLabel} value={coin.address} />;
+  const label = `Links for ${coin.symbol}`;
+  const links = (
+    <>
+      {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
+      <CoinLinks className={kitSlots.rowSocial} coin={coin} />
+    </>
+  );
+  return (
+    <>
+      <CopyControl className={styles.inlineCopy} aria-label={copyLabel} value={coin.address} />
+      <span className={styles.options} data-count={count}>
+        <span className={styles.links}>{links}</span>
+        <KitPopover>
+          <KitPopoverTrigger aria-label={label} className={clsx(kitSlots.rowControl, styles.more)}><DotsIcon /></KitPopoverTrigger>
+          <KitPopoverPanel title={label}>
+            <div className={styles.actions}><CopyControl aria-label={copyLabel} value={coin.address} />{links}</div>
+          </KitPopoverPanel>
+        </KitPopover>
+      </span>
+    </>
+  );
+}
+
 /**
  * One row for every lane: one stretched link to the coin, the ringed tile with the verified check
  * on its corner, the ticker once with copy and the coin's own links beside it, one gray meta line,
@@ -89,20 +119,18 @@ type RowProps = Readonly<{ coin: DesktopCoin; before: Before; tick: number; arri
 function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps & Readonly<{ pop?: TradePop | null; firstBuy?: FirstBuyPress }>) {
   const graduated = lane === "graduated";
   return (
-    <div className={clsx("k-row lr2", styles.row, arrived)}>
+    <div className={clsx("k-row lr2", styles.row, arrived)} data-first-buy={firstBuy ? true : undefined}>
       <TradeFlash pop={pop} />
-      <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
+      <Link destinationSymbol={coin.symbol} destinationCoin={coin} aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} title={coin.symbol} />
       <span className={styles.tile}>
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified ? <span className={styles.verified}><VerifiedMark href={coin.href} size="s" tip /></span> : null}
       </span>
-      <span className="k-row-main">
+      <span className={clsx("k-row-main", styles.main)}>
         <span className={clsx("lr2-l1", styles.line)}>
           <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
-          {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
-          <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
-          <span className={styles.links}><CoinLinks className={kitSlots.rowSocial} coin={coin} /></span>
           {coin.hot ? <HotTag form="desktop" /> : null}
+          <RowLinks coin={coin} />
         </span>
         <CoinMeta lead={progressLead(lane === "graduating", coin.progress, coin.activity?.firstBuy)}
           pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
