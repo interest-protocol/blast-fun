@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { installNoopCanvas, installTestDom, waitFor } from "#web/test/fixtures/social/test-dom.ts";
 import { sameOriginFetch, testMarketRoutes } from "#web/test/fixtures/modules/launchpad-market/testing.ts";
 import type { ChartSnapshot, ChartSource } from "./chart-client.ts";
@@ -105,9 +105,11 @@ async function inspectPendingChart(container: HTMLElement, scenario: typeof case
   }
 }
 
-function openingSnapshot(seed: ChartSnapshot, scenario: string): ChartSnapshot {
+function openingSnapshot(t: TestContext, seed: ChartSnapshot, scenario: string): ChartSnapshot {
   if (scenario === "checked") return { ...seed, densityChecked: true };
   if (scenario === "expiredSeed") {
+    // Keep mount and chart-library startup time out of the opening warning deadline.
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     seed = { ...seed, pools: seed.pools.map(([pool, read]) => [pool, { ...read, section: read.section.state === "available"
         ? { ...read.section, provenance: { ...read.section.provenance, timestampMs: now - hour } } : read.section }] as const) };
   }
@@ -180,7 +182,7 @@ for (const { title, scenario } of cases) {
     let seed = await readChartSnapshot(source, controls, browserMarketDependencies(null, fetcher), now);
     assert.equal(seed.pools[0]?.[1].section.state, "available");
     refreshing = scenario === "expiredSeed";
-    seed = openingSnapshot(seed, scenario);
+    seed = openingSnapshot(t, seed, scenario);
     const container = document.body.appendChild(document.createElement("div"));
     container.setAttribute("data-blast-ui", "");
     const root = createRoot(container);
@@ -202,11 +204,14 @@ for (const { title, scenario } of cases) {
       return;
     }
     if (scenario === "expiredSeed") {
+      assert.ok(container.querySelector('[data-plot-status][aria-busy="true"]'));
+      assert.doesNotMatch(container.textContent ?? "", /Reconnecting/);
       const plot = await waitFor(() => container.querySelector<HTMLElement>("[data-kline-plot]"), "inspectable history");
-      assert.ok(requested > 0);
-      assert.match(container.textContent ?? "", /Reconnecting/);
+      assert.equal(requested, 1);
       assert.equal(container.querySelector("[data-latest-bar]"), null);
       await act(async () => { gate.resolve(); await new Promise(resolve => setImmediate(resolve)); });
+      await waitFor(() => /Reconnecting/.test(container.textContent ?? ""), "the refresh returned 503");
+      assert.equal(container.querySelector('[data-plot-status][aria-busy="true"]'), null);
       assert.equal(container.querySelector("[data-latest-bar]"), null);
       await act(async () => plot.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
       await waitFor(() => container.querySelector("[data-kline-readout]"), "historical inspection");
