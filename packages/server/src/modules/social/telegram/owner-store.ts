@@ -246,9 +246,19 @@ export function createOwnerBuyStore(
     return entry?.digest === digest ? entry : null;
   }
 
+  // The one-use pilot is account-wide, even when a wallet projection ages out.
+  async function canRequestAuto(link: TelegramLink) {
+    if (!grant || !keys(link)) return false;
+    const result = await autocommitRead(pool, "social",
+      `SELECT 1 FROM social_telegram_links l WHERE ${GRANT} AND ${unused}`,
+      projectionKeys(botId, link),
+    );
+    return result.rowCount === 1;
+  }
+
   async function submittedDigest(link: TelegramLink) {
     return (await submitted(link))?.digest ?? null;
   }
 
-  return { request, requestForAuto, pending, prepare, prepared, claim, receipt, submittedDigest };
+  return { request, canRequestAuto, requestForAuto, pending, prepare, prepared, claim, receipt, submittedDigest };
 }

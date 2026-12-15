@@ -143,7 +143,7 @@ export async function armOwnerAuto(
   }
 
   async function ready(link: TelegramLink) {
-    return !attempted && !!await currentWallet(link) && !await store.submittedDigest(link) && !attempted;
+    return !attempted && !!await currentWallet(link) && await store.canRequestAuto(link) && !attempted;
   }
 
   return { execute, currentWallet, ready, startedAtMs, expiresAtMs, terms: grant.terms };
