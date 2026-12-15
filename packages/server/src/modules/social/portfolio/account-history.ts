@@ -59,12 +59,7 @@ export async function accountHistory(db: ReadableDatabase, addresses: readonly s
   }
   // Share the eligibility set across wallets and event kinds. Only enrich the bounded
   // curve events below. Hydrating every curve for every activity row makes exports time out.
-  const { rows } = await db.read<Row>(`WITH eligible_coins AS MATERIALIZED ${HISTORY_COINS},
-  history_identifiers AS MATERIALIZED (
-    SELECT launch.*, key.lookup FROM eligible_coins launch
-    CROSS JOIN LATERAL unnest(array_remove(ARRAY[launch.presale_id, launch.coin_type], NULL)) AS key(lookup)
-  )
-  SELECT a.activity_id AS id, a.actor AS wallet, a.timestamp_ms::text AS timestamp_ms,
+  const { rows } = await db.read<Row>(`SELECT a.activity_id AS id, a.actor AS wallet, a.timestamp_ms::text AS timestamp_ms,
     a.kind, a.digest, a.coin_type, CASE WHEN a.decimals IS NULL THEN coalesce(meta.symbol, split_part(a.coin_type, '::', 3)) ELSE a.symbol END AS symbol,
     coalesce(a.decimals, meta.decimals) AS decimals, a.coin_amount::text AS coin_atoms,
     q.symbol AS quote_symbol, q.decimals AS quote_decimals,
@@ -73,32 +68,39 @@ export async function accountHistory(db: ReadableDatabase, addresses: readonly s
     coverage.first_checkpoint::text AS transfers_from,
     a.venue, a.counterparty, (CASE WHEN s.checkpoint IS NOT NULL THEN s.usd_value ELSE a.usd_value END)::text AS usd_value,
     concat_ws(':', a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part) || '.' || md5(a.activity_id) AS cursor
-  FROM unnest($1::text[]) AS w(address)
-  CROSS JOIN LATERAL (
-    ${bounded(`SELECT e.activity_id, e.actor, e.timestamp_ms, e.checkpoint, e.tx_slot, e.event_slot, e.part,
-      e.kind, e.digest, c.coin_type, c.symbol, c.decimals, e.coin_amount, e.quote_type, e.quote_amount,
-      e.quote_refund, e.venue, e.usd_value, NULL::text AS counterparty
-    FROM chain_read_v1.activity e
-    JOIN history_identifiers c ON c.lookup = coalesce(e.presale_id, e.coin_type)
-    WHERE e.actor = w.address AND e.kind IN ('trade_buy','trade_sell','presale_commit','presale_claim')
-      AND e.checkpoint <= CASE WHEN e.kind IN ('trade_buy','trade_sell') THEN $2::bigint ELSE $3::bigint END
-    `)}
-    UNION ALL
-    ${bounded(`SELECT concat_ws(':','reward',p.round_id,p.index), p.beneficiary, p.timestamp_ms, p.checkpoint,
-      p.tx_slot, p.event_slot, 0, 'reward_paid', p.tx_digest, c.coin_type, c.symbol, c.decimals, p.meme_amount,
-      v.quote_type, p.quote_amount, NULL::numeric, NULL::text, NULL::numeric, NULL::text
-    FROM chain_read_v1.vault_reward_payouts p
-    JOIN chain_read_v1.vaults v USING (vault_id)
-    JOIN eligible_coins c ON c.coin_type = v.meme_type
-    WHERE p.beneficiary = w.address AND p.checkpoint <= $2::bigint`)}
-    UNION ALL
-    ${bounded(`SELECT concat_ws(':','transfer',d.digest,d.owner,d.coin_type,d.counterparty), d.owner, d.timestamp_ms,
-      d.checkpoint, d.tx_slot, 0, 0, CASE WHEN d.sent > 0 THEN 'transfer_out' ELSE 'transfer_in' END,
-      d.digest, c.coin_type, c.symbol, c.decimals, d.sent + d.received, NULL::text, NULL::numeric, NULL::numeric,
-      NULL::text, NULL::numeric, d.counterparty
-    FROM chain_read_v1.blast_pnl_receipt_movements d
-    JOIN eligible_coins c ON c.coin_type = d.coin_type
-    WHERE d.owner = w.address AND d.counterparty IS NOT NULL AND NOT d.custody_ambiguous AND d.checkpoint <= $5::bigint`)}
+  FROM (
+    WITH eligible_coins AS MATERIALIZED ${HISTORY_COINS},
+    history_identifiers AS MATERIALIZED (
+      SELECT launch.*, key.lookup FROM eligible_coins launch
+      CROSS JOIN LATERAL unnest(array_remove(ARRAY[launch.presale_id, launch.coin_type], NULL)) AS key(lookup)
+    )
+    SELECT chosen.* FROM unnest($1::text[]) AS w(address)
+    CROSS JOIN LATERAL (
+      ${bounded(`SELECT e.activity_id, e.actor, e.timestamp_ms, e.checkpoint, e.tx_slot, e.event_slot, e.part,
+        e.kind, e.digest, c.coin_type, c.symbol, c.decimals, e.coin_amount, e.quote_type, e.quote_amount,
+        e.quote_refund, e.venue, e.usd_value, NULL::text AS counterparty
+      FROM chain_read_v1.activity e
+      JOIN history_identifiers c ON c.lookup = coalesce(e.presale_id, e.coin_type)
+      WHERE e.actor = w.address AND e.kind IN ('trade_buy','trade_sell','presale_commit','presale_claim')
+        AND e.checkpoint <= CASE WHEN e.kind IN ('trade_buy','trade_sell') THEN $2::bigint ELSE $3::bigint END
+      `)}
+      UNION ALL
+      ${bounded(`SELECT concat_ws(':','reward',p.round_id,p.index), p.beneficiary, p.timestamp_ms, p.checkpoint,
+        p.tx_slot, p.event_slot, 0, 'reward_paid', p.tx_digest, c.coin_type, c.symbol, c.decimals, p.meme_amount,
+        v.quote_type, p.quote_amount, NULL::numeric, NULL::text, NULL::numeric, NULL::text
+      FROM chain_read_v1.vault_reward_payouts p
+      JOIN chain_read_v1.vaults v USING (vault_id)
+      JOIN eligible_coins c ON c.coin_type = v.meme_type
+      WHERE p.beneficiary = w.address AND p.checkpoint <= $2::bigint`)}
+      UNION ALL
+      ${bounded(`SELECT concat_ws(':','transfer',d.digest,d.owner,d.coin_type,d.counterparty), d.owner, d.timestamp_ms,
+        d.checkpoint, d.tx_slot, 0, 0, CASE WHEN d.sent > 0 THEN 'transfer_out' ELSE 'transfer_in' END,
+        d.digest, c.coin_type, c.symbol, c.decimals, d.sent + d.received, NULL::text, NULL::numeric, NULL::numeric,
+        NULL::text, NULL::numeric, d.counterparty
+      FROM chain_read_v1.blast_pnl_receipt_movements d
+      JOIN eligible_coins c ON c.coin_type = d.coin_type
+      WHERE d.owner = w.address AND d.counterparty IS NOT NULL AND NOT d.custody_ambiguous AND d.checkpoint <= $5::bigint`)}
+    ) chosen
   ) a
   LEFT JOIN chain_read_v1.blast_pnl_receipt_settlements s ON a.kind IN ('trade_buy','trade_sell')
     AND a.checkpoint <= $5::bigint
