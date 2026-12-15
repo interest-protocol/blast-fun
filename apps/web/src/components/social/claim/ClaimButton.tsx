@@ -71,35 +71,31 @@ function ClaimAction({
   const inactive = busy || blocked;
   const progress = claimButtonText(view, label, target.kind);
   const progressLabel = ariaLabel ? `${progress} · ${ariaLabel}` : progress;
-  if (target.kind === "claim_creator_caps") {
-    return <>
-      <KitButton size="lg" block={!small} variant={quiet ? "default" : "primary"}
-        aria-label={busy || done ? progressLabel : ariaLabel} aria-describedby={describedBy}
-        data-claim={done ? undefined : target.kind} data-claim-complete={done ? target.kind : undefined}
-        disabled={blocked} loading={busy} loadingLabel={progressLabel}
-        onClick={() => { if (!inactive) claims.run(target); }}>
-        {done ? progress : label}
-      </KitButton>
-      {!small && <ClaimFeedback view={view} />}
-    </>;
-  }
+  const action = {
+    "aria-label": busy || done ? progressLabel : ariaLabel,
+    "aria-describedby": describedBy,
+    "data-claim": done ? undefined : target.kind,
+    "data-claim-complete": done ? target.kind : undefined,
+    disabled: blocked,
+    onClick: () => { if (!inactive) claims.run(target); },
+  };
   return (
     <>
-      <ButtonBase
-        aria-label={busy || done ? progressLabel : ariaLabel}
-        aria-describedby={describedBy}
-        aria-busy={busy ? true : undefined}
-        aria-disabled={inactive ? true : undefined}
-        className={small ? actionClasses.smallPrimary : quiet ? actionClasses.wideQuiet : actionClasses.widePrimary}
-        data-claim={done ? undefined : target.kind}
-        data-claim-complete={done ? target.kind : undefined}
-        disabled={blocked}
-        onClick={() => {
-          if (!inactive) claims.run(target);
-        }}
-      >
-        <LoadingIndicator label={progressLabel} loading={busy}>{done ? progress : <>{leadingIcon}{label}</>}</LoadingIndicator>
-      </ButtonBase>
+      {target.kind === "claim_creator_caps" ? (
+        <KitButton {...action} size="lg" block={!small} variant={quiet ? "default" : "primary"}
+          loading={busy} loadingLabel={progressLabel}>
+          {done ? progress : label}
+        </KitButton>
+      ) : (
+        <ButtonBase
+          {...action}
+          aria-busy={busy || undefined}
+          aria-disabled={inactive || undefined}
+          className={small ? actionClasses.smallPrimary : quiet ? actionClasses.wideQuiet : actionClasses.widePrimary}
+        >
+          <LoadingIndicator label={progressLabel} loading={busy}>{done ? progress : <>{leadingIcon}{label}</>}</LoadingIndicator>
+        </ButtonBase>
+      )}
       {!small && <ClaimFeedback view={view} />}
     </>
   );
