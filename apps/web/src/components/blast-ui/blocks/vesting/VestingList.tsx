@@ -25,7 +25,7 @@ export function RiskBadge({ row }: Readonly<{ row: DirectoryRow }>) {
 function Wallet({ address, developer, wallet, creator }: Readonly<{
   address: string | null; developer?: string | null; wallet: string | null; creator?: boolean;
 }>) {
-  if (!address) return <span aria-label="Unknown creator">—</span>;
+  if (!address) return <span role="img" aria-label="Unknown creator">—</span>;
   const dev = address === developer;
   const role = creator ? "creator" : "recipient";
   return <span className={styles.wallet}>
@@ -55,7 +55,7 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false 
   rows: readonly DirectoryRow[]; now: bigint; wallet: string | null; hidden?: boolean; onCoin?: boolean;
 }>) {
   const assets = new Set(rows.map(row => row.coin_type));
-  return <div className={styles.list}>{rows.map(row => {
+  return <div className={styles.list} data-on-coin={onCoin || undefined}>{rows.map(row => {
     const amounts = directoryAmounts(row, now);
     const claim = payable(row, wallet, now);
     const symbol = coinDisplayAlias(row.coin_type)?.symbol ?? row.coin_symbol ?? row.coin_type.split("::").at(-1);

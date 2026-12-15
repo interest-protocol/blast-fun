@@ -5,7 +5,7 @@ import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { useState } from "react";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
-import { MAX_DATE_MS, scheduleBounds } from "./schedule-display";
+import { MAX_DATE_MS, scheduleBounds, scheduleCadence } from "./schedule-display";
 import {
   isContinuousSchedule,
   releaseAfter,
@@ -42,6 +42,33 @@ function AxisDate({ value, bounds }: Readonly<{ value: bigint; bounds: readonly 
   return <time dateTime={date.toISOString()} title={readableDate(value)}>{formatter.format(date)} UTC</time>;
 }
 
+function ChartKey({ schedule, now, bounds }: Readonly<{
+  schedule: PublicVesting;
+  now: bigint;
+  bounds: readonly [bigint, bigint];
+}>) {
+  const next = schedule.status === "active" && !isContinuousSchedule(schedule)
+    ? releaseAfter(schedule, now)
+    : null;
+  const position = now < bounds[0] ? "Start" : now > bounds[1] ? "Final" : "Now";
+  return (
+    <div className={styles.legend}>
+      {schedule.status === "active" ? (
+        <span className={styles.nowKey}>{position}</span>
+      ) : null}
+      <span className={styles.planKey}>{schedule.status === "active" ? "Schedule" : "Original projection"}</span>
+      {next ? (
+        <span className={styles.nextKey}>
+          Next release
+          {next.time > MAX_DATE_MS ? readableDate(next.time) : (
+            <DateStamp at={next.time} plain clock={next.time - now < DAY_MS} />
+          )}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 export function DetailChart({
   schedule,
   now,
@@ -49,8 +76,6 @@ export function DetailChart({
   const bounds = scheduleBounds(schedule.terms);
   if (!bounds) return null;
   const total = BigInt(schedule.total);
-  const next =
-    schedule.status === "active" ? releaseAfter(schedule, now) : null;
   const continuous = isContinuousSchedule(schedule);
   const unit =
     schedule.coin_decimals === null
@@ -59,16 +84,12 @@ export function DetailChart({
   return (
     <div className={styles.chartSection}>
       <div className={styles.chartHeading}>
-        <h3>Release schedule</h3>
-        <div className={styles.legend}>
-          {schedule.status === "active" ? (
-            <span>● Unlocked to date</span>
-          ) : null}
-          <span>━ Original projection</span>
-          {next && !continuous ? <span>○ Next release</span> : null}
+        <div>
+          <h3>Release schedule</h3>
+          <p className={styles.chartContext}>{scheduleCadence(schedule)} · Unlocked {unit}</p>
         </div>
+        <ChartKey schedule={schedule} bounds={bounds} now={now} />
       </div>
-      <p className={styles.chartContext}>Cumulative unlocked · {unit}</p>
       <div className={styles.chartGrid}>
         <div className={styles.scale} aria-hidden="true">
           <span>{compactAmount(total, schedule.coin_decimals)}</span>
@@ -80,7 +101,7 @@ export function DetailChart({
         <div
           className={styles.chart}
           role="img"
-          aria-label={`Cumulative ${continuous ? "continuous" : "stepped"} release projection in ${unit}. Line shows the original schedule. ${schedule.status === "active" ? "Highlighted line and dot show unlocked tokens and current time." : "Schedule has ended; the projection does not represent future payouts."} ${continuous ? "Schedule dates are listed below." : "Exact data is available in View all releases below."}`}
+          aria-label={`Cumulative ${continuous ? "continuous" : "stepped"} release projection in ${unit}. Line shows the original schedule. ${schedule.status === "active" ? "The dot shows current progress within the schedule." : "Schedule has ended. The projection does not represent future payouts."} ${continuous ? "Schedule dates are listed below." : "Exact data is available in View all releases below."}`}
         >
           <ClientOnly>
             <SchedulePlot schedule={schedule} now={now} />

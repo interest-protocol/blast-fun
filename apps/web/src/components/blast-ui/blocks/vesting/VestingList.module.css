@@ -9,6 +9,7 @@
   border-top: 1px solid var(--hair);
   overflow-wrap: anywhere;
 }
+.list[data-on-coin] .row { border-top: 0; }
 .row[data-mixed="true"] { grid-template-areas: "asset values next action" "route time next action" "coin time next action"; }
 .row > * { min-width: 0; }
 .asset, .symbol, .badge, .wallet, .route, .time, .values dt, .next > span:first-child {

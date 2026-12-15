@@ -1918,6 +1918,7 @@ Export only public facts.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `vesting-vesting-chart` | Unlock curve | both |
+| `vesting-weekly-releases` | Weekly releases | both |
 
 ### VestingFilters
 

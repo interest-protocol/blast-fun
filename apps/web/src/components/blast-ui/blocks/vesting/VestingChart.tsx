@@ -33,6 +33,7 @@ export function VestingChart({
         }
       >
         <ReleasePlot
+          preview
           data={data}
           stepped={!isContinuousLinear(schedule.terms)}
         />

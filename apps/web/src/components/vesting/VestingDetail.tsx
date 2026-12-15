@@ -49,7 +49,7 @@ import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CloseIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { duration, timeline } from "./directory.ts";
-import { scheduleBounds, releaseInterval } from "./schedule-display";
+import { scheduleBounds, scheduleCadence, singleLinearRelease } from "./schedule-display";
 import { Identifier, TokenAmount, ExactDate } from "./DetailValues";
 import {
   releaseAfter,
@@ -285,11 +285,10 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
           <div>
             <h1>{schedule.coin_name ?? symbol} vesting</h1>
             <p>
-              {isContinuousSchedule(schedule)
-                ? "Continuous linear vesting"
-                : schedule.terms.kind === "linear"
-                  ? `Every ${releaseInterval(schedule.terms.period_ms)} · ${schedule.terms.periods} releases`
-                  : "Custom release dates"}
+              {scheduleCadence(schedule)}
+              {schedule.terms.kind === "linear" && !isContinuousSchedule(schedule) && !singleLinearRelease(schedule.terms, schedule.total)
+                ? ` · ${schedule.terms.periods} steps`
+                : null}
             </p>
           </div>
         </div>
@@ -344,6 +343,8 @@ function NextUnlock({ view }: Readonly<{ view: DetailView }>) {
   const { schedule, amounts, bounds, next } = view;
   if (schedule.status !== "active") return null;
   const complete = amounts?.unvested === BigInt(0);
+  const continuous = isContinuousSchedule(schedule);
+  const unlockAt = continuous && bounds ? bounds[1] : next?.time;
   return (
     <div className={detailStyles.timeline}>
       {complete && bounds ? (
@@ -351,17 +352,17 @@ function NextUnlock({ view }: Readonly<{ view: DetailView }>) {
           <span>Completed</span>
           <ExactDate value={bounds[1]} />
         </>
-      ) : next ? (
+      ) : next && unlockAt !== undefined ? (
         <>
-          <span><ScheduleIcon name="next" />{isContinuousSchedule(schedule) ? "Fully unlocks" : "Next unlock"}</span>
-          <strong>{duration((isContinuousSchedule(schedule) && bounds ? bounds[1] : next.time) - view.now, false)}</strong>
-          {!isContinuousSchedule(schedule) ? (
-            <span className={detailStyles.nextAmount}><DisplayAmount
-              compact="gain"
-              view={view}
-              value={next.amount}
-              label="next release amount"
-            /></span>
+          <span><ScheduleIcon name="next" />{continuous ? "Fully unlocks" : "Next unlock"}</span>
+          <strong>{duration(unlockAt - view.now, false)}</strong>
+          {!continuous ? (
+            <span className={detailStyles.nextPayout}>
+              <span className={detailStyles.nextAmount}>
+                <DisplayAmount compact="gain" view={view} value={next.amount} label="next release amount" />
+              </span>
+              <ExactDate value={unlockAt} clock={unlockAt - view.now < 86_400_000n} />
+            </span>
           ) : null}
         </>
       ) : null}

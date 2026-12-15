@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import {
-  isContinuousLinear,
   type PublicVesting,
 } from "@blast/core/modules/vesting/model.ts";
 import {
@@ -16,6 +15,7 @@ import {
 } from "#web/components/charts/tradingview-model.ts";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { vestingChartData } from "./vesting-plot";
+import { isContinuousSchedule } from "./detail-schedule";
 import { scheduleLines } from "./schedule-series";
 import styles from "./SchedulePlot.module.css";
 
@@ -35,7 +35,8 @@ const TIMELINE = Array.from(
 export function ReleasePlot({
   data,
   stepped,
-}: Readonly<{ data: Plot; stepped: boolean }>) {
+  preview = false,
+}: Readonly<{ data: Plot; stepped: boolean; preview?: boolean }>) {
   const [overlays, setOverlays] = useState<
     readonly Readonly<{
       key: string;
@@ -57,7 +58,7 @@ export function ReleasePlot({
         })),
       ),
       options: {
-        color: projected && data.current ? "var(--muted)" : "var(--pink-ink)",
+        color: projected && !preview ? "var(--muted)" : "var(--pink-ink)",
         lineStyle: 0,
         lineType: stepped ? 1 : 0,
         lastValueVisible: false,
@@ -75,7 +76,7 @@ export function ReleasePlot({
       projection,
       unlocked,
     };
-  }, [data, stepped]);
+  }, [data, stepped, preview]);
   const project = ({ chart, series }: ChartHandle) => {
     const toPixel = (point: Point) => ({
       x: Number(
@@ -105,7 +106,7 @@ export function ReleasePlot({
               x: top.x,
               y: Math.min(top.y, bottom.y),
               height: Math.abs(top.y - bottom.y),
-              kind: data.current ? kind : "preview",
+              kind: preview ? "preview" : kind,
             });
           }
         });
@@ -159,6 +160,6 @@ export default function SchedulePlot({
 }: Readonly<{ schedule: PublicVesting; now: bigint }>) {
   const data = useMemo(() => vestingChartData(schedule, now), [schedule, now]);
   return data ? (
-    <ReleasePlot data={data} stepped={!isContinuousLinear(schedule.terms)} />
+    <ReleasePlot data={data} stepped={!isContinuousSchedule(schedule)} />
   ) : null;
 }

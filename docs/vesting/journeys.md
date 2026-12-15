@@ -48,6 +48,9 @@
 
 | Before | After | Why |
 | --- | --- | --- |
+| A rule against the tinted lock summary | Space between schedules on the coin page | The DEV mark and token balances stay together. |
+| Two pink markers and a faint key | Pink circle for current progress, solid green diamond and date for the next release | The dot can fall between weekly payouts. The diamond identifies the step that pays next. |
+| A gap below contract details | Aligned timing and claim panels with the date beside the next amount | Guests can check the payout without opening contract details. |
 | UTC dates and an action word per row | Relative time, a progress bar and a chevron | Traders can compare waiting times without converting dates. |
 | Cancellation rights in small print | A shield beside the ticker or a red canceled symbol | A possible cancellation and an actual refund are different outcomes. |
 | Creator, recipient and developer in separate fields | A wallet arrow and a DEV marker on the matching side | Traders can see who funded the lock and who gets paid. |
