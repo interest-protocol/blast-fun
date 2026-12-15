@@ -10,6 +10,14 @@ const recoveryTarget = z.strictObject({
   address: aiAddress,
   walletId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
 });
+const offlineAuto = recoveryTarget.extend({
+  coinType: z.string().max(512).regex(COIN_TYPE),
+  signerId: recoveryTarget.shape.walletId,
+  policyId: recoveryTarget.shape.walletId,
+  expiresAtMs: z.int().positive().max(8_640_000_000_000_000),
+  enabled: z.boolean(),
+  revokeOnly: z.literal(true).optional(),
+});
 const aiWallet = z.object({
   address: aiAddress,
   network: z.literal("sui:mainnet"),
@@ -69,6 +77,8 @@ const status = z.object({
   linked: z.boolean(),
   // An unavailable or malformed wallet must never block disconnect or imply eligibility.
   ownerRecoveryEnabled: z.literal(true).optional().catch(undefined),
+  offlineAuto: offlineAuto.nullish().catch(null),
+  offlineAutoRemoved: recoveryTarget.nullish().catch(null),
   ownerBuyEnabled: z.literal(true).optional().catch(undefined),
   submittedDigest: socialDigestSchema.optional(),
   telegramId: telegramId.optional().catch(undefined),

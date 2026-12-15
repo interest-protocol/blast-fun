@@ -239,7 +239,7 @@ The optional sale key gives the Blast Feel animation its landing target.
 
 [TelegramPanel.tsx](TelegramPanel.tsx) · examples [TelegramPanel.example.tsx](TelegramPanel.example.tsx) · `/dev/ui#TelegramPanel`
 
-Private Telegram pairing, with optional read-only access to a separate AI wallet.
+Private Telegram pairing and optional owner controls for a separate AI wallet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -264,6 +264,13 @@ Private Telegram pairing, with optional read-only access to a separate AI wallet
 | `telegram-ai-opening` | Verifying owner | both |
 | `telegram-ai-closed` | Privy closed | both |
 | `telegram-ai-recovery-failed` | Recovery unavailable | both |
+| `telegram-swap-setup` | One Telegram swap · consent | both |
+| `telegram-swap-pending` | Verifying signer · disconnect available | both |
+| `telegram-swap-active` | AI wallet signer attached | both |
+| `telegram-swap-uncertain` | Unconfirmed signer · check status | both |
+| `telegram-swap-expired` | Expired signer · removal available | both |
+| `telegram-swap-unlinked` | Disconnect · remove signer separately | both |
+| `telegram-swap-removed` | Signer removed | both |
 | `telegram-disconnected` | Disconnected, recovery available | both |
 | `telegram-disconnect-retry` | Still connected | both |
 | `telegram-retry` | Unavailable | both |
