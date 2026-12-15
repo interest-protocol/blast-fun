@@ -9,12 +9,13 @@ import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useHomeWalletPortfolio } from "#web/components/social/app-home/use-trading-portfolio.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useAmountsHidden, useHydrated, useMePresales } from "#web/components/social/profile/use-profile-data.ts";
-import { creatorCommitmentQuery, walletQuery } from "#web/components/social/queries.ts";
+import { useCreatorInbox } from "#web/components/social/claim/use-creator-inbox.ts";
+import { walletQuery } from "#web/components/social/queries.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useCreatorEarnings } from "#web/components/social/creator-earnings/use-creator-earnings.ts";
 import { usePayoutToasts, useRewards } from "#web/components/social/rewards/use-rewards.ts";
 import { useSocialAccount, type UseSocialAccount } from "#web/components/social/use-social-account.ts";
-import type { CreatorAccountRead, CreatorWalletRead } from "#web/components/social/launch-rewards/LaunchRewards.tsx";
+import type { CreatorWalletRead } from "#web/components/social/launch-rewards/LaunchRewards.tsx";
 import { RewardRoundsProvider } from "#web/components/social/rewards/RewardsPage.tsx";
 import { ClaimsView, type ClaimsMode } from "./ClaimsView";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
@@ -34,7 +35,7 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   const active = hydrated && !viewer.sessionPending && account !== null;
   const balance = useHomeWalletPortfolio(active);
   const blastWallet = useQuery({ ...walletQuery(getAccessToken), enabled: active }, client);
-  const commitment = useQuery({ ...creatorCommitmentQuery(getAccessToken), enabled: active }, client);
+  const creatorAccount = useCreatorInbox(account?.account_id ?? null, active, true);
   const presales = useClaimHoldings(active, blastWallet);
   const hidden = useAmountsHidden();
   const rewards = useRewards();
@@ -63,7 +64,7 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
           creatorEarnings,
           launchWallets: account?.wallets.map((wallet) => wallet.address),
           creatorWallet: walletRead(blastWallet),
-          creatorAccount: commitmentRead(commitment),
+          creatorAccount,
           rewards: rewardSectionData(rewards),
         }}
         nowMs={currentTime}
@@ -110,15 +111,9 @@ function SignIn() {
 
 type Read<Data> = Readonly<{ data: Data | undefined; isError: boolean; refetch: () => Promise<unknown> }>;
 
-/** The account's creator commitment read as Rewards shows it (LP-17): pending, ready or failed with a retry. */
-function commitmentRead(read: Read<string>): CreatorAccountRead {
-  if (read.data !== undefined) return { status: "ready", commitment: read.data };
-  return read.isError ? { status: "failed", retry: () => void read.refetch() } : { status: "loading" };
-}
-
 /** The Blast wallet read the same way: a pending or failed read is never "no creator rights". */
 function walletRead(read: Read<Readonly<{ address: string | null }>>): CreatorWalletRead {
-  if (read.data !== undefined) return { status: "ready", address: read.data.address };
+  if (!read.isError && read.data !== undefined) return { status: "ready", address: read.data.address };
   return read.isError ? { status: "failed", retry: () => void read.refetch() } : { status: "loading" };
 }
 

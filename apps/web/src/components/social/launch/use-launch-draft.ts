@@ -1011,6 +1011,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         if (!sameDraft()) return;
         launchStore.set({ publishedLaunchId: launchId, publishing: true });
         void queries.invalidateQueries({ queryKey: queryKeys.feed.all });
+        void queries.invalidateQueries({ queryKey: queryKeys.me.creatorNoticeRoot() });
       })
       .catch(async (error: unknown) => {
         if (!canReportFailure()) return;

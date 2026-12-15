@@ -956,6 +956,7 @@ Keep the three costs in the same place while the action requests a fresh price.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `coin-fees-caps` | Assigned creator | both |
 | `coin-fees-curve` | Public history | both |
 | `coin-fees-pool` | Two reward tokens | both |
 | `coin-fees-claimed` | Fully claimed | both |
@@ -1774,6 +1775,16 @@ Keep fully sold assets discoverable even when they no longer have a balance.
 | `claims-queued` | Waiting for delivery | both |
 | `claims-delivery` | Automatic and failed deliveries | both |
 | `claims-folded` | Collapsed rewards | both |
+
+### CreatorCaps
+
+[blocks/profile/CreatorCaps.tsx](blocks/profile/CreatorCaps.tsx) · examples [blocks/profile/CreatorCaps.example.tsx](blocks/profile/CreatorCaps.example.tsx) · `/dev/ui#blocks/profile/CreatorCaps`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `creator-caps-ready` | Creator caps | both |
+| `creator-caps-setup` | Set up a wallet | both |
+| `creator-caps-alert` | Creator cap notification | both |
 
 ### HistoryRow
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useCallback, useRef, type ReactNode } from "react";
@@ -52,41 +53,51 @@ export function ClaimButton({ claims, target, keepVisible = false, ...props }: C
   return <ClaimAction {...props} claims={claims} disabled={props.disabled || !supported} target={target} view={view} />;
 }
 
-function ClaimAction({
-  claims,
-  target,
-  label,
-  ariaLabel,
-  describedBy,
-  small = false,
-  quiet = false,
-  leadingIcon,
-  disabled = false,
-  view,
-}: Omit<ClaimButtonProps, "keepVisible"> & Readonly<{ view: ClaimView }>) {
+function rewardButtonClass(small: boolean, quiet: boolean) {
+  if (small) return actionClasses.smallPrimary;
+  return quiet ? actionClasses.wideQuiet : actionClasses.widePrimary;
+}
+
+type ClaimActionProps = Omit<ClaimButtonProps, "keepVisible"> & Readonly<{ view: ClaimView }>;
+
+function claimControl({ view, target, label, ariaLabel, describedBy, disabled = false, claims }: ClaimActionProps) {
   const busy = view.state === "claiming";
   const done = view.state === "done";
   const blocked = disabled || done;
   const inactive = busy || blocked;
   const progress = claimButtonText(view, label, target.kind);
   const progressLabel = ariaLabel ? `${progress} · ${ariaLabel}` : progress;
+  const action = {
+    "aria-label": busy || done ? progressLabel : ariaLabel,
+    "aria-describedby": describedBy,
+    "data-claim": done ? undefined : target.kind,
+    "data-claim-complete": done ? target.kind : undefined,
+    disabled: blocked,
+    onClick: () => { if (!inactive) claims.run(target); },
+  };
+  return { busy, done, inactive, progress, progressLabel, action };
+}
+
+function ClaimAction(props: ClaimActionProps) {
+  const { target, label, small = false, quiet = false, leadingIcon, view } = props;
+  const { busy, done, inactive, progress, progressLabel, action } = claimControl(props);
   return (
     <>
-      <ButtonBase
-        aria-label={busy || done ? progressLabel : ariaLabel}
-        aria-describedby={describedBy}
-        aria-busy={busy ? true : undefined}
-        aria-disabled={inactive ? true : undefined}
-        className={small ? actionClasses.smallPrimary : quiet ? actionClasses.wideQuiet : actionClasses.widePrimary}
-        data-claim={done ? undefined : target.kind}
-        data-claim-complete={done ? target.kind : undefined}
-        disabled={blocked}
-        onClick={() => {
-          if (!inactive) claims.run(target);
-        }}
-      >
-        <LoadingIndicator label={progressLabel} loading={busy}>{done ? progress : <>{leadingIcon}{label}</>}</LoadingIndicator>
-      </ButtonBase>
+      {target.kind === "claim_creator_caps" ? (
+        <KitButton {...action} size="lg" block={!small} variant={quiet ? "default" : "primary"}
+          loading={busy} loadingLabel={progressLabel}>
+          {done ? progress : label}
+        </KitButton>
+      ) : (
+        <ButtonBase
+          aria-busy={busy || undefined}
+          aria-disabled={inactive || undefined}
+          className={rewardButtonClass(small, quiet)}
+          {...action}
+        >
+          <LoadingIndicator label={progressLabel} loading={busy}>{done ? progress : <>{leadingIcon}{label}</>}</LoadingIndicator>
+        </ButtonBase>
+      )}
       {!small && <ClaimFeedback view={view} />}
     </>
   );

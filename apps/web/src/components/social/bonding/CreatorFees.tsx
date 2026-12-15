@@ -65,13 +65,13 @@ function ClaimRights({ launch }: Readonly<{ launch: Launch }>) {
   if (!eligibility.isSuccess) return null;
   if (eligibility.data === null) {
     return <>
-      <p>Set up your Blast wallet to claim these fees.</p>
+      <p>Set up your Blast wallet to claim creator caps.</p>
       <Button variant="primary" onClick={() => runShellAction("openFund")}>Set up wallet</Button>
       <Button variant="ghost" loading={eligibility.isFetching} loadingLabel="Checking wallet" onClick={() => void eligibility.refetch()}>Check again</Button>
     </>;
   }
   if (eligibility.isFetching || normalizeSuiAddress(eligibility.data.launch_id) !== launch.launchId) return null;
-  return <ClaimButton quiet claims={claims} target={creatorCapsClaimTarget(launch)} label="Claim rights" />;
+  return <ClaimButton quiet claims={claims} target={creatorCapsClaimTarget(launch, eligibility.data.claimant)} label="Claim creator caps" />;
 }
 
 type Withdrawal = Readonly<{ launch: Launch; units: FeeUnits; visible: boolean; curve: VaultParty; pool?: VaultParty; refresh: () => void }>;

@@ -162,3 +162,18 @@ test("Notifications board: each kind's status badge, the unread wash, and no rig
   // Notifications is notifications: the page keeps no aside.
   assert.equal(container.firstElementChild?.getAttribute("data-shell-aside"), null);
 });
+
+test("an available creator cap opens the owner's Claims without a transaction or a contradictory empty state", async (t) => {
+  const { CreatorCapsNotice } = await import("#web/components/blast-ui/blocks/profile/CreatorCaps.tsx");
+  const element = document.createElement("div");
+  const root = createRoot(element);
+  t.after(async () => { await act(async () => root.unmount()); });
+  await act(async () => root.render(<NotificationsView items={[]} mode="empty" nowMs={2}
+    creatorCaps={<CreatorCapsNotice callsign="nova" coins={[{
+      launchId: COIN.coin_key, symbol: COIN.symbol, iconUrl: null, coin: "0x2::alon::ALON",
+    }]} />} />));
+  assert.match(element.textContent ?? "", /ALON creator caps ready/);
+  assert.doesNotMatch(element.textContent ?? "", /No notifications yet/);
+  assert.equal(element.querySelector("a")?.getAttribute("href"), "/@nova#claims");
+  assert.equal(element.querySelector("[data-claim]"), null);
+});
