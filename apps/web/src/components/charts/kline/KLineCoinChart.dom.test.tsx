@@ -131,10 +131,10 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   function Pending(): never { throw pending; }
   const sources = history();
   const levels = [{ side: "buy", count: 2, value: 1.5, label: "$1.50", group: "Smart" }] as const;
-  const show = (loading: boolean) => act(async () => root.render(
+  const show = (loading: boolean, marketCap = false) => act(async () => root.render(
     <Suspense fallback="Loading">
       <ChartLevels value={levels}>
-        <KLineCoinChart sources={sources} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="test" traders={false} migrationAt={sources[0]!.page.candles[0]!.bucketStart} />
+        <KLineCoinChart sources={sources} marketCap={marketCap} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="test" traders={false} migrationAt={sources[0]!.page.candles[0]!.bucketStart} />
       </ChartLevels>
       {loading && <Pending />}
     </Suspense>,
@@ -144,10 +144,24 @@ test("returning from a suspended coin load restores volume, trader levels and gr
     assert.equal(chart.getDataList().length, 300);
     assert.deepEqual(chart.getIndicators().map(item => item.name).sort(), [BLAST_FLOOR_VOLUME, BLAST_CONTINUITY, BLAST_LEVELS].sort());
     assert.equal(chart.getOverlays({ groupId: "graduation" }).length, 1);
+    return chart;
   };
   await show(false);
-  verify();
+  const chart = verify();
+  const target = chart.getDom("candle_pane", "main")!;
+  t.mock.method(target, "getBoundingClientRect", () => ({ top: 0, height: 395 }));
+  const fingers = [{ clientX: 80, clientY: 40, target }, { clientX: 80, clientY: 120, target }];
+  const touch = (type: string) => Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: fingers, changedTouches: fingers });
+  await act(async () => {
+    target.dispatchEvent(touch("touchstart"));
+    fingers[1]!.clientY += 40;
+    target.dispatchEvent(touch("touchmove"));
+  });
+  const gap = () => verify().getYAxes({ paneId: "candle_pane" })[0]!.gap.bottom;
+  assert.equal(gap(), 0, "manual bounds already include the floor");
   await show(true);
   await show(false);
-  verify();
+  assert.equal(gap(), 0, "restoring the same chart preserves its manual range");
+  await show(false, true);
+  assert.ok(gap() > 0, "switching to market cap reserves space for volume again");
 });

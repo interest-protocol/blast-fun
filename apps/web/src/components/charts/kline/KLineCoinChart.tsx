@@ -149,7 +149,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const moved = useRef(false);
   const fitted = useRef(false);
   // The axis as last built: its ticks, which of them the tag covers, and how to build it again.
-  const axis = useRef<{ ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; covered: string; build: () => void } | null>(null);
+  const axis = useRef<{ axisName: string; interval: CandleInterval; ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; covered: string; build: () => void } | null>(null);
   useLayoutEffect(() => {
     const element = host.current;
     if (!element) return;
@@ -316,13 +316,12 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (view.priceRange.get()) return { top: 0, bottom: 0 };
     return paneGaps(readoutSpace + traderRoom, floor, priceHeight);
   });
-  useEffect(() => {
-    view.priceRange.set(null);
-  }, [axisName, interval, view]);
   useLayoutEffect(() => {
     const current = chart.current;
     if (!current) return;
-    const built: NonNullable<typeof axis.current> = { ticks: [], height: 0, covered: "", build: () => {} };
+    // A resumed chart keeps manual bounds. Changing units or period needs fresh margins.
+    if (axis.current?.axisName !== axisName || axis.current.interval !== interval) view.priceRange.set(null);
+    const built: NonNullable<typeof axis.current> = { axisName, interval, ticks: [], height: 0, covered: "", build: () => {} };
     built.build = () => current.overrideYAxis({
       paneId: "candle_pane",
       name: axisName,
