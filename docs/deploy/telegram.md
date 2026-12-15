@@ -95,6 +95,11 @@ to discard either QSUI feed.
    database. Store `TELEGRAM_QSUI_BOT_TOKEN`, `TELEGRAM_QSUI_CHAT_ID` (numeric
    supergroup) and optional `TELEGRAM_QSUI_THREAD_ID` on this worker only.
    Omit the ordinary Blast group and bot settings. QSUI modes ignore them.
+   To use the project's original buy clip, forward it privately to this bot
+   and set `TELEGRAM_QSUI_BUY_VIDEO_ID` to its Telegram video file ID.
+   Verify the source and preview it privately with this bot before activation.
+   Only single buys use the video. Milestones and graduation keep Blast
+   animations. Without this setting, buys also use Blast animations.
 3. For the approved group set `TELEGRAM_MODE=qsui-live`. Verify the first
    delivery, coin link and queue checkpoint. Live starts at the current
    watermark independently of preview. Use feed `qsui-live` to pause it or

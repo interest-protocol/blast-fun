@@ -112,12 +112,13 @@ export function message(posts: Post[], now: number, buyer = "", qsui = false) {
   const content = trades && !single ? recap(posts, label)
     : posts.map((p) => headline(p, title(p), single)).join("\n\n");
   const extra = single ? details(first, first.trade ? amount(first.trade) : "", buyer) : "";
+  const attribution = qsui && single && first.trade?.usd ? "\n\n<i>USD estimates from Blast</i>" : "";
   const links = [...new Map(posts.map((p) => [p.launch, p])).values()].slice(0, 3);
   const date = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
   return {
     parse_mode: "HTML",
     text: (old ? `Earlier · ${date(first.ms)} UTC\n` : "") + (old ? content.replaceAll("just launched", "launched") : content) +
-      (extra ? "\n\n" + extra : ""),
+      (extra ? "\n\n" + extra : "") + attribution,
     disable_notification: priority(first) !== 0 || old,
     link_preview_options: { is_disabled: true },
     reply_markup: {

@@ -17,3 +17,9 @@ export function accepts(feed: Feed, post: Post) {
     (post.kind === "vesting" || post.kind === "level" || post.kind === "graduated" ||
       (post.kind === "trade" && post.trade?.side === "buy"));
 }
+
+// Telegram video IDs are scoped to one bot. Never accept a URL or a local path.
+export function buyVideo(post: Post, feed?: string, video?: string) {
+  if (feed === "qsui-live" && post.kind === "trade" && accepts(feed, post) &&
+      video && /^[a-zA-Z0-9_-]{20,512}$/.test(video)) return { video };
+}

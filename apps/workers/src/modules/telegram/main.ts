@@ -1,4 +1,4 @@
-import { QSUI, qsuiFeed } from "./qsui.ts";
+import { QSUI, qsuiFeed, buyVideo } from "./qsui.ts";
 import { identifyBuyer } from "./buyer.ts";
 import { createHash } from "node:crypto";
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-deployments-sdk";
@@ -16,7 +16,8 @@ import { finish, prepare, prepareLocks, prune, type Config } from "./queue.ts";
 type Environment = Readonly<Record<string, string | undefined>>;
 
 export function telegramSecrets(env: Environment): string[] {
-  return [env.TELEGRAM_QSUI_BOT_TOKEN, env.TELEGRAM_QSUI_CHAT_ID, env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_DATABASE_URL, env.TELEGRAM_CHAT_ID,
+  return [env.TELEGRAM_QSUI_BUY_VIDEO_ID, env.TELEGRAM_QSUI_BOT_TOKEN, env.TELEGRAM_QSUI_CHAT_ID,
+    env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_DATABASE_URL, env.TELEGRAM_CHAT_ID,
     env.TELEGRAM_GENERAL_CHAT_ID, env.TELEGRAM_COMMUNITY_CHAT_ID].filter((s): s is string => !!s);
 }
 
@@ -104,6 +105,8 @@ export function settings(env: Environment): { routes: Route[]; url: string } | u
 
 async function decorate(post: Post, env: Environment, log: (event: string) => void, qsui: boolean) {
   if (env.TELEGRAM_ANIMATIONS !== "off") {
+    const clip = buyVideo(post, env.TELEGRAM_MODE, env.TELEGRAM_QSUI_BUY_VIDEO_ID);
+    if (clip) return clip;
     try {
       return await animation(post, env.TELEGRAM_LOGO_HOST, qsui);
     } catch {

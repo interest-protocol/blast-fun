@@ -5,7 +5,7 @@ import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/bla
 import { current, progress, project, type Post, type Row, type State } from "./events.ts";
 import { message, choose } from "./message.ts";
 import { send } from "./delivery.ts";
-import { QSUI, accepts } from "./qsui.ts";
+import { QSUI, accepts, buyVideo } from "./qsui.ts";
 import { settings, telegramSecrets } from "./main.ts";
 
 const launch = "0x" + "1".repeat(64);
@@ -467,4 +467,40 @@ test("QSUI checks both IDs on buys and locks and brands only the project feed", 
   for (const scene of ["buy", "whale", "gold"] as const) {
     assert.notDeepEqual(overlay(post, scene, undefined, true), overlay(post, scene));
   }
+});
+
+test("QSUI reuses its Telegram video for buys only, with the Blast caption and no duplicate on timeout", async () => {
+  const [post] = project([{ ...buy(1, 200), ...QSUI, symbol: "QSUI" }], new Map());
+  const video = "BAAC" + "x".repeat(36);
+  const media = buyVideo(post, "qsui-live", video);
+  assert.deepEqual(media, { video });
+  assert.equal(buyVideo(post, "live", video), undefined);
+  assert.equal(buyVideo(post, "qsui-dry-run", video), undefined);
+  assert.equal(buyVideo({ ...post, launch }, "qsui-live", video), undefined);
+  for (const kind of ["level", "graduated", "vesting"] as const) {
+    assert.equal(buyVideo({ ...post, kind }, "qsui-live", video), undefined);
+  }
+  assert.equal(buyVideo(post, "qsui-live", "https://example.com/remote.mp4"), undefined);
+  const body = message([post], now, "", true);
+  assert.match(body.text, /USD estimates from Blast/);
+  assert.doesNotMatch(message([post], now).text, /USD estimates from Blast/);
+  const calls: string[] = [];
+  const result = await send(destination, body, async (url, init) => {
+    calls.push(String(url).split("/").at(-1)!);
+    if (init?.body instanceof FormData) {
+      assert.equal(init.body.get("video"), video);
+      assert.equal(init.body.get("caption"), body.text);
+      assert.deepEqual(JSON.parse(String(init.body.get("reply_markup"))), body.reply_markup);
+      return Response.json({ ok: false, description: "Bad Request: wrong file identifier/HTTP URL specified" }, { status: 400 });
+    }
+    return Response.json({ ok: true, result: { chat: { id: -10012345 }, message_id: 16 } });
+  }, media);
+  assert.equal(result.status, "sent");
+  assert.deepEqual(calls, ["sendVideo", "sendMessage"]);
+  let count = 0;
+  assert.equal((await send(destination, body, async () => {
+    count++;
+    throw new Error("timeout");
+  }, media)).status, "uncertain");
+  assert.equal(count, 1);
 });
