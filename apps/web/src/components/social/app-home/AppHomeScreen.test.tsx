@@ -240,8 +240,13 @@ test("early routing preserves the full Home return path without the Navigation A
       <FirstCoinTap />
     </PathnameContext></AppRouterContext>));
     assert.deepEqual(requests, ["/coin/test"]);
-    await waitFor(() => target.querySelector("[data-coin-preview]"), "early navigation preview");
-    assert.match(target.textContent, /Opening ABC/);
+    const preview = await waitFor(() => document.querySelector("[data-coin-preview]"), "early navigation preview");
+    assert.equal(target.contains(preview), false);
+    assert.match(preview.textContent, /Opening ABC/);
+    await act(async () => root.render(<AppRouterContext value={router}><PathnameContext value="/coin/test">
+      <FirstCoinTap />
+    </PathnameContext></AppRouterContext>));
+    assert.equal(preview.isConnected, false);
     window.history.pushState(null, "", "/coin/test");
     await act(async () => root.render(<Destination />));
     assert.deepEqual(previousPage(listOriginHistoryState().blastOrigin), { href: path, label: "Home", steps: 1 });

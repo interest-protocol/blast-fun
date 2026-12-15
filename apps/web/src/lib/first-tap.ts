@@ -3,6 +3,7 @@ type OpenCoin = (href: string) => void;
 let open: OpenCoin | undefined;
 let pending: (() => void) | undefined;
 let watching: AbortController | undefined;
+let handoff: AbortController | undefined;
 let leaving: Promise<void> | null = null;
 
 export function initialNavigation() {
@@ -71,6 +72,7 @@ export function endFirstTap() {
 function queueCoin(link: HTMLAnchorElement, href: string) {
   const start = location.href;
   const controller = new AbortController();
+  handoff = controller;
   const { signal } = controller;
   const cancel = () => controller.abort();
   // React must see the same promise when it retries suspended hydration.
@@ -87,6 +89,7 @@ function queueCoin(link: HTMLAnchorElement, href: string) {
   signal.addEventListener("abort", () => {
     window.clearTimeout(fallback);
     window.clearTimeout(release);
+    handoff = undefined;
     pending = undefined;
   });
   // Start the preview at click time, even if the shell has not mounted yet.
@@ -100,6 +103,10 @@ function queueCoin(link: HTMLAnchorElement, href: string) {
     open(href);
   };
   pending();
+}
+
+export function finishFirstNavigation() {
+  handoff?.abort();
 }
 
 export function connectFirstTap(navigate: OpenCoin) {
