@@ -1,4 +1,4 @@
-import { compareExact, exactDecimal } from "@blast/core/lib/exact-amount.ts";
+import { compareExact, exactDecimal, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import { CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, quotePriceType } from "../contracts/create.ts";
 import { PRICE_WINDOW_MS, type SocialPriceHistory } from "../contracts/prices.ts";
 import { CATALOG_QUOTE_COINS } from "../portfolio/core-coins.ts";
@@ -12,6 +12,31 @@ export function launchPriceSource(quoteType: string) {
 
 const THREE_DAYS = 3 * PRICE_WINDOW_MS["24h"];
 const HOUR = PRICE_WINDOW_MS["1h"];
+const DAY_HOURS = PRICE_WINDOW_MS["24h"] / HOUR;
+const DISCOUNTS = [5, 15, 30, 40] as const;
+export type LaunchDiscount = 0 | typeof DISCOUNTS[number];
+
+/**
+ * Sample the price standing at each hour, including both ends of the 72h window.
+ * That gives 49 overlapping 24h returns. Choose the smallest discount that
+ * would have kept at least 90% of them within the USD target, capped at 40%.
+ * Compare by multiplication so even tiny quote prices stay exact.
+ */
+function poolDiscount(points: readonly MedianPoint[], start: number) {
+  let index = 0;
+  const hourly = Array.from({ length: THREE_DAYS / HOUR + 1 }, (_, hour) => {
+    const at = start + hour * HOUR;
+    while (index + 1 < points.length && points[index + 1]![0] <= at) index++;
+    return exactDecimal(points[index]![1])!;
+  });
+  const ends = hourly.slice(DAY_HOURS);
+  for (const discount of DISCOUNTS) {
+    const retained = { n: BigInt(100 - discount), scale: 2 };
+    const covered = ends.filter((end, i) => compareExact(multiplyExact(end, retained), hourly[i]!) <= 0);
+    if (covered.length * 10 >= ends.length * 9) return discount;
+  }
+  return 40;
+}
 
 /**
  * The unthinned 7d read gives hourly pool marks in USD, ending at the chain clock.
@@ -42,5 +67,5 @@ export function poolLaunchPrices(history: SocialPriceHistory) {
   // A higher divisor suggests fewer coins. A dip can't inflate the target and a
   // spike can ease the suggestion, but a single trade must never lower the floor.
   const rate = compareExact(spot, exactDecimal(median.usd)!) > 0 ? history.price_usd : median.usd;
-  return { rate, floorRate: median.usd };
+  return { rate, floorRate: median.usd, discountPct: poolDiscount(points, start) };
 }

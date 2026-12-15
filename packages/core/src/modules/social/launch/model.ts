@@ -5,6 +5,7 @@ import { addProtocolAllocation, apportionMeme, deriveLaunchEconomics, previewBuy
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import { z } from "zod";
 
+import { launchPriceSource, type LaunchDiscount } from "./quote-price.ts";
 import { launchMaxAmount, validLaunchAmount } from "../contracts/launch-amount.ts";
 import { createQuoteOf, CREATE_LOGO_MAX_BYTES, CREATE_SUI_QUOTE_TYPE, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
@@ -132,13 +133,15 @@ const significant = (value: number, digits: number): number => Number(value.toPr
 
 /**
  * The default starting liquidity and raise target in a quote worth `quoteUsd`
- * dollars: $3,000 to 2 significant figures, and the curve's shape for the
- * starting liquidity, to 4 significant figures. Null without a price.
+ * dollars. Keep a third significant digit on pool quotes so rounding does
+ * not erase a 5% discount. Starting liquidity keeps 4 significant figures. Null without a price.
  */
-export function launchDefaultAmounts(quoteType: string, quoteUsd: number): Pick<LaunchDraft, "virtual_quote" | "graduation_target"> | null {
+export function launchDefaultAmounts(quoteType: string, quoteUsd: number, discountPct: LaunchDiscount = 0): Pick<LaunchDraft, "virtual_quote" | "graduation_target"> | null {
   if (!(quoteUsd > 0)) return null;
   const places = launchAmountDecimals(quoteType);
-  return launchAmountsForTarget(quoteType, Number(significant(LAUNCH_DEFAULT_RAISE_USD / quoteUsd, 2).toFixed(places)));
+  const pool = launchPriceSource(quoteType) === "pool";
+  const targetUsd = pool ? LAUNCH_DEFAULT_RAISE_USD * (100 - discountPct) / 100 : LAUNCH_DEFAULT_RAISE_USD;
+  return launchAmountsForTarget(quoteType, Number(significant(targetUsd / quoteUsd, pool ? 3 : 2).toFixed(places)));
 }
 
 /**

@@ -169,7 +169,7 @@ test("the card claims only its own fill, never the amounts a reloaded draft brin
   // typed figures back to them as its suggestion after any save and reload.
   launchStore.reset(fresh());
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
-  assert.equal(launchStore.get().suggestedQuote, CREATE_SUI_QUOTE_TYPE, "this page filled them");
+  assert.equal(launchStore.get().suggestedQuote?.type, CREATE_SUI_QUOTE_TYPE, "this page filled them");
 
   launchStore.reset({ ...fresh(), phase: "loading" });
   adoptLaunchDraft(stored(3, { ...launchStore.get().draft, virtual_quote: 1_200, graduation_target: 3_300 }), "read");
@@ -195,7 +195,7 @@ test("the suggestion is never below the raise floor the same page checks it agai
   // Still a curve, not a bare number: the starting liquidity follows the same shape.
   assert.equal(draft.virtual_quote, 176.5);
   // And the page still owns the pair, so it is not mistaken for the creator's own work.
-  assert.equal(launchStore.get().suggestedQuote, CREATE_SUI_QUOTE_TYPE);
+  assert.equal(launchStore.get().suggestedQuote?.type, CREATE_SUI_QUOTE_TYPE);
   assert.equal(launchDraftStarted(launchStore.get()), false, "a pair the floor raised is still the page's");
 
   // Under $6 nothing is clamped.
