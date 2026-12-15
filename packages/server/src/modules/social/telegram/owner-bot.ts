@@ -6,7 +6,8 @@ import { exactText } from "@blast/core/lib/exact-amount.ts";
 import { isSuiAddress } from "@blast/core/lib/sui/ids.ts";
 import { autocommitRead } from "@blast/core/modules/database/transaction.ts";
 import { mainnetNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
-import { createAssistant } from "./assistant.ts";
+import { socialRequestIdSchema } from "@blast/core/modules/social/contracts/primitives.ts";
+import { createAssistant, type Plan } from "./assistant.ts";
 import { createTelegramBalanceReader } from "./balance.ts";
 import {
   balanceText,
@@ -23,6 +24,7 @@ import { createManualStore } from "./manual-store.ts";
 import { telegramWalletMemberSql } from "./membership.ts";
 import { createOwnerBuy } from "./owner-buy.ts";
 import { createOwnerBuyStore } from "./owner-store.ts";
+import type { PlannerKey } from "./provider-planner.ts";
 import { createTelegramStore, type TelegramLink } from "./store.ts";
 import { createTrialStore, trialInvites, type Access } from "./trial-store.ts";
 import { createBotWalletReader } from "./wallet/index.ts";
@@ -47,7 +49,6 @@ export async function pollTelegramOwner(
   const baseUrl = mainnetNodeUrl(env);
   const invites = trialInvites(env.BLAST_TELEGRAM_TRIAL_IDS);
   const [sender] = invites;
-  const planner = createAssistant(env);
   if (
     !config?.ownerAccountId ||
     !config.ownerDid ||
@@ -61,19 +62,20 @@ export async function pollTelegramOwner(
     throw new OwnerBotError("telegram_owner_not_configured");
   }
 
-  const assistant = planner;
   const botId = config.clientId;
   const ownerAccountId = config.ownerAccountId;
   const ownerDid = config.ownerDid;
   const { quote, symbol } = createOwnerBuy(baseUrl, config.ownerBuy);
-  const help = ownerHelp(symbol);
+  const direct = await ownerProvider(env, ownerAccountId);
+  const assistant = direct ? null : createAssistant(env);
+  const help = ownerHelp(symbol, !!direct);
   const reviewOnly = `Only 0.001 SUI of ${symbol} at 0.5% max slippage is available for review.`;
   const bot = telegramTransport(token, signal);
   await bot.check(config);
   const store = createTelegramStore(pool, botId);
   const { ownerDid: linkedDid } = createManualStore(pool, botId);
   const { request } = createOwnerBuyStore(pool, botId, config);
-  const access = createTrialStore(pool, botId, invites);
+  const hosted = assistant ? { assistant, access: createTrialStore(pool, botId, invites) } : null;
   const balance = createTelegramBalanceReader(baseUrl);
   const wallet = createBotWalletReader(createWalletProjectionReader(pool, botId), balance);
 
@@ -149,7 +151,32 @@ export async function pollTelegramOwner(
     if (text === "/briefing" || text === "/balance") {
       return briefing(link, text === "/briefing");
     }
-    if (!assistant) return { text: "AI is offline. Use /briefing for live market data." };
+    const prompt = text.trim().replace(/ with (?:max )?0\.5% slippage[?!.]?$/i, "");
+    const status = text === "/start" || text === "/status" || text === "/trial";
+
+    if (direct) {
+      if (
+        direct.kind === "paused" ||
+        direct.accountId !== link.accountId ||
+        direct.grantId !== link.grantId
+      ) {
+        return {
+          text: "Direct AI paused for this link. Blast credits are off. Use /briefing or /balance.",
+        };
+      }
+      const billing = { text: direct.billing + "\n\n" + help };
+      // Old trial buttons cannot activate access or trigger a provider call.
+      if (callback || status) return billing;
+      if (text.startsWith("/")) return { text: help };
+      // Re-read the exact live grant, wallet membership and Privy DID before sending any text.
+      if (!(await verified(link)) || signal.aborted) return reconnect;
+      const intent = await direct.plan(prompt);
+      if (intent.kind === "status") return billing;
+      return natural(link, prompt, updateId, intent);
+    }
+
+    if (!hosted) return { text: "AI is offline. Use /briefing for live market data." };
+    const { access } = hosted;
     const consent = "trial:" + hash(link.grantId).slice(0, 24);
     if (callback) {
       if (text !== consent) {
@@ -157,25 +184,10 @@ export async function pollTelegramOwner(
       }
       return plan(await access.activate(link), consent, help);
     }
-    if (text === "/start" || text === "/status" || text === "/trial") {
-      return plan(await access.status(link), consent, help);
-    }
-    if (text.startsWith("/")) {
-      return { text: help };
-    }
+    if (status) return plan(await access.status(link), consent, help);
+    if (text.startsWith("/")) return { text: help };
 
-    return natural(link, text, updateId, consent);
-  }
-
-  async function natural(
-    link: TelegramLink,
-    text: string,
-    updateId: number,
-    consent: string,
-  ): Promise<BotReply> {
-    const prompt = text.trim().replace(/ with (?:max )?0\.5% slippage[?!.]?$/i, "");
-    if (!assistant) return { text: "AI is offline. Use /briefing for live market data." };
-    const intent = await assistant(prompt, {
+    const intent = await hosted.assistant(prompt, {
       lastCoin: null,
       meter: {
         reserve: () => access.reserve(link),
@@ -183,9 +195,17 @@ export async function pollTelegramOwner(
         release: access.release,
       },
     });
-    if (intent.kind === "status") {
-      return plan(await access.status(link), consent, help);
-    }
+    if (intent.kind === "status") return plan(await access.status(link), consent, help);
+    if (intent.kind === "answer") return { text: help };
+    return natural(link, prompt, updateId, intent);
+  }
+
+  async function natural(
+    link: TelegramLink,
+    prompt: string,
+    updateId: number,
+    intent: Plan,
+  ): Promise<BotReply> {
     if (intent.kind === "balance") {
       return briefing(link, false);
     }
@@ -251,10 +271,10 @@ function quoteText(value: Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["
   ].join("\n");
 }
 
-function ownerHelp(symbol: string) {
+function ownerHelp(symbol: string, direct: boolean) {
   return [
     `/briefing · Balances and live ${symbol} quote`,
-    "/status · AI trial",
+    direct ? "/status · Provider billing" : "/status · AI trial",
     `Try “Buy 0.001 SUI of ${symbol}”. Review and sign on Blast.`,
     "/disconnect · Remove access",
   ].join("\n");
@@ -274,5 +294,49 @@ function plan(state: Access, consent: string, help: string): BotReply {
   }
   return {
     text: "AI access paused. /briefing and /balance are still available.",
+  };
+}
+
+type OwnerProvider =
+  | { kind: "paused" }
+  | {
+      kind: "direct";
+      accountId: string;
+      grantId: string;
+      billing: string;
+      plan(prompt: string): Promise<Plan>;
+    };
+
+// Only a completely absent configuration selects Blast billing. A bad key or
+// stale grant leaves manual commands and /disconnect available without a meter.
+async function ownerProvider(
+  env: Readonly<Record<string, string | undefined>>,
+  owner: string,
+): Promise<OwnerProvider | null> {
+  const provider = env.BLAST_TELEGRAM_AI_PROVIDER;
+  const apiKey = env.BLAST_TELEGRAM_PROVIDER_KEY;
+  const accountId = env.BLAST_TELEGRAM_PROVIDER_ACCOUNT_ID;
+  const grantId = env.BLAST_TELEGRAM_PROVIDER_GRANT_ID;
+  if ([provider, apiKey, accountId, grantId].every((value) => value === undefined)) return null;
+  if (
+    (provider !== "anthropic" && provider !== "openai" && provider !== "openrouter") ||
+    !apiKey ||
+    accountId !== owner ||
+    !grantId ||
+    !socialRequestIdSchema.safeParse(grantId).success
+  ) {
+    return { kind: "paused" };
+  }
+
+  const key: PlannerKey = { provider, apiKey };
+  const planner = await import("./provider-planner.ts").catch(() => null);
+  if (!planner?.matchesProvider(key)) return { kind: "paused" };
+  const name = { anthropic: "Anthropic", openai: "OpenAI", openrouter: "OpenRouter" }[provider];
+  return {
+    kind: "direct",
+    accountId,
+    grantId,
+    billing: `Your ${name} key · ${name} may charge you. No Blast trial tokens or credits are used.`,
+    plan: (prompt) => planner.planWithKey(key, prompt),
   };
 }
