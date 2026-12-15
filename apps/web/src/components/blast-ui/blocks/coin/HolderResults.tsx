@@ -17,6 +17,11 @@ export function HolderResults({ mode, ...props }: HolderResultsProps) {
   </>;
 }
 
+function holderWarning(moreFailed?: boolean, changed?: boolean) {
+  if (moreFailed) return "More holders couldn’t load.";
+  return changed ? "Balances changed while you scrolled." : "Holders delayed. Showing the last update.";
+}
+
 function Ranking({ spans, changed, data, supply, suiNames, isPending, isError, observe, next, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
   const end = useEndReached(more ?? null, next ?? 0, 160, "[data-activity-panel]");
   const recovery = retry && <KitButton variant="text" onClick={retry}>Retry</KitButton>;
@@ -30,7 +35,7 @@ function Ranking({ spans, changed, data, supply, suiNames, isPending, isError, o
     {spans && !changed && !isError && <p className={styles.tapeEmpty}>Balances may have changed while you scrolled.</p>}
     {more && <div ref={end} className={styles.holdersEnd} aria-hidden="true" />}
     {(loadingMore || isError || changed) && <div className={styles.historyEnd}>
-      {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">{moreFailed ? "More holders couldn’t load." : changed ? "Balances changed while you scrolled." : "Holders delayed. Showing the last update."} {recovery}</p>}
+      {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">{holderWarning(moreFailed, changed)} {recovery}</p>}
     </div>}
   </>;
 }
