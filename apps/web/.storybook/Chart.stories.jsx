@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef } from 'react';
 import KLineCoinChart from '#web/components/charts/kline/KLineCoinChart.tsx';
 import { useChartOverview } from '#web/components/launchpad/chart/use-chart-overview.ts';
 
-export default { title: 'Markets/Chart', parameters: { blastFrame: 'phone' } };
+const meta = { title: 'Markets/Chart', parameters: { blastFrame: 'phone' } };
+export default meta;
 
 const start = Date.UTC(2026, 10, 21);
 function candle(index, open, close) {
@@ -32,3 +33,8 @@ const sparse = [candle(0, 1210, 1216), candle(1, 1216, 1217), candle(25, 1217, 1
 
 export const OpeningHistory = { render: () => <Chart candles={history} /> };
 export const QuietHistory = { render: () => <Chart candles={sparse} /> };
+
+const spike = [candle(0, 3600, 31000), candle(1, 31000, 4000),
+  ...Array.from({ length: 60 }, (_, i) => candle(i + 2, 4000 - i * 32, 3968 - i * 32))];
+
+export const LaunchSpike = { render: () => <Chart candles={spike} /> };
