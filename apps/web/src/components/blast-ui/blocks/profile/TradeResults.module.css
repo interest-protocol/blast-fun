@@ -4,8 +4,8 @@
   display: grid;
   align-items: center;
   grid-template-columns: auto minmax(0,1fr) auto minmax(0,1fr);
-  gap: .625rem;
-  padding: .625rem .25rem;
+  gap: .75rem;
+  padding: .75rem .25rem;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -15,13 +15,13 @@
 .amount small { color: inherit; }
 .amount[data-tone="up"], .stats [data-tone="up"] { color: var(--up); }
 .amount[data-tone="down"], .stats [data-tone="down"] { color: var(--down); }
-.detail, .stats { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .875rem; padding-block: .625rem; }
+.detail, .stats { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; padding-block: .75rem; }
 .detail b { color: var(--ink); }
 .detail a { color: var(--pink-text); display: inline-flex; min-height: 2.75rem; align-items: center; }
-.stats { font-variant-numeric: tabular-nums; }
+.stats { font-variant-numeric: tabular-nums; font-size: .875rem; margin-block-end: .5rem; }
 .stats [data-tone="up"] { margin-inline-start: auto; }
 .results { margin-block-end: 1.5rem; }
-.results h2, .sales h2 { font-family: var(--display); font-size: 1.125rem; font-weight: 700; margin: 0 0 .75rem; }
+.sales h2 { font-family: var(--display); font-size: 1.125rem; font-weight: 700; margin: 0 0 .75rem; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem,100%),1fr)); gap: .75rem; }
 .cards details { min-width: 0; max-width: 22rem; }
 .cards img { display: block; width: 100%; height: auto; border-radius: var(--rd-l); }

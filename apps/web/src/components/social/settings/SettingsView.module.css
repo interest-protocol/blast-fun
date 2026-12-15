@@ -1,9 +1,4 @@
-/*
- * Settings (FEATURE-MAP §7) as the Settings board draws it: groups 22px
- * apart, each a 13/600 quiet label 8px over one card (radius 20, 6px × 18px
- * padding); rows 60px (68px with a line under the title) split by a hairline;
- * the 46×28 switch is ink when on.
- */
+/* Group related settings with spacing and a shared surface. */
 .set { display: flex; flex-direction: column; gap: 1.375rem; }
 
 .backbar { display: flex; padding-top: var(--page-title-top, 1.625rem); margin-bottom: 0.625rem; }
@@ -33,9 +28,6 @@
   text-align: left;
 }
 .row.tall { min-height: 4.25rem; }
-/* The board's hairline between rows, drawn above every row but the first. */
-.box > * + * { box-shadow: 0 -1px 0 var(--track); }
-
 .text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
 .row .text b { font-size: 0.9375rem; font-weight: 500; }
 .row .text > span { font-size: 0.8125rem; color: var(--muted); }
@@ -56,7 +48,7 @@
  * edge to edge. The tint and focus ring paint on `::before`, which reaches past
  * the card's padding to its sides (and its top or bottom when the row is first
  * or last) and follows its rounded corners. The row keeps its box, so the icon,
- * label and the inset hairline above it stay put and nothing shifts on hover.
+ * label and controls stay put on hover.
  */
 button.action { position: relative; isolation: isolate; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
 button.action::before {
@@ -71,9 +63,8 @@ button.action::before {
 button.action[disabled] { cursor: default; }
 @media (hover: hover) and (pointer: fine) { button.action:not([disabled]):hover::before { background: var(--raised); } }
 button.action:not([disabled]):active::before { background: var(--hair); }
-/* The shared ring would sit outside the row and be clipped; keep only the hairline. */
+/* Paint keyboard focus inside the clipped group. */
 [data-blast-ui] .box > button.action:focus-visible { outline: none; box-shadow: none; }
-[data-blast-ui] .box > * + button.action:focus-visible { box-shadow: 0 -1px 0 var(--track); }
 [data-blast-ui] button.action:focus-visible::before { box-shadow: inset var(--focus); }
 /* Log out: the board's 56px row; its hover takes the danger tint. */
 button.dangerRow { min-height: 3.5rem; }

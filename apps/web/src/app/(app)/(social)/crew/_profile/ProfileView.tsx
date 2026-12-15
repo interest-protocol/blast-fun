@@ -45,6 +45,23 @@ function useEditedProfile(profile: ProfileScreenProfile, own: boolean): {
   return { confirmed, shown, setEdited, setPreview };
 }
 
+// Listen to confirmed Settings changes without fetching settings a second time.
+function useConfirmedVisibility(accountId?: string) {
+  const { getAccessToken } = useSocialViewer();
+  const settings = useQuery({ ...settingsQuery(getAccessToken ?? noToken, accountId), enabled: false }, useAppQueryClient());
+  if (!accountId || !settings.data) return;
+  const isPrivate = settings.data.privacy === "private";
+  return { private: isPrivate, portfolio_public: !isPrivate && settings.data.public_portfolio };
+}
+
+function useVisitorRecord(callsign: string, reading: boolean) {
+  const portfolio = usePublicPortfolio(callsign, reading);
+  const pnl = usePublicPnl(callsign, reading);
+  const failure = portfolio.status === "error" ? portfolio : pnl.status === "error" ? pnl : null;
+  const retryPublic = () => { portfolio.retry(); pnl.retry(); };
+  return { publicPortfolio: failure ?? portfolio, pnl: failure ?? pnl, retryPnl: retryPublic, retryPublic };
+}
+
 /**
  * `/@<callsign>`: the public identity arrives from the server. Keep the page's
  * shared skeleton while the browser restores the viewer, then choose the owner
@@ -69,21 +86,11 @@ export function ProfileView({
   }, [client, profile]);
   const account = useSocialAccount();
   const { own, pending } = useProfileOwnership(profile.callsign);
-  const accountId = own ? account.account?.account_id : undefined;
-  // Observe the verified Settings response without issuing a second /me/settings read.
-  const settings = useQuery({ ...settingsQuery(viewer.getAccessToken ?? noToken, accountId), enabled: false }, client);
-  const visibility = accountId && settings.data ? {
-    private: settings.data.privacy === "private",
-    portfolio_public: settings.data.privacy !== "private" && settings.data.public_portfolio,
-  } : null;
+  const visible = useConfirmedVisibility(own ? account.account?.account_id : undefined);
   const [previewing, setPreviewing] = useState(false);
   const [editing, setEditing] = useState(false);
   const { confirmed, shown, setEdited, setPreview } = useEditedProfile(profile, own);
-  const reading = !pending && !own && !profile.private && profile.portfolio_public;
-  const portfolio = usePublicPortfolio(profile.callsign, reading);
-  const pnl = usePublicPnl(profile.callsign, reading);
-  const failure = portfolio.status === "error" ? portfolio : pnl.status === "error" ? pnl : null;
-  const retryPublic = () => { portfolio.retry(); pnl.retry(); };
+  const publicData = useVisitorRecord(profile.callsign, !pending && !own && !profile.private && profile.portfolio_public);
   const hidden = useAmountsHidden();
   const api = { getAccessToken: viewer.getAccessToken ?? noToken };
   const Screen = own ? OwnerProfile : ProfileScreen;
@@ -101,17 +108,14 @@ export function ProfileView({
         data={{
           own,
           onPreview: own ? () => setPreviewing(true) : undefined,
-          retryPublic,
-          publicPortfolio: failure ?? portfolio,
-          pnl: failure ?? pnl,
-          retryPnl: retryPublic,
+          ...publicData,
           hidden,
           trading,
         }}
         nowMs={nowMs}
         onEdit={() => setEditing(true)}
         onShare={() => void shareProfile(profile.callsign, shown.display_name)}
-        profile={visibility ? { ...shown, ...visibility } : shown}
+        profile={{ ...shown, ...visible }}
         sheet={
           own ? (
             <EditProfileSheet
@@ -178,15 +182,14 @@ function VisitorPreview({ callsign, nowMs, exit }: Readonly<{ callsign: string; 
   }, useAppQueryClient());
   const profile = identity.isSuccess ? identity.data : undefined;
   const reading = !!profile?.portfolio_public && !profile.private;
-  const portfolio = usePublicPortfolio(callsign, reading);
-  const pnl = usePublicPnl(callsign, reading);
+  const publicData = useVisitorRecord(callsign, reading);
   const hidden = useAmountsHidden();
   return <>
     <KitButton size="sm" variant="line" onClick={exit}>Exit preview</KitButton>
     {identity.isPending ? <PendingPanel label="Reading public profile" /> : null}
     {identity.isError ? <KitButton size="sm" onClick={() => void identity.refetch()}>Retry public profile</KitButton> : null}
     {profile ? <SocialViewerProvider signedIn={false}><ProfileScreen profile={profile} nowMs={nowMs} data={{
-      own: false, preview: true, hidden, publicPortfolio: portfolio, pnl, retryPnl: pnl.retry, retryPublic: portfolio.retry,
+      own: false, preview: true, hidden, ...publicData,
     }} onEdit={exit} onShare={() => void shareProfile(callsign, profile.display_name)} /></SocialViewerProvider> : null}
   </>;
 }

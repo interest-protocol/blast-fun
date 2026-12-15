@@ -148,9 +148,8 @@ export function ProfileScreen({
   sheet?: ReactNode;
   loading?: boolean;
 }>) {
-  const { own, hidden = false, pnl = { status: "none" } } = data;
+  const { own } = data;
   const name = personName(profile);
-  const recordAllowed = own || (!profile.private && profile.portfolio_public);
   const closed = profile.private && !own;
   const tool = useProfileTool(own && !loading);
   return (
@@ -160,23 +159,37 @@ export function ProfileScreen({
       {closed ? (
         <PrivateNote />
       ) : (
-        <PnlCardDialog value={props => <CardSheet {...props} />}>
-          <div hidden={!!tool} className={styles.overview}>
-            {recordAllowed ? <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
-            <ProfileTabs
-              callsign={profile.callsign}
-              trades={recordAllowed ? { pnl, shared: !profile.private && profile.portfolio_public, hidden } : undefined}
-              preview={data.preview}
-              holdings={holdingsFor(profile, data, pnl)}
-              loading={loading}
-              nowMs={nowMs}
-              own={own}
-            />
-          </div>
-        </PnlCardDialog>
+        <ProfileOverview profile={profile} data={data} nowMs={nowMs} loading={loading} concealed={!!tool} />
       )}
       {sheet}
     </ProfileBoard>
+  );
+}
+
+function ProfileOverview({ profile, data, nowMs, loading, concealed }: Readonly<{
+  profile: ProfileScreenProfile;
+  data: ProfileScreenData;
+  nowMs: number;
+  loading: boolean;
+  concealed: boolean;
+}>) {
+  const { own, hidden = false, pnl = { status: "none" } } = data;
+  const recordAllowed = own || (!profile.private && profile.portfolio_public);
+  return (
+  <PnlCardDialog value={props => <CardSheet {...props} />}>
+    <div hidden={concealed} className={styles.overview}>
+      {recordAllowed ? <ProfileRecordCard onClaim={openProfileTool} period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
+      <ProfileTabs
+        callsign={profile.callsign}
+        trades={recordAllowed ? { pnl, shared: !profile.private && profile.portfolio_public, hidden } : undefined}
+        preview={data.preview}
+        holdings={holdingsFor(profile, data, pnl)}
+        loading={loading}
+        nowMs={nowMs}
+        own={own}
+      />
+    </div>
+  </PnlCardDialog>
   );
 }
 

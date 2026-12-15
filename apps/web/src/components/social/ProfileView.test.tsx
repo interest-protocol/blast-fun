@@ -157,7 +157,7 @@ test("one's own profile: Edit and Share, account navigation, the record and the 
   assert.match(html, /href="#settings"/);
   assert.match(html, /href="#invites"/);
   assert.match(html, /href="#claims"/);
-  assert.match(text(html), /PnL · Blast launches, since launch/);
+  assert.match(text(html), /Blast PnL · Since launch/);
   assert.match(text(html), /TradesPortfolioPresalesPosts/);
   // Someone else's: Follow and Share, no doors.
   const other = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "mira" });
@@ -200,5 +200,5 @@ test("a visitor sees no record unless the account made its portfolio public", ()
   const closed = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />);
   assert.doesNotMatch(text(closed), /PnL/);
   const open = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={{ ...KAI, portfolio_public: true }} />);
-  assert.match(text(open), /PnL · Blast launches, since launch/);
+  assert.match(text(open), /Blast PnL · Since launch/);
 });

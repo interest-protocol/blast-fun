@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { SmartMoneyFill, SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
@@ -69,13 +70,12 @@ export function CoinResults({ pnl, callsign, own }: Readonly<{ pnl: SocialPnl; c
   if (!pnl.history_complete || pnl.wallet_sync.status !== "ready") return null;
   const assets = pnl.assets.filter(asset => asset.basis_usd !== null && canCreatePnlCard(asset)).slice(0, 2);
   if (!assets.length) return null;
-  return <section className={styles.results}>
-    <h2>Results by coin</h2>
+  return <section className={styles.results} aria-label="Results by coin">
     <div className={styles.cards}>{assets.map(asset => {
       const card: PnlCard = { callsign, figures: asset, asset, period: "Since launch" };
       return <details key={asset.coin_type}>
         <summary>
-          <img width="1200" height="675" alt={pnlCardDescription(card)} src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(pnlCardSvg(card))} />
+          <Image unoptimized width={1200} height={675} alt={pnlCardDescription(card)} src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(pnlCardSvg(card))} />
         </summary>
         <div className={styles.detail}>
           <span>Realized <b>{pnlFigure(asset.realized_usd).text}</b></span>
