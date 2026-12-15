@@ -23,16 +23,17 @@ export function RiskBadge({ row }: Readonly<{ row: DirectoryRow }>) {
   return <span className={styles.badge} data-state={badge}><ScheduleIcon name={badge} />{state}</span>;
 }
 
-function Wallet({ address, developer, wallet, creator }: Readonly<{
-  address: string | null; developer?: string | null; wallet: string | null; creator?: boolean;
+function Wallet({ address, developer, wallet, creator, name, self }: Readonly<{
+  address: string | null; developer?: string | null; wallet: string | null; creator?: boolean; name?: string; self?: boolean;
 }>) {
   if (!address) return <span role="img" aria-label="Unknown creator">—</span>;
   const dev = address === developer;
-  const role = creator ? "creator" : "recipient";
+  const role = self ? "creator and recipient" : creator ? "creator" : "recipient";
   return <span className={styles.wallet}>
     {dev && <Tag variant="live">DEV</Tag>}
-    <CopyAddress inline name={wallet === address ? "You" : shortAddress(address, 4, 3)}
-      value={address} copyLabel={`Copy ${dev ? "developer " : ""}${role} address`} />
+    <CopyAddress inline name={wallet === address ? "You" : name ?? shortAddress(address, 4, 3)}
+      value={address} copyLabel={`Copy ${dev ? "developer " : ""}${role} address${name ? " · " + address : ""}`} />
+    {self && <Tag>Self</Tag>}
   </span>;
 }
 
@@ -85,8 +86,10 @@ function ScheduleAction({ claim, href, symbol, explore }: Readonly<{
   </IconButtonLink>;
 }
 
-export function VestingList({ rows, now, wallet, hidden = false, onCoin = false, explore = false }: Readonly<{
+export function VestingList({ rows, now, wallet, hidden = false, onCoin = false, explore = false, observe, name }: Readonly<{
   rows: readonly DirectoryRow[]; now: bigint; wallet: string | null; hidden?: boolean; onCoin?: boolean; explore?: boolean;
+  observe?: (node: HTMLElement | null) => void | (() => void);
+  name?: (row: DirectoryRow, address: string) => string | undefined;
 }>) {
   const assets = new Set(rows.map(row => row.coin_type));
   return <div className={styles.list} data-explore={explore || undefined} data-on-coin={onCoin || undefined}>{rows.map(row => {
@@ -104,7 +107,8 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
 
     const canceled = row.status === "canceled";
     const href = vestingPath(row.schedule_id);
-    return <article aria-label={`${symbol} · ${state}`} className={styles.row} data-mixed={!explore && assets.size > 1} key={row.schedule_id}>
+    const self = explore && row.creator === row.beneficiary;
+    return <article ref={observe} data-stat={observe ? row.schedule_id : undefined} aria-label={`${symbol} · ${state}`} className={styles.row} data-mixed={!explore && assets.size > 1} key={row.schedule_id}>
       <div className={styles.asset}>
         <IntentLink className={styles.symbol}
           aria-label={explore ? `View ${symbol} schedule ${shortAddress(row.schedule_id, 5, 4)}` : undefined}
@@ -116,9 +120,12 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
         <RiskBadge row={row} />
       </div>
       <div className={styles.route}>
-        <Wallet address={row.creator} developer={row.developer} wallet={wallet} creator />
-        <ScheduleIcon name="send" />
-        <Wallet address={row.beneficiary} developer={row.developer} wallet={wallet} />
+        <Wallet address={row.creator} developer={row.developer} wallet={wallet} creator self={self}
+          name={row.creator ? name?.(row, row.creator) : undefined} />
+        {!self && <>
+          <ScheduleIcon name="send" />
+          <Wallet address={row.beneficiary} developer={row.developer} wallet={wallet} name={name?.(row, row.beneficiary)} />
+        </>}
       </div>
       <dl className={styles.values}>
         <div><dt><ScheduleIcon name="total" />Total</dt><dd>{amount(row.total)}</dd></div>

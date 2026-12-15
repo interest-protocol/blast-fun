@@ -21,6 +21,7 @@ import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useWalletSchedules } from "#web/components/social/portfolio/ReceivedSchedules.tsx";
 import { scheduleRows, type ScheduleFilter } from "#web/components/social/portfolio/received-schedules.ts";
 import { matchesScope, payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
+import { useVestingNames } from "#web/components/vesting/use-vesting-names.ts";
 import { useDirectory, useReleaseClock } from "#web/components/vesting/use-directory.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import styles from "#web/components/vesting/VestingHub.module.css";
@@ -141,7 +142,7 @@ function Explore({ query, wallet }: Readonly<{ query: string; wallet: string | n
   const failed = read.isError && !read.isFetchNextPageError;
   return <>
     {!query && read.isPending && <VestingCarouselPending />}
-    {!query && !failed && <VestingCarousel rows={rows} now={now} more={read.hasNextPage} />}
+    {!query && !failed && <VestingCarousel rows={rows} now={now} />}
     <VestingFilters query={query} tab={tab} lock={lock} dev={dev} counts={counts} more={read.hasNextPage}
       onSearch={search} onTab={value => filterBy(value, lock, dev)} onLock={value => filterBy(tab, value, dev)}
       onDev={value => filterBy(tab, lock, value)} />
@@ -157,12 +158,13 @@ function Results({ read, query, visible, now, wallet, reset }: Readonly<{
   read: ReturnType<typeof useDirectory>; query: string; visible: readonly DirectoryRow[];
   now: bigint; wallet: string | null; reset: () => void;
 }>) {
+  const identities = useVestingNames(visible);
   if (read.isError && !read.isFetchNextPageError) {
     if (read.error.message === "Invalid search") return <EmptyState title="Check your search">Use a ticker, full coin type or complete Sui address.</EmptyState>;
     return <ClaimsLoadError title="Vestings unavailable" retry={() => void read.refetch()} />;
   }
   if (read.isPending) return <PendingPanel label="Loading vestings" />;
-  if (visible.length) return <VestingList rows={visible} now={now} wallet={wallet} explore />;
+  if (visible.length) return <VestingList rows={visible} now={now} wallet={wallet} explore {...identities} />;
   if (!read.data?.pages[0]?.schedules.length) return <EmptyState title={query ? "No matching Blast schedules" : "No vestings yet"} />;
   return <EmptyState title={read.hasNextPage ? "No matches loaded" : "No matches"}
     action={<KitButton onClick={reset}>Reset filters</KitButton>} />;
