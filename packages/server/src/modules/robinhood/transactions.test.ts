@@ -6,12 +6,12 @@ import { AbiCoder, dataSlice, id } from "ethers";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { donation, dispatch, settle, returnToSui, seedPosition } from "./transactions.ts";
 
-const TARGET = 325n;
+const TARGET = 225n;
 const address = (n: number) => "0x" + String(n).repeat(40);
 const sui = (n: number) => "0x" + String(n).repeat(64);
 const binding = {
   payment: { type: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 },
-  budget: { minimum: 10n, liquidity: 200n, trading: 100n, serviceFee: 25n },
+  budget: { minimum: 10n, liquidity: 200n, serviceFee: 25n },
   registryId: sui(6), worker: sui(7), verifier: sui(8), treasury: sui(9), quoteToken: address(9),
   launchId: sui(1), packageId: sui(2), campaignId: sui(3), vaultId: sui(4), meme: sui(5) + "::coin::COIN" };
 const abi = AbiCoder.defaultAbiCoder();

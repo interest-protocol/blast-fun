@@ -4,23 +4,33 @@ import test from "node:test";
 import { contribute, funding } from "@blast/core/modules/robinhood/campaign.ts";
 import { inspectMarket } from "./monitor.ts";
 import { nextStep, type CampaignSnapshot } from "./plan.ts";
-import { currentQuote, evaluate, type Quote } from "./quotes.ts";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { watchMarket } from "./worker.ts";
 
 const USDC = 1_000_000n;
-const budget = { minimum: USDC, liquidity: 200n * USDC, trading: 100n * USDC, serviceFee: 25n * USDC };
+const budget = { minimum: USDC, liquidity: 200n * USDC, serviceFee: 25n * USDC };
 const TARGET = funding(budget, 0n).target;
+const worker = "0x" + "ab".repeat(32);
+const binding = {
+  budget, worker, payment: { type: USDC_COIN_TYPE, decimals: 6, symbol: "USDC" },
+  quoteToken: "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+  campaignId: "campaign", launchId: "launch", meme: "coin", registryId: "registry",
+  packageId: "package", vaultId: "vault", treasury: "treasury", verifier: "verifier",
+};
+const eth = { recipient: "0x" + "ab".repeat(20), minimumWei: 71_000_000_000_000_000n };
 const initial: CampaignSnapshot = {
-  migrated: true, budget, dispatch: "absent", donated: TARGET, deployment: "absent", bridge: "absent",
+  migrated: true, binding, dispatch: "absent", donated: TARGET, deployment: "absent", nearDelivery: "absent", nttDelivery: "absent",
   lockedPosition: "absent", settlement: "absent", authority: "unknown",
 };
 const deployed: CampaignSnapshot = { ...initial, deployment: "verified", authority: "sealed" };
 const dispatched: CampaignSnapshot = { ...deployed, dispatch: "verified" };
-const bridged: CampaignSnapshot = { ...dispatched, bridge: "verified" };
+const ethReceived: CampaignSnapshot = { ...dispatched, nearDelivery: "verified" };
+const bridged: CampaignSnapshot = { ...ethReceived, nttDelivery: "verified" };
 const locked: CampaignSnapshot = { ...bridged, lockedPosition: "verified" };
 const live: CampaignSnapshot = { ...locked, settlement: "verified" };
 
 test("campaign is capped and the last sub-dollar remainder can close it", () => {
-  assert.equal(TARGET, 325n * USDC);
+  assert.equal(TARGET, 225n * USDC);
   const raised = contribute(budget, 0n, TARGET - 1n);
   assert.equal(funding(budget, raised).percent, 99.99);
   assert.equal(contribute(budget, raised, 1n), TARGET);
@@ -34,66 +44,117 @@ test("campaign is capped and the last sub-dollar remainder can close it", () => 
 test("reconstruct progress from receipts, never pay a fee before LP lock", () => {
   assert.equal(nextStep({ ...initial, migrated: false }), "wait");
   assert.equal(nextStep({ ...initial, donated: TARGET - 1n }), "wait");
-  assert.deepEqual([initial, deployed, dispatched, bridged, locked, live].map(nextStep),
-    ["prepare", "dispatch", "bridge", "provide-liquidity", "settle", "monitor"]);
+  assert.deepEqual([initial, deployed, dispatched, ethReceived, bridged, locked, live].map(nextStep),
+    ["prepare", "dispatch", "bridge-eth", "bridge-meme", "provide-liquidity", "settle", "complete"]);
   assert.equal(nextStep({ ...locked, settlement: "pending" }), "wait");
   assert.equal(nextStep({ ...deployed, dispatch: "pending" }), "wait");
-  assert.equal(nextStep({ ...deployed, bridge: "verified" }), "halt");
-  assert.equal(nextStep({ ...dispatched, bridge: "pending" }), "wait");
-  assert.equal(nextStep({ ...initial, budget: { ...budget, serviceFee: 0n }, donated: 300n * USDC }), "prepare");
-  assert.throws(() => funding({ ...budget, trading: 1n << 64n }, 0n));
+  assert.equal(nextStep({ ...deployed, nearDelivery: "verified" }), "halt");
+  assert.equal(nextStep({ ...dispatched, nearDelivery: "pending" }), "wait");
+  assert.equal(nextStep({ ...initial, binding: { ...binding, budget: { ...budget, serviceFee: 0n } }, donated: 200n * USDC }), "prepare");
+  assert.throws(() => funding({ ...budget, liquidity: 1n << 64n }, 0n));
+  assert.equal(nextStep({ ...dispatched, nttDelivery: "verified" }), "halt");
+  assert.equal(nextStep({ ...ethReceived, nttDelivery: "pending" }), "wait");
+  assert.equal(nextStep({ ...ethReceived, nttDelivery: "conflict" }), "halt");
   assert.equal(nextStep({ ...deployed, lockedPosition: "verified" }), "halt");
   assert.equal(nextStep({ ...live, deployment: "conflict" }), "halt");
   assert.equal(nextStep({ ...live, authority: "mutable" }), "halt");
   assert.equal(nextStep({ ...deployed, authority: "unknown" }), "wait");
 });
 
-const sui: Quote = {
-  market: "sui", coin: "example", amount: 10n, observedMs: 950, expiresMs: 1200,
-  buyMaxUsdc: 10n * USDC, sellMinUsdc: 9n * USDC, availableCoin: 10n, availableUsdc: 50n * USDC,
+// Signed public dry run with dummy addresses. Keep the original timestamp and exact quantities.
+const fixture = {
+  "quote": {
+    "amountIn": "100000000",
+    "amountInFormatted": "100.0",
+    "amountInUsd": "99.960800000000",
+    "minAmountIn": "100000000",
+    "amountOut": "71864300047001647",
+    "amountOutFormatted": "0.071864300047001647",
+    "amountOutUsd": "99.608950366148",
+    "minAmountOut": "71504978546766638",
+    "timeEstimate": 24,
+    "refundFee": "20000",
+    "withdrawFee": "10000000000000"
+  },
+  "quoteRequest": {
+    "dry": true,
+    "depositMode": "SIMPLE",
+    "swapType": "EXACT_INPUT",
+    "slippageTolerance": 50,
+    "originAsset": "nep141:sui-c1b81ecaf27933252d31a963bc5e9458f13c18ce.omft.near",
+    "depositType": "ORIGIN_CHAIN",
+    "destinationAsset": "nep141:hood.omft.near",
+    "amount": "100000000",
+    "refundTo": "0xabababababababababababababababababababababababababababababababab",
+    "refundType": "ORIGIN_CHAIN",
+    "recipient": "0xabababababababababababababababababababab",
+    "recipientType": "DESTINATION_CHAIN",
+    "deadline": "2026-12-15T16:10:50.276Z",
+    "confidentiality": "public",
+    "quoteWaitingTimeMs": 5000,
+    "insured": false,
+    "appFees": []
+  },
+  "signature": "ed25519:5Z1fXh6Wx2j37yCHEVheX1nRf6TCeHYCFZa5x8YkDcKzahztkcJFZb75jpSUPfA4CyEEX15ZJLu5XWVyNtzhb35h",
+  "timestamp": "2026-12-15T15:55:50.566Z",
+  "correlationId": "6ed05c9c-8acb-4101-aa0c-3f76dbb3bdab"
 };
-const hood: Quote = { ...sui, market: "robinhood", buyMaxUsdc: 13n * USDC, sellMinUsdc: 12n * USDC };
-const costs = { gasUsdc: 100_000n, rebalanceUsdc: 400_000n, bufferUsdc: 500_000n };
+const start = Date.parse(fixture.quoteRequest.deadline) - 900_000;
+const options = { clock: () => start, fetch: async () => Response.json(fixture) };
+const watch = { read: async () => ({ ...dispatched, eth }) };
+const signal = new AbortController().signal;
 
-test("decline bad quotes, stale data, thin inventory and marginal trades", () => {
-  const check = (sell: Partial<Quote>) => evaluate(sui, { ...hood, ...sell }, costs, 1000, 100).status;
-  assert.equal(check({ amount: 9n }), "invalid");
-  assert.equal(check({ coin: "different" }), "invalid");
-  assert.equal(check({ market: "sui" }), "invalid");
-  assert.equal(check({ expiresMs: 1000 }), "stale");
-  assert.equal(check({ observedMs: 899 }), "stale");
-  assert.equal(check({ observedMs: 1001 }), "stale");
-  assert.equal(check({ availableCoin: 9n }), "insufficient-inventory");
-  assert.equal(check({ sellMinUsdc: 11n * USDC }), "skip");
-  assert.equal(check({ sellMinUsdc: 11n * USDC + 1n }), "opportunity");
-  assert.equal(evaluate({ ...sui, availableUsdc: 10n * USDC }, hood, costs, 1000, 100).status, "insufficient-inventory");
+test("quote only the ETH half of liquidity and never treat a quote as proof of delivery", async () => {
+  const result = await inspectMarket(watch, signal, {
+    clock: () => start,
+    fetch: async (url, init) => {
+      assert.equal(url, "https://1click.chaindefuser.com/v0/quote");
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.dry, true);
+      assert.equal(body.amount, "100000000");
+      assert.equal(body.refundTo, worker);
+      assert.equal(body.recipient, eth.recipient);
+      return Response.json(fixture);
+    },
+  });
+  assert.equal(result.step, "bridge-eth");
+  assert.equal(result.quote?.expectedWei, 71864300047001647n);
+  assert.equal(result.quote?.minimumWei, 71504978546766638n);
+  assert.equal(result.quote?.memePurchaseAtoms, 100n * USDC);
+  assert.equal(result.quote?.usdcAtoms, 100n * USDC);
+  assert.equal(nextStep(dispatched), "bridge-eth");
 });
 
-test("watch both directions only after settlement, and respect shutdown", async () => {
-  const controller = new AbortController();
-  const watch = {
-    coin: sui.coin, read: async () => live, maxAgeMs: 100,
-    quotes: async () => ({ sui, robinhood: hood, toSui: costs, toRobinhood: costs }),
-  };
-  const result = await inspectMarket(watch, controller.signal, () => 1000);
-  assert.equal(result.buyOnSui?.status, "opportunity");
-  assert.equal(result.buyOnSui?.netUsdc, 1_500_000n);
-  assert.equal(result.buyOnRobinhood?.status, "skip");
-  assert.equal((await inspectMarket({ ...watch, coin: "other" }, controller.signal)).step, "halt");
-  assert.equal((await inspectMarket({ ...watch, read: async () => initial,
-    quotes: async () => assert.fail("unexpected market read") }, controller.signal)).step, "prepare");
-  controller.abort();
-  await assert.rejects(inspectMarket(watch, controller.signal), { name: "AbortError" });
+test("reject changed quotes, recipients, stale replies and a price below the independent minimum", async () => {
+  const wrongAmount = { ...fixture, quote: { ...fixture.quote, amountOut: "99999999999999999" } };
+  const incorrect = options;
+  for (const raw of [wrongAmount, { ...fixture, signature: "" }, { ...fixture, quote: { ...fixture.quote, depositAddress: "unexpected" } }]) {
+    await assert.rejects(inspectMarket(watch, signal, { ...incorrect, fetch: async () => Response.json(raw) }));
+  }
+  for (const leg of [{ ...eth, minimumWei: 72000000000000000n }, { ...eth, recipient: "0x" + "11".repeat(20) }]) {
+    await assert.rejects(inspectMarket({ read: async () => ({ ...dispatched, eth: leg }) }, signal, incorrect));
+  }
+  let now = start;
+  await assert.rejects(inspectMarket(watch, signal, { clock: () => now, fetch: async () => {
+    now += 15_000;
+    return Response.json(fixture);
+  } }), /Stale/);
+  await assert.rejects(inspectMarket(watch, signal, { fetch: async () => new Response(" ".repeat(32769)) }), /Oversized/);
 });
 
-test("opportunities expire before the next poll and retain exact transferable size", () => {
-  const quote = evaluate(sui, hood, costs, 1000, 100);
-  assert.equal(quote.amount, 10n);
-  assert.equal(quote.coin, sui.coin);
-  assert.equal(quote.validUntilMs, 1051);
-  assert.equal(currentQuote(quote, 1050).status, "opportunity");
-  assert.equal(currentQuote(quote, 1051).status, "stale");
-  assert.equal(currentQuote(quote, 900).status, "stale");
-  const short = evaluate(sui, { ...hood, expiresMs: 1001 }, costs, 1000, 100);
-  assert.equal(currentQuote(short, 1001).status, "stale");
+test("unsupported assets and pending deliveries never request a quote", async () => {
+  const noFetch = { fetch: async () => assert.fail("unexpected request") };
+  for (const change of [{ quoteToken: "0x1234" }, { payment: { ...binding.payment, type: "other" } }]) {
+    const read = async () => ({ ...dispatched, eth, binding: { ...binding, ...change } });
+    assert.equal((await inspectMarket({ read }, signal, noFetch)).step, "halt");
+  }
+  const read = async () => ({ ...dispatched, eth, nearDelivery: "pending" as const });
+  assert.equal((await inspectMarket({ read }, signal, noFetch)).step, "wait");
+});
+
+test("settlement ends the worker without another market read", { timeout: 2000 }, async () => {
+  let reads = 0;
+  await watchMarket({ read: async () => { reads++; return { ...live, eth }; } }, 1000, signal,
+    async (result) => assert.equal(result.step, "complete"));
+  assert.equal(reads, 1);
 });

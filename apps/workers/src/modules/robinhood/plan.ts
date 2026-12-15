@@ -1,16 +1,17 @@
-import { funding, type Budget } from "@blast/core/modules/robinhood/campaign.ts";
+import { funding, type CampaignBinding } from "@blast/core/modules/robinhood/campaign.ts";
 
-export type Stage = "prepare" | "dispatch" | "bridge" | "provide-liquidity" | "settle" | "monitor";
+export type Stage = "prepare" | "dispatch" | "bridge-eth" | "bridge-meme" | "provide-liquidity" | "settle" | "complete";
 export type Receipt = "absent" | "pending" | "verified" | "conflict";
 export type CampaignSnapshot = Readonly<{
   migrated: boolean;
   // Cumulative accepted donations, not a balance that drops during settlement.
   donated: bigint;
-  budget: Budget;
+  binding: CampaignBinding;
   // Each receipt is scoped to the same Sui launch, coin type and destination.
   deployment: Receipt;
   dispatch: Receipt;
-  bridge: Receipt;
+  nearDelivery: Receipt;
+  nttDelivery: Receipt;
   lockedPosition: Receipt;
   settlement: Receipt;
   // An unknown control path must block every money-moving operation.
@@ -20,7 +21,8 @@ export type CampaignSnapshot = Readonly<{
 const stages = [
   ["deployment", "prepare"],
   ["dispatch", "dispatch"],
-  ["bridge", "bridge"],
+  ["nearDelivery", "bridge-eth"],
+  ["nttDelivery", "bridge-meme"],
   ["lockedPosition", "provide-liquidity"],
   ["settlement", "settle"],
 ] as const;
@@ -33,9 +35,9 @@ export function nextStep(snapshot: CampaignSnapshot): Stage | "wait" | "halt" {
   if (receipts.includes("conflict") || authority === "mutable") return "halt";
   const gap = receipts.findIndex((value) => value !== "verified");
   if (gap >= 0 && receipts.slice(gap + 1).some((value) => value !== "absent")) return "halt";
-  if (!funding(snapshot.budget, snapshot.donated).funded) return receipts.every((r) => r === "absent") ? "wait" : "halt";
+  if (!funding(snapshot.binding.budget, snapshot.donated).funded) return receipts.every((r) => r === "absent") ? "wait" : "halt";
   if (gap !== 0 && authority !== "sealed") return "wait";
-  if (gap === -1) return "monitor";
+  if (gap === -1) return "complete";
   if (receipts[gap] !== "absent") return "wait";
   return stages[gap]![1];
 }

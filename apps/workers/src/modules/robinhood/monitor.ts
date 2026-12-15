@@ -1,34 +1,19 @@
+import { quoteEthLeg, supportsLaunch, type EthLeg } from "./near.ts";
 import { nextStep, type CampaignSnapshot } from "./plan.ts";
-import { evaluate, type Costs, type Quote } from "./quotes.ts";
-
-type Book = Readonly<{
-  sui: Quote;
-  robinhood: Quote;
-  toSui: Costs;
-  toRobinhood: Costs;
-}>;
 
 export type Watch = Readonly<{
-  coin: string;
-  read: (signal: AbortSignal) => Promise<CampaignSnapshot>;
-  quotes: (signal: AbortSignal) => Promise<Book>;
-  maxAgeMs: number;
+  // Read the approved binding, worker, price floor and delivery evidence together.
+  read: (signal: AbortSignal) => Promise<CampaignSnapshot & { eth: EthLeg }>;
 }>;
 
-/** One dry run per poll. This boundary cannot sign, send transactions or reserve inventory. */
-export async function inspectMarket(watch: Watch, signal: AbortSignal, clock = Date.now) {
+export async function inspectMarket(watch: Watch, signal: AbortSignal, options?: Parameters<typeof quoteEthLeg>[3]) {
   signal.throwIfAborted();
-  const step = nextStep(await watch.read(signal));
+  const snapshot = await watch.read(signal);
   signal.throwIfAborted();
-  if (step !== "monitor") return { step };
-  const { sui, robinhood, toSui, toRobinhood } = await watch.quotes(signal);
-  signal.throwIfAborted();
-  if (sui.market !== "sui" || robinhood.market !== "robinhood" ||
-      watch.coin !== sui.coin || watch.coin !== robinhood.coin) return { step: "halt" as const };
-  const now = clock();
-  return {
-    step,
-    buyOnSui: evaluate(sui, robinhood, toRobinhood, now, watch.maxAgeMs),
-    buyOnRobinhood: evaluate(robinhood, sui, toSui, now, watch.maxAgeMs),
-  };
+  const step = nextStep(snapshot);
+  if (step === "complete" || step === "wait" || step === "halt") return { step };
+  if (!supportsLaunch(snapshot.binding, snapshot.eth)) return { step: "halt" as const };
+  if (step !== "bridge-eth") return { step };
+  const quote = await quoteEthLeg(snapshot.binding, snapshot.eth, signal, options);
+  return { step, quote };
 }
