@@ -71,14 +71,22 @@ async function verifyVestingReads(
   }
   for (const q of [scheduleId, "0x2::sui::SUI", "0x" + "2".padStart(64, "0") + "::sui::SUI"]) {
     const result = await relay(request("GET", "/api/vesting?q=" + encodeURIComponent(q)));
-    assert.equal(result.status, 200, await result.clone().text() + logs.join(""));
+    assert.equal(result.status, 200, (await result.clone().text()) + logs.join(""));
     assert.equal(result.headers.get("cache-control"), "no-store");
-    const page = await result.json() as { schedules: { schedule_id: string; developer: string | null }[]; next: string | null };
-    assert.deepEqual(page.schedules.map(row => row.schedule_id), [scheduleId]);
+    const page = (await result.json()) as {
+      schedules: { schedule_id: string; developer: string | null }[];
+      next: string | null;
+    };
+    assert.deepEqual(
+      page.schedules.map((row) => row.schedule_id),
+      [scheduleId],
+    );
     assert.equal(page.schedules[0]!.developer, null);
     assert.equal(page.next, null);
   }
-  const after = await relay(request("GET", "/api/vesting?q=" + scheduleId + "&after=" + scheduleId));
+  const after = await relay(
+    request("GET", "/api/vesting?q=" + scheduleId + "&after=" + scheduleId),
+  );
   assert.deepEqual(await after.json(), { schedules: [], next: null });
   for (const query of ["", "q=0xabc", "q=SUI&after=no", "q=0x2::sui::SUI!"]) {
     const bad = await relay(request("GET", "/api/vesting?" + query));
@@ -86,11 +94,14 @@ async function verifyVestingReads(
   }
   const largeCoin = "0x" + "9".repeat(64) + "::vesting_fixture::NOVA";
   const first = await relay(request("GET", "/api/vesting?q=" + encodeURIComponent(largeCoin)));
-  const found = await first.json() as { schedules: unknown[]; next: string; aggregate: unknown };
+  const found = (await first.json()) as { schedules: unknown[]; next: string; aggregate: unknown };
   assert.equal(found.schedules.length, 50);
   assert.deepEqual(found.aggregate, { made: true, receives: false, remaining: "5100" });
   const last = await relay(request("GET", "/api/vesting?q=%24NOVA&after=" + found.next));
-  const tail = await last.json() as { schedules: { creator: string; developer: string }[]; next: string | null };
+  const tail = (await last.json()) as {
+    schedules: { creator: string; developer: string }[];
+    next: string | null;
+  };
   assert.equal(tail.next, null);
   assert.equal(tail.schedules.length, 1);
   assert.equal(tail.schedules[0]!.developer, "0x" + "8".repeat(64));
@@ -256,14 +267,16 @@ test(
       [largeCoin, developer],
     );
     await pool.query(
-      `INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,decimals) VALUES($1,'NOVA',6)`, [largeCoin],
+      `INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,decimals) VALUES($1,'NOVA',6)`,
+      [largeCoin],
     );
     await pool.query(
       `INSERT INTO utility_vesting_schedules(schedule_id,kind,coin_type,beneficiary,creator,total,terms,created_checkpoint,created_timestamp_ms,created_digest,applied_checkpoint)
        SELECT '0x'||lpad(to_hex(i),64,'0'),'linear',$1,'0x'||repeat('6',64),
           CASE WHEN i=51 THEN $2 ELSE '0x'||repeat('7',64) END,100,
           '{"start_ms":"0","cliff_ms":"0","period_ms":"1","periods":"100"}'::jsonb,1,1,'synthetic',2
-       FROM generate_series(1,51) i`, [largeCoin, developer],
+       FROM generate_series(1,51) i`,
+      [largeCoin, developer],
     );
     const accountId = randomUUID();
     const address = "0x" + "a".repeat(64);
