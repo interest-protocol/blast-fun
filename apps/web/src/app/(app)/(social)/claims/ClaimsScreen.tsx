@@ -113,7 +113,7 @@ type Read<Data> = Readonly<{ data: Data | undefined; isError: boolean; refetch: 
 
 /** The Blast wallet read the same way: a pending or failed read is never "no creator rights". */
 function walletRead(read: Read<Readonly<{ address: string | null }>>): CreatorWalletRead {
-  if (read.data !== undefined) return { status: "ready", address: read.data.address };
+  if (!read.isError && read.data !== undefined) return { status: "ready", address: read.data.address };
   return read.isError ? { status: "failed", retry: () => void read.refetch() } : { status: "loading" };
 }
 

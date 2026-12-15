@@ -449,7 +449,7 @@ function useCreatorRightsReads({ wallet, account, dependencies, active, claims }
   useEffect(() => settling ? watchClaimSettlement(refresh) : undefined, [settling]);
 
   const { failure, pending, moreFailure, loadingMore, more, retry } = rightsReads(account, wallet, lists);
-  return { rows, address, answered, completed, failure, pending, moreFailure, loadingMore, more, retry, lists };
+  return { rows: wallet.status === "ready" ? rows : [], address, answered, completed, failure, pending, moreFailure, loadingMore, more, retry, lists };
 }
 
 function useListedRights(answeredRows: ReadonlyMap<string, CreatorRow>) {

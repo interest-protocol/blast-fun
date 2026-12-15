@@ -471,6 +471,13 @@ test("verified X caps stay above collapsed fees, merge once with wallet caps and
   assert.equal(rightsButtons().length, 2);
   assert.ok(rightsButtons().every(button => !button.closest("details")));
   assert.doesNotMatch(result.container.textContent ?? "", /could not load creator caps/i);
+  for (const wallet of [{ status: "loading" }, { status: "failed", retry: noop }] as const) {
+    const { container } = await mountRights(t, { wallet: [], account: [], capHeld: false }, { claims, account, wallet });
+    assert.doesNotMatch(container.textContent ?? "", /Wallet required|Set up wallet/);
+    assert.equal(container.querySelector("[data-claim=claim_creator_caps]"), null);
+    if (wallet.status === "loading") assert.ok(container.querySelector('[aria-label="Loading creator caps"]'));
+    else assert.match(container.textContent ?? "", /Creator caps could not load/);
+  }
   const other = await mountRights(t, { wallet: [], account: [], capHeld: false },
     { claims, account, wallet: { status: "ready", address: null } });
   assert.match(other.container.textContent ?? "", /Wallet required/);
