@@ -1,3 +1,4 @@
+import { singleLinearRelease } from "./schedule-display.ts";
 import {
   vestingAmounts,
   isContinuousLinear,
@@ -11,7 +12,8 @@ export type Release = Readonly<{
 }>;
 
 export function isContinuousSchedule(schedule: PublicVesting): boolean {
-  return isContinuousLinear(schedule.terms);
+  const { terms, total } = schedule;
+  return terms.kind === "linear" && isContinuousLinear(terms) && !singleLinearRelease(terms, total);
 }
 
 /** Find the next positive payout, including atom rounding and a cliff between periods. */

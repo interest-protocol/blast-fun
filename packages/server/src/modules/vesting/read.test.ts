@@ -119,3 +119,16 @@ test("unsupported chain object remains a typed failure", async () => {
       error instanceof VestingReadError && error.reason === "unsupported",
   );
 });
+
+test("developer attribution is optional and keeps the same covered wallet scope", async () => {
+  const { reads, queries } = fixture({ indexed: true });
+  await reads.walletVestings(id);
+  await reads.walletVestings(id, { includeDeveloper: true });
+  assert.doesNotMatch(queries[1]!.text, /chain_read_v1.coins/);
+  const query = queries[3]!;
+  assert.match(query.text, /LEFT JOIN chain_read_v1.coins coin ON coin.coin_type=s.coin_type/);
+  assert.match(query.text, /coin.launcher AS developer/);
+  assert.match(query.text, /s.beneficiary=\$1 OR s.creator=\$1/);
+  assert.match(query.text, /c.checkpoint >= s.applied_checkpoint/);
+  assert.deepEqual(query.values, [id]);
+});

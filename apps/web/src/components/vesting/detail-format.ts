@@ -1,6 +1,6 @@
 import { formatVestingAmount } from "@blast/core/modules/vesting/model.ts";
-import { MAX_DATE_MS, vestingDate } from "./schedule-display";
-import { displayVestingAmount } from "./amount-display";
+import { MAX_DATE_MS, vestingDate } from "#web/lib/vesting/schedule-display.ts";
+import { displayVestingAmount } from "#web/lib/vesting/amount-display.ts";
 
 export function exactAmount(
   value: bigint | string,

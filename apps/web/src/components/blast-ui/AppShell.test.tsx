@@ -40,7 +40,7 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
   );
 }
 
-test("the rail is the helmet, Launch, then Home, Swap, Leaderboard and Search, then feedback, theme and the bell at its foot, each named beside its icon", () => {
+test("the rail is the helmet, Launch, then Home, Swap, Leaderboard, Vesting and Search, then feedback, theme and the bell at its foot, each named beside its icon", () => {
   const html = shell();
   const document = new JSDOM(html).window.document;
   const rail = document.querySelector('nav[aria-label="Primary"]')!;
@@ -48,7 +48,7 @@ test("the rail is the helmet, Launch, then Home, Swap, Leaderboard and Search, t
   assert.equal(brand.getAttribute("aria-label"), "Blast home");
   assert.equal(brand.getAttribute("href"), "/");
   assert.equal(brand.textContent, "Blast");
-  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Launch", "Home", "Swap", "Leaderboard", "Search"]);
+  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Launch", "Home", "Swap", "Leaderboard", "Vesting", "Search"]);
   // The open rail's names are decorative: each control keeps its own accessible name, and no tooltip is left.
   assert.ok(places.every((item) => item.classList.contains("navItem") && item.querySelector("svg") && item.querySelector('.navLabel[aria-hidden="true"]')?.textContent === item.getAttribute("aria-label")));
   assert.equal(rail.querySelector("[data-base-ui-tooltip-trigger], [data-popup-open]"), null);

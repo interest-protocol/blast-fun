@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { releaseInterval, scheduleBounds, vestingDate } from "./schedule-display";
+import { releaseInterval, scheduleBounds, vestingDate } from "#web/lib/vesting/schedule-display.ts";
 
 test("release dates keep seconds and milliseconds that are not zero", () => {
   assert.equal(vestingDate("1798806600000"), "2027-01-01 12:30 UTC");

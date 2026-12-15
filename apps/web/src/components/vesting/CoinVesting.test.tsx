@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CoinVestingSummary } from "#web/components/blast-ui/blocks/vesting/CoinVesting.tsx";
+import { VestingList } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
+import { VestingCard } from "#web/components/blast-ui/blocks/vesting/VestingCard.tsx";
+import { row, now } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
+import { JSDOM } from "jsdom";
+
+test("the holder shortcut discloses partial tags and never treats unclaimed funds as locked", () => {
+  const panel = renderToStaticMarkup(<CoinVestingSummary rows={[row, row]} now={now} partial
+    aggregate={{ made: true, receives: false, remaining: "200000000000" }} open={() => undefined} />);
+  const text = JSDOM.fragment(panel).textContent!;
+  assert.match(text, /Tags cover 2 loaded schedules/);
+  assert.match(text, /200K unclaimed/);
+  assert.doesNotMatch(text, /locked|ready/);
+});
+
+test("the public snapshot shows the schedule ID and changes refund and unlock cues on cancellation", () => {
+  const draw = (schedule: typeof row) => JSDOM.fragment(renderToStaticMarkup(
+    <VestingCard schedule={schedule} now={now} symbol="NOVA" />,
+  ));
+  const active = draw(row);
+  assert.equal(active.querySelector("svg")?.getAttribute("viewBox"), "0 0 1200 675");
+  assert.ok(active.querySelector("polyline"));
+  assert.match(active.textContent!, /Irrevocable/);
+  assert.match(active.textContent!, /Next.*in 1 day/);
+  assert.ok(active.querySelector("svg")?.getAttribute("aria-label")?.includes(row.schedule_id));
+  assert.ok(!active.textContent!.includes(row.schedule_id));
+  assert.ok(active.querySelector('svg[aria-label="Public vesting link"] path'));
+  const canceled = draw({ ...row, status: "canceled", refunded: "95000000000" });
+  assert.equal(canceled.querySelector("polyline"), null);
+  assert.match(canceled.textContent!, /Refund95K/);
+  assert.doesNotMatch(canceled.textContent!, /Next|Ready/);
+});
+
+test("coin rows keep the Home artwork and missing artwork uses the same initial as the share card", () => {
+  const absent = { ...row, coin_icon_url: null };
+  const list = (schedule: typeof row) => JSDOM.fragment(renderToStaticMarkup(
+    <VestingList rows={[schedule]} now={now} wallet={null} hidden={false} onCoin />,
+  ));
+  assert.equal(list(row).querySelector("[data-coin-mark] img")?.getAttribute("src"), row.coin_icon_url);
+  assert.equal(list(absent).querySelector("[data-generated] text")?.textContent, "N");
+  const card = JSDOM.fragment(renderToStaticMarkup(<VestingCard schedule={absent} now={now} symbol="NOVA" />));
+  assert.equal(card.querySelector("g[clip-path] text")?.textContent, "N");
+  assert.ok(Array.from(card.querySelectorAll("image")).every(image => image.getAttribute("href")?.startsWith("data:image/")));
+});

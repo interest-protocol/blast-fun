@@ -28,7 +28,7 @@ import { WarmAccountSettingsContext } from "#web/components/social/settings/use-
 import type { PositionPortfolio } from "./ProfilePositions.tsx";
 import { useMutuals } from "#web/components/social/profile/use-profile-data.ts";
 import { mutualsLine } from "#web/components/social/profile/profile-model.ts";
-import { LockIcon } from "#web/components/social/profile/ProfileIcons.tsx";
+import { LockIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { ProfileConnectionCounts } from "./ProfileConnectionCounts";
 import { ProfileFollow } from "./ProfileFollow.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
@@ -85,6 +85,7 @@ function Doors() {
       <KitButtonLink id="profile-link-settings" href="#settings" onClick={openProfileTool} onFocus={warm} onPointerEnter={warm} icon={<GearIcon />} compactOnPhone size="sm" variant="text">Settings</KitButtonLink>
       <KitButtonLink id="profile-link-invites" href="#invites" onClick={openProfileTool} icon={<MailIcon />} compactOnPhone size="sm" variant="text">Invites</KitButtonLink>
       <KitButtonLink id="profile-link-claims" href="#claims" onClick={openProfileTool} icon={<BoltIcon />} compactOnPhone size="sm" variant="text">Claims</KitButtonLink>
+      <KitButtonLink id="profile-link-vesting" href="/vesting" icon={<LockIcon />} compactOnPhone size="sm" variant="text">Vesting</KitButtonLink>
     </>
   );
 }

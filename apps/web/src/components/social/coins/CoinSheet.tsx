@@ -54,7 +54,7 @@ import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { PIN_MAX, pinLabel, pinSort, toggleCoinPin, useCoinPins } from "./coin-pins";
 import styles from "./coins.module.css";
 import { KnowCheckIcon, StarIcon, SwapIcon } from "./CoinPickerIcons";
-import { qrMatrix } from "./qr";
+import { qrMatrix } from "#web/lib/qr.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
