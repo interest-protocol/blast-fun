@@ -79,6 +79,19 @@ export type PhoneQuickBuy = Readonly<{
   onIntent?: () => void;
 }>;
 
+/** The same public preview before and after the board hydrates. */
+export function phoneCoinLink(coin: PhoneCoin) {
+  return {
+    href: coin.href,
+    destinationCoin: coin,
+    destinationSymbol: coin.symbol,
+    "data-early-coin": coin.symbol,
+    "data-early-name": coin.name,
+    "data-early-price": coin.priceUsd ?? undefined,
+    "data-early-cap": coin.marketCap ?? undefined,
+  };
+}
+
 /**
  * The bolt's spoken name, the board's words for each state. A bolt that cannot buy says what the
  * wallet holds: "not enough" on its own leaves a reader to go and look the figure up.

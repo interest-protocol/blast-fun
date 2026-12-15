@@ -13,3 +13,10 @@ export async function loadCoinRenderer() {
 export function loadedCoinRenderer() {
   return ready;
 }
+
+export function warmCoinChart() {
+  // Load the shared renderer only. History and route data still require a destination.
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (connection?.saveData || connection?.effectiveType?.includes("2g")) return;
+  void loadCoinRenderer().catch(() => undefined);
+}

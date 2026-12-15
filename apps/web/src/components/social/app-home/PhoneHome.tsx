@@ -1,5 +1,6 @@
 "use client";
 
+import { endFirstTap } from "#web/lib/first-tap.ts";
 import { useIdlePreparation } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useKitSheetHandle } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
@@ -89,6 +90,7 @@ export type PhoneHomeProps = Readonly<{
  * reads and live streams run.
  */
 export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, home, live, unreadPosts, tap }: PhoneHomeProps) {
+  useEffect(endFirstTap, []);
   const nowMs = useNow(serverNowMs, 30_000);
   // The kept trade is held here, above the tabs; every board updates it through the history it hands back.
   const { history: tradeHistory, kept: keptTrade } = useKeptTrade(useHomeTradeHistory());

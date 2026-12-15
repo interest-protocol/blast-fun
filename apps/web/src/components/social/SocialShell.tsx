@@ -4,10 +4,11 @@ import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profile
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
-import { loadCoinRenderer } from "#web/components/charts/kline/coin-renderer.ts";
+import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useMemo, type ReactNode } from "react";
 
+import { useFirstCoinTap } from "./app-home/use-first-coin-tap";
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useWarmProfile } from "./use-warm-profile";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
@@ -87,15 +88,9 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
   return <ToastProvider><CurveTradeSetupContext value={curveTrade}><PresetPrefsProvider initial={initialPreset}><SocialShellContent {...props} /></PresetPrefsProvider></CurveTradeSetupContext></ToastProvider>;
 }
 
-function warmCoinChart() {
-  // Load the shared renderer only. History and route data still require a destination.
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-  if (connection?.saveData || connection?.effectiveType?.includes("2g")) return;
-  void loadCoinRenderer().catch(() => undefined);
-}
-
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
+  useFirstCoinTap();
   return <RouteFeedback onCoinIntent={warmCoinChart} onBegin={pathname => {
     if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
     warmCoinChart();
