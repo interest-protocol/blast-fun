@@ -1,0 +1,58 @@
+"use client";
+
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import type { CreatorInbox } from "@blast/core/web/contracts/creator-claims.ts";
+import { unwrapApiResult } from "#web/lib/query/client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useSocialViewer } from "../SignInGate";
+import { walletIdentityScope } from "../queries";
+import type { CreatorAccountRead } from "../launch-rewards/LaunchRewards";
+import { fetchCreatorInbox, peekCreatorCommitment } from "./creator-caps-client";
+
+const noToken = async () => null;
+
+/** Discovery is shared across the shell, Notifications and Claims. Only X candidates need provider work. */
+export function useCreatorInbox(accountId: string | null, enabled: boolean, foreground: boolean): CreatorAccountRead {
+  const viewer = useSocialViewer();
+  const client = useAppQueryClient();
+  const session = walletIdentityScope(viewer);
+  const getAccessToken = viewer.getAccessToken ?? noToken;
+  const active = enabled && !!accountId && viewer.signedIn && !viewer.sessionPending;
+  const options = { staleTime: foreground ? 0 : 300_000, refetchOnWindowFocus: true, retry: false } as const;
+  const peek = useQuery({
+    ...options,
+    queryKey: queryKeys.me.creatorNotices(accountId, session, "peek"),
+    enabled: active,
+    queryFn: async ({ signal }) => unwrapApiResult(await peekCreatorCommitment({ getAccessToken, signal })),
+  }, client);
+  const check = active && peek.isSuccess && peek.data.check_assignments;
+  const query = useInfiniteQuery({
+    ...options,
+    queryKey: queryKeys.me.creatorNotices(accountId, session, "inbox"),
+    enabled: check,
+    initialPageParam: null as string | null,
+    queryFn: async ({ signal, pageParam }): Promise<CreatorInbox> =>
+      unwrapApiResult(await fetchCreatorInbox({ getAccessToken, signal }, pageParam)),
+    getNextPageParam: (last: CreatorInbox) => last.next,
+  }, client);
+  if (!active || peek.isPending) return { status: "loading" };
+  if (peek.isError) return { status: "failed", retry: () => void peek.refetch() };
+  const commitment = peek.data.account_commitment;
+  if (!check) return { status: "ready", commitment };
+  const refresh = () => void query.refetch({ cancelRefetch: false });
+  const failed = query.isError && !query.isFetchNextPageError;
+  const pages = failed ? [] : query.data?.pages ?? [];
+  return {
+    status: "ready", commitment,
+    assigned: {
+      state: {
+        status: failed ? "error" : query.isPending ? "loading" : "ready",
+        rows: pages.flatMap(page => page.assigned), next: pages.at(-1)?.next ?? null,
+        loadingMore: query.isFetchingNextPage, failed: query.isError ? "unreachable" : null,
+      },
+      more: () => { if (query.hasNextPage && !query.isFetching) void query.fetchNextPage(); },
+      refresh, retry: refresh,
+    },
+  };
+}

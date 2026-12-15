@@ -1,5 +1,6 @@
 "use client";
 
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useCallback, useRef, type ReactNode } from "react";
@@ -70,6 +71,18 @@ function ClaimAction({
   const inactive = busy || blocked;
   const progress = claimButtonText(view, label, target.kind);
   const progressLabel = ariaLabel ? `${progress} · ${ariaLabel}` : progress;
+  if (target.kind === "claim_creator_caps") {
+    return <>
+      <KitButton size="lg" block={!small} variant={quiet ? "default" : "primary"}
+        aria-label={busy || done ? progressLabel : ariaLabel} aria-describedby={describedBy}
+        data-claim={done ? undefined : target.kind} data-claim-complete={done ? target.kind : undefined}
+        disabled={blocked} loading={busy} loadingLabel={progressLabel}
+        onClick={() => { if (!inactive) claims.run(target); }}>
+        {done ? progress : label}
+      </KitButton>
+      {!small && <ClaimFeedback view={view} />}
+    </>;
+  }
   return (
     <>
       <ButtonBase

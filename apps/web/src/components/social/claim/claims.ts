@@ -98,12 +98,13 @@ export function isCreatorCapsClaimTarget(target: ClaimTarget): target is Creator
 }
 
 /** A launch's creator rights, with the same key wherever it is pressed. */
-export function creatorCapsClaimTarget(launch: Readonly<{ launchId: string; name: string }>): CreatorCapsClaimTarget {
+export function creatorCapsClaimTarget(launch: Readonly<{ launchId: string; name: string }>, expectedWallet?: string): CreatorCapsClaimTarget {
   return {
     key: `creator-caps:${launch.launchId}`,
     kind: CREATOR_CAPS_KIND,
     launchId: launch.launchId,
-    done: { title: "Creator rights claimed", sub: `${launch.name} · its fees are now yours to claim` },
+    ...(expectedWallet && { expectedWallet }),
+    done: { title: "Creator caps claimed", sub: `${launch.name} · Manage fees and coin details` },
   };
 }
 
@@ -223,7 +224,7 @@ export function claimRefusalDescription(code: string): string {
     case "not_creator_recipient":
       return "This launch names another wallet or account as its creator. Nothing was claimed.";
     case "creator_caps_claimed":
-      return "These creator rights were already claimed. Nothing was claimed here.";
+      return "These creator caps were already claimed or reassigned.";
     case "attestation_expired":
       return "Blast's approval for this claim ran out before it was sent. Nothing was claimed. Claim again for a new one.";
     case "claim_conflict":

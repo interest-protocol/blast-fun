@@ -56,7 +56,7 @@ export function CreatorRightsSkeleton({ label, silent = false }: Readonly<{ labe
         <div className={styles.rows}>
           <div className={styles.action}>
             <span className={styles.label}>
-              <Text>Creator rights</Text>
+              <Text>Creator caps</Text>
             </span>
             <div className={styles.control}>
               <div>
