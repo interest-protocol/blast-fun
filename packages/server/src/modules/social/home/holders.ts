@@ -421,6 +421,15 @@ async function insightsOf(db: ReadableDatabase, coin: CoinRow, bounds: Awaited<R
   return { insights: await readCoinInsights(db, coin, bounds, context.nowMs, context.boundedRead) };
 }
 
+function holderPageSize(limit: number, afterRank?: number) {
+  return afterRank === undefined ? limit : limit + 1;
+}
+
+function continuation(count: number, limit: number, afterRank?: number) {
+  if (afterRank === undefined) return {};
+  return { next_rank: count > limit ? afterRank + limit : null };
+}
+
 /** The coin's holders with their figures, or `not_found` when Home lists no such coin (`COIN_SQL`). */
 export async function readHomeHolders(db: ReadableDatabase, coinType: string, limit: number, context: HoldersReadContext): Promise<HomeHoldersPage> {
   const [bounds, asOf, coins] = await Promise.all([readHomeBounds(db, context.nowMs), readAsOf(db), db.read<CoinRow>(COIN_SQL, [coinType])]);
@@ -431,7 +440,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const ledgerKey = ledgerKeyOf(coin);
   const facts = { presale_id: presaleId, pool_id: coin.pool_id, launch_id: coin.launch_id, coin_type: coin.coin_type };
   const [holders, terms, chainSupply, insights] = await Promise.all([
-    readTopHolders(db, [facts], bounds.clockMs, context.afterRank === undefined ? limit : limit + 1, context.afterRank),
+    readTopHolders(db, [facts], bounds.clockMs, holderPageSize(limit, context.afterRank), context.afterRank),
     presaleId !== null && context.terms ? context.terms(presaleId) : Promise.resolve(null),
     chainSupplyOf(coin, context),
     insightsOf(db, coin, bounds, context),
@@ -491,7 +500,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     price_usd: coin.price_usd,
     price_as_of_ms: coin.price_as_of_ms === null ? null : Number(coin.price_as_of_ms),
     holders: positions,
-    ...(context.afterRank === undefined ? {} : { next_rank: page.length > limit ? context.afterRank + limit : null }),
+    ...continuation(page.length, limit, context.afterRank),
     ...insights,
     as_of: asOf,
   };
