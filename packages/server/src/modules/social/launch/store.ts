@@ -3,6 +3,7 @@ import type { LaunchDraftSummary, LaunchPostQuantumDelivery, LaunchPostQuantumTe
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import type { StoredCover } from "@blast/server/modules/social/sales/contracts.ts";
+import type { Prepayment } from "./prepayment.ts";
 import type { PublisherTransaction } from "./post-quantum.ts";
 import { storedCoverOf } from "@blast/server/modules/social/sales/store.ts";
 
@@ -16,6 +17,7 @@ export type LaunchCreatorX = Readonly<{ commitment: Buffer; subject: string }>;
 
 export type LaunchStepPlan = Readonly<{ digest: string; plan: LaunchPublishPlan }>;
 export type PostQuantumPublication = LaunchPostQuantumTerms & Readonly<{
+  prepayment?: Prepayment;
   handoff?: PublisherTransaction;
   delivery?: LaunchPostQuantumDelivery;
 }>;
@@ -426,7 +428,7 @@ export async function deleteLaunchDraft(social: ModuleTransaction<"social">, acc
 }
 
 /** Admit both allowances in the same transaction that pins the worker plan. */
-async function reservePostQuantumPublication(social: ModuleTransaction<"social">, accountId: string): Promise<void> {
+export async function reservePostQuantumPublication(social: ModuleTransaction<"social">, accountId: string): Promise<void> {
   const quota = "social_launch_post_quantum_quota";
   const { rowCount } = await social.write(quota, `INSERT INTO ${quota} (utc_day, used, accounts)
     VALUES ((transaction_timestamp() AT TIME ZONE 'UTC')::date, 1, jsonb_build_object($1::text, 1))
@@ -434,15 +436,31 @@ async function reservePostQuantumPublication(social: ModuleTransaction<"social">
       used = ${quota}.used + 1,
       accounts = jsonb_set(${quota}.accounts, ARRAY[$1::text], to_jsonb(COALESCE((${quota}.accounts->>$1)::int, 0) + 1))
     WHERE ${quota}.used < 10 AND COALESCE((${quota}.accounts->>$1)::int, 0) < 3`, [accountId]);
-  if (!rowCount) {
-    const now = Date.now();
-    const seconds = Math.ceil((86_400_000 - now % 86_400_000) / 1000);
-    throw new SocialRouteError("rate_limited", { retryAfterSeconds: seconds });
+  if (!rowCount) throw quotaExceeded();
+}
+
+function quotaExceeded() {
+  const seconds = Math.ceil((86_400_000 - Date.now() % 86_400_000) / 1000);
+  return new SocialRouteError("rate_limited", { retryAfterSeconds: seconds });
+}
+
+// Do not consume a publish slot for opening or cancelling a wallet prompt.
+export async function checkPostQuantumAllowance(social: ModuleTransaction<"social">, accountId: string) {
+  const { rows } = await social.read(`SELECT 1 FROM social_launch_post_quantum_quota
+    WHERE utc_day = (transaction_timestamp() AT TIME ZONE 'UTC')::date
+    AND (used >= 10 OR COALESCE((accounts->>$1::text)::int, 0) >= 3)`, [accountId]);
+  if (rows.length) throw quotaExceeded();
+}
+
+function assertPrepaymentStep(worker: PostQuantumPublication | undefined, step: LaunchPublishStepKind, replaces: string | null) {
+  if (!worker?.prepayment) return;
+  if (step === "publish_coin" ? replaces !== null : !worker.delivery || worker.prepayment.state !== "paid") {
+    throw new SocialRouteError("draft_conflict");
   }
 }
 
 /** Only the winner is returned to a signer. Every retry returns the same executable bytes. */
-export async function saveLaunchPublication(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, creator: string, fee: LaunchPublication["fee"], step: LaunchPublishStepKind, proposed: LaunchStepPlan, replaces: string | null, creatorX: LaunchCreatorX | null, postQuantum?: LaunchPostQuantumTerms): Promise<LaunchStepPlan> {
+export async function saveLaunchPublication(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, creator: string, fee: LaunchPublication["fee"], step: LaunchPublishStepKind, proposed: LaunchStepPlan, replaces: string | null, creatorX: LaunchCreatorX | null, postQuantum?: PostQuantumPublication): Promise<LaunchStepPlan> {
   const { rows } = await social.read<RawRow>(`${READ_ACTIVE_SQL} FOR UPDATE`, [draftId, accountId]);
   const row = rows[0];
   if (!row) throw new SocialRouteError("not_found");
@@ -450,10 +468,14 @@ export async function saveLaunchPublication(social: ModuleTransaction<"social">,
   const publication: LaunchPublication = row.publication ?? { creator, fee, steps: {}, postQuantum };
   if (publication.creator !== creator || publication.fee !== fee) throw new SocialRouteError("draft_published");
   if (step === "publish_coin" && (publication.postQuantum?.worker !== postQuantum?.worker ||
-    publication.postQuantum?.fee_mist !== postQuantum?.fee_mist)) throw new SocialRouteError("draft_published");
+    Boolean(publication.postQuantum?.prepayment) !== Boolean(postQuantum?.prepayment) || publication.postQuantum?.fee_mist !== postQuantum?.fee_mist)) throw new SocialRouteError("draft_published");
+  assertPrepaymentStep(publication.postQuantum, step, replaces);
   const current = publication.steps[step];
   if (current && (current.digest !== replaces || (step === "publish_coin" && publication.postQuantum?.handoff))) return current;
-  if (step === "publish_coin" && postQuantum) await reservePostQuantumPublication(social, accountId);
+  if (step === "publish_coin" && postQuantum) {
+    const admit = postQuantum.prepayment ? checkPostQuantumAllowance : reservePostQuantumPublication;
+    await admit(social, accountId);
+  }
   const next = { ...publication, steps: { ...publication.steps, [step]: proposed } };
   await social.write(TABLE, `UPDATE ${TABLE}
     SET publication = $3::jsonb, updated_at = clock_timestamp(),
