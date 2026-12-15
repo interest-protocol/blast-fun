@@ -252,6 +252,40 @@ async function prepareTransaction(
   }
 }
 
+async function expireUnsubmittedAttempt(context: SocialRequestContext, stored: Stored) {
+  const reservation = stored.sponsor_reservation_id;
+  if (stored.intent.action !== "create" || !reservation || !context.caller) return false;
+  const now = new Date();
+  if (!(now.getTime() >= Number(stored.expires_at_ms))) return false;
+  return expireUnusedCreation(
+    new PostgresSponsorExecutions(primaryPool()),
+    sponsorAccountKey(context.caller),
+    { sponsor_reservation_id: reservation, digest: stored.digest, sender: stored.sender },
+    now,
+  );
+}
+
+async function reconcileMissingTransaction(context: SocialRequestContext, stored: Stored): Promise<VestingAttempt> {
+  if (await expireUnsubmittedAttempt(context, stored)) {
+    await context.transaction(async db => {
+      await logTransaction(db, entry(stored), {
+        state: "failed", failureCode: "expired", digest: stored.digest,
+      });
+    });
+    return answer(stored, "failed");
+  }
+  const current = await context.transaction(
+    async (db) =>
+      (
+        await db.read<{ state: TransactionRow["state"] }>(
+          `SELECT state FROM social_transactions WHERE tx_id=$1`,
+          [stored.request_id],
+        )
+      ).rows[0],
+  );
+  return answer(stored, current?.state ?? "submitted");
+}
+
 export async function settleVesting(
   context: SocialRequestContext,
   stored: Stored,
@@ -266,30 +300,7 @@ export async function settleVesting(
         return null;
       throw error;
     });
-  if (result === null) {
-    const reservation = stored.sponsor_reservation_id;
-    if (stored.intent.action === "create" && reservation && context.caller &&
-        Date.now() >= Number(stored.expires_at_ms) &&
-        await expireUnusedCreation(new PostgresSponsorExecutions(primaryPool()), sponsorAccountKey(context.caller),
-          { sponsor_reservation_id: reservation, digest: stored.digest, sender: stored.sender }, new Date())) {
-      await context.transaction(async db => {
-        await logTransaction(db, entry(stored), {
-          state: "failed", failureCode: "expired", digest: stored.digest,
-        });
-      });
-      return answer(stored, "failed");
-    }
-    const current = await context.transaction(
-      async (db) =>
-        (
-          await db.read<{ state: TransactionRow["state"] }>(
-            `SELECT state FROM social_transactions WHERE tx_id=$1`,
-            [stored.request_id],
-          )
-        ).rows[0],
-    );
-    return answer(stored, current?.state ?? "submitted");
-  }
+  if (result === null) return reconcileMissingTransaction(context, stored);
   const executed = result.Transaction ?? result.FailedTransaction;
   if (
     normalizeSuiAddress(executed.transaction!.sender!) !== stored.sender ||
