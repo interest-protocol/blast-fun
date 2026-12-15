@@ -71,12 +71,6 @@ async function checkPortfolioHeader(page, id) {
     const box = await page.locator('[data-header-balance="ready"]').boundingBox();
     if (!box || Math.abs(box.width - 148) > 3) throw new Error('Unexpected portfolio dimensions ' + JSON.stringify(box));
   } else {
-    const fits = await page.locator('header .mp').evaluate(button => {
-      const amount = button.querySelector('.mp-v');
-      const move = button.querySelector('.mp-d');
-      return amount.scrollWidth <= amount.clientWidth && move.getBoundingClientRect().top >= button.getBoundingClientRect().bottom;
-    });
-    if (!fits) throw new Error('The long phone balance must displace the percentage before it truncates');
     await checkPhoneWallet(page);
   }
 }
@@ -85,6 +79,17 @@ async function checkPhoneWallet(page) {
   const wallet = page.locator('header [data-header-wallet]');
   for (const width of [320, 360, 361, 373, 375, 390]) {
     await page.setViewportSize({ width, height: 844 });
+    const fits = await page.locator('header .mp').evaluate(button => {
+      const box = button.getBoundingClientRect();
+      const amount = button.querySelector('.mp-v');
+      const move = button.querySelector('.mp-d');
+      return [amount, move].every(part => {
+        const bounds = part.getBoundingClientRect();
+        return bounds.width > 0 && bounds.height > 0 && part.scrollWidth <= part.clientWidth
+          && bounds.left >= box.left && bounds.right <= box.right && bounds.top >= box.top && bounds.bottom <= box.bottom;
+      });
+    });
+    if (!fits) throw new Error('Clipped phone portfolio value or 24h change at ' + width + 'px');
     const legible = await wallet.evaluate(button => {
       const label = button.querySelector('[data-ui-label] > span');
       const chevron = button.querySelector('[data-ui-chevron]');
