@@ -114,7 +114,7 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
     if (remember && displayed.range === "all" && choice.range !== "all") overrides.current.set("all", displayed.interval);
     const next = resolve(choice, remember);
     if (remember && live && next.range === controls.range && next.range !== "live") overrides.current.set(next.range, next.interval);
-    if (remember && compact && next.range !== "live") saveChartControls(controls, next, live);
+    if (remember && compact && next.range !== "live") saveChartControls(displayed, next, live);
     setControls(next);
     // An automatic step is not the viewer's choice: it stays out of the URL, so a reload or a shared link decides again.
     if (!remember) return next;

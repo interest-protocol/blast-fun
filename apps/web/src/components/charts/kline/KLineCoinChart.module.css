@@ -87,6 +87,11 @@
   .readout[data-no-trades] .readoutVolume { display: none; }
 }
 
+/* The last-price tag already carries Last. Leave it clear when the newest candle is the high. */
+@container (max-width: 360px) {
+  .readout[data-history-range] > :nth-child(3):not(:last-child) { display: none; }
+}
+
 @container (max-width: 345px) {
   .readout[data-latest-bar] .readoutPrices > :is(:nth-child(2), :nth-child(3)) { display: none; }
 }
