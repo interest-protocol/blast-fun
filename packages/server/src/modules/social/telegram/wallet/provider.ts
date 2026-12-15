@@ -37,7 +37,7 @@ const walletSchema = z.object({
 
 const autoWallet = walletSchema.extend({
   additional_signers: z.tuple([
-    z.object({ signer_id: id, override_policy_ids: z.tuple([id]) }),
+    z.object({ signer_id: id, override_policy_ids: z.array(id).max(1).optional() }),
   ]),
 });
 const primaryWallet = walletSchema.extend({
@@ -190,7 +190,9 @@ export function createProvider({
     return { address: wallet.address, walletId: wallet.id };
   }
 
-  async function verifyAutoGrant(target: z.infer<typeof enrollment>, ownerId: string) {
+  async function verifyPolicy(target: z.infer<typeof enrollment>, ownerId: string) {
+    if (target.supervised) return;
+    if (!target.policyId || !target.expiresAtMs) return invalid();
     const remaining = target.expiresAtMs - Date.now();
     if (remaining <= 0 || remaining > maxAutoLifetimeMs) return invalid();
     const policy = z.object({
@@ -222,6 +224,10 @@ export function createProvider({
         }),
       ]),
     });
+    if (!policy.safeParse(await request("policies/" + target.policyId)).success) return invalid();
+  }
+
+  async function verifyAutoGrant(target: z.infer<typeof enrollment>, ownerId: string) {
     const server = z.object({
       id: z.literal(target.signerId),
       authorization_threshold: z.literal(1),
@@ -229,15 +235,15 @@ export function createProvider({
       authorization_keys: z.tuple([z.object({ public_key: z.string().max(2048).regex(/\S/) })]),
       key_quorum_ids: z.array(z.unknown()).length(0).optional(),
     });
-    const [rules, quorum] = await Promise.all([
-      request("policies/" + target.policyId),
+    const [quorum] = await Promise.all([
       request("key_quorums/" + target.signerId),
+      verifyPolicy(target, ownerId),
     ]);
     const signer = server.safeParse(quorum).data;
     if (
-      !policy.safeParse(rules).success || !signer ||
+      !signer ||
       createHash("sha256").update(signer.authorization_keys[0].public_key).digest("hex") !== target.signerKeyHash ||
-      Date.now() >= target.expiresAtMs
+      (target.expiresAtMs !== null && Date.now() >= target.expiresAtMs)
     ) {
       return invalid();
     }
@@ -260,13 +266,13 @@ export function createProvider({
     }
     const value = await request("wallets/ext_wal_" + externalId + "?include_archived=true");
     if (value === null) return null;
-    // Disjoint cases: exactly one scoped signer, or the original zero-signer wallet.
+    // Disjoint cases: exactly one expected signer, or the original zero-signer wallet.
     const delegated = autoWallet.safeParse(value).data;
     const wallet = delegated ?? walletSchema.safeParse(value).data;
     const signer = delegated?.additional_signers[0];
     if (
       !wallet || wallet.address !== target.address || wallet.owner_id === target.signerId ||
-      (signer && (signer.signer_id !== target.signerId || signer.override_policy_ids[0] !== target.policyId))
+      (signer && (signer.signer_id !== target.signerId || (signer.override_policy_ids?.[0] ?? null) !== target.policyId))
     ) {
       return invalid();
     }

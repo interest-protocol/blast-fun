@@ -120,7 +120,7 @@ export function createOwnerBuyStore(
   function keys(link: TelegramLink) {
     if (!target || !targetHash) return null;
     if (isAuto && (!grant || grant.launchId !== target.launchId || grant.coinType !== target.coinType ||
-        grant.expiresAtMs <= Date.now() || grant.grantHash !== hash(link.grantId).toString("hex"))) return null;
+        (grant.expiresAtMs !== null && grant.expiresAtMs <= Date.now()) || grant.grantHash !== hash(link.grantId).toString("hex"))) return null;
     const params = ownerKeys(link);
     return params && [...params, targetHash];
   }
@@ -184,7 +184,7 @@ export function createOwnerBuyStore(
     const parsed = intentSchema.safeParse(intent);
     if (!parsed.success || !target || !isValidTransactionDigest(digest)) return false;
     const order = parsed.data;
-    if (grant && (order.walletAddress !== grant.address || order.expiresAtMs > grant.expiresAtMs)) return false;
+    if (grant && (order.walletAddress !== grant.address || (grant.expiresAtMs !== null && order.expiresAtMs > grant.expiresAtMs))) return false;
     if (!sameTerms(order.terms, terms) || order.mainAddress !== link.address ||
         order.launchId !== target.launchId || order.coinType !== target.coinType)
       return false;
@@ -209,7 +209,7 @@ export function createOwnerBuyStore(
   async function claim(link: TelegramLink, id: string, digest: string, sessionDeadline: number) {
     if (!Number.isSafeInteger(sessionDeadline) || Date.now() >= sessionDeadline) return false;
     if (!target || !socialRequestIdSchema.safeParse(id).success || !isValidTransactionDigest(digest)) return false;
-    const deadline = grant ? Math.min(grant.expiresAtMs, sessionDeadline) : sessionDeadline;
+    const deadline = grant?.expiresAtMs ? Math.min(grant.expiresAtMs, sessionDeadline) : sessionDeadline;
     return append(link, `INSERT INTO ${table}
         (account_id, id, phase, bot_id, grant_id, owner_hash, target_hash, wallet_address, digest)
       SELECT r.account_id, r.id, 'submitted', r.bot_id, r.grant_id, r.owner_hash, r.target_hash, r.wallet_address, b.digest
