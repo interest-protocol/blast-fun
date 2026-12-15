@@ -126,6 +126,9 @@
         "sell"
       ],
       "additionalProperties": false
+    },
+    "withdrawal_undo": {
+      "type": "boolean"
     }
   },
   "additionalProperties": false

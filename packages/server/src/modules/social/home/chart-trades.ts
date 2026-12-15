@@ -40,7 +40,7 @@ import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 const TRADE_KINDS = ["trade_buy", "trade_sell"] as const;
 const MS = z.string().regex(/^(0|[1-9][0-9]{0,15})$/).transform(Number);
 
-export type ChartTradesQuery = Readonly<{ coinType: string; fromMs: number; toMs: number; minUsd: number; creator?: true }>;
+export type ChartTradesQuery = Readonly<{ coinType: string; fromMs: number; toMs: number; minUsd: number; signals?: true; creator?: true }>;
 
 function single(params: URLSearchParams, name: string): string | null {
   const values = params.getAll(name);
@@ -61,11 +61,14 @@ export function parseChartTradesQuery(params: URLSearchParams, mine = false): Ch
   const rawCreator = single(params, HOME_CREATOR_TRADES_PARAM);
   if (rawCreator !== null && (mine || rawCreator !== "1")) throw new SocialRouteError("invalid_parameter", { extra: { parameter: HOME_CREATOR_TRADES_PARAM } });
   const creator = rawCreator !== null;
+  const signals = single(params, "signals");
+  if (signals !== null && (!creator || signals !== "1"))
+    throw new SocialRouteError("invalid_parameter", { extra: { parameter: "signals" } });
   const rawMin = single(params, "min_usd");
   if ((mine || creator) && rawMin !== null) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "min_usd" } });
   const minUsd = rawMin === null ? HOME_BIG_TRADE_USD
     : socialParameter(z.string().regex(/^[1-9][0-9]{0,8}$/).transform(Number).pipe(z.number().min(HOME_BIG_TRADE_USD)), rawMin, "min_usd");
-  return { coinType, fromMs, toMs, minUsd, ...(creator ? { creator: true } : {}) };
+  return { coinType, fromMs, toMs, minUsd, ...(signals ? { signals: true as const } : {}), ...(creator ? { creator: true } : {}) };
 }
 
 /**
@@ -120,6 +123,36 @@ export const COIN_CREATOR_SQL = `SELECT CASE WHEN c.tracked_pool_only THEN NULL 
     AND c.sale_token = $1
   LIMIT 1`;
 assertChainReadThroughViews(COIN_CREATOR_SQL);
+
+// Funding a vesting moves coins too. Exclude its entire digest, ambiguous
+// custody and trades before classifying a direct outgoing transfer.
+export const DEV_SIGNALS_SQL = `SELECT kind,ts::float8 AS timestamp_ms,digest,schedule_id FROM (
+    WITH coverage AS (
+      SELECT least(checkpoint,$5::bigint) cp,first_checkpoint FROM chain_read_v1.projection_coverage
+      WHERE network='mainnet' AND pipeline='vesting' AND fault_checkpoint IS NULL AND checkpoint IS NOT NULL AND first_checkpoint IS NOT NULL
+    )
+    (SELECT 'vest' AS kind,s.created_timestamp_ms AS ts,s.created_digest AS digest,s.schedule_id
+     FROM chain_read_v1.utility_vesting_schedules s CROSS JOIN coverage c
+     WHERE s.coin_type=$1 AND s.creator=$2 AND s.created_checkpoint BETWEEN c.first_checkpoint AND c.cp
+       AND s.created_timestamp_ms>$3 AND s.created_timestamp_ms<=$4
+     ORDER BY s.created_timestamp_ms DESC,s.schedule_id LIMIT 100)
+    UNION ALL
+    (SELECT 'transfer',m.timestamp_ms,m.digest,NULL::text
+     FROM chain_read_v1.blast_pnl_receipt_movements m CROSS JOIN coverage c
+     JOIN chain_read_v1.blast_pnl_receipt_coverage r ON r.coin_type=$1
+     WHERE m.owner=$2 AND m.coin_type=$1 AND m.sent>0 AND m.received=0
+       AND m.counterparty IS NOT NULL AND m.counterparty<>m.owner AND NOT m.custody_ambiguous
+       AND r.through_checkpoint IS NOT NULL AND r.first_checkpoint IS NOT NULL
+       AND m.checkpoint BETWEEN greatest(r.first_checkpoint,c.first_checkpoint) AND least(r.through_checkpoint,c.cp)
+       AND m.timestamp_ms>$3 AND m.timestamp_ms<=$4
+       AND NOT EXISTS (SELECT 1 FROM chain_read_v1.utility_vesting_schedules s
+         WHERE s.coin_type=$1 AND s.created_checkpoint=m.checkpoint AND s.created_digest=m.digest)
+       AND NOT EXISTS (SELECT 1 FROM chain_read_v1.activity a WHERE a.coin_type=$1
+         AND a.checkpoint=m.checkpoint AND a.digest=m.digest AND a.kind IN ('trade_buy','trade_sell'))
+     GROUP BY m.timestamp_ms,m.digest ORDER BY m.timestamp_ms DESC,m.digest LIMIT 100)
+  ) AS signals
+  ORDER BY ts DESC,digest,schedule_id`;
+assertChainReadThroughViews(DEV_SIGNALS_SQL);
 
 type ChartRow = Readonly<{
   checkpoint: string;
@@ -176,5 +209,9 @@ export async function readChartTrades(
     usd: row.usd,
     actor: actorOf({ account_id: row.account_id, wallet: row.actor }, people.identities),
   }));
-  return { ...empty(rows.length > HOME_CHART_TRADES_MAX), trades };
+  const page = { ...empty(rows.length > HOME_CHART_TRADES_MAX), trades };
+  if (!query.creator || !query.signals || !creator) return page;
+  const signals = await db.read<NonNullable<HomeChartTradesPage["signals"]>[number]>(
+    DEV_SIGNALS_SQL, [query.coinType, creator, query.fromMs, toMs, bounds.marketCheckpoint]);
+  return { ...page, signals: signals.rows };
 }

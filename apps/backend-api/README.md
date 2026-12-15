@@ -537,3 +537,26 @@ suppress the address.
    `smart-money` row of `social_worker_state` in one transaction. Restart
    and verify coverage again. To roll back, remove API consumers and stop
    the new worker before reverting the app migration and then the view.
+
+## Post-quantum launch payments
+
+Deploy the additive API first. Clients that send `prepay: true` on the
+`post_quantum` step get a server-built transfer for the quoted worker fee.
+The creator signs it and repeats the step. The server verifies the saved
+digest before it spends worker gas. Draft reads with `prepay=1` expose
+`payment_state`. A paid draft owes no worker fee at final launch.
+
+Keep `LAUNCH_POST_QUANTUM_REQUIRE_PREPAYMENT=false` until the production web
+client supports this flow. Then set it to `true` on every API instance to
+block new pay-at-launch plans. While it is false, old clients can still
+start a worker publication without paying first. Existing legacy plans
+retain their original terms. Ordinary wallet launches are unchanged.
+
+Keep the worker signer and a gas reserve available while payments, delivery
+or refunds are pending. A recovery pass leases up to five drafts each minute.
+It retries the same digest after ambiguous results. A confirmed failed or
+provably expired publication, or a full quota at payment confirmation, returns
+the publishing fee to the original creator. The creator covers network gas.
+Successful publication commits the fee even if the creator leaves before
+final launch. Monitor `social.launch` recovery retries and sweep failures.
+Drain pending handoffs before retiring a worker or changing package families.

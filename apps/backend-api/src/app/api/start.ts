@@ -1,3 +1,4 @@
+import { recoverLaunchPayments } from "@blast/server/modules/social/launch/runtime.ts";
 import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import { configuredRedis } from "@blast/core/lib/redis.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
@@ -104,6 +105,22 @@ export function startBackend() {
         ).pipe(
           Effect.uninterruptible,
           Effect.andThen(Effect.sleep("1 second")),
+          Effect.forever,
+          Effect.forkScoped,
+        );
+      }
+      if (config.runtime.launchPostQuantum) {
+        yield* Effect.sleep("1 minute").pipe(
+          Effect.andThen(
+            Effect.promise(() =>
+              recoverLaunchPayments().catch(() =>
+                observeMetric("social.launch", {
+                  operation: "prepayment_sweep",
+                  outcome: "failed",
+                }),
+              ),
+            ),
+          ),
           Effect.forever,
           Effect.forkScoped,
         );

@@ -207,6 +207,7 @@ export const launchDraftResponseSchema = launchDraftSummarySchema.omit({ name: t
   /** The coin already exists on chain: the draft can only finish its launch, never be reset or abandoned. */
   coin_published: z.literal(true).optional(),
   post_quantum: launchPostQuantumTermsSchema.optional(),
+  payment_state: z.enum(["legacy", "waiting", "paid", "refunding", "refunded"]).optional(),
   publishing: z.boolean(), cover: createDraftResponseSchema.shape.cover,
   published_launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN).nullable(),
   issues: z.array(z.strictObject({
