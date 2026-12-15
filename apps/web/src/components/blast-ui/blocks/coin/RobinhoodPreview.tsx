@@ -1,6 +1,6 @@
 "use client";
 
-import { contribute, funding, PILOT, TARGET, USDC } from "@blast/core/modules/robinhood/campaign.ts";
+import { contribute, funding, type CampaignBinding } from "@blast/core/modules/robinhood/campaign.ts";
 import { useRobinhoodCampaign } from "#web/modules/launchpad-coin/use-robinhood-campaign.ts";
 import { useState } from "react";
 import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
@@ -8,6 +8,17 @@ import { LoadingIndicator } from "../../LoadingIndicator.tsx";
 import { ProgressBar } from "../../ProgressBar.tsx";
 import styles from "./RobinhoodPreview.module.css";
 
+type DisplayTerms = {
+  payment: Pick<CampaignBinding["payment"], "symbol" | "decimals">;
+  budget: CampaignBinding["budget"];
+};
+
+// Example values only. Released campaigns read their own independently checked snapshot.
+const USDC = 1_000_000n;
+export const exampleTerms = {
+  payment: { symbol: "USDC", decimals: 6 },
+  budget: { minimum: USDC, liquidity: 200n * USDC, trading: 100n * USDC, serviceFee: 25n * USDC },
+};
 const EMPTY = 0n;
 const PRESETS = [USDC, 5n * USDC, 25n * USDC];
 
@@ -20,15 +31,17 @@ export function RobinhoodEntry({ enabled, launchId }: Readonly<{ enabled?: boole
   );
 }
 
-function amount(atoms: bigint) {
-  const fraction = (atoms % USDC).toString().padStart(6, "0").replace(/0+$/, "");
-  return String(atoms / USDC) + (fraction ? "." + fraction : "");
+function amount(atoms: bigint, decimals = 6) {
+  const unit = 10n ** BigInt(decimals);
+  const fraction = (atoms % unit).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return String(atoms / unit) + (fraction ? "." + fraction : "");
 }
 
 /** Rehearse a community campaign without connecting a wallet or moving funds. */
 export function RobinhoodPreview({ symbol, initial = EMPTY }: Readonly<{ symbol: string; initial?: bigint }>) {
   const [raised, setRaised] = useState(initial);
-  const { remaining, funded, percent } = funding(raised);
+  const { budget } = exampleTerms;
+  const { remaining, funded, percent, target } = funding(budget, raised);
   const steps = PRESETS.filter((n) => n < remaining);
   return (
     <section className={styles.campaign} aria-label="Robinhood Chain preview">
@@ -37,13 +50,13 @@ export function RobinhoodPreview({ symbol, initial = EMPTY }: Readonly<{ symbol:
         <p>Simulation only. No funds move.</p>
       </div>
       <div className={styles.progress}>
-        <strong aria-live="polite">{amount(raised)} / {amount(TARGET)} USDC</strong>
+        <strong aria-live="polite">{amount(raised)} / {amount(target)} USDC</strong>
         <ProgressBar pct={percent} label="Simulated donations" />
       </div>
       <dl>
-        <div><dt>Locked liquidity</dt><dd>{amount(PILOT.coin + PILOT.weth)} USDC</dd></div>
-        <div><dt>Arbitrage capital</dt><dd>{amount(PILOT.inventory)} USDC</dd></div>
-        <div><dt>Service fee on launch</dt><dd>{amount(PILOT.service)} USDC</dd></div>
+        <div><dt>Locked liquidity</dt><dd>{amount(budget.liquidity)} USDC</dd></div>
+        <div><dt>Arbitrage capital</dt><dd>{amount(budget.trading)} USDC</dd></div>
+        <div><dt>Service fee on launch</dt><dd>{amount(budget.serviceFee)} USDC</dd></div>
       </dl>
       <p>Donations are final, even if the pool never launches. Donors receive no shares or trading profits.</p>
       {funded ? (
@@ -51,11 +64,11 @@ export function RobinhoodPreview({ symbol, initial = EMPTY }: Readonly<{ symbol:
       ) : (
         <div className={styles.actions} role="group" aria-label="Simulate a USDC donation">
           {steps.map((n) => (
-            <KitButton key={String(n)} type="button" size="lg" onClick={() => setRaised(contribute(raised, n))}>
+            <KitButton key={String(n)} type="button" size="lg" onClick={() => setRaised(contribute(budget, raised, n))}>
               +{amount(n)}
             </KitButton>
           ))}
-          <KitButton type="button" size="lg" variant="primary" onClick={() => setRaised(contribute(raised, remaining))}>
+          <KitButton type="button" size="lg" variant="primary" onClick={() => setRaised(contribute(budget, raised, remaining))}>
             Simulate +{amount(remaining)}
           </KitButton>
         </div>
@@ -67,19 +80,22 @@ export function RobinhoodPreview({ symbol, initial = EMPTY }: Readonly<{ symbol:
   );
 }
 
-function fundingMessage(state: "funded" | "funding") {
-  return state === "funded" ? "Funded. Waiting for verified liquidity." : "Donations are disabled.";
+function fundingMessage(state: "funded" | "funding" | "dispatched") {
+  if (state === "dispatched") return "Worker paid. Waiting for verified liquidity.";
+  return state === "funded" ? "Funded. Waiting for the worker." : "Donations are disabled.";
 }
 
-export function RobinhoodPanel({ launchId, symbol, released, result, failed, refreshing, refresh }: Readonly<{
+export function RobinhoodPanel({ launchId, symbol, released, terms, result, failed, refreshing, refresh }: Readonly<{
   launchId: string;
   symbol: string;
   released: boolean;
-  result?: { state: "funded" | "funding"; raised: bigint } | { state: "settled"; raised: bigint; token: string; pool: string };
+  terms?: DisplayTerms;
+  result?: { state: "funded" | "funding" | "dispatched"; raised: bigint } | { state: "settled"; raised: bigint; token: string; pool: string };
   failed?: boolean;
   refreshing?: boolean;
   refresh?: () => void;
 }>) {
+  const progress = result && terms ? funding(terms.budget, result.raised) : undefined;
   return (
     <section className={styles.page} aria-label="Robinhood Chain">
       <KitButtonLink href={"/coin/" + launchId} variant="text" prefetch={false}>Back to {symbol}</KitButtonLink>
@@ -87,11 +103,11 @@ export function RobinhoodPanel({ launchId, symbol, released, result, failed, ref
       <p>Fund a second pool for {symbol}. The original Sui liquidity stays in place.</p>
       {!released ? <RobinhoodPreview key={launchId} symbol={symbol} /> : (
         <>
-          {failed ? <p role="alert">Couldn’t verify this campaign. Try again.</p> : !result ?
+          {failed || !terms ? <p role="alert">Couldn’t verify this campaign. Try again.</p> : !result || !progress ?
             <LoadingIndicator label="Checking the Sui vault" /> : (
               <>
-                <ProgressBar pct={funding(result.raised).percent} label="Vault funding" />
-                <p>{amount(result.raised)} / {amount(TARGET)} USDC</p>
+                <ProgressBar pct={progress.percent} label="Vault funding" />
+                <p>{amount(result.raised, terms.payment.decimals)} / {amount(progress.target, terms.payment.decimals)} {terms.payment.symbol}</p>
                 {result.state === "settled" ? (
                   <dl><dt>Robinhood token</dt><dd>{result.token}</dd><dt>Pool</dt><dd>{result.pool}</dd></dl>
                 ) : <p>{fundingMessage(result.state)}</p>}
@@ -105,7 +121,7 @@ export function RobinhoodPanel({ launchId, symbol, released, result, failed, ref
 }
 
 export function RobinhoodCampaign({ launchId, symbol }: Readonly<{ launchId: string; symbol: string }>) {
-  const { query, released } = useRobinhoodCampaign(launchId);
-  return <RobinhoodPanel launchId={launchId} symbol={symbol} released={released} result={query.data}
+  const { query, released, binding } = useRobinhoodCampaign(launchId);
+  return <RobinhoodPanel launchId={launchId} symbol={symbol} released={released} terms={binding} result={query.data}
     failed={query.isError} refreshing={query.isFetching} refresh={() => void query.refetch()} />;
 }

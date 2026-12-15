@@ -1,5 +1,5 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { RobinhoodCampaign, RobinhoodEntry, RobinhoodPanel, RobinhoodPreview } from "./RobinhoodPreview.tsx";
+import { exampleTerms, RobinhoodCampaign, RobinhoodEntry, RobinhoodPanel, RobinhoodPreview } from "./RobinhoodPreview.tsx";
 
 const examples: KitExample[] = [
   {
@@ -14,42 +14,51 @@ const examples: KitExample[] = [
     title: "Checking the vault",
     frame: "both",
     height: 640,
-    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released refreshing />,
+    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released terms={exampleTerms} refreshing />,
   },
   {
     id: "robinhood-failed",
     title: "Unavailable vault",
     frame: "both",
     height: 640,
-    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released failed />,
+    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released terms={exampleTerms} failed />,
   },
   {
     id: "robinhood-funding",
     title: "Partially funded",
     frame: "both",
     height: 640,
-    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released result={{ state: "funding", raised: 123_450_000n }} />,
+    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released terms={exampleTerms} result={{ state: "funding", raised: 123_450_000n }} />,
   },
   {
     id: "robinhood-refresh",
     title: "Refreshing a balance",
     frame: "both",
     height: 640,
-    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released refreshing result={{ state: "funding", raised: 123_450_000n }} />,
+    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released terms={exampleTerms} refreshing result={{ state: "funding", raised: 123_450_000n }} />,
   },
   {
     id: "robinhood-settled",
     title: "Verified pool",
     frame: "both",
     height: 640,
-    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released result={{ state: "settled", raised: 325_000_000n, token: "0x" + "2".repeat(40), pool: "0x" + "3".repeat(40) }} />,
+    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released terms={exampleTerms} result={{ state: "settled", raised: 325_000_000n, token: "0x" + "2".repeat(40), pool: "0x" + "3".repeat(40) }} />,
   },
   {
     id: "robinhood-pending",
     title: "Awaiting verified liquidity",
     frame: "both",
     height: 480,
-    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released result={{ state: "funded", raised: 325_000_000n }} />,
+    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released terms={exampleTerms} result={{ state: "funded", raised: 325_000_000n }} />,
+  },
+  {
+    id: "robinhood-dispatched",
+    title: "Worker paid with wrapped ETH",
+    frame: "both",
+    height: 480,
+    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released
+      terms={{ payment: { symbol: "WETH", decimals: 8 }, budget: { minimum: 1n, liquidity: 2_000_000_000n, trading: 0n, serviceFee: 100n } }}
+      result={{ state: "dispatched", raised: 2_000_000_100n }} />,
   },
   {
     id: "robinhood-empty",

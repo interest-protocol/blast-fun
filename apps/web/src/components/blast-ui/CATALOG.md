@@ -938,6 +938,7 @@ Rehearse a community campaign without connecting a wallet or moving funds.
 | `robinhood-refresh` | Refreshing a balance | both |
 | `robinhood-settled` | Verified pool | both |
 | `robinhood-pending` | Awaiting verified liquidity | both |
+| `robinhood-dispatched` | Worker paid with wrapped ETH | both |
 | `robinhood-empty` | Simulate donations | both |
 | `robinhood-final` | Last fraction of a USDC | both |
 | `robinhood-funded` | Simulation funded | both |

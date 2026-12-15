@@ -1,44 +1,50 @@
-/** Unpublished pilot terms. All amounts are Sui USDC atoms. */
-export const USDC = 1_000_000n;
-export const PILOT = Object.freeze({
-  coin: 100n * USDC,
-  weth: 100n * USDC,
-  inventory: 100n * USDC,
-  service: 25n * USDC,
-});
-export const TARGET = PILOT.coin + PILOT.weth + PILOT.inventory + PILOT.service;
+/** All amounts use the campaign payment coin's smallest unit. */
+export type Budget = Readonly<{
+  minimum: bigint;
+  liquidity: bigint;
+  trading: bigint;
+  serviceFee: bigint;
+}>;
 
-export function funding(raised: bigint) {
-  if (raised < 0n || raised > TARGET) throw new RangeError("Invalid campaign balance");
-  const remaining = TARGET - raised;
+export function funding(budget: Budget, raised: bigint) {
+  const { minimum, liquidity, trading, serviceFee } = budget;
+  const target = liquidity + trading + serviceFee;
+  if (liquidity <= 0n || trading < 0n || serviceFee < 0n || minimum <= 0n || minimum > target ||
+      target >= 1n << 64n || raised < 0n || raised > target) throw new RangeError("Invalid campaign balance");
+  const remaining = target - raised;
   return {
+    target,
     remaining,
-    minimum: remaining < USDC ? remaining : USDC,
-    percent: Number(raised * 10_000n / TARGET) / 100,
+    minimum: remaining < minimum ? remaining : minimum,
+    percent: Number(raised * 10_000n / target) / 100,
     funded: remaining === 0n,
   };
 }
 
-/** Never silently change what a donor agreed to spend, even on a competing last deposit. */
-export function contribute(raised: bigint, amount: bigint): bigint {
-  const { remaining, minimum, funded } = funding(raised);
+export function contribute(budget: Budget, raised: bigint, amount: bigint): bigint {
+  const { remaining, minimum, funded } = funding(budget, raised);
   if (funded || amount < minimum || amount > remaining) throw new RangeError("Invalid donation");
   return raised + amount;
 }
 
-/** A release pins both the original package and exact shared object for each market.
- * Never accept a donation destination from a URL, wallet payload or API response.
- */
+/** Release only independently checked campaign snapshots. Never use URL or wallet supplied recipients. */
 export type CampaignBinding = Readonly<{
   launchId: string;
   meme: string;
   packageId: string;
   vaultId: string;
   campaignId: string;
+  registryId: string;
+  payment: Readonly<{ type: string; symbol: string; decimals: number }>;
+  budget: Budget;
+  quoteToken: string;
+  worker: string;
+  verifier: string;
+  treasury: string;
 }>;
 
 export const releasedCampaigns: readonly CampaignBinding[] = Object.freeze([]);
 
 export type CampaignStatus =
-  | { state: "funding" | "funded"; raised: string }
+  | { state: "funding" | "funded" | "dispatched"; raised: string }
   | { state: "settled"; raised: string; token: string; pool: string; evidence: string };
