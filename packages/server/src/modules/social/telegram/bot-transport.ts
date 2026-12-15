@@ -25,6 +25,10 @@ class PollUnavailable extends BotError {
   }
 }
 
+export function telegramRetryDelay(error: unknown): number {
+  return error instanceof PollUnavailable ? Math.max(60_000, error.retryAfterMs) : 60_000;
+}
+
 function handleFailedResponse(status: number, body: string | null): never {
   if (status === 429) {
     const details = z
@@ -180,6 +184,26 @@ export function telegramTransport(
         throw new BotError("telegram_invalid_draft");
       }
       await call("sendMessageDraft", { chat_id: chatId, draft_id: draftId, text });
+    },
+    async sendGroupCard(
+      chat: number,
+      replyTo: number,
+      card: {
+        text: string;
+        buttons: { text: string; url: string }[][];
+      },
+    ) {
+      await call("sendMessage", {
+        chat_id: z.int().negative().parse(chat),
+        reply_parameters: {
+          message_id: id.parse(replyTo),
+          allow_sending_without_reply: false,
+        },
+        text: card.text,
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+        reply_markup: card.buttons.length ? { inline_keyboard: card.buttons } : undefined,
+      });
     },
     async send(telegramId: string, text: string, keyboard?: BotReply["buttons"]) {
       const rows = keyboard && buttons.parse(keyboard);

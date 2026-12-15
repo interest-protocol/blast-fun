@@ -1,0 +1,354 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { telegramTransport } from "../bot-transport.ts";
+import { scannerConfig } from "./index.ts";
+import { scannerHandler } from "./handler.ts";
+import { scannerCard } from "./card.ts";
+import { referenceIn } from "./references.ts";
+import { vestingCard } from "./vesting.ts";
+import type { ScannerMarket } from "./market.ts";
+
+const address = "0x" + "e".repeat(64);
+const type = address + "::coin::NOVA";
+const link = "https://blast.fun/coin/" + encodeURIComponent(type);
+const tag = "@BlastFunScannerBot";
+const now = Date.parse("2026-12-15T12:00Z");
+const stats = {
+  change_bps: 123,
+  buys: 14,
+  sells: 7,
+  buyers: 10,
+  sellers: 4,
+  bought_usd: "10",
+  sold_usd: "15",
+  unpriced_buys: 0,
+  unpriced_sells: 0,
+};
+const coin = {
+  type,
+  symbol: "NOVA",
+  name: "<b>Nova @fake</b>",
+  launched: String(now - 1),
+  curve: null,
+  holders: "130",
+  market: {
+    clock_ms: now,
+    price_usd: "0.000024",
+    market_cap_usd: "150000",
+    liquidity_usd: "23000",
+    decimals: 9,
+    windows: { "5m": stats, "1h": stats, "24h": stats },
+  },
+} as unknown as ScannerMarket;
+const page = {
+  schedules: [
+    {
+      schedule_id: address,
+      coin_type: type,
+      status: "active",
+      total: "50000000000000000",
+      released: "0",
+      terms: {
+        kind: "linear",
+        start_ms: "1795455000074",
+        periods: "180",
+        period_ms: "86400000",
+        cliff_ms: "2592000000",
+      },
+    },
+  ],
+  next: null,
+} as unknown as Parameters<typeof vestingCard>[1];
+function setup() {
+  let time = now;
+  const reads: string[] = [],
+    vesting: string[] = [],
+    sent: string[] = [];
+  const handle = scannerHandler(
+    new Set([-100]),
+    tag.slice(1),
+    async (key) => {
+      reads.push(key);
+      return key === type ? coin : null;
+    },
+    async (key) => {
+      vesting.push(key.type);
+      return page;
+    },
+    async (chat, id, card) => {
+      assert.equal(chat, -100);
+      assert.equal(id, 12);
+      sent.push(card.text);
+    },
+    () => time,
+  );
+  return {
+    reads,
+    sent,
+    vesting,
+    post: async (text: string, extra: object = {}) => {
+      await handle({
+        message: {
+          chat: { id: -100, type: "supergroup", is_forum: true },
+          from: { id: 9, is_bot: false },
+          message_id: 12,
+          date: time / 1000,
+          text,
+          ...extra,
+        },
+      });
+      time += 4000;
+    },
+  };
+}
+
+test("only explicit scanner requests in allowlisted General reach the database", async () => {
+  const { post, reads, sent } = setup();
+  for (const input of [
+    link,
+    type,
+    "/vesting " + link,
+    "vesting " + link,
+    "@OtherBot " + link,
+    tag + "x " + link,
+    "look " + tag + " " + link,
+  ])
+    await post(input);
+  for (const extra of [
+    { is_topic_message: true, message_thread_id: 44 },
+    { chat: { type: "private", id: 9 } },
+    { chat: { type: "supergroup", id: -99, is_forum: true } },
+    { chat: { type: "supergroup", id: -100 } },
+    { date: 1 },
+    { via_bot: {} },
+    { sender_chat: {} },
+    { from: { id: 2, is_bot: true } },
+  ])
+    await post(tag + " " + link, extra);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(sent, []);
+  await post(tag + " " + link);
+  await post(tag + " " + link);
+  await post(tag.toLowerCase() + " vesting", {
+    reply_to_message: { caption: link },
+    message_thread_id: 12,
+  });
+  assert.deepEqual(reads, [type]);
+  assert.equal(sent.length, 2);
+  assert.match(sent[0]!, /14 buys.*7 sells/);
+  assert.match(sent[1]!, /≈8,333,333/);
+  assert.match(sent[1]!, /23 Dec 2026.*17:30 UTC/);
+});
+test("tagged commands, quoted links and help route independently", async () => {
+  const { post, reads, sent, vesting } = setup();
+  await post("/help" + tag);
+  await post(tag, {
+    reply_to_message: {
+      text: "here",
+      entities: [{ type: "text_link", url: link }],
+    },
+  });
+  await post("/vesting" + tag + " " + type);
+  assert.match(sent[0]!, /coin link/);
+  assert.match(sent[1]!, /130 holders/);
+  assert.match(sent[2]!, /Locked <b>50,000,000/);
+  assert.deepEqual(reads, [type]);
+  assert.deepEqual(vesting, [type]);
+});
+test("only recognized links become canonical keys and generated links", () => {
+  assert.equal(referenceIn("(" + link + "?a=b).", []), type);
+  assert.equal(referenceIn("dexscreener.com/sui/" + address, []), address);
+  assert.equal(
+    referenceIn("https://suiscan.xyz/mainnet/coin/" + type + "/holders", []),
+    type,
+  );
+  for (const input of [
+    "https://evil.com/coin/" + type,
+    link.replace("blast.fun", "blast.fun.evil"),
+    link.replace("blast.fun", "x@blast.fun"),
+    "https://blast.fun/coin/%xx",
+  ])
+    assert.equal(referenceIn(input, []), null);
+  const card = scannerCard(coin);
+  assert.match(card.text, /Graduated/);
+  assert.doesNotMatch(card.text, /@fake|<b>Nova|<1m/);
+  assert.equal(card.buttons[0]![0]!.url, link);
+  assert.equal(
+    vestingCard(coin, page, BigInt(now)).buttons[0]![0]!.url,
+    "https://blast.fun/vesting/" + address,
+  );
+});
+test("vesting distinguishes claimable amounts, inactive and incomplete pages", () => {
+  const at = 1795455000074n + 30n * 86400000n;
+  assert.match(
+    vestingCard(coin, page, at).text,
+    /Claimable ≈8,333,333.*Claimed 0/,
+  );
+  assert.match(vestingCard(coin, page, at).text, /≈277,777/);
+  assert.match(
+    vestingCard(coin, { schedules: [], next: null }, at).text,
+    /No standalone/,
+  );
+  assert.doesNotMatch(
+    vestingCard(coin, { ...page, next: address }, at).text,
+    /Locked|Next unlock/,
+  );
+});
+test("separate bot, dedicated chat list and active trading surface required", () => {
+  const env = {
+    BLAST_SCANNER_BOT_TOKEN: "123:" + "e".repeat(35),
+    BLAST_SCANNER_CHAT_IDS: "-100,-200",
+    BLAST_SCANNER_BOT_USERNAME: tag.slice(1),
+    BLAST_TRADING_ENABLED: "true",
+  };
+  assert.equal(scannerConfig(env)?.chats.size, 2);
+  for (const extra of [
+    { BLAST_TELEGRAM_CLIENT_ID: "123" },
+    { BLAST_SCANNER_CHAT_IDS: "9" },
+    { BLAST_TRADING_ENABLED: "false" },
+    { BLAST_SCANNER_CHAT_IDS: "" },
+  ])
+    assert.equal(scannerConfig({ ...env, ...extra }), null);
+});
+test("group transport replies to the original post, without fallback if deleted", async () => {
+  let body;
+  const bot = telegramTransport(
+    "fake",
+    new AbortController().signal,
+    async (_, init) => {
+      body = JSON.parse(String(init?.body));
+      return Response.json({ ok: true, result: true });
+    },
+  );
+  const card = scannerCard(coin);
+  await bot.sendGroupCard(-100, 12, card);
+  assert.deepEqual(body, {
+    chat_id: -100,
+    reply_parameters: { message_id: 12, allow_sending_without_reply: false },
+    text: card.text,
+    parse_mode: "HTML",
+    link_preview_options: { is_disabled: true },
+    reply_markup: { inline_keyboard: card.buttons },
+  });
+});
+
+test("presale escrow stays separate from standalone contracts and covered swaps replace tracked counts", () => {
+  const graduated = {
+    ...coin,
+    presaleEscrow: "75000000000000000",
+    dex: {
+      volume: { usd: "5000", usd_complete: true },
+      swaps: { sides: { buys: 34, sells: 15 } },
+    },
+  } as unknown as ScannerMarket;
+  assert.match(
+    vestingCard(
+      graduated,
+      { schedules: [], next: null, extraEscrow: "75000000000000000" },
+      BigInt(now),
+    ).text,
+    /Presale escrow · 75,000,000 unclaimed/,
+  );
+  assert.match(
+    vestingCard(graduated, { ...page, extraEscrow: "0" }, BigInt(now)).text,
+    /1 active schedule/,
+  );
+  assert.doesNotMatch(
+    vestingCard(graduated, { ...page, extraEscrow: "0" }, BigInt(now)).text,
+    /Presale escrow/,
+  );
+  assert.match(
+    scannerCard(graduated).text,
+    /Volume .5K.*\n.*34 buys.*15 sells/,
+  );
+});
+test("continuous cliffs and zero-atom early periods still show meaningful next unlocks", () => {
+  const schedule = page.schedules[0]!;
+  const start = BigInt("1795455000074");
+  const terms = {
+    kind: "linear" as const,
+    start_ms: String(start),
+    period_ms: "1",
+    cliff_ms: "10000",
+    periods: "20000",
+  };
+  const render = (period_ms: string, total: string) =>
+    vestingCard(
+      coin,
+      {
+        schedules: [{ ...schedule, total, terms: { ...terms, period_ms } }],
+        next: null,
+      },
+      start,
+    ).text;
+  assert.match(render("1", "20000000000"), /Next step.*10</);
+  assert.match(render("1000", "1"), /Locked.*0.000000001/);
+});
+
+test("a slow Telegram send reserves the duplicate cooldown immediately", async () => {
+  let time = now;
+  let sent = 0;
+  const sending = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const handle = scannerHandler(
+    new Set([-100]),
+    tag.slice(1),
+    async () => coin,
+    async () => page,
+    async () => {
+      sent++;
+      sending.resolve();
+      await finish.promise;
+    },
+    () => time,
+  );
+  const post = () =>
+    handle({
+      message: {
+        message_id: 12,
+        chat: { id: -100, type: "supergroup", is_forum: true },
+        from: { id: 9, is_bot: false },
+        date: time / 1000,
+        text: tag + " " + link,
+      },
+    });
+  const first = post();
+  await sending.promise;
+  time += 4000;
+  const second = post();
+  await new Promise((resolve) => setImmediate(resolve));
+  finish.resolve();
+  await Promise.all([first, second]);
+  assert.equal(sent, 1);
+});
+
+test("stale schedule data only shows independently available presale escrow", async () => {
+  const { scannerVesting } = await import("./vesting.ts");
+  const c = { ...coin, presaleEscrow: "75000000000000000" };
+  const stale = await scannerVesting(
+    { read: async () => ({ rows: [{ at: "1" }] }) } as unknown as Parameters<
+      typeof scannerVesting
+    >[0],
+    c,
+  );
+  const card = vestingCard(c, stale, BigInt(now));
+  assert.match(card.text, /75,000,000 unclaimed/);
+  assert.match(card.text, /temporarily unavailable/);
+  assert.doesNotMatch(card.text, /Claimable|Next unlock/);
+});
+test("a one atom continuous schedule shows its only unlock", () => {
+  const schedule = page.schedules[0]!;
+  const terms = {
+    kind: "linear" as const,
+    start_ms: String(now),
+    period_ms: "1",
+    cliff_ms: "0",
+    periods: "2592000000",
+  };
+  const card = vestingCard(
+    coin,
+    { schedules: [{ ...schedule, total: "1", terms }], next: null },
+    BigInt(now),
+  );
+  assert.match(card.text, /14 Jan 2027/);
+});

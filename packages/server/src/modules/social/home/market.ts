@@ -20,7 +20,7 @@ import { socialParameter } from "@blast/server/modules/social/route-kit/validati
 import { observedHomePrice } from "@blast/server/modules/social/home/coins.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, supplyOf, usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import { HOME_MARKET_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
-import { readHomeBounds, visibleKinds } from "@blast/server/modules/social/home/sql.ts";
+import { readHomeBounds, visibleKinds, type HomeBounds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import { rollingPriceAtSql } from "@blast/server/modules/social/prices/price-at.ts";
 
@@ -297,6 +297,7 @@ function poolOf(row: CoinRow): HomeCoinMarket["pool"] {
 }
 
 export type MarketReadContext = Readonly<{
+  bounds?: HomeBounds;
   returns?: boolean;
   nowMs: number;
   hiddenKinds: readonly string[];
@@ -305,7 +306,7 @@ export type MarketReadContext = Readonly<{
 
 /** The coin's market, or `not_found` when no shown sale, launch vault or public curve trades it. */
 export async function readHomeMarket(db: ReadableDatabase, coinType: string, context: MarketReadContext): Promise<HomeCoinMarket> {
-  const [bounds, asOf] = await Promise.all([readHomeBounds(db, context.nowMs), readAsOf(db)]);
+  const [bounds, asOf] = await Promise.all([context.bounds ?? readHomeBounds(db, context.nowMs), readAsOf(db)]);
   if (!asOf) throw new SocialRouteError("service_unavailable");
   const kinds = visibleKinds(context.hiddenKinds).filter((kind) => (TRADE_KINDS as readonly string[]).includes(kind));
   const [coins, bands] = await Promise.all([
