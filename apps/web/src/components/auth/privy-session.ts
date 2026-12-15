@@ -21,6 +21,7 @@ export type PrivyRuntime = Readonly<{
   login: ReturnType<typeof useLogin>["login"];
   initOAuth: ReturnType<typeof useLoginWithOAuth>["initOAuth"];
   createWallet: ReturnType<typeof useCreateWallet>["createWallet"];
+  refreshUser: () => Promise<User>;
   openSuiRecovery: (target: SuiRecoveryTarget, signal: AbortSignal) => Promise<void>;
   signRawHash: ReturnType<typeof useSignRawHash>["signRawHash"];
   enableWallets: (mode: WalletMode | null) => void;

@@ -110,6 +110,7 @@ function PrivySessionBridge({ start, emit }: Pick<PrivySessionRuntimeProps, "sta
     login: (...args: Parameters<PrivyRuntime["login"]>) => latest.current.login(...args),
     initOAuth: (...args: Parameters<PrivyRuntime["initOAuth"]>) => latest.current.initOAuth(...args),
     createWallet: (...args: Parameters<PrivyRuntime["createWallet"]>) => latest.current.createWallet(...args),
+    refreshUser: () => latest.current.refreshUser(),
     openSuiRecovery: (...args: Parameters<PrivyRuntime["openSuiRecovery"]>) =>
       openVerifiedSuiRecovery(...args, {
         activeUserId: () => latest.current.privy.authenticated ? latest.current.privy.user?.id : undefined,

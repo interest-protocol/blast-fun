@@ -1,7 +1,10 @@
 "use client";
 
+import { bpsPercent } from "@blast/core/lib/bps.ts";
+import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { atomsGrouped, shortCoinType } from "@blast/core/web/format.ts";
 import { useRef, useState } from "react";
+import { useDevicePrefs } from "./device-prefs.ts";
 import { FieldGroup, FieldInput } from "./kit/Field.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { CopyAddress } from "./CopyAddress.tsx";
@@ -34,7 +37,32 @@ type LinkedAccount = Readonly<{
   wallet: { address: string; balanceMist: string | null; depositEnabled: boolean } | null;
 }>;
 
+type Quote = Readonly<{
+  coinType: string;
+  symbol: string;
+  amount: string;
+  output: string;
+  minimum: string;
+  fee: string;
+  gasBudgetMist: string;
+  slippageBps: number;
+}>;
+
+export type BuyView =
+  | { phase: "idle" | "loading" | "unavailable" | "expired" | "refused" | "stale" }
+  | { phase: "review" | "signing"; quote: Quote; address: string; expiresAtMs: number }
+  | { phase: "submitting" | "checking" | "confirmed" | "submitted" | "failed" | "unknown"; digest: string; checkFailed?: boolean };
+
+type OwnerBuyControls = Readonly<{
+  view: BuyView;
+  onOpen(): void;
+  onConfirm(click: MouseEvent): void;
+  onCheckReceipt(): void;
+  onDismiss(): void;
+}>;
+
 export type TelegramPanelProps = Readonly<{
+  ownerBuy?: OwnerBuyControls;
   account?: LinkedAccount;
   disconnected?: boolean;
   telegramId?: string;
@@ -83,9 +111,11 @@ export function TelegramPanel(props: TelegramPanelProps) {
   );
 }
 
-function ConnectionActions({ step, chatHref, busy, onAction, onCancel, walletAction, recovery }: TelegramPanelProps) {
+function ConnectionActions({ step, chatHref, busy, onAction, onCancel, walletAction, recovery, ownerBuy }: TelegramPanelProps) {
   const action = copy[step][2];
-  const secondaryBusy = !!walletAction || recovery === "opening";
+  const phase = ownerBuy?.view.phase;
+  const secondaryBusy = !!walletAction || recovery === "opening" ||
+    phase === "loading" || phase === "signing" || phase === "submitting" || phase === "checking";
   return (
     <div className={styles.actions}>
       {chatHref ? (
@@ -177,19 +207,105 @@ function MainWallet({ step, address, botUsername, telegramId }: Pick<TelegramPan
   );
 }
 
-type WalletControls = Pick<TelegramPanelProps, "busy" | "walletAction" | "onWalletAction" | "showDeposit">;
+type WalletControls = Pick<TelegramPanelProps, "busy" | "walletAction" | "onWalletAction" | "showDeposit" | "ownerBuy">;
 
 function AIWallet({ account, ...controls }: WalletControls & { account: LinkedAccount }) {
   return (
     <section className={"k-card " + styles.ai} aria-labelledby="ai-title">
       <div className={styles.row}>
         <h2 id="ai-title">AI wallet</h2>
-        <span>Trading off</span>
+        <span>{controls.ownerBuy ? "Owner approval" : "Trading off"}</span>
       </div>
       {account.wallet
         ? <WalletBalance wallet={account.wallet} {...controls} />
         : <CreateWallet {...controls} />}
+      {controls.ownerBuy ? <OwnerBuy {...controls.ownerBuy} busy={controls.busy} /> : null}
     </section>
+  );
+}
+
+const notice = {
+  idle: "",
+  loading: "",
+  stale: "AI wallet not ready. Reload Blast before reviewing your buy.",
+  unavailable: "No buy ready. Check the request and your AI wallet balance in Telegram.",
+  expired: "Quote expired. Request a new buy in Telegram.",
+  refused: "Nothing sent. Reload Blast to verify your wallet, then request a new buy in Telegram.",
+};
+
+function OwnerBuy({ view, busy, onOpen, onConfirm, onCheckReceipt, onDismiss }: OwnerBuyControls & { busy?: boolean }) {
+  if ("quote" in view) {
+    const { quote, address, expiresAtMs } = view;
+    const signing = view.phase === "signing";
+    return (
+      <div className={styles.deposit}>
+        <strong>Live buy · Sui mainnet</strong>
+        <div className={styles.row}><span>You spend</span><strong>{quote.amount} SUI</strong></div>
+        <div className={styles.row}><span>Estimated</span><strong>{quote.output} {quote.symbol}</strong></div>
+        <div className={styles.row}><span>Minimum</span><b>{quote.minimum} {quote.symbol}</b></div>
+        <div className={styles.row}><span>Slippage</span><span>{bpsPercent(quote.slippageBps)}</span></div>
+        <div className={styles.row}><span>Quoted fee</span><span>{quote.fee}</span></div>
+        <div className={styles.row}><span>Gas cap</span><span>{atomsGrouped(quote.gasBudgetMist, 9)} SUI</span></div>
+        <div>Coin type<br /><code>{quote.coinType}</code></div>
+        <div>Signing AI wallet<br /><code>{address}</code></div>
+        <p>Expires at {new Date(expiresAtMs).toLocaleTimeString()}. This purchase is final.</p>
+        <KitButton
+          block size="xl" variant="primary" loading={signing} loadingLabel="Signing buy"
+          disabled={busy} onClick={(event) => onConfirm(event.nativeEvent)}
+        >Sign &amp; buy for {quote.amount} SUI</KitButton>
+        <KitButton size="lg" variant="text" disabled={busy} onClick={onDismiss}>Dismiss review</KitButton>
+      </div>
+    );
+  }
+  if ("digest" in view) return <BuyReceipt view={view} busy={busy} onCheckReceipt={onCheckReceipt} />;
+  return (
+    <>
+      {notice[view.phase] ? <p role="alert">{notice[view.phase]}</p> : null}
+      {view.phase === "stale" ? (
+        <KitButton block size="lg" disabled={busy} onClick={() => window.location.reload()}>Reload Blast</KitButton>
+      ) : (
+        <KitButton
+          block size="lg" disabled={busy} loading={view.phase === "loading"} loadingLabel="Checking pending buy"
+          onClick={onOpen}
+        >Review pending buy</KitButton>
+      )}
+    </>
+  );
+}
+
+const receipt = {
+  submitting: "Submitting buy. Keep this page open.",
+  checking: "Checking the original transaction.",
+  confirmed: "Buy confirmed. Refresh your balance.",
+  submitted: "Buy submitted. Check the receipt for confirmation.",
+  failed: "Buy failed. Check the transaction for gas charges.",
+  unknown: "Submission unconfirmed. Don’t send another buy.",
+};
+
+function BuyReceipt({ view, busy, onCheckReceipt }: Readonly<{
+  view: Extract<BuyView, { digest: string }>;
+  busy?: boolean;
+  onCheckReceipt(): void;
+}>) {
+  const { explorer } = useDevicePrefs();
+  const href = explorerTransactionUrl(explorer, view.digest);
+  return (
+    <div className={styles.deposit} role="status">
+      <strong>{receipt[view.phase]}</strong>
+      <code>{view.digest}</code>
+      {view.checkFailed ? <p>Receipt unavailable. Check again later or view the transaction.</p> : null}
+      {view.phase === "unknown" || view.phase === "submitted" || view.phase === "checking" ? (
+        <KitButton
+          block size="lg" variant="primary" disabled={busy} loading={view.phase === "checking"}
+          loadingLabel="Checking receipt" onClick={onCheckReceipt}
+        >Check receipt</KitButton>
+      ) : null}
+      {href ? (
+        <KitButtonLink href={href} prefetch={false} target="_blank" rel="noopener noreferrer" size="lg" block>
+          View transaction
+        </KitButtonLink>
+      ) : null}
+    </div>
   );
 }
 
@@ -202,7 +318,7 @@ function CreateWallet({ busy, walletAction, onWalletAction }: WalletControls) {
 
   return (
     <>
-      <p>Create a separate Sui wallet. Trading and withdrawals are off.</p>
+      <p>Create a separate Sui wallet. Auto trading and withdrawals are off.</p>
       {confirming ? <p>Privy will create this wallet for you. This gives Telegram no signing permission.</p> : null}
       <div className={styles.row}>
         <KitButton size="lg" disabled={busy} loading={walletAction === "create"} loadingLabel="Creating wallet" onClick={confirming ? create : () => setConfirming(true)}>

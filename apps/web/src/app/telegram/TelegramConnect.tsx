@@ -1,12 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { notFound } from "next/navigation";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { startPrivy, usePrivyLoginEvents, usePrivySession } from "#web/components/auth/privy-session.ts";
 import { TelegramPanel, type TelegramStep, type WalletAction, type RecoveryState } from "#web/components/blast-ui/TelegramPanel.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
+import { approveBuy, buyView, readBuyReceipt, reviewBuy, type OwnerBuy } from "./owner-buy.ts";
 import { linkedAIAccount, telegramClient, type LinkStatus } from "./client.ts";
 
-export function TelegramConnect({ depositsEnabled = false }: Readonly<{ depositsEnabled?: boolean }>) {
+export function TelegramConnect({ depositsEnabled = false, existingSessionOnly = false }: Readonly<{
+  depositsEnabled?: boolean;
+  existingSessionOnly?: boolean;
+}>) {
   const session = usePrivySession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -30,7 +35,10 @@ export function TelegramConnect({ depositsEnabled = false }: Readonly<{ deposits
     }
   }
   if (!session.ready) return <TelegramPanel step="loading" />;
-  if (!session.authenticated || !session.user) return <TelegramPanel step="signin" onAction={signIn} busy={busy} error={error} />;
+  if (!session.authenticated || !session.user) {
+    if (existingSessionOnly) notFound();
+    return <TelegramPanel step="signin" onAction={signIn} busy={busy} error={error} />;
+  }
   return <Pairing key={session.user.id} depositsEnabled={depositsEnabled} />;
 }
 
@@ -42,16 +50,31 @@ type PairingState = {
   walletAction?: WalletAction;
   showDeposit?: boolean;
   recovery?: RecoveryState;
+  buy?: OwnerBuy;
   disconnected?: boolean;
   error?: string;
 };
 
 function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
-  const { getAccessToken, runtime } = usePrivySession();
+  const { runtime } = usePrivySession();
   const [state, setState] = useState<PairingState>({ step: "loading" });
   const [busy, setBusy] = useState(false);
   const current = useRef<AbortController | null>(null);
-  const { step, status, challenge, expires } = state;
+  const { step, status, challenge, expires, buy } = state;
+  const latest = useRef(runtime);
+  useLayoutEffect(() => {
+    latest.current = runtime;
+    return () => { latest.current = null; };
+  }, [runtime]);
+
+  // Pairing is keyed by DID. A token refresh for the same owner must not restart
+  // pairing and rotate the wallet projection in the middle of a signed buy.
+  const getAccessToken = useCallback(async () => {
+    const active = latest.current;
+    if (!active?.authenticated || !active.user) return null;
+    const token = await active.getAccessToken();
+    return latest.current?.user?.id === active.user.id ? token : null;
+  }, []);
 
   const run = useCallback(async (task: (api: ReturnType<typeof telegramClient>, signal: AbortSignal) => Promise<PairingState>) => {
     if (current.current) return;
@@ -83,7 +106,12 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
 
   const refresh = useCallback(() => run(async (api) => {
     const status = await api.status();
-    return { status, step: status.linked ? "linked" : "consent" };
+    const digest = status.linked && status.ownerBuyEnabled && status.submittedDigest;
+    return {
+      status,
+      step: status.linked ? "linked" : "consent",
+      buy: digest ? { phase: "unknown", digest } : undefined,
+    };
   }), [run]);
 
   useEffect(() => {
@@ -172,6 +200,7 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
   }
 
   const account = linkedAIAccount(status, depositsEnabled);
+  const receipt = buy && "digest" in buy ? buy : undefined;
   function recover() {
     if (!status?.ownerRecoveryEnabled || !runtime?.user || current.current) {
       return;
@@ -179,19 +208,19 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
 
     const user = runtime.user;
     setBusy(true);
-    setState({ step, status, recovery: "opening" });
+    setState({ step, status, buy: receipt, recovery: "opening" });
     void run(async (api, signal) => {
       try {
         const owner = await api.recoverAIWallet();
         signal.throwIfAborted();
         const target = { ...owner, userId: user.id, mainAddress: status.address };
         if (status.aiWallet && status.aiWallet.address !== owner.address) {
-          return { step, status, recovery: "failed" };
+          return { step, status, buy: receipt, recovery: "failed" };
         }
         await runtime.openSuiRecovery(target, signal);
-        return { step, status, recovery: "closed" };
+        return { step, status, buy: receipt, recovery: "closed" };
       } catch {
-        return { step, status, recovery: "failed" };
+        return { step, status, buy: receipt, recovery: "failed" };
       }
     });
   }
@@ -202,7 +231,7 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
     }
 
     setBusy(true);
-    setState({ step, status, walletAction: action });
+    setState({ step, status, buy: receipt, walletAction: action });
     void run(async (api) => {
       if (action === "create" && account.wallet === null) {
         // Creation may have succeeded even if we lost the POST response. Only trust a fresh read.
@@ -226,7 +255,54 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
       }
 
       const showDeposit = action === "deposit" && verified.wallet?.depositEnabled === true;
-      return { status: next, step: "linked", showDeposit };
+      return { status: next, step: "linked", showDeposit, buy: receipt };
+    });
+  }
+
+  const review = buy?.phase === "review" ? buy.review : undefined;
+  useEffect(() => {
+    if (!review) return;
+    const timer = setTimeout(() => {
+      setState((last) => last.buy?.phase === "review" && last.buy.review === review
+        ? { ...last, buy: { phase: "expired" } }
+        : last);
+    }, Math.max(0, review.expiresAtMs - Date.now()));
+    return () => clearTimeout(timer);
+  }, [review]);
+
+  function openBuy() {
+    const userId = runtime?.user?.id;
+    if (current.current || !userId || !status?.ownerBuyEnabled) return;
+    setBusy(true);
+    setState({ step, status, buy: { phase: "loading" } });
+    void run(async (api) => ({ step, status, buy: await reviewBuy(api, status, userId, () => latest.current) }));
+  }
+
+  function confirmBuy(click: MouseEvent) {
+    if (current.current || !status?.ownerBuyEnabled || !review) return;
+    setBusy(true);
+    setState({ step, status, buy: { phase: "signing", review } });
+    // run calls the task synchronously so the signer can consume this exact user gesture.
+    void run(async (api, signal) => {
+      const outcome = await approveBuy(click, review, api, signal, () => latest.current, () => {
+        setState({ step, status, buy: { phase: "submitting", digest: review.digest } });
+      });
+      return { step, status, buy: outcome };
+    });
+  }
+
+  function checkReceipt() {
+    if (current.current || !status?.ownerBuyEnabled ||
+        (receipt?.phase !== "unknown" && receipt?.phase !== "submitted")) return;
+    const { digest } = receipt;
+    setBusy(true);
+    setState({ step, status, buy: { phase: "checking", digest } });
+    void run(async (api) => {
+      const phase = await readBuyReceipt(api, status, digest).catch(() => null);
+      if (!phase) {
+        return { step, status, buy: { ...receipt, checkFailed: true } };
+      }
+      return { step, status, buy: { phase, digest } };
     });
   }
 
@@ -237,6 +313,13 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
       step={step} error={state.error} busy={busy} address={status?.address} botUsername={status?.botUsername}
       key={status?.grantId} account={account} onWalletAction={manageWallet} disconnected={state.disconnected}
       telegramId={status?.linked ? status.telegramId : undefined}
+      ownerBuy={status?.ownerBuyEnabled && status.ownerRecoveryEnabled && account?.wallet ? {
+        view: buy ? buyView(buy) : { phase: "idle" },
+        onOpen: openBuy,
+        onConfirm: confirmBuy,
+        onCheckReceipt: checkReceipt,
+        onDismiss: () => { if (!current.current) setState({ step, status }); },
+      } : undefined}
       recovery={state.recovery} onRecover={status?.ownerRecoveryEnabled && (!status.linked || status.aiWallet !== null) ? recover : undefined}
       walletAction={state.walletAction} showDeposit={!busy && state.showDeposit}
       onAction={act} chatHref={chatHref} onCancel={cancel}
