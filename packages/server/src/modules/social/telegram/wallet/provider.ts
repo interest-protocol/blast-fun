@@ -287,9 +287,14 @@ export function createProvider({
   async function resolveAutoCandidate(...args: Parameters<typeof inspectAuto>) {
     const result = await inspectAuto(...args);
     if (!result) return null;
-    // An existing grant must stay removable after expiry or policy/key drift.
-    if (!result.enabled) await verifyAutoGrant(result.target, result.ownerId);
     const { address, walletId, enabled } = result;
+    try {
+      await verifyAutoGrant(result.target, result.ownerId);
+    } catch (error) {
+      // Preserve removal without claiming a mismatched order is active.
+      if (enabled) return { address, walletId, enabled, revokeOnly: true as const };
+      throw error;
+    }
     return { address, walletId, enabled };
   }
 
