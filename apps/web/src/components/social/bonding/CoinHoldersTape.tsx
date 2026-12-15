@@ -1,6 +1,6 @@
 "use client";
 
-import { HOME_HOLDERS_MAX } from "@blast/core/web/contracts/coin-market.ts";
+import { HOME_HOLDERS_MAX, type HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useContext, useState } from "react";
 import { resolveDefaultSuiName } from "#web/lib/sui-address-input.ts";
@@ -66,25 +66,11 @@ function useAccounts(coinType: string, visible: ReadonlySet<string> | null, list
   };
 }
 
-export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coinType, source?: WalletSource | null) {
+function useHolderNames(holders: readonly HomeHolderPosition[], visible: ReadonlySet<string> | null, failed: boolean) {
   const client = useAppQueryClient();
-  // Opening the account view must obtain current sharing permissions before rendering any row.
-  const [{ accounts, visit }, select] = useState({ accounts: false, visit: 0 });
-  const setAccounts = (next: boolean) => select(previous => ({ accounts: next, visit: previous.visit + Number(next) }));
-  const [visible, observe] = useRowsInView(true);
-  const listening = useLiveListening();
-  const ranking = useAccounts(coinType, visible, listening, visit);
-  const legacy = ranking.legacy ? source : null;
-  const showWallets = !!legacy && !accounts;
-  const snapshot = useWalletHolders(source ?? null, coinType, showWallets, listening);
-  const native = snapshot.data?.pages;
-  const holders = showWallets && native && ranking.data
-    ? walletPositions(native, ranking.data, legacy.supply, snapshot.dataUpdatedAt)
-    : ranking.data?.holders ?? [];
-  const supply = useContext(ChartMarketCapSupply);
   // Resolve only the wallets in view, sharing the wallet switcher's cache.
   const wallets = holders.flatMap(row => {
-    const address = row.actor.type === "address" ? row.actor.address : !ranking.isError && row.holder_wallet;
+    const address = row.actor.type === "address" ? row.actor.address : !failed && row.holder_wallet;
     return address && visible?.has(holderKey(row)) ? [address] : [];
   });
   const names = useQueries({ queries: wallets.map(address => ({
@@ -100,16 +86,39 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
     const name = names[i]?.data;
     if (name) suiNames.set(wallet, name);
   });
-  const mode = legacy ? { accounts, setAccounts, count: native?.at(-1)?.holderCount.toLocaleString("en-US") } : undefined;
-  const common = { mode, supply, suiNames, observe };
-  if (!showWallets) return { ...common, ...ranking };
+  return suiNames;
+}
+
+function walletPaging(snapshot: ReturnType<typeof useWalletHolders>, holders: readonly HomeHolderPosition[]) {
+  const native = snapshot.data?.pages;
   const changed = walletListChanged(native ?? [], holders);
   const load = () => void snapshot.fetchNextPage({ cancelRefetch: false });
   return {
-    ...common,
-    data: native && ranking.data && { ...ranking.data, holders }, isPending: snapshot.isPending, isError: snapshot.isError,
+    isPending: snapshot.isPending, isError: snapshot.isError,
     retry: snapshot.isFetchNextPageError ? load : () => void snapshot.refetch(),
     changed, loadingMore: snapshot.isFetchingNextPage || (changed && snapshot.isRefetching), moreFailed: snapshot.isFetchNextPageError,
     next: native?.length, more: snapshot.hasNextPage && !snapshot.isError && !snapshot.isFetching ? load : undefined,
   };
+}
+
+export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coinType, source?: WalletSource | null) {
+  // Opening the account view must obtain current sharing permissions before rendering any row.
+  const [{ accounts, visit }, select] = useState({ accounts: false, visit: 0 });
+  const setAccounts = (next: boolean) => select(previous => ({ accounts: next, visit: previous.visit + Number(next) }));
+  const [visible, observe] = useRowsInView(true);
+  const listening = useLiveListening();
+  const ranking = useAccounts(coinType, visible, listening, visit);
+  const legacy = ranking.legacy ? source : null;
+  const showWallets = !!legacy && !accounts;
+  const snapshot = useWalletHolders(source ?? null, coinType, showWallets, listening);
+  const native = snapshot.data?.pages;
+  const holders = showWallets && native && ranking.data
+    ? walletPositions(native, ranking.data, legacy.supply, snapshot.dataUpdatedAt)
+    : ranking.data?.holders ?? [];
+  const supply = useContext(ChartMarketCapSupply);
+  const suiNames = useHolderNames(holders, visible, ranking.isError);
+  const mode = legacy ? { accounts, setAccounts, count: native?.at(-1)?.holderCount.toLocaleString("en-US") } : undefined;
+  const common = { mode, supply, suiNames, observe };
+  if (!showWallets) return { ...common, ...ranking };
+  return { ...common, ...walletPaging(snapshot, holders), data: native && ranking.data && { ...ranking.data, holders } };
 });
