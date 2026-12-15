@@ -72,7 +72,7 @@ function setup() {
       return key === type ? coin : null;
     },
     async (key) => {
-      vesting.push(key);
+      vesting.push(key.type);
       return page;
     },
     async (chat, id, card) => {
@@ -242,8 +242,20 @@ test("presale escrow stays separate from standalone contracts and covered swaps 
     },
   } as unknown as ScannerMarket;
   assert.match(
-    vestingCard(graduated, { schedules: [], next: null }, BigInt(now)).text,
+    vestingCard(
+      graduated,
+      { schedules: [], next: null, extraEscrow: "75000000000000000" },
+      BigInt(now),
+    ).text,
     /Presale escrow · 75,000,000 unclaimed/,
+  );
+  assert.match(
+    vestingCard(graduated, { ...page, extraEscrow: "0" }, BigInt(now)).text,
+    /1 active schedule/,
+  );
+  assert.doesNotMatch(
+    vestingCard(graduated, { ...page, extraEscrow: "0" }, BigInt(now)).text,
+    /Presale escrow/,
   );
   assert.match(
     scannerCard(graduated).text,
@@ -269,7 +281,7 @@ test("continuous cliffs and zero-atom early periods still show meaningful next u
       },
       start,
     ).text;
-  assert.match(render("1", "20000000000"), /Next step.*[+]10</);
+  assert.match(render("1", "20000000000"), /Next step.*10</);
   assert.match(render("1000", "1"), /Locked.*0.000000001/);
 });
 

@@ -6,7 +6,7 @@ import { concurrencyFromEnvironment } from "@blast/server/lib/concurrency.ts";
 import { telegramTransport } from "../bot-transport.ts";
 import { telegramBotToken, telegramConfig } from "../config.ts";
 import { scannerHandler } from "./handler.ts";
-import { searchPage } from "../../../vesting/search.ts";
+import { scannerVesting } from "./vesting.ts";
 import { scannerMarket } from "./market.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -81,7 +81,7 @@ async function runScanner(signal: AbortSignal, env: Environment) {
     config.chats,
     config.bot.botUsername,
     (key) => scannerMarket(db, key, Date.now()),
-    (type) => searchPage(db, { by: "type", value: type, after: "" }),
+    (coin) => scannerVesting(db, coin),
     bot.sendGroupCard,
   );
   try {

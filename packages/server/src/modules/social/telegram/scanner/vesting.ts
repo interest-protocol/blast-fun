@@ -6,11 +6,36 @@ import {
   vestingAmounts,
   vestingPath,
 } from "@blast/core/modules/vesting/model.ts";
-import type { searchPage } from "../../../vesting/search.ts";
+import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { COVERED } from "../../../vesting/coverage.ts";
+import { searchPage } from "../../../vesting/search.ts";
 import { label } from "./card.ts";
 import type { ScannerMarket } from "./market.ts";
 
-type Page = Awaited<ReturnType<typeof searchPage>>;
+type Page = Awaited<ReturnType<typeof searchPage>> & { extraEscrow?: string };
+
+// A presale can appear in both contract views. Never count the same schedule twice.
+export async function scannerVesting(
+  db: ReadableDatabase,
+  coin: ScannerMarket,
+): Promise<Page> {
+  const page = await searchPage(db, {
+    by: "type",
+    value: coin.type,
+    after: "",
+  });
+  const presale = coin.market.presale_id;
+  if (!presale || !BigInt(coin.presaleEscrow ?? "0")) return page;
+  const result = await db.read<{ remaining: string }>(
+    `SELECT coalesce(sum(v.total-v.claimed),0)::text AS remaining
+    FROM chain_read_v1.vesting_schedules v WHERE v.presale_id=$1 AND v.asset='sale_token'
+    AND NOT EXISTS (SELECT FROM chain_read_v1.utility_vesting_schedules s
+      WHERE s.schedule_id=v.schedule_id AND ${COVERED})`,
+    [presale],
+  );
+  return { ...page, extraEscrow: result.rows[0]?.remaining };
+}
+
 const number = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 10 });
 const date = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -82,7 +107,7 @@ function balanceLines(
     lines.push(
       "",
       (streaming ? "Next step" : "Next unlock") +
-        " <b>+" +
+        " <b>" +
         amount(gain) +
         "</b>",
       date.format(Number(first)) + " UTC",
@@ -105,12 +130,12 @@ export function vestingCard(coin: ScannerMarket, page: Page, now: bigint) {
       : "≈" + formatted;
   };
   const lines = ["<b>$" + ticker + " · Vesting</b>"];
-  const escrow = BigInt(coin.presaleEscrow ?? "0");
+  const escrow = BigInt(page.extraEscrow ?? "0");
   if (escrow > 0n)
     lines.push(
       "Presale escrow · " + amount(escrow) + " unclaimed",
       "",
-      "<b>Separate vesting contracts</b>",
+      "<b>Other schedules</b>",
     );
   const buttons = [];
   if (page.next) {

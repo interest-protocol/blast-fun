@@ -77,7 +77,7 @@ export function scannerHandler(
   chats: ReadonlySet<number>,
   username: string,
   read: (key: string) => Promise<ScannerMarket | null>,
-  vesting: (type: string) => Promise<Parameters<typeof vestingCard>[1]>,
+  vesting: (coin: ScannerMarket) => Promise<Parameters<typeof vestingCard>[1]>,
   send: Send,
   now = Date.now,
 ): TelegramHandler {
@@ -86,10 +86,14 @@ export function scannerHandler(
     ttl: 10_000,
     fetchMethod: async (key) => (await read(key)) ?? false,
   });
-  const schedules = new LRUCache<string, Parameters<typeof vestingCard>[1]>({
+  const schedules = new LRUCache<
+    string,
+    Parameters<typeof vestingCard>[1],
+    ScannerMarket
+  >({
     max: 64,
     ttl: 10_000,
-    fetchMethod: vesting,
+    fetchMethod: (_key, _previous, { context }) => vesting(context),
   });
   const tag = "@" + username;
   const help = {
@@ -147,7 +151,7 @@ export function scannerHandler(
       const coin = await cache.fetch(key);
       if (!coin) return;
       if (mode === "vesting") {
-        const page = await schedules.fetch(coin.type);
+        const page = await schedules.fetch(coin.type, { context: coin });
         if (page)
           await reply(vestingCard(coin, page, BigInt(now())), coin.type);
       } else await reply(scannerCard(coin), coin.type);
