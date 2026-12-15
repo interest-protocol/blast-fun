@@ -2,6 +2,7 @@ import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import { VESTING_SCHEDULE_PATH } from "@blast/core/modules/backend-api/private/vesting-contracts.ts";
 import { VestingReadError } from "@blast/core/modules/vesting/errors.ts";
 import { readVesting } from "../modules/vesting/read.ts";
+import { searchSchedules } from "../modules/vesting/search.ts";
 import type { PrivateHandlers } from "./handler.ts";
 
 export function vestingReadHandler(read: typeof readVesting = readVesting) {
@@ -29,5 +30,6 @@ export function vestingReadHandler(read: typeof readVesting = readVesting) {
 const handleRead = vestingReadHandler();
 
 export const VESTING_HANDLERS = {
+  "vesting.public.search": (request) => searchSchedules(request),
   "vesting.public.read": (request) => handleRead(request),
 } satisfies PrivateHandlers;
