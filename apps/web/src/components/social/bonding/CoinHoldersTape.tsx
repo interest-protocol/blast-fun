@@ -1,5 +1,6 @@
 "use client";
 
+import { HOME_HOLDERS_MAX } from "@blast/core/web/contracts/coin-market.ts";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useContext, useState } from "react";
 import { resolveDefaultSuiName } from "#web/lib/sui-address-input.ts";
@@ -15,16 +16,27 @@ import { HolderResults } from "#web/components/blast-ui/blocks/coin/HolderResult
 import { coinPanel } from "./coin-panel.tsx";
 
 const BATCH = 50;
+type Page = number | "top";
+
+function nextPage(page: Awaited<ReturnType<typeof fetchCoinHolders>> | undefined, current: Page): Page | null {
+  if (!page || current === "top") return null;
+  // During a rolling deploy the previous API omits next_rank. It can still serve the top 100.
+  if (current === 0 && page.next_rank === undefined && page.holders.length === BATCH) return "top";
+  return page.next_rank && page.next_rank > current ? page.next_rank : null;
+}
 
 export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coinType) {
   const client = useAppQueryClient();
   const listening = useLiveListening();
-  const [ranks, setRanks] = useState([0]);
+  const [ranks, setRanks] = useState<Page[]>([0]);
+  const top = ranks.at(-1) === "top";
   const [visible, observe] = useRowsInView(true);
-  const pages = useQueries({ queries: ranks.map(afterRank => ({
-    queryKey: [...queryKeys.home.all, "coin-holders", coinType, BATCH, "avg_buy", "holder_wallet", afterRank],
+  const pages = useQueries({ queries: ranks.map(rank => ({
+    enabled: !top || rank === "top",
+    queryKey: [...queryKeys.home.all, "coin-holders", coinType, BATCH, "avg_buy", "holder_wallet", rank],
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
-      const page = await fetchCoinHolders(coinType, signal, { limit: BATCH, afterRank, why: true, averageBuy: true, holderWallet: true });
+      const range = rank === "top" ? { limit: HOME_HOLDERS_MAX } : { limit: BATCH, afterRank: rank };
+      const page = await fetchCoinHolders(coinType, signal, { ...range, why: true, averageBuy: true, holderWallet: true });
       if (page.coin_type !== coinType) throw new Error("Holders unavailable");
       return page;
     },
@@ -37,11 +49,13 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
       return marketPoll(listening)(query);
     },
   })) }, client);
-  const first = pages[0]!;
   const last = pages.at(-1)!;
-  const next = last.data?.next_rank;
-  const failed = pages.find(page => page.isError);
-  const holders = mergeHolderPages(pages);
+  // The wider snapshot supersedes the first page, including its wallet permissions.
+  const active = top && last.data ? [last] : pages;
+  const first = active[0]!;
+  const next = nextPage(last.data, ranks.at(-1)!);
+  const failed = active.find(page => page.isError);
+  const holders = mergeHolderPages(active);
   const supply = useContext(ChartMarketCapSupply);
   // Resolve only the wallets in view, sharing the wallet switcher's cache.
   const wallets = holders.flatMap(row => {
@@ -66,6 +80,6 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
     retry: failed && (() => void failed.refetch()),
     loadingMore: ranks.length > 1 && last.isPending,
     moreFailed: ranks.length > 1 && failed === last && !last.data,
-    next, more: next && next > ranks.at(-1)! && !failed ? () => setRanks(previous => previous.includes(next) ? previous : [...previous, next]) : undefined,
+    next: next === "top" ? BATCH : next, more: next !== null && !failed ? () => setRanks(previous => previous.includes(next) ? previous : [...previous, next]) : undefined,
   };
 });

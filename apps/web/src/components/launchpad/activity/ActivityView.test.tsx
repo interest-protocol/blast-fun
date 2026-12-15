@@ -177,6 +177,16 @@ test("a linked coin trade stays marked without exposing intervening reward claim
   assert.doesNotMatch(html, /activity-326150000:1:1:0|Rewards &amp; history|Link to event|Events, newest first/);
 });
 
+test("a link to a page of claims keeps a path to older trades", () => {
+  const state = activity("migrated");
+  const rows = state.view!.rows.filter(row => row.kind === "creator_fees_claimed");
+  assert.ok(rows.length);
+  const claims = { ...state, view: { ...state.view!, rows, next: "older" } };
+  const words = text(render({ activity: claims, compact: true, anchor: rows[0]!.position }));
+  assert.match(words, /Linked trade unavailable.*Latest trades.*Load older trades/);
+  assert.doesNotMatch(words, /reward|event|claim/i);
+});
+
 test("each row is a durable link; a linked record is marked and the newest activity is one link away", () => {
   const html = render({ anchor: "325910100:0:1:1" });
   assert.ok(html.includes(`href="/coin/${COIN_FIXTURE.launchId}?activity=325910100:0:1:1"`));

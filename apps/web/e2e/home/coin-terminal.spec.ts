@@ -99,6 +99,27 @@ test("holders scroll to the last rank automatically, keep position and copy the 
   assert.equal(await holders.evaluate(e => e.scrollTop), scroll);
 });
 
+test("older holder responses expand once on scroll using the existing top 100 read", async t => {
+  const { page } = await openHome(t, { frame: "desktop", path });
+  await page.getByRole("tab", { name: /^Trades/ }).click();
+  const limits: string[] = [];
+  await page.route(url => url.pathname.endsWith("/holders"), async route => {
+    const url = new URL(route.request().url());
+    limits.push(url.searchParams.get("limit")!);
+    url.searchParams.delete("after_rank");
+    await route.continue({ url: url.href });
+  });
+  await page.getByRole("tab", { name: /^Holders/ }).click();
+  const holders = page.locator('[data-activity-panel="holders"]');
+  const rows = holders.locator("tr[data-stat]");
+  await rows.nth(49).waitFor({ state: "attached" });
+  await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
+  await rows.nth(99).waitFor({ state: "attached" });
+  assert.equal(await rows.count(), 100);
+  assert.deepEqual([...new Set(limits)], ["50", "100"]);
+  assert.equal(await holders.getByText("Show more", { exact: true }).count(), 0);
+});
+
 test("failed holder pagination offers retry at the bottom and keeps the previous ranks", async t => {
   const { page } = await openHome(t, { frame: "desktop", path });
   const holders = page.locator('[data-activity-panel="holders"]');

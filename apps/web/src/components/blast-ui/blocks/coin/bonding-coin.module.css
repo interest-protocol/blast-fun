@@ -110,7 +110,7 @@
     100% { mask-position: top; }
   }
 }
-.activityPanel:focus-visible { outline: 2px solid var(--ink); outline-offset: -.125rem; }
+.activityPanel:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
 @media (max-width: 760px) {
   .activityPanel { max-block-size: min(50dvh, 30rem); }
 }

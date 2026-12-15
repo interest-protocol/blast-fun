@@ -381,21 +381,17 @@ function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
           unavailable={listDisplay(activity).kind === "unavailable"}
         />
       ) : null}
-      {activity.newer ? <Newer subject="activity" onShow={props.onShowNewerActivity} /> : null}
+      {activity.newer ? <Newer subject={compact ? "trades" : "activity"} onShow={props.onShowNewerActivity} /> : null}
       <DataState
         state={sectionOf(listDisplay(activity))}
-        subject="launch activity"
-        loading="Loading launch activity…"
-        empty="No completed launch activity yet."
-        recovery="Use Refresh activity to try again."
+        subject={compact ? "trades" : "launch activity"}
+        loading={compact ? "Loading trades…" : "Loading launch activity…"}
+        empty={compact ? "No trades here." : "No completed launch activity yet."}
+        recovery={compact ? "Retry to load trades." : "Use Refresh activity to try again."}
       >
-        {(view) =>
-          view.rows.length === 0 ? (
-            // A list cut at a link is not the launch's whole activity; its note says what was cut.
-            anchor ? null : <EmptyState compact icon={<SwapIcon />} title="No completed launch activity yet." />
-          ) : (
-            <div className={styles.body}>
-
+        {(view) => (
+          <div className={styles.body}>
+            {view.rows.length ? (
               <DataTable
                 caption={compact ? "Trades" : "Launch activity, newest first"}
                 columns={columns}
@@ -403,10 +399,10 @@ function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
                 rowKey={(row) => row.position}
                 rowAnchor={(row) => ({ id: `activity-${row.position}`, current: row.position === anchor })}
               />
-              <More view={view} failed={activity.moreFailed} pending={pending === "more-activity"} subject={compact ? "trades" : "activity"} onMore={props.onMoreActivity} />
-            </div>
-          )
-        }
+            ) : !anchor && <EmptyState compact icon={<SwapIcon />} title="No completed launch activity yet." />}
+            <More view={view} failed={activity.moreFailed} pending={pending === "more-activity"} subject={compact ? "trades" : "activity"} onMore={props.onMoreActivity} />
+          </div>
+        )}
       </DataState>
     </section>
   );

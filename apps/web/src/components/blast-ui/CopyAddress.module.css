@@ -34,7 +34,7 @@
 
 .control.inline > span:last-of-type { min-inline-size: 0; }
 .control.inline > span:last-of-type > span { overflow: hidden; text-overflow: ellipsis; }
-.control.inline:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.control.inline:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
 @media (hover: hover) {
   .control.inline:hover { background: var(--control-hover); }
 }
