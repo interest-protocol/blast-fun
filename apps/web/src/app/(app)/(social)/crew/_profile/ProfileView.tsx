@@ -1,5 +1,6 @@
 "use client";
 
+import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { useEffect, useState, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -78,46 +79,49 @@ export function ProfileView({
     return <ProfileSkeleton callsign={profile.callsign} nowMs={nowMs} own={viewer.callsign ? viewer.signedIn && viewer.callsign === profile.callsign : null} profile={profile} />;
   }
   return (
-    <Screen
-      data={{
-        own,
-        retryPublic,
-        publicPortfolio: failure ?? portfolio,
-        pnl: failure ?? pnl,
-        retryPnl: retryPublic,
-        hidden,
-        trading,
-      }}
-      nowMs={nowMs}
-      onEdit={() => setEditing(true)}
-      onShare={() => void shareProfile(profile.callsign, shown.display_name)}
-      profile={shown}
-      sheet={
-        own ? (
-          <EditProfileSheet
-            api={api}
-            avatarUrl={shown.avatar_url}
-            callsign={profile.callsign}
-            onClose={() => setEditing(false)}
-            onPreview={setPreview}
-            onReopen={() => setEditing(true)}
-            onSaved={(edit) => {
-              setEdited({ display_name: edit.display_name, avatar_url: edit.avatar_url, bio: edit.bio });
-              const callsignChanged = edit.callsign && edit.callsign !== profile.callsign;
-              // Refresh the shell only for details carried by `me`.
-              if (callsignChanged || edit.display_name !== confirmed.display_name || edit.avatar_url !== confirmed.avatar_url) {
-                account.refresh();
-              }
-              if (callsignChanged) {
-                void client.invalidateQueries({ queryKey: queryKeys.profiles.all });
-                router.replace(`/@${edit.callsign}`);
-              }
-            }}
-            open={editing}
-          />
-        ) : null
-      }
-    />
+    <>
+      {!own && <PageBack header />}
+      <Screen
+        data={{
+          own,
+          retryPublic,
+          publicPortfolio: failure ?? portfolio,
+          pnl: failure ?? pnl,
+          retryPnl: retryPublic,
+          hidden,
+          trading,
+        }}
+        nowMs={nowMs}
+        onEdit={() => setEditing(true)}
+        onShare={() => void shareProfile(profile.callsign, shown.display_name)}
+        profile={shown}
+        sheet={
+          own ? (
+            <EditProfileSheet
+              api={api}
+              avatarUrl={shown.avatar_url}
+              callsign={profile.callsign}
+              onClose={() => setEditing(false)}
+              onPreview={setPreview}
+              onReopen={() => setEditing(true)}
+              onSaved={(edit) => {
+                setEdited({ display_name: edit.display_name, avatar_url: edit.avatar_url, bio: edit.bio });
+                const callsignChanged = edit.callsign && edit.callsign !== profile.callsign;
+                // Refresh the shell only for details carried by `me`.
+                if (callsignChanged || edit.display_name !== confirmed.display_name || edit.avatar_url !== confirmed.avatar_url) {
+                  account.refresh();
+                }
+                if (callsignChanged) {
+                  void client.invalidateQueries({ queryKey: queryKeys.profiles.all });
+                  router.replace(`/@${edit.callsign}`);
+                }
+              }}
+              open={editing}
+            />
+          ) : null
+        }
+      />
+    </>
   );
 }
 

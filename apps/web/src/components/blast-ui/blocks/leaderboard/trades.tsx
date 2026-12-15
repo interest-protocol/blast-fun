@@ -1,3 +1,4 @@
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import styles from "./Leaderboard.module.css";
 import { recent } from "./trade-cache";
 import {
@@ -366,6 +367,7 @@ export function History({
   onWithdrawn?: (wallet: string) => void;
 }) {
   const [filter, choose] = useState<Kind>("wins");
+  useListContent("leaderboard:filter:" + p.wallet, filter, choose, { restoreOnMount: true });
   const [data, set] = useState<Partial<Record<Kind, SmartMoneyPage>>>(() => ({
     wins: recent(p, "wins"),
     losses: recent(p, "losses"),

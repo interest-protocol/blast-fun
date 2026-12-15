@@ -5,7 +5,6 @@ import {
   type SocialSettingsResponse,
 } from "@blast/core/web/contracts/settings.ts";
 
-import { SETTINGS_PATH, pageLabel, profileCallsignOf } from "#web/components/blast-ui/nav.ts";
 
 /**
  * The settings page's copy and formats (FEATURE-MAP §7, verbatim from the
@@ -145,18 +144,4 @@ export function applyPatch(settings: SocialSettingsResponse, patch: SettingsPatc
 export function isEmptyPatch(patch: SettingsPatch): boolean {
   return Object.entries(patch).every(([key, value]) =>
     value === undefined || (key === "notifications" && Object.keys(value as object).length === 0));
-}
-
-
-/**
- * The back bar over Settings (oa41 `backbar`, R3-76) names the page a path is
- * — the gate's `routeTitle`, with Portfolio — or null for a page the path
- * alone cannot name (a sale, someone else's profile: their names are not in
- * the path), which leaves the bar at its default, "‹ Profile".
- */
-export function backLabelOf(pathname: string, ownCallsign: string | null): string | null {
-  const label = pathname === SETTINGS_PATH ? null : pageLabel(pathname);
-  if (label !== null) return label;
-  const callsign = profileCallsignOf(pathname);
-  return callsign !== null && ownCallsign !== null && callsign.toLowerCase() === ownCallsign.toLowerCase() ? "Profile" : null;
 }

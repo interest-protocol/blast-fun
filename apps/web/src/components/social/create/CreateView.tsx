@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 
-import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -14,7 +13,6 @@ import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { useBoundaryClock } from "../use-boundary-clock";
 import { createPublishAction, createStore, issuesOf, type CreateState } from "./create-store";
 import { DoneIcon } from "./create-icons";
-import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CreateForm } from "./CreateForm";
 import { CreateAside } from "./CreatePreview";
 import { CreateReview } from "./CreateReview";
@@ -143,12 +141,7 @@ export function CreateView({
   usePublishRegistry(onPublish);
   return (
     <div className={cx("createPage")} data-create-page="" data-shell-aside="medium" data-step={state.step} ref={page}>
-      <div className={cx("backbar")} data-back-bar="">
-        <Link href={HOME_PATH}>
-          <PreviousIcon strokeWidth="2" />
-          Home
-        </Link>
-      </div>
+      <PageBack header />
       <StepBar step={state.step} issues={issues} />
       <PageHeader title={state.step === "review" ? "Review and publish" : "Create a presale"} />
       <div aria-label={STEP_LABEL[state.step]} className={cx("cr-body")} data-create-step={state.step} role="group" tabIndex={-1}>

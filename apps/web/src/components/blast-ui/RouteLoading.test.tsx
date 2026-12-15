@@ -91,7 +91,7 @@ test("the watchlist uses its row skeleton while loading and shows its empty stat
 
 test("post loading has the real back header and one post, with no fabricated balances", () => {
   const html = renderToStaticMarkup(<PostLoading />);
-  assert.match(html, /aria-label="Back home"/);
+  assert.match(html, /aria-label="Back to Home"/);
   assert.equal([...html.matchAll(/aria-label="Loading post"/g)].length, 1);
   assert.doesNotMatch(html, /\$0|Nothing here|No posts/);
 });

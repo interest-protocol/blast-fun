@@ -1,5 +1,6 @@
 "use client";
 
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { personName } from "@blast/core/web/format.ts";
@@ -217,6 +218,7 @@ export function CompetitionDirectoryScreen() {
 
 function CompetitionDirectory({ period }: Readonly<{ period: CompetitionPeriod }>) {
   const [page, setPage] = useState(1);
+  useListContent("competitions:" + period, page, setPage, { restoreOnMount: true });
   const query = useCompetitionRead<CompetitionDirectory>(null, page, period);
   const top = useRef<HTMLDivElement>(null);
   const changePage = (next: number) => {
@@ -303,6 +305,7 @@ function Leaderboard({ children, heading }: Readonly<{ children: ReactNode; head
 
 export function CompetitionScreen({ slug }: Readonly<{ slug: string }>) {
   const [page, setPage] = useState(1);
+  useListContent("competition:" + slug, page, setPage, { restoreOnMount: true });
   const query = useCompetitionRead<CompetitionBoard>(slug, page);
   const data = query.data?.competition.slug === slug ? query.data : undefined;
   const live = data ? competitionStatus(data.competition, data.as_of_ms) === "Live" : false;

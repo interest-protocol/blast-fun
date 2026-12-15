@@ -1,6 +1,5 @@
 "use client";
 
-import { HeaderLead } from "#web/components/blast-ui/header-extras.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
@@ -9,9 +8,10 @@ import { useCommitmentCues } from "./use-commitment-cues.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { fundingCap } from "./catalog-model";
 
-import { CheckIcon, COIN_VERIFIED_LABEL, DotsIcon, PencilIcon, PlusIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, COIN_VERIFIED_LABEL, DotsIcon, PencilIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
-import { pageLabel, PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
+import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
+import { PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
 import { Button, ButtonLink, DisclosureButton, DisclosureSummary, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -29,15 +29,14 @@ import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 
 import clsx from "clsx";
-import { usePathname, useSearchParams } from "next/navigation";
-import { useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
+import { useSearchParams } from "next/navigation";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SaleAccessCard } from "./SaleAccess";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { NO_VALUE, NOT_OPEN_YET, ago, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, px, qm, qp, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, usdc } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -55,7 +54,6 @@ import { encodeTradeAction } from "#web/components/social/coins/swap-model.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useHeldBlast, type HeldBlastTarget } from "#web/components/social/commit/use-held-blast.ts";
 import { useViewerFollow, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
-import { BACK_PLACES } from "#web/components/social/bonding/coin-back-place.ts";
 import { presalePreviewUrl, presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { tradesInApp } from "@blast/core/web/contracts/trades.ts";
@@ -89,75 +87,11 @@ export type SaleWatch = Readonly<{ on: boolean; pending?: boolean; toggle: () =>
 /** The commit hook: the commit dialog (§4/§11) registers it once the presale contract is live. */
 export type SaleCommit = Readonly<{ open: (presaleId: string) => void }>;
 
-/** The back link names the page the reader came from (same site), else the list that holds this sale. */
-function referrerLabel(path: string, current: string): string | null {
-  if (path.startsWith("/@")) {
-    try {
-      return decodeURIComponent(path.slice(1));
-    } catch {
-      return null;
-    }
-  }
-  return path === PRESALES_PATH && path === current ? null : pageLabel(path);
-}
-
-const navigationUrl = () => window.location.href;
-const serverNavigationUrl = () => "";
-
-function subscribeNavigationUrl(onChange: () => void) {
-  window.addEventListener("popstate", onChange);
-  if ("navigation" in window) window.navigation.addEventListener("currententrychange", onChange);
-  return () => {
-    window.removeEventListener("popstate", onChange);
-    if ("navigation" in window) window.navigation.removeEventListener("currententrychange", onChange);
-  };
-}
-
-const PRESALES_BACK: Readonly<{ label: string; href: string; history: boolean }> = { label: "Presales", href: PRESALES_PATH, history: false };
-/** A listed (migrated) sale's coin sits in Home's Graduated tab. */
-const GRADUATED_BACK = { ...BACK_PLACES.graduated, history: false };
-
-function contextualBack(url: string, origin: string | null, fallback: typeof PRESALES_BACK) {
-  if (!url) return fallback;
-  try {
-    const previous = "navigation" in window
-      ? window.navigation.entries()[(window.navigation.currentEntry?.index ?? 0) - 1]?.url
-      : origin ?? document.referrer;
-    if (!previous || window.history.length < 2) return fallback;
-    const from = new URL(previous);
-    if (from.origin !== window.location.origin) return fallback;
-    const label = referrerLabel(from.pathname, window.location.pathname);
-    return label ? { label, href: `${from.pathname}${from.search}`, history: true } : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
-  // Next can render the detail before history commits; read again when it does.
-  const route = usePathname();
-  const search = useSearchParams();
-  const origin = useListOrigin(`${route}?${search?.toString() ?? ""}`);
-  const url = useSyncExternalStore(subscribeNavigationUrl, navigationUrl, serverNavigationUrl);
-  const back = contextualBack(url, origin, listed ? GRADUATED_BACK : PRESALES_BACK);
-  const bar = (
-    <div className={cx("backbar")} data-page-head="">
-      <Link
-        href={back.href}
-        aria-label={back.label}
-        onClick={(event) => {
-          if (!back.history || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-          event.preventDefault();
-          window.history.back();
-        }}
-
-      >
-        <PreviousIcon />
-        <span>{back.label}</span>
-      </Link>
-    </div>
-  );
-  return listed ? <><HeaderLead>{bar}</HeaderLead>{bar}</> : bar;
+  if (listed) return <PageBack header />;
+  return <div className={cx("backbar")} data-page-head="">
+    <PageBack parent={{ href: PRESALES_PATH, label: "Presales" }} />
+  </div>;
 }
 
 function FollowSale({ detail, compact }: Readonly<{ detail: SocialPresaleDetail; compact: boolean }>) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
@@ -39,6 +40,10 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
   const [listVisit, setListVisit] = useState(0);
   const [search, setSearch] = useState("");
   const [q, setQuery] = useState("");
+  useListContent("connections:" + profile.callsign + ":" + tab, search, saved => {
+    setSearch(saved);
+    setQuery(saved.trim());
+  }, { restoreOnMount: true });
   useEffect(() => scheduleDelay(() => setQuery(search.trim()), 200), [search]);
   const query = useConnections(profile.callsign, profile.private, activeTab, q);
   const counts = useConnectionCounts(profile.callsign, profile.private);
