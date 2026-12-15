@@ -111,9 +111,16 @@ export function startBackend() {
       }
       if (config.runtime.launchPostQuantum) {
         yield* Effect.sleep("1 minute").pipe(
-          Effect.andThen(Effect.promise(() => recoverLaunchPayments().catch(() =>
-            observeMetric("social.launch", { operation: "prepayment_sweep", outcome: "failed" }),
-          ))),
+          Effect.andThen(
+            Effect.promise(() =>
+              recoverLaunchPayments().catch(() =>
+                observeMetric("social.launch", {
+                  operation: "prepayment_sweep",
+                  outcome: "failed",
+                }),
+              ),
+            ),
+          ),
           Effect.forever,
           Effect.forkScoped,
         );
