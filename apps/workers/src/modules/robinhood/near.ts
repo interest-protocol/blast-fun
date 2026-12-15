@@ -7,21 +7,28 @@ import type { CampaignBinding } from "@blast/core/modules/robinhood/campaign.ts"
 // Pin asset IDs, never a symbol search. Receive native ETH and wrap the LP share on chain 4663.
 const SUI_USDC = "nep141:sui-c1b81ecaf27933252d31a963bc5e9458f13c18ce.omft.near";
 const ROBINHOOD_ETH = "nep141:hood.omft.near";
-const WETH = "0x0bd7d308f8e1639fab988df18a8011f41eacad73";
 const SLIPPAGE_BPS = 50;
 const MAX_AGE_MS = 15_000;
 
 export type EthLeg = Readonly<{
   // Independently approved Robinhood worker and minimum for this exact input.
+  // Read WETH9() from the independently verified V3 position manager on the destination.
+  chainId: number;
+  wrappedNative: string;
   recipient: string;
   minimumWei: bigint;
 }>;
 
+function evmAddress(value: string) {
+  return /^0x[0-9a-f]{40}$/.test(value) && BigInt(value) !== 0n;
+}
+
 export function supportsLaunch(binding: CampaignBinding, leg: EthLeg) {
   return binding.payment.type === USDC_COIN_TYPE && binding.payment.decimals === 6 &&
-    binding.quoteToken === WETH && binding.budget.liquidity >= 2n &&
+    leg.chainId === 4663 && evmAddress(leg.wrappedNative) && binding.quoteToken === leg.wrappedNative &&
+    binding.budget.liquidity >= 2n &&
     /^0x[0-9a-f]{64}$/.test(binding.worker) && BigInt(binding.worker) !== 0n &&
-    /^0x[0-9a-f]{40}$/.test(leg.recipient) && BigInt(leg.recipient) !== 0n && leg.minimumWei > 0n;
+    evmAddress(leg.recipient) && leg.minimumWei > 0n;
 }
 
 function requestFor(binding: CampaignBinding, leg: EthLeg, start: number) {

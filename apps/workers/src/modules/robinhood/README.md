@@ -7,7 +7,9 @@ database or production receipt reader. The development screen runs independently
 
 1. Bind the approved Sui launch, original coin, campaign, worker and Robinhood recipient.
    Check the source vault, destination chain 4663 (Wormhole domain 72), native Sui USDC
-   and canonical Robinhood WETH. Check that the quote leg is available before committing
+   and canonical Robinhood WETH. Read `WETH9()` from the independently verified V3 position
+   manager on that chain and compare it with the registered quote token. Check
+   that the quote leg is available before committing
    capital. Fresh independent ETH price bounds must cover the exact input size.
 2. Verify deployment and sealed authority on both chains before dispatch. The operator
    needs native gas on both chains upfront. The service fee is retained on Sui until

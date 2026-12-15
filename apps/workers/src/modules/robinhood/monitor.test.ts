@@ -17,7 +17,7 @@ const binding = {
   campaignId: "campaign", launchId: "launch", meme: "coin", registryId: "registry",
   packageId: "package", vaultId: "vault", treasury: "treasury", verifier: "verifier",
 };
-const eth = { recipient: "0x" + "ab".repeat(20), minimumWei: 71_000_000_000_000_000n };
+const eth = { chainId: 4663, wrappedNative: "0x0bd7d308f8e1639fab988df18a8011f41eacad73", recipient: "0x" + "ab".repeat(20), minimumWei: 71_000_000_000_000_000n };
 const initial: CampaignSnapshot = {
   migrated: true, binding, dispatch: "absent", donated: TARGET, deployment: "absent", nearDelivery: "absent", nttDelivery: "absent",
   lockedPosition: "absent", settlement: "absent", authority: "unknown",
@@ -146,6 +146,10 @@ test("unsupported assets and pending deliveries never request a quote", async ()
   const noFetch = { fetch: async () => assert.fail("unexpected request") };
   for (const change of [{ quoteToken: "0x1234" }, { payment: { ...binding.payment, type: "other" } }]) {
     const read = async () => ({ ...dispatched, eth, binding: { ...binding, ...change } });
+    assert.equal((await inspectMarket({ read }, signal, noFetch)).step, "halt");
+  }
+  for (const change of [{ chainId: 1 }, { wrappedNative: "0x" + "11".repeat(20) }]) {
+    const read = async () => ({ ...dispatched, eth: { ...eth, ...change } });
     assert.equal((await inspectMarket({ read }, signal, noFetch)).step, "halt");
   }
   const read = async () => ({ ...dispatched, eth, nearDelivery: "pending" as const });
