@@ -98,6 +98,7 @@ function resume(row: Trade, existing?: Position) {
   const coin = {
     asset_id: row.asset_id,
     tracked: BigInt(state.tracked),
+    purchased: null, // This projection does not persist lifetime purchase totals.
     basis: BigInt(state.basis),
     unknown: state.unknown,
     exits: null, // Exit totals belong to portfolio reads. This projection stores individual sales.

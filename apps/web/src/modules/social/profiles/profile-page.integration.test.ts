@@ -11,7 +11,7 @@ import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-ve
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { seedChainRead } from "../../../../../../packages/core/test/fixtures/modules/database/chain-read-rows.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
+import { seedTradeReceipts, urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
@@ -120,8 +120,8 @@ async function seedProfilePage(admin: Pool): Promise<void> {
     participants_after: null, total_commitments_after: null,
   });
   await seedChainRead(admin, {
-    // The commit to the migrated sale lands before the story's claim of it (50 minutes ago).
-    activity: [commit(60_001, P.migratedRecently, 1_000, 60), commit(60_002, P.cancelled, 300)],
+    // The commitment precedes the claim in chain order. The feed story starts at checkpoint 30,001.
+    activity: [commit(29_001, P.migratedRecently, 1_000, 60), commit(60_002, P.cancelled, 300)],
     presale_positions: [
       { presale_id: P.migratedRecently, wallet: CLAIMER, commitment: "1000000000", last_commit_ms: NOW - 9 * MINUTE, claim_digest: "Fc1".padEnd(44, "1"), claimed_tokens: "800000000000000", claimed_quote_refund: "200000000", claimed_ms: NOW - MINUTE },
       { presale_id: P.migratedRecently, wallet: FEED_STORY_WALLETS.kai, commitment: "1000000000", last_commit_ms: NOW - 5 * MINUTE, claim_digest: null, claimed_tokens: null, claimed_quote_refund: null, claimed_ms: null },
@@ -507,6 +507,11 @@ test("profile connections: real counts, keyset pages, search, read-your-writes a
   });
 });
 
+async function seedKaiReceipts(admin: Pool): Promise<void> {
+  await admin.query("INSERT INTO blast_infra_fixture.wallet_sync(owner, timestamp_ms) VALUES ($1, $2) ON CONFLICT DO NOTHING", [FEED_STORY_WALLETS.kai, NOW]);
+  await seedTradeReceipts(admin);
+}
+
 test("UI-06: the viewer's own presales (positions and watchlist) for the right column", { skip }, async () => {
   await withFixture(async ({ admin, get }) => {
     // The profile rail shows saved presales. A follow alone leaves the watchlist unchanged.
@@ -528,6 +533,12 @@ test("UI-06: the viewer's own presales (positions and watchlist) for the right c
     await admin.query(
       "UPDATE blast_infra_fixture.presale_positions SET claim_digest = 'Fk', claimed_tokens = 800000000000000, claimed_quote_refund = 200000000 WHERE wallet = $1 AND presale_id = $2",
       [FEED_STORY_WALLETS.kai, P.migratedRecently],
+    );
+    await seedKaiReceipts(admin);
+    // The remaining 550,900 tokens were transferred, not sold.
+    await admin.query(
+      "INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, 90000, 0, $3, $4, $5, 0, 550900000000000, false)",
+      [FEED_STORY_WALLETS.kai, `${P.migratedRecently}::coin::MIGR`, NOW - MINUTE, "Ft".padEnd(44, "1"), CLAIMER],
     );
     const body = await ok<SocialMePresales>(await get("/api/social/me/presales", { authorization: KAI }), "me-presales-response", "private, no-store");
     assert.deepEqual(body.positions.map((position) => [position.presale.presale_id, position.committed_usd, position.status, position.claimed_tokens, position.refunded_usd, position.value_usd, position.multiple]), [
@@ -580,6 +591,7 @@ test("R3-32-AC-5 (OA-9): a call's multiple and the position's basis multiple agr
       coin_balances: [{ coin_type: `${P.migratedRecently}::coin::MIGR`, owner: W.kai, balance: "800000000000000", updated_checkpoint: 1 }],
     });
 
+    await seedKaiReceipts(admin);
     const calls = await ok<SocialProfileCalls>(await get("/api/social/profiles/kai/calls"), "profile-calls-response");
     const call = calls.calls.find((row) => row.presale.presale_id === P.migratedRecently);
     const mine = await ok<SocialMePresales>(await get("/api/social/me/presales", { authorization: KAI }), "me-presales-response", "private, no-store");
@@ -605,6 +617,7 @@ test("R3-32-AC-5 (OA-9): a call's multiple and the position's basis multiple agr
       }],
     });
     await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = 1600000000000000 WHERE owner = $1", [W.kai]);
+    await seedTradeReceipts(admin);
     const after = await ok<SocialProfileCalls>(await get("/api/social/profiles/kai/calls"), "profile-calls-response");
     const moved = await ok<SocialMePresales>(await get("/api/social/me/presales", { authorization: KAI }), "me-presales-response", "private, no-store");
     assert.equal(after.calls.find((row) => row.presale.presale_id === P.migratedRecently)?.multiple, "4.2008");

@@ -28,7 +28,20 @@ export const pnlAssetSchema = pnlFiguresSchema.extend({
   ],
 });
 
-export type PnlAsset = Readonly<z.infer<typeof pnlAssetSchema>>;
+// Wallet-only. A full exit ends a trade. A subsequent buy starts a new one.
+const tradeSchema = z.strictObject({
+  invested_usd: z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/),
+  realized_usd: pnlUsdSchema.unwrap(),
+  // Ordered execution prices in USD per atom. Only plotted, never used for accounting.
+  prices: z.array(z.number().nonnegative()).max(44).readonly().optional(),
+  bought: z.boolean().optional(),
+});
+const portfolioAssetSchema = pnlAssetSchema.safeExtend({ invested_usd: tradeSchema.shape.invested_usd.optional() });
+const walletAssetSchema = portfolioAssetSchema.safeExtend({
+  open_trade: tradeSchema.optional(),
+  last_closed_trade: tradeSchema.optional(),
+});
+export type PnlAsset = Readonly<z.infer<typeof walletAssetSchema>>;
 
 export const pnlWalletSyncSchema = z.strictObject({
   status: z.enum(["ready", "syncing", "stale"]),
@@ -54,12 +67,29 @@ export const socialPnlSchema = z.strictObject({
   wallet_sync: pnlWalletSyncSchema,
 });
 
+/** Owner-only card and wallet reads echo their scopes so older responses fail closed. */
+export const portfolioPnlSchema = socialPnlSchema.extend({ card: z.literal("portfolio"), assets: z.array(portfolioAssetSchema) });
+export const walletPnlSchema = socialPnlSchema.extend({ wallet: socialAddressSchema, assets: z.array(walletAssetSchema) });
+
 export type SocialPnl = Readonly<Omit<z.infer<typeof socialPnlSchema>, "assets"> & {
   assets: readonly PnlAsset[];
 }>;
 
 // The generator keeps the published local references and allOf presentation.
 export const pnlSchemaDefinitions = { usd: pnlUsdSchema, figures: pnlFiguresSchema };
+
+/** Owner-only. Open profit is the change in unrealized profit over the selected interval. */
+export const periodPnlSchema = z.strictObject({
+  period: z.enum(["1w", "1m"]),
+  start_ms: z.number().int().nonnegative(),
+  end_ms: z.number().int().nonnegative(),
+  realized_usd: pnlUsdSchema,
+  unrealized_change_usd: pnlUsdSchema,
+  total_usd: pnlUsdSchema,
+  capital_usd: pnlUsdSchema,
+  daily_usd: z.array(pnlUsdSchema).max(31),
+});
+export type PeriodPnl = z.infer<typeof periodPnlSchema>;
 
 export const SOCIAL_PNL_PATH = "/api/social/me/pnl";
 

@@ -380,6 +380,7 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.blast_pnl_receipt_coverage",
   "chain_read_v1.blast_pnl_receipt_movements",
   "chain_read_v1.blast_pnl_receipt_settlements",
+  "chain_read_v1.blast_pnl_receipt_wallets",
   "chain_read_v1.presale_lifecycle",
   "chain_read_v1.presales",
   "chain_read_v1.presale_positions",

@@ -43,6 +43,7 @@ test("chain reads name only blast-infra's versioned views, never its tables or a
     "SELECT * FROM chain_read_v1.blast_pnl_receipt_coverage",
     "SELECT * FROM chain_read_v1.blast_pnl_receipt_movements",
     "SELECT * FROM chain_read_v1.blast_pnl_receipt_settlements",
+    "SELECT * FROM chain_read_v1.blast_pnl_receipt_wallets",
     "SELECT * FROM chain_read_v1.dex_swap_volume",
     "SELECT coin_type, symbol, decimals FROM chain_read_v1.coin_metadata",
     "SELECT coin_type FROM chain_read_v1.coin_unavailable",

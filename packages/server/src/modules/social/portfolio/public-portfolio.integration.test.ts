@@ -9,7 +9,7 @@ import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-ve
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { seedChainRead, type ChainPresalePositionRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
+import { seedTradeReceipts, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { createSocialSettingsRoute } from "@blast/server/modules/social/accounts/settings-route.ts";
@@ -158,6 +158,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       await admin.query("INSERT INTO blast_infra_fixture.coin_balances VALUES ($1,$2,$3,80001) ON CONFLICT (coin_type,owner) DO UPDATE SET balance=excluded.balance", [coin, owner, balance]);
       await admin.query("INSERT INTO blast_infra_fixture.wallet_sync(owner,timestamp_ms) VALUES ($1,$2) ON CONFLICT DO NOTHING", [owner,NOW]);
     }
+    await seedTradeReceipts(admin);
     const replicaDb = autocommitReader(replica, "social", { prepare: true });
     const publicRoute = createSocialPublicPortfolioRoute({ kit, database: () => replicaDb, now: () => NOW });
     const webDb = autocommitReader(web, "social", { prepare: true });
@@ -316,6 +317,7 @@ test("summary and full positions include untagged trades of the same sale coin",
       }],
     });
     await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = $1 WHERE coin_type = $2 AND owner = $3", ["1200000000000", AGED_COIN, KAI_SECOND]);
+    await seedTradeReceipts(admin);
     for (const query of ["?basis_reason=1", "?view=summary&basis_reason=1"]) {
       const mine = await portfolio(await own(KAI, query), "private, no-store");
       const sale = mine.positions?.find((row) => row.presale_id === P.migratedLongAgo);
@@ -349,6 +351,7 @@ test("a bonding-curve coin has a gain; a trade of a coin Blast never launched se
       ],
       prices: [curve, other].map((coin_type) => ({ coin_type, usd_price: "0.5", as_of_ms: NOW - 10_000, source: "pool" as const })),
     });
+    await seedTradeReceipts(admin);
     const mine = await portfolio(await own(KAI), "private, no-store");
     const coin = (type: string) => {
       const row = mine.coins?.find((held) => held.coin_type === type);
@@ -359,6 +362,25 @@ test("a bonding-curve coin has a gain; a trade of a coin Blast never launched se
     assert.deepEqual(coin(curve), ["1000.00", "600.00", true, "400.00", "1.6667"]);
     // The ledger reads Blast launches only, so an outside coin's trade cannot set its basis or crowd the scan.
     assert.deepEqual(coin(other), ["500.00", null, false, null, null]);
+  }));
+
+test("receipt lag uses an earlier verified balance for every linked wallet or withholds basis", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    await seedTradeReceipts(admin, 80001);
+    await admin.query("UPDATE public.watermarks SET checkpoint_hi_inclusive=80002 WHERE pipeline IN ('market','presale')");
+    await admin.query("UPDATE blast_infra_fixture.wallet_sync SET checkpoint=80002");
+    const result = async () => (await portfolio(await own(KAI), "private, no-store")).coins?.find(c => c.coin_type === AGED_COIN);
+    assert.equal((await result())?.basis_usd, null);
+    await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_wallets
+      SELECT owner, 80001, timestamp_ms - 1000 FROM blast_infra_fixture.wallet_sync`);
+    const aligned = await portfolio(await own(KAI), "private, no-store");
+    assert.equal(aligned.wallet_sync?.checkpoint, "80001");
+    assert.equal(aligned.coins?.find(c => c.coin_type === AGED_COIN)?.basis_usd, "300.00");
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_wallets SET timestamp_ms=$1", [Date.now() - 121000]);
+    assert.equal((await result())?.basis_usd, null);
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_wallets SET timestamp_ms=$1", [Date.now() - 1000]);
+    await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_wallets WHERE owner=$1", [KAI_EMBEDDED]);
+    assert.equal((await result())?.basis_usd, null);
   }));
 
 test("a raw synthetic buy before the PnL period names its missing classification", { skip }, () =>
@@ -382,10 +404,31 @@ test("a raw synthetic buy before the PnL period names its missing classification
     assert.equal(aged.basis_unavailable_reason, "missing_trade_classification");
   }));
 
+test("a verified purchase after launch starts fresh when the prior position closed before launch", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    await admin.query(`
+      INSERT INTO blast_infra_fixture.activity
+        SELECT (jsonb_populate_record(NULL::blast_infra_fixture.activity, to_jsonb(a) ||
+          jsonb_build_object('checkpoint', 80002, 'kind', 'trade_sell', 'digest', repeat('2',44)))).*
+        FROM blast_infra_fixture.activity a WHERE checkpoint = 80001;
+      INSERT INTO blast_infra_fixture.activity
+        SELECT (jsonb_populate_record(NULL::blast_infra_fixture.activity, to_jsonb(a) ||
+          jsonb_build_object('checkpoint', 80003, 'digest', repeat('3',44), 'quote_amount', 200000000, 'usd_value', 200))).*
+        FROM blast_infra_fixture.activity a WHERE checkpoint = 80001;
+      UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint=80003;
+    `);
+    await seedTradeReceipts(admin);
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_coverage SET first_checkpoint=80003");
+    const mine = await portfolio(await own(KAI), "private, no-store");
+    const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.deepEqual([aged?.basis_usd, aged?.pnl_usd], ["200.00", "300.00"]);
+  }));
+
 test("PnL opening rows never multiply a real trade with the same chain coordinates", { skip }, () =>
   withFixture(async ({ admin, own }) => {
     await admin.query(`
       UPDATE blast_infra_fixture.activity SET event_slot = 0 WHERE checkpoint = 80001;
+      UPDATE blast_infra_fixture.pnl_receipt_settlements SET event_slot = 0 WHERE checkpoint = 80001;
       UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 80002;
       ALTER VIEW chain_read_v1.blast_pnl_activity RENAME TO fixture_pnl_activity;
       CREATE VIEW chain_read_v1.blast_pnl_activity AS

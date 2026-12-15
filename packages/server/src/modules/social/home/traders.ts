@@ -144,7 +144,7 @@ export async function readTraderPortfolios(db: ReadableDatabase, ledger: TraderL
   // Only financial calculations are reused; identities/ranks are read afresh.
   // The accounting itself is the same for everyone, so the fleet shares one
   // pass of it (`sharedLoad`) and each process keeps that answer for its own TTL.
-  const entries = sharedLoad(ledger.shared, `home.traders.portfolios:v1:${key}`,
+  const entries = sharedLoad(ledger.shared, `home.traders.portfolios:v2:${key}`,
     async () => [...await calculateTraderPortfolios(db, ledger, shared, nowMs)]);
   const load: ReadLoad<ReadonlyMap<string, TraderPortfolioRead>> = async (readAt) => new Map(await entries(readAt));
   const values = ledger.cache ? await ledger.cache.read(key, load) : await load(() => {});
@@ -154,7 +154,7 @@ export async function readTraderPortfolios(db: ReadableDatabase, ledger: TraderL
 
 async function calculateTraderPortfolios(db: ReadableDatabase, ledger: TraderLedger, shared: readonly string[], nowMs: number): Promise<ReadonlyMap<string, TraderPortfolioRead>> {
   const answer = new Map<string, TraderPortfolioRead>();
-  // One statement reads a group's ledgers, and the group's historical rows are
+  // Each read covers a group of ledgers, and the group's historical rows are
   // released before the next group is read: only the computed figures are kept.
   for (let offset = 0; offset < shared.length; offset += LEDGER_ACCOUNTS_PER_READ) {
     const batch = shared.slice(offset, offset + LEDGER_ACCOUNTS_PER_READ);
@@ -162,12 +162,9 @@ async function calculateTraderPortfolios(db: ReadableDatabase, ledger: TraderLed
     const wallets = new Map(await Promise.all(batch.map(async (id) =>
       [id, walletsByAccount?.get(id) ?? await ledger.wallets.wallets(id)] as const)));
     const addresses = new Map([...wallets].map(([id, items]) => [id, items.map((wallet) => wallet.address)]));
-    // The ledger reads from the replica, like the balances it is measured
-    // against: one statement for the whole group, not one per account.
-    const [ledgers, holdings] = await Promise.all([
-      readPnlLedgers(db, addresses),
-      readWalletHoldingsBatch(db, addresses),
-    ]);
+    // Each account's wallet checkpoint bounds both activity and receipts on the replica.
+    const holdings = await readWalletHoldingsBatch(db, addresses);
+    const ledgers = await readPnlLedgers(db, addresses, holdings);
     const assets = await readPnlAssets(db, [...new Set([...ledgers.values()].flatMap((read) => pnlAssetIds(read)))]);
     const assetsByLaunch = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id, asset]));
     for (const [id, read] of ledgers) {

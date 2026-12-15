@@ -1,6 +1,7 @@
 /** The activity kinds the basis reads, in the order the log can hold them. */
 export const COST_BASIS_KINDS = ["presale_commit", "presale_claim", "trade_buy", "trade_sell", "trade_unresolved"] as const;
-export type CostBasisKind = (typeof COST_BASIS_KINDS)[number] | "pnl_opening_balance" | "pnl_opening_commitment";
+export type CostBasisKind = (typeof COST_BASIS_KINDS)[number] | "pnl_opening_balance" | "pnl_opening_commitment"
+  | "pnl_transfer_in" | "pnl_transfer_out" | "pnl_unordered_balance";
 
 /**
  * The most activity rows read per wallet (the oldest first). A wallet with
@@ -14,6 +15,8 @@ export type CostBasisRow = Readonly<{
   /** False for a known incomplete flow, null for a raw synthetic trade with no classification. */
   accounting_complete?: boolean | null;
   kind: CostBasisKind;
+  timestamp_ms?: string;
+  pnl_cost_unknown?: boolean;
   /**
    * The position the row belongs to, and the book's key: the coin on this
    * ledger (a presale row takes the coin that sale delivers), the launch's
@@ -33,7 +36,10 @@ export type CostBasisRow = Readonly<{
 }>;
 
 /** The account's rows in chain order, and whether some wallet had more than the read takes. */
-export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncated: boolean }>;
+export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncated: boolean;
+  observation?: Readonly<{ checkpoint: string; as_of_ms: number }>;
+  uncoveredAssets?: ReadonlySet<string>; heldAssets?: readonly string[];
+}>;
 
 const USD_PLACES = 18;
 const ATOMS = /^(0|[1-9][0-9]*)$/;
@@ -62,6 +68,7 @@ export type CoinLedgerState = Readonly<{
   asset_id: string;
   /** Atoms the ledger accounts for: acquired less disposed. */
   tracked: bigint;
+  purchased: bigint | null;
   /** 10⁻¹⁸ dollars paid for `tracked`. */
   basis: bigint;
   /** Part of `tracked` came with no price (an unpriced commitment or buy). */
@@ -96,8 +103,33 @@ export type CostBasisBook = Readonly<{
   truncated: boolean;
 }>;
 
+type BasisObserver = {
+  beforeRow?: (row: CostBasisRow, coins: ReadonlyMap<string, CoinLedgerState>) => void;
+  onTransfer?: (coin: CoinLedgerState) => void;
+  onBuy: (id: string, atoms: bigint, cost: bigint | null, bought: boolean) => void;
+  onSale: (coin: CoinLedgerState, cost: bigint, gain: bigint | null, atoms: bigint) => void;
+};
+
 type MutableCoin = { -readonly [K in keyof CoinLedgerState]: CoinLedgerState[K] };
 type MutableAcquisition = { -readonly [K in keyof PresaleAcquisition]: PresaleAcquisition[K] };
+
+function moveCustody(state: MutableCoin, row: CostBasisRow) {
+  const atoms = BigInt(row.coin_amount!);
+  if (row.kind === "pnl_transfer_out" && state.tracked >= atoms && state.tracked > 0n) {
+    state.basis = mulDiv(state.basis, state.tracked - atoms, state.tracked);
+    state.tracked -= atoms;
+  } else {
+    // An unordered movement can replace the entire inventory, even at the same balance.
+    if (row.kind !== "pnl_transfer_in") state.basis = 0n;
+    state.tracked = row.kind === "pnl_transfer_in" ? state.tracked + atoms : atoms;
+    state.unknown = true;
+  }
+  if (state.tracked === 0n) {
+    state.basis = 0n;
+    state.unknown = false;
+  }
+}
+
 export type Commitments = { quote: bigint; usd: bigint; unpriced: boolean };
 
 /**
@@ -106,25 +138,27 @@ export type Commitments = { quote: bigint; usd: bigint; unpriced: boolean };
  * account's wallets as one holding, so a transfer between them changes
  * nothing.
  */
-export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
-  const book = createBasisAccumulator();
+export function costBasisBook(ledger: CostBasisLedger, observer?: BasisObserver): CostBasisBook {
+  const book = createBasisAccumulator(observer);
   for (const row of ledger.rows) book.apply(row);
   return { coins: book.coins, presales: book.presales, saleCoins: book.saleCoins, truncated: ledger.truncated };
 }
 
 /** A worker resumes a wallet/coin pair between committed pages. Portfolio reads start empty. */
-export function createBasisAccumulator() {
+export function createBasisAccumulator(observer?: BasisObserver) {
   const coins = new Map<string, MutableCoin>();
   const presales = new Map<string, MutableAcquisition>();
   const saleCoins = new Map<string, string>();
   const commitments = new Map<string, Commitments>();
   const coin = (assetId: string): MutableCoin => {
     let state = coins.get(assetId);
-    if (!state) coins.set(assetId, (state = { asset_id: assetId, tracked: 0n, basis: 0n, unknown: false, realised: 0n, exits: { sold: 0n, proceeds: 0n } }));
+    if (!state) coins.set(assetId, (state = { asset_id: assetId, tracked: 0n, basis: 0n, purchased: 0n, unknown: false, realised: 0n, exits: { sold: 0n, proceeds: 0n } }));
     return state;
   };
-  const acquire = (state: MutableCoin, atoms: bigint, usd: bigint | null) => {
+  const acquire = (state: MutableCoin, atoms: bigint, usd: bigint | null, bought = false) => {
+    observer?.onBuy(state.asset_id, atoms, usd, bought);
     state.tracked += atoms;
+    state.purchased = state.purchased === null || usd === null ? null : state.purchased + usd;
     if (usd === null) state.unknown = true;
     else state.basis += usd;
   };
@@ -171,7 +205,7 @@ export function createBasisAccumulator() {
   const buyTokens = (row: CostBasisRow) => {
     const tokens = atomsOf(row.coin_amount);
     if (tokens === null || tokens === 0n) return;
-    acquire(coin(row.asset_id), tokens, usdOf(row.usd_value));
+    acquire(coin(row.asset_id), tokens, usdOf(row.usd_value), true);
   };
 
   const sellTokens = (row: CostBasisRow) => {
@@ -184,11 +218,13 @@ export function createBasisAccumulator() {
       : { sold: state.exits.sold + sold, proceeds: state.exits.proceeds + proceeds };
     if (sold === null) {
       state.realised = null;
+      observer?.onSale(state, 0n, null, 0n);
       return;
     }
     if (state.tracked === 0n) {
       // Tokens the ledger never saw arrive (a transfer in): what they cost is unknown.
       state.realised = null;
+      observer?.onSale(state, 0n, null, 0n);
       return;
     }
     const held = state.tracked;
@@ -207,19 +243,29 @@ export function createBasisAccumulator() {
       state.tracked = held - sold;
     }
     // Selling more than the ledger saw arrive: some of it came by a transfer in, at no known cost.
-    const profit = proceeds === null || unknownBefore || sold > held ? null : proceeds - cost;
+    const profit = row.pnl_cost_unknown || proceeds === null || unknownBefore || sold > held ? null : proceeds - cost;
     state.realised = state.realised === null || profit === null ? null : state.realised + profit;
+    observer?.onSale(state, cost, profit, sold);
     // A later closed lot can have a known result even when a prior sale was unpriced.
     return profit;
   };
 
   function apply(row: CostBasisRow) {
+    observer?.beforeRow?.(row, coins);
     // A presale's rows name its coin, so a position keyed by the presale finds the coin's state.
     if (row.presale_id !== null) saleCoins.set(row.presale_id, row.asset_id);
     switch (row.kind) {
       case "pnl_opening_commitment": {
         // A later claim mixes prelaunch funding with any postlaunch contributions.
         commitments.set(walletKey(row), { quote: 0n, usd: 0n, unpriced: true });
+        break;
+      }
+      case "pnl_transfer_in":
+      case "pnl_transfer_out":
+      case "pnl_unordered_balance": {
+        const state = coin(row.asset_id);
+        moveCustody(state, row);
+        observer?.onTransfer?.(state);
         break;
       }
       case "pnl_opening_balance": {

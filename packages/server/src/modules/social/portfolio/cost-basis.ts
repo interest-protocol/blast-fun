@@ -1,6 +1,6 @@
 import { atomsOf, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, costBasisBook, DECIMAL, mulDiv,
   type CostBasisBook, type CostBasisLedger, type CostBasisRow, type PresaleAcquisition } from "@blast/core/modules/social/portfolio/cost-book.ts";
-export { COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, costBasisBook, type CoinLedgerState, type CostBasisBook,
+export { usdOf, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, costBasisBook, type CoinLedgerState, type CostBasisBook,
   type CostBasisKind, type CostBasisLedger, type CostBasisRow, type PresaleAcquisition } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -317,6 +317,7 @@ export function costBasisFiguresOf(
   if (ledger === null || ledger.truncated || holdings === null) return () => UNKNOWN_BASIS;
   const book = costBasisBook(ledger);
   const unaccounted = new Map<string, CostBasisFigures>();
+  for (const id of ledger.uncoveredAssets ?? []) unaccounted.set(id, UNKNOWN_BASIS);
   for (const row of ledger.rows) {
     if (row.accounting_complete === null && includeUnavailableReason) {
       unaccounted.set(row.asset_id, { ...UNKNOWN_BASIS, basis_unavailable_reason: "missing_trade_classification" });
@@ -337,6 +338,8 @@ export function costBasisFiguresOf(
     // (only untagged trades of the coin), so the book's key is the coin either way.
     const asset = book.saleCoins.get(key) ?? holding?.coin_type ?? key;
     const unavailable = unaccounted.get(asset);
+    const tracked = book.coins.get(asset)?.tracked;
+    if (ledger.heldAssets && tracked !== undefined && tracked > BigInt(holding?.balance ?? "0")) return UNKNOWN_BASIS;
     if (unavailable) return unavailable;
     let answer = figures.get(key);
     if (!answer) figures.set(key, (answer = coinBasisFigures(book, asset, holding, nowMs)));

@@ -15,6 +15,7 @@ export type WalletHolding = Readonly<{
   icon_url: string | null;
   presale_id: string | null;
   launch_id?: string;
+  missingCurve?: boolean;
   /** Blast checked who is behind the coin: its sale's or its curve's flag (`verifiedTeamSql`). */
   verified_team?: boolean;
   post_quantum?: string;
@@ -27,7 +28,7 @@ type Row = {
   owner: string; status: WalletSync["status"] | null; checkpoint: string | null; timestamp_ms: string | null;
   coin_type: string | null; balance: string | null; name?: string | null; symbol?: string | null;
   decimals: number | null; icon_url?: string | null; presale_id: string | null; usd_price: string | null; as_of_ms: string | null;
-  price_unavailable: boolean | null; launch_id?: string | null; verified_team?: boolean | null; post_quantum?: string | null;
+  missing_curve: boolean; price_unavailable: boolean | null; launch_id?: string | null; verified_team?: boolean | null; post_quantum?: string | null;
 };
 
 // The summary needs decimals and the presale id for valuation and basis, but
@@ -42,6 +43,7 @@ function walletHoldingsSql(displayFields: string): string {
     b.coin_type, b.balance::text, coalesce(m.decimals,c.decimals)::int AS decimals, c.presale_id,
     ${displayFields}
     pr.usd_price::text, pr.as_of_ms::text,
+    c.asset_id IS NULL AND EXISTS (SELECT FROM chain_read_v1.pools curve WHERE curve.coin_type=b.coin_type AND curve.venue='blast_curve') AS missing_curve,
     EXISTS (SELECT 1 FROM chain_read_v1.coin_unavailable WHERE coin_type = b.coin_type)
       OR (pr.coin_type IS NULL AND (b.coin_type = ANY($2::text[])
         OR (c.pool_id IS NOT NULL AND c.quote_type = ANY($2::text[])))) AS price_unavailable
@@ -73,6 +75,7 @@ function holdingsOf(rows: readonly Row[]): WalletHoldings {
     const balance = (BigInt(holdings.get(row.coin_type)?.balance ?? "0") + BigInt(row.balance)).toString();
     const testSui = TEST_SUI_COIN_TYPES.includes(row.coin_type);
     holdings.set(row.coin_type, {
+      ...(row.missing_curve ? { missingCurve: true } : {}),
       coin_type: row.coin_type, balance, name: row.name ?? null, symbol: row.symbol ?? row.coin_type.split("<", 1)[0]?.split("::").at(-1) ?? row.coin_type,
       decimals: row.decimals ?? createQuoteOf(row.coin_type)?.decimals ?? null, icon_url: row.icon_url ?? null, presale_id: row.presale_id, ...(row.launch_id ? { launch_id: row.launch_id } : {}), ...(row.verified_team === true ? { verified_team: true } : {}), ...(row.post_quantum ? { post_quantum: row.post_quantum } : {}),
       price: testSui || row.usd_price === null || row.as_of_ms === null ? null : { usd_price: row.usd_price, as_of_ms: Number(row.as_of_ms) },

@@ -41,6 +41,14 @@ const holding = (balance: string, price: string | null = "0.0042", decimals = 9,
 });
 const figures = (rows: CostBasisLedger, held: CoinHolding | null, presaleId = SALE) => coinBasisFigures(costBasisBook(rows), presaleId, held, NOW);
 
+test("only a proved withdrawal can keep a proportional share of acquisition cost", () => {
+  const purchase = buy("10", "100");
+  const after = (kind: "pnl_transfer_out" | "pnl_unordered_balance") =>
+    figures(ledger(purchase, row(kind, { coin_amount: "5" })), holding("5"), COIN);
+  assert.deepEqual(after("pnl_unordered_balance"), UNKNOWN_BASIS);
+  assert.equal(after("pnl_transfer_out").basis_usd, "50.00");
+});
+
 test("R3-32-AC-1: a claim alone costs the commitments' USD that bought it; the multiple is value ÷ basis", () => {
   // Committed 1,000 USDC worth $1,000 at event time; 200 refunded, so $800 bought 800,000 tokens ($0.001 each).
   const only = ledger(commit("600000000", "600"), commit("400000000", "400"), claim("800000000000000", "200000000"));
