@@ -18,12 +18,16 @@ Its inputs must come from independently verified reads before any operational us
   fees, conservative USD conversion bounds and the cost of returning inventory.
   Recheck currentQuote at use time, even between polls. An opportunity is only a simulation. The two swaps cannot settle atomically.
 - The server's robinhood/transactions module builds unsigned Sui donations,
-  NTT returns and V3 liquidity calls for offline rehearsal. Verify rate limits,
+  worker dispatch, verifier settlement, NTT returns and V3 liquidity calls for offline rehearsal. Verify rate limits,
   inventory, allowance, delivery quote, peer, chain, market price, metadata-safe
   redemption and code hashes independently before use. Verify token order,
   fee tier, tick spacing and all receipts against the deployment. Reconcile
   and clear outstanding allowances on partial failure.
-- The Sui vault and Robinhood contracts are proposed in blast-v2-contracts#300.
+- The generic Sui vault is proposed in blast-v2-contracts#300. For Robinhood
+  pin domain 72, the payment coin and the exact opening terms. Reconcile
+  dispatch to the worker before buying inventory or bridging. After dispatch
+  the worker controls both budgets. The verifier certifies the LP and releases
+  only the fee. Neither step performs any NTT transfer.
   A live deployment still needs audited custody, a metadata-safe outbound and
   return path, market adapters, independent verification, authenticated signers
   and durable recovery for partial execution. This poller cannot submit a trade

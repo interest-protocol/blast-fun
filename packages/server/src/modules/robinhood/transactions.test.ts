@@ -4,12 +4,16 @@ import test from "node:test";
 import { AbiCoder, dataSlice, id } from "ethers";
 
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { TARGET } from "@blast/core/modules/robinhood/campaign.ts";
-import { donation, returnToSui, seedPosition } from "./transactions.ts";
+import { donation, dispatch, settle, returnToSui, seedPosition } from "./transactions.ts";
 
+const TARGET = 325n;
 const address = (n: number) => "0x" + String(n).repeat(40);
 const sui = (n: number) => "0x" + String(n).repeat(64);
-const binding = { launchId: sui(1), packageId: sui(2), campaignId: sui(3), vaultId: sui(4), meme: sui(5) + "::coin::COIN" };
+const binding = {
+  payment: { type: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 },
+  budget: { minimum: 10n, liquidity: 200n, trading: 100n, serviceFee: 25n },
+  registryId: sui(6), worker: sui(7), verifier: sui(8), treasury: sui(9), quoteToken: address(9),
+  launchId: sui(1), packageId: sui(2), campaignId: sui(3), vaultId: sui(4), meme: sui(5) + "::coin::COIN" };
 const abi = AbiCoder.defaultAbiCoder();
 
 test("donation PTB spends native USDC and calls only the pinned campaign", () => {
@@ -18,11 +22,25 @@ test("donation PTB spends native USDC and calls only the pinned campaign", () =>
   assert.equal(payment?.$Intent?.data.type, USDC_COIN_TYPE);
   assert.equal(BigInt(String(payment?.$Intent?.data.balance)), 1n);
   assert.equal(action?.MoveCall?.package, binding.packageId);
-  assert.equal(action?.MoveCall?.module, "blast_robinhood");
+  assert.equal(action?.MoveCall?.module, "blast_expansion");
   assert.equal(action?.MoveCall?.function, "donate");
   assert.deepEqual(action?.MoveCall?.typeArguments, [binding.meme, USDC_COIN_TYPE]);
   assert.equal(tx.inputs[0]?.UnresolvedObject?.objectId, binding.campaignId);
   assert.throws(() => donation(binding, TARGET - 1n, 2n));
+});
+
+test("use the bound payment type and separate worker and verifier signers", () => {
+  const pilot = { ...binding, payment: { type: sui(9) + "::eth::ETH", symbol: "ETH", decimals: 8 } };
+  assert.equal(donation(pilot, 0n, 10n).getData().commands[0]?.$Intent?.data.type, pilot.payment.type);
+  const sent = dispatch(pilot, sui(3)).getData();
+  assert.equal(sent.sender, binding.worker);
+  assert.equal(sent.commands[0]?.MoveCall?.function, "dispatch");
+  assert.deepEqual(sent.commands[0]?.MoveCall?.typeArguments, [binding.meme, pilot.payment.type]);
+  const paid = settle(pilot, sui(4), address(1), address(2), new Uint8Array(32).fill(1)).getData();
+  assert.equal(paid.sender, binding.verifier);
+  assert.equal(paid.commands[0]?.MoveCall?.function, "settle");
+  assert.equal(paid.commands[0]?.MoveCall?.arguments.length, 6);
+  assert.throws(() => settle(pilot, sui(4), address(1), address(2), new Uint8Array(32)));
 });
 
 test("return transfer encodes Wormhole Sui, preserves all recipient bytes and rejects dust", () => {

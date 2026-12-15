@@ -1,22 +1,53 @@
 import { coinWithBalance, Transaction } from "@mysten/sui/transactions";
 import { getAddress, Interface, ZeroAddress } from "ethers";
 
-import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { contribute, type CampaignBinding } from "@blast/core/modules/robinhood/campaign.ts";
 
 // Offline construction only. Inputs must come from the pinned release and fresh reads.
 // These functions never request signatures or accept a destination from an HTTP handler.
 export function donation(binding: CampaignBinding, raised: bigint, amount: bigint) {
-  contribute(raised, amount);
-  if (!COIN_TYPE.test(binding.meme) || !SUI_OBJECT_ID_PATTERN.test(binding.packageId) ||
+  contribute(binding.budget, raised, amount);
+  if (!COIN_TYPE.test(binding.payment.type) || !COIN_TYPE.test(binding.meme) || !SUI_OBJECT_ID_PATTERN.test(binding.packageId) ||
       !SUI_OBJECT_ID_PATTERN.test(binding.campaignId)) throw new Error("Invalid campaign");
   const tx = new Transaction();
-  const payment = tx.add(coinWithBalance({ type: USDC_COIN_TYPE, balance: amount, useGasCoin: false }));
+  const payment = tx.add(coinWithBalance({ type: binding.payment.type, balance: amount, useGasCoin: false }));
   tx.moveCall({
-    target: binding.packageId + "::blast_robinhood::donate",
-    typeArguments: [binding.meme, USDC_COIN_TYPE],
+    target: binding.packageId + "::blast_expansion::donate",
+    typeArguments: [binding.meme, binding.payment.type],
     arguments: [tx.object(binding.campaignId), payment],
+  });
+  return tx;
+}
+
+/** Requires the one-use capability owned by the worker for this campaign. */
+export function dispatch(binding: CampaignBinding, workerCap: string) {
+  if (!SUI_OBJECT_ID_PATTERN.test(workerCap)) throw new Error("Invalid worker capability");
+  const tx = new Transaction();
+  tx.setSender(binding.worker);
+  tx.moveCall({
+    target: binding.packageId + "::blast_expansion::dispatch",
+    typeArguments: [binding.meme, binding.payment.type],
+    arguments: [tx.object(binding.campaignId), tx.object(workerCap)],
+  });
+  return tx;
+}
+
+/** Build only after independent verification. Sui accepts universal 32-byte addresses. */
+export function settle(binding: CampaignBinding, verifierCap: string, token: string, pool: string, evidence: Uint8Array) {
+  addresses(token, pool, binding.quoteToken);
+  if (!SUI_OBJECT_ID_PATTERN.test(verifierCap) || evidence.length !== 32 || !evidence.some(Boolean)) {
+    throw new Error("Invalid certification");
+  }
+  const tx = new Transaction();
+  tx.setSender(binding.verifier);
+  tx.moveCall({
+    target: binding.packageId + "::blast_expansion::settle",
+    typeArguments: [binding.meme, binding.payment.type],
+    arguments: [
+      tx.object(binding.campaignId), tx.object(verifierCap), tx.object(binding.registryId),
+      tx.pure.address(token), tx.pure.address(pool), tx.pure.vector("u8", evidence),
+    ],
   });
   return tx;
 }

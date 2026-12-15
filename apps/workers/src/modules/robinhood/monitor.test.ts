@@ -1,39 +1,47 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { contribute, funding, TARGET, USDC } from "@blast/core/modules/robinhood/campaign.ts";
+import { contribute, funding } from "@blast/core/modules/robinhood/campaign.ts";
 import { inspectMarket } from "./monitor.ts";
 import { nextStep, type CampaignSnapshot } from "./plan.ts";
 import { currentQuote, evaluate, type Quote } from "./quotes.ts";
 
+const USDC = 1_000_000n;
+const budget = { minimum: USDC, liquidity: 200n * USDC, trading: 100n * USDC, serviceFee: 25n * USDC };
+const TARGET = funding(budget, 0n).target;
 const initial: CampaignSnapshot = {
-  migrated: true, donated: TARGET, deployment: "absent", bridge: "absent",
+  migrated: true, budget, dispatch: "absent", donated: TARGET, deployment: "absent", bridge: "absent",
   lockedPosition: "absent", settlement: "absent", authority: "unknown",
 };
 const deployed: CampaignSnapshot = { ...initial, deployment: "verified", authority: "sealed" };
-const bridged: CampaignSnapshot = { ...deployed, bridge: "verified" };
+const dispatched: CampaignSnapshot = { ...deployed, dispatch: "verified" };
+const bridged: CampaignSnapshot = { ...dispatched, bridge: "verified" };
 const locked: CampaignSnapshot = { ...bridged, lockedPosition: "verified" };
 const live: CampaignSnapshot = { ...locked, settlement: "verified" };
 
 test("campaign is capped and the last sub-dollar remainder can close it", () => {
   assert.equal(TARGET, 325n * USDC);
-  const raised = contribute(0n, TARGET - 1n);
-  assert.equal(funding(raised).percent, 99.99);
-  assert.equal(contribute(raised, 1n), TARGET);
+  const raised = contribute(budget, 0n, TARGET - 1n);
+  assert.equal(funding(budget, raised).percent, 99.99);
+  assert.equal(contribute(budget, raised, 1n), TARGET);
   for (const [balance, amount] of [[0n, -1n], [0n, USDC - 1n], [raised, 2n], [TARGET, 1n]]) {
-    assert.throws(() => contribute(balance, amount), RangeError);
+    assert.throws(() => contribute(budget, balance, amount), RangeError);
   }
-  assert.throws(() => funding(-1n), RangeError);
-  assert.throws(() => funding(TARGET + 1n), RangeError);
+  assert.throws(() => funding(budget, -1n), RangeError);
+  assert.throws(() => funding(budget, TARGET + 1n), RangeError);
 });
 
 test("reconstruct progress from receipts, never pay a fee before LP lock", () => {
   assert.equal(nextStep({ ...initial, migrated: false }), "wait");
   assert.equal(nextStep({ ...initial, donated: TARGET - 1n }), "wait");
-  assert.deepEqual([initial, deployed, bridged, locked, live].map(nextStep),
-    ["prepare", "bridge", "provide-liquidity", "settle", "monitor"]);
+  assert.deepEqual([initial, deployed, dispatched, bridged, locked, live].map(nextStep),
+    ["prepare", "dispatch", "bridge", "provide-liquidity", "settle", "monitor"]);
   assert.equal(nextStep({ ...locked, settlement: "pending" }), "wait");
-  assert.equal(nextStep({ ...deployed, bridge: "pending" }), "wait");
+  assert.equal(nextStep({ ...deployed, dispatch: "pending" }), "wait");
+  assert.equal(nextStep({ ...deployed, bridge: "verified" }), "halt");
+  assert.equal(nextStep({ ...dispatched, bridge: "pending" }), "wait");
+  assert.equal(nextStep({ ...initial, budget: { ...budget, serviceFee: 0n }, donated: 300n * USDC }), "prepare");
+  assert.throws(() => funding({ ...budget, trading: 1n << 64n }, 0n));
   assert.equal(nextStep({ ...deployed, lockedPosition: "verified" }), "halt");
   assert.equal(nextStep({ ...live, deployment: "conflict" }), "halt");
   assert.equal(nextStep({ ...live, authority: "mutable" }), "halt");

@@ -1,10 +1,9 @@
 import { bcs } from "@mysten/sui/bcs";
 import { normalizeStructTag, toHex } from "@mysten/sui/utils";
 import { parseLaunchId } from "@blast/core/lib/launchpad/launch-id.ts";
-import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { ROBINHOOD_PATH } from "@blast/core/modules/backend-api/private/coin-page-contracts.ts";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
-import { funding, releasedCampaigns, TARGET, type CampaignBinding, type CampaignStatus } from "@blast/core/modules/robinhood/campaign.ts";
+import { funding, releasedCampaigns, type CampaignBinding, type CampaignStatus } from "@blast/core/modules/robinhood/campaign.ts";
 import { configuredLaunchReadChain } from "@blast/server/modules/launchpad-coin/chain.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { coinPageDependencies } from "@blast/server/modules/launchpad-coin/runtime.ts";
@@ -13,32 +12,59 @@ import type { PrivateHandlers } from "./handler.ts";
 const Campaign = bcs.struct("Campaign", {
   id: bcs.Address,
   vault: bcs.Address,
+  terms: bcs.struct("Terms", {
+    chain: bcs.u16(),
+    quoteToken: bcs.Address,
+    minimum: bcs.u64(),
+    liquidity: bcs.u64(),
+    trading: bcs.u64(),
+    serviceFee: bcs.u64(),
+    worker: bcs.Address,
+    verifier: bcs.Address,
+    treasury: bcs.Address,
+  }),
   funds: bcs.u64(),
-  settlement: bcs.option(bcs.struct("Settlement", {
-    token: bcs.byteVector(),
-    pool: bcs.byteVector(),
-    evidence: bcs.byteVector(),
-  })),
+  state: bcs.enum("State", {
+    Funding: null,
+    Dispatched: null,
+    Settled: bcs.struct("Settled", { token: bcs.Address, pool: bcs.Address, evidence: bcs.byteVector() }),
+  }),
 });
 
-function identifier(bytes: Uint8Array, length: number) {
-  if (bytes.length !== length || !bytes.some(Boolean)) throw new Error("Invalid settlement");
-  return "0x" + toHex(bytes);
+function evmAddress(universal: string) {
+  if (!/^0x0{24}[0-9a-f]{40}$/.test(universal) || BigInt(universal) === 0n) throw new Error("Invalid EVM address");
+  return "0x" + universal.slice(-40);
 }
 
 export function decodeCampaign(binding: CampaignBinding, type: string, content: Uint8Array): CampaignStatus {
-  const expected = binding.packageId + "::blast_robinhood::Campaign<" + binding.meme + "," + USDC_COIN_TYPE + ">";
+  const expected = binding.packageId + "::blast_expansion::Campaign<" + binding.meme + "," + binding.payment.type + ">";
   if (normalizeStructTag(type) !== normalizeStructTag(expected)) throw new Error("Wrong campaign type");
   const data = Campaign.parse(content);
   if (data.id !== binding.campaignId || data.vault !== binding.vaultId ||
       !Buffer.from(Campaign.serialize(data).toBytes()).equals(content)) throw new Error("Invalid campaign object");
-  if (data.settlement) {
-    const token = identifier(data.settlement.token, 20);
-    const pool = identifier(data.settlement.pool, 20);
-    if (data.funds !== "0" || token === pool) throw new Error("Invalid settlement");
-    return { state: "settled", raised: String(TARGET), token, pool, evidence: identifier(data.settlement.evidence, 32) };
+  const { terms, state, funds } = data;
+  const { budget } = binding;
+  const recipients = [terms.worker, terms.verifier, terms.treasury];
+  if (terms.chain !== 72 || evmAddress(terms.quoteToken) !== binding.quoteToken ||
+      terms.worker !== binding.worker || terms.verifier !== binding.verifier || terms.treasury !== binding.treasury ||
+      new Set(recipients).size !== 3 || recipients.some((recipient) => BigInt(recipient) === 0n) ||
+      BigInt(terms.minimum) !== budget.minimum || BigInt(terms.liquidity) !== budget.liquidity ||
+      BigInt(terms.trading) !== budget.trading || BigInt(terms.serviceFee) !== budget.serviceFee) {
+    throw new Error("Campaign terms differ from release");
   }
-  return { state: funding(BigInt(data.funds)).funded ? "funded" : "funding", raised: data.funds };
+  const progress = funding(budget, BigInt(funds));
+  const raised = String(progress.target);
+  if (state.$kind === "Funding") return { state: progress.funded ? "funded" : "funding", raised: funds };
+  if (state.$kind === "Dispatched") {
+    if (BigInt(funds) !== budget.serviceFee) throw new Error("Incorrect retained fee");
+    return { state: "dispatched", raised };
+  }
+  const token = evmAddress(state.Settled.token);
+  const pool = evmAddress(state.Settled.pool);
+  const evidence = state.Settled.evidence;
+  if (funds !== "0" || token === pool || token === binding.quoteToken || pool === binding.quoteToken ||
+      evidence.length !== 32 || !evidence.some(Boolean)) throw new Error("Invalid settlement");
+  return { state: "settled", raised, token, pool, evidence: "0x" + toHex(evidence) };
 }
 
 async function readBoundCampaign(binding: CampaignBinding): Promise<CampaignStatus> {
