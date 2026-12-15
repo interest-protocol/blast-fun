@@ -191,6 +191,27 @@ test("tablet: opening the side ticket preserves the price plot and a single trad
   }
 });
 
+test("phone: opening a coin clears the sticky header and Back restores the Home row", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone" });
+  // A small scroll leaves the route's top inside the header. A long feed can also
+  // collapse to the height of the opening skeleton during navigation.
+  for (const [symbol, top] of [["HALO", 48], ["DUNE", 566]] as const) {
+    const link = row(symbol).locator('a[href^="/coin/"]').first();
+    await link.waitFor();
+    await page.evaluate(y => window.scrollTo({ top: y, behavior: "instant" }), top);
+    assert.equal(await page.evaluate(() => window.scrollY), top);
+    await link.tap();
+    const identity = page.locator("[data-coin-identity]");
+    await identity.waitFor();
+    const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
+    const coin = await identity.boundingBox();
+    assert.ok(header && coin && coin.y >= header.y + header.height, `${symbol} clears the phone header`);
+    await page.goBack({ waitUntil: "commit" });
+    await link.waitFor();
+    await eventually(() => page.evaluate(y => window.scrollY === y, top), `Back restores ${symbol}`);
+  }
+});
+
 test("phone: Back from a followed coin restores Following and focus on that coin", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   const { page } = home;
