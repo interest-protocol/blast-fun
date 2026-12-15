@@ -61,6 +61,7 @@ import kitTile from "#web/components/blast-ui/kit/Tile.example.tsx";
 import kitUnderlineTabs from "#web/components/blast-ui/kit/UnderlineTabs.example.tsx";
 import kitCatalogBridgeLiveFrame from "#web/components/blast-ui/kit/catalog/BridgeLiveFrame.example.tsx";
 import kitIcons from "#web/components/blast-ui/kit/icons.example.tsx";
+import blocksCoinChartPriceStatus from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.example.tsx";
 import blocksCoinCoinEditForm from "#web/components/blast-ui/blocks/coin/CoinEditForm.example.tsx";
 import blocksCoinCoinLoading from "#web/components/blast-ui/blocks/coin/CoinLoading.example.tsx";
 import blocksCoinCoinMetadataRow from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.example.tsx";
@@ -200,6 +201,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitUnderlineTabs, { component: "UnderlineTabs", path: "src/components/blast-ui/kit/UnderlineTabs.tsx", layer: 2 }),
   ...withSource(kitCatalogBridgeLiveFrame, { component: "BridgeLiveFrame", path: "src/components/blast-ui/kit/catalog/BridgeLiveFrame.tsx", layer: 2 }),
   ...withSource(kitIcons, { component: "icons", path: "src/components/blast-ui/kit/icons.tsx", layer: 2 }),
+  ...withSource(blocksCoinChartPriceStatus, { component: "ChartPriceStatus", path: "src/components/blast-ui/blocks/coin/ChartPriceStatus.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinEditForm, { component: "CoinEditForm", path: "src/components/blast-ui/blocks/coin/CoinEditForm.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinLoading, { component: "CoinLoading", path: "src/components/blast-ui/blocks/coin/CoinLoading.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinMetadataRow, { component: "CoinMetadataRow", path: "src/components/blast-ui/blocks/coin/CoinMetadataRow.tsx", layer: 3 }),

@@ -774,6 +774,18 @@ The design board's line icons, path for path, so a kit piece draws what the boar
 
 ## Layer 3: blocks
 
+### ChartPriceStatus
+
+[blocks/coin/ChartPriceStatus.tsx](blocks/coin/ChartPriceStatus.tsx) · examples [blocks/coin/ChartPriceStatus.example.tsx](blocks/coin/ChartPriceStatus.example.tsx) · `/dev/ui#blocks/coin/ChartPriceStatus`
+
+Keep an opening refresh out of the plot layout.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-price-refreshing` | Opening price refresh | both |
+| `coin-price-delayed` | Delayed chart price | both |
+| `coin-price-ready` | Current chart price | both |
+
 ### CoinEditForm
 
 [blocks/coin/CoinEditForm.tsx](blocks/coin/CoinEditForm.tsx) · examples [blocks/coin/CoinEditForm.example.tsx](blocks/coin/CoinEditForm.example.tsx) · `/dev/ui#blocks/coin/CoinEditForm`

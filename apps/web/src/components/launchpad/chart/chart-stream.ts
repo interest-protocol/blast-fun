@@ -452,9 +452,12 @@ export class ChartStream {
     this.retry(key);
   }
 
-  private historySection(section: Section<PoolCandlePage>, close: string | undefined): Section<PoolCandlePage> {
+  private historySection(section: Section<PoolCandlePage>, close: string | undefined, opening: boolean): Section<PoolCandlePage> {
     if (section.state !== "available" || close === undefined || this.priceRemaining(section.provenance) > 0) return section;
-    return { ...section, state: "stale", reason: "expired-snapshot" };
+    const { timestampMs } = section.provenance;
+    // Only cache age gets a grace period. A lagging source was already late when sampled.
+    const refreshing = opening && timestampMs !== null && chartPriceRemaining(section.provenance, timestampMs) > 0;
+    return { ...section, state: "stale", reason: refreshing ? "refreshing-snapshot" : "expired-snapshot" };
   }
 
   /**
@@ -472,11 +475,7 @@ export class ChartStream {
     const close = latestClose(page);
     // REST cache age and the upstream lag at the time of the read are independent.
     // Keep an expired close inspectable without presenting it as the live price.
-    pool.section = this.historySection(section, close);
-    if (mode === "opening" && section.state === "available" && pool.section.state === "stale" &&
-        section.provenance.timestampMs !== null && chartPriceRemaining(section.provenance, section.provenance.timestampMs) > 0) {
-      pool.section = { ...pool.section, reason: "refreshing-snapshot" };
-    }
+    pool.section = this.historySection(section, close, mode === "opening");
     pool.untouched = checkpoint;
     this.pending.add(key);
     // Both the history tail and live tape read up to the newest trade without a lower time bound.

@@ -2,7 +2,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
 import { TradersMenu } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
 import { useTradeLevels, LevelControls } from "./use-trade-levels.ts";
-import { ChartPriceStatus } from "./ChartPriceStatus.tsx";
+import { ChartPriceStatus } from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.tsx";
 import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
 import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
@@ -911,7 +911,7 @@ function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
   const behind = view.geometry ? view.sources.filter(({ name, section }) => view.shown(name) && isBehind(section)) : [];
   const hint = view.geometry && !behind.length ? chartHint(view) : null;
   const refreshing = behind.length > 0 && behind.every(({ section }) => section?.state === "stale" && section.reason === "refreshing-snapshot");
-  return <ChartPriceStatus state={refreshing ? "refreshing" : behind.length ? "delayed" : "ready"}>
+  return <ChartPriceStatus className={styles.alertSlot} state={refreshing ? "refreshing" : behind.length ? "delayed" : "ready"}>
     {hint ? <p className={clsx(styles.note, styles.alertCard)} data-chart-hint="">{hint}</p> : null}
   </ChartPriceStatus>;
 }

@@ -1012,7 +1012,7 @@
   @container coin-page (width >= 72rem) {
     .page[data-coin-page] .layout:not([data-no-trade]) {
       grid-template-columns: minmax(0, 1fr) clamp(20rem, 25cqi + 2rem, 21.5rem);
-      gap: clamp(.75rem, 12.5cqi - 8.25rem, 1.5rem);
+      gap: clamp(.75rem, 12.5cqi - 8.5rem, 1.5rem);
     }
   }
   @container (width >= 46rem) {
@@ -1373,3 +1373,5 @@
     padding-block: 0;
   }
 }
+
+.reconnecting { margin: 0; padding-inline: .5rem; color: var(--ink-2); font-size: .8125rem; line-height: 1.5; }
