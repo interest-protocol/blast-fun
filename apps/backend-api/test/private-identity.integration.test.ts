@@ -113,7 +113,7 @@ async function verifyVestingReads(
   const rest = await browse("&after=" + page.next);
   assert.equal(rest.next, null);
   const ids = [...page.schedules, ...rest.schedules].map((row) => row.schedule_id);
-  assert.equal(ids.length, 56);
+  assert.equal(ids.length, 57);
   assert.deepEqual(ids, [...new Set(ids)].sort());
   assert.ok(ids.includes(scheduleId));
   const largeCoin = "0x" + "9".repeat(64) + "::vesting_fixture::NOVA";
@@ -131,6 +131,7 @@ async function verifyVestingReads(
   assert.equal(tail.schedules[0]!.developer, "0x" + "8".repeat(64));
   assert.equal(tail.schedules[0]!.developer, tail.schedules[0]!.creator);
   for (const [digit, expected] of [
+    ["1", null],
     ["c", "8"],
     ["d", null],
     ["e", "7"],
@@ -323,11 +324,11 @@ test(
       "INSERT INTO social_accounts(account_id, privy_did, callsign, display_name) VALUES($1,$2,'retained_pilot','Retained pilot')",
       [accountId, "did:privy:retained-pilot"],
     );
-    // A worker publishes both coins. One launch has a confirmed sender, one has no receipt.
+    // Worker publications with a pending draft, a confirmed sender and a missing receipt.
     await pool.query(`
       INSERT INTO coins(coin_type,decimals,launcher,creator,pool_key,created_checkpoint,created_at_ms)
         SELECT '0x'||repeat(d,64)||'::pq::PQ',9,'0x'||repeat('5',64),'0x'||repeat('6',64),
-          'blast_curve:0x'||repeat(d,64),1,1 FROM unnest(ARRAY['c','d']) d;
+          'blast_curve:0x'||repeat(d,64),1,1 FROM unnest(ARRAY['1','c','d']) d;
       INSERT INTO blast_infra_fixture.transaction_evidence
         SELECT 'confirmed',checkpoint,1,'0x'||repeat('8',64),true,'[]' FROM checkpoint_journal LIMIT 1;
       INSERT INTO blast_infra_fixture.presales(presale_id,creator,sale_token,quote_type,lifecycle,start_ms,end_ms,
@@ -338,13 +339,13 @@ test(
       INSERT INTO utility_vesting_schedules(schedule_id,kind,coin_type,beneficiary,creator,total,terms,
           created_checkpoint,created_timestamp_ms,created_digest,applied_checkpoint)
         SELECT '0x'||repeat(d,64),kind,'0x'||repeat(d,64)||'::pq::PQ','0x'||repeat('7',64),'0x'||repeat('8',64),total,terms,1,1,'synthetic',2
-        FROM utility_vesting_schedules CROSS JOIN unnest(ARRAY['c','d','e','f']) d WHERE coin_type='0x2::sui::SUI';
+        FROM utility_vesting_schedules CROSS JOIN unnest(ARRAY['1','c','d','e','f']) d WHERE coin_type='0x2::sui::SUI';
     `);
     await pool.query(
       `INSERT INTO social_launch_drafts(draft_id,account_id,version,body,publication,coin_type,published_launch_id,published_at)
        SELECT gen_random_uuid(),$1,1,'{}',jsonb_build_object('postQuantum',true,'steps',
          jsonb_build_object('create_launch',jsonb_build_object('digest',CASE WHEN d='c' THEN 'confirmed' ELSE 'absent' END))),
-         '0x'||repeat(d,64)||'::pq::PQ','0x'||repeat(d,64),now() FROM unnest(ARRAY['c','d']) d`,
+         '0x'||repeat(d,64)||'::pq::PQ',CASE WHEN d!='1' THEN '0x'||repeat(d,64) END,CASE WHEN d!='1' THEN now() END FROM unnest(ARRAY['1','c','d']) d`,
       [accountId],
     );
     await pool.query(
