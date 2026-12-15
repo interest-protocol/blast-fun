@@ -103,6 +103,8 @@ for (const frame of ["phone", "desktop"] as const) {
     for (const symbol of ["LOFI", "BLUB", "MANIFEST", "ONE"]) assert.ok(symbols.includes(symbol));
     assert.equal(await dialog.getByRole("button", { pressed: true }).innerText(), "SUI");
     const start = await search.boundingBox();
+    await search.fill("Just One Sui");
+    assert.equal(await tiles.count(), 1);
     await search.fill("JustOneSui");
     assert.equal(await tiles.count(), 1);
     assert.deepEqual(await search.boundingBox(), start);
@@ -110,11 +112,11 @@ for (const frame of ["phone", "desktop"] as const) {
     await dialog.getByRole("button", { name: "Clear search" }).click();
     assert.equal(await tiles.count(), boxes.length);
     await search.fill("$one");
-    await dialog.getByRole("button", { name: "ONE JustOneSui" }).click();
+    await dialog.getByRole("button", { name: "ONE Just One Sui" }).click();
     await dialog.waitFor({ state: "hidden" });
     assert.equal(await trigger.getAttribute("aria-label"), "Trading pair, ONE");
     await trigger.click();
-    await dialog.getByRole("button", { name: "ONE JustOneSui", pressed: true }).waitFor();
+    await dialog.getByRole("button", { name: "ONE Just One Sui", pressed: true }).waitFor();
   });
 
   test(`${frame}: independent launch settings, validation, and no preview rail`, async t => {

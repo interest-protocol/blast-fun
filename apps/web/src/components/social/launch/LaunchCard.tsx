@@ -1,4 +1,5 @@
 "use client";
+import { coinNameMatches } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { LaunchOverview } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
@@ -80,7 +81,8 @@ function PairSearch({ form, onClose, search }: Readonly<{ form: Form; onClose: (
   const quotes = form.rules.quotes;
   const matches = useMemo(() => {
     const needle = query.trim().replace(/^\$/, "").toLowerCase();
-    return needle === "" ? quotes : quotes.filter((quote) => [quoteLabel(quote), createQuoteOf(quote)?.name, quote].some(term => term?.toLowerCase().includes(needle)));
+    return needle === "" ? quotes : quotes.filter((quote) =>
+      coinNameMatches(quote, createQuoteOf(quote)?.name ?? "", needle) || quoteLabel(quote).toLowerCase().includes(needle) || quote.toLowerCase().includes(needle));
   }, [quotes, query]);
   return (
     <div className={styles.picker}>

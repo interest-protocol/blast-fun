@@ -456,6 +456,22 @@ test("active curve puts activity before tokenomics and opens on Holders beside T
   assert.deepEqual(panels.filter((panel) => !panel.hasAttribute("hidden")).map((panel) => panel.textContent), ["Top holders fixture"]);
 });
 
+test("QSUI bonding progress labels both amounts in ONE", () => {
+  const page = coinScreenFixture("live");
+  assert.ok(page.curve.state === "available" && page.coin.state === "available");
+  const curve = page.curve.data;
+  const economics = curve.launch.economics;
+  const quoteType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
+  const inputs = { ...economics.inputs, quoteDecimals: 6n, quoteReserve: 4_688_518_706_588n, graduationTarget: 20_000_000_000_000n };
+  const doc = render({ ...page,
+    coin: { ...page.coin, data: { ...page.coin.data, quoteDecimals: 6 } },
+    curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType, economics: { ...economics, inputs } } } },
+  });
+  doc.querySelectorAll('[aria-hidden="true"]').forEach((mark) => mark.remove());
+  assert.ok(doc.body.textContent!.includes("15,311,481.29ONE leftof 20,000,000ONE"));
+  assert.doesNotMatch(doc.body.textContent!, /SUIPUMP/);
+});
+
 test("known TSUI decimals fill missing indexed fields and unknown quote amounts stay hidden", () => {
   const page = coinScreenFixture("live");
   assert.ok(page.curve.state === "available" && page.coin.state === "available");

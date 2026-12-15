@@ -369,7 +369,7 @@ test("JustOneSui has a Cetus chart and is marked as a verified community", async
   const coinType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
   const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));
   const heading = dom.querySelector("h1");
-  assert.match(heading?.textContent ?? "", /JustOneSui\$ONE/);
+  assert.match(heading?.textContent ?? "", /Just One Sui\$ONE/);
   assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
   assert.equal(heading?.querySelector('[aria-label="Known deployer"]'), null);
   assert.ok(dom.querySelector('section[aria-label="Price chart"]'));

@@ -128,6 +128,11 @@ test("a search's first page leads with the ecosystem coins it names, even with n
   const shared = await readTradeCoinPage(dbWith(sales), { q: "sui", cursor: null, limit: 5 }, NOW);
   assert.deepEqual(shared.coins.map((coin) => coin.symbol), ["SUI", "suiUSDT", "SUI5", "SUI6", "SUI7"], "exact ticker, then ticker prefixes, at most half the page, so Blast coins still show");
   assert.deepEqual(decodeTradeCoinCursor(shared.next_cursor!), { symbol: "SUI7", presaleId: id(7) }, "the next page resumes after the last sale shown");
+  for (const q of ["Just One Sui", "JustOneSui"]) {
+    const page = await readTradeCoinPage(dbWith([]), parseTradeCoinListQuery(url(`?q=${q}`)), NOW);
+    assert.equal(page.coins[0]?.symbol, "ONE");
+    assert.equal(page.coins[0]?.name, "Just One Sui");
+  }
   for (const q of ["hashi", "hashiBTC", "BTC"]) {
     const page = await readTradeCoinPage(dbWith([]), parseTradeCoinListQuery(url(`?q=${q}`)), NOW);
     assert.equal(page.coins[0]!.symbol, "hashiBTC", `"${q}" finds Hashi BTC by its curated ticker`);

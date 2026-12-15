@@ -9,6 +9,14 @@ export const BLAST_V1_COINS = [
   { symbol: "HELMET", name: "Trench Helmet", decimals: 9, category: "Legacy", coinType: "0x1c1d9ff4d3ab6f819cab3601cc3089b149a9b18dd8c9fd24e5bfcf63f1d4236f::helmet::HELMET", logoUrl: "/blast-ui/coins/v1-helmet.jpg", poolKey: "cetus:0x16ce327a5406aecff8a1f3a0d4ef2d6304ff43a009fe0521c89bb2864fe1a9d2", verifiedTeam: true },
 ] as const;
 
+/** SUIPUMP is the shared Move struct name. Only this package represents ONE. */
+export const JUST_ONE_SUI = { raiseIn: 4, symbol: "ONE", name: "Just One Sui", decimals: 6, category: "Community", coinType: "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP", logoUrl: "https://statics.noodles.fi/logo/14207055064415664154.jpeg", poolKey: "cetus:0x1f30ac740fec626467ac825121314185a9a2feacd88185d70cea7e092d07fd3a", verifiedCommunity: true } as const;
+
+/** Keep the on-chain spelling searchable alongside the display name. */
+export function coinNameMatches(coinType: string, name: string, lowerQuery: string): boolean {
+  return name.toLowerCase().includes(lowerQuery) || ("justonesui".includes(lowerQuery) && !!justOneSui(coinType));
+}
+
 /** User-curated ecosystem identities; source verification is recorded in docs/research/canonical-sui-coins.md.
  * Decimals were read from each type's mainnet coin metadata on 2026-11-20 (BRAT on 2026-11-26).
  * A `poolKey` is the coin's deepest Cetus or Bluefin SUI pool, read on chain; blast-infra tracks it
@@ -62,7 +70,7 @@ export const CORE_COINS = [
   { raiseIn: 2, symbol: "BLUB", name: "BLUB", decimals: 2, category: "Community", coinType: "0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::BLUB::BLUB", logoUrl: "https://statics.noodles.fi/logo/4626651705687178628.jpg", poolKey: "cetus:0x40a372f9ee1989d76ceb8e50941b04468f8551d091fb8a5d7211522e42e60aaf", holderCoverage: "untracked" },
   { symbol: "BRAT", name: "BRAT", decimals: 9, category: "Community", coinType: "0xd883b9dc7708547a4b578e3a4ec20a34c5fd866bc61caacbcb4330474032202e::brat::BRAT", logoUrl: "https://statics.noodles.fi/logo/12540594340818269028", poolKey: "cetus:0xfb85561e287cb588cc6de79d9c1279409894c77a4ad6582ea86e8a95f1bfdc8e", holderCoverage: "untracked" },
   ...BLAST_V1_COINS,
-  { raiseIn: 4, symbol: "ONE", name: "JustOneSui", decimals: 6, category: "Community", coinType: "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP", logoUrl: "https://statics.noodles.fi/logo/14207055064415664154.jpeg", poolKey: "cetus:0x1f30ac740fec626467ac825121314185a9a2feacd88185d70cea7e092d07fd3a", verifiedCommunity: true },
+  JUST_ONE_SUI,
 ] as const;
 
 /**
@@ -96,6 +104,10 @@ export function coreCoin(coinType: string) {
   const exact = byType.get(coinType);
   if (exact) return exact;
   try { return byType.get(normalizeStructTag(coinType)); } catch { return undefined; }
+}
+
+export function justOneSui(coinType: string) {
+  return coreCoin(coinType) === JUST_ONE_SUI ? JUST_ONE_SUI : undefined;
 }
 
 export function blastV1Coin(coinType: string) {
