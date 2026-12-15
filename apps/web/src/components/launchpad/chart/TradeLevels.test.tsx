@@ -270,6 +270,18 @@ test("the newest fill cannot crowd out another group's only visible trade when b
   assert.deepEqual(spacedMarks([{ ...smart, dim: true }, top], 2), [top]);
 });
 
+test("crowded groups retry older fills before dropping a group", () => {
+  const smart = { x: 90, y: 80, top: false, smart: true, side: "buy" as const };
+  const top = { ...smart, x: 100, top: true, smart: false };
+  const earlier = { ...smart, x: 40 };
+  const marks = [smart, earlier, top, { ...top, x: 80 }];
+  assert.deepEqual(spacedMarks(marks, 2), [top, earlier]);
+  const large = { ...top, top: false, large: true, x: 110 };
+  // Large at 110 blocks the newest Top fill, which would otherwise block Smart at 90.
+  assert.deepEqual(spacedMarks([...marks, large], 3).map(mark => mark.x), [110, 80, 40]);
+  assert.deepEqual(spacedMarks([top, smart, { ...top, x: 80 }, { ...top, x: 100, y: 90 }, earlier], 2), [earlier, top]);
+});
+
 test("large trade markers use individual fills and never change the weighted level", () => {
   const tape = [{ ...buy("a", 1000n), timestampMs: 42 }, { ...buy("b", 3000n), timestampMs: 43 }];
   const [line] = tradeLevels(tape, { ...native, showMarks: true }).levels;

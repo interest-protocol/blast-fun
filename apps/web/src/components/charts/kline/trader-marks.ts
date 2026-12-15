@@ -42,23 +42,45 @@ function overlaps(mark: Mark, other: Mark) {
     && !(mark.split && other.split && mark.x === other.x && mark.side !== other.side);
 }
 
-// Give sparse groups first choice of space. Never move a fill onto a different candle.
+// Try another real fill if the newest one blocks an entire group.
+// Search at most three groups, stopping as soon as all are represented.
+function groupRepresentatives(groups: Mark[][], limit: number) {
+  const picked: Mark[] = [];
+  let best: Mark[] = [];
+  let covered = 0;
+  function choose(index: number, count: number): boolean {
+    if (count + groups.length - index <= covered) return false;
+    const group = groups[index];
+    if (!group) {
+      best = picked.slice();
+      covered = count;
+      return count === groups.length;
+    }
+    if (picked.some(mark => group.includes(mark))) return choose(index + 1, count + 1);
+    if (picked.length < limit) {
+      for (const mark of group) {
+        if (picked.some(other => overlaps(mark, other))) continue;
+        picked.push(mark);
+        if (choose(index + 1, count + 1)) return true;
+        picked.pop();
+      }
+    }
+    return choose(index + 1, count);
+  }
+  choose(0, 0);
+  return best;
+}
+
 export function spacedMarks(marks: Mark[], limit: number) {
-  const result: Mark[] = [];
   const recent = marks.slice().sort((a, b) => Number(!!a.dim) - Number(!!b.dim) || b.x - a.x);
-  const fits = (mark: Mark) => !result.some(other => overlaps(mark, other));
   const active = recent.filter(mark => !mark.dim);
   const groups = [
     active.filter(mark => mark.smart),
     active.filter(mark => mark.top),
     active.filter(mark => mark.large),
-  ].sort((a, b) => a.length - b.length);
-  for (const group of groups) {
-    if (result.length >= limit) break;
-    if (result.some(mark => group.includes(mark))) continue;
-    const match = group.find(fits);
-    if (match) result.push(match);
-  }
+  ].filter(group => group.length).sort((a, b) => a.length - b.length || b[0].x - a[0].x);
+  const result = groupRepresentatives(groups, limit);
+  const fits = (mark: Mark) => !result.some(other => overlaps(mark, other));
   for (const mark of recent) {
     if (result.length >= limit) break;
     if (fits(mark)) result.push(mark);
