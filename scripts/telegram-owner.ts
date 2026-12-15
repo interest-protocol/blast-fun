@@ -11,6 +11,8 @@ if (import.meta.main) {
   const secrets = [
     process.env.BLAST_TELEGRAM_BOT_TOKEN,
     process.env.OPENROUTER_API_KEY,
+    process.env.PRIVY_APP_SECRET,
+    process.env.BLAST_TELEGRAM_AUTO_KEY,
     process.env.PRESALE_SUI_GRPC_URL,
   ].filter((value): value is string => !!value);
   await runWorkerProcess("social.worker", secrets, async (signal) => {

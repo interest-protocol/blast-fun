@@ -22,6 +22,7 @@ import { telegramBotToken, telegramConfig } from "./config.ts";
 import { createManualStore } from "./manual-store.ts";
 import { telegramWalletMemberSql } from "./membership.ts";
 import { createOwnerBuy } from "./owner-buy.ts";
+import { armOwnerAuto } from "./owner-executor.ts";
 import { createOwnerBuyStore } from "./owner-store.ts";
 import { createTelegramStore, type TelegramLink } from "./store.ts";
 import { createTrialStore, trialInvites, type Access } from "./trial-store.ts";
@@ -66,7 +67,6 @@ export async function pollTelegramOwner(
   const ownerAccountId = config.ownerAccountId;
   const ownerDid = config.ownerDid;
   const { quote, symbol } = createOwnerBuy(baseUrl, config.ownerBuy);
-  const help = ownerHelp(symbol);
   const reviewOnly = `Only 0.001 SUI of ${symbol} at 0.5% max slippage is available for review.`;
   const bot = telegramTransport(token, signal);
   await bot.check(config);
@@ -110,14 +110,28 @@ export async function pollTelegramOwner(
     },
   };
 
-  function handler(updateId: number) {
+  const configured = !!(env.BLAST_TELEGRAM_AUTO_KEY || env.BLAST_TELEGRAM_AUTO_CONFIG);
+  const arm = async () => {
+    if (!configured) return null;
+    return armOwnerAuto(
+      pool, env, config, baseUrl, await ownerStore.bySender(sender),
+      async (link) => !signal.aborted && await verified(link) && await access.canUse(link),
+    );
+  };
+  // An expired or revoked signer must never take down /disconnect.
+  const auto = await arm().catch(() => null);
+  const inactive = "Auto unavailable. No trade. /disconnect stops the bot. Remove the signer separately on Blast.";
+  const help = configured && !auto ? inactive : ownerHelp(symbol, !!auto);
+
+  function handler(updateId: number, raw?: unknown) {
     return createTelegramHandler({
       botId,
       store: ownerStore,
       balance,
       send: bot.send,
+      disconnectedText: configured ? "Bot disconnected. Remove the Privy signer separately on Blast.\n" + page : undefined,
       answerCallbackQuery: bot.answerCallbackQuery,
-      manual: (turn) => respond(turn, updateId),
+      manual: (turn) => respond(turn, updateId, raw),
       onDeliveryError: () => console.error("telegram_owner_delivery_failed"),
     });
   }
@@ -136,12 +150,12 @@ export async function pollTelegramOwner(
           event.message.from.id !== event.message.chat.id ||
           !(await store.bySenderForRevocation(String(source.from.id)))) return;
     }
-    await handler(event.update_id)(event, overflow);
+    await handler(event.update_id, update)(event, overflow);
   };
   handle.inspect = handler(0).inspect;
   await bot.poll(handle, store.cleanup, 2);
 
-  async function respond(turn: ManualRequest, updateId: number): Promise<BotReply> {
+  async function respond(turn: ManualRequest, updateId: number, raw: unknown): Promise<BotReply> {
     const { link, callback, text } = turn;
     if (!link) {
       return reconnect;
@@ -149,6 +163,7 @@ export async function pollTelegramOwner(
     if (text === "/briefing" || text === "/balance") {
       return briefing(link, text === "/briefing");
     }
+    if (configured && !auto) return { text: inactive };
     if (!assistant) return { text: "AI is offline. Use /briefing for live market data." };
     const consent = "trial:" + hash(link.grantId).slice(0, 24);
     if (callback) {
@@ -164,6 +179,9 @@ export async function pollTelegramOwner(
       return { text: help };
     }
 
+    if (text.trim().toLowerCase() === "swap") {
+      return auto ? auto.execute(raw, link) : { text: "Auto is off. No trade." };
+    }
     return natural(link, text, updateId, consent);
   }
 
@@ -206,6 +224,7 @@ export async function pollTelegramOwner(
     }
 
     const estimate = await quote();
+    if (auto) return { text: quoteText(estimate, symbol) + "\nQuote only. No trade.\n" + help };
     const details = quoteText(estimate, symbol);
     if (!(await verified(link)) || !(await request(link, updateId))) {
       return {
@@ -251,12 +270,14 @@ function quoteText(value: Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["
   ].join("\n");
 }
 
-function ownerHelp(symbol: string) {
+function ownerHelp(symbol: string, auto: boolean) {
   return [
     `/briefing · Balances and live ${symbol} quote`,
     "/status · AI trial",
-    `Try “Buy 0.001 SUI of ${symbol}”. Review and sign on Blast.`,
-    "/disconnect · Remove access",
+    auto
+      ? `“swap” executes one ${symbol} buy. Blast limits it to 0.001 SUI, 0.5% slippage and up to 0.05 SUI gas.`
+      : `Try “Buy 0.001 SUI of ${symbol}”. Review and sign on Blast.`,
+    auto ? "/disconnect stops the bot. Remove the Privy signer separately on Blast." : "/disconnect · Remove access",
   ].join("\n");
 }
 

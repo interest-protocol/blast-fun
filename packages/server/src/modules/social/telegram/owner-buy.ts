@@ -61,7 +61,7 @@ function ensureFresh(order: ReviewedOrder, market: Market) {
 }
 
 /** The target is pinned in trusted server configuration, independent of any chat or URL. */
-export function createOwnerBuy(baseUrl: string, target: Target) {
+export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" | "auto" = "review") {
   const { coinType, launchId: id } = target;
   if (!COIN_TYPE.test(coinType) || !isSuiAddress(id) || launchId(mainnet, coinType) !== id)
     throw new TradeRefusal("Invalid buy target.");
@@ -137,7 +137,7 @@ export function createOwnerBuy(baseUrl: string, target: Target) {
     const order = review(intent);
     checkOrder(order, { walletId: intent.walletId, address: intent.walletAddress });
     const trade = await refresh(markets, order);
-    const { bytes, digest } = await prepareTrade(client, trade);
+    const { bytes, digest } = await prepareTrade(client, trade, mode);
     ensureFresh(order, trade.market);
     return { bytes, digest, order, trade };
   }

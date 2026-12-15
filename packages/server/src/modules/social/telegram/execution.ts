@@ -64,7 +64,7 @@ async function coins(client: SuiGrpcClient, owner: string, coinType: string, req
   throw new TradeRefusal("Insufficient spendable coin objects for the trade and gas.");
 }
 
-export async function prepareTrade(client: SuiGrpcClient, trade: Trade) {
+export async function prepareTrade(client: SuiGrpcClient, trade: Trade, mode: "review" | "auto" = "review") {
   const {
     side,
     amount,
@@ -109,9 +109,12 @@ export async function prepareTrade(client: SuiGrpcClient, trade: Trade) {
   // SDK buy/sell shorthand resolves tx.coin() against address funds first.
   // Use the same native calls with explicit object inputs and a single recipient.
   if (side === "buy") {
+    // Give Auto its own canonical input order. Even at an unchanged price
+    // it must never reuse the digest of a previously prepared web review.
+    const recipient = mode === "auto" ? tx.pure.address(address) : address;
     const [quoteCoin] = tx.splitCoins(tx.gas, [amount]);
     const bought = tx.add(sdk.call.buy({ ...args, quoteCoin, minMemeOut: minimum }));
-    tx.transferObjects([bought[0], bought[1]], address);
+    tx.transferObjects([bought[0], bought[1]], recipient);
   } else {
     const [first, ...others] = tokens.map((token) => tx.objectRef(token));
     if (others.length) tx.mergeCoins(first, others);

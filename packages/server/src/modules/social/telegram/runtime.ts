@@ -35,12 +35,29 @@ async function resolveWallet(did: string, fresh: boolean): Promise<string | null
   return resolver.resolveExistingEmbeddedSuiWallet(did);
 }
 
+function offlineAuto({ telegram, telegramAiWallet }: RuntimeConfig) {
+  if (!telegram?.ownerAccountId || !telegram.ownerDid || !telegramAiWallet?.enabled ||
+      !telegramAiWallet.auto) return;
+  const [invite] = telegramAiWallet.invites;
+  const single = telegramAiWallet.invites.size === 1 && Number.isSafeInteger(Number(invite)) &&
+    telegram.ownerBuy?.launchId === telegramAiWallet.auto.launchId &&
+    telegram.ownerBuy.coinType === telegramAiWallet.auto.coinType;
+  return {
+    config: telegramAiWallet.auto,
+    accountId: telegram.ownerAccountId,
+    did: telegram.ownerDid,
+    telegramId: single ? invite : undefined,
+  };
+}
+
 function aiWallet(config = runtimeConfig()) {
   const { telegram, telegramAiWallet, privy, suiNodeUrl } = config;
   if (!telegram || !telegramAiWallet?.enabled) return;
   return processSingleton("social.telegram-ai-wallet", () =>
     createAiWallet({
-      ...telegramAiWallet,
+      enabled: telegramAiWallet.enabled,
+      depositEnabled: telegramAiWallet.depositEnabled,
+      auto: offlineAuto(config),
       appId: privy.appId,
       appSecret: privy.appSecret,
       maxConcurrency: privy.maxConcurrency,

@@ -2,6 +2,7 @@ import {
   createRevocationClient,
   type RevocationClient,
 } from "@blast/server/modules/social/telegram/agent-client.ts";
+import { autoConfig, type AutoConfig } from "@blast/server/modules/social/telegram/auto-config.ts";
 import { telegramConfig } from "@blast/server/modules/social/telegram/config.ts";
 import { trialInvites } from "@blast/server/modules/social/telegram/trial-store.ts";
 import { z } from "zod";
@@ -79,6 +80,7 @@ export type RuntimeConfig = Readonly<{
   telegram: ReturnType<typeof telegramConfig>;
   telegramAiWallet?: Readonly<{
     enabled: boolean;
+    auto?: AutoConfig | null;
     refreshEnabled: boolean;
     depositEnabled: boolean;
     invites: ReadonlySet<string>;
@@ -190,6 +192,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     telegramAiWallet: telegram
       ? {
           enabled: environment.BLAST_TELEGRAM_AI_WALLET === "true",
+          auto: autoConfig(environment),
           refreshEnabled: environment.BLAST_TELEGRAM_WALLET_REFRESH === "true",
           depositEnabled: environment.BLAST_TELEGRAM_AI_DEPOSITS === "true",
           invites: trialInvites(environment.BLAST_TELEGRAM_TRIAL_IDS),
