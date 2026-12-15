@@ -203,7 +203,7 @@ test("early routing preserves the full Home return path without the Navigation A
   const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
   const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
   const { watchFirstTap } = await import("#web/lib/first-tap.ts");
-  const { FirstCoinTap } = await import("./FirstCoinTap");
+  const { FirstCoinTap } = await import("#web/components/blast-ui/RouteFeedback.tsx");
   const { useListOrigin, listOriginHistoryState } = await import("#web/components/blast-ui/list-restoration.ts");
   const { previousPage } = await import("#web/components/blast-ui/previous-page.ts");
   const path = "/feed?tab=launches#new";

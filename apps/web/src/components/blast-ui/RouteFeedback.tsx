@@ -3,6 +3,9 @@
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { connectFirstTap } from "#web/lib/first-tap.ts";
+import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
+import { rememberListOrigin } from "./list-restoration.ts";
 import { readableUsdPrice } from "../../lib/market-format.ts";
 import { idleCode } from "./idle-code.ts";
 import { isHomePath } from "./nav.ts";
@@ -92,6 +95,21 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
       {pending && pending.from === pathname && <OpeningPage symbol={pending.symbol} coin={pending.coin} />}
     </RouteFeedbackContext>
   );
+}
+
+// Keep early feedback independent of the still-hydrating board and its providers.
+export function FirstCoinTap() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [opening, setOpening] = useState<{ symbol: string; coin: CoinPreview } | null>(null);
+  useLayoutEffect(() => connectFirstTap((href, symbol, coin, signal) => {
+    signal.addEventListener("abort", () => setOpening(null), { once: true });
+    setOpening({ symbol, coin });
+    warmCoinChart();
+    rememberListOrigin(href);
+    router.push(href);
+  }), [router]);
+  return opening && isHomePath(pathname) ? <OpeningPage {...opening} /> : null;
 }
 
 export function OpeningPage({ symbol, coin }: Readonly<{ symbol?: string; coin?: CoinPreview }>) {
