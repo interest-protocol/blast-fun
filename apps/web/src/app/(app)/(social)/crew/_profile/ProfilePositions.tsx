@@ -1,14 +1,16 @@
 "use client";
 
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { shortAddress } from "@blast/core/web/format.ts";
 import { ProfileBalance, PublicBalance } from "./ProfileBalance";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { encodeTradeAction } from "#web/components/social/coins/swap-model.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
-import { ProfileListEnd, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { Portfolio } from "#web/components/social/app-home/portfolio/index.ts";
@@ -27,7 +29,18 @@ function SellPosition({ name, control }: Readonly<{ name: string; control: Retur
   return <KitButton size="sm" variant="line" onClick={() => run("openTrade", encodeTradeAction({ side: "sell", coin: swapCoin }))}>Sell</KitButton>;
 }
 
-export function OwnPositions({ portfolio, callsign, pnl }: Readonly<{ portfolio?: PositionPortfolio; callsign: string; pnl: Loadable<SocialPnl> }>) {
+type OwnerHoldings = Readonly<{ portfolio?: PositionPortfolio; callsign: string; pnl: Loadable<SocialPnl> }>;
+
+export function OwnPositions(props: OwnerHoldings) {
+  const { portfolio } = props;
+  return <>
+    {portfolio?.state?.status === "ready" ? <ProfileBalance summary={portfolio.state.summary} address={portfolio.address} hidden={portfolio.hidden} /> : null}
+    {portfolio?.address ? <ProfileListNote><CopyAddress label="Active wallet" copyLabel="Copy active wallet address" value={portfolio.address} /></ProfileListNote> : null}
+    <WalletPositions {...props} />
+  </>;
+}
+
+function WalletPositions({ portfolio, callsign, pnl }: OwnerHoldings) {
   const preferences = usePositionPreferences();
   if (!portfolio) return <ProfileListNote>Connect a wallet to see positions.</ProfileListNote>;
   if (portfolio.positions === "unavailable") return <ProfileListNote>
@@ -35,13 +48,11 @@ export function OwnPositions({ portfolio, callsign, pnl }: Readonly<{ portfolio?
   </ProfileListNote>;
   if (portfolio.positions === "pending" || !portfolio.coins) return <ProfileListNote>Reading your positions…</ProfileListNote>;
   return <>
-    {portfolio.state?.status === "ready" ? <ProfileBalance summary={portfolio.state.summary} address={portfolio.address} hidden={portfolio.hidden} /> : null}
-    {portfolio.address ? <ProfileListNote>Active wallet · {shortAddress(portfolio.address)}</ProfileListNote> : null}
     {!portfolio.hidden && pnl.status === "ready" ? <PositionCards callsign={callsign} coins={portfolio.coins} pnl={pnl.value} /> : null}
     <PositionList {...preferences}
     action={(coin) => <SellPosition name={coin.symbol} control={portfolio.quickSell(coin.key)} />}
     coins={portfolio.coins.map((coin) => position(coin, portfolio.hidden))}
-    empty={<ProfileListEnd><KitButtonLink href={HOME_PATH} size="lg" variant="primary">Find your first coin</KitButtonLink></ProfileListEnd>}
+    empty={<EmptyState icon={<HelmetMark />} title="No open positions"><KitButtonLink href={HOME_PATH} size="sm" variant="line">Explore coins</KitButtonLink></EmptyState>}
   /></>;
 }
 

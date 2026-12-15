@@ -268,6 +268,8 @@ A four-module quiet zone keeps the public URL or wallet scannable over artwork.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `opening-coin` | Opening a coin from Home | both |
+| `opening-unpriced-coin` | Opening a new coin without prices | both |
+| `opening-symbol` | Opening a coin by ticker | both |
 
 ### Sheet
 
@@ -307,6 +309,7 @@ Private Telegram pairing and optional owner controls for a separate AI wallet.
 | `telegram-ai-closed` | Privy closed | both |
 | `telegram-ai-recovery-failed` | Recovery unavailable | both |
 | `telegram-swap-setup` | One Telegram swap · consent | both |
+| `telegram-swap-blasty` | BLASTY Auto · one order up to 1 SUI | both |
 | `telegram-swap-pending` | Verifying signer · disconnect available | both |
 | `telegram-swap-active` | AI wallet signer attached | both |
 | `telegram-swap-uncertain` | Unconfirmed signer · check status | both |
@@ -1836,7 +1839,7 @@ The list itself: the rows this page shows, then its own end.
 
 [blocks/profile/ProfileBoard.tsx](blocks/profile/ProfileBoard.tsx) · examples [blocks/profile/ProfileBoard.example.tsx](blocks/profile/ProfileBoard.example.tsx) · `/dev/ui#blocks/profile/ProfileBoard`
 
-The board's column: the page's cards, up to 920 px wide, inside the kit's own reset.
+The shared Profile cover, identity, account menu and active section.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1894,6 +1897,25 @@ Open an existing public detail without connecting a wallet.
 | --- | --- | --- |
 | `record-presales` | Presales in progress | both |
 | `record-presale-result` | Trading return | both |
+
+### TradeResults
+
+[blocks/profile/TradeResults.tsx](blocks/profile/TradeResults.tsx) · examples [blocks/profile/TradeResults.example.tsx](blocks/profile/TradeResults.example.tsx) · `/dev/ui#blocks/profile/TradeResults`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `profile-trade-results` | Public results and sale | both |
+
+### VestingRecord
+
+[blocks/profile/VestingRecord.tsx](blocks/profile/VestingRecord.tsx) · examples [blocks/profile/VestingRecord.example.tsx](blocks/profile/VestingRecord.example.tsx) · `/dev/ui#blocks/profile/VestingRecord`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `profile-vesting-ready` | Available and upcoming | both |
+| `profile-vesting-hidden` | Hidden balances | both |
+| `profile-vesting-created` | Created schedules | both |
+| `profile-vesting-history` | Past schedules | both |
 
 ### identity-actions
 
@@ -1980,6 +2002,17 @@ Export only public facts.
 | `vesting-card-refund` | Refunded | both |
 | `vesting-card-paid` | Paid out | both |
 
+### VestingCarousel
+
+[blocks/vesting/VestingCarousel.tsx](blocks/vesting/VestingCarousel.tsx) · examples [blocks/vesting/VestingCarousel.example.tsx](blocks/vesting/VestingCarousel.example.tsx) · `/dev/ui#blocks/vesting/VestingCarousel`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-coins-loading` | Loading locked coins | both |
+| `vesting-coins` | Locked by coin | both |
+| `vesting-coins-partial` | Loaded amounts only | both |
+| `vesting-one-coin` | One lock | both |
+
 ### VestingChart
 
 [blocks/vesting/VestingChart.tsx](blocks/vesting/VestingChart.tsx) · examples [blocks/vesting/VestingChart.example.tsx](blocks/vesting/VestingChart.example.tsx) · `/dev/ui#blocks/vesting/VestingChart`
@@ -2004,6 +2037,8 @@ Export only public facts.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `vesting-explore` | Explore schedules | both |
+| `vesting-explore-claim` | Explore as recipient | both |
 | `vesting-shield` | Irrevocable | both |
 | `vesting-receiving` | Available to claim | both |
 | `vesting-public` | Public schedules | both |

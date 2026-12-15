@@ -1,3 +1,5 @@
+/* Both the opening skeleton and the loaded coin need to clear the sticky header during navigation. */
+:global(html):has(.page) { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 4rem); }
 .page { max-width: 73.75rem; margin: 0 auto; padding-bottom: 2rem; }
 /* A wide window gives its extra width to the chart: the trade column keeps its 22.5rem. */
 @media (min-width: 1440px) {
@@ -286,8 +288,6 @@
   .progressCard .stats dd { margin: 0; }
 }
 @media (max-width: 760px) {
-  /* Match Profile's sticky header clearance when Next measures the skeleton or the loaded coin. */
-  :global(html):has(.page) { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 4rem); }
   .aside { display: none; }
   .aboutCover { aspect-ratio: 2 / 1; }
   .byline { gap: .5rem; }

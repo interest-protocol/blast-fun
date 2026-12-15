@@ -1,0 +1,25 @@
+.wallet { margin-block: .5rem 1rem; color: var(--muted); font-size: .875rem; }
+.record { margin-block-start: 1.5rem; display: grid; gap: 1.5rem; container: vestings / inline-size; font-variant-numeric: tabular-nums; }
+.record h2 { font-size: 1.125rem; margin: 0 0 .75rem; }
+.asset, .available, .schedule { display: flex; align-items: center; gap: .5rem; }
+.asset { font-weight: 600; font-size: .9375rem; min-width: 0; overflow-wrap: anywhere; }
+.asset > :first-child { flex-shrink: 0; }
+.available { justify-content: space-between; padding-block: .5rem; flex-wrap: wrap; }
+.available > div { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; min-width: 0; }
+.record strong { color: var(--up); line-height: 1.75rem; font-size: 1.5rem; overflow-wrap: anywhere; }
+.available strong { font-size: clamp(1.5rem, 6cqi, 2.5rem); line-height: 2.75rem; }
+.releases { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap: .75rem; }
+.release, .schedule { color: var(--ink); text-decoration: none; border-radius: var(--rd-l); }
+.release { display: grid; gap: .75rem; padding: 1rem; font-size: .875rem; max-width: 22rem; }
+.schedule { padding-block: 1rem; gap: .75rem; }
+.schedule > div { flex: 1; min-width: 0; display: grid; justify-items: start; gap: .5rem; }
+.schedule > span { display: grid; gap: .25rem; flex: 0 1 25%; min-width: 0; text-align: end; color: var(--muted); font-size: .8125rem; }
+.schedule b { color: var(--ink); font-size: .9375rem; overflow-wrap: anywhere; }
+@container vestings (max-width: 27rem) {
+  .schedule > span.total { display: none; }
+  .release { padding: .75rem; }
+  .available > div { display: grid; flex: 1; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .release:hover, .schedule:hover { background-color: var(--track); }
+}

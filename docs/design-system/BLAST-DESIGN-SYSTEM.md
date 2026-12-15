@@ -586,7 +586,10 @@ prior styling frozen.
     its line and breaks anywhere only when it cannot. It is never clipped, cut
     to an ellipsis or pushed past its card. `Ticker` renders one; `TickerText`
     sets each ticker inside a sentence (the money sentences), whose box takes
-    `min-width: 0`. One exception, the phone Home row (Jose, 2026-12-10: a coin
+    `min-width: 0`. Home list rows are the exception. On desktop keep every row at 4.5rem with
+    one line for ticker and controls and one for figures. Shrink the chart first,
+    fold grouped links into More, then ellipsize an oversized ticker. Keep its
+    full text on hover and in the row link’s accessible name. On phones (Jose, 2026-12-10: a coin
     carrying a lot of data must not break the row): its name line is held to two
     lines and a long ticker clamps with an ellipsis there, because the only other
     way to fit it is to grow that one row past its neighbours. The whole ticker

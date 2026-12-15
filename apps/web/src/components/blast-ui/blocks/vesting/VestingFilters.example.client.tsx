@@ -1,10 +1,15 @@
 "use client";
 import { useState } from "react";
-import type { Scope } from "#web/lib/vesting/directory.ts";
-import { VestingFilters } from "./VestingFilters.tsx";
+import { VestingFilters, type LockFilter, type VestingTab } from "./VestingFilters.tsx";
 
 export function FilterExample({ active }: { active: boolean }) {
-  const [scope, setScope] = useState<Scope>(active ? "Cancelable" : "All");
+  const [tab, setTab] = useState<VestingTab>("All");
+  const [lock, setLock] = useState<LockFilter>(active ? "Cancelable" : "All");
   const [devOverride, setDev] = useState<boolean>();
-  return <VestingFilters scope={scope} dev={devOverride ?? active} onScope={setScope} onDev={setDev} />;
+  const [query, setQuery] = useState(active ? "NOVA" : "");
+  return <VestingFilters key={query} tab={tab} lock={lock} dev={devOverride ?? active} query={query} more={active}
+    counts={{ All: 6, "Next 7d": 2, Canceled: 1 }} onTab={value => {
+      setTab(value);
+      if (value === "Canceled") setLock("All");
+    }} onLock={setLock} onDev={setDev} onSearch={setQuery} />;
 }

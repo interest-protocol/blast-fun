@@ -148,6 +148,8 @@ import blocksProfileProfileFollowView from "#web/components/blast-ui/blocks/prof
 import blocksProfileProfileRecordCard from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.example.tsx";
 import blocksProfilePublicSchedule from "#web/components/blast-ui/blocks/profile/PublicSchedule.example.tsx";
 import blocksProfileRecordGroup from "#web/components/blast-ui/blocks/profile/RecordGroup.example.tsx";
+import blocksProfileTradeResults from "#web/components/blast-ui/blocks/profile/TradeResults.example.tsx";
+import blocksProfileVestingRecord from "#web/components/blast-ui/blocks/profile/VestingRecord.example.tsx";
 import blocksProfileIdentityActions from "#web/components/blast-ui/blocks/profile/identity-actions.example.tsx";
 import blocksVestingCoinVesting from "#web/components/blast-ui/blocks/vesting/CoinVesting.example.tsx";
 import blocksVestingCreationReview from "#web/components/blast-ui/blocks/vesting/CreationReview.example.tsx";
@@ -157,6 +159,7 @@ import blocksVestingReviewIdentifier from "#web/components/blast-ui/blocks/vesti
 import blocksVestingScheduleField from "#web/components/blast-ui/blocks/vesting/ScheduleField.example.tsx";
 import blocksVestingUnlockLinks from "#web/components/blast-ui/blocks/vesting/UnlockLinks.example.tsx";
 import blocksVestingVestingCard from "#web/components/blast-ui/blocks/vesting/VestingCard.example.tsx";
+import blocksVestingVestingCarousel from "#web/components/blast-ui/blocks/vesting/VestingCarousel.example.tsx";
 import blocksVestingVestingChart from "#web/components/blast-ui/blocks/vesting/VestingChart.example.tsx";
 import blocksVestingVestingFilters from "#web/components/blast-ui/blocks/vesting/VestingFilters.example.tsx";
 import blocksVestingVestingList from "#web/components/blast-ui/blocks/vesting/VestingList.example.tsx";
@@ -311,6 +314,8 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksProfileProfileRecordCard, { component: "ProfileRecordCard", path: "src/components/blast-ui/blocks/profile/ProfileRecordCard.tsx", layer: 3 }),
   ...withSource(blocksProfilePublicSchedule, { component: "PublicSchedule", path: "src/components/blast-ui/blocks/profile/PublicSchedule.tsx", layer: 3 }),
   ...withSource(blocksProfileRecordGroup, { component: "RecordGroup", path: "src/components/blast-ui/blocks/profile/RecordGroup.tsx", layer: 3 }),
+  ...withSource(blocksProfileTradeResults, { component: "TradeResults", path: "src/components/blast-ui/blocks/profile/TradeResults.tsx", layer: 3 }),
+  ...withSource(blocksProfileVestingRecord, { component: "VestingRecord", path: "src/components/blast-ui/blocks/profile/VestingRecord.tsx", layer: 3 }),
   ...withSource(blocksProfileIdentityActions, { component: "identity-actions", path: "src/components/blast-ui/blocks/profile/identity-actions.tsx", layer: 3 }),
   ...withSource(blocksVestingCoinVesting, { component: "CoinVesting", path: "src/components/blast-ui/blocks/vesting/CoinVesting.tsx", layer: 3 }),
   ...withSource(blocksVestingCreationReview, { component: "CreationReview", path: "src/components/blast-ui/blocks/vesting/CreationReview.tsx", layer: 3 }),
@@ -320,6 +325,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksVestingScheduleField, { component: "ScheduleField", path: "src/components/blast-ui/blocks/vesting/ScheduleField.tsx", layer: 3 }),
   ...withSource(blocksVestingUnlockLinks, { component: "UnlockLinks", path: "src/components/blast-ui/blocks/vesting/UnlockLinks.tsx", layer: 3 }),
   ...withSource(blocksVestingVestingCard, { component: "VestingCard", path: "src/components/blast-ui/blocks/vesting/VestingCard.tsx", layer: 3 }),
+  ...withSource(blocksVestingVestingCarousel, { component: "VestingCarousel", path: "src/components/blast-ui/blocks/vesting/VestingCarousel.tsx", layer: 3 }),
   ...withSource(blocksVestingVestingChart, { component: "VestingChart", path: "src/components/blast-ui/blocks/vesting/VestingChart.tsx", layer: 3 }),
   ...withSource(blocksVestingVestingFilters, { component: "VestingFilters", path: "src/components/blast-ui/blocks/vesting/VestingFilters.tsx", layer: 3 }),
   ...withSource(blocksVestingVestingList, { component: "VestingList", path: "src/components/blast-ui/blocks/vesting/VestingList.tsx", layer: 3 }),

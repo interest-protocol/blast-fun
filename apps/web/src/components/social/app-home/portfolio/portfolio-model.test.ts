@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { coinGain } from "../desktop/desktop-home-model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
@@ -66,6 +67,22 @@ test("a live price moves the coin, its gain, the total and today's move by the s
   assert.equal(partialLive.summary.known_value_usd, 1135);
   assert.equal(partialLive.summary.known_breakdown?.coins, 1135);
   assert.deepEqual(partialLive.summary.today, live.summary.today);
+});
+
+test("a live mark on either side of a rounded cost cannot prove a flat result", () => {
+  const holding = { ...COIN, balance: "1000000", basis_usd: "100.00" };
+  assert.equal(coinGain(liveCoin(holding, 99.999)), null);
+  assert.equal(coinGain(liveCoin(holding, 100.001)), null);
+  const flat = { ...holding, value_usd: "100.00", value_usd_exact: "100", pnl_usd: "0.00", pnl_multiple: "1.0000" };
+  assert.deepEqual(coinGain(liveCoin(flat, 100)), { amount: "$0.00", dir: "flat", pct: "0.0%" });
+  const small = { ...flat, basis_usd: "1.00", value_usd: "1.00", value_usd_exact: "1.002", pnl_multiple: "0.9980" };
+  assert.deepEqual(coinGain(liveCoin(small, 1.002)), { amount: "<$0.01", dir: "down", pct: "−0.2%" });
+  assert.equal(coinGain(liveCoin(small, 1.001)), null);
+  assert.equal(coinGain(liveCoin(small, 1.004)), null);
+  assert.equal(coinGain(liveCoin({ ...small, basis_usd: "0.00" }, 1.005)), null);
+  const fraction = { ...small, balance: "100000", basis_usd: "0.02", value_usd: "0.02", value_usd_exact: "0.02" };
+  assert.equal(liveCoin(fraction, 0.2), fraction);
+  assert.equal(coinGain(liveCoin(fraction, 0.20001)), null);
 });
 
 test("live totals use one wallet snapshot and keep the compact 24-hour calculation", () => {
