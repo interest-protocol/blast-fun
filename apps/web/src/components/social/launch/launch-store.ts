@@ -140,7 +140,7 @@ const MIN_POOL_BPS = 7_000;
  * A coin as the page offers it before the creator types: empty name, symbol
  * and description, the standard curve and fees, and a pool the venue admits.
  * The raise target and starting liquidity are not here, because they come from
- * the raise coin's price (`useLaunchAmounts` fills them once `amountsFor` is set).
+ * the raise coin's price (`LaunchAmounts` fills them once `amountsFor` is set).
  */
 export function defaultLaunchDraft(rules: LaunchRules | null): LaunchDraft {
   const quote = rules?.quotes[0] ?? DEFAULT_QUOTE;
@@ -341,7 +341,7 @@ const DEFAULT_PATHS = ["virtual_quote", "graduation_target"];
 export function switchLaunchQuote(quoteType: string, rules: LaunchRules): void {
   if (state.publishing || state.draft.quote_type === quoteType) return;
   launchStore.edit((draft) => ({ ...draft, quote_type: quoteType, ...compatibleLaunchPool(draft, rules, quoteType), virtual_quote: 0, graduation_target: 0, first_buy: 0 }));
-  launchStore.set({ amountsFor: quoteType, unpricedQuote: null, suggestedQuote: null, amountsTyped: false, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
+  launchStore.set({ amountsFor: quoteType, raiseMinimum: null, unpricedQuote: null, suggestedQuote: null, amountsTyped: false, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
 }
 
 /** The creator typed into `path`. Typing an amount, even 0 or a cleared field, stops its default from filling. */
@@ -349,7 +349,7 @@ export function typeLaunchField(path: string, change: (draft: LaunchDraft) => La
   const revision = state.editRevision;
   launchStore.edit(change);
   if (!DEFAULT_PATHS.includes(path) || (state.amountsTyped && state.amountsFor === null)) return;
-  launchStore.set({ amountsTyped: true, amountsFor: null, suggestedQuote: null, editRevision: Math.max(state.editRevision, revision + 1) });
+  launchStore.set({ amountsTyped: true, amountsFor: null, unpricedQuote: null, suggestedQuote: null, editRevision: Math.max(state.editRevision, revision + 1) });
 }
 
 /**

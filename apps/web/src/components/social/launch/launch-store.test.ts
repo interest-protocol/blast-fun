@@ -109,6 +109,16 @@ test("defaults never fill while loading, nor over what the creator typed", () =>
   assert.deepEqual(amounts(), [0, 0], "typing 0 or clearing a field keeps the default away");
 });
 
+test("clearing an unpriced amount opts out of a later retry", () => {
+  for (const path of ["graduation_target", "virtual_quote"]) {
+    launchStore.reset(fresh({ amountsFor: null, unpricedQuote: CREATE_SUI_QUOTE_TYPE }));
+    typeLaunchField(path, draft => ({ ...draft, [path]: 0 }));
+    assert.equal(amountsOpen(launchStore.get()), false);
+    fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+    assert.deepEqual(amounts(), [0, 0]);
+  }
+});
+
 test("switching coin empties the old coin's amounts and first buy, then fills the new coin's and saves them", () => {
   launchStore.reset(fresh({ version: 2, amountsFor: null, touched: new Set(["graduation_target", "name"]) }));
   launchStore.edit((draft) => ({ ...draft, virtual_quote: 1_694, graduation_target: 4_800, first_buy: 50 }));

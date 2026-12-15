@@ -191,5 +191,6 @@ export function useLaunchQuote(quoteType: string | null) {
     return { rate, floorRate: rate };
   }, [source, enabled, data, dataUpdatedAt, isError]);
   const pending = enabled && isFetching;
-  return { rate: pending || (enabled && isStale) ? null : prices?.rate ?? null, floorRate: prices?.floorRate ?? null, pending };
+  if (pending || (enabled && isStale)) return { rate: null, floorRate: null, pending };
+  return { rate: prices?.rate ?? null, floorRate: prices?.floorRate ?? null, pending };
 }

@@ -55,7 +55,7 @@ export function StepBody({ state, onLogo }: Readonly<{ state: LaunchState; onLog
 }
 
 /** Install the minimum before filling the pair, even when SUI and the pool answer separately. */
-function useLaunchAmounts(state: LaunchState) {
+function LaunchAmounts({ state }: Readonly<{ state: LaunchState }>) {
   const { draft, phase, publishing, rules, saveConflict } = state;
   const type = draft.quote_type;
   const active = phase === "ready" && !publishing && rules?.quotes.includes(type);
@@ -65,7 +65,8 @@ function useLaunchAmounts(state: LaunchState) {
   const quote = useLaunchQuote(convert || waiting ? type : null);
   const minimum = convert ? minimumQuoteTarget(sui.floorRate, quote.floorRate, launchAmountDecimals(type)) : null;
   useLayoutEffect(() => {
-    launchStore.set({ raiseMinimum: minimum === null ? null : { quoteType: type, amount: minimum } });
+    // Keep an installed minimum when this snapshot ages out. Switching pairs clears it.
+    if (minimum !== null) launchStore.set({ raiseMinimum: { quoteType: type, amount: minimum } });
   }, [type, minimum]);
 
   const pending = sui.pending || quote.pending;
@@ -74,6 +75,7 @@ function useLaunchAmounts(state: LaunchState) {
     if (quote.rate !== null) fillLaunchAmounts(type, quote.rate);
     else if (launchStore.get().amountsFor === type) launchStore.set({ amountsFor: null, unpricedQuote: type });
   }, [type, waiting, pending, quote.rate]);
+  return null;
 }
 
 /** The undo belongs to the page that made it, so it is replaced, not stacked. */
@@ -302,7 +304,6 @@ function usePublishingWallet({ status, account }: LaunchEditorProps["accountStat
 function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps) {
   const { status, account } = accountState;
   const state = useLaunchState();
-  useLaunchAmounts(state);
   const privyMounted = usePrivySessionMounted();
   const privy = useRef<PrivyCoinSigner | null>(null);
   const onSigner = useCallback((signer: PrivyCoinSigner | null) => {
@@ -329,7 +330,11 @@ function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps)
 
   const identity = usePublishingWallet(accountState, context, viewer);
 
-  const bridges = privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null;
+  // Remount both price observers on a pair switch so an expired SUI conversion gets a fresh read too.
+  const bridges = <>
+    {privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}
+    <LaunchAmounts key={state.draft.quote_type} state={state} />
+  </>;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (
     <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetFresh} state={state} />} before={bridges} edit={edit} resetFresh={resetFresh} save={save} state={state}>
