@@ -1,3 +1,4 @@
+import { DEVELOPER, DEVELOPER_JOINS } from "./developer.ts";
 import { COVERED, VESTING_READY, walletScheduleWhere } from "./coverage.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { ObjectError } from "@mysten/sui/client";
@@ -129,8 +130,8 @@ export function createVestingReads(dependencies: Dependencies) {
     ).rows[0]?.ready;
     if (!ready) throw new VestingReadError("index_unavailable");
     // Keep the portfolio read independent of the coin index.
-    const developer = options?.includeDeveloper ? ", coin.launcher AS developer" : "";
-    const join = options?.includeDeveloper ? "LEFT JOIN chain_read_v1.coins coin ON coin.coin_type=s.coin_type" : "";
+    const developer = options?.includeDeveloper ? `, ${DEVELOPER} AS developer` : "";
+    const join = options?.includeDeveloper ? DEVELOPER_JOINS : "";
     return (
       await database.read<PublicVesting & { developer?: string | null }>(
         `SELECT ${COLUMNS}${developer} FROM chain_read_v1.utility_vesting_schedules s ${join} WHERE ${walletScheduleWhere("$1")} ORDER BY s.created_checkpoint DESC,s.schedule_id LIMIT 200`,
