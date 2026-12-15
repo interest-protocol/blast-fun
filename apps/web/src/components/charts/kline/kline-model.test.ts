@@ -187,11 +187,8 @@ test("an overview keeps trader markers clear of duplicate high and low labels", 
   const trough = bar(T0 + MINUTE, 4100, 4200, 2096, 3400);
   const bars = [peak, trough];
   const y = (value: number) => 400 - value / 100;
-  assert.deepEqual(priceMarks(bars, null, y, 400, [{ bar: peak.timestamp }]), { high: false, low: true });
-  assert.deepEqual(priceMarks(bars, null, y, 400, [{ bar: trough.timestamp }]), { high: true, low: false });
-  const tied = { ...peak, timestamp: T0 + 2 * MINUTE, low: trough.low };
-  assert.deepEqual(priceMarks([...bars, tied], null, y, 400, [{ bar: tied.timestamp }]), { high: true, low: true }, "a later tie leaves both earlier labels intact");
-  assert.deepEqual(priceMarks(bars, null, y, 400, []), { high: true, low: true });
+  assert.deepEqual(priceMarks(bars, null, y, 400, true), { high: false, low: false }, "a stack may overlap a neighbouring candle too");
+  assert.deepEqual(priceMarks(bars, null, y, 400, false), { high: true, low: true }, "inspection restores labels");
 });
 
 test("the current-price tag covers no axis label and no high or low mark", () => {

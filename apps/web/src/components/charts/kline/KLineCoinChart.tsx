@@ -148,7 +148,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const height = current.getSize("candle_pane", "yAxis")?.height;
     if (height && height !== pricePane) setPricePane(height);
     const whole = realFrom <= 0 && realTo >= current.getDataList().length;
-    const next = priceMarks(visible, tag.current, y, height ?? 0, whole && summary ? people : []);
+    const next = priceMarks(visible, tag.current, y, height ?? 0, whole && summary && people.length > 0);
     setMarks(shown => shown.high === next.high && shown.low === next.low && shown.whole === whole ? shown : { ...next, whole });
   });
   // The library lays out in microtasks after a change; the next frame is after all of them.
@@ -366,7 +366,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [readoutSpace, traderRoom]);
   useLayoutEffect(() => {
     readMarksAfterLayout();
-  }, [readoutSpace, traderRoom, people, summary]);
+  }, [readoutSpace, traderRoom, summary]);
   // The library builds axis labels only on a new range: the axis is built again only when the tag moves onto another label.
   useLayoutEffect(() => {
     const built = axis.current;

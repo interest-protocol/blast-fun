@@ -382,18 +382,15 @@ export function drawnTag(coord: number, height: number): number {
   return Math.round(Math.max(height * 0.05, Math.min(coord, height * 0.98)));
 }
 
-export function priceMarks(
-  visible: readonly Bar[], close: number | null, y: (value: number) => number | null, height: number,
-  marked: readonly Readonly<{ bar: number }>[] = [],
-): Readonly<{ high: boolean; low: boolean }> {
-  if (!visible.length) return { high: false, low: false };
-  // KLineCharts annotates the first visible occurrence when prices tie.
-  let peak = visible[0]!, trough = visible[0]!;
+export function priceMarks(visible: readonly Bar[], close: number | null, y: (value: number) => number | null, height: number, summaryWithMarkers = false): Readonly<{ high: boolean; low: boolean }> {
+  // Trader stacks can cover a neighbouring candle's annotation too. Keep
+  // both values in the summary and leave the plot to the markers in that case.
+  if (summaryWithMarkers || !visible.length) return { high: false, low: false };
+  let high = -Infinity, low = Infinity;
   for (const bar of visible) {
-    if (bar.high > peak.high) peak = bar;
-    if (bar.low < trough.low) trough = bar;
+    high = Math.max(high, bar.high);
+    low = Math.min(low, bar.low);
   }
-  const high = peak.high, low = trough.low;
   if (high - low < Math.abs(high + low) / 2 * MIN_AXIS_SHARE) return { high: false, low: false };
   const at = close === null ? null : y(close);
   const tag = at === null ? null : drawnTag(at, height);
@@ -401,12 +398,7 @@ export function priceMarks(
     const at = y(value);
     return tag !== null && at !== null && Math.abs(at - tag) < PRICE_TAG_PX;
   };
-  // A trader marker floats just above or below its candle. On the overview
-  // the readout already reports both extremes, so omit the duplicate at that wick.
-  return {
-    high: !near(high) && !marked.some(person => person.bar === peak.timestamp),
-    low: !near(low) && !marked.some(person => person.bar === trough.timestamp),
-  };
+  return { high: !near(high), low: !near(low) };
 }
 
 /** The axis ticks the current-price tag at `value` covers, by index: placed between the first and last tick, then where it is drawn. */
