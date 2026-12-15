@@ -873,6 +873,15 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-returns` | Weekly and launch returns | both |
 | `coin-sparse` | Missing history | both |
 
+### DevSignals
+
+[blocks/coin/DevSignals.tsx](blocks/coin/DevSignals.tsx) · examples [blocks/coin/DevSignals.example.tsx](blocks/coin/DevSignals.example.tsx) · `/dev/ui#blocks/coin/DevSignals`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-dev-vested` | Dev vested | both |
+| `coin-dev-transferred` | Dev transferred | both |
+
 ### FeeSummary
 
 [blocks/coin/FeeSummary.tsx](blocks/coin/FeeSummary.tsx) · examples [blocks/coin/FeeSummary.example.tsx](blocks/coin/FeeSummary.example.tsx) · `/dev/ui#blocks/coin/FeeSummary`

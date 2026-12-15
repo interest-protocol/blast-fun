@@ -172,3 +172,15 @@
 .bubble[data-side="sell"] .creatorMark { color: var(--coin-chart-down); }
 
 .groupDev { font-size: .5625rem; letter-spacing: -.025em; }
+.devEvents { position: absolute; inset-inline-start: .25rem; }
+.devPin {
+  position: absolute;
+  transform: translateX(-50%);
+  color: var(--ink);
+  background: var(--card);
+  border-radius: 50%;
+  font-size: .8125rem;
+  line-height: 1.25rem;
+  width: 1.25rem;
+  text-align: center;
+}
