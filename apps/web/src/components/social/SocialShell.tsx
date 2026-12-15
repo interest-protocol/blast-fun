@@ -8,7 +8,8 @@ import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useMemo, type ReactNode } from "react";
 
-import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
+import { useFirstCoinTap } from "./app-home/use-first-coin-tap";
+import { OpeningPage, RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useWarmProfile } from "./use-warm-profile";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import { HeaderExtrasProvider } from "#web/components/blast-ui/header-extras.tsx";
@@ -89,10 +90,14 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
 
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
-  return <RouteFeedback onCoinIntent={warmCoinChart} onBegin={pathname => {
-    if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
-    warmCoinChart();
-  }}>{children}</RouteFeedback>;
+  const opening = useFirstCoinTap();
+  return <>
+    {opening && <OpeningPage {...opening} />}
+    <RouteFeedback onCoinIntent={warmCoinChart} onBegin={pathname => {
+      if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
+      warmCoinChart();
+    }}>{children}</RouteFeedback>
+  </>;
 }
 
 function isLaunchOrProfile(pathname: string | null) {

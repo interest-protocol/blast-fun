@@ -12,7 +12,6 @@ import { PresaleProviders } from "#web/components/presale/providers/PresaleProvi
 import { selectedAccountSession } from "#web/components/social/account-selection.ts";
 import { BridgeProvider } from "#web/components/social/bridge/bridge-context.tsx";
 import { SocialSession } from "#web/components/social/SocialSession.tsx";
-import { FirstCoinTap } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { SocialRouteFeedback, SocialShell } from "#web/components/social/SocialShell.tsx";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { webConfig } from "#web/lib/server-config.ts";
@@ -64,7 +63,6 @@ export default async function AppLayout({
 
   return (
     <BlastUiRoot nonce={nonce}>
-      <FirstCoinTap />
       <FeelProvider>
         <PresaleProviders config={config} nonce={nonce} privySession={hasPrivySessionCookie(requestHeaders)}>
           <SocialSession
