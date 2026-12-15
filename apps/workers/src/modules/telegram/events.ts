@@ -50,7 +50,8 @@ export type Post = {
   logo?: string;
   coinType?: string;
   digest?: string | null;
-  kind: "launch" | "opening" | "graduated" | "level" | "trade";
+  lock?: import("./vesting.ts").Lock;
+  kind: "vesting" | "launch" | "opening" | "graduated" | "level" | "trade";
   level?: number;
   trade?: Trade;
   progress?: number;

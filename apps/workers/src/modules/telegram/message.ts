@@ -54,6 +54,12 @@ function headline(post: Post, name: string, single: boolean): string {
   const { kind, trade, progress } = post;
   const action = trade ? `\n\n${tradeText(trade)}` : "";
   switch (kind) {
+    case "vesting": {
+      const lock = post.lock!;
+      return `🔒 <b>${name} · ${lock.dev ? "Dev vested" : "Tokens locked"}</b>\n\n` +
+        `<b>${lock.amount} ${post.symbol}</b>\n${lock.timing}\n` +
+        `${lock.cancelable ? "Cancelable" : "Irrevocable"} · ${lock.plan}`;
+    }
     case "launch":
     case "opening":
       return `🚀 <b>${name} just launched!</b>` +
@@ -90,7 +96,7 @@ function recap(posts: Post[], label: (post: Post) => string): string {
   return `⚡ <b>${posts.length} trade${posts.length === 1 ? "" : "s"} on Blast</b>\n\n${lines.join("\n\n")}`;
 }
 
-export function message(posts: Post[], now: number) {
+export function message(posts: Post[], now: number, buyer = "") {
   const first = posts[0];
   const trades = first.kind === "trade";
   const old = now - first.ms >= 120_000;
@@ -105,7 +111,7 @@ export function message(posts: Post[], now: number) {
   const title = (p: Post) => `<a href="${coinUrl(p)}">${label(p)}</a>`;
   const content = trades && !single ? recap(posts, label)
     : posts.map((p) => headline(p, title(p), single)).join("\n\n");
-  const extra = single ? details(first, first.trade ? amount(first.trade) : "") : "";
+  const extra = single ? details(first, first.trade ? amount(first.trade) : "", buyer) : "";
   const links = [...new Map(posts.map((p) => [p.launch, p])).values()].slice(0, 3);
   const date = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
   return {
@@ -115,7 +121,9 @@ export function message(posts: Post[], now: number) {
     disable_notification: priority(first) !== 0 || old,
     link_preview_options: { is_disabled: true },
     reply_markup: {
-      inline_keyboard: links.map((post) => [{
+      inline_keyboard: links.map((post) => [...(post.kind === "vesting" ? [{
+        text: "View lock ↗", url: "https://www.blast.fun/vesting/" + post.source.slice(8),
+      }] : []), {
         text: `Open ${label(post)} ↗`, url: coinUrl(post),
       }]),
     },
@@ -127,13 +135,14 @@ export function message(posts: Post[], now: number) {
 export function choose(posts: Post[], now: number, sends: number[]): Post[] {
   const first = posts[0];
   if (!first) return [];
+  if (first.kind === "vesting") return [first];
   if (priority(first) === 0) {
-    const lifecycle = posts.filter((post) => priority(post) === 0);
+    const lifecycle = posts.filter((post) => priority(post) === 0 && post.kind !== "vesting");
     return lifecycle.slice(0, lifecycle.length > 3 ? 3 : 1);
   }
   if (first.kind === "level") return [first];
   const burst = sends.filter((ms) => ms > first.ms - 30_000).length >= 3 || posts.length > 3;
   if (!burst && now - first.ms < 30_000) return [first];
   if (now - first.ms < 30_000) return [];
-  return posts.filter((post) => post.ms < first.ms + 30_000 || now - post.ms >= 120_000);
+  return posts.filter((post) => post.kind === "trade" && (post.ms < first.ms + 30_000 || now - post.ms >= 120_000));
 }
