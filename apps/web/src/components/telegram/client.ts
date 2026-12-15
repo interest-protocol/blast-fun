@@ -16,6 +16,8 @@ const mist = z.string().regex(/^(0|[1-9][0-9]{0,19})$/).refine(
   (value) => value.length < 20 || value <= maxU64.toString(),
 );
 const autoTerms = z.strictObject({
+  // Only an explicitly recurring grant permits a second order.
+  repeat: z.literal(true).optional(),
   maxAmount: z.string().refine((text) => {
     if (text.length > 21) return false;
     const value = exactDecimal(text);

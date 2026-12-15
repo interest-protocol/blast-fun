@@ -41,7 +41,8 @@ function sameAccount(previous: LinkStatus, next: LinkStatus) {
 function sameOffer(previous: Offer, next: Offer | undefined): next is Offer {
   return next?.walletId === previous.walletId && next.address === previous.address &&
     next.coinType === previous.coinType && next.signerId === previous.signerId && next.policyId === previous.policyId &&
-    next.expiresAtMs === previous.expiresAtMs && next.terms?.maxAmount === previous.terms?.maxAmount &&
+    next.expiresAtMs === previous.expiresAtMs && next.terms?.repeat === previous.terms?.repeat &&
+    next.terms?.maxAmount === previous.terms?.maxAmount &&
     next.terms?.maxFeeBps === previous.terms?.maxFeeBps && next.terms?.slippageBps === previous.terms?.slippageBps &&
     next.terms?.gasBudgetMist === previous.terms?.gasBudgetMist;
 }

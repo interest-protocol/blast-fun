@@ -301,6 +301,8 @@ Private Telegram pairing and optional owner controls for a separate AI wallet.
 | `telegram-ai-recovery-failed` | Recovery unavailable | both |
 | `telegram-swap-setup` | One Telegram swap · consent | both |
 | `telegram-swap-blasty` | BLASTY Auto · one order up to 1 SUI | both |
+| `telegram-swap-recurring` | Repeat swaps · per-order consent until expiry | both |
+| `telegram-swap-recurring-active` | Repeat swaps · remove signer | both |
 | `telegram-swap-pending` | Verifying signer · disconnect available | both |
 | `telegram-swap-active` | AI wallet signer attached | both |
 | `telegram-swap-uncertain` | Unconfirmed signer · check status | both |

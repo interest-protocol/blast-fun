@@ -2,6 +2,7 @@
 
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
+import { compareExact, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { atomsGrouped, shortCoinType } from "@blast/core/web/format.ts";
 import { useEffect, useRef, useState } from "react";
 import { useDevicePrefs } from "./device-prefs.ts";
@@ -63,7 +64,13 @@ type OwnerBuyControls = Readonly<{
 
 type AutoControls = Readonly<{
   approval?: string;
-  terms?: Readonly<{ maxAmount: string; maxFeeBps: number; slippageBps: number; gasBudgetMist: string }>;
+  terms?: Readonly<{
+    maxAmount: string;
+    maxFeeBps: number;
+    slippageBps: number;
+    gasBudgetMist: string;
+    repeat?: true;
+  }>;
   coinType: string;
   address: string;
   expiresAtMs: number;
@@ -121,7 +128,7 @@ export function TelegramPanel(props: TelegramPanelProps) {
         ) : null}
         {props.signer === "removed" ? <p className={styles.help} role="status">AI wallet signer removed.</p> : null}
         {props.offlineAuto ? (
-          <AutoSwap key={props.offlineAuto.expiresAtMs} {...props.offlineAuto} busy={props.busy} signer={props.signer} />
+          <AutoSwap key={props.offlineAuto.approval ?? props.offlineAuto.expiresAtMs} {...props.offlineAuto} busy={props.busy} signer={props.signer} />
         ) : null}
         <OwnerRecovery {...props} />
       </section>
@@ -270,11 +277,22 @@ function SwapTerms({ terms, coinType }: Pick<AutoControls, "terms" | "coinType">
       </>
     );
   }
+  const cap = exactDecimal(terms.maxAmount);
+  const example = cap && compareExact(cap, { n: 1n, scale: 2 }) >= 0 ? "0.01" : terms.maxAmount;
   return (
     <>
-      <div className={styles.row}><strong>Up to {terms.maxAmount} SUI</strong><span>One {symbol} order</span></div>
-      <p>Blast swaps exactly the amount you type in your private chat. No website approval.</p>
-      <div className={styles.deposit}>Telegram command<code>swap &lt;amount&gt; SUI to {symbol}</code></div>
+      {terms.repeat ? (
+        <>
+          <div className={styles.row}><strong>Up to {terms.maxAmount} SUI per order</strong></div>
+          <p>Until expiry, each new swap command in your private chat buys {symbol} for the amount you type. No website approval. Total spend can exceed {terms.maxAmount} SUI.</p>
+        </>
+      ) : (
+        <>
+          <div className={styles.row}><strong>Up to {terms.maxAmount} SUI</strong><span>One {symbol} order</span></div>
+          <p>Blast swaps exactly the amount you type in your private chat. No website approval.</p>
+        </>
+      )}
+      <div className={styles.deposit}>Example command<code>swap {example} SUI to {symbol}</code></div>
       <div className={styles.row}><span>Fee included</span><strong>Up to {bpsPercent(terms.maxFeeBps)}</strong></div>
       <div className={styles.row}><span>Max slippage</span><strong>{bpsPercent(terms.slippageBps)}</strong></div>
       <div className={styles.row}><span>Gas extra</span><strong>Up to {atomsGrouped(terms.gasBudgetMist, 9)} SUI</strong></div>
@@ -289,7 +307,9 @@ function SignerAction({ approval, terms, enabled, signer, busy, onChange, onRefr
   if (signer === "uncertain") {
     return <KitButton block size="lg" disabled={busy || !onRefresh} onClick={onRefresh}>Check signer status</KitButton>;
   }
-  const enableLabel = terms ? "Enable Auto · " + terms.maxAmount + " SUI max" : "Enable one swap";
+  const enableLabel = terms?.repeat
+    ? "Enable repeat swaps · " + terms.maxAmount + " SUI max per order"
+    : terms ? "Enable Auto · " + terms.maxAmount + " SUI max" : "Enable one swap";
   return (
     <KitButton
       block wrap size="xl" variant={enabled ? "default" : "primary"} loading={signer === "pending"}
@@ -319,7 +339,7 @@ function AutoSwap(props: SignerControls) {
   const unavailable = expired || revokeOnly === true;
   return (
     <section className={styles.recovery} aria-label="Telegram signer">
-      <strong>Telegram swap · Sui mainnet</strong>
+      <strong>{terms?.repeat ? "Repeat swaps" : "Telegram swap"} · Sui mainnet</strong>
       <div className={styles.deposit}>AI wallet<code>{address}</code></div>
       {unavailable ? <p>Swaps unavailable.</p> : (
         <>
