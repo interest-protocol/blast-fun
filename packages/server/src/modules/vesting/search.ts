@@ -9,6 +9,7 @@ import { COLUMNS } from "./read.ts";
 
 const PAGE_SIZE = 50;
 const FILTERS = {
+  all: "TRUE",
   address: "(s.beneficiary=$1 OR s.creator=$1 OR s.schedule_id=$1)",
   type: "s.coin_type IN ($1,$2)",
   ticker: "upper(s.coin_symbol)=upper($1)",
@@ -21,6 +22,10 @@ export function parseSearch(params: URLSearchParams): Search | null {
   const cursor = params.get("after") ?? "";
   if (cursor && !isValidSuiAddress(cursor)) return null;
   const after = cursor ? normalizeSuiAddress(cursor) : "";
+  if (params.has("browse")) {
+    if (params.has("q") || params.getAll("browse").length !== 1 || params.get("browse") !== "1") return null;
+    return { by: "all", value: "", after };
+  }
   if (isValidSuiAddress(String(value))) return { by: "address", value: normalizeSuiAddress(value), after };
   if (/^\$?[\p{L}\p{N}_.-]{1,48}$/u.test(value) && !/^0x/i.test(value))
     return { by: "ticker", value: value.replace(/^\$/, ""), after };
@@ -36,7 +41,7 @@ export function parseSearch(params: URLSearchParams): Search | null {
 export async function searchPage(db: ReadableDatabase, { by, value, after }: Search) {
   const ready = await db.read<{ ready: boolean }>(`SELECT ${VESTING_READY} AS ready`);
   if (!ready.rows[0]?.ready) throw new VestingReadError("index_unavailable");
-  const args = by === "type" ? [value, value.replace(/^0x0+(?=[0-9a-f])/, "0x")] : [value];
+  const args = by === "all" ? [] : by === "type" ? [value, value.replace(/^0x0+(?=[0-9a-f])/, "0x")] : [value];
   args.push(after);
   const { rows } = await db.read<Row>(
     `SELECT ${COLUMNS}, c.launcher AS developer
