@@ -138,6 +138,11 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
 
   type Owner = Awaited<ReturnType<typeof owner>>;
 
+  async function startLink({ wallet, accountId, store }: Owner, address: string) {
+    if (address !== (await wallet(false))) throw new SocialRouteError("invalid_request");
+    return { challenge: await store.start(accountId, address) };
+  }
+
   async function aiStatus(current: Owner, link: TelegramLink) {
     const wallet = deps.aiWallet;
     if (!wallet || !(await deps.member(current.accountId, link.address, current.did))) return;
@@ -312,12 +317,7 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
           if (!(await changeWallet(current, input))) throw new SocialRouteError("invalid_request");
           return ctx.json({ ok: true });
         }
-        if (input.action === "start") {
-          const address = await wallet(false);
-          if (input.address !== address) throw new SocialRouteError("invalid_request");
-          const challenge = await store.start(accountId, address);
-          return ctx.json({ challenge });
-        }
+        if (input.action === "start") return ctx.json(await startLink(current, input.address));
         const confirmed = await store.confirm(
           accountId,
           await wallet(true),
