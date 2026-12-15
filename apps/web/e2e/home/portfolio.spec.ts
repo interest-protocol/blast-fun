@@ -266,8 +266,9 @@ test("desktop: a missing signing identity keeps Deposit accessible and hides unr
   await page.route(/\/api\/social\/me\/wallet\?identity=1$/, (route) =>
     route.fulfill({ json: { address: null, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: Date.now() } }));
   await page.reload({ waitUntil: "domcontentloaded" });
-  // No total to show: the header's Wallet button still reaches Deposit.
-  await page.locator('[data-header-balance="wallet"]').click({ timeout: 20_000 });
+  const unavailable = page.locator('[data-header-balance="unavailable"]');
+  assert.equal(await unavailable.innerText({ timeout: 20_000 }), "$0.00*");
+  await unavailable.click();
   await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
   await page.keyboard.press("Escape");
   await page.locator("#wal-sheet").waitFor({ state: "hidden" });

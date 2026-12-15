@@ -27,6 +27,15 @@ test("the phone header identifies a partial portfolio and its 24h change", () =>
   assert.equal(button.getAttribute("aria-label"), "Portfolio $227, down 1% over 24 hours. Some assets are unpriced.");
 });
 
+test("the unavailable portfolio has an asterisk, a real zero does not", () => {
+  for (const value of [null, "$0.00"]) {
+    const html = renderToString(<PhoneHeader accountState="signed-in" homeHref="/" wallet={{ value, today: null }} />);
+    const button = new JSDOM(html).window.document.querySelector('button[aria-haspopup="dialog"]')!;
+    assert.equal(button.textContent, value ?? "$0.00*");
+    assert.equal(button.getAttribute("aria-label"), value === null ? "Portfolio value unavailable. Open wallet." : "Portfolio $0.00.");
+  }
+});
+
 test("an account failure exposes retry without opening a stale wallet or sign-in", () => {
   for (const switching of [false, true]) {
     const html = renderToString(

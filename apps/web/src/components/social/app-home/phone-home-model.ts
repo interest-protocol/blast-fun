@@ -52,7 +52,7 @@ function dollars(usd: number): string {
 
 /**
  * The header's wallet pill for a signed-in reader: the total and today's move. Before the read lands
- * (or with an unpriced holding and no known part) the value is null and the pill says "Wallet"; today's move shows only
+ * (or with an unpriced holding and no known part) the value stays null. Today's move shows only
  * once known. Hidden amounts stay hidden.
  */
 export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): PhoneWallet {

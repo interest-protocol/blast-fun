@@ -23,6 +23,9 @@ export type PortfolioSummary = Readonly<{
 /** One pay coin in the wallet: its amount in whole coins and its dollar value (null without a price). */
 export type WalletCoin = Readonly<{ units: number; usd: number | null }>;
 
+/** Display only. Keep missing valuations null in all calculations and spoken amounts. */
+export const UNAVAILABLE_USD = "$0.00";
+export const UNAVAILABLE_NOTE = "Portfolio value unavailable.";
 export const UNPRICED_NOTE = "Some assets are unpriced.";
 
 export function portfolioValue(summary: PortfolioSummary): number | null {

@@ -17,14 +17,14 @@ import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { BackIcon } from "../../../kit/icons-overlay.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { SwapIcon, WalletIcon } from "../../../kit/icons.tsx";
+import { SwapIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import { QuickBuy, type QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import { T3 } from "../../../motion-tokens.ts";
-import { UNPRICED_NOTE } from "../../../portfolio.ts";
+import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
 import { blastUiRoot } from "../../../use-shell-prefs.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
@@ -139,7 +139,7 @@ function todaySaid(today: DesktopMove | null, usd?: string | null): string {
 }
 
 export type DesktopBalanceProps = Readonly<{
-  /** Signed in with holdings available. Null: still loading (`loading`), or no total to show (Wallet). */
+  /** Signed in with holdings available. Null: still loading (`loading`), or no valuation available. */
   portfolio: DesktopPortfolioProps | null;
   loading?: boolean;
   /** Opens the wallet dialog: the fallback when there is no total to show. */
@@ -161,7 +161,9 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
   if (!portfolio) {
     if (loading) return <span aria-hidden="true" className={clsx("k-sk k-sk-visual", styles.pillSkeleton)} data-header-balance="loading" />;
     return (
-      <KitButton data-header-balance="wallet" icon={<WalletIcon />} onClick={onWallet} size="sm" variant="line">Wallet</KitButton>
+      <HoverTip say={UNAVAILABLE_NOTE}>
+        <KitButton aria-label={`${UNAVAILABLE_NOTE} Open wallet.`} data-header-balance="unavailable" onClick={onWallet} size="sm" variant="line">{UNAVAILABLE_USD}*</KitButton>
+      </HoverTip>
     );
   }
   const shown = portfolio.open ?? own;
@@ -190,7 +192,7 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
           Deposit
         </KitButton>
       ) : (
-        <HoverTip say={portfolio.hasUnpricedAssets ? UNPRICED_NOTE : "Open portfolio"}>
+        <HoverTip say={portfolio.total === null ? UNAVAILABLE_NOTE : portfolio.hasUnpricedAssets ? UNPRICED_NOTE : "Open portfolio"}>
           <Dialog.Trigger {...pillName(portfolio, shown)} className={clsx("k-chip num", styles.pill)} data-header-balance="ready" ref={pill}>
             <BalanceFace portfolio={portfolio} />
           </Dialog.Trigger>
@@ -251,20 +253,20 @@ function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
   };
 }
 
-/** Missing prices and missing history are independent. Never substitute zero for either. */
+/** An unknown valuation is marked with an asterisk and never triggers Deposit. */
 function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { total, today } = portfolio;
-  const [whole, cents] = splitCents(total ?? "$—");
+  const [whole, cents] = splitCents(total ?? UNAVAILABLE_USD);
   const amount = useRef<HTMLSpanElement>(null);
   useFeedbackReveal(whole, amount);
   return (
     <>
-      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents}>{cents}</small>{portfolio.hasUnpricedAssets ? "*" : null}</span>
+      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents}>{cents}</small>{total === null || portfolio.hasUnpricedAssets ? "*" : null}</span>
       {today ? (
         <span aria-hidden="true" className={clsx("k-delta num", styles.move)} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {today.amount}
         </span>
-      ) : total === HIDDEN_AMOUNT ? null : (
+      ) : total === null || total === HIDDEN_AMOUNT ? null : (
         <span aria-hidden="true" className={clsx("k-delta num", styles.move)}>—%</span>
       )}
       <PanelRightIcon className={styles.panel} paneClassName={styles.pane} />
@@ -275,11 +277,11 @@ function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps 
 /** The drawer's headline: the total, big, and the 24-hour move in dollars and percent. */
 function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { total, today, todayUsd } = portfolio;
-  const [whole, cents] = splitCents(total ?? "$—");
-  const amount = <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small>{portfolio.hasUnpricedAssets ? "*" : null}</span>;
+  const [whole, cents] = splitCents(total ?? UNAVAILABLE_USD);
+  const amount = <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small>{total === null || portfolio.hasUnpricedAssets ? "*" : null}</span>;
   return (
     <div className={styles.hero}>
-      {portfolio.hasUnpricedAssets ? <HoverTip say={UNPRICED_NOTE}>{amount}</HoverTip> : amount}
+      {total === null || portfolio.hasUnpricedAssets ? <HoverTip say={total === null ? UNAVAILABLE_NOTE : UNPRICED_NOTE}>{amount}</HoverTip> : amount}
       {today ? (
         <span aria-hidden="true" className={clsx("k-delta num", styles.today)} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {todayUsd ? `${SIGN[today.dir]}${todayUsd} · ` : ""}{today.amount} 24h

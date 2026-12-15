@@ -138,7 +138,7 @@ const PRESETS: Readonly<Record<Pay, readonly QuickPreset[]>> = {
 export type HeaderStart = Readonly<{
   buy?: DesktopBuy | null;
   /** Who is looking: a trader with money, a trader at $0, one whose total is still loading, or a guest. */
-  who?: "ready" | "empty" | "loading" | "guest";
+  who?: "ready" | "empty" | "loading" | "unavailable" | "guest";
   menuOpen?: boolean;
   /** What starts open: the portfolio drawer, the Preset popover or Hotkeys. */
   open?: "portfolio" | "preset" | "shortcuts";
@@ -193,7 +193,7 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
   };
   const money = signedIn ? <>
     <DesktopBalance onWallet={() => undefined}
-      portfolio={examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, unpriced, ...popover("portfolio") })} />
+      portfolio={who === "unavailable" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, unpriced, ...popover("portfolio") })} />
     {preset}
     <AddressPill />
   </> : null;

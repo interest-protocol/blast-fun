@@ -21,7 +21,7 @@ function coin(over: Partial<Record<string, unknown>> = {}): AppHomeCoin {
   } as unknown as AppHomeCoin;
 }
 
-test("wallet pill: the total and today's move in the board's words; hidden stays hidden; unknown says Wallet", () => {
+test("wallet pill: the total and today's move in the board's words; hidden stays hidden; unknown stays distinct from zero", () => {
   const ready = (total: number | null, today: number | null) =>
     ({ status: "ready", summary: { total_usd: total, today: today === null ? null : { usd: today * 10, pct: today } } }) as const;
   assert.equal(phoneWallet(ready(0.001, null), false).value, "<$0.01");

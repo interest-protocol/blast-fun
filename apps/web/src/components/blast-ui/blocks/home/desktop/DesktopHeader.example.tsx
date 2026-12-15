@@ -68,6 +68,13 @@ const examples: KitExample[] = [
     render: () => <HeaderExample menuOpen />,
   },
   {
+    id: "desktop-header-unavailable",
+    title: "Header with no portfolio valuation",
+    frame: "desktop",
+    height: 64,
+    render: () => <HeaderExample who="unavailable" />,
+  },
+  {
     id: "desktop-header-empty",
     title: "Header, a trader at $0: the balance is a pink Deposit",
     frame: "desktop",
