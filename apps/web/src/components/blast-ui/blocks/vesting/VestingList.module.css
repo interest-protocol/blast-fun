@@ -15,7 +15,12 @@
 .list[data-on-coin] :is(.symbol, .route, .values dd, .next strong, .next > span:last-child) {
   font-size: .875rem; line-height: 1.25rem; font-weight: 600;
 }
-.list[data-on-coin] .values dd { margin-top: .125rem; white-space: nowrap; }
+.list[data-on-coin] .values dd { margin-top: .125rem; }
+.list[data-on-coin] .values:not([data-atoms]) dd { white-space: nowrap; }
+/* Without decimals the full integer and its unit need the width of the row. */
+.list[data-on-coin] .values[data-atoms] { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.list[data-on-coin] .values[data-atoms] > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; }
+.list[data-on-coin] .values[data-atoms] dd { overflow-wrap: normal; }
 .list[data-on-coin] :is(.values dt, .badge, .time, .next > span:first-child) { font-size: .75rem; }
 .list[data-on-coin] .route > svg { width: 1rem; height: 1rem; }
 .list[data-on-coin] .next { gap: .25rem .5rem; padding-block: .25rem; }

@@ -1,5 +1,6 @@
 import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
-import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -129,6 +130,7 @@ function StanceSelector({ draft, update }: Readonly<{ draft: ComposerDraft; upda
 function ComposerFields({ draft, signer, creator, pending, problems, result, onChange, onPost, onRetry, onCancel }: EditorProps) {
   const id = useId();
   const limits = SOCIAL_LIMITS;
+  const [disclosureOpen, setDisclosureOpen] = useState(false);
   const update = (change: Partial<ComposerDraft>) => onChange({ ...draft, ...change });
   return (
     <form className={styles.composer} aria-label="Post a thesis" onSubmit={(event) => event.preventDefault()}>
@@ -165,11 +167,12 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
 
       <div className={styles.extrasGroup}>
       <EvidenceFields draft={draft} update={update} />
-      <details className={styles.extras}>
-        <DisclosureSummary><WalletIcon /> Disclosure
+      <div className={styles.extras}>
+        <DisclosureButton variant="ghost" size="lg" aria-expanded={disclosureOpen} aria-controls={id + "-options"}
+          onClick={() => setDisclosureOpen(!disclosureOpen)}><WalletIcon /> Disclosure
           <span>{draft.discloseWallet ? "Wallet public" : draft.disclosureText.trim() ? "Note added" : "Optional"}</span>
-        </DisclosureSummary>
-      <div className={styles.field}>
+        </DisclosureButton>
+      <div id={id + "-options"} hidden={!disclosureOpen} className={styles.field}>
         <div className={styles.labelRow}>
           <label className={styles.label} htmlFor={`${id}-disclosure`}>Disclosure (optional)</label>
           <span className={styles.counter} id={`${id}-disclosure-count`}>
@@ -191,7 +194,7 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
         </label>
       </div>
 
-      </details>
+      </div>
       </div>
       {draft.discloseWallet && <p className={styles.note}>Your wallet and holding status will be public.</p>}
       {problems.length > 0 ? (

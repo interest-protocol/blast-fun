@@ -21,8 +21,10 @@ export const END_REACHED_MARGIN_PX = 240;
  * what stops a reader parked at the foot of a list from reading every page in four frames.
  * A new page position re-arms the observer even if the end stays in view, and each position only
  * asks once. Lists that can restart at the same row count include their refresh generation.
+ * Filtered lists can require a new scroll per cursor once their initial read budget runs out.
+ * Otherwise a visible marker could keep loading pages containing no matching rows.
  */
-export function useEndReached(grow: (() => void) | null, position: number | string, marginPx: number = END_REACHED_MARGIN_PX, rootSelector?: string) {
+export function useEndReached(grow: (() => void) | null, position: number | string, marginPx: number = END_REACHED_MARGIN_PX, rootSelector?: string, waitForScroll = false) {
   const [end, setEnd] = useState<HTMLElement | null>(null);
   const latest = useRef(grow);
   const grewAt = useRef<number | string | null>(null);
@@ -32,16 +34,20 @@ export function useEndReached(grow: (() => void) | null, position: number | stri
   useEffect(() => {
     if (end === null || !asking || typeof IntersectionObserver === "undefined") return;
     let active = true;
+    const root = rootSelector ? end.closest(rootSelector) : null;
     const observer = new IntersectionObserver((entries) => {
       if (!active || grewAt.current === position || !entries.some((entry) => entry.isIntersecting)) return;
       grewAt.current = position;
       latest.current?.();
-    }, { root: rootSelector ? end.closest(rootSelector) : null, rootMargin: `${marginPx}px 0px` });
-    observer.observe(end);
+    }, { root, rootMargin: `${marginPx}px 0px` });
+    const observe = () => observer.observe(end);
+    if (waitForScroll && root) root.addEventListener("scroll", observe, { once: true, passive: true });
+    else observe();
     return () => {
       active = false;
+      root?.removeEventListener("scroll", observe);
       observer.disconnect();
     };
-  }, [end, asking, position, marginPx, rootSelector]);
+  }, [end, asking, position, marginPx, rootSelector, waitForScroll]);
   return useCallback((node: HTMLElement | null) => setEnd(node), []);
 }

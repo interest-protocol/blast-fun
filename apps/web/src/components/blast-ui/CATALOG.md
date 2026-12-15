@@ -965,6 +965,18 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-fees-pool` | Two reward tokens | both |
 | `coin-fees-claimed` | Fully claimed | both |
 
+### HistoryMore
+
+[blocks/coin/HistoryMore.tsx](blocks/coin/HistoryMore.tsx) · examples [blocks/coin/HistoryMore.example.tsx](blocks/coin/HistoryMore.example.tsx) · `/dev/ui#blocks/coin/HistoryMore`
+
+Page through already-loaded rows too.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-history-more` | More rows available | both |
+| `coin-history-loading` | Loading another page | both |
+| `coin-history-retry` | Retry older trades | both |
+
 ### HolderResults
 
 [blocks/coin/HolderResults.tsx](blocks/coin/HolderResults.tsx) · examples [blocks/coin/HolderResults.example.tsx](blocks/coin/HolderResults.example.tsx) · `/dev/ui#blocks/coin/HolderResults`

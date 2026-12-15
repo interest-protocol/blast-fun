@@ -539,13 +539,15 @@ function FeesCard({ view, liveSplit, config, open }: Readonly<{
   return <FeeBreakdown view={view} liveSplit={liveSplit} />;
 }
 
+async function loadFeeProjection(config: PoolFeeSetup["config"]) {
+  const { readLaunchPolicy } = await import("./read-launch-policy.ts");
+  return readLaunchPolicy(config);
+}
+
 function ProjectedFees({ view, config }: Readonly<{ view: View; config: PoolFeeSetup["config"] }>) {
   const defaults = useQuery({
     queryKey: ["coin-launch-policy", config.network, config.baseUrl, config.manifest.packages.launchpad.packageId],
-    queryFn: async () => {
-      const { readLaunchPolicy } = await import("./read-launch-policy.ts");
-      return readLaunchPolicy(config);
-    },
+    queryFn: () => loadFeeProjection(config),
     staleTime: 60_000,
     retry: false,
   }, useAppQueryClient());
@@ -558,33 +560,48 @@ function ProjectedFees({ view, config }: Readonly<{ view: View; config: PoolFeeS
 function FeeBreakdown({ view, liveSplit, projection, status }: Readonly<{
   view: View; liveSplit: ReactNode; projection?: FeeProjection; status?: ReactNode;
 }>) {
-  const { curve, coin, identity } = view;
+  const { curve, coin } = view;
   if (!curve && !liveSplit) return null;
   const policy = coin?.feePolicy;
   const graduated = view.lifecycle === "migrated";
   const curvePolicy = graduated ? null : policy?.curve ?? projection?.curve;
   const lp = policy?.lp ?? projection?.lp;
-  const equalShare = lp && lp.quote_bps === lp.meme_bps ? BigInt(lp.quote_bps) : null;
-  const poolFeeRate = curve?.launch.launch.poolFeeRate ?? null;
   return (
     <Card title={graduated ? "Pool fees" : "Fee breakdown"}>
-      <dl className={styles.facts}>
-        {graduated && poolFeeRate !== null ? <Fact label="Pool trading fee">{Number(poolFeeRate) / 10_000}%</Fact> : null}
-        {curvePolicy ? <Fact label="Curve fees">{curveFeeSplit(curvePolicy.protocol_bps)}</Fact> : null}
-        {!graduated && curve ? <Fact label="At graduation">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact> : null}
-      </dl>
+      <LaunchFeeFacts view={view} curveShare={curvePolicy?.protocol_bps} />
       {!graduated && <p className={styles.splitTitle}>Projected pool fees after graduation</p>}
       {status}
-      {!graduated && !lp && !status && <p className={styles.note}>Blast’s pool share is set at graduation.</p>}
-      {!liveSplit && lp && <dl className={styles.facts}>
-        {equalShare !== null ? <Fact label="Blast’s share of pool fees">{bpsPercent(equalShare)}</Fact> : <>
-          {BigInt(lp.quote_bps) > ZERO && <Fact label={`Blast’s share of pool fees (${identity.quoteSymbol})`}>{bpsPercent(BigInt(lp.quote_bps))}</Fact>}
-          {BigInt(lp.meme_bps) > ZERO && <Fact label={`Blast’s share of pool fees (${identity.symbol})`}>{bpsPercent(BigInt(lp.meme_bps))}</Fact>}
-        </>}
-      </dl>}
-      {liveSplit ?? <LaunchFeeRoutes view={view} share={equalShare} />}
+      {!liveSplit && !lp && !status && <p className={styles.note}>{graduated
+        ? "Blast’s current share couldn’t be verified. The split below is from launch."
+        : "Blast’s pool share is set at graduation."}</p>}
+      {liveSplit ?? <PoolProjection view={view} lp={lp} />}
     </Card>
   );
+}
+
+function LaunchFeeFacts({ view, curveShare }: Readonly<{ view: View; curveShare?: string }>) {
+  const graduated = view.lifecycle === "migrated";
+  const { curve } = view;
+  const poolFeeRate = curve?.launch.launch.poolFeeRate ?? null;
+  return <dl className={styles.facts}>
+    {graduated && poolFeeRate !== null && <Fact label="Pool trading fee">{Number(poolFeeRate) / 10_000}%</Fact>}
+    {curveShare && <Fact label="Curve fees">{curveFeeSplit(curveShare)}</Fact>}
+    {!graduated && curve && <Fact label="At graduation">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact>}
+  </dl>;
+}
+
+function PoolProjection({ view, lp }: Readonly<{ view: View; lp?: FeeProjection["lp"] | null }>) {
+  const { identity } = view;
+  const equalShare = lp && lp.quote_bps === lp.meme_bps ? BigInt(lp.quote_bps) : null;
+  return <>
+    {lp && <dl className={styles.facts}>
+      {equalShare !== null ? <Fact label="Blast’s share of pool fees">{bpsPercent(equalShare)}</Fact> : <>
+        {BigInt(lp.quote_bps) > ZERO && <Fact label={`Blast’s share of pool fees (${identity.quoteSymbol})`}>{bpsPercent(BigInt(lp.quote_bps))}</Fact>}
+        {BigInt(lp.meme_bps) > ZERO && <Fact label={`Blast’s share of pool fees (${identity.symbol})`}>{bpsPercent(BigInt(lp.meme_bps))}</Fact>}
+      </>}
+    </dl>}
+    <LaunchFeeRoutes view={view} share={equalShare} />
+  </>;
 }
 
 function LaunchFeeRoutes({ view, share }: Readonly<{ view: View; share: bigint | null }>) {

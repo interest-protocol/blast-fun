@@ -79,8 +79,11 @@
 /* The spoken sentence rides with each row for a screen reader; the eye reads the short figure. */
 .said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.pageMarker { block-size: 1px; }
-.holderMore { position: sticky; bottom: 0; z-index: 1; background: var(--bg); text-align: center; }
+.historyEnd {
+  position: sticky; bottom: 0; z-index: 1; background: var(--bg); text-align: center;
+  box-shadow: 0 -.5rem .75rem var(--bg);
+}
+.historyEnd:empty { display: none; }
 .activityPanel {
   container-type: inline-size;
   margin-top: .5rem;
@@ -91,6 +94,8 @@
   scroll-padding-block-start: 3rem;
   scroll-padding-block-end: 3rem;
 }
+/* The row hover fills the gutter without adding a horizontal scroll track. */
+.activityPanel[data-activity-panel="trades"] { margin-inline: -.5rem; padding-inline: .5rem; }
 /* Only an overflowing feed fades, and its final disclosure is fully visible at the end. */
 @supports (animation-timeline: scroll(self)) {
   .activityPanel[data-activity-panel="posts"]:has(article) {
@@ -1090,7 +1095,7 @@
 .positionCard dt { font-size: .75rem; color: var(--muted); }
 .positionCard dd { margin: .125rem 0 0; font-size: .875rem; font-weight: 600; }
 .page[data-coin-page] .headerPrice .holderLine[aria-hidden] { display: none; }
-.page[data-coin-page] .detailPanel > .card { box-shadow: none; background: transparent; }
+.page[data-coin-page] .detailPanel > .card { box-shadow: none; background: transparent; border-radius: 0; overflow: visible; }
 .detailPanel[data-kind="supply"] .facts { margin-block: 0 1rem; }
 .detailPanel[data-kind="supply"] .facts dd { text-align: end; max-inline-size: 100%; font-size: 1rem; }
 
@@ -1298,10 +1303,10 @@
 .holderName > span:not(:first-child) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .walletMark { flex: none; color: var(--muted); inline-size: 1.25rem; block-size: 1.25rem; }
 .tradeDock > button:only-child { grid-column: 1 / -1; }
-.aboutCover + [role="tablist"], .aboutCover + div { margin-block-start: 1rem; }
+.aboutCover { margin-block-end: 1rem; }
 .detailPanel { container-type: inline-size; }
 .coinAge { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; color: var(--ink-2); font-size: .875rem; margin-block-end: .75rem; }
-.breakdown { display: grid; align-items: center; grid-template-columns: minmax(5rem, 26%) 1fr; gap: 1.5rem; margin: 1rem 0 1.5rem; }
+.breakdown { display: grid; align-items: center; grid-template-columns: clamp(5rem, 26%, 9rem) minmax(0, 1fr); gap: 1.5rem; margin: 1rem 0 1.5rem; }
 .allocation { display: grid; place-items: center; max-width: 9rem; }
 .allocation svg, .allocation strong { grid-area: 1/1; }
 .allocation svg { width: 100%; display: block; stroke: var(--muted); }

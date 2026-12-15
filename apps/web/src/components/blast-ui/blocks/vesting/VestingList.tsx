@@ -120,7 +120,7 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
         <ScheduleIcon name="send" />
         <Wallet address={row.beneficiary} developer={row.developer} wallet={wallet} />
       </div>
-      <dl className={styles.values}>
+      <dl className={styles.values} data-atoms={row.coin_decimals === null || undefined}>
         <div><dt><ScheduleIcon name="total" />Total</dt><dd>{amount(row.total)}</dd></div>
         <div><dt><LockIcon />Locked</dt><dd>{amount(amounts?.unvested)}</dd></div>
         <div><dt><ScheduleIcon name="paid" />Paid</dt><dd>{amount(row.released)}</dd></div>

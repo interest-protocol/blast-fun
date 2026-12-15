@@ -27,7 +27,7 @@ import {
   type ListState,
 } from "./activity-model";
 import { WalletTradesProvider, useLatestActivityTrade } from "./wallet-trades";
-import { ActivityView, type ActivityViewProps } from "./ActivityView";
+import { ActivityView, TradeList, type ActivityViewProps } from "./ActivityView";
 import { CoinActivity } from "./LaunchpadActivity";
 
 const NOW = 1_790_235_061_630;
@@ -320,6 +320,23 @@ test("while a cut list loads or is Unavailable its note says where it is read fr
   }
 });
 
+test("filtered trade history keeps its scroll observer after the initial fill budget", () => {
+  const trades = activity("migrated").view!.rows.filter(isActivityTrade);
+  function markerPosition(count: number, records: number) {
+    const html = renderToStaticMarkup(<WalletTradesProvider deployer={null}>
+      <TradeList rows={trades.slice(0, count)} units={UNITS} explorer={EXPLORER}
+        next="older" activityCount={records} pageMarker={() => {}} filter={[false, () => {}]} />
+    </WalletTradesProvider>);
+    const marker = html.indexOf("data-trade-page");
+    const list = html.indexOf('aria-label="Recent trades"');
+    assert.ok(marker >= 0 && list >= 0);
+    return marker < list ? "before" : "after";
+  }
+  assert.equal(markerPosition(24, 50), "before");
+  assert.equal(markerPosition(25, 50), "after");
+  assert.equal(markerPosition(24, 200), "after");
+});
+
 test("compact trades preserve delayed-data warnings and keep lifecycle records in the ledger", () => {
   const html = render({ compact: true, activity: activity("migrated", 45_000) });
   assert.match(text(html), /Trade updates delayed/);
@@ -345,6 +362,37 @@ test("the coin renders the recent trades from the server page before hydration",
   assert.equal((preview.match(/<li\b/g) ?? []).length, activity("migrated").view!.rows.filter(isActivityTrade).length);
   assert.ok(preview.includes(rows[0]!.digest));
   assert.doesNotMatch(html, /Reading trades/);
+});
+
+test("after a gap the live edge catches up while older trades wait for the reader", async t => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const client = createTestQueryClient();
+  const panel = document.createElement("div");
+  panel.setAttribute("data-activity-panel", "trades");
+  document.body.append(panel);
+  const root = createRoot(panel);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    panel.remove();
+  });
+  const state = activity("migrated");
+  let shown = 0;
+  const renderGap = () => act(async () => root.render(withQueryClient(client, activityElement({
+    compact: true, activity: { ...state, newer: state.view }, onShowNewerActivity: () => { shown++; },
+  }))));
+  panel.scrollTop = 300;
+  await renderGap();
+  assert.equal(shown, 0);
+  const latest = [...panel.querySelectorAll("button")].find(button => button.textContent?.includes("Show latest trades"));
+  assert.ok(latest);
+  await act(async () => latest.click());
+  assert.equal(panel.scrollTop, 0);
+  assert.equal(shown, 1);
+  await renderGap();
+  assert.equal(shown, 2);
 });
 
 test("recent trades hide sub-dollar trades until the switch is turned off", async (t) => {

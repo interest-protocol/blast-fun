@@ -1,4 +1,5 @@
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
+import { HistoryMore } from "#web/components/blast-ui/blocks/coin/HistoryMore.tsx";
 import { HistoryTarget } from "./history-target.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -451,6 +452,8 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
   );
 }
 
+const INITIAL_ACTIVITY_BUDGET = 200;
+
 /** Trades use the same paged feed; lifecycle records remain in the detailed ledger. */
 function useTradePaging(props: ActivityViewProps, cursor: string | null | undefined, failed: boolean) {
   const holdTape = props.tape?.hold;
@@ -460,7 +463,8 @@ function useTradePaging(props: ActivityViewProps, cursor: string | null | undefi
     setReading(active);
     holdTape?.(active);
   }, [holdTape]);
-  const end = useEndReached(cursor && !reading && !failed && !props.pending ? load : null, cursor ?? "", 160, "[data-activity-panel]");
+  const requireScroll = (props.activity.view?.rows.length ?? 0) >= INITIAL_ACTIVITY_BUDGET;
+  const end = useEndReached(cursor && !reading && !failed && !props.pending ? load : null, cursor ?? "", 160, "[data-activity-panel]", requireScroll);
   return { hold, end, load, reading };
 }
 
@@ -474,34 +478,50 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
   const cursor = page?.view.next;
   const failed = !!props.activity.moreFailed;
   const { hold, end, load, reading } = useTradePaging(props, cursor, failed);
-  if (!tape?.recent.rows.length) {
-    if (display.kind === "loading") return <SkeletonText>Reading trades</SkeletonText>;
-    if (display.kind === "unavailable") return <EmptyState title="Trades couldn’t load" role="alert" action={<KitButton size="sm" onClick={props.onRefresh}>Try again</KitButton>} />;
-  }
+  if (!tape?.recent.rows.length && !page) return <TradePlaceholder kind={display.kind} retry={props.onRefresh} />;
   const rows = page?.view.rows.filter(isActivityTrade) ?? tape?.recent.rows ?? [];
   const profileSource = props.confirmedActivity ? { launchId: props.launchId, activity: props.confirmedActivity } : undefined;
   return <>
-    <TradeStatus props={props} stale={!!page?.stale} />
+    <TradeStatus props={props} stale={!!page?.stale} reading={reading} />
     <TradeList launchId={props.launchId} rows={rows} pageMarker={cursor ? end : undefined} activityCount={page?.view.rows.length}
       units={props.units} explorer={props.explorer} profileSource={profileSource} next={cursor ?? null}
       entering={tape?.recent.entering} slide={tape?.recent.slide} hold={hold} filter={props.smallTradeFilter ?? filter} />
-    {cursor && !reading && <div className={styles.historyEnd}>
-      <KitButton variant="text" size="lg" onClick={load} disabled={!!props.pending}
-        loading={props.pending === "more-activity"} loadingLabel="Loading trades">
-        {failed ? "Retry older trades" : "Show more"}
-      </KitButton>
-    </div>}
+    {!reading && <HistoryMore load={cursor ? load : undefined} disabled={!!props.pending}
+      loading={props.pending === "more-activity"} label="Loading trades" retry={failed ? "Retry older trades" : undefined} />}
     {hydrated && target && createPortal(<Disclosure title="Rewards & history">
       <LaunchActivity props={props} eventsOnly />
     </Disclosure>, target)}
   </>;
 }
 
-function TradeStatus({ props, stale }: Readonly<{ props: ActivityViewProps; stale: boolean }>) {
+function TradePlaceholder({ kind, retry }: Readonly<{ kind: string; retry: () => void }>) {
+  if (kind === "loading") return <SkeletonText>Reading trades</SkeletonText>;
+  if (kind === "unavailable") return <EmptyState title="Trades couldn’t load" role="alert" action={<KitButton size="sm" onClick={retry}>Try again</KitButton>} />;
+  return <EmptyState icon={<SwapIcon />} title="No trades in the loaded activity" />;
+}
+
+/** A reconnect can leave a gap longer than one page. Follow it automatically
+ * at the live edge, but let someone reading older trades decide when to return. */
+function TradeGap({ onShow, reading }: Readonly<{ onShow: () => void; reading: boolean }>) {
+  const marker = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const panel = marker.current?.closest<HTMLElement>("[data-activity-panel]");
+    if (panel && !panel.hidden && panel.scrollTop <= 24 && !reading) onShow();
+  }, [reading, onShow]);
+  return <div ref={marker} className={styles.tradeGap}>
+    <KitButton size="sm" onClick={() => {
+      const panel = marker.current?.closest<HTMLElement>("[data-activity-panel]");
+      if (panel) panel.scrollTop = 0;
+      onShow();
+    }}>↑ Show latest trades</KitButton>
+  </div>;
+}
+
+function TradeStatus({ props, stale, reading }: Readonly<{ props: ActivityViewProps; stale: boolean; reading: boolean }>) {
   return <>
     {props.status && !stale && <span role="status" className={props.status === "live" ? "sr-only" : styles.connection}>{connection[props.status]}</span>}
     {stale && <p className={styles.note} role="status">Trade updates delayed. <KitButton size="sm" onClick={props.onRefresh}>Retry</KitButton></p>}
-    {props.activity.newer && <Newer subject="trades" onShow={props.onShowNewerActivity} />}
+    {props.activity.newer && <TradeGap onShow={props.onShowNewerActivity} reading={reading || !!props.anchor} />}
   </>;
 }
 
@@ -547,9 +567,8 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   // A page can include protocol records and filtered trades. Fill a useful first screen
   // before moving the observer below the last trade for normal scroll pagination.
   // Bound automatic reads when almost the whole history is under the selected floor.
-  const short = visibility.rows.length < 25;
-  const fill = short && activityCount < 200;
-  const marker = pageMarker && <div aria-hidden="true" ref={pageMarker} className={styles.pageMarker} />;
+  const fill = visibility.rows.length < 25 && activityCount < INITIAL_ACTIVITY_BUDGET;
+  const marker = pageMarker && <div aria-hidden="true" data-trade-page="" ref={pageMarker} className={styles.pageMarker} />;
   return <>
     {fill && marker}
     {!rows.length ? <EmptyState icon={<SwapIcon />} title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} /> :
@@ -559,7 +578,7 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
       profile={row.actor ? profiles[traderProfileKey({ address: row.actor, timestampMs: row.timestampMs })] ?? null : null}
     />}
     </CompactTradeList>}
-    {!short && marker}
+    {!fill && marker}
   </>;
 });
 

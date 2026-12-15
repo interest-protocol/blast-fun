@@ -23,7 +23,7 @@ test("phone thesis sheet validates evidence and keeps the unsent draft when canc
   assert.notEqual(await link.getAttribute("aria-invalid"), "true");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   await page.getByText("Source 1 · example.org", { exact: true }).waitFor();
-  await page.locator("summary:visible").filter({ hasText: "Disclosure" }).click();
+  await button(/^Disclosure/).click();
   const consent = page.getByRole("checkbox", { name: /Share the wallet/ });
   assert.equal(await consent.isChecked(), false);
   await consent.click();
@@ -54,6 +54,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const loaded = await rows.count();
     await panel.getByRole("button", { name: "Show more", exact: true }).click();
     await rows.nth(loaded).waitFor({ state: "attached" });
+    assert.ok(await panel.evaluate(e => e.scrollTop > 0));
     const before = await rows.count();
     await panel.evaluate(e => { e.scrollTop = e.scrollHeight; });
     await rows.nth(before).waitFor({ state: "attached" });
@@ -85,7 +86,10 @@ test("holders page to the last rank, keep scroll and copy the full address", asy
   const count = (await stub.state()).coins.find(coin => coin.symbol === "AUG")!.holders;
   for (let loaded = 50; loaded < count; loaded += 50) {
     const rank = Math.min(loaded + 50, count);
-    if (loaded === 50) await holders.getByRole("button", { name: "Show more", exact: true }).click();
+    if (loaded === 50) {
+      await holders.getByRole("button", { name: "Show more", exact: true }).click();
+      assert.ok(await holders.evaluate(e => e.scrollTop > 0));
+    }
     else await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
     await rows.nth(rank - 1).waitFor({ state: "attached" });
   }
@@ -104,7 +108,9 @@ test("an open receipt pauses history loading and the timestamp links back to the
   await panel.waitFor({ state: "visible" });
   const row = panel.locator('[aria-label="Recent trades"] > li').first();
   const receipt = row.locator("button[aria-controls][aria-expanded]").first();
-  await panel.locator('[aria-label="Recent trades"] > li').nth(24).waitFor({ state: "attached" });
+  // The dollar quote can arrive after the initial render. Wait for the second
+  // page of the busy fixture so its automatic fill is not counted as a receipt read.
+  await panel.locator('[aria-label="Recent trades"] > li').nth(50).waitFor({ state: "attached" });
   const cursors: string[] = [];
   page.on("request", request => {
     const url = new URL(request.url());

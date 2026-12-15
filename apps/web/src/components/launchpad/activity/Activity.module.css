@@ -269,7 +269,9 @@
 }
 .tradeCounts { display: none; }
 .pageMarker { block-size: 1px; }
-.historyEnd { position: sticky; bottom: 0; z-index: 1; background: var(--bg); text-align: center; }
+
+.tradeGap { position: sticky; inset-block-start: 3rem; block-size: 0; z-index: 3; text-align: center; }
+.tradeGap ~ .tradeColumns .newTrades { display: none; }
 .newTrades { position: absolute; inset-block-start: 100%; justify-self: center; z-index: 1; }
 .tradeColumns {
   position: sticky;
