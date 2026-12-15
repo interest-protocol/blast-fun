@@ -42,6 +42,7 @@ function bytesFor(sender: string, owner = SPONSOR): Uint8Array {
 }
 const SPONSOR = normalizeSuiAddress("0x5b");
 const BYTES = bytesFor(WALLET);
+const EXPIRES_AT = Date.now() + 60_000;
 const DIGEST = TransactionDataBuilder.getDigestFromBytes(BYTES);
 
 function trade(overrides: Partial<SocialTrade> = {}): SocialTrade {
@@ -60,7 +61,7 @@ function trade(overrides: Partial<SocialTrade> = {}): SocialTrade {
     reservation_id: "00000000-0000-4000-8000-0000000000aa",
     transaction_bytes: toBase64(BYTES),
     digest: DIGEST,
-    expires_at_ms: 1,
+    expires_at_ms: EXPIRES_AT,
     failure_code: null,
     created_at_ms: 1,
     settled_at_ms: null,
@@ -273,4 +274,18 @@ test("a signed trade the server answers busy (503) is sent again with the same s
   const sent = calls.filter((call) => call.url.endsWith("/execute"));
   assert.equal(sent.length, 2);
   assert.deepEqual(sent[0]?.body, sent[1]?.body, "the same signature both times");
+});
+
+
+test("an expired quote never reaches the wallet", async () => {
+  const wallet = signer();
+  const calls: Call[] = [];
+  const result = await runTrade({
+    api: api({ status: 201, body: trade({ expires_at_ms: 1 }) }, [], calls),
+    client: fullnode(),
+    signer: wallet,
+  }, request);
+  assert.equal(result.status, "failed");
+  assert.deepEqual(wallet.signed, []);
+  assert.equal(calls.length, 1);
 });

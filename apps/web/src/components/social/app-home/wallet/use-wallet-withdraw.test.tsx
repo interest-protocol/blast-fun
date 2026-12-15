@@ -81,3 +81,12 @@ test("a late opt-in and a failed settings read never start an immediate send", a
   assert.equal(form().label, "Sending in 3");
   assert.equal(send.mock.callCount(), 0);
 });
+
+test("leaving the page cancels an opted-in withdrawal", async (t) => {
+  const { form, send } = await ready(t, { status: "ready", undoAccount: "alice" });
+  await act(async () => form().onPress());
+  assert.equal(form().counting, true);
+  await act(async () => { window.dispatchEvent(new window.Event("pagehide")); });
+  assert.equal(form().counting, false);
+  assert.equal(send.mock.callCount(), 0);
+});

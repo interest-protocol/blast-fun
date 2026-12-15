@@ -638,3 +638,11 @@ test("saved allocations can be repaired without offering new payouts", () => {
   assert.match(html, /Remove Team/);
   assert.doesNotMatch(text(html), /Graduation payouts|Add recipient/);
 });
+
+test("a busy logo keeps an accessible label and uses the kit ring over the preview", () => {
+  const html = card(ready({ logoPreview: "blob:pending" }));
+  assert.match(html, /aria-label="Uploading logo"/);
+  assert.match(html, /aria-busy="true"/);
+  assert.match(html, /class="k-spin"/);
+  assert.doesNotMatch(html, />Uploading…</);
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import clsx from "clsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -199,6 +200,7 @@ async function runBridgeOut({ accountKey, getSigner, terms, ...session }: Bridge
   session.onStep("Preparing bridge");
   return withSendLock(accountKey, async () => {
     if (!session.current() || parseReceipt(readBrowserStorage("local", accountKey))) return null;
+    if (!await beforeTransaction("Bridge", session.signal) || !session.current()) return null;
     const signer = getSigner();
     if (!signer) return { status: "notice", text: "Your Blast wallet is getting ready. Try again." } as const;
     const result = await executeBridgeOut({

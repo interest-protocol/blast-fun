@@ -10,7 +10,7 @@ import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { initialLaunchState, launchStore, startLaunchAgain, type LaunchState } from "./launch-store.ts";
-import { DRAFT_REQUEST_TIMEOUT_MS, adoptLaunchDraft, useLaunchImages, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft.ts";
+import { DRAFT_REQUEST_TIMEOUT_MS, adoptLaunchDraft, showCompletedLaunch, useLaunchImages, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -480,6 +480,25 @@ test("a confirmed coin with an empty wallet can finish saving without another la
   await waitFor(() => launchStore.get().publishedLaunchId || launchStore.get().publishError, "record confirmed coin");
   assert.deepEqual(calls, [["POST", { launch_id: confirmedLaunchId }]]);
   assert.equal(launchStore.get().publishedLaunchId, confirmedLaunchId);
-  launchStore.set({ selfAddress: "0x" + "c".repeat(64) });
-  assert.equal(launchStore.get().receipt, undefined);
+  const previous = window.location.href;
+  const historyState = window.history.state;
+  t.after(() => window.history.replaceState(historyState, "", previous));
+  const finished = launchStore.get();
+  showCompletedLaunch(finished);
+  const fresh = launchStore.get();
+  assert.equal(fresh.completedLaunch?.publishedLaunchId, confirmedLaunchId);
+  assert.equal(fresh.completedLaunch?.draft.symbol, initial.draft.symbol);
+  assert.equal(fresh.sheetOpen, true);
+  assert.notEqual(fresh.draftId, initial.draftId);
+  assert.equal(fresh.draft.symbol, "");
+  assert.equal(fresh.logoUrl, null);
+  assert.equal(fresh.stored, null);
+  assert.equal(fresh.receipt, undefined);
+  assert.equal(fresh.publishing, false);
+  assert.equal(fresh.selfAddress, initial.selfAddress);
+  assert.equal(fresh.publishedLaunchId, null);
+  assert.equal(new URL(window.location.href).searchParams.get("new_draft"), fresh.draftId);
+  showCompletedLaunch(finished);
+  assert.equal(launchStore.get().draftId, fresh.draftId);
+  assert.equal(calls.length, 1);
 });

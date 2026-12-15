@@ -799,6 +799,14 @@ The board's coin tile (`k-tile`): a rounded square holding the coin's logo, fill
 | `tile-sizes` | Sizes and tints, letter and logo | both |
 | `tile-broken-logo` | Logo fails, letter shows | both |
 
+### TransactionDelayDialog
+
+[kit/TransactionDelayDialog.tsx](kit/TransactionDelayDialog.tsx) · examples [kit/TransactionDelayDialog.example.tsx](kit/TransactionDelayDialog.example.tsx) · `/dev/ui#kit/TransactionDelayDialog`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `transaction-delay` | Opt-in transaction delay | both |
+
 ### UnderlineTabs
 
 [kit/UnderlineTabs.tsx](kit/UnderlineTabs.tsx) · examples [kit/UnderlineTabs.example.tsx](kit/UnderlineTabs.example.tsx) · `/dev/ui#kit/UnderlineTabs`

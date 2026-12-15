@@ -40,7 +40,23 @@
   font-size: .8125rem;
 }
 .logo[aria-busy="true"] { overflow: hidden; }
-.uploading { position: absolute; inset: auto 0 0; background: var(--card); padding-block: .25rem; font-size: .75rem; }
+.uploading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--scrim);
+  border-radius: var(--rd-f);
+  color: var(--ink);
+}
+.logo .uploading > svg {
+  box-sizing: border-box;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: .5rem;
+  border-radius: 50%;
+  background: var(--glass-card);
+}
 .uploadLabel svg { --ic: 1.5rem; margin-block-end: .125rem; }
 .uploadLabel > span { color: var(--muted); font-weight: 500; font-size: .75rem; }
 .logo[data-f] .upload { background: var(--ink); color: var(--card); }
