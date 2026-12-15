@@ -132,7 +132,7 @@ function Releases({ schedule, now, all = false }: Readonly<{
   now: bigint;
   all?: boolean;
 }>) {
-  const [cursors, setCursors] = useState<bigint[]>([-1n]);
+  const [cursors, setCursors] = useState<bigint[]>([-BigInt(1)]);
   const rows = releasePage(schedule, all ? cursors.at(-1)! : now, all ? 8 : 3);
   const last = rows.at(-1);
   if (!last) return null;
