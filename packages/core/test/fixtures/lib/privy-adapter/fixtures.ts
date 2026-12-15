@@ -47,6 +47,8 @@ export function syntheticPrivyUser(options?: Readonly<{ withWallet?: boolean }>)
       chain_type: "sui",
       connector_type: "embedded",
       id: "wallet-synthetic-existing",
+      imported: false,
+      user_can_sign: true,
       private_key: "must-never-escape",
       type: "wallet",
       wallet_client: "privy",
@@ -69,6 +71,10 @@ export function syntheticCreatedSuiWallet() {
   };
 }
 
+export function syntheticWalletRecord(id: string, address: string) {
+  return { id, address, chain_type: "sui", imported_at: null, archived_at: null };
+}
+
 export function createSyntheticPrivyGateway(
   mode: SyntheticPrivyFixtureMode,
   options?: Readonly<{ withWallet?: boolean }>,
@@ -89,6 +95,9 @@ export function createSyntheticPrivyGateway(
         throw new PrivyAdapterError("PROVIDER_TIMEOUT");
       }
       return syntheticPrivyUser(options);
+    },
+    async getWallet(id) {
+      return syntheticWalletRecord(id, SYNTHETIC_SUI_ADDRESS);
     },
     async createEmbeddedSuiWallet() {
       if (mode === "provider-timeout") {
@@ -133,6 +142,8 @@ export function syntheticGoogleOnlyUser(options?: Readonly<{ wallet?: boolean }>
       chain_type: "sui",
       connector_type: "embedded",
       id: "wallet-google-embedded",
+      imported: false,
+      user_can_sign: true,
       private_key: "must-never-escape",
       type: "wallet",
       wallet_client_type: "privy",

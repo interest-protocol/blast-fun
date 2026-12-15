@@ -307,6 +307,9 @@ test("HTTP gateway uses the documented read and Sui create contracts", async () 
 test("provider probe is read-only and bounded", async () => {
   let createCalls = 0;
   const gateway: PrivyProviderGateway = {
+    async getWallet() {
+      assert.fail("probe must not inspect wallets");
+    },
     async createEmbeddedSuiWallet() {
       createCalls += 1;
       throw new Error("must not be called");
@@ -595,6 +598,10 @@ test("resolveEmbeddedSuiWallet needs no X account, caches the address, and never
   let user: unknown = syntheticGoogleOnlyUser();
   let outage = false;
   const gateway: PrivyProviderGateway = {
+    async getWallet(id) {
+      calls.push(`getWallet:${id}`);
+      return { id, address: SYNTHETIC_GOOGLE_SUI_ADDRESS, chain_type: "sui", imported_at: null, archived_at: null };
+    },
     async getUser(did) {
       calls.push(`getUser:${did}`);
       if (outage) throw new PrivyAdapterError("PROVIDER_UNAVAILABLE");
@@ -624,7 +631,7 @@ test("resolveEmbeddedSuiWallet needs no X account, caches the address, and never
     SYNTHETIC_GOOGLE_SUI_ADDRESS,
     "a cached user resolves during an outage",
   );
-  assert.deepEqual(calls, [`getUser:${SYNTHETIC_GOOGLE_PRIVY_DID}`]);
+  assert.deepEqual(calls, [`getUser:${SYNTHETIC_GOOGLE_PRIVY_DID}`, "getWallet:wallet-google-embedded"]);
 
   const other = "did:privy:synthetic-no-wallet";
   user = { ...syntheticGoogleOnlyUser({ wallet: false }), id: other };
