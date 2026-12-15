@@ -8,7 +8,6 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useId, useSyncExternalStore } from "react";
 
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { splitDiagnostic } from "#web/lib/errors.ts";
 import { StatusText } from "../primitives/StatusText";
 import type { ActionState, SignerKind } from "../transaction/action-machine";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
@@ -171,19 +170,6 @@ export function CurveTradeRail() {
 
       <TradePanel direction="buy" hidden={direction !== "buy"} />
       <TradePanel direction="sell" hidden={direction !== "sell"} />
-    </div>
-  );
-}
-
-/** The trade rail where the app has no released deployment to trade on: honest, with nothing to sign. A reason's code, when it has one, shows on its own line. */
-export function CurveTradeUnavailable({ reason }: Readonly<{ reason: string }>) {
-  const { text, detail } = splitDiagnostic(reason);
-  return (
-    <div className={styles.rail}>
-      <p className={styles.notice} data-trade-unavailable="">
-        <StatusText tone="caution">{text}</StatusText>
-        {detail !== null ? <span className="err-code">{detail}</span> : null}
-      </p>
     </div>
   );
 }

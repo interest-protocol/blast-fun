@@ -137,17 +137,6 @@ export function VenueTradeRail() {
   );
 }
 
-/** The venue rail where nothing can be signed: why, with the venue named; the page's history stays. */
-export function VenueTradeUnavailable({ reason }: Readonly<{ reason: string }>) {
-  return (
-    <div className={styles.rail}>
-      <p className={styles.notice} data-trade-unavailable="">
-        <StatusText tone="caution">{reason}</StatusText>
-      </p>
-    </div>
-  );
-}
-
 function VenueActions({ state, controller, kinds, unresolved, canReview, verb, guidance, refresh, problem, recorded, expired, completed }: Readonly<{
   state: ActionState<VenueTradeInput>;
   controller: ReturnType<typeof useVenueTrade>["controllers"][TradeDirection];
