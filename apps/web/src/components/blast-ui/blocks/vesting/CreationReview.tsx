@@ -2,7 +2,7 @@
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { KitDialog, KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
+import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -49,12 +49,16 @@ export function CreationReview({ review, setReview, wallet, confirm, error, canc
     confirming.current = true;
     await confirm().finally(() => { confirming.current = false; });
   }
-  return <KitDialog open={review !== null} onOpenChange={next => { if (!next && !wallet.busy) setReview(null); }}>
-    <KitDialogPopup wide className={styles.modal} finalFocus={() => document.getElementById("vesting-review")}>
-      <KitDialogHeader title="Review vesting" sub="Recipient and schedule cannot be changed." />
-      {review && <ReviewContent review={review} wallet={wallet} pending={pending} error={error} cancelled={cancelled} create={create} />}
-    </KitDialogPopup>
-  </KitDialog>;
+  function close() {
+    if (!wallet.busy) setReview(null);
+  }
+  return <Sheet open={review !== null} className={styles.modal} hasCta
+    labelledBy="vesting-review-title" describedBy="vesting-review-description"
+    onRequestClose={close} onClosed={() => document.getElementById("vesting-review")?.focus({ preventScroll: true })}>
+    <SheetClose onClick={close} disabled={wallet.busy} />
+    <SheetHeading id="vesting-review-title" leadId="vesting-review-description" title="Review vesting" lead="Recipient and schedule cannot be changed." />
+    {review && <ReviewContent review={review} wallet={wallet} pending={pending} error={error} cancelled={cancelled} create={create} />}
+  </Sheet>;
 }
 
 export function ReviewContent({ review, wallet, pending, error, cancelled, create }: Readonly<{
@@ -64,7 +68,7 @@ export function ReviewContent({ review, wallet, pending, error, cancelled, creat
   return (
     <>
       {review ? <ReviewBody review={review} /> : null}
-      <div className={styles.footer}>
+      <SheetCta className={styles.footer}>
         {review ? <div className={styles.gas}>
           <span>Maximum network gas</span>
           <span>{formatVestingAmount(review.attempt.gas_budget, 9)} SUI
@@ -76,7 +80,7 @@ export function ReviewContent({ review, wallet, pending, error, cancelled, creat
         <KitButton variant="primary" block size="lg" disabled={wallet.busy} onClick={() => void create()} type="button">
           <LoadingIndicator label={wallet.phase} loading={wallet.busy}>{pending ? "Check transaction status" : "Create vesting in wallet"}</LoadingIndicator>
         </KitButton>
-      </div>
+      </SheetCta>
     </>
   );
 }

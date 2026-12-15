@@ -294,7 +294,7 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
         </div>
         <div className={detailStyles.headerActions}>
           <KitButtonLink size="lg" variant="text" href={`https://suiscan.xyz/mainnet/object/${schedule.schedule_id}`}
-            target="_blank" rel="noopener noreferrer" icon={<ExternalIcon />} aria-label="Verify schedule on Suiscan">Verify</KitButtonLink>
+            target="_blank" rel="noopener noreferrer" icon={<ExternalIcon />} data-compact-action aria-label="Verify schedule on Suiscan"><span>Verify</span></KitButtonLink>
           <VestingShare schedule={schedule} symbol={symbol} now={view.now} />
           {view.submitted && view.attempt && !view.reviewOpen ? (
             <Button
@@ -427,6 +427,14 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
           </dl>
         </div>
         <div className={detailStyles.context}>
+          {schedule.status === "canceled" && (
+            <div className={clsx("card", detailStyles.settlement)}>
+              <h2>Refunded</h2>
+              <strong><DisplayAmount view={view} value={schedule.refunded} label="refunded amount" /></strong>
+              <p>Accrued tokens went to the recipient. The rest went to the refund wallet.</p>
+              {view.bounds && <p>The chart shows the original projection. No more releases are due.</p>}
+            </div>
+          )}
           {view.bounds ? (
             <div className={clsx("card", styles.panel, detailStyles.timing)}>
               {!phone ? <NextUnlock view={view} /> : null}
@@ -438,27 +446,8 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
           <ScheduleDetails view={view} />
         </div>
       </div>
-      {view.bounds || schedule.status === "canceled" ? (
+      {view.bounds ? (
         <div className={clsx("card", styles.panel, detailStyles.chartCard)}>
-          {schedule.status === "canceled" ? (
-            <div className={styles.notice}>
-              <p>
-                Cancellation settled the accrued funds to the beneficiary and
-                returned the unvested funds to the refund recipient.
-              </p>
-              <div>
-                Refunded:{" "}
-                <DisplayAmount
-                  view={view}
-                  value={schedule.refunded}
-                  label="refunded amount"
-                />
-              </div>
-              {view.bounds ? (
-                <p>The chart shows the original projection, not future releases.</p>
-              ) : null}
-            </div>
-          ) : null}
           <DetailChart schedule={schedule} now={view.now} />
         </div>
       ) : null}
@@ -487,7 +476,7 @@ function ScheduleFacts({ view }: Readonly<{ view: DetailView }>) {
     <dl className={detailStyles.scheduleFacts}>
       {schedule.terms.kind === "linear" ? (
         <div>
-          <dt>{view.now < bounds[0] ? "Starts" : "Started"}</dt>
+          <dt>{schedule.status === "canceled" ? "Planned start" : view.now < bounds[0] ? "Starts" : "Started"}</dt>
           <dd>
             <ExactDate value={bounds[0]} />
           </dd>
@@ -495,7 +484,7 @@ function ScheduleFacts({ view }: Readonly<{ view: DetailView }>) {
       ) : null}
       {!completionShown ? (
         <div>
-          <dt>{continuous ? "Fully vested" : "Final release"}</dt>
+          <dt>{schedule.status === "canceled" ? "Planned end" : continuous ? "Fully vested" : "Final release"}</dt>
           <dd>
             <ExactDate value={bounds[1]} />
           </dd>
@@ -772,7 +761,7 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
       <div className={detailStyles.review}>
         {attempt?.action !== "close" && <>
           <div className={detailStyles.payout}>
-            <CoinMark showInitial coin={{ key: schedule.coin_type, coinType: schedule.coin_type, symbol: view.symbol, iconUrl: schedule.coin_icon_url }} size={55} />
+            <CoinMark showInitial coin={{ key: schedule.coin_type, coinType: schedule.coin_type, symbol: view.symbol, iconUrl: schedule.coin_icon_url }} size={44} />
             <div>
               <span>{wallet.wallet === schedule.beneficiary ? "You receive" : "Recipient gets"}</span>
               <strong>{amounts ? <LiveAmount view={view} part="releasable" label="beneficiary payout" compact={false} /> : "—"}</strong>
@@ -791,7 +780,7 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
           <strong>{formatVestingAmount(attempt?.gas_budget ?? "0", 9)} SUI</strong>
         </div>
         <div className={detailStyles.reviewId}>
-          <span><LockIcon />Schedule</span><Identifier value={schedule.schedule_id} label="schedule ID" />
+          <span><LockIcon />Schedule</span><Identifier value={schedule.schedule_id} label="schedule ID" compact />
         </div>
         <p>
           {attempt?.action === "cancel"

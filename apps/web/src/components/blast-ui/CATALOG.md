@@ -2037,6 +2037,7 @@ Export only public facts.
 | `vesting-explore` | Explore schedules | both |
 | `vesting-explore-names` | Public names and self lock | both |
 | `vesting-explore-claim` | Explore as recipient | both |
+| `vesting-coin-claim` | Coin panel with claim and recipient | both |
 | `vesting-shield` | Irrevocable | both |
 | `vesting-receiving` | Available to claim | both |
 | `vesting-public` | Public schedules | both |
