@@ -1,3 +1,4 @@
+import { scannerFees } from "./fees.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
   cachedCoinLogo,
@@ -56,7 +57,7 @@ export async function scannerSnapshot(
   db: ReadableDatabase,
   coin: ScannerMarket,
 ) {
-  const [signals, animation] = await Promise.all([
+  const [signals, animation, fees] = await Promise.all([
     scannerSignals(db, coin).catch(() => {
       console.warn("telegram_scanner_signals_unavailable");
       return undefined;
@@ -65,6 +66,14 @@ export async function scannerSnapshot(
       console.warn("telegram_scanner_chart_unavailable");
       return undefined;
     }),
+    scannerFees(db, coin).catch(() => {
+      console.warn("telegram_scanner_fees_unavailable");
+      return undefined;
+    }),
   ]);
-  return { ...scannerCard(coin, signals), animation };
+  const media =
+    animation && animation.length <= 1024 * 1024 ? animation : undefined;
+  const card = scannerCard(coin, signals, fees, !!media);
+  if (media && card.text.length <= 1024) return { ...card, animation: media };
+  return media ? scannerCard(coin, signals, fees) : card;
 }

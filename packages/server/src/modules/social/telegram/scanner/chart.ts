@@ -9,11 +9,12 @@ import {
 import type { PresaleReceiptLogo } from "@blast/core/modules/mission-control/card-renderer/presale-receipt.ts";
 import type { PricePoint } from "@blast/core/modules/social/contracts/prices.ts";
 import { cardAssetPath } from "@blast/server/lib/card-assets.ts";
-import { displayPrice, symbolOf } from "./card.ts";
+import { displayPrice, symbolOf, metrics } from "./card.ts";
 import type { ScannerMarket } from "./market.ts";
 
 const width = 704,
-  height = 352,
+  height = 444,
+  footer = 92,
   header = 124,
   frames = 24;
 const font = {
@@ -66,6 +67,33 @@ function heading(
       svgText(478, 103, 26, color, move, { weight: 700, anchor: "end" }) +
       brandLockup(533, 23, 142),
   );
+}
+
+async function statsBar(coin: ScannerMarket) {
+  const { cap, volume, volumeLabel, holders } = metrics(coin);
+  const cell = (x: number, title: string, value: string | null) =>
+    svgText(
+      x,
+      30,
+      title.length > 12 ? 17 : 19,
+      ink.muted,
+      title.toUpperCase(),
+      {
+        anchor: "middle",
+        weight: 700,
+        spacing: 0.05,
+      },
+    ) +
+    svgText(x, 69, 32, ink.paper, value ?? "—", {
+      anchor: "middle",
+      weight: 900,
+    });
+  const body =
+    '<path d="M28 0H676 M235 16V74 M469 16V74" stroke="#30323b" stroke-width="2"/>' +
+    cell(118, "Market cap", cap) +
+    cell(352, volumeLabel, volume) +
+    cell(586, "Holders", holders);
+  return (await renderAsync(svg(footer, body), { font })).pixels;
 }
 
 // The first frame doubles as the still preview. Reveal only the observed path,
@@ -131,6 +159,7 @@ export async function renderChart(
   const background = `<defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".32"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
  <path d="M30 33H674 M30 86H674 M30 139H674 M30 192H674 M191 18V206 M352 18V206 M513 18V206" stroke="#262832" stroke-width="1.5" stroke-dasharray="4 7"/>
  <path d="${path}" stroke="${color}" stroke-width="4" fill="none" opacity=".19"/>`;
+  const stats = await statsBar(coin);
   const stride = width * height * 4;
   const pixels = Buffer.alloc(stride * frames);
   for (let i = 0; i < frames; i++) {
@@ -148,8 +177,9 @@ export async function renderChart(
  <circle cx="${x}" cy="${y}" r="16" fill="${color}" opacity=".21"/>
  <circle cx="${x}" cy="${y}" r="8" fill="${color}" stroke="#101117" stroke-width="3"/>`;
     banner.copy(pixels, i * stride);
+    stats.copy(pixels, (i + 1) * stride - width * footer * 4);
     (
-      await renderAsync(svg(height - header, body), {
+      await renderAsync(svg(height - header - footer, body), {
         font: { loadSystemFonts: false },
       })
     ).pixels.copy(pixels, i * stride + width * header * 4);

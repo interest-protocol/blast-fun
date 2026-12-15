@@ -259,7 +259,7 @@ test("presale escrow stays separate from standalone contracts and covered swaps 
   );
   assert.match(
     scannerCard(graduated).text,
-    /Volume .5K.*\n.*34 buys.*15 sells/,
+    /24h volume .5K[\s\S]*34 buys.*15 sells/,
   );
 });
 test("continuous cliffs and zero-atom early periods still show meaningful next unlocks", () => {
@@ -390,18 +390,12 @@ test("relative launch age, verified team and developer signals stay legible with
       { ...coin, verified: true, launched: String(now - minutes * 60000) },
       { quantum: true, bought: true, sold: false, holding: "0.5%" },
     );
-    assert.ok(card.text.includes("Launched " + age));
-    assert.match(
-      card.text,
-      /Post-Quantum <b>Yes.*Dev holds <b>0.5%.*Verified team/,
-    );
-    assert.match(card.text, /Dev bought <b>Yes.*Dev sold <b>No/);
+    assert.ok(card.text.includes(age));
+    assert.match(card.text, /Verified[\s\S]*Post-Quantum[\s\S]*Holds 0.5%/);
+    assert.match(card.text, /Bought <b>Yes.*Sold <b>No/);
     assert.doesNotMatch(card.text, /UTC/);
   }
-  assert.match(
-    scannerCard(coin).text,
-    /Dev bought <b>Unknown.*Dev sold <b>Unknown/,
-  );
+  assert.match(scannerCard(coin).text, /Bought <b>Unknown.*Sold <b>Unknown/);
 });
 
 test("animation is one threaded reply with its caption, chart and Buy buttons", async () => {
@@ -570,4 +564,49 @@ test("a faster help request cannot displace an accepted market animation", async
   time += 4000;
   await post(14, tag + " help");
   assert.deepEqual(sent, [12, 14]);
+});
+
+test("graduated fee totals add only claimed curve and vault amounts, preserving both units", async () => {
+  const { claimedByCreator } = await import("./fees.ts");
+  const c = {
+    ...coin,
+    launchId: address,
+    market: {
+      ...coin.market,
+      quote: { type: "SUI", decimals: 9, symbol: "SUI" },
+    },
+    curve: { lifecycle: "migrated" },
+  } as ScannerMarket;
+  const rewards = {
+    coin: type,
+    launchId: address,
+    quote: "SUI",
+    creator: { meme: { claimed: 0n }, quote: { claimed: 163757224247n } },
+    vault: {
+      creator: {
+        meme: { claimed: 3659768149202016n },
+        quote: { claimed: 308612200907n },
+      },
+    },
+  } as unknown as Parameters<typeof claimedByCreator>[1];
+  const claims = claimedByCreator(c, rewards);
+  assert.deepEqual(claims, { meme: 3659768149202016n, quote: 472369425154n });
+  assert.equal(claimedByCreator(c, { ...rewards, vault: null }), undefined);
+  assert.equal(claimedByCreator(c, { ...rewards, coin: "other" }), undefined);
+  const card = scannerCard(
+    c,
+    {
+      quantum: false,
+      bought: true,
+      sold: true,
+      holding: "1%",
+      previous: 7,
+      graduated: 2,
+    },
+    claims,
+    true,
+  );
+  assert.match(card.text, /7 prior launches · 2 graduated/);
+  assert.match(card.text, /472 SUI \+ 3.66M NOVA/);
+  assert.ok(card.text.length < 1024);
 });

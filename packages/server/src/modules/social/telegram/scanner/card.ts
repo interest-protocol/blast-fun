@@ -1,3 +1,5 @@
+import { formatVestingAmount } from "@blast/core/modules/vesting/model.ts";
+import type { Claimed } from "./fees.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { ScannerMarket } from "./market.ts";
 
@@ -32,6 +34,8 @@ function age(ms: number) {
 
 export type Signals = {
   quantum: boolean | null;
+  previous?: number | null;
+  graduated?: number | null;
   bought: boolean | null;
   sold: boolean | null;
   holding: string | null;
@@ -60,101 +64,164 @@ function stageOf(curve: ScannerMarket["curve"]) {
   return curve?.lifecycle === "live"
     ? curve.progress_bps === null
       ? "Bonding"
-      : "Bonding " + curve.progress_bps / 100 + "%"
+      : "Bonding " + Math.floor(curve.progress_bps / 100) + "%"
     : curve?.lifecycle === "migration_ready"
       ? "Migration ready"
       : "Graduated";
 }
 
-function activity(market: ScannerMarket["market"], dex: ScannerMarket["dex"]) {
+export function metrics({ market, dex, holders }: ScannerMarket) {
   const day = market.windows["24h"];
-  const sides = dex?.swaps.sides;
-  const counts = sides ?? day;
   const volume = dex
     ? dex.volume.usd
     : Number(day.bought_usd) + Number(day.sold_usd);
   const partial = dex
     ? !dex.volume.usd_complete
     : day.unpriced_buys + day.unpriced_sells > 0;
-  const showVolume = volume !== null && (!partial || Number(volume) > 0);
-  const heading = dex ? "24h" : "24h tracked";
-  const dollars = showVolume
-    ? "  ·  " +
-      (partial ? "Priced volume " : "Volume ") +
-      "$" +
-      compact.format(Number(volume))
-    : "";
-  return [
-    "<b>" + heading + "</b>" + dollars,
-    (dex && !sides ? "Tracked  " : "") +
-      "🟢 " +
-      count.format(counts.buys) +
-      " buys  ·  🔴 " +
-      count.format(counts.sells) +
-      " sells",
-    ...(sides
-      ? []
-      : [
-          count.format(day.buyers) +
-            " buyers  ·  " +
-            count.format(day.sellers) +
-            " sellers",
-        ]),
-  ];
+  const show = volume !== null && (!partial || Number(volume) > 0);
+  return {
+    cap: dollars(market.market_cap_usd),
+    volume: show ? "$" + compact.format(Number(volume)) : null,
+    volumeLabel: partial
+      ? "24h priced vol"
+      : dex
+        ? "24h volume"
+        : "24h tracked vol",
+    holders: holders === null ? null : count.format(Number(holders)),
+  };
 }
 
-export function scannerCard(coin: ScannerMarket, signals?: Signals) {
-  const { type, name, verified, holders, launched, curve, dex, market } = coin;
+function claimedText(coin: ScannerMarket, claims: Claimed) {
+  const { market } = coin;
+  const unit = (amount: bigint, decimals: number, symbol: string) => {
+    const n = Number(formatVestingAmount(amount, decimals));
+    return compact.format(n) + " " + symbol;
+  };
+  return (
+    [
+      claims.quote > 0n
+        ? unit(
+            claims.quote,
+            market.quote.decimals,
+            label(market.quote.symbol, 10),
+          )
+        : null,
+      claims.meme > 0n
+        ? unit(claims.meme, market.decimals, symbolOf(coin))
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" + ") || "None"
+  );
+}
+
+const row = (...parts: (string | null | undefined)[]) =>
+  parts.filter(Boolean).join(" · ");
+
+function identity(coin: ScannerMarket, signals?: Signals) {
+  const { launched, verified, curve, market } = coin;
   const ticker = symbolOf(coin);
-  const title = label(name, 32);
-  const row = (...parts: (string | null)[]) =>
-    parts.filter(Boolean).join("  ·  ");
-  const moves = (["5m", "1h", "24h"] as const).map((window) => {
-    const bps = market.windows[window].change_bps;
-    return bps === null ? null : window + " " + change.format(bps / 100) + "%";
-  });
-  const stage = stageOf(curve);
-  const cap = dollars(market.market_cap_usd);
+  const title = label(coin.name, 20);
   const liquidity = dollars(market.liquidity_usd);
-  const text = [
+  const quantum =
+    signals?.quantum == null
+      ? "PQ unknown"
+      : signals.quantum
+        ? "⚛️ Post-Quantum"
+        : "🔹 Standard";
+  const since =
+    launched && Number(launched) <= market.clock_ms
+      ? age(market.clock_ms - Number(launched))
+      : null;
+  return [
     row(
       "<b>$" +
         ticker +
         "</b>" +
         (title && title !== ticker ? "  " + title : ""),
-      "Sui",
+      verified ? "✓ Verified" : null,
     ),
     row(
-      stage,
-      launched && Number(launched) <= market.clock_ms
-        ? "Launched " + age(market.clock_ms - Number(launched))
-        : null,
+      curve?.lifecycle === "live" || curve?.lifecycle === "migration_ready"
+        ? stageOf(curve)
+        : "🎓 " + stageOf(curve),
+      since,
     ),
+    row(quantum, liquidity ? "Liq " + liquidity : null),
+  ];
+}
+
+function marketText(coin: ScannerMarket) {
+  const { cap, holders, volume, volumeLabel } = metrics(coin);
+  return [
+    row(
+      coin.market.price_usd &&
+        "Price <b>" + displayPrice(coin.market.price_usd) + "</b>",
+      cap && "Cap <b>" + cap + "</b>",
+    ),
+    row(holders && holders + " holders", volume && volumeLabel + " " + volume),
+  ];
+}
+
+function trading({ market, dex }: ScannerMarket, withChart: boolean) {
+  const sides = dex?.swaps.sides;
+  const trades = sides ?? market.windows["24h"];
+  const moves = (["5m", "1h", "24h"] as const).flatMap((window) => {
+    const bps = market.windows[window].change_bps;
+    return bps == null ? [] : [window + " " + change.format(bps / 100) + "%"];
+  });
+  return [
+    moves.length ? row(...moves.slice(0, withChart ? 2 : 3)) : null,
+    row(
+      "<b>" + (dex && !sides ? "24h*" : "24h") + "</b>",
+      "🟢 " + compact.format(trades.buys) + " buys",
+      "🔴 " + compact.format(trades.sells) + " sells",
+    ),
+    dex && !sides ? "<i>*Tracked trades only</i>" : null,
+  ];
+}
+
+function developer(signals?: Signals) {
+  const previous = signals?.previous;
+  const history =
+    previous == null
+      ? null
+      : row(
+          count.format(previous) +
+            (previous === 1 ? " prior launch" : " prior launches"),
+          signals?.graduated != null && previous > 0
+            ? signals.graduated + " graduated"
+            : null,
+        );
+  return [
+    row("👤 <b>Dev</b>", signals?.holding ? "Holds " + signals.holding : null),
+    row(
+      "Bought <b>" + answer(signals?.bought) + "</b>",
+      "Sold <b>" + answer(signals?.sold) + "</b>",
+    ),
+    history,
+  ];
+}
+
+export function scannerCard(
+  coin: ScannerMarket,
+  signals?: Signals,
+  fees?: Claimed,
+  withChart = false,
+) {
+  const { type, curve } = coin;
+  const lines = [
+    ...identity(coin, signals),
+    ...(withChart ? [] : marketText(coin)),
     "",
-    row(
-      market.price_usd && "Price <b>" + displayPrice(market.price_usd) + "</b>",
-      cap && "MCap <b>" + cap + "</b>",
-    ),
-    row(
-      liquidity && "Liquidity " + liquidity,
-      holders !== null ? count.format(Number(holders)) + " holders" : null,
-    ),
-    row(...moves),
+    ...trading(coin, withChart),
     "",
-    ...activity(market, dex),
-    "",
-    row(
-      "Post-Quantum <b>" + answer(signals?.quantum) + "</b>",
-      signals?.holding ? "Dev holds <b>" + signals.holding + "</b>" : null,
-      verified ? "Verified team" : null,
-    ),
-    row(
-      "Dev bought <b>" + answer(signals?.bought) + "</b>",
-      "Dev sold <b>" + answer(signals?.sold) + "</b>",
-    ),
-  ]
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n");
+    ...developer(signals),
+    ...(fees && (fees.quote || fees.meme)
+      ? ["", "💰 <b>Creator fees claimed</b>", claimedText(coin, fees)]
+      : ["💰 Fees claimed · " + (fees ? "None" : "Unknown")]),
+  ];
+  const text = lines.filter((line) => line != null).join("\n");
   const url = "https://blast.fun" + coinPagePath(type);
   return {
     text,
