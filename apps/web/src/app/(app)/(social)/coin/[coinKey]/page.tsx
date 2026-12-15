@@ -3,6 +3,7 @@ import { contextImproves } from "#web/components/launchpad/chart/chart-context.t
 import { burstInterval } from "#web/components/launchpad/chart/chart-overview.ts";
 import { currentChartSnapshot, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import { Suspense } from "react";
+import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import type { CoinPage as LaunchCoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { Metadata } from "next";
@@ -338,7 +339,12 @@ async function renderLaunchCoin(
   const slots = coinTerminalSlots(page, actions, browserMarket, {
     chartControls: typeof chart === "string" ? requestedControls : chart.initialControls, initialChart, initialActivity, activity: { explorer, anchor }, theses: THESES, quoteLabel: "", compact: true,
   });
-  const execution = <CoinTradeExecution key={launchId} page={page} availability={tradeAvailability} connection={connection}>{slots.execution}</CoinTradeExecution>;
+  // Only an unverified launch is guaranteed to have a wholly inert execution slot.
+  // Show its reason immediately. No action may render outside the signer boundary.
+  const fallback = page.availability.kind === "unverified" ? slots.execution : <SkeletonLine label="Loading trading" />;
+  const execution = <Suspense key={launchId} fallback={fallback}>
+    <CoinTradeExecution page={page} availability={tradeAvailability} connection={connection}>{slots.execution}</CoinTradeExecution>
+  </Suspense>;
   const refreshMs = refreshIntervalMs(page);
   // The live screen loads once and listens; its timer rests while the stream listens on a healthy read.
   const healthy = refreshMs === HEALTHY_REFRESH_MS && page.confirmed && browserMarket !== null;

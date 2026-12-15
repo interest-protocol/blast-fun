@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { JSDOM } from "jsdom";
 import sharp from "sharp";
 import { cloneElement, isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 
@@ -433,8 +433,10 @@ test("a MigrationReady launch on a supported route renders the public Complete m
   Object.assign(fixture.state, { indexed: "migration_ready", fresh: "migration_ready", infra: "ok", venue: "ok" });
   try {
     const element = (await CoinPage(params(COIN_FIXTURE.launchId))) as ReactElement<{ children: ReactElement[] }>;
-    const terminal = terminalOf<{ execution: ReactElement<{ actions?: CoinActionSlots }> }>(element);
-    const execution = terminal!.props.execution as ReactElement<{ children: ReactElement<{ actions?: CoinActionSlots }> }>;
+    type ActionSlot = ReactElement<{ actions?: CoinActionSlots }>;
+    type Ticket = ReactElement<{ children: ActionSlot }>;
+    const terminal = terminalOf<{ execution: ReactElement<{ children: Ticket }> }>(element);
+    const execution = terminal.props.execution.props.children;
     const migration = execution.props.children.props.actions?.migration;
     assert.ok(migration, "the page wires the migration slot");
     const slot = migration({
@@ -452,8 +454,12 @@ test("indexed lifecycle data never enables execution before the launch can be re
   for (const lifecycle of ["opening_round", "live", "migration_ready", "migrated"] as const) {
     Object.assign(fixture.state, {indexed: lifecycle, fresh: lifecycle});
     const element = await CoinPage(params(COIN_FIXTURE.launchId)) as ReactElement<{children: ReactElement<{execution: ReactNode}>[]}>;
-    const slot = terminalOf<{execution: ReactNode}>(element).props.execution as ReactElement<{actions?: CoinActionSlots}>;
-    const html = renderToStaticMarkup(cloneElement(slot, {actions: {...slot.props.actions, migration: undefined}}));
+    const execution = terminalOf<{execution: ReactElement}>(element).props.execution;
+    // Check both the non-interactive first frame and the fully streamed execution slot.
+    assert.match(renderToStaticMarkup(execution), /data-availability="unverified"/);
+    const stream = await renderToReadableStream(execution);
+    await stream.allReady;
+    const html = await new Response(stream).text();
     assert.match(html, /data-availability="unverified"/);
     assert.match(html, /Nothing can be signed until the launch object can be read/);
     assert.doesNotMatch(html, /<button(?![^>]*disabled)[^>]*>(Buy|Sell|Review|Join)/);

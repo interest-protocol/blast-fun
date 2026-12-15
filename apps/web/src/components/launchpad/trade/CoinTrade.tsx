@@ -1,8 +1,13 @@
 "use client";
 
 import { normalizeStructTag } from "@mysten/sui/utils";
+import {
+  defineBlastDeployment,
+  deploymentFingerprint,
+} from "@interest-protocol/blast-sdk/deployments";
 import { useRouter } from "next/navigation";
 import {
+  createContext,
   use,
   useCallback,
   useEffect,
@@ -27,7 +32,7 @@ import { useCurvePayment } from "./CurvePayment";
 import { CurveTradeProvider, useCurveTrade, type CurveTradeSession } from "./CurveTradeProvider";
 import { indicativeEstimate } from "./curve-trade-rail-model";
 import { CurveTradeFill } from "./CurveTradeFill";
-import { TradeOutlet, type CoinTradeConnection } from "./CoinTradeEntry.tsx";
+import type { TradeAvailability } from "./server-availability";
 import { TradeRail, type KnownCoin } from "./TradeRail";
 import {
   sessionHeld,
@@ -37,7 +42,51 @@ import {
 } from "./trade-session.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 
-export function ConnectedExecution({
+export type CoinTradeConnection = Readonly<{
+  privyAppId: string | null;
+  nonce: string;
+  migrationPosition: string | null;
+}>;
+const TradeOutlet = createContext<ReactNode>(null);
+
+/** Only the rail is conditional. Its signer and active controllers live above CoinExecution. */
+export function CoinTrade() {
+  return <>{use(TradeOutlet)}</>;
+}
+
+export function CoinTradeExecution({
+  page,
+  availability,
+  connection,
+  children,
+}: Readonly<{
+  page: CoinPage;
+  availability: TradeAvailability;
+  connection: CoinTradeConnection;
+  children: ReactNode;
+}>) {
+  const config =
+    availability.status === "available" ? availability.config : null;
+  const [retainedConfig, setRetainedConfig] = useState(config);
+  if (!retainedConfig && config) setRetainedConfig(config);
+  if (!retainedConfig) return children;
+  return (
+    <ConnectedExecution
+      page={page}
+      config={retainedConfig}
+      enabled={
+        config !== null &&
+        deploymentFingerprint(defineBlastDeployment(config.manifest)) ===
+          deploymentFingerprint(defineBlastDeployment(retainedConfig.manifest))
+      }
+      connection={connection}
+    >
+      {children}
+    </ConnectedExecution>
+  );
+}
+
+function ConnectedExecution({
   page,
   config,
   enabled,
