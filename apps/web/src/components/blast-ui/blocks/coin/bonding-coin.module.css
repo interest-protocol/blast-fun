@@ -88,7 +88,7 @@
 }
 /* Only an overflowing feed fades, and its final disclosure is fully visible at the end. */
 @supports (animation-timeline: scroll(self)) {
-  .activityPanel[data-activity-panel="posts"] {
+  .activityPanel[data-activity-panel="posts"]:has(article) {
     mask-image: linear-gradient(black calc(100% - 2rem), transparent);
     mask-size: 100% calc(100% + 2rem);
     animation: feedEdge linear both;

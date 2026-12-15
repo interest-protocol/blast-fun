@@ -63,7 +63,7 @@ function emptyTheses(request: RouteRequest): Response {
   const launchId = request.url.searchParams.get("launchId");
   const now = Date.now();
   const provenance = { source: "replica", network: "mainnet", deployment: FIXTURE_DEPLOYMENT, checkpoint: 100, timestampMs: now - 1_000, observedAt: now, lagMs: 1_000 };
-  return json({ launchId, theses: { state: "available", data: { items: [], nextCursor: null }, provenance } });
+  return json({ launchId, theses: { state: "empty", provenance } });
 }
 
 export function coinPageRoutes(): Route[] {

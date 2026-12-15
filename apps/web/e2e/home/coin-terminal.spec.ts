@@ -50,6 +50,7 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.ok(scroll > 0);
     const first = await trades.boundingBox();
     await activity.getByRole("tab", { name: /^Theses/ }).click();
+    await activity.getByText("No thesis on this launch yet.", { exact: false }).first().waitFor();
     const after = await trades.boundingBox();
     assert.ok(first && after && Math.abs(first.y - after.y) < 2);
     assert.ok((await activity.getByRole("tabpanel").boundingBox())!.height < box.height);
