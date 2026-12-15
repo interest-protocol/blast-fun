@@ -214,3 +214,11 @@ VALUES ($1) ON CONFLICT DO NOTHING;
 ```
 
 An in-bot Stars payment must be verified before translating net proceeds into USD credits. No live conversion rate or checkout is configured.
+
+## General scanner
+
+One optional second Telegram identity shares the private poller process. Configure it on exactly one running entry point (telegram-owner or telegram-bot). Provide a separate BLAST_SCANNER_BOT_TOKEN, BLAST_SCANNER_BOT_USERNAME without @, comma-separated negative BLAST_SCANNER_CHAT_IDS, the public trading flag and DATABASE_REPLICA_URL with the dedicated reader login. Set group privacy off before adding the bot as an ordinary member. Omit the scanner token to disable it.
+
+Only General in listed groups accepts a leading @BlastFunScannerBot followed by a coin link or full Sui coin type. Add vesting before the link for unlocks. Reply to a coin post with the tag alone or with vesting. Tagged /coin, /vesting and /help also work. Untagged messages and other topics stay silent. There is no group wallet, account lookup, transaction execution or model call.
+
+The scanner caches public reads for ten seconds. It allows one request per second and one reply per three seconds per chat, with fifteen seconds between identical cards. BLAST_SCANNER_CONCURRENCY defaults to two and caps at four. Roll out with a read-only check on a known public coin and confirm telegram_scanner_polling after restart. Never start a second consumer for either token.

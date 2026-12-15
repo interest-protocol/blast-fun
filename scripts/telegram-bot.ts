@@ -16,6 +16,7 @@ import {
 import { createTradeGuide } from "@blast/server/modules/social/telegram/trades/guide.ts";
 import { startSettlement } from "@blast/server/modules/social/telegram/trades/settlement.ts";
 import { createReceipts } from "@blast/server/modules/social/telegram/trades/receipts.ts";
+import { withScanner } from "@blast/server/modules/social/telegram/scanner/index.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { mainnetNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
 import { createTelegramBalanceReader } from "@blast/server/modules/social/telegram/balance.ts";
@@ -161,6 +162,7 @@ export async function runTelegram(signal: AbortSignal, agent = createAgentClient
 
 const secrets = [
   process.env.BLAST_TELEGRAM_BOT_TOKEN,
+  process.env.BLAST_SCANNER_BOT_TOKEN,
   process.env.BLAST_AGENT_SECRET,
   process.env.BLAST_AGENT_ACCESS_CLIENT_ID,
   process.env.BLAST_AGENT_ACCESS_CLIENT_SECRET,
@@ -172,7 +174,7 @@ const secrets = [
 if (import.meta.main)
   await runWorkerProcess("social.worker", secrets, async (signal) => {
     try {
-      await runTelegram(signal);
+      await withScanner(signal, process.env, () => runTelegram(signal));
     } catch {
       if (!signal.aborted) throw new Error("telegram_polling_failed");
     }

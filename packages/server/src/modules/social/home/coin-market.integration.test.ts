@@ -92,6 +92,7 @@ const trade = (side: "buy" | "sell", actor: string, dollars: number, at: number,
 const terms: PresaleTermsReader = async (presaleId) => (presaleId === ORBIT_ID ? { presaleId, supply: { total: "1000000000000000000" }, burnable: false } as unknown as PresaleTerms : null);
 
 type Fixture = Readonly<{
+  replica: ReadableDatabase;
   now: number;
   admin: ReturnType<typeof createPool>;
   activity: readonly ChainActivityRow[];
@@ -224,6 +225,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
+      replica,
       setNow(ms) { routeNow = ms; },
       now,
       admin,
@@ -948,3 +950,16 @@ test("public trader totals include live holdings and omit missing costs, unclass
     await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 57001");
     assert.deepEqual(await read(), []);
   }, terms, Date.UTC(2026, 0, 15, 12)));
+
+test("General scanner resolves Blast coin and pool identities through the replica", { skip }, () =>
+  withFixture(async ({ replica, now }) => {
+    const { scannerMarket } = await import("../telegram/scanner/market.ts");
+    for (const key of [ORBIT, POOL_ID, ORBIT_ID]) {
+      const coin = await scannerMarket(replica, key, now);
+      assert.equal(coin?.type, ORBIT);
+      assert.equal(coin?.market.windows["24h"].buys, 5);
+      assert.equal(coin?.market.windows["24h"].sells, 1);
+    }
+    assert.equal(await scannerMarket(replica, QUOTE, now), null);
+  }),
+);
