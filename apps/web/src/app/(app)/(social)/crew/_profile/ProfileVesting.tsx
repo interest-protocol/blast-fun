@@ -27,7 +27,8 @@ export default function ProfileVesting() {
   const identity = useActiveWallet();
   if (identity.isError) return <ClaimsLoadError title="Wallet unavailable" retry={() => void identity.refetch()} />;
   const wallet = identity.wallet?.address;
-  if (!wallet) return <PendingPanel label="Checking wallet" />;
+  if (identity.isPending) return <PendingPanel label="Checking wallet" />;
+  if (!wallet) return <EmptyState title="Connect a wallet to see your vestings" />;
   return <MyVestings key={wallet} wallet={wallet} />;
 }
 
@@ -39,12 +40,15 @@ function MyVestings({ wallet }: Readonly<{ wallet: string }>) {
   const rows = body ? scheduleRows(body, filter) : [];
   const now = useReleaseClock(rows, read.dataUpdatedAt, "list");
   return <>
-    <PageHeader title="My vestings" actions={<KitButtonLink href="/vesting/new" size="sm" variant="primary" icon={<PlusIcon />}>Create</KitButtonLink>} />
+    <PageHeader title="My vestings" actions={<>
+      <KitButtonLink href="/vesting?view=explore" size="sm" variant="text">Explore</KitButtonLink>
+      <KitButtonLink href="/vesting/new" size="sm" variant="primary" icon={<PlusIcon />}>Create</KitButtonLink>
+    </>} />
     <CopyAddress label="Active wallet" copyLabel="Copy active wallet address" value={wallet} />
     <Seg aria-label="My schedules" items={filters} value={filter} onValueChange={setFilter} />
     {read.isError ? <ClaimsLoadError title="Schedules unavailable" retry={() => void read.refetch()} /> :
       !body ? <PendingPanel label="Loading vestings" /> :
-      !rows.length ? <EmptyState title={empty[filter]} action={<KitButtonLink href="/vesting?view=explore" size="sm" variant="line">Explore vesting</KitButtonLink>} /> :
+      !rows.length ? <EmptyState title={empty[filter]} /> :
       <VestingRecord rows={rows} now={now} wallet={wallet} hidden={hidden} receiving={filter === "receiving"} />}
     {body?.schedules.length === 200 && <p>Showing matches from the latest 200 schedules.</p>}
   </>;
