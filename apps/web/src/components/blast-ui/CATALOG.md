@@ -1993,6 +1993,17 @@ Export only public facts.
 | `vesting-card-refund` | Refunded | both |
 | `vesting-card-paid` | Paid out | both |
 
+### VestingCarousel
+
+[blocks/vesting/VestingCarousel.tsx](blocks/vesting/VestingCarousel.tsx) · examples [blocks/vesting/VestingCarousel.example.tsx](blocks/vesting/VestingCarousel.example.tsx) · `/dev/ui#blocks/vesting/VestingCarousel`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-coins-loading` | Loading locked coins | both |
+| `vesting-coins` | Locked by coin | both |
+| `vesting-coins-partial` | Loaded amounts only | both |
+| `vesting-one-coin` | One lock | both |
+
 ### VestingChart
 
 [blocks/vesting/VestingChart.tsx](blocks/vesting/VestingChart.tsx) · examples [blocks/vesting/VestingChart.example.tsx](blocks/vesting/VestingChart.example.tsx) · `/dev/ui#blocks/vesting/VestingChart`
@@ -2017,6 +2028,8 @@ Export only public facts.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `vesting-explore` | Explore schedules | both |
+| `vesting-explore-claim` | Explore as recipient | both |
 | `vesting-shield` | Irrevocable | both |
 | `vesting-receiving` | Available to claim | both |
 | `vesting-public` | Public schedules | both |

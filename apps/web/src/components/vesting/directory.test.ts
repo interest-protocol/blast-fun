@@ -1,3 +1,4 @@
+import { lockedCoins, releaseDate } from "#web/lib/vesting/discovery.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lockedRecipients, coinSummary, developerRole, duration, matchesScope, timeline, nextRelease, payable, timing, type DirectoryRow } from "#web/lib/vesting/directory.ts";
@@ -89,4 +90,17 @@ test("holder locks belong to current recipients with positive unvested funds", (
   assert.deepEqual([...lockedRecipients([row, row, canceled], 3000n)], ["bob"]);
   assert.equal(lockedRecipients([row], 10000n).size, 0, "claim-ready alone is not locked");
   assert.equal(lockedRecipients([row], 2000n).size, 0, "timing conflict is not proof");
+});
+
+test("coin previews group by type and exclude fully unlocked balances and refunds", () => {
+  const single = { ...row, released: "0", coin_type: "other", terms: { kind: "checkpoints" as const,
+    checkpoints: [{ timestamp_ms: "6000", cumulative_amount: "100" }] } };
+  const coins = lockedCoins([row, { ...row, schedule_id: "second" }, single,
+    { ...row, status: "canceled", refunded: "85" }], 3000n);
+  assert.deepEqual(coins.map(item => item.locked), [140n, 100n]);
+  assert.match(coins[1]!.path!, /H71V32H74V2$/);
+  assert.deepEqual(lockedCoins([row, single], 10000n), []);
+  assert.deepEqual(lockedCoins([row], 2000n), []);
+  assert.equal(releaseDate(1796083200000n, 1796083100000n), "1 Dec");
+  assert.equal(releaseDate(1796083200000n, 0n), "1 Dec ’26");
 });

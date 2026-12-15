@@ -70,13 +70,58 @@
   .route { gap: .25rem; }
   .time { flex-wrap: wrap; }
 }
-.filters, .scopes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.scopes { display: contents; }
-.filters > button, .scopes > button { min-height: 2.25rem; }
-@media (pointer: coarse) {
-  .filters > button, .scopes > button { min-height: 2.75rem; }
-}
-
 @media (pointer: coarse) {
   .asset > button { min-height: 2.75rem; min-width: 2.75rem; }
 }
+
+.filters, .options { display: flex; align-items: center; gap: .5rem; }
+.filters { --toolbar-control-height: 2.75rem; margin-bottom: 1rem; flex-wrap: wrap; gap: .75rem; }
+.search { margin-left: auto; width: min(100%, 20rem); }
+.search > div { padding-inline: 0; gap: 0; }
+.search input { min-width: 0; }
+.options > button { min-height: 2.75rem; }
+.list[data-explore] .row {
+  position: relative; isolation: isolate; border: 0; padding: 1.5rem;
+  transition: background-color var(--t1) var(--ease-std);
+}
+.list[data-explore] .symbol::after { content: ""; position: absolute; inset: 0; }
+.list[data-explore] .symbol:focus-visible::after { box-shadow: inset 0 0 0 .125rem var(--pink-accent); border-radius: var(--rd-l); }
+.list[data-explore] :is(.asset button, .wallet, .action a) { position: relative; z-index: 1; }
+.list[data-explore] .values dt svg { display: none; }
+.list[data-explore] .route { font-size: .875rem; }
+.list[data-explore] .next { justify-items: end; text-align: end; gap: .25rem; }
+.list[data-explore] .next b { color: var(--up); font-size: 1.25rem; line-height: 1.5rem; }
+.list[data-explore] .next strong { margin: 0; font-size: 1rem; }
+.list[data-explore] .action { color: var(--muted); }
+@media (hover: hover) and (pointer: fine) {
+  .list[data-explore] .row:hover { background-color: var(--track); }
+  .list[data-explore] .symbol:hover { text-decoration: none; }
+}
+@container (min-width: 58.01rem) {
+  .list[data-explore] .row { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.95fr) minmax(8rem, .84fr) auto; }
+}
+@container (max-width: 58rem) {
+  .list[data-explore] .row { padding: 1rem; }
+  .list[data-explore] .next { gap: .5rem; padding: 0; text-align: start; }
+  .list[data-explore] .next b { margin-left: auto; }
+}
+@container (max-width: 23rem) {
+  .list[data-explore] .row { padding: .75rem; }
+  .list[data-explore] .values dd { font-size: .875rem; }
+  .list[data-explore] .next b { font-size: 1rem; }
+  .list[data-explore] .time { font-size: .75rem; flex-wrap: wrap; }
+  .list[data-explore] .route { font-size: .8125rem; gap: .25rem; }
+}
+@media (max-width: 1054px) {
+  .filters { gap: .5rem; }
+  .search { width: 100%; }
+  .options { margin-left: auto; }
+  .filters { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+  .filters [role="tablist"] { grid-column: 1 / -1; }
+}
+@media (max-width: 540px) {
+  .filters { display: grid; grid-template-columns: minmax(0,1fr); }
+  .options { margin-left: 0; }
+  .options > span { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .list[data-explore] .row { transition: none; } }
