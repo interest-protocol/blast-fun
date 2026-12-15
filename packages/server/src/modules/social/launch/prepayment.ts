@@ -87,7 +87,7 @@ async function settleRefund(context: Write, draft: PrepaidDraft, current: Prepay
   return { refunded: true } as const;
 }
 
-async function confirmPayment(context: Write, draft: PrepaidDraft, current: Prepayment, publisher: PostQuantumPublisher, signal: AbortSignal) {
+async function confirmPayment(context: Write, draft: PrepaidDraft, current: Prepayment, publisher: PostQuantumPublisher, signal: AbortSignal): Promise<Prepayment | { unpaid: true } | { full: true }> {
   const receipt = await publisher.read(current.payment.digest, signal);
   if (!receipt || receipt.$kind === "FailedTransaction") return { unpaid: true } as const;
   if (receipt.Transaction.digest !== current.payment.digest) throw new SocialRouteError("publish_unavailable");
