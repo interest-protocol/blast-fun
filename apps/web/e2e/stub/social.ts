@@ -6,7 +6,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { VIEWER } from "./board.ts";
-import { HEADER_AVATAR } from "./header-account.ts";
+import { ALTERNATE_ADDRESS, HEADER_AVATAR } from "./header-account.ts";
 import { json, sessionOf, unauthorized, type Route } from "./route.ts";
 
 const SESSION_COOKIE = "__Host-blast_wallet";
@@ -16,7 +16,11 @@ const DAY_S = 86_400;
 export const viewerAccount = () => ({
   account_id: VIEWER.accountId, kind: "new", callsign: VIEWER.callsign, display_name: VIEWER.displayName, avatar_url: process.env.E2E_HEADER_SIGN_IN === "1" ? HEADER_AVATAR : null, x_handle: null,
   verified: false, onboarding: { shown: true, completed: true }, privacy: "public", sharing_since_ms: null,
-  wallets: [{ address: VIEWER.address, kind: "external", linked_at_ms: Date.now() - 86_400_000 }],
+  wallets: [
+    { address: VIEWER.address, kind: "external", linked_at_ms: Date.now() - 86_400_000 },
+    // The wallet picker requires a linked address before it can verify a switch.
+    ...(process.env.E2E_HEADER_SIGN_IN === "1" ? [{ address: ALTERNATE_ADDRESS, kind: "embedded", linked_at_ms: Date.now() - 86_400_000 }] : []),
+  ],
 });
 
 const asOf = () => ({ checkpoint: 1000, timestamp_ms: Date.now() - 1000, lag_ms: 1000 });

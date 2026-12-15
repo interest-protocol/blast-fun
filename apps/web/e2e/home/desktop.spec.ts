@@ -348,6 +348,7 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
     }
     await page.keyboard.press("Escape");
     await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).waitFor({ state: "hidden" });
+    await page.locator("button[data-header-profile]:focus").waitFor();
     const docs = corner(page).getByRole("link", { name: "Docs, opens in a new tab" });
     await docs.focus();
     assert.ok(await docs.evaluate((link) => document.activeElement === link), `Docs stays reachable at ${width}px`);

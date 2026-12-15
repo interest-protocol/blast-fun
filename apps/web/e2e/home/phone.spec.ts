@@ -328,7 +328,7 @@ test("phone: the Quick Buy sheet applies its currency and amount to curve and gr
 
   await home.row("MOON").getByRole("button", { name: "Quick buy 7 USDC of Paper Moon" }).waitFor();
   await home.page.getByRole("button", { name: "Show as grid" }).tap();
-  await home.row("MOON").getByText("7 USDC", { exact: true }).waitFor();
+  await home.row("MOON").getByText("Buy 7 USDC", { exact: true }).waitFor();
   await home.page.getByRole("button", { name: "Show as list" }).tap();
   await lane(home.page, "Graduated").click();
   const buy = home.buyButton("AUG");
