@@ -162,6 +162,9 @@
           ]
         }
       ]
+    },
+    "withdrawal_undo": {
+      "type": "boolean"
     }
   },
   "required": [
