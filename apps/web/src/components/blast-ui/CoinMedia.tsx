@@ -5,9 +5,8 @@ import { useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentP
 import { useMotionMode } from "../ui-libraries/motion-mode.ts";
 import { useReducedMotion } from "../ui-libraries/browser-prefs.ts";
 import { loopUrl } from "./coin-media-url.ts";
-import { MOTION } from "./motion-tokens.ts";
 
-const playing = new Set<HTMLImageElement>();
+const playingDetails = new Set<HTMLImageElement>();
 
 type Props = ComponentPropsWithRef<"img"> & { src: string; detail?: boolean };
 
@@ -29,78 +28,30 @@ function Playable({ src, loop, detail, ref, ...props }: Props & { loop: string }
   if (active && !allowed) setActive(false);
   useLayoutEffect(() => {
     const node = image.current;
-    const target = detail ? node : node?.closest<HTMLElement>("[data-list-row][data-list-lane]");
-    if (!node || !target || !allowed || typeof IntersectionObserver === "undefined") return;
+    if (!node || !allowed || typeof IntersectionObserver === "undefined") return;
+    // Home also has Trending cards without a launch lane.
+    if (!detail && !node.closest("[data-desktop-home], [data-phone-home], [data-list-row][data-list-lane]")) return;
     if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
-    const controller = new AbortController();
     let visible = false;
-    let hover = false;
-    let focus = false;
-    let burst: Animation | undefined;
-    let arrival: Animation | undefined;
-    function sync() {
-      if (controller.signal.aborted) return;
-      const play = visible && !document.hidden && !behindModal(node!) && (detail || hover || focus || burst || arrival) &&
-        (playing.has(node!) || playing.size < 2);
-      if (play) playing.add(node!);
-      else playing.delete(node!);
-      setActive(Boolean(play));
-    }
-    const stop = () => {
-      burst?.cancel();
-      burst = undefined;
-      arrival = undefined;
-      hover = focus = false;
-      sync();
-    };
-    // A row may mount before the observer reports visibility. Share the actual
-    // highlight lifetime across effect reattachment, without restarting playback.
-    const spawned = () => {
-      const fade = target.querySelector('.blast-energy[data-cue="spawn"]')?.getAnimations()[0];
-      if (!fade) return;
-      arrival = fade;
-      const settled = () => { if (arrival === fade) { arrival = undefined; sync(); } };
-      void fade.finished.then(settled, settled);
-      sync();
+    const sync = () => {
+      const play = visible && !document.hidden && !behindModal(node) &&
+        (!detail || playingDetails.has(node) || playingDetails.size < 2);
+      if (detail && play) playingDetails.add(node);
+      else playingDetails.delete(node);
+      setActive(play);
     };
     const observer = new IntersectionObserver(([entry]) => {
       visible = !!entry?.isIntersecting;
-      if (visible) { spawned(); sync(); }
-      else stop();
+      sync();
     });
     observer.observe(node);
-    const start = () => {
-      if (document.hidden || !node.animate) return;
-      burst?.cancel();
-      // Touch never consumes the tap or waits for navigation.
-      burst = node.animate([], MOTION.highlight);
-      burst.onfinish = () => { burst = undefined; sync(); };
-      sync();
-    };
-    const enter = (event: PointerEvent) => {
-      if (event.pointerType === "mouse") { hover = true; sync(); }
-    };
-    const touch = (event: PointerEvent) => { if (event.pointerType === "touch") start(); };
-    const leave = () => { hover = false; sync(); };
-    const focused = (event: FocusEvent) => { focus = event.target instanceof Element && event.target.matches(":focus-visible"); sync(); };
-    const blurred = () => { focus = false; sync(); };
-    const visibility = () => { if (document.hidden || behindModal(node)) stop(); else sync(); };
-    const options = { signal: controller.signal };
-    document.addEventListener("visibilitychange", visibility, options);
-    document.addEventListener(modalFocusChange, visibility, options);
-    target.addEventListener("pointerenter", enter, options);
-    target.addEventListener("pointerleave", leave, options);
-    target.addEventListener("pointerdown", touch, options);
-    target.addEventListener("pointercancel", stop, options);
-    target.addEventListener("focusin", focused, options);
-    target.addEventListener("focusout", blurred, options);
-    target.addEventListener("blast-spawn", spawned, options);
+    document.addEventListener("visibilitychange", sync);
+    document.addEventListener(modalFocusChange, sync);
     return () => {
-      arrival = undefined;
-      controller.abort();
       observer.disconnect();
-      burst?.cancel();
-      playing.delete(node);
+      document.removeEventListener("visibilitychange", sync);
+      document.removeEventListener(modalFocusChange, sync);
+      playingDetails.delete(node);
     };
   }, [detail, allowed, src]);
   const play = active && allowed;

@@ -278,3 +278,58 @@ test("a confirmed publishing payment is reconciled without a second signature or
     assert.equal(requests, calls);
   }
 });
+
+test("only a paid publication resumes once after a 503, without requesting another signature", async () => {
+  const ref = { object_id: address, version: "1", digest: "receipt" };
+  const delivered = { launchpad_original_package_id: address, coin: {
+    coin_type: address + "::night::NIGHT", ticket: ref, currency: ref, sealed_treasury_cap: ref,
+  } };
+  const registered = new Error("reached registration");
+  for (const paymentState of ["paid", "waiting", "legacy", undefined] as const) {
+    const calls: string[] = [];
+    await assert.rejects(publishLaunch({
+      api: { getAccessToken: async () => "token", fetch: async (_url, init) => {
+        calls.push(String(init?.body));
+        if (calls.length > 1) return Response.json(delivered);
+        return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+      } },
+      client: {} as ClientWithCoreApi, storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+      draftId: id, version: 1, creator: address, fee: "wallet", paymentState,
+      progress: step => { if (step === "register_currency") throw registered; },
+      postQuantum: { worker: address, fee_mist: "3000000000" },
+      sign: () => assert.fail("delivery never requests a second payment"),
+    }), paymentState === "paid" ? (error: unknown) => error === registered : { code: "service_unavailable" });
+    assert.equal(calls.length, paymentState === "paid" ? 2 : 1);
+    assert.equal(new Set(calls).size, 1);
+  }
+});
+
+test("a fresh payment followed by two service failures pauses after a single delivery retry", async () => {
+  const terms = { worker: "0x" + "9".repeat(64), fee_mist: "3000000000" };
+  const transaction = new Transaction();
+  transaction.setSender(address);
+  transaction.setGasPrice(1_000);
+  transaction.setGasBudget(8_000_000);
+  transaction.setGasPayment([{ objectId: "0x" + "b".repeat(64), version: "1", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
+  transaction.moveCall({ target: "0x1::hash::sha3_256", arguments: [transaction.pure.vector("u8", Array(32).fill(1))] });
+  const [fee] = transaction.splitCoins(transaction.gas, [transaction.pure.u64(terms.fee_mist)]);
+  transaction.moveCall({ target: "0x2::coin::send_funds", typeArguments: ["0x2::sui::SUI"], arguments: [fee!, transaction.pure.address(terms.worker)] });
+  const digest = TransactionDataBuilder.getDigestFromBytes(await transaction.build());
+  const payment = { digest, transaction: await transaction.toJSON() };
+  let signs = 0, sends = 0, requests = 0;
+  const client = { core: {
+    getTransaction: async () => { throw new TransactionError("notFound", digest); },
+    getBalance: async () => ({ balance: { balance: "8000000000" } }),
+    executeTransaction: async () => { sends++; return { $kind: "Transaction" }; },
+    waitForTransaction: async () => ({ $kind: "Transaction", Transaction: { digest } }),
+  } } as unknown as ClientWithCoreApi;
+  await assert.rejects(publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => ++requests === 1
+      ? Response.json({ ...terms, draft_id: id, version: 1, payment })
+      : Response.json({ error: { code: "service_unavailable" } }, { status: 503 }) },
+    client, storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+    draftId: id, version: 1, creator: address, fee: "wallet", postQuantum: terms, progress: () => {},
+    sign: async bytes => { signs++; return { bytes: toBase64(bytes), signature: "test" }; },
+  }), { code: "service_unavailable" });
+  assert.deepEqual({ signs, sends, requests }, { signs: 1, sends: 1, requests: 3 });
+});

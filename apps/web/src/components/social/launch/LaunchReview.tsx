@@ -279,8 +279,14 @@ function launchSheetClass(state: LaunchState) {
 }
 
 /** Launching: the three transactions as they confirm and the wallet's prompts, then the coin; after a failure, Resume launching. */
-export function LaunchSheet({ state, onLaunch, onReset }: Readonly<{ state: LaunchState; onLaunch: () => void; onReset?: () => void }>) {
+export function LaunchSheet({ state: editor, onLaunch, onReset }: Readonly<{ state: LaunchState; onLaunch: () => void; onReset?: () => void }>) {
+  const state = editor.completedLaunch ? { ...editor, ...editor.completedLaunch } : editor;
   const done = state.publishedLaunchId !== null;
+  const closed = useCallback(() => {
+    const current = launchStore.get();
+    if (!current.sheetOpen && current.completedLaunch) launchStore.set({ completedLaunch: undefined });
+    focusReturnedRecipient();
+  }, []);
   const [portal, setPortal] = useState<HTMLElement | null>(null);
   const titleRef = useCallback((node: HTMLHeadingElement | null) => {
     setPortal(node?.closest<HTMLElement>("[data-sheet-scrim], [data-blast-ui]") ?? null);
@@ -294,11 +300,11 @@ export function LaunchSheet({ state, onLaunch, onReset }: Readonly<{ state: Laun
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   const reset = resetWords(state);
   return (
-    <Sheet className={launchSheetClass(state)} hasCta labelledBy="lc-sheet-title" onClosed={focusReturnedRecipient} onRequestClose={close} open={state.sheetOpen}>
+    <Sheet className={launchSheetClass(state)} hasCta labelledBy="lc-sheet-title" onClosed={closed} onRequestClose={close} open={state.sheetOpen}>
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
-      {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note}
+      <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note}
         onLaunch={state.saveConflict ? close : state.selfAddress ? onLaunch : undefined}
         // Not widened to "cannot proceed": inside an open sheet
         // `canStartAnotherLaunchDraft` already requires a failure
@@ -307,7 +313,7 @@ export function LaunchSheet({ state, onLaunch, onReset }: Readonly<{ state: Laun
         // reached with this sheet shut, and the page offers it there.
         onReset={!done && state.publishError && canStartAnotherLaunchDraft(state) ? onReset : undefined}
         resetLabel={reset.label} resetNote={reset.note}
-        returnToDraft={state.saveConflict} /> : null}
+        returnToDraft={state.saveConflict} />
     </Sheet>
   );
 }
@@ -366,11 +372,11 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   return <div ref={body} className={clsx(cx("cr-launch"), lcx("lc-sheet-body", celebration && "lc-celebration-body"))} data-paused={state.publishError !== null} data-published={done} data-stage={stage}>
     <CreateLaunchScene logo={state.logoUrl} name={state.draft.name} published={done} quoteSymbol={quoteLabel(state.draft.quote_type)} stage={stage} symbol={state.draft.symbol} venue={state.draft.venue} />
     <div className={lcx("lc-sheet-head")}>
-      <h2 aria-live="polite" className={cx("cr-launch-title")} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{celebration ? "Launch confirmed" : sheetTitle(done, state.draft.symbol)}</h2>
+      <h2 aria-live="polite" className={cx("cr-launch-title")} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{sheetTitle(done, state.draft.symbol)}</h2>
     </div>
     {!celebration && state.publishError && state.publishCancelled ? <p className={cx("cr-launch-error")} key="cancelled" role="status"><DiagnosticText message={state.publishError} /></p>
       : !celebration && state.publishError ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError} /></p> : null}
-    {!celebration ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} worker={workerLabel(state)} /> : null}
+    {!done ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} worker={workerLabel(state)} /> : null}
   </div>;
 }
 
@@ -405,5 +411,5 @@ function LaunchSheetSteps({ current, done, error, symbol, worker }: Readonly<{ c
 
 function ViewCoinLabel() {
   const { pending } = useLinkStatus();
-  return pending ? <LoadingIndicator label="Opening coin">View coin</LoadingIndicator> : "View coin";
+  return pending ? <LoadingIndicator label="Opening coin">Open coin page</LoadingIndicator> : "Open coin page";
 }
