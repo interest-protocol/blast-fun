@@ -128,7 +128,7 @@ export async function pollTelegramOwner(
   const preview = auto?.terms
     ? createOwnerBuy(baseUrl, config.ownerBuy, "auto", auto.terms.maxAmount, auto.terms).preview
     : basePreview;
-  const inactive = "Auto unavailable. No trade. /disconnect stops the bot. Remove the signer separately on Blast.";
+  const inactive = "Auto unavailable. No trade. /disconnect stops the bot. Turn off Auto on Blast to revoke wallet access.";
   async function available(link: TelegramLink) {
     return auto && await auto.ready(link).catch(() => false) ? auto : null;
   }
