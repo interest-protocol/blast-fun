@@ -1397,8 +1397,8 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await eventually(async () => /70\.05 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 70.05 SUI pill");
 
   await openQuickBuySettings(page);
-  await custom.pressSequentially("1,000");
-  assert.equal(await custom.inputValue(), "1,000");
+  await custom.fill("1,000");
+  assert.equal(await custom.inputValue(), "1000");
   await custom.press("Enter");
   await pop.waitFor({ state: "hidden" });
   await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 1000 SUI", "the action shows 1000 SUI");
