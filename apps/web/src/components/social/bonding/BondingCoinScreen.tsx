@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
 import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
@@ -592,6 +593,7 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
 }>) {
   return <>
     <PageBack header />
+    <CoinPageWallet />
     {!compact && <Identity page={page} view={view} details={details} verified={verified} compact={false} />}
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<ButtonLink href={`/coin/${page.launchId}`}>Reload</ButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
     {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
@@ -1286,6 +1288,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
   return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
+    <CoinPageWallet />
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <WalletTradesProvider key={coinType} deployer={null}>
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
