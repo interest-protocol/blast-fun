@@ -61,8 +61,9 @@ test("after migration the classified page holds the venue pool's swaps with the 
 test("classified activity survives a relay that has yet to allow the fee flag", async () => {
   Object.assign(fixture.state, { indexed: "migrated", infra: "ok", venue: "ok" });
   const downstream = dependencies();
-  let now = 0;
-  const read = createActivityReader(COIN_FIXTURE.launchId, () => now);
+  let now = Date.now();
+  const fees = { retryAt: 0 };
+  const read = createActivityReader(COIN_FIXTURE.launchId, () => now, fees);
   const requests: string[] = [];
   const fetcher: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -81,8 +82,13 @@ test("classified activity survives a relay that has yet to allow the fee flag", 
   assert.deepEqual(page.rows[0]?.labels, ["whale"]);
   assert.equal(page.rows[0]?.fees, undefined);
 
+  assert.equal(page.feeRetryMs, 300_000);
+  const seeded = await readActivityPage(COIN_FIXTURE.launchId, null, relay, fees);
+  assert.ok(seeded.kind === "rows" && seeded.feeRetryMs && seeded.feeRetryMs <= 300_000);
+  assert.deepEqual(requests.splice(2), [requests[1]], "the server reuses only the negotiated fee capability");
   now += 15_000;
-  await read(null, relay);
+  const again = await read(null, relay);
+  assert.ok(again.kind === "rows" && again.feeRetryMs === 285_000);
   assert.deepEqual(requests.slice(2), [requests[1]], "the next poll skips the rejected flag");
   const fresh = await createActivityReader(COIN_FIXTURE.launchId)(null, downstream);
   assert.ok(fresh.kind === "rows" && fresh.rows[0]?.fees, "another feed negotiates independently");

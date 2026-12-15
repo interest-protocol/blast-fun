@@ -35,26 +35,27 @@ async function guarded<T>(read: () => Promise<T>): Promise<T | Readonly<{ kind: 
 
 const FEE_PROBE_INTERVAL_MS = 5 * 60_000;
 
-/** Keep compatibility local to one mounted feed. Server reads always start fresh. */
-export function createActivityReader(launchId: string, now = Date.now) {
-  let retryFeesAt = 0;
+/** Only the capability is shared. Each cursor and launch still gets its own validated read. */
+export function createActivityReader(launchId: string, now = Date.now, fees = { retryAt: 0 }) {
   return (cursor: string | null, dependencies: MarketDataDependencies): Promise<PageOutcome<ActivityRow>> =>
     guarded(async () => {
       const request = { cursor, walletLabels: true };
-      const tradeFees = now() >= retryFeesAt;
+      const tradeFees = now() >= fees.retryAt;
       let read = await readClassifiedActivity(launchId, { ...request, tradeFees }, dependencies);
       if (tradeFees && read.status !== "unavailable" && read.data.kind === "refused" && read.data.error.code === "invalid_parameter") {
         // The flag is optional on older relays. Only a successful retry proves the rest of the query was valid.
         read = await readClassifiedActivity(launchId, request, dependencies);
-        if (read.status !== "unavailable" && read.data.kind !== "refused") retryFeesAt = now() + FEE_PROBE_INTERVAL_MS;
+        if (read.status !== "unavailable" && read.data.kind !== "refused") fees.retryAt = now() + FEE_PROBE_INTERVAL_MS;
       }
-      return outcome(read, (page) => ({ rows: page.activity, next: page.nextCursor }));
+      const result = outcome(read, (page) => ({ rows: page.activity, next: page.nextCursor }));
+      const feeRetryMs = fees.retryAt - now();
+      return result.kind === "rows" && feeRetryMs > 0 ? { ...result, feeRetryMs } : result;
     });
 }
 
 /** The classified activity page after `cursor` (the newest when null). */
-export function readActivityPage(launchId: string, cursor: string | null, dependencies: MarketDataDependencies) {
-  return createActivityReader(launchId)(cursor, dependencies);
+export function readActivityPage(launchId: string, cursor: string | null, dependencies: MarketDataDependencies, fees?: { retryAt: number }) {
+  return createActivityReader(launchId, Date.now, fees)(cursor, dependencies);
 }
 
 /** The curve summary's windowed flow. */

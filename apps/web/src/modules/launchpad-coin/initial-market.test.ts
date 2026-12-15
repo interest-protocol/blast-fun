@@ -195,3 +195,21 @@ test("late visitors sharing an expired seed keep the candles even when the refre
   t.mock.timers.tick(150);
   assert.deepEqual(await (await other).json(), cached);
 });
+
+test("activity seeds preserve an older relay's fee flag refusal without caching it as a market page", async t => {
+  const calls: string[] = [];
+  cacheHarness.readInitialMarketCache = async load => {
+    const data = await load();
+    calls.push(data);
+    return data;
+  };
+  cacheHarness.marketRefresh = async () => Response.json({ error: { code: "invalid_parameter", message: "Invalid parameters." } }, { status: 400 });
+  t.after(() => { delete cacheHarness.readInitialMarketCache; delete cacheHarness.marketRefresh; });
+  const reader = initialMarketDependencies(null, new Headers());
+  const path = "https://blast-infra.invalid/v1/launches/0x1234/activity?view=classified&trade_fees=true";
+  const response = await reader.fetch(path);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error.code, "invalid_parameter");
+  await assert.rejects(reader.fetch(path.split("&")[0]!));
+  assert.deepEqual(calls, []);
+});

@@ -30,6 +30,8 @@ export type CurveTradeInput = Readonly<{
   launchId: string;
   direction: TradeDirection;
   /** Quick trades can start balances with the launch read. Verify both types against the fresh launch. */
+  /** A Home Quick Buy never displays the existing balance of its output coin. */
+  quickBuy?: true;
   balanceTypes?: Pick<Curve["launch"], "quoteType" | "memeType">;
   /** The amount as typed: Quote to spend for a buy, the coin to sell for a sell. */
   amount: string;
@@ -43,7 +45,7 @@ export type CurveTradeInput = Readonly<{
   payment?: Readonly<{ coinType: string; symbol: string; decimals: number; quoteId: string; quoteAmount: string; expiresAtMs: number }>;
 }>;
 
-type CurveFresh = Readonly<{ curve: Curve; quote: bigint; meme: bigint; paymentBalance: bigint | null; routed: CurvePaymentBuild | null; payout: CurvePayoutBuild | null }>;
+type CurveFresh = Readonly<{ curve: Curve; quote: bigint; meme: bigint | null; paymentBalance: bigint | null; routed: CurvePaymentBuild | null; payout: CurvePayoutBuild | null }>;
 
 /** The atomic decimals of the amount each direction takes. */
 export function inputDecimals(direction: TradeDirection, curve: Pick<Curve, "decimals" | "quote">): number {
@@ -199,7 +201,7 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
       const payment = direction === "buy" ? input.payment : undefined;
       const balances = ({ quoteType, memeType }: NonNullable<CurveTradeInput["balanceTypes"]>) => Promise.all([
         client.core.getBalance({ owner: signer.address, coinType: quoteType }),
-        client.core.getBalance({ owner: signer.address, coinType: memeType }),
+        direction === "buy" && input.quickBuy ? null : client.core.getBalance({ owner: signer.address, coinType: memeType }),
         payment ? client.core.getBalance({ owner: signer.address, coinType: payment.coinType }) : null,
       ]);
       const types = input.balanceTypes;
@@ -217,8 +219,8 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
       const [quote, coin, paid] = early ?? await balances(curve.launch);
       const routed = payment ? await readRoutedPayment(context, curve, payment, !blastPaysGas(signer)) : null;
       const paymentBalance = paid ? BigInt(paid.balance.balance) : null;
-      const meme = BigInt(coin.balance.balance);
-      const payout = await readRoutedPayout(context, curve, meme);
+      const meme = coin ? BigInt(coin.balance.balance) : null;
+      const payout = meme === null ? null : await readRoutedPayout(context, curve, meme);
       return {
         objects: [{ role: "The launch", objectId: curve.launch.objectId, type: curve.objectType, lineage: "launchpad" }],
         value: { curve, quote: BigInt(quote.balance.balance), meme, paymentBalance, routed, payout },
@@ -235,7 +237,8 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
       if (direction === "buy" && !input.payment && amount.atomic > fresh.quote) {
         return blocked("insufficient-balance", `Your wallet holds ${quoteAmount(fresh.quote, fresh.curve.quote)}, less than this buy.`);
       }
-      if (direction === "sell" && amount.atomic > fresh.meme) {
+      if (direction === "sell" && fresh.meme === null) return blocked("ineligible", "Refresh your balance before selling.");
+      if (direction === "sell" && fresh.meme !== null && amount.atomic > fresh.meme) {
         return blocked(
           "insufficient-balance",
           `Your wallet holds ${atomsGrouped(fresh.meme, fresh.curve.decimals)} ${fresh.curve.symbol}, less than this sale.`,
@@ -262,7 +265,7 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
           value: `Blast bonding curve, launch ${shortId(curve.launch.objectId)} at version ${curve.observation.version}`,
         },
         { key: "balance-quote", label: `Your ${curve.quote.symbol} balance`, value: quoteAmount(fresh.quote, fresh.curve.quote) },
-        { key: "balance-meme", label: `Your ${curve.symbol} balance`, value: coin(fresh.meme) },
+        ...(fresh.meme === null ? [] : [{ key: "balance-meme", label: `Your ${curve.symbol} balance`, value: coin(fresh.meme) }]),
       ];
       if (direction === "buy") {
         const preview = previewBuy(curve.launch, amount.atomic);

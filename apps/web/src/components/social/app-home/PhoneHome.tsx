@@ -336,13 +336,21 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);
   useVisibleArrivals(live.arrivals, shown);
   const moveThumb = useRef<MoveThumb>(null);
+  // Paint the current lane and both swipe neighbors. Once the pager moves,
+  // keep every lane mounted, including the one a fast second swipe can reach.
+  const [firstLane] = useState(lane);
+  const [moved, setMoved] = useState(false);
+  const laneIndex = APP_HOME_COLUMNS.indexOf(lane);
   const handle = useKitSheetHandle();
   const [sheet, setSheet] = useState(false);
 
   const choice = home.choice(lane);
   const on = choiceOn(lane, choice);
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
-  const page = (column: AppHomeColumn) => {
+  const page = (column: AppHomeColumn, index: number) => {
+    if (!moved && lane === firstLane && Math.abs(index - laneIndex) > 1) {
+      return { key: column, label: LANE_WORD[column], rows: null };
+    }
     const rows = shown[column];
     const figures = rows?.map((row) => figuresOf(row)) ?? [];
     const standout = rows ? laneStandouts(rows, figures) : [];
@@ -412,8 +420,11 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     {!personal.failed && <div className={styles.lanes}>
       <PhoneListCard
         flush empty={personal.waiting ? null : error} heading="Launches" loading={loading || !!personal.waiting}
-        onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={(position) => moveThumb.current?.(position)}
-        page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
+        onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={(position) => {
+          if (!moved && position !== laneIndex) setMoved(true);
+          moveThumb.current?.(position);
+        }}
+        page={laneIndex} pages={LANES.map(page)} view={home.view}
       />
     </div>}
     <HomeRetry className={styles.retry} failed={!status.active && canRetryLaunches(read.isError, status.current || (rows?.length ?? 0) > 0, staleLaneBoard)}
