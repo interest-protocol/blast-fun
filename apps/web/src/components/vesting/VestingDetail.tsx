@@ -307,10 +307,7 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
           ) : null}
         </div>
       </header>
-      <div className={detailStyles.layout}>
-        <ScheduleOverview view={view} />
-        <Activity view={view} />
-      </div>
+      <ScheduleOverview view={view} />
       <ActionReview view={view} />
       {wallet.node}
     </div>
@@ -531,9 +528,8 @@ function Activity({ view }: Readonly<{ view: DetailView }>) {
     canceled: "Vesting canceled",
     closed: "Schedule closed",
   };
-  return (
-    <section className={clsx("card", styles.panel, detailStyles.activity)}>
-      <h2>Activity</h2>
+  const events = (
+    <>
       {read.data.events.length === 100 ? (
         <p>Showing the 100 most recent events.</p>
       ) : null}
@@ -546,7 +542,12 @@ function Activity({ view }: Readonly<{ view: DetailView }>) {
           <TransactionLink href={`https://suiscan.xyz/mainnet/tx/${event.digest}`} />
         </div>
       ))}
-    </section>
+    </>
+  );
+  return read.data.events.length === 1 ? events : (
+    <Disclosure title={read.data.events.length === 100 ? "Recent activity" : `Activity (${read.data.events.length})`}>
+      <div className={detailStyles.history} role="region" aria-label="Vesting transactions" tabIndex={0}>{events}</div>
+    </Disclosure>
   );
 }
 
@@ -674,6 +675,7 @@ function ScheduleDetails({ view }: Readonly<{ view: DetailView }>) {
   const { schedule, wallet } = view;
   return (
     <section className={clsx("card", styles.panel, detailStyles.technical)}>
+      <Activity view={view} />
       <Disclosure title="Contract details">
         <dl>
           <div>

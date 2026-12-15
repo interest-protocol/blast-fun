@@ -700,3 +700,26 @@ test("real activity, cliff dates and confirmed gas information remain visible", 
   assert.match(host.textContent!, /Vesting created/);
   assert.ok(host.querySelector('a[href="https://suiscan.xyz/mainnet/tx/test-digest"]'));
 });
+
+test("expanded releases reuse preview rows and paginate without duplicating dates", async (t) => {
+  const schedule = { ...baseSchedule, terms: { kind: "linear" as const, start_ms: "1792276800000", period_ms: "2592000000", periods: "12", cliff_ms: "0" } };
+  const { host } = await mountDetail(t, { schedule, now: 1792276800000 });
+  const click = async (label: string) => {
+    await act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
+  };
+  const preview = host.querySelector('dl[aria-label="Upcoming releases"]')!;
+  const first = preview.querySelector("time")!.dateTime;
+  await click("View all releases");
+  const list = host.querySelector('dl[aria-label="All releases"]')!;
+  assert.equal(list.className, preview.className);
+  assert.equal(list.children.length, 8);
+  assert.equal(list.querySelector("time")!.dateTime, first);
+  assert.match(list.textContent!, /Total/);
+  assert.equal(host.contains(preview), false);
+  await click("Next page");
+  assert.equal(list.children.length, 4);
+  await click("Previous page");
+  assert.equal(list.querySelector("time")!.dateTime, first);
+  await click("Show fewer releases");
+  assert.equal(host.querySelector('dl[aria-label="Upcoming releases"]')!.children.length, 3);
+});
