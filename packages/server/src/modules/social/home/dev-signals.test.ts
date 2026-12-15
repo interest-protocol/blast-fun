@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseChartTradesQuery } from "./chart-trades.ts";
+import { assertReadOnlyStatement } from "@blast/core/modules/database/transaction.ts";
+import { DEV_SIGNALS_SQL, parseChartTradesQuery } from "./chart-trades.ts";
 import { homeChartTradesPageSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
+
+test("creator signals pass the runtime read-only database guard", () => {
+  assert.doesNotThrow(() => assertReadOnlyStatement(DEV_SIGNALS_SQL));
+});
 
 const coin = "0x" + "1".repeat(64) + "::token::TOKEN";
 const query = (end: string) => new URLSearchParams("coin=" + encodeURIComponent(coin) + "&from_ms=10&to_ms=50" + end);
