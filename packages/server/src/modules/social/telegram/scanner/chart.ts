@@ -1,3 +1,4 @@
+import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import { renderAsync } from "@resvg/resvg-js";
 import sharp from "sharp";
 import {
@@ -97,8 +98,9 @@ export async function renderChart(
   const min = Math.min(...values),
     max = Math.max(...values);
   const span = last[0] - first[0];
-  const change = (Number(last[1]) / Number(first[1]) - 1) * 100;
-  if (!Number.isFinite(change)) return;
+  const bps = changeBps(last[1], first[1]);
+  if (bps === null || !Number.isFinite(bps)) return;
+  const change = bps / 100;
   const color = change === 0 ? "#97baff" : change > 0 ? "#42efb1" : "#ff627e";
   const move =
     new Intl.NumberFormat("en-US", {

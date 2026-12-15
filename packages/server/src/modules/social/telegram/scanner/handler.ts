@@ -122,12 +122,14 @@ export function scannerHandler(
   const cooldown = new LRUCache<string, number>({ max: 1024 });
   const nextRead = new Map<number, number>();
   const nextReply = new Map<number, number>();
+  const pending = new Set<number>();
 
   return async (update) => {
     const message = updateSchema.safeParse(update).data?.message;
     if (
       !message ||
       !chats.has(message.chat.id) ||
+      pending.has(message.chat.id) ||
       !allowedSender(message) ||
       (message.is_topic_message && message.message_thread_id !== 1)
     )
@@ -148,6 +150,7 @@ export function scannerHandler(
     )
       return;
     nextRead.set(chat, time + 1000);
+    pending.add(chat);
     async function reply(card: Parameters<Send>[2], canonical?: string) {
       const at = now();
       if (
@@ -171,6 +174,8 @@ export function scannerHandler(
       } else await reply(await snapshot(coin), coin.type);
     } catch {
       console.warn("telegram_scanner_reply_failed");
+    } finally {
+      pending.delete(chat);
     }
   };
 }

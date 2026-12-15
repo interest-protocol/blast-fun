@@ -16,7 +16,8 @@ const sql = `SELECT * FROM (WITH identity AS MATERIALIZED (
   ${DEVELOPER_JOINS}
   CROSS JOIN LATERAL (SELECT EXISTS (
     SELECT FROM social_launch_draft_links l
-    WHERE coin.pool_key='blast_curve:' || l.published_launch_id
+    WHERE starts_with(coin.pool_key,'blast_curve:')
+      AND l.published_launch_id=substr(coin.pool_key,length('blast_curve:')+1)
   ) AS published) proof
 )
 SELECT quantum,
@@ -28,6 +29,8 @@ SELECT quantum,
     SELECT FROM chain_read_v1.activity WHERE actor=dev AND coin_type=$1
       AND kind='trade_sell' AND checkpoint <= $3::bigint
   ) END AS sold,
+  EXISTS (SELECT FROM chain_read_v1.activity WHERE actor=dev AND coin_type=$1
+      AND kind='trade_unresolved' AND checkpoint <= $3::bigint) AS unresolved,
   CASE WHEN dev IS NOT NULL THEN (
     SELECT coalesce(sum(balance),0)::text FROM chain_read_v1.coin_balances
       WHERE owner=dev AND coin_type=$1
@@ -40,11 +43,9 @@ export async function scannerSignals(
 ): Promise<Signals | undefined> {
   const { market } = coin;
   const [row] = (
-    await db.read<Omit<Signals, "holding"> & { balance: string | null }>(sql, [
-      coin.type,
-      market.presale_id,
-      market.as_of.checkpoint,
-    ])
+    await db.read<
+      Omit<Signals, "holding"> & { balance: string | null; unresolved: boolean }
+    >(sql, [coin.type, market.presale_id, coin.marketCheckpoint])
   ).rows;
   if (!row) return;
   const { quantum, bought, sold, balance } = row;
@@ -56,5 +57,10 @@ export async function scannerSignals(
       : bps === 0 && balance !== "0"
         ? "&lt;0.01%"
         : bps / 100 + "%";
-  return { quantum, bought, sold, holding };
+  return {
+    quantum,
+    bought: row.unresolved && !bought ? null : bought,
+    sold: row.unresolved && !sold ? null : sold,
+    holding,
+  };
 }

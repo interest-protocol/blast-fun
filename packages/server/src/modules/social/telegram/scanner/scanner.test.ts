@@ -505,3 +505,69 @@ test("real chart encodes a looping GIF, refuses fabricated or invalid histories 
   const middle = await sharp(gif, { page: 12 }).raw().toBuffer();
   assert.notDeepEqual(first, middle);
 });
+
+test("unresolved dev trades preserve known sides but never imply a negative", async () => {
+  const { scannerSignals } = await import("./signals.ts");
+  const db = {
+    read: async (sql: string, params: unknown[]) => {
+      assert.equal(params[2], 312);
+      assert.match(sql, /trade_unresolved/);
+      return {
+        rows: [
+          {
+            quantum: true,
+            bought: true,
+            sold: false,
+            unresolved: true,
+            balance: "1",
+          },
+        ],
+      };
+    },
+  } as unknown as Parameters<typeof scannerSignals>[0];
+  const data = await scannerSignals(db, { ...coin, marketCheckpoint: 312 });
+  assert.equal(data?.bought, true);
+  assert.equal(data?.sold, null);
+});
+
+test("a faster help request cannot displace an accepted market animation", async () => {
+  let time = now;
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const sent: number[] = [];
+  const handle = scannerHandler(
+    new Set([-100]),
+    tag.slice(1),
+    async () => coin,
+    async () => page,
+    async (_, id) => {
+      sent.push(id);
+    },
+    () => time,
+    async (c) => {
+      started.resolve();
+      await release.promise;
+      return scannerCard(c);
+    },
+  );
+  const post = (id: number, text: string) =>
+    handle({
+      message: {
+        message_id: id,
+        chat: { id: -100, type: "supergroup", is_forum: true },
+        from: { id, is_bot: false },
+        date: time / 1000,
+        text,
+      },
+    });
+  const first = post(12, tag + " " + link);
+  await started.promise;
+  time += 2000;
+  await post(13, tag + " help");
+  release.resolve();
+  await first;
+  assert.deepEqual(sent, [12]);
+  time += 4000;
+  await post(14, tag + " help");
+  assert.deepEqual(sent, [12, 14]);
+});

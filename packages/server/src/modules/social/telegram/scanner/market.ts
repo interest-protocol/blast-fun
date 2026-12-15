@@ -77,6 +77,7 @@ export async function scannerMarket(
     type,
     dex,
     presaleEscrow: facts.escrowed,
+    marketCheckpoint: bounds.marketCheckpoint,
     icon: facts.icon_url,
     verified: facts.verified_team,
     symbol: facts.symbol,
