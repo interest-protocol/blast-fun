@@ -219,20 +219,29 @@ async function timedCoinRead(params: Params) {
   return { resolved, started, canonicalWaitMs: Math.round(performance.now() - started) };
 }
 
-// Resolve status before streaming. A segment loading.tsx would commit an HTTP 200 early.
+// Send the client module references in the first Flight chunk, while the
+// server resolves the coin. Keep Suspense *inside* the status decision so a
+// document request can still return a real 404 or presale redirect.
 export default async function CoinPage({ params, searchParams }: { params: Params; searchParams?: SearchParams }) {
+  const flags = await requestLaunchFlags();
+  return <LiveScreen enabled={flags.liveScreen}>{resolveScreen(params, searchParams, flags)}</LiveScreen>;
+}
+
+type Flags = Awaited<ReturnType<typeof requestLaunchFlags>>;
+
+async function resolveScreen(params: Params, searchParams: SearchParams | undefined, flags: Flags) {
   const { resolved, started, canonicalWaitMs } = await timedCoinRead(params);
   if (resolved.kind === "not-found") notFound();
   if (resolved.kind === "presale") redirect(await presaleDestination(resolved.presaleId, searchParams));
-  if (resolved.kind === "generic") return renderGenericCoin(resolved, searchParams);
+  if (resolved.kind === "generic") return renderGenericCoin(resolved, flags, searchParams);
   // Decide HTTP status and presale redirects before streaming a successful page.
   const { read, ...transfer } = resolved.transfer;
   if (read.kind === "not-found") notFound();
-  const screen = renderLaunchCoin((await params).coinKey, resolved.launchId, read.page, transfer, searchParams, { started, canonicalWaitMs });
+  const screen = renderLaunchCoin((await params).coinKey, resolved.launchId, read.page, transfer, searchParams, flags, { started, canonicalWaitMs });
   return <Suspense fallback={<CoinLoading />}>{screen}</Suspense>;
 }
 
-async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string }>, searchParams?: SearchParams) {
+async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string }>, { trading }: Flags, searchParams?: SearchParams) {
   const poolCoin = indexedPoolCoin(coin.coinType);
   if (!poolCoin) {
     return (
@@ -245,17 +254,17 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   }
 
   const { coinType, name, symbol, decimals, logoUrl, poolKey, poolKeys, quote, major } = poolCoin;
-  const [{ trading, liveScreen }, search] = await Promise.all([requestLaunchFlags(), searchParams]);
+  const search = await searchParams;
   const controls = parseChartControls(search ?? {}, DEFAULT_CHART_CONTROLS);
   return (
-    <LiveScreen enabled={liveScreen}><LegacyCoinScreen
+    <LegacyCoinScreen
       coinType={coinType} name={name} symbol={symbol} logoUrl={logoUrl} decimals={decimals} poolKey={poolKey} poolKeys={poolKeys} quote={quote} major={major}
       chart={<Suspense fallback={<CompactChartLoading controls={controls} />}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></Suspense>}
       trade={trading ? <Suspense fallback={<SkeletonLine label="Loading trading" />}><GraduatedCoinTrade coinType={coinType} name={name} symbol={symbol} decimals={decimals} iconUrl={logoUrl} /></Suspense> : null}
       legacy={poolCoin.category === "Legacy"}
       verified={poolCoin.category === "Legacy" && poolCoin.verifiedTeam}
       verifiedCommunity={"verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity}
-    /></LiveScreen>
+    />
   );
 }
 
@@ -271,6 +280,7 @@ async function renderLaunchCoin(
   page: LaunchCoinPage,
   { browserMarket, explorer, details, verifiedTeam }: Omit<CoinPageTransfer, "read">,
   searchParams: SearchParams | undefined,
+  flags: Flags,
   timing: Readonly<{ started: number; canonicalWaitMs: number }>,
 ) {
   // The curve and venue rails mount in the execution slot's `trade` contract,
@@ -280,7 +290,7 @@ async function renderLaunchCoin(
   // Complete migration mounts in its `migration` contract while MigrationReady.
   // They need a released, connected deployment; until then each says why
   // nothing can be signed.
-  const [flags, requestHeaders, requestCookies, query] = await Promise.all([requestLaunchFlags(), headers(), cookies(), searchParams]);
+  const [requestHeaders, requestCookies, query] = await Promise.all([headers(), cookies(), searchParams]);
   const config = webConfig();
   const tradeAvailability = serverTradeAvailability(config, flags.trading);
   const connection = {
@@ -349,11 +359,11 @@ async function renderLaunchCoin(
   // The live screen loads once and listens; its timer rests while the stream listens on a healthy read.
   const healthy = refreshMs === HEALTHY_REFRESH_MS && page.confirmed && browserMarket !== null;
   return (
-    <LiveScreen enabled={flags.liveScreen}>
+    <>
       <HydrationBoundary state={quoteRate ?? undefined}>
         <BondingCoinScreen creator={creator} page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
       </HydrationBoundary>
       <CoinLive launchId={launchId} coinType={identity.coinType} tradable={page.tradable} refreshMs={refreshMs} restWhileListening={flags.liveScreen && healthy} />
-    </LiveScreen>
+    </>
   );
 }
