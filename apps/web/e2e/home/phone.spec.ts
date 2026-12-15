@@ -175,6 +175,24 @@ test("phone: only the selected launch stage sets the scroll height in list and g
   }
 });
 
+test("phone: the server renders rows only for the saved phone lane, then both swipe neighbors become available", async (t) => {
+  const { page } = await openHome(t, {
+    frame: "phone",
+    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ lane: "graduating" })) },
+  });
+  await laneBecomes(page, "Bonding");
+  const response = await page.request.get("/");
+  assert.equal(response.status(), 200);
+  const lanes = await page.evaluate((html) => {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    return [...new Set(Array.from(doc.querySelectorAll("[data-phone-home] [data-list-lane]"), el => el.getAttribute("data-list-lane")))];
+  }, await response.text());
+  assert.deepEqual(lanes, ["graduating"]);
+  for (const column of ["new", "graduating", "graduated"]) {
+    await page.locator(`[data-phone-home] [data-list-lane="${column}"]`).first().waitFor({ state: "attached" });
+  }
+});
+
 test("phone: a swipe changes the lane and the pill follows; a vertical scroll does not", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   await home.row("MOON").waitFor();
