@@ -878,6 +878,12 @@ export const homeChartTradesPageSchema = z
     to_ms: homeIntegerSchema.min(0),
     min_usd: homeIntegerSchema.min(1000).nullable(),
     trades: z.array(homeChartTradeSchema).max(200),
+    signals: z.array(z.strictObject({
+      kind: z.enum(["vest", "transfer"]),
+      timestamp_ms: homeIntegerSchema.min(0),
+      digest: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,64}$/),
+      schedule_id: z.string().regex(/^0x[a-f0-9]{64}$/).nullable(),
+    })).max(200).optional(),
     truncated: z.boolean(),
     as_of: socialAsOfSchema,
   })
