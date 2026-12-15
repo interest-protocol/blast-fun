@@ -48,3 +48,11 @@ export const releasedCampaigns: readonly CampaignBinding[] = Object.freeze([]);
 export type CampaignStatus =
   | { state: "funding" | "funded" | "dispatched"; raised: string }
   | { state: "settled"; raised: string; token: string; pool: string; evidence: string };
+
+/** Compare the display units and economic terms across separately deployed web and API builds. */
+export function campaignTermsKey({ payment, budget, quoteToken, worker, verifier, treasury }: CampaignBinding) {
+  return JSON.stringify([
+    payment.type, payment.symbol, payment.decimals, String(budget.minimum), String(budget.liquidity),
+    String(budget.trading), String(budget.serviceFee), quoteToken, worker, verifier, treasury,
+  ]);
+}
