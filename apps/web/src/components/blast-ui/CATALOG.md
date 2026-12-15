@@ -1645,6 +1645,7 @@ Keep fully sold assets discoverable even when they no longer have a balance.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `history-coin-address` | Copy a reward coin address | both |
 | `history-trades` | Trading activity | both |
 | `history-movement` | Sent and received | both |
 | `history-rewards` | Reward and presale claim | both |

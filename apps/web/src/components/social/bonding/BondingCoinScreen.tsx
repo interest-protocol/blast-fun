@@ -794,11 +794,7 @@ function CoinActions({ links, callsign }: Readonly<{ links: LaunchPageDetails["l
 }
 
 function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
-  const symbol = coinType.split("::").at(-1)!;
-  const preview = `${coinType.slice(0, 6)}…::${symbol.length > 7 ? symbol.slice(-7) : symbol}`;
-  return <span className={styles.coinAddress}>
-    <CopyAddress inline label="Coin" value={coinType} name={preview} copyLabel="Copy full coin address" />
-  </span>;
+  return <span className={styles.coinAddress}><CoinTypeTag inline coinType={coinType} /></span>;
 }
 
 function CoinHeaderMetadata({ page, view, details, expected }: Readonly<{
