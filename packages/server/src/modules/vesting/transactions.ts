@@ -15,6 +15,10 @@ import {
   type TransactionRow,
 } from "@blast/core/modules/social/transactions/log.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
+import { primaryPool } from "@blast/core/modules/database/pool.ts";
+import { PostgresSponsorExecutions } from "../sponsor/executions.ts";
+import { sponsorAccountKey } from "../sponsor/caller.ts";
+import { expireUnusedCreation } from "./expire-creation.ts";
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { prepareVestingTransaction } from "@blast/server/modules/vesting/prepare-transaction.ts";
@@ -263,6 +267,18 @@ export async function settleVesting(
       throw error;
     });
   if (result === null) {
+    const reservation = stored.sponsor_reservation_id;
+    if (stored.intent.action === "create" && reservation && context.caller &&
+        Date.now() >= Number(stored.expires_at_ms) &&
+        await expireUnusedCreation(new PostgresSponsorExecutions(primaryPool()), sponsorAccountKey(context.caller),
+          { sponsor_reservation_id: reservation, digest: stored.digest, sender: stored.sender }, new Date())) {
+      await context.transaction(async db => {
+        await logTransaction(db, entry(stored), {
+          state: "failed", failureCode: "expired", digest: stored.digest,
+        });
+      });
+      return answer(stored, "failed");
+    }
     const current = await context.transaction(
       async (db) =>
         (

@@ -28,7 +28,7 @@ export function normalizeScheduleId(id: string): string {
   if (!isValidSuiAddress(id)) throw new VestingReadError("not_found");
   return normalizeSuiAddress(id);
 }
-const COLUMNS = `s.schedule_id,s.coin_type,s.beneficiary,s.creator,s.total::text,s.released::text,s.refunded::text,
+export const COLUMNS = `s.schedule_id,s.coin_type,s.beneficiary,s.creator,s.total::text,s.released::text,s.refunded::text,
  s.refund_recipient,s.cancel_cap_id,s.terms || jsonb_build_object('kind',s.kind) AS terms,s.status,
  s.created_timestamp_ms::text,s.created_digest,s.coin_name,s.coin_symbol,s.coin_decimals,s.coin_icon_url,true AS indexed`;
 type Dependencies = Readonly<{
