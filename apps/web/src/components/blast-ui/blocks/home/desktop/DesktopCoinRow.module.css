@@ -78,7 +78,7 @@
 }
 
 @media (pointer: coarse) {
-  [data-blast-ui] .row:global(.lr2) > .main:global(.k-row-main) { block-size: 3.875rem; }
+  [data-blast-ui] .row:global(.lr2) > .main:global(.k-row-main) { block-size: 4rem; }
   [data-blast-ui] .row .line { block-size: 44px; }
   .options { flex-basis: 44px; }
   .links { display: none; }
