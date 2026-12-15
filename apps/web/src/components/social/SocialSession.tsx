@@ -204,6 +204,7 @@ function SocialSessionViewer({ children, accountSeed, candidate }: SessionConten
   const delayDialog = useTransactionDelay({
     accountId: account.account?.account_id,
     getAccessToken: viewer.getAccessToken,
+    retryAccount: account.status === "error" ? account.refresh : undefined,
     pending: signingOut || account.status === "loading" || account.status === "error",
   });
   const leaveWallet = useLeaveWallet();

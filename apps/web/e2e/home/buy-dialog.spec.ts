@@ -125,7 +125,7 @@ test("desktop: a graduated coin buys on the swap", async (t) => {
 });
 
 test("desktop: Shift+Enter on the ⚡ opens the buy dialog", async (t) => {
-  const home = await openHome(t, { frame: "desktop", signedIn: true, transactionDelay });
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.page.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }));
   await home.row("AUG").waitFor();
   await home.row("AUG").hover();

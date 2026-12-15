@@ -17,6 +17,13 @@ const SPONSOR_PRE_SUBMISSION_REFUSALS = new Set([
 ]);
 
 
+function requireCurrentReview(attempt: VestingAttempt) {
+  if (Date.now() >= attempt.expires_at_ms)
+    throw new VestingReviewRequiredError(
+      "This review expired. Review the current schedule again.",
+    );
+}
+
 /** Reconcile the recorded digest before signing or retrying; only a sponsored review is signed and sent. */
 export async function executeReviewedVesting(
   attempt: VestingAttempt,
@@ -40,10 +47,7 @@ export async function executeReviewedVesting(
   try {
     const current = await refresh(attempt);
     if (current.state !== "submitted") return current;
-    if (Date.now() >= attempt.expires_at_ms)
-      throw new VestingReviewRequiredError(
-        "This review expired. Review the current schedule again.",
-      );
+    requireCurrentReview(attempt);
     // Every review is sponsored; a historical wallet-gas review is never sent.
     const reservationId = attempt.sponsor_reservation_id;
     if (!reservationId)
@@ -54,10 +58,7 @@ export async function executeReviewedVesting(
     setPhase("Awaiting wallet approval…");
     const signature = await signReviewed(signTransaction, bytes);
     // Wallet approval can take longer than the sponsor reservation's lifetime.
-    if (Date.now() >= attempt.expires_at_ms)
-      throw new VestingReviewRequiredError(
-        "This review expired. Review the current schedule again.",
-      );
+    requireCurrentReview(attempt);
     setPhase("Submitting transaction…");
     submissionStarted = true;
     await submitSponsoredVesting(api, attempt, reservationId, signature);

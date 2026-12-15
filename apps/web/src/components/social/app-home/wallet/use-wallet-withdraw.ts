@@ -1,7 +1,7 @@
 "use client";
 
 import { TRANSACTION_DELAY_SECONDS } from "#web/components/social/transaction-delay.ts";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { focusWithdrawField, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
@@ -115,15 +115,26 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
     };
   }, []);
 
-  // Leaving the form, switching senders or losing the opt-in cancels a queued send.
-  useLayoutEffect(() => {
-    shown.current = active;
+  const undo = useCallback(() => {
     if (timer.current === null) return;
     window.clearInterval(timer.current);
     timer.current = null;
     held.current = false;
     setCount(0);
-  }, [active, own, undoAccount]);
+  }, []);
+
+  // Leaving the form, switching senders or losing the opt-in cancels a queued send.
+  useLayoutEffect(() => {
+    shown.current = active;
+    undo();
+    if (!active || !undoAccount) return;
+    window.addEventListener("pagehide", undo);
+    document.addEventListener("visibilitychange", undo);
+    return () => {
+      window.removeEventListener("pagehide", undo);
+      document.removeEventListener("visibilitychange", undo);
+    };
+  }, [active, own, undoAccount, undo]);
 
   const name = nameToLookUp(to);
   useEffect(() => {
@@ -201,7 +212,9 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
     }
     let left = TRANSACTION_DELAY_SECONDS;
     setCount(left);
-    timer.current = window.setInterval(() => {
+    const interval = window.setInterval(() => {
+      if (timer.current !== interval) return;
+      if (document.hidden) return undo();
       left -= 1;
       if (left > 0) {
         setCount(left);
@@ -212,6 +225,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
       setCount(0);
       void fire(ready);
     }, 1000);
+    timer.current = interval;
   };
 
   return {
@@ -265,12 +279,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
       }
       start({ coin, ...form.ready });
     },
-    onUndo: () => {
-      if (timer.current !== null) window.clearInterval(timer.current);
-      timer.current = null;
-      held.current = false;
-      setCount(0);
-    },
+    onUndo: undo,
     onChange: () => {
       if (busy) return;
       setCoinKey(null);

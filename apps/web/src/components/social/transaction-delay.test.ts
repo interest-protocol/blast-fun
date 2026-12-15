@@ -60,3 +60,32 @@ for (const reason of ["abort", "account", "unmount", "hidden", "pagehide"] as co
     assert.deepEqual(shown.slice(1), [null]);
   });
 }
+
+test("changing wallets during a quick buy cannot sign with the replacement wallet", async (t) => {
+  const { createActionController } = await import("../launchpad/transaction/controller.ts");
+  const { createFixtureChain, fixtureBuyAdapter, fixturePrivySigner, fixtureWalletSigner, FIXTURE_LAUNCH_ID, NON_PRODUCTION_MANIFEST } =
+    await import("../../../test/fixtures/launchpad/transaction/fixtures.ts");
+  const { shown } = install(t, true);
+  const fixture = createFixtureChain();
+  const onRequest = t.mock.fn();
+  let wallet = fixtureWalletSigner({ onRequest });
+  const controller = createActionController({
+    adapter: fixtureBuyAdapter,
+    chain: { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" },
+    signers: { kinds: ["wallet", "privy"], current: () => wallet, connect: async () => wallet },
+    input: { launchId: FIXTURE_LAUNCH_ID, amount: "12.5" },
+    newReviewId: () => "review",
+  });
+  const settled = Promise.withResolvers<string>();
+  const unsubscribe = controller.subscribe(() => {
+    const { phase } = controller.getState();
+    if (phase === "failed" || phase === "succeeded" || phase === "blocked") settled.resolve(phase);
+  });
+  t.after(unsubscribe);
+  controller.submit({ confirmInWallet: true });
+  wallet = fixturePrivySigner({ onRequest });
+  shown[0]!.proceed();
+  assert.equal(await settled.promise, "failed");
+  assert.equal(onRequest.mock.callCount(), 0);
+  assert.equal(fixture.calls.execute, 0);
+});

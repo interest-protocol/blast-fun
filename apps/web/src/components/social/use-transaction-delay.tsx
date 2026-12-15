@@ -12,10 +12,11 @@ import { settingsQuery } from "./queries.ts";
 import type { TokenSource } from "./social-api.ts";
 import { installTransactionDelay, transactionDelayEnabled, TRANSACTION_DELAY_SECONDS, type DelayedTransaction } from "./transaction-delay.ts";
 
-export function useTransactionDelay({ accountId, getAccessToken, pending }: Readonly<{
+export function useTransactionDelay({ accountId, getAccessToken, pending, retryAccount }: Readonly<{
   accountId?: string;
   getAccessToken: TokenSource;
   pending?: boolean;
+  retryAccount?: () => void;
 }>) {
   const path = usePathname();
   const [request, show] = useState<DelayedTransaction | null>(null);
@@ -25,9 +26,10 @@ export function useTransactionDelay({ accountId, getAccessToken, pending }: Read
     : !accountId ? false : settings.data && transactionDelayEnabled(settings.data);
 
   useLayoutEffect(() => installTransactionDelay(enabled, show, () => {
-    if (accountId) void refetch();
+    if (retryAccount) retryAccount();
+    else if (accountId) void refetch();
     kitToast({ tone: "err", text: "Checking transaction settings. Try again." });
-  }, accountSwitchSignal), [accountId, enabled, path, refetch]);
+  }, accountSwitchSignal), [accountId, enabled, path, refetch, retryAccount]);
 
   return request && <Countdown request={request} />;
 }
