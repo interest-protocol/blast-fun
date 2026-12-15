@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
+import { Activity, useEffect, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
 
 import type { DehydratedState } from "@tanstack/react-query";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -74,20 +74,20 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: 
   return <HomeQuickBuy ref={buy} store={home.quickBuys}>
     <HomeReceiptDock />
     <div className={styles.history} ref={list}>
-      {/* Keep both layouts in the server HTML. Separate boundaries let React
-          discard the hidden board before a first tap hydrates its rows. */}
+      {/* Visible Activity boundaries keep both boards in the initial HTML.
+          CSS picks the first frame and React can skip hydrating the hidden board. */}
       <div className={styles.phoneTree}>
         {onPhone === false ? null : (
-          <Suspense fallback={null}>
+          <Activity mode="visible">
             <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
-          </Suspense>
+          </Activity>
         )}
       </div>
       <div className={styles.wideTree}>
         {onPhone === true ? null : (
-          <Suspense fallback={null}>
+          <Activity mode="visible">
             <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
-          </Suspense>
+          </Activity>
         )}
       </div>
     </div>
