@@ -7,7 +7,9 @@ import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetada
 
 import { claimCue, detailCoins, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
-import { HistoryTarget } from "#web/components/launchpad/activity/history-target.ts";
+import { FeeDestinations } from "#web/components/blast-ui/blocks/coin/FeeDestinations.tsx";
+import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
+import { useCreatorRewards } from "./creator-rewards.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -21,7 +23,7 @@ import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-am
 import { changeBps as priceChangeBps } from "@blast/core/modules/social/prices/change.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
-import { compactTradeValue } from "#web/components/launchpad/activity/trade-value.ts";
+import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
 import { atomsGrouped, NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
 import { useQuery } from "@tanstack/react-query";
@@ -423,7 +425,8 @@ const PoolFeeSplit = lazy(() => import("./CoinPoolFeeSplit.tsx").then(({ CoinPoo
 
 const DETAIL_TABS = [["supply", "Supply"], ["curve", "Curve"], ["fees", "Fees"]] as const;
 
-function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<{
+function CoinDetails({ view, details, graduated, launchId, poolFees, expected }: Readonly<{
+  expected: ExpectedDeployment | null;
   launchId: string; poolFees?: PoolFeeSetup | null;
   view: View; details: LaunchPageDetails | null; graduated: boolean;
 }>) {
@@ -440,9 +443,13 @@ function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<
       <PoolFeeSplit {...poolFees} launchId={launchId} open={tab === "fees"} memeSymbol={view.identity.symbol} quoteSymbol={view.identity.quoteSymbol} />
     </Suspense> : null;
   const panels = {
-    supply: <><AllocationCard view={view} />{about}</>,
+    supply: <><AllocationCard view={view} />{graduated && <LaunchHistory view={view} />}{about}</>,
     curve: <TermsCard view={view} />,
-    fees: <FeesCard view={view} liveSplit={liveSplit} open={tab === "fees"} config={poolFees?.config} />,
+    fees: <>
+      {tab === "fees" && <CoinFeeTotals launchId={launchId} expected={expected} graduated={graduated}
+        units={{ ...view.identity, memeDecimals: view.memeDecimals, quoteDecimals: view.quoteDecimals }} />}
+      <FeesCard view={view} liveSplit={liveSplit} open={tab === "fees"} config={poolFees?.config} />
+    </>,
   };
   return <section className={styles.card} data-coin-surface="" aria-label="Coin details">
     {cover}
@@ -499,6 +506,7 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
     <CoinAge at={launch.createdAtMs} />
     <dl className={styles.facts}>
       <Fact label="Initial supply">{amount(initialSupply)}</Fact>
+      {sold !== null && <Fact label="Sold on the curve">{amount(sold)}</Fact>}
       {migration && migration.disposedMeme > ZERO && <Fact label={migration.totalSupplyAfter < initialSupply ? "Burned at graduation" : "Sent to the burn address at graduation"}>
         {amount(migration.disposedMeme)}
       </Fact>}
@@ -518,13 +526,21 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
         {portions.map(({ key, label, bps }) => <Fact key={key} label={label}>{bpsPercent(bps)}</Fact>)}
       </dl>
     </div>
-    {sold !== null && <Disclosure title="Curve sales"><dl className={styles.facts}>
-      <Fact label="Sold on the curve">{amount(sold)}</Fact>
-    </dl></Disclosure>}
     {!graduated && economics && <dl className={styles.facts}>
       <Fact label="Projected sales at graduation">{amount(economics.curveMemeReleased)}</Fact>
     </dl>}
   </Card>;
+}
+
+function CoinFeeTotals({ launchId, expected, units, graduated }: Readonly<{
+  launchId: string; expected: ExpectedDeployment | null; units: FeeUnits; graduated: boolean;
+}>) {
+  // The Fees tab shares the creator panel's public query and only mounts when selected.
+  const read = useCreatorRewards(launchId, expected, true, false);
+  const fees = read.data?.rewards;
+  const failed = read.isError || (fees && (fees.coin !== units.coinType || fees.quote !== units.quoteType));
+  return <FeeDestinations rewards={fees} units={units} graduated={graduated} fetching={read.isFetching}
+    retry={failed ? () => void read.refetch() : undefined} />;
 }
 
 type FeeProjection = Awaited<ReturnType<typeof import("./read-launch-policy.ts").readLaunchPolicy>>;
@@ -627,14 +643,16 @@ function LaunchFeeRoutes({ view, share }: Readonly<{ view: View; share: bigint |
 function LaunchHistory({ view }: Readonly<{ view: View }>) {
   const { curve, inputs, amount, fresh, identity } = view;
   if (!curve || !inputs) return null;
-  return <section aria-label="Launch history"><Disclosure title="Launch history">
+  return <section aria-label="Launch history" className={styles.launchHistory}>
+    <h3 className={styles.splitTitle}>Launch history</h3>
     <dl className={styles.facts}>
+      {curve.launch.migration && <Fact label="Graduated"><DateStamp at={curve.launch.migration.timestampMs} label="graduation date" /></Fact>}
       {inputs.graduationTarget !== null ? <Fact label="Graduation target">{amount(inputs.graduationTarget)}</Fact> : null}
       {inputs.virtualQuote !== null ? <Fact label="Virtual liquidity">{amount(inputs.virtualQuote)}</Fact> : null}
-      <Fact label="Raise allocation">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact>
+      <Fact label="Funds raised">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact>
       {fresh ? <><Fact label={`Curve trading fee (${identity.quoteSymbol})`}>{bpsPercent(fresh.quoteFeeBps)}</Fact><Fact label={`Curve trading fee (${identity.symbol})`}>{bpsPercent(fresh.memeFeeBps)}</Fact></> : null}
     </dl>
-  </Disclosure></section>;
+  </section>;
 }
 
 function TermsCard({ view }: Readonly<{ view: View }>) {
@@ -652,16 +670,14 @@ function TermsCard({ view }: Readonly<{ view: View }>) {
 }
 
 function AboutCard({ details, view }: Readonly<{ details: LaunchPageDetails | null; view: View }>) {
-  const { curve } = view;
-  if (!details?.tagline && !curve && !details?.cover) return null;
-  return (
-    <div className={styles.projectDescription}>
-      {details?.tagline && <p className={styles.tagline}>{details.tagline}</p>}
-      {curve?.launch.metadata?.description && curve.launch.metadata.description.trim() !== details?.tagline.trim() &&
-        <p className={styles.note}>{curve.launch.metadata.description}</p>}
-      {view.lifecycle === "migrated" && <LaunchHistory view={view} />}
-    </div>
-  );
+  const tagline = details?.tagline.trim();
+  const description = view.curve?.launch.metadata?.description?.trim();
+  if (!tagline && !description) return null;
+  return <section className={styles.projectDescription}>
+    <h3 className={styles.splitTitle}>About {view.identity.name || view.identity.symbol}</h3>
+    {tagline && <p className={styles.tagline}>{tagline}</p>}
+    {description && description !== tagline && <p>{description}</p>}
+  </section>;
 }
 
 function AboutLinks({ links }: Readonly<{ links: LaunchPageDetails["links"] }>) {
@@ -1471,7 +1487,6 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, showTheses, checkpoint } = coinPageMarket(page, view);
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
-  const [history, setHistory] = useState<HTMLDivElement | null>(null);
   const charted = showMarket && !marketOffline && slots.chart != null;
   return <div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
@@ -1484,7 +1499,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
             <CoinMarket key={marketKey} creator={creator} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
               identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
               chart={charted ? slot("chart") : null}
-              activity={marketOffline ? null : <HistoryTarget value={history}><TradingActivity page={page} coinType={view.identity.coinType} slots={slots} slot={slot} anchored={activityAnchored} /></HistoryTarget>}
+              activity={marketOffline ? null : <TradingActivity page={page} coinType={view.identity.coinType} slots={slots} slot={slot} anchored={activityAnchored} />}
             />
           </CoinPriceCurrencyProvider>
         ) : null}
@@ -1494,8 +1509,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
             {showMarket && fees}
           </>} />
         <div className={styles.details} id="coin-details" tabIndex={-1}>
-          <CoinDetails key={page.launchId} launchId={page.launchId} poolFees={creator} view={view} graduated={graduated} details={details} />
-          <div className={styles.claimHistory} ref={setHistory} />
+          <CoinDetails expected={expected} key={page.launchId} launchId={page.launchId} poolFees={creator} view={view} graduated={graduated} details={details} />
           {showTheses && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
           {!showMarket && fees}
         </div>

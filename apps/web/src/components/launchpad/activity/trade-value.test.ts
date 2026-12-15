@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compactTradeValue } from "./trade-value.ts";
+import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
 
 test("whole quotes stay legible without rounding a non-zero fill to zero", () => {
   const value = (n: bigint) => compactTradeValue({ n, scale: 9 }, "SUI");

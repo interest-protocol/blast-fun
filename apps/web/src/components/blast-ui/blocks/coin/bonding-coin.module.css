@@ -1326,7 +1326,10 @@
 .splitTitle, .projectDescription { margin: var(--blast-space-6) 0 0; }
 .splitTitle { font-size: 1rem; line-height: 1.375rem; font-weight: 650; }
 .projectDescription { display: grid; gap: .75rem; font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
-.projectDescription p { margin: 0; font-size: inherit; }
+.launchHistory, .projectDescription { border-top: 1px solid var(--hair); padding-block-start: 1.25rem; margin-block-start: 1.5rem; }
+.launchHistory .splitTitle, .projectDescription .splitTitle { margin: 0; color: var(--ink); }
+.detailPanel .launchHistory .facts { margin-block: 1rem 0; }
+.projectDescription p { margin: 0; max-width: 62ch; font-size: .9375rem; line-height: 1.5; color: var(--ink-2); white-space: pre-line; }
 .detailPanel .facts { gap: .875rem; }
 .detailPanel .facts > div { flex-wrap: wrap; gap: .25rem .75rem; }
 .detailPanel .facts dt, .detailPanel .facts dd { font-size: .9375rem; line-height: 1.375rem; }
@@ -1387,8 +1390,6 @@
 .marketChart:has([data-empty-history]):has(.emptyVenue) .marketStats:has([data-market-fact="DEX"]:only-child),
 .market:has([data-empty-history]) > .card:has([data-empty-trades]):not(:has(.vestingTabs)) { display: none; }
 
-.claimHistory:empty { display: none; }
-.claimHistory { max-block-size: min(30rem, 55dvh); overflow: auto; }
 
 .supplyAmount { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .detailPanel .facts dd > button { max-inline-size: 100%; }

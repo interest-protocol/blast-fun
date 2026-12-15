@@ -26,12 +26,11 @@ export function HolderResults({ data, supply, suiNames, isPending, isError, obse
   // Only a first-read failure replaces the table. Preserve a previous snapshot across retries.
   if (!data) return <p role="status">Holders could not load. {recovery}</p>;
   return <>
-    {isError && !moreFailed && <p role="status">Holders delayed. Showing the last update. {recovery}</p>}
     <HoldersTape decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} nowMs={data.as_of.timestamp_ms} stale={isError}
     emptyNote="No holders reported." />
     {more && <div ref={end} className={styles.holdersEnd} aria-hidden="true" />}
-    {(loadingMore || moreFailed) && <div className={styles.historyEnd}>
-      {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">More holders couldn’t load. {recovery}</p>}
+    {(loadingMore || isError) && <div className={styles.historyEnd}>
+      {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">{moreFailed ? "More holders couldn’t load." : "Holders delayed. Showing the last update."} {recovery}</p>}
     </div>}
   </>;
 }

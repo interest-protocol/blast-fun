@@ -959,6 +959,22 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-dev-vested` | Dev vested | both |
 | `coin-dev-transferred` | Dev transferred | both |
 
+### FeeDestinations
+
+[blocks/coin/FeeDestinations.tsx](blocks/coin/FeeDestinations.tsx) · examples [blocks/coin/FeeDestinations.example.tsx](blocks/coin/FeeDestinations.example.tsx) · `/dev/ui#blocks/coin/FeeDestinations`
+
+Cumulative trading fees, excluding the separate one-off creation charge.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-fees-fetching` | Loading totals | both |
+| `coin-fees-retry` | Retry totals | both |
+| `coin-fees-allocated` | Where fees went | both |
+| `coin-fees-before-pool` | Curve only | both |
+| `coin-fees-waiting` | No trades yet | both |
+| `coin-fees-partial` | Pool read pending | both |
+| `coin-fees-missing-unit` | Missing token precision | both |
+
 ### FeeSummary
 
 [blocks/coin/FeeSummary.tsx](blocks/coin/FeeSummary.tsx) · examples [blocks/coin/FeeSummary.example.tsx](blocks/coin/FeeSummary.example.tsx) · `/dev/ui#blocks/coin/FeeSummary`

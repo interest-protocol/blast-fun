@@ -170,6 +170,13 @@ test("a row shows its address, time, exact and display amounts, and an explorer 
   assert.doesNotMatch(missingUnits, /117000000000|300000000\b|21500000000|Inspect full FROGGY amount/);
 });
 
+test("a linked coin trade stays marked without exposing intervening reward claims", () => {
+  const html = render({ compact: true, anchor: "326274000:1:1:0" });
+  assert.match(html, /id="activity-326274000:1:1:0"[^>]*aria-current="true"/);
+  assert.ok(html.includes(`id="${COIN_FIXTURE.launchId}-activity-link"`));
+  assert.doesNotMatch(html, /activity-326150000:1:1:0|Rewards &amp; history|Link to event|Events, newest first/);
+});
+
 test("each row is a durable link; a linked record is marked and the newest activity is one link away", () => {
   const html = render({ anchor: "325910100:0:1:1" });
   assert.ok(html.includes(`href="/coin/${COIN_FIXTURE.launchId}?activity=325910100:0:1:1"`));
@@ -644,7 +651,7 @@ test("durable links preserve the requested record without reviving Flow or perma
   const html = render({ compact: true, anchor: "325874009:1:3:0" });
   assert.doesNotMatch(text(html), /Flow|Refresh activity/);
   assert.match(html, /id="activity-325874009:1:3:0"/);
-  assert.match(text(html), /Showing the linked event and earlier activity/);
+  assert.match(text(html), /Latest trades/);
 });
 
 test("recent trades show only a matched curve sell’s return, including two fills by one unnamed wallet at the same time", async (t) => {

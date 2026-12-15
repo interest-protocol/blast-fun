@@ -84,7 +84,7 @@ export function coinPageRoutes(): Route[] {
       const page = rewrite(coinScreenFixture(lifecycleOf(coin)), coinRewrites(coin));
       const transfer = {
         read: { kind: "coin", page },
-        details: { tagline: `${coin.name} on the stub`, links: [], cover: null },
+        details: { tagline: "", links: [], cover: null },
         // The blast-infra origin the browser reads the plot, the tape and the holders through.
         // Null here is what made the page say "Launch activity couldn't load": without an origin
         // the slot is Unavailable by design, never empty.

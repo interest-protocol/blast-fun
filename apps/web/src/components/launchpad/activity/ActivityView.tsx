@@ -1,7 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { HistoryMore } from "#web/components/blast-ui/blocks/coin/HistoryMore.tsx";
-import { HistoryTarget } from "./history-target.ts";
-import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import Link from "next/link";
@@ -14,10 +12,8 @@ import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx"
 import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { ActivityAmount, CompactTradeList, CompactTradeRow, Transaction, useTradeInspector, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
 import { WalletAddress } from "./WalletAddress";
-import { createPortal } from "react-dom";
-import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
-import { compactTradeValue } from "./trade-value.ts";
+import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
 import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
 import { recordedTradeUsd } from "../chart/last-trade-usd";
 import { usePublishWalletSellReturns } from "./wallet-trades";
@@ -354,14 +350,16 @@ function LinkNote({ id, launchId, anchor, shown, unavailable }: Readonly<{ id: s
   );
 }
 
-function LaunchActivity({ props, eventsOnly = false }: Readonly<{ props: ActivityViewProps; eventsOnly?: boolean }>) {
-  const { launchId, activity, units, explorer, anchor, pending } = props;
+function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
+  const { launchId, units, explorer, anchor, pending, compact } = props;
+  const source = props.activity;
+  const activity = compact && source.view ? { ...source, view: { ...source.view, rows: source.view.rows.filter(isActivityTrade) } } : source;
   const link = (position: string) => `/coin/${launchId}?activity=${position}`;
   const columns: DataTableColumn<ActivityRow>[] = [
-    { header: "Event", cell: eventLabel },
+    { header: compact ? "Trade" : "Event", cell: eventLabel },
     {
       header: "Date",
-      cell: (row) => <DateStamp at={row.timestampMs} href={link(row.position)} className={styles.link} label="Link to event" />,
+      cell: (row) => <DateStamp at={row.timestampMs} href={link(row.position)} className={styles.link} label={compact ? "Link to trade" : "Link to event"} />,
     },
     { header: "Where", cell: sourceLabel },
     { header: "Address", cell: (row) => row.actor ? <WalletAddress address={row.actor} row={row} label="address"><code className={styles.mono}>{shortId(row.actor)}</code></WalletAddress> : <Address address={null} /> },
@@ -370,8 +368,11 @@ function LaunchActivity({ props, eventsOnly = false }: Readonly<{ props: Activit
   ];
   return (
     <section className={styles.section} aria-labelledby={`${launchId}-launch-activity`}>
-      <h3 className={styles.heading} id={`${launchId}-launch-activity`}>{eventsOnly ? "Events" : "Launch activity"}</h3>
-      {anchor ? (
+      <h3 className={styles.heading} id={`${launchId}-launch-activity`}>{compact ? "Trades" : "Launch activity"}</h3>
+      {anchor && compact ? <p className={styles.note} id={`${launchId}-activity-link`}>
+        {activity.view && !activity.view.rows.some(row => row.position === anchor) && "Linked trade unavailable. "}
+        <Link className={styles.link} href={`/coin/${launchId}`} prefetch={false}>Latest trades</Link>
+      </p> : anchor ? (
         <LinkNote
           id={`${launchId}-activity-link`}
           launchId={launchId}
@@ -395,14 +396,14 @@ function LaunchActivity({ props, eventsOnly = false }: Readonly<{ props: Activit
           ) : (
             <div className={styles.body}>
 
-              {eventsOnly && view.rows.every(isActivityTrade) ? <EmptyState compact title="No events in this period" /> : <DataTable
-                caption={eventsOnly ? "Events, newest first" : "Launch activity, newest first"}
+              <DataTable
+                caption={compact ? "Trades" : "Launch activity, newest first"}
                 columns={columns}
-                rows={eventsOnly ? view.rows.filter(row => !isActivityTrade(row)) : view.rows}
+                rows={view.rows}
                 rowKey={(row) => row.position}
                 rowAnchor={(row) => ({ id: `activity-${row.position}`, current: row.position === anchor })}
-              />}
-              <More view={view} failed={activity.moreFailed} pending={pending === "more-activity"} subject="activity" onMore={props.onMoreActivity} />
+              />
+              <More view={view} failed={activity.moreFailed} pending={pending === "more-activity"} subject={compact ? "trades" : "activity"} onMore={props.onMoreActivity} />
             </div>
           )
         }
@@ -422,7 +423,7 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
     return <>
       <LaunchActivity props={props} />
       {(display.kind === "unavailable" || (display.kind === "rows" && display.stale)) &&
-        <KitButton variant="line" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Refresh activity</KitButton>}
+        <KitButton variant="line" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Retry</KitButton>}
     </>;
   }
   const { flow, window, units, pending } = props;
@@ -470,8 +471,6 @@ function useTradePaging(props: ActivityViewProps, cursor: string | null | undefi
 
 function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
   const filter = useState(true);
-  const hydrated = useHydrated();
-  const target = useContext(HistoryTarget);
   const display = listDisplay(props.activity);
   const page = display.kind === "rows" ? display : null;
   const tape = props.tape;
@@ -488,9 +487,6 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
       entering={tape?.recent.entering} slide={tape?.recent.slide} hold={hold} filter={props.smallTradeFilter ?? filter} />
     {!reading && <HistoryMore load={cursor ? load : undefined} disabled={!!props.pending}
       loading={props.pending === "more-activity"} label="Loading trades" retry={failed ? "Retry older trades" : undefined} />}
-    {hydrated && target && createPortal(<Disclosure title="Rewards & history">
-      <LaunchActivity props={props} eventsOnly />
-    </Disclosure>, target)}
   </>;
 }
 

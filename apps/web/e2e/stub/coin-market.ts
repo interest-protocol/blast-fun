@@ -15,6 +15,7 @@ import { HOME_HOLDERS_DEFAULT, type HomeHoldersPage } from "@blast/core/modules/
 import { activityCursor } from "../../../../packages/core/src/modules/launchpad-contract/activity.ts";
 import { decodeCursor, encodeCursor } from "../../../../packages/core/src/modules/launchpad-contract/cursor.ts";
 import { classifiedActivityBody, venueTradesBody } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
+import { launchRewardsBody } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/rewards-fixtures.ts";
 import { candleFixtureBody } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/chart-fixtures.ts";
 import { COIN_FIXTURE, curvePoolBody, venuePoolBody, wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { launchIdOf, type BoardCoin } from "./board.ts";
@@ -83,6 +84,12 @@ function rebind(cursor: string | null, from: string, to: string) {
   return cursor ? encodeCursor(activityCursor(to), [], decodeCursor(cursor, activityCursor(from)).tie) : null;
 }
 
+function launchRewards(request: RouteRequest): Response {
+  const coin = coinByLaunch(request, request.params.launchId ?? "");
+  if (!coin) return json({}, 404);
+  return json(forCoin(launchRewardsBody(coin.lane === "graduated" ? "migrated" : "live", Date.now(), 1_000), coin));
+}
+
 function launchActivity(request: RouteRequest): Response {
   const coin = coinByLaunch(request, request.params.launchId ?? "");
   if (!coin) return json({ error: { code: "not_found", message: "Unknown launch" } }, 404);
@@ -145,6 +152,7 @@ export function coinMarketRoutes(): Route[] {
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool", handle: pool },
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool/candles", handle: poolCandles },
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool/trades", handle: poolTrades },
+    { method: "GET", path: "/internal/public-read/api/v1/market/launches/:launchId/rewards", handle: launchRewards },
     { method: "GET", path: "/internal/public-read/api/v1/market/launches/:launchId/activity", handle: launchActivity },
   ];
 }

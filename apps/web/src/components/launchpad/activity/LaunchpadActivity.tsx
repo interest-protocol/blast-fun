@@ -197,11 +197,11 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const stopKeeping = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (scrolled.current) return;
-    const target = linkTarget(launchId, anchor, state);
+    const target = linkTarget(launchId, anchor, state, compact);
     if (target === null) return;
     scrolled.current = true;
     stopKeeping.current = keepAnchorInView(browserAnchorPorts(target));
-  }, [launchId, anchor, state, feed]);
+  }, [launchId, anchor, state, feed, compact]);
   useEffect(() => () => stopKeeping.current?.(), []);
 
   return (

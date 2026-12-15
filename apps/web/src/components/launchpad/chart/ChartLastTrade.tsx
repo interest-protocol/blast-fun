@@ -4,7 +4,7 @@ import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { SolidActivity, type SolidCue } from "../activity/SolidActivity.tsx";
 import { solidLarge } from "../activity/solid-event.ts";
-import { compactTradeValue } from "../activity/trade-value.ts";
+import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";

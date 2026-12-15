@@ -21,7 +21,7 @@ test("phone thesis sheet validates evidence and keeps the unsent draft when canc
   assert.equal(await link.getAttribute("aria-invalid"), "true");
   await link.fill("https://example.org/research");
   assert.notEqual(await link.getAttribute("aria-invalid"), "true");
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
   await page.getByText("Source 1 · example.org", { exact: true }).waitFor();
   await button(/^Disclosure/).click();
   const consent = page.getByRole("checkbox", { name: /Share the wallet/ });
@@ -45,7 +45,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const panel = activity.locator('[data-activity-panel="trades"]');
     const rows = panel.locator('[aria-label="Recent trades"] > li');
     await rows.nth(24).waitFor({ state: "attached" });
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     const chart = page.locator('[class*="marketChart"]').first();
     assert.equal(await chart.evaluate(e => getComputedStyle(e, "::before").backgroundImage), "none");
     const box = await panel.boundingBox();
@@ -150,4 +150,21 @@ test("an open receipt pauses history loading and the timestamp links back to the
   await link.click();
   await page.locator('[id="activity-' + position + '"][aria-current="true"]').first().waitFor({ state: "attached" });
   assert.equal(await panel.getByText("Flow", { exact: true }).count(), 0);
+});
+
+test("signed-out fees show both assets, distributions and actual burns without a reward feed", async t => {
+  const { page } = await openHome(t, { frame: "phone", path });
+  const details = page.getByRole("region", { name: "Coin details" });
+  await details.getByText("Sold on the curve", { exact: true }).waitFor();
+  await details.getByRole("heading", { name: "Launch history" }).waitFor();
+  assert.equal(await details.getByText("August on the stub").count(), 0);
+  await page.getByRole("tab", { name: /^Trades/ }).click();
+  await details.getByRole("tab", { name: "Fees", exact: true }).click();
+  const totals = details.getByRole("region", { name: "Fee allocation" });
+  await totals.getByText("0.5 SUI", { exact: true }).waitFor();
+  assert.match(await totals.innerText(), /1,000 AUG/);
+  assert.match(await totals.innerText(), /Holders\s*27%\s*0\.135 SUI/);
+  assert.match(await totals.innerText(), /Spent on buybacks\s*0\.04 SUI\s*Burned\s*30 AUG/);
+  assert.equal(await page.getByText(/Rewards & history|Events, newest first|^Events$/).count(), 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
 });

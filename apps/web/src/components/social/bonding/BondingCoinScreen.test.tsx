@@ -60,7 +60,13 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.doesNotMatch(doc.body.textContent!, /to graduate|Locked forever|Graduates to|Starting liquidity/);
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch progress"]'), null);
-  assert.equal(doc.querySelector('[aria-label="Launch history"] button')?.getAttribute("aria-expanded"), "false");
+  const history = doc.querySelector('[aria-label="Launch history"]')!;
+  assert.match(history.textContent!, /Launch history.*Graduated.*Graduation target/);
+  assert.ok(history.querySelector(":scope > dl"));
+  assert.equal(history.querySelector("details, h3 button, :scope > button[aria-expanded]"), null);
+  const supply = doc.querySelector('[data-kind="supply"]')!;
+  assert.match(supply.textContent!, /Sold on the curve/);
+  assert.doesNotMatch(supply.textContent!, /Curve sales|Rewards & history/);
 });
 
 test("the post-quantum badge opens the coin publication transaction and keeps the known-deployer mark", () => {
