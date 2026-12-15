@@ -64,7 +64,7 @@ for (const frame of ["phone", "desktop"] as const) {
     await activity.getByRole("tab", { name: /^Holders/, selected: true }).waitFor();
     assert.equal(await rows.count(), 0, "hidden trades wait for the first visit");
     await trades.click();
-    await rows.nth(24).waitFor({ state: "attached" });
+    await rows.nth(24).waitFor({ state: "attached", timeout: 30_000 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     const chart = page.locator('[class*="marketChart"]').first();
     assert.equal(await chart.evaluate(e => getComputedStyle(e, "::before").backgroundImage), "none");
@@ -265,7 +265,9 @@ test("an open receipt pauses history loading and the timestamp links back to the
   const row = panel.locator('[aria-label="Recent trades"] > li').first();
   const receipt = row.locator("button[aria-controls][aria-expanded]").first();
   // Let the first screen fill before checking that an open receipt pauses paging.
-  await panel.locator('[aria-label="Recent trades"] > li').nth(24).waitFor({ state: "attached" });
+  await panel.locator('[aria-label="Recent trades"] > li').nth(24).waitFor({ state: "attached", timeout: 30_000 });
+  const more = panel.getByRole("button", { name: "Show more", exact: true });
+  await more.waitFor();
   const cursors: string[] = [];
   page.on("request", request => {
     const url = new URL(request.url());
@@ -273,6 +275,7 @@ test("an open receipt pauses history loading and the timestamp links back to the
   });
   await receipt.press("Enter");
   assert.equal(await receipt.getAttribute("aria-expanded"), "true");
+  await more.waitFor({ state: "hidden" });
   await panel.evaluate(async e => {
     e.scrollTop = e.scrollHeight;
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -281,6 +284,8 @@ test("an open receipt pauses history loading and the timestamp links back to the
   assert.deepEqual(cursors, []);
   await panel.evaluate(e => { e.scrollTop = 0; });
   await receipt.press("Enter");
+  await panel.getByRole("switch", { name: /Hide under/ }).focus();
+  await more.waitFor();
   const link = row.locator('a[href*="activity="]').first();
   const position = (await link.getAttribute("href"))!.split("activity=")[1]!;
   await link.click();

@@ -770,12 +770,12 @@
 .holderDetails { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem 1rem; padding-block-end: .75rem; font-size: .8125rem; color: var(--ink-2); overflow-wrap: anywhere; }
 .holderDetails strong { white-space: nowrap; color: var(--ink); }
 .holderDetails a { color: var(--pink-text); }
-.holderGrid.tapeHead .cRank { text-align: center; padding-inline-end: .875rem; }
+.holderGrid.tapeHead .cRank { text-align: center; padding-inline-end: .75rem; }
 .holderGrid .rank button {
-  display: grid; grid-template-columns: minmax(0, 1fr) .875rem; gap: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) .75rem; gap: 0;
   padding-inline: 0; inline-size: 2.75rem; font: inherit; color: var(--ink-2);
 }
-.holderGrid .rank button svg { width: .875rem; height: .875rem; color: var(--muted); }
+.holderGrid .rank button svg { width: .75rem; height: .75rem; color: var(--muted); }
 .holderGrid .rank button[aria-expanded="true"] svg { rotate: 90deg; }
 @container (max-width: 48rem) {
   .holderGrid { grid-template-columns: 2.75rem minmax(0, 1fr) 4rem 5rem; gap: .25rem; padding-inline: 0; }
