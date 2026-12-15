@@ -139,6 +139,14 @@ function SwitchPreviewProvider({ account, privy, signingOut, children }: Readonl
   return <HeaderWalletPreview value={visible ? preview : undefined}>{children}</HeaderWalletPreview>;
 }
 
+function delayAccount(account: ReturnType<typeof useSessionAccount>, signingOut: boolean) {
+  return {
+    accountId: account.account?.account_id,
+    retryAccount: account.status === "error" ? account.refresh : undefined,
+    pending: signingOut || account.status === "loading" || account.status === "error",
+  };
+}
+
 function SocialSessionViewer({ children, accountSeed, candidate }: SessionContent & { candidate?: SwitchCandidate }) {
   const privy = useActivePrivySession();
   useRestorePrivyWallet(privy.ready && privy.authenticated ? privy.user?.wallet : undefined);
@@ -201,12 +209,7 @@ function SocialSessionViewer({ children, accountSeed, candidate }: SessionConten
     return attempt;
   }, [end, keepAccount, privyLogout]);
   const viewer = socialViewerProps(privy, account, privy.walletActive);
-  const delayDialog = useTransactionDelay({
-    accountId: account.account?.account_id,
-    getAccessToken: viewer.getAccessToken,
-    retryAccount: account.status === "error" ? account.refresh : undefined,
-    pending: signingOut || account.status === "loading" || account.status === "error",
-  });
+  const delayDialog = useTransactionDelay({ ...delayAccount(account, signingOut), getAccessToken: viewer.getAccessToken });
   const leaveWallet = useLeaveWallet();
   const activityEnabled = isAccountActivityEnabled();
   const activitySession = activityEnabled
