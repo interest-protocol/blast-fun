@@ -1,6 +1,7 @@
 import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { PRIVY_PRIMARY_PIN as pin } from "#web/lib/site.ts";
 
 /** Only public account metadata. Reading a wallet never loads signing code. */
 type LinkedAccountLike = Readonly<{
@@ -24,7 +25,6 @@ type UserWithLinkedAccounts = Readonly<{
 
 // Only this pilot account needs the extra check. The public fingerprints select
 // the rollout and the expected key. Blast independently verifies ownership.
-const pin = process.env.NEXT_PUBLIC_PRIVY_PRIMARY_PIN?.split(".");
 const fingerprint = (...values: string[]) => bytesToHex(sha256(utf8ToBytes(JSON.stringify(values))));
 
 export function hasPinnedPrimary(user: UserWithLinkedAccounts | null) {
