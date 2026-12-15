@@ -76,12 +76,10 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false 
     const href = vestingPath(row.schedule_id);
     return <article aria-label={`${symbol} · ${state}`} className={styles.row} data-mixed={assets.size > 1} key={row.schedule_id}>
       <div className={styles.asset}>
-        {onCoin ? <IntentLink className={styles.symbol} href={href}>
-          <LockIcon />{shortAddress(row.schedule_id, 5, 3)}
-        </IntentLink> : <IntentLink className={styles.symbol} href={"/vesting?coin=" + encodeURIComponent(row.coin_type)}>
-          <CoinMark coin={{ key: row.coin_type, coinType: row.coin_type, iconUrl: row.coin_icon_url }} size={34} />
-          {symbol}
-        </IntentLink>}
+        <IntentLink className={styles.symbol} href={onCoin ? href : "/vesting?coin=" + encodeURIComponent(row.coin_type)}>
+          <CoinMark showInitial coin={{ key: row.coin_type, symbol, iconUrl: row.coin_icon_url }} size={34} />
+          {onCoin ? shortAddress(row.schedule_id, 5, 3) : symbol}
+        </IntentLink>
         {!onCoin && assets.size === 1 && <CopyControl size="avatar" value={row.coin_type} aria-label={`Copy ${symbol} coin type`} done="Coin type copied" />}
         <RiskBadge row={row} />
       </div>

@@ -82,6 +82,29 @@ The desktop dock, Profile and Settings share the same music controls.
 | `blast-menu-docked` | Docked phone menu over the account trigger | phone |
 | `blast-menu-anchored` | Desktop menu leaves the page active | desktop |
 
+### CoinArtwork
+
+[CoinArtwork.tsx](CoinArtwork.tsx) · examples [CoinArtwork.example.tsx](CoinArtwork.example.tsx) · `/dev/ui#CoinArtwork`
+
+One image policy and deterministic fallback across every coin surface.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-artwork-logo` | Issuer artwork | both |
+| `coin-artwork-initial` | Export fallback | both |
+
+### CoinMark
+
+[CoinMark.tsx](CoinMark.tsx) · examples [CoinMark.example.tsx](CoinMark.example.tsx) · `/dev/ui#CoinMark`
+
+A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), as the design's `mark` draws them.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-mark-native` | Native SUI | both |
+| `coin-mark-symbol` | Missing artwork | both |
+| `coin-mark-logo` | Coin with artwork | both |
+
 ### CoinMedia
 
 [CoinMedia.tsx](CoinMedia.tsx) · examples [CoinMedia.example.tsx](CoinMedia.example.tsx) · `/dev/ui#CoinMedia`

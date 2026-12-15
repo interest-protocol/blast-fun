@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CoinVestingSummary } from "#web/components/blast-ui/blocks/vesting/CoinVesting.tsx";
+import { VestingList } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
 import { VestingCard } from "#web/components/blast-ui/blocks/vesting/VestingCard.tsx";
 import { row, now } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
 import { JSDOM } from "jsdom";
@@ -31,4 +32,16 @@ test("the public snapshot shows the schedule ID and changes refund and unlock cu
   assert.equal(canceled.querySelector("polyline"), null);
   assert.match(canceled.textContent!, /Refund95K/);
   assert.doesNotMatch(canceled.textContent!, /Next|Ready/);
+});
+
+test("coin rows keep the Home artwork and missing artwork uses the same initial as the share card", () => {
+  const absent = { ...row, coin_icon_url: null };
+  const list = (schedule: typeof row) => JSDOM.fragment(renderToStaticMarkup(
+    <VestingList rows={[schedule]} now={now} wallet={null} hidden={false} onCoin />,
+  ));
+  assert.equal(list(row).querySelector("[data-coin-mark] img")?.getAttribute("src"), row.coin_icon_url);
+  assert.equal(list(absent).querySelector("[data-generated] text")?.textContent, "N");
+  const card = JSDOM.fragment(renderToStaticMarkup(<VestingCard schedule={absent} now={now} symbol="NOVA" />));
+  assert.equal(card.querySelector("g[clip-path] text")?.textContent, "N");
+  assert.ok(Array.from(card.querySelectorAll("image")).every(image => image.getAttribute("href")?.startsWith("data:image/")));
 });

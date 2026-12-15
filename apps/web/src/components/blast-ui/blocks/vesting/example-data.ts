@@ -6,7 +6,7 @@ import { PUBLIC_PREFERRED_COINS } from "#web/components/social/coins/coin-model.
 const address = (digit: string) => "0x" + digit.repeat(64);
 export const row: DirectoryRow = {
   schedule_id: address("1"), coin_type: address("2") + "::nova::NOVA", coin_symbol: "NOVA", coin_name: "Nova",
-  coin_decimals: 6, coin_icon_url: null, creator: address("3"), developer: address("3"), beneficiary: address("4"),
+  coin_decimals: 6, coin_icon_url: "/examples/nova.svg", creator: address("3"), developer: address("3"), beneficiary: address("4"),
   total: "100000000000", released: "5000000000", refunded: "0", refund_recipient: null, cancel_cap_id: null,
   created_timestamp_ms: null, created_digest: null, indexed: true, status: "active",
   terms: { kind: "linear", start_ms: "1796083200000", period_ms: "86400000", cliff_ms: "0", periods: "60" },

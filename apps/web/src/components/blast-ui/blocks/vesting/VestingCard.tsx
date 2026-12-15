@@ -1,5 +1,5 @@
 "use client";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { vestingPath, type PublicVesting } from "@blast/core/modules/vesting/model.ts";
 import { compactVestingAmount } from "#web/components/vesting/amount-display.ts";
@@ -9,7 +9,13 @@ import { artworkColors as c, pnlPaint as ink } from "../../artwork-colors.ts";
 import { CopyIcon } from "../../Icons.tsx";
 import { QrCode } from "../../QrCode.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
+import { CoinInitial } from "../../CoinArtwork.tsx";
+import { IdentityGradient } from "../../IdentityGradient.tsx";
+import { coinArtworkIdentity } from "../../coin-artwork-identity.ts";
+import { coinBrand } from "../../coin-brand.ts";
+import { coinLogoUrl, useCoinImages } from "../../coin-images.ts";
+import { prepareCoinIcon } from "../../social-card-icon.ts";
+import { ScheduleIcon } from "../../kit/icons.tsx";
 import { ShareIcon } from "../profile/identity-actions.tsx";
 import { KitSheet, KitSheetPopup, KitSheetHeader } from "../../kit/KitSheet.tsx";
 import { KitDialogPopup, KitDialogHeader } from "../../kit/KitDialog.tsx";
@@ -49,8 +55,48 @@ function ReleaseCurve({ schedule, now }: Pick<Props, "schedule" | "now">) {
   </g>;
 }
 
+// Draw the same self-contained image in the dialog and in the downloaded file.
+function useCardLogo(schedule: PublicVesting, open = true) {
+  const images = useCoinImages();
+  const brand = coinBrand(schedule.coin_type);
+  const source = open ? brand?.src ?? coinLogoUrl(schedule.coin_icon_url, schedule.coin_type, images.failed) : undefined;
+  const [icon, setIcon] = useState<{ source: string; png?: string }>();
+  useEffect(() => {
+    if (!source) return;
+    let active = true;
+    void prepareCoinIcon(source).then(png => {
+      if (active) setIcon({ source, png });
+    });
+    return () => { active = false; };
+  }, [source]);
+  return { shape: brand?.shape, png: icon?.source === source ? icon?.png : undefined, pending: !!source && icon?.source !== source };
+}
+
+type Logo = ReturnType<typeof useCardLogo>;
+
+function CardCoin({ logo, type, symbol }: { logo: Logo; type: string; symbol: string }) {
+  const clip = useId();
+  const inset = logo.shape === "glyph" ? 12 : 0;
+  return <g transform="translate(44 130)">
+    <defs><clipPath id={clip}><rect width="80" height="80" rx={logo.shape ? 40 : 22} /></clipPath></defs>
+    <g clipPath={`url(#${clip})`}>
+      {logo.png ? <image href={logo.png} x={inset} y={inset} width={80 - inset * 2} height={80 - inset * 2}
+        preserveAspectRatio={inset ? "xMidYMid meet" : "xMidYMid slice"} /> :
+        <g transform="scale(80)">
+          <IdentityGradient identity={coinArtworkIdentity(type, type)} />
+          <CoinInitial symbol={symbol} />
+        </g>}
+    </g>
+  </g>;
+}
+
 /** Export only public facts. The image is a dated snapshot, the link opens the live object. */
-export function VestingCard({ schedule: s, now, symbol, art }: Props & { art?: React.Ref<SVGSVGElement> }) {
+export function VestingCard(props: Props) {
+  const logo = useCardLogo(props.schedule);
+  return <VestingArtwork {...props} logo={logo} />;
+}
+
+function VestingArtwork({ schedule: s, now, symbol, art, logo }: Props & { art?: React.Ref<SVGSVGElement>; logo: Logo }) {
   const url = SITE_ORIGIN + vestingPath(s.schedule_id);
   const amount = (n: string | bigint | undefined) => n === undefined ? "—" : compactVestingAmount(n, s.coin_decimals);
   const a = directoryAmounts(s, now);
@@ -73,8 +119,8 @@ export function VestingCard({ schedule: s, now, symbol, art }: Props & { art?: R
     <image href={field} width="1200" height="675" />
     <text x="1156" y="82" textAnchor="end" fill={tint} fontSize="36" fontWeight="800">{state}</text>
     <ReleaseCurve schedule={s} now={now} />
-    <g transform="translate(40 145) scale(2.85)" color={ink.pink}><LockIcon /></g>
-    <text x="114" y="189" fontSize={Math.min(36, 475 / ticker.length)} fontWeight="800">
+    <CardCoin logo={logo} type={s.coin_type} symbol={symbol} />
+    <text x="146" y="183" fontSize={Math.min(36, 420 / ticker.length)} fontWeight="800">
       {ticker}<tspan dx="18" fill={ink.subtle} fontSize="29">Vesting{term && ticker.length <= 10 ? " · " + duration(term.total) : ""}</tspan>
     </text>
     <text x="36" y="373" fontSize={Math.min(186, 775 / total.length)} letterSpacing="-.04em"
@@ -91,6 +137,7 @@ export function VestingCard({ schedule: s, now, symbol, art }: Props & { art?: R
     </text>
     <text x="922" y="633" textAnchor="end" fontSize="23" fill={ink.subtle}>{stamp} UTC</text>
     {url.length <= 213 && <g transform="translate(961 418)">
+      <rect x="-7" y="-7" width="209" height="209" rx="22" fill={ink.white} />
       <QrCode value={url} label="Public vesting link" size={195} />
       <text x="97.5" y="228" textAnchor="middle" fill={ink.label} fontSize="23">Verify on Blast</text>
     </g>}
@@ -111,6 +158,7 @@ export function VestingShare(props: Props) {
   const Popup = phone ? KitSheetPopup : KitDialogPopup;
   const Heading = phone ? KitSheetHeader : KitDialogHeader;
   const [open, setOpen] = useState(false);
+  const logo = useCardLogo(props.schedule, open);
   const [feedback, setFeedback] = useState("");
   const [manualCopy, setManualCopy] = useState(false);
   const ref = useRef<SVGSVGElement>(null);
@@ -135,10 +183,10 @@ export function VestingShare(props: Props) {
     <KitSheet open={open} onOpenChange={setOpen}>
       <Popup className={styles.popup}>
       <Heading title="Share vesting" />
-      <VestingCard {...props} art={ref} />
+      <VestingArtwork {...props} art={ref} logo={logo} />
       <div className={styles.actions}>
         <KitButton variant="primary" size="lg" icon={<CopyIcon />} onClick={() => void share(false)}>Copy link</KitButton>
-        <KitButton size="lg" icon={<ScheduleIcon name="ready" />} onClick={() => void share(true)}>Save PNG</KitButton>
+        <KitButton size="lg" disabled={logo.pending} loading={logo.pending} loadingLabel="Loading coin icon" icon={<ScheduleIcon name="ready" />} onClick={() => void share(true)}>Save PNG</KitButton>
       </div>
       <div className={styles.feedback} role="status">{feedback}</div>
       {manualCopy && <div className={styles.url}>{url}</div>}

@@ -64,7 +64,7 @@ export function DetailChart({
           {schedule.status === "active" ? (
             <span>● Unlocked to date</span>
           ) : null}
-          <span>┄ Original projection</span>
+          <span>━ Original projection</span>
           {next && !continuous ? <span>○ Next release</span> : null}
         </div>
       </div>
@@ -80,7 +80,7 @@ export function DetailChart({
         <div
           className={styles.chart}
           role="img"
-          aria-label={`Cumulative ${continuous ? "continuous" : "stepped"} release projection in ${unit}. Dashed line: original schedule. ${schedule.status === "active" ? "Solid line and dot: unlocked to date and current time." : "Schedule has ended; the projection does not represent future payouts."} ${continuous ? "Schedule dates are listed below." : "Exact data is available in View all releases below."}`}
+          aria-label={`Cumulative ${continuous ? "continuous" : "stepped"} release projection in ${unit}. Line shows the original schedule. ${schedule.status === "active" ? "Highlighted line and dot show unlocked tokens and current time." : "Schedule has ended; the projection does not represent future payouts."} ${continuous ? "Schedule dates are listed below." : "Exact data is available in View all releases below."}`}
         >
           <ClientOnly>
             <SchedulePlot schedule={schedule} now={now} />

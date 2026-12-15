@@ -8,10 +8,12 @@ import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
+import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { LockIcon, PlusIcon, ScheduleIcon, SearchIcon, WalletIcon } from "#web/components/blast-ui/kit/icons.tsx";
+import { LockIcon, PlusIcon, ScheduleIcon, SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { VestingFilters } from "#web/components/blast-ui/blocks/vesting/VestingFilters.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { VestingList } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
@@ -25,7 +27,8 @@ import { useDirectory, useReleaseClock } from "#web/components/vesting/use-direc
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import styles from "#web/components/vesting/VestingHub.module.css";
 
-const modes = [{ value: "mine", label: "My vestings", icon: <WalletIcon /> }, { value: "explore", label: "Explore", icon: <SearchIcon className={styles.searchIcon} /> }] as const;
+const modes = ["mine", "explore"] as const;
+const modeNames = { mine: "My vestings", explore: "Explore" };
 const filters = [{ value: "receiving", label: "Receiving" }, { value: "created", label: "Created" }, { value: "history", label: "History" }] as const;
 
 export function VestingHub({ query, view }: Readonly<{ query: string; view: string }>) {
@@ -37,7 +40,7 @@ export function VestingHub({ query, view }: Readonly<{ query: string; view: stri
   const filter = view === "created" || view === "history" ? view : "receiving";
   return <div className={styles.page}>
     <PageHeader title="Vesting" actions={<KitButtonLink href="/vesting/new" size="lg" variant="primary" icon={<PlusIcon />} aria-label="Create vesting">Create</KitButtonLink>} />
-    <Seg aria-label="Vesting" items={modes} size="lg" value={mode} onValueChange={value => router.push("/vesting?view=" + value)} />
+    <UnderlineTabs label="Vesting" tabs={modes} tab={mode} names={modeNames} onTab={value => router.push("/vesting?view=" + value)} />
     <div className={`card ${fade.surface} ${styles.content}`}>
       {mode === "explore" ? <Explore key={query} query={query} wallet={wallet ?? null} /> :
         viewer.sessionPending ? <PendingPanel label="Restoring session" /> :
@@ -121,7 +124,10 @@ function Explore({ query, wallet }: Readonly<{ query: string; wallet: string | n
         <div className={styles.summary} role="status">
           <span>{visible.length}{visible.length !== rows.length && " / " + rows.length}{read.hasNextPage ? " loaded" : visible.length === 1 ? " schedule" : " schedules"}</span>
           {summary && visible.length > 1 && <>
-            <strong>{first.coin_symbol ?? first.coin_type.split("::").at(-1)}</strong>
+            <span>
+              <CoinMark showInitial size={22} coin={{ key: first.coin_type, symbol: first.coin_symbol ?? first.coin_type.split("::").at(-1), iconUrl: first.coin_icon_url }} />
+              <strong>{first.coin_symbol ?? first.coin_type.split("::").at(-1)}</strong>
+            </span>
             <span title="Locked" aria-label="Locked" role="group"><LockIcon />{compactVestingAmount(summary.locked, first.coin_decimals)}</span>
             <span title="Ready" aria-label="Ready" role="group"><ScheduleIcon name="ready" />{compactVestingAmount(summary.ready, first.coin_decimals)}</span>
           </>}

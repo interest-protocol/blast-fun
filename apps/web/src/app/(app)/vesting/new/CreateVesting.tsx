@@ -3,7 +3,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
-import { SelectField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { AnimatePresence, domAnimation, LazyMotion, m, useIsPresent } from "motion/react";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
@@ -453,7 +453,7 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
         onClick={() => setOpen(true)}
         type="button"
       >
-        {coin ? <CoinIdentity coin={coin} /> : <span>Select coin</span>}
+        {coin ? <CoinIdentity showInitial coin={coin} /> : <span>Select coin</span>}
 
       </DisclosureButton>
       <FieldError form={form} field="coin" />
@@ -477,7 +477,7 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
   return (
     <>
       <label htmlFor="vesting-total">Amount to lock</label>
-      <div className={createStyles.amountField}>
+      <FieldGroup size="lg" className={createStyles.amountField}>
         <TextField
           {...fieldProps(form, "total")}
           autoComplete="off"
@@ -489,7 +489,7 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
         <span>
           {coin?.metadataAvailable === false ? "atoms" : coin?.symbol}
         </span>
-      </div>
+      </FieldGroup>
       <div className={createStyles.amountFooter}>
         <AvailableBalance form={form} />{" "}
         <div className={createStyles.portions} aria-label="Amount shortcuts">

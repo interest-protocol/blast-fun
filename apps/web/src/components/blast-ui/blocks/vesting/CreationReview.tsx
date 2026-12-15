@@ -92,7 +92,7 @@ function ReviewBody({ review }: Readonly<{ review: CreationReviewState }>) {
     <div className={styles.content} ref={content}>
     <div className={styles.asset}>
       <div className={styles.coinIdentity}>
-        <CoinMark coin={coin} size={44} />
+        <CoinMark showInitial coin={coin} size={44} />
         <div><strong>{coin.symbol}</strong>{coin.name !== coin.symbol ? <span>{coin.name}</span> : null}</div>
       </div>
       <p className={styles.amount}>{reviewVestingAmount(intent.total, decimals)} <span className={styles.amountSymbol}>{coin.symbol}</span></p>

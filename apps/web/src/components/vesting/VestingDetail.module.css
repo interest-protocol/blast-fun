@@ -533,5 +533,5 @@
 @media (max-width: 380px) {
   .beneficiary > div > span:first-child { font-size: .875rem; }
   .beneficiary .identifier > button + button { display: none; }
-  .beneficiary .shortIdentifier { text-decoration: underline dotted var(--muted); text-underline-offset: .25em; }
+  .beneficiary .shortIdentifier { text-decoration: underline solid var(--muted); text-underline-offset: .25em; }
 }

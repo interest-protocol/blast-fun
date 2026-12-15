@@ -1,6 +1,13 @@
 .page {
   max-width: 70rem;
 }
+.page > :global([data-page-head]) {
+  padding-block: .75rem;
+}
+.page > :global([data-page-head]) h1 {
+  font-size: clamp(1.5rem, 5vw, 1.75rem);
+  line-height: 1.15;
+}
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 21.25rem;
@@ -76,25 +83,9 @@
 .coinSelect > span {
   min-width: 0;
 }
-.amountField {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding-right: 0.5rem;
-  border: 1px solid var(--hair-2);
-  border-radius: var(--rd-m);
-  background: var(--field);
-  min-width: 0;
-}
-.amountField:focus-within {
-  box-shadow: var(--focus);
-}
 .section .amountField input {
   height: 3.5rem;
-  border: 0;
-  background: transparent;
   font: 550 1.5625rem var(--display);
-  box-shadow: none;
 }
 .amountField > span {
   color: var(--muted);
@@ -250,6 +241,9 @@
   color: var(--muted);
 }
 .summaryAmount {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
   font: 600 2rem/1.25 var(--display);
   letter-spacing: -1px;
   margin-top: 1.5rem;

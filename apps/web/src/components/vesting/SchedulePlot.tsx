@@ -48,7 +48,7 @@ export function ReleasePlot({
   const model = useMemo(() => {
     const projection = scheduleLines(data.projection, stepped);
     const unlocked = scheduleLines(data.unlocked, stepped);
-    const build = (points: readonly Point[], dashed: boolean): ChartSeries => ({
+    const build = (points: readonly Point[], projected: boolean): ChartSeries => ({
       type: "Line",
       data: chartData(
         points.map((point) => ({
@@ -57,8 +57,8 @@ export function ReleasePlot({
         })),
       ),
       options: {
-        color: "var(--pink-ink)",
-        lineStyle: dashed ? 2 : 0,
+        color: projected && data.current ? "var(--muted)" : "var(--pink-ink)",
+        lineStyle: 0,
         lineType: stepped ? 1 : 0,
         lastValueVisible: false,
         priceLineVisible: false,
@@ -105,7 +105,7 @@ export function ReleasePlot({
               x: top.x,
               y: Math.min(top.y, bottom.y),
               height: Math.abs(top.y - bottom.y),
-              kind,
+              kind: data.current ? kind : "preview",
             });
           }
         });

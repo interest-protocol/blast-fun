@@ -272,6 +272,7 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
       <header className={detailStyles.header}>
         <div className={styles.identity}>
           <CoinMark
+            showInitial
             coin={{
               key: schedule.coin_type,
               coinType: schedule.coin_type,
@@ -761,7 +762,7 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
       <div className={detailStyles.review}>
         {attempt?.action !== "close" && <>
           <div className={detailStyles.payout}>
-            <CoinMark coin={{ key: schedule.coin_type, coinType: schedule.coin_type, symbol: view.symbol, iconUrl: schedule.coin_icon_url }} size={55} />
+            <CoinMark showInitial coin={{ key: schedule.coin_type, coinType: schedule.coin_type, symbol: view.symbol, iconUrl: schedule.coin_icon_url }} size={55} />
             <div>
               <span>{wallet.wallet === schedule.beneficiary ? "You receive" : "Recipient gets"}</span>
               <strong>{amounts ? <LiveAmount view={view} part="releasable" label="beneficiary payout" compact={false} /> : "—"}</strong>

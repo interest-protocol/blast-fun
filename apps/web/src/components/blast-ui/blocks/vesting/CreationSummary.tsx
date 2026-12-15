@@ -1,3 +1,4 @@
+import { CoinMark } from "../../CoinMark.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import {
@@ -88,6 +89,7 @@ export function LiveSummary({
         <span>Sui Mainnet · All times UTC</span>
       </div>
       <div className={createStyles.summaryAmount}>
+        {coin && <CoinMark showInitial coin={coin} size={34} />}
         <SummaryAmount compact={summary.compact} exact={summary.totalLabel} />
       </div>
       <p>Locked in full at creation</p>

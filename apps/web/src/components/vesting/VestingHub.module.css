@@ -10,13 +10,12 @@
 
 .summary > span { display: inline-flex; gap: .375rem; align-items: center; }
 .summary > span:first-child, .summary > span:last-child:not(:has(svg)) { color: var(--muted); }
-.summary svg { width: 1rem; height: 1rem; }
+.summary > span > svg { width: 1rem; height: 1rem; }
 .summary > span:last-child:has(svg) { color: var(--up); }
 @media (pointer: coarse) {
   .summary > button { min-height: 2.75rem; }
 }
 
-.searchIcon { width: 1rem; height: 1rem; }
 @media (max-width: 760px) {
   .content { gap: .75rem; }
   .summary { font-size: .8125rem; gap: .375rem .625rem; }
