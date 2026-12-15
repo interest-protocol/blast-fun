@@ -31,6 +31,11 @@ function resolveQuery(term: string, query: string, lastCoin: string | null) {
   return symbol.toLowerCase() === query.toLowerCase() ? symbol : null;
 }
 
+// Only enroll symbols that can be used unambiguously in a direct swap.
+export function supportsDirectSwap(symbol: string) {
+  return ticker.test(symbol) && resolveQuery(symbol, symbol, null) === symbol;
+}
+
 // A trade preview must have a single unambiguous side, asset, unit and amount.
 // Parse the original words independently of the model, including all qualifiers.
 function trade(text: string, candidate: z.infer<typeof proposal>, lastCoin: string | null): Plan {

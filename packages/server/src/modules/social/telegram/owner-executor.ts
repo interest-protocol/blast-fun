@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 
-import { autoConfig, maxAutoLifetimeMs } from "./auto-config.ts";
+import { autoConfig, maxAutoLifetimeMs, sameTerms } from "./auto-config.ts";
 import type { BotReply } from "./bot.ts";
+import { supportsDirectSwap } from "./chat/intent.ts";
 import type { TelegramConfig } from "./config.ts";
 import { TradeRefusal } from "./execution-review.ts";
 import { autoBuyCommand, matchesAutoBuy } from "./owner-auto.ts";
@@ -37,6 +38,7 @@ export async function armOwnerAuto(
   const appId = env.PRIVY_APP_ID;
   const appSecret = env.PRIVY_APP_SECRET;
   if (!initial || !grant || !client || !appId || !appSecret || !secret || !did ||
+      (grant.terms && !supportsDirectSwap(grant.coinType.split("::")[2])) ||
       !config.ownerBuy || grant.coinType !== config.ownerBuy.coinType ||
       grant.launchId !== config.ownerBuy.launchId || config.ownerAccountId !== initial.accountId ||
       initial.telegramId !== env.BLAST_TELEGRAM_TRIAL_IDS?.trim() ||
@@ -49,8 +51,8 @@ export async function armOwnerAuto(
   const signingKey = authorizationKey(secret);
   const provider = createProvider({ appId, appSecret });
   const projection = createWalletProjection(pool, config.clientId);
-  const store = createOwnerBuyStore(pool, config.clientId, config);
-  const buy = createOwnerBuy(baseUrl, config.ownerBuy, "auto");
+  const target = config.ownerBuy;
+  const store = createOwnerBuyStore(pool, config.clientId, config, grant);
   const mandate = grant;
   const owner = initial;
   const { address, expiresAtMs } = grant;
@@ -68,9 +70,16 @@ export async function armOwnerAuto(
       await active(owner) && Date.now() < deadline;
   }
 
-  async function execute(update: unknown, link: TelegramLink): Promise<BotReply> {
-    const order = autoBuyCommand(update, link, startedAtMs);
-    if (!order || link.accountId !== owner.accountId || link.address !== owner.address ||
+  async function currentWallet(link: TelegramLink) {
+    if (link.grantId !== owner.grantId || link.accountId !== owner.accountId ||
+        link.telegramId !== owner.telegramId || link.address !== owner.address ||
+        !await verify(expiresAtMs)) return null;
+    return address;
+  }
+
+  async function execute(update: unknown, link: TelegramLink, requested: string): Promise<BotReply> {
+    const order = autoBuyCommand(update, link, startedAtMs, mandate);
+    if (!order || order.amount !== requested || link.accountId !== owner.accountId || link.address !== owner.address ||
         link.telegramId !== owner.telegramId || link.grantId !== owner.grantId) {
       return { text: "No trade. Auto accepts only a fresh direct message for the configured buy." };
     }
@@ -85,11 +94,13 @@ export async function armOwnerAuto(
       if (!await verify(deadline)) refuse();
       const publish = await projection.begin(owner);
       if (!publish || !await publish(ownerDid, address)) refuse();
+      const buy = createOwnerBuy(baseUrl, target, "auto", order.amount, mandate.terms);
       const quote = await buy.quote();
-      if (!matchesAutoBuy(quote, mandate)) refuse();
+      if (!matchesAutoBuy(quote, mandate, order.amount)) refuse();
       const request = await store.requestForAuto(owner, order.updateId, address);
       if (!request) refuse();
       const intent: OwnerBuyIntent = {
+        ...(mandate.terms && { terms: mandate.terms }),
         approved: true, id: request.id, walletId, walletAddress: address, mainAddress: owner.address,
         launchId: quote.launchId, coinType: quote.coinType, amount: quote.amount, output: quote.output,
         minimum: quote.minimum, slippageBps: quote.slippageBps, expiresAtMs: deadline,
@@ -101,7 +112,8 @@ export async function armOwnerAuto(
         if (!await verify(deadline)) return false;
         const saved = await store.prepared(owner, request.id);
         return saved?.digest === prepared.digest && saved.intent.walletAddress === address &&
-          saved.intent.walletId === walletId && Date.now() < deadline;
+          saved.intent.walletId === walletId && saved.intent.amount === order.amount &&
+          sameTerms(saved.intent.terms, mandate.terms) && Date.now() < deadline;
       });
       const signed = await signer.signTransaction(Buffer.from(prepared.bytes, "base64"));
       const result = await buy.submit(intent, digest, signed.signature, async (rebuilt) => {
@@ -110,7 +122,16 @@ export async function armOwnerAuto(
         return store.claim(owner, request.id, rebuilt, deadline);
       }, deadline);
       if (result.status === "confirmed") {
-        return { text: `Bought ${buy.symbol} with 0.001 SUI from your AI wallet.\n${digest}` };
+        return {
+          text: [
+            "✓  Swap confirmed · Sui mainnet",
+            "",
+            result.receipt.amount + " SUI → " + result.receipt.output + " " + buy.symbol,
+            "AI wallet · Checkpoint " + result.receipt.checkpoint,
+            "",
+            "https://suiscan.xyz/mainnet/tx/" + digest,
+          ].join("\n"),
+        };
       }
       if (result.status === "submitted") return { text: "Submitted. Confirmation pending. Do not retry.\n" + digest };
       return { text: "Buy failed. Auto stopped.\n" + digest };
@@ -121,5 +142,9 @@ export async function armOwnerAuto(
     }
   }
 
-  return { execute, startedAtMs, expiresAtMs };
+  async function ready(link: TelegramLink) {
+    return !attempted && !!await currentWallet(link) && await store.canRequestAuto(link) && !attempted;
+  }
+
+  return { execute, currentWallet, ready, startedAtMs, expiresAtMs, terms: grant.terms };
 }

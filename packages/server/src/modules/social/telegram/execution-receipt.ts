@@ -38,6 +38,11 @@ function net(event: SuiClientTypes.Event, trade: ExpectedTrade) {
     return null;
   if (trade.side === "buy") {
     const p = launchpadEventBcs.Bought.parse(event.bcs);
+    if (trade.maxQuoteFeeBps !== undefined) {
+      const quoteFee = p.protocol_quote_fee + p.creator_quote_fee;
+      if (p.protocol_meme_fee !== 0n || p.creator_meme_fee !== 0n ||
+          quoteFee * 10_000n > trade.amount * trade.maxQuoteFeeBps) return null;
+    }
     if (
       p.launch_id !== trade.launchId ||
       p.quote_in !== trade.amount ||
@@ -145,6 +150,8 @@ export async function reconcileExecution(
   client: SuiGrpcClient,
   order: ReviewedOrder,
   decimals: number,
+  maxQuoteFeeBps?: bigint,
+  approvedBuyCap?: bigint,
 ): Promise<Outcome> {
   if (
     order.mode !== "live" ||
@@ -154,5 +161,5 @@ export async function reconcileExecution(
   ) {
     throw new TypeError("Expected a submitted live order.");
   }
-  return reconcile(client, order.digest, expectedTrade(order, decimals), "once");
+  return reconcile(client, order.digest, { ...expectedTrade(order, decimals, approvedBuyCap), maxQuoteFeeBps }, "once");
 }
