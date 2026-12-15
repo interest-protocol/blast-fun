@@ -1,12 +1,12 @@
-import { coreCoin, justOneSui } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { CREATE_TEST_SUI_QUOTE_TYPE, createQuoteOf } from "@blast/core/web/contracts/create.ts";
 
 /** Display aliases belong to an exact asset, never to a copied ticker. */
 export function coinDisplay(coinType: string, symbol: string, name: string, network = "mainnet") {
-  const one = network === "mainnet" && justOneSui(coinType);
-  if (one) return { symbol: one.symbol, name: one.name };
+  const alias = network === "mainnet" && coinDisplayAlias(coinType);
+  if (alias) return { symbol: alias.symbol, name: alias.name };
   try {
     if (network === "mainnet" && normalizeStructTag(coinType) === normalizeStructTag(CREATE_TEST_SUI_QUOTE_TYPE))
       return { symbol: "TSUI", name: "Test SUI" };

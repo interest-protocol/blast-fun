@@ -1,4 +1,5 @@
 "use client";
+import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import clsx from "clsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -80,7 +81,7 @@ export function VestingOverview({ nowMs, embedded = false, hidden = false, alloc
   const available = claimableHoldings && fresh ? receiving.filter(row => isClaimable(row, nowMs, claim.wallet.wallet)) : [];
   const availableIds = new Set(available.map(row => row.schedule_id));
   const rows = tab === "Receiving" ? receiving.filter(row => !availableIds.has(row.schedule_id)) : walletRows(read.data, tab);
-  const list = useHoldingSearch(rows, row => `${row.coin_name ?? ""} ${row.coin_symbol ?? ""} ${row.coin_type} ${row.schedule_id}`, "public-vestings");
+  const list = useHoldingSearch(rows, scheduleSearch, "public-vestings");
   const inspectRecipient: InspectRecipient = (schedule, trigger) => {
     setRecipient({ value: schedule.beneficiary, trigger });
     setRecipientOpen(true);
@@ -156,13 +157,18 @@ function PublicScheduleLookup() {
   </details>;
 }
 
+function scheduleSearch(row: PublicVesting) {
+  const alias = coinDisplayAlias(row.coin_type);
+  return `${alias?.name ?? ""} ${alias?.symbol ?? ""} ${row.coin_name ?? ""} ${row.coin_symbol ?? ""} ${row.coin_type} ${row.schedule_id}`;
+}
+
 function isClaimable(schedule: PublicVesting, nowMs: number, wallet: string | null) {
   return schedule.beneficiary === wallet && (overviewSchedule(schedule, nowMs, false).balances.available ?? 0n) > 0n;
 }
 
 function AvailableClaims({ claim, fresh, hidden, holdings, nowMs, schedules }: Readonly<{ claim: ReturnType<typeof useOverviewClaim>; fresh: boolean; hidden: boolean; holdings: ClaimableHoldings; nowMs: number; schedules: readonly PublicVesting[] }>) {
   const heading = useId();
-  const list = useHoldingSearch(schedules, row => `${row.coin_name ?? ""} ${row.coin_symbol ?? ""} ${row.coin_type} ${row.schedule_id}`, "claimable-public-vestings");
+  const list = useHoldingSearch(schedules, scheduleSearch, "claimable-public-vestings");
   const empty = holdings.known && !holdings.hasRows && schedules.length === 0 && fresh && !claim.wallet.walletLoading;
   return <section aria-labelledby={heading} className={overviewStyles.availableClaims}>
     <h3 id={heading}>Available to claim</h3>

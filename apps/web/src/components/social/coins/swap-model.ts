@@ -3,7 +3,7 @@ import type { TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
 import { EMPTY_TRADE_AMOUNT, tradeSide, tradeTicketCta, type TradeTicketCta, type TradeAmount } from "../trade/trade-ticket.ts";
 import { atomsToField } from "#web/components/social/trade/trade-ticket.ts";
 import { isRecord } from "../social-api.ts";
-import { CORE_COINS, blastV1Coin, coinNameMatches, coinPriority, justOneSui, coreCoin, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { CORE_COINS, blastV1Coin, coinNameMatches, coinPriority, coinDisplayAlias, coreCoin, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { amtExact, divideExact, exactDecimal, fixedExact, groupDigits, pxNumExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
 import { atomsValue, dollarsText, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
@@ -42,7 +42,7 @@ export function fullName(coin: Pick<WalletCoinView, "key" | "name">): string {
 
 /** A coin a trade can name that the Blast wallet does not hold (the picker's list, a sale page's coin): no atoms, no value. */
 export function tradableCoinView(coin: SocialTradeCoin): WalletCoinView {
-  const listed = blastV1Coin(coin.coin_type) ?? justOneSui(coin.coin_type);
+  const listed = blastV1Coin(coin.coin_type) ?? coinDisplayAlias(coin.coin_type);
   return {
     key: coin.presale_id ?? coin.coin_type,
     coinType: coin.coin_type,

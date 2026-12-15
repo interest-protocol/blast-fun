@@ -1,4 +1,4 @@
-import { justOneSui } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
@@ -30,12 +30,12 @@ export async function resolveVestingCoin(
   const preferred = PUBLIC_PREFERRED_COINS.find(
     (coin) => coin.coinType === coinType,
   );
-  const one = justOneSui(coinType);
+  const alias = coinDisplayAlias(coinType);
   return {
     key: preferred?.key ?? coinType,
     coinType,
-    symbol: one?.symbol || meta?.symbol || coinType.split("::").at(-1)!,
-    name: (meta && one?.name) || meta?.name || "Metadata unavailable · atomic units",
+    symbol: alias?.symbol || meta?.symbol || coinType.split("::").at(-1)!,
+    name: (meta && alias?.name) || meta?.name || "Metadata unavailable · atomic units",
     decimals: meta?.decimals ?? 0,
     metadataAvailable: meta !== null,
     atoms,

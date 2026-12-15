@@ -1,4 +1,4 @@
-import { justOneSui } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { vestingAmounts, type PublicVesting } from "@blast/core/modules/vesting/model.ts";
 import { exactAmount } from "./detail-format";
@@ -31,10 +31,10 @@ export function overviewSchedule(schedule: PublicVesting, nowMs: number, hidden:
   const progressText = hundredths === null ? "Unlocked amount unavailable"
     : hundredths === 0n && amounts!.vested > 0n ? "<0.01% unlocked"
       : `${Number(hundredths) / 100}% unlocked`;
-  const one = justOneSui(schedule.coin_type);
+  const alias = coinDisplayAlias(schedule.coin_type);
   return {
-    symbol: one?.symbol ?? schedule.coin_symbol ?? schedule.coin_type.split("::").at(-1) ?? "coin",
-    name: one?.name ?? schedule.coin_name ?? schedule.coin_symbol ?? schedule.coin_type.split("::").at(-1) ?? "Vesting",
+    symbol: alias?.symbol ?? schedule.coin_symbol ?? schedule.coin_type.split("::").at(-1) ?? "coin",
+    name: alias?.name ?? schedule.coin_name ?? schedule.coin_symbol ?? schedule.coin_type.split("::").at(-1) ?? "Vesting",
     state: scheduleState(schedule, now),
     available: amount(amounts?.releasable),
     allocated: amount(schedule.total),
