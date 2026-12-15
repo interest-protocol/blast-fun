@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 
 import styles from "./RouteFeedback.module.css";
 
-const RouteFeedbackContext = createContext<((href: string) => void) | null>(null);
+const RouteFeedbackContext = createContext<((href: string, symbol?: string) => void) | null>(null);
 const ABANDONED_NAVIGATION_MS = 15_000;
 
 export function RouteFeedback({ children, onBegin }: Readonly<{ children: ReactNode; onBegin?: (pathname: string) => void }>) {
@@ -13,12 +13,12 @@ export function RouteFeedback({ children, onBegin }: Readonly<{ children: ReactN
   const notify = useRef(onBegin);
   useLayoutEffect(() => { notify.current = onBegin; }, [onBegin]);
   const pathname = usePathname();
-  const [pendingFrom, setPendingFrom] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ from: string; symbol?: string } | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
   const clear = useCallback(() => {
     window.clearTimeout(timer.current);
-    setPendingFrom(null);
+    setPending(null);
   }, []);
 
   useEffect(() => {
@@ -29,15 +29,15 @@ export function RouteFeedback({ children, onBegin }: Readonly<{ children: ReactN
     };
   }, [clear]);
 
-  if (pendingFrom !== null && pendingFrom !== pathname) setPendingFrom(null);
+  if (pending && pending.from !== pathname) setPending(null);
 
-  const begin = useCallback((href: string) => {
+  const begin = useCallback((href: string, symbol?: string) => {
     const destination = new URL(href, window.location.href);
     if (destination.origin !== window.location.origin) return;
     if (destination.pathname === window.location.pathname) return clear();
 
     window.clearTimeout(timer.current);
-    setPendingFrom(window.location.pathname);
+    setPending({ from: window.location.pathname, symbol });
     notify.current?.(destination.pathname);
     timer.current = window.setTimeout(clear, ABANDONED_NAVIGATION_MS);
   }, [clear]);
@@ -45,13 +45,16 @@ export function RouteFeedback({ children, onBegin }: Readonly<{ children: ReactN
   return (
     <RouteFeedbackContext value={begin}>
       {children}
-      {pendingFrom !== null && pendingFrom === pathname ? (
-        <div className={styles.progress} data-route-feedback="" role="status">
-          <span className="sr-only">Opening page</span>
-        </div>
-      ) : null}
+      {pending && pending.from === pathname && <OpeningPage symbol={pending.symbol} />}
     </RouteFeedbackContext>
   );
+}
+
+export function OpeningPage({ symbol }: Readonly<{ symbol?: string }>) {
+  return <div className={styles.progress} data-route-feedback="" role="status">
+    {symbol ? <span className={styles.destination}>Opening <bdi>{symbol}</bdi>…</span>
+      : <span className="sr-only">Opening page</span>}
+  </div>;
 }
 
 export function useRouteFeedback() {

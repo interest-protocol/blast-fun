@@ -91,7 +91,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
   return (
     <div className={clsx("k-row lr2", styles.row, arrived)}>
       <TradeFlash pop={pop} />
-      <Link aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
+      <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
       <span className={styles.tile}>
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified ? <span className={styles.verified}><VerifiedMark href={coin.href} size="s" tip /></span> : null}

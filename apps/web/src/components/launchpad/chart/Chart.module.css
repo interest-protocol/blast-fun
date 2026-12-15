@@ -198,6 +198,16 @@
   pointer-events: auto;
 }
 
+.alertCard.intervalStatus {
+  box-sizing: border-box;
+  max-inline-size: calc(100% - 1rem);
+  position: absolute;
+  inset-block-start: .5rem;
+  inset-inline-start: .5rem;
+  z-index: 2;
+  pointer-events: none;
+}
+
 .source {
   display: grid;
   gap: 8px;

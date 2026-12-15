@@ -715,6 +715,30 @@ function useChartTraders(keepContext: boolean) {
   return { traders, creator, allVenues };
 }
 
+function canKeepInterval(view: ChartViewControls, previous: ChartViewControls) {
+  const { source } = view;
+  return !view.geometry && loadingBars(view)
+    && view.controls.range === previous.controls.range
+    && source.curvePoolKey === previous.source.curvePoolKey && view.venuePoolKey === previous.venuePoolKey
+    && source.symbol === previous.source.symbol && view.marketCap === previous.marketCap
+    && (view.quoteUsd === null) === (previous.quoteUsd === null)
+    && !view.sources.some(({ section }) => section?.state === "unavailable");
+}
+
+// A manual interval choice has two independent states until history arrives:
+// the selected controls and the last plotted interval. Automatic changes skip this.
+function useIntervalTransition(view: ChartViewControls) {
+  const [previous, setPrevious] = useState<ChartViewControls | null>(null);
+  const retained = previous && canKeepInterval(view, previous) ? previous : null;
+  if (previous && !retained) setPrevious(null);
+  const choose = (next: ChartControls) => {
+    const sameRange = next.range === view.controls.range && next.interval !== view.controls.interval;
+    setPrevious(sameRange && view.geometry && !view.sources.some(({ section }) => isBehind(section)) ? view : sameRange ? retained : null);
+    view.onControls(next);
+  };
+  return { retained, choose };
+}
+
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const coin = useContext(ChartCoin);
   const phone = usePhoneLayout();
@@ -723,11 +747,12 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
+  const { retained, choose } = useIntervalTransition(view);
   return <><PortalHost value={expanded}><ChartStudies view={view}>
     <CompactChartFrame head={<>
       <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
-        <CompactFilters view={view} ranges={ranges} phone={phone} />
+        <CompactFilters view={{ ...view, onControls: choose }} ranges={ranges} phone={phone} />
         {pageRanges && <PriceCurrencySelect />}
         {pageRanges && <ExpandChartButton expanded={!!expanded} trigger={trigger} toggle={toggle} phone={phone} />}
         {/* Held while the bars load, so the row never shifts when they arrive. */}
@@ -735,9 +760,10 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
       </div>
     </>} footer={<CoinReturnStrip active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <ShowDevTrades value={creator?.on ?? true}>
-      <LaunchMarks><CompactChartBody view={view} traders={traders.on} /></LaunchMarks>
+      <LaunchMarks><CompactChartBody view={retained ? { ...retained, latestAvailable: false } : view} traders={traders.on} /></LaunchMarks>
     </ShowDevTrades>
-    <CompactStatus view={view} />
+    {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}
+      state="refreshing" switching={{ from: retained.controls.interval, to: view.controls.interval }} /> : <CompactStatus view={view} />}
   </CompactChartFrame></ChartStudies></PortalHost>
     {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
       label={source.symbol + " chart"} onClose={closed} />}

@@ -1,7 +1,8 @@
 "use client";
 
 import clsx from "clsx";
-import { useId, type MouseEventHandler, type ReactNode } from "react";
+import { idleCode } from "../idle-code.ts";
+import { useEffect, useId, type MouseEventHandler, type ReactNode } from "react";
 
 import { LoadingIndicator } from "../LoadingIndicator.tsx";
 import { kitSlots } from "./board-slots.ts";
@@ -60,6 +61,7 @@ const AMOUNT_BUTTON_VARIANTS = {
 export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, belowQuote, onClick, onIntent }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
   const warm = wait || disabled || busy ? undefined : onIntent;
+  useEffect(() => signs && warm ? idleCode(warm) : undefined, [signs, warm]);
   const { shown, title, description, hint } = useQuickBuyTip(form, label, tip, wait);
   const button = (
     <ActionButton onFocus={warm} onPointerEnter={warm} focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
@@ -103,7 +105,7 @@ function CardAmount({ amount, coin, busy }: Pick<QuickBuyProps, "amount" | "coin
     {coin === "SUI" ? (
       // A local static mark with a fixed paint size.
       // eslint-disable-next-line @next/next/no-img-element
-      <img alt="" className={styles.payIcon} height={12} src={PAY_COIN_ICON.SUI} width={12} />
+      <img alt="" className={styles.payIcon} decoding="async" loading="lazy" height={12} src={PAY_COIN_ICON.SUI} width={12} />
     ) : coin}
   </span></LoadingIndicator></span>;
 }
