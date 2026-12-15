@@ -32,15 +32,21 @@ test("donation PTB spends native USDC and calls only the pinned campaign", () =>
 test("use the bound payment type and separate worker and verifier signers", () => {
   const pilot = { ...binding, payment: { type: sui(9) + "::eth::ETH", symbol: "ETH", decimals: 8 } };
   assert.equal(donation(pilot, 0n, 10n).getData().commands[0]?.$Intent?.data.type, pilot.payment.type);
-  const sent = dispatch(pilot, sui(3)).getData();
+  const workerCap = "0x" + "a".repeat(64);
+  const verifierCap = "0x" + "b".repeat(64);
+  const sent = dispatch(pilot, workerCap).getData();
+  assert.deepEqual(sent.inputs.map((input) => input.UnresolvedObject?.objectId), [binding.campaignId, workerCap]);
+  assert.deepEqual(sent.commands[0]?.MoveCall?.arguments.map((arg) => arg.$kind === "Input" ? arg.Input : null), [0, 1]);
   assert.equal(sent.sender, binding.worker);
   assert.equal(sent.commands[0]?.MoveCall?.function, "dispatch");
   assert.deepEqual(sent.commands[0]?.MoveCall?.typeArguments, [binding.meme, pilot.payment.type]);
-  const paid = settle(pilot, sui(4), address(1), address(2), new Uint8Array(32).fill(1)).getData();
+  const paid = settle(pilot, verifierCap, address(1), address(2), new Uint8Array(32).fill(1)).getData();
   assert.equal(paid.sender, binding.verifier);
   assert.equal(paid.commands[0]?.MoveCall?.function, "settle");
-  assert.equal(paid.commands[0]?.MoveCall?.arguments.length, 6);
-  assert.throws(() => settle(pilot, sui(4), address(1), address(2), new Uint8Array(32)));
+  assert.deepEqual(paid.inputs.slice(0, 3).map((input) => input.UnresolvedObject?.objectId),
+    [binding.campaignId, verifierCap, binding.registryId]);
+  assert.deepEqual(paid.commands[0]?.MoveCall?.arguments.map((arg) => arg.$kind === "Input" ? arg.Input : null), [0, 1, 2, 3, 4, 5]);
+  assert.throws(() => settle(pilot, verifierCap, address(1), address(2), new Uint8Array(32)));
 });
 
 test("return transfer encodes Wormhole Sui, preserves all recipient bytes and rejects dust", () => {
