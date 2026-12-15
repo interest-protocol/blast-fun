@@ -90,10 +90,10 @@ function ClaimAction(props: ClaimActionProps) {
         </KitButton>
       ) : (
         <ButtonBase
-          {...action}
           aria-busy={busy || undefined}
           aria-disabled={inactive || undefined}
           className={rewardButtonClass(small, quiet)}
+          {...action}
         >
           <LoadingIndicator label={progressLabel} loading={busy}>{done ? progress : <>{leadingIcon}{label}</>}</LoadingIndicator>
         </ButtonBase>
