@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
+import { isAiWalletId } from "@blast/core/lib/privy-adapter/wallet-role.ts";
 import {
   PrivyAdapterError,
   toSafePrivyAdapterError,
@@ -21,6 +22,7 @@ type JsonRecord = Record<string, unknown>;
 export type PrivyOnboardingAdapterOptions = Readonly<{
   appId: string;
   gateway: PrivyProviderGateway;
+  walletCache?: Pick<EmbeddedSuiWalletCache, "get">;
   now?: () => number;
 }>;
 
@@ -157,10 +159,10 @@ function canonicalSuiAddress(value: unknown): string | null {
 
 type WalletPin = Readonly<{ address: string; purpose: "session" | "consent" }>;
 
-function validPinnedWallet(account: JsonRecord, pin: WalletPin, count: number) {
+function validPrimaryWallet(account: JsonRecord, pin: WalletPin | undefined, count: number) {
   // Older single-wallet profiles can lack ownership flags. Only session
   // identification can tolerate absent flags, never consent or ambiguity.
-  if (pin.purpose === "session" && count === 1) {
+  if (pin?.purpose !== "consent" && count === 1) {
     return (
       (account.imported === undefined || account.imported === false) &&
       (account.user_can_sign === undefined || account.user_can_sign === true)
@@ -169,11 +171,12 @@ function validPinnedWallet(account: JsonRecord, pin: WalletPin, count: number) {
   return account.imported === false && account.user_can_sign === true;
 }
 
-function existingSuiWallet(
+async function existingSuiWallet(
+  gateway: Pick<PrivyProviderGateway, "getWallet">,
   user: JsonRecord,
   privyDid: string,
   pin?: WalletPin,
-): EmbeddedSuiWallet | null {
+): Promise<EmbeddedSuiWallet | null> {
   const accounts = user.linked_accounts as unknown[];
   const wallets = accounts.filter(
     (candidate): candidate is JsonRecord =>
@@ -185,27 +188,50 @@ function existingSuiWallet(
   );
   // A separate AI wallet can appear before the main wallet. Never infer the
   // main address from provider order, or create a third wallet on ambiguity.
-  const matches =
-    pin === undefined
-      ? wallets
-      : wallets.filter((wallet) => canonicalSuiAddress(wallet.address) === pin.address);
-  if (matches.length > 1) {
+  if (wallets.length === 0) return null;
+  const matches = wallets.filter((wallet) =>
+    pin ? canonicalSuiAddress(wallet.address) === pin.address : !isAiWalletId(wallet.external_id),
+  );
+  if (matches.length > 1 || (!pin && !matches.length)) {
     throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
   }
   const [account] = matches;
   if (!account) return null;
+  if (isAiWalletId(account.external_id)) {
+    throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
+  }
 
   const address = canonicalSuiAddress(account.address);
   const reference = nonEmptyString(account.id);
   if (
     !address ||
     !reference ||
-    wallets.some((other) => other !== account && other.id === reference)
+    wallets.some((other) => other !== account &&
+      (other.id === reference || canonicalSuiAddress(other.address) === address))
   ) {
     throw new PrivyAdapterError("PROVIDER_RESPONSE_INVALID");
   }
-  if (pin && !validPinnedWallet(account, pin, wallets.length)) {
+  if (!validPrimaryWallet(account, pin, wallets.length)) {
+    if (!pin) throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
     return null;
+  }
+
+  // User inventories can omit external_id. Before trusting a new address or
+  // granting fresh consent, inspect the wallet itself using its immutable ID.
+  if (pin?.purpose !== "session") {
+    const raw = await providerCall(() => gateway.getWallet(reference));
+    const record = z.object({
+      id: z.literal(reference),
+      chain_type: z.literal("sui"),
+      address: z.string(),
+      external_id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).nullish(),
+      imported_at: z.null(),
+      archived_at: z.null().optional(),
+    }).safeParse(raw);
+    if (!record.success || canonicalSuiAddress(record.data.address) !== address ||
+        isAiWalletId(record.data.external_id)) {
+      throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
+    }
   }
 
   return {
@@ -220,9 +246,9 @@ function existingSuiWallet(
 
 function createdSuiWallet(value: unknown, privyDid: string): EmbeddedSuiWallet {
   const parsed = z
-    .object({ chain_type: z.literal("sui"), address: z.unknown(), id: z.unknown() })
+    .object({ chain_type: z.literal("sui"), address: z.unknown(), id: z.unknown(), external_id: z.string().nullish() })
     .safeParse(value);
-  if (!parsed.success) {
+  if (!parsed.success || isAiWalletId(parsed.data.external_id)) {
     throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
   }
   const address = canonicalSuiAddress(parsed.data.address);
@@ -246,6 +272,19 @@ async function providerCall<T>(operation: () => Promise<T>): Promise<T> {
   } catch (error) {
     throw toSafePrivyAdapterError(error);
   }
+}
+
+// A returning user must never get a replacement wallet just because Privy
+// omitted their registered address from the latest inventory.
+async function sessionWallet(
+  user: JsonRecord,
+  did: string,
+  options: PrivyOnboardingAdapterOptions,
+) {
+  const address = await options.walletCache?.get(did);
+  const pin: WalletPin | undefined = address == null ? undefined : { address, purpose: "session" };
+  const wallet = await existingSuiWallet(options.gateway, user, did, pin);
+  return { wallet, registered: pin !== undefined };
 }
 
 export function createPrivyOnboardingAdapter(
@@ -275,14 +314,15 @@ export function createPrivyOnboardingAdapter(
     },
     async verifyXIdentityAndGetExistingWallet(accessToken) {
       const { claims, identity, user } = await verifiedUser(accessToken);
-      const wallet = existingSuiWallet(user, claims.userId);
+      const { wallet } = await sessionWallet(user, claims.userId, options);
       if (!wallet) throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
       return { identity, wallet };
     },
     async verifyXIdentityAndResolveWallet(accessToken) {
       const { claims, identity, user } = await verifiedUser(accessToken);
 
-      const existingWallet = existingSuiWallet(user, claims.userId);
+      const { wallet: existingWallet, registered } = await sessionWallet(user, claims.userId, options);
+      if (registered && !existingWallet) throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
       const wallet =
         existingWallet ??
         createdSuiWallet(
@@ -306,9 +346,7 @@ export function createPrivyOnboardingAdapter(
  * required and no other provider field leaves the adapter.
  */
 export function createPrivySessionVerifier(
-  options: PrivyOnboardingAdapterOptions & {
-    walletCache?: Pick<EmbeddedSuiWalletCache, "get">;
-  },
+  options: PrivyOnboardingAdapterOptions,
 ): PrivySessionVerifier {
   const now = options.now ?? (() => Math.floor(Date.now() / 1_000));
   if (!options.appId) {
@@ -325,12 +363,10 @@ export function createPrivySessionVerifier(
         await providerCall(() => options.gateway.getUser(claims.userId)),
         claims.userId,
       );
-      const address = await options.walletCache?.get(claims.userId);
-      const pin: WalletPin | undefined =
-        address == null ? undefined : { address, purpose: "session" };
+      const { wallet } = await sessionWallet(user, claims.userId, options);
       return {
         privyDid: claims.userId,
-        suiWalletAddress: existingSuiWallet(user, claims.userId, pin)?.address ?? null,
+        suiWalletAddress: wallet?.address ?? null,
       };
     },
   };
@@ -347,7 +383,7 @@ export type EmbeddedSuiWalletResolver = Readonly<{
    * The canonical address of the user's Privy embedded Sui wallet, or null
    * when the user has none. Any login method qualifies: no X account is
    * required. A cached DID never calls Privy; a miss reads
-   * `GET /v1/users/{did}` and caches what it finds. It never creates a
+   * the user and verifies the wallet record before caching. It never creates a
    * wallet. A Privy failure on a miss throws a retryable PrivyAdapterError.
    */
   resolveEmbeddedSuiWallet(privyDid: string): Promise<string | null>;
@@ -358,7 +394,7 @@ export type EmbeddedSuiWalletResolver = Readonly<{
 export function createEmbeddedSuiWalletResolver(
   options: Readonly<{
     cache: EmbeddedSuiWalletCache;
-    gateway: Pick<PrivyProviderGateway, "getUser">;
+    gateway: Pick<PrivyProviderGateway, "getUser" | "getWallet">;
   }>,
 ): EmbeddedSuiWalletResolver {
   async function cachedAddress(privyDid: string) {
@@ -375,7 +411,8 @@ export function createEmbeddedSuiWalletResolver(
 
   async function lookup(privyDid: string, pin?: WalletPin) {
     const user = readUser(await providerCall(() => options.gateway.getUser(privyDid)), privyDid);
-    return existingSuiWallet(user, privyDid, pin)?.address ?? null;
+    const wallet = await existingSuiWallet(options.gateway, user, privyDid, pin);
+    return wallet?.address ?? null;
   }
 
   return Object.freeze({

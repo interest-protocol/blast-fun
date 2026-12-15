@@ -207,6 +207,12 @@ export function createPrivyHttpGateway(options: PrivyHttpGatewayOptions): PrivyP
     getUser(privyDid) {
       return request("users", `/v1/users/${encodeURIComponent(privyDid)}`);
     },
+    getWallet(walletId) {
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(walletId)) {
+        throw new PrivyAdapterError("PROVIDER_RESPONSE_INVALID");
+      }
+      return request("wallets", `/v1/wallets/${walletId}`);
+    },
     createEmbeddedSuiWallet({ chainType, ownerPrivyDid }) {
       const idempotencyKey = createHash("sha256")
         .update(`${appId}\0${ownerPrivyDid}\0${chainType}`)

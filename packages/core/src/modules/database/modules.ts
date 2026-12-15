@@ -187,6 +187,7 @@ export const TABLE_OWNERSHIP = {
     "social_telegram_signal_rules",
     "social_telegram_signal_jobs",
     "social_telegram_wallet_projection",
+    "social_telegram_owner_buy",
     "social_blast_workspaces",
     "social_blast_workspace_writers",
     "social_presale_pins",

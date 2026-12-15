@@ -37,7 +37,7 @@ export { reconcileExecution, type Receipt, type Outcome } from "./execution-rece
 type Markets = ReturnType<typeof createBlastMarket>;
 type WalletSigner = (wallet: BotWallet) => Promise<Signer>;
 const deployment = getBlastDeployment("mainnet");
-const gasBudget = 50_000_000n; // 0.05 SUI maximum for the signed transaction.
+export const gasBudget = 50_000_000n; // 0.05 SUI maximum for the signed transaction.
 
 /** Limit fragmentation and request cost. Never withdraw from an address balance. */
 async function coins(client: SuiGrpcClient, owner: string, coinType: string, required: bigint) {
@@ -64,7 +64,7 @@ async function coins(client: SuiGrpcClient, owner: string, coinType: string, req
   throw new TradeRefusal("Insufficient spendable coin objects for the trade and gas.");
 }
 
-async function build(client: SuiGrpcClient, trade: Trade) {
+export async function prepareTrade(client: SuiGrpcClient, trade: Trade) {
   const {
     side,
     amount,
@@ -177,7 +177,7 @@ export function createExecutionWithClient(
     try {
       checkOrder(order, wallet);
       const trade = await refresh(markets, order);
-      const { bytes, digest } = await build(client, trade);
+      const { bytes, digest } = await prepareTrade(client, trade);
       const authorized = async (persisted?: string) => {
         if (!(await guard(persisted)) || !current(order) || !fresh(trade.market)) {
           throw new TradeRefusal("Review expired or access changed.");
