@@ -463,6 +463,13 @@ test("QSUI checks both IDs on buys and locks and brands only the project feed", 
       [[{ text: "Buy $QSUI on Blast ↗", url: "https://blast.fun/coin/" + QSUI.launch }]]);
     assert.equal(message(posts, now).reply_markup.inline_keyboard[0][0].text, "Open $QSUI ↗");
   }
+  for (const posts of [[post], [post, post], ...lifecycle.map(event => [event])]) {
+    const promo = '<a href="https://blast.fun/">Visit Blast ↗</a>';
+    const text = message(posts, now, "", true).text;
+    assert.ok(text.endsWith(promo));
+    assert.equal(text.split(promo).length, 2);
+    assert.doesNotMatch(message(posts, now).text, /Visit Blast/);
+  }
   const { overlay } = await import("./overlay.ts");
   for (const scene of ["buy", "whale", "gold"] as const) {
     assert.notDeepEqual(overlay(post, scene, undefined, true), overlay(post, scene));
@@ -482,8 +489,8 @@ test("QSUI reuses its Telegram video for buys only, with the Blast caption and n
   }
   assert.equal(buyVideo(post, "qsui-live", "https://example.com/remote.mp4"), undefined);
   const body = message([post], now, "", true);
-  assert.match(body.text, /USD estimates from Blast/);
-  assert.doesNotMatch(message([post], now).text, /USD estimates from Blast/);
+  assert.match(body.text, /USD estimates/);
+  assert.doesNotMatch(message([post], now).text, /USD estimates/);
   const calls: string[] = [];
   const result = await send(destination, body, async (url, init) => {
     calls.push(String(url).split("/").at(-1)!);

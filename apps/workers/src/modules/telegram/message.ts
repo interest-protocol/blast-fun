@@ -112,7 +112,8 @@ export function message(posts: Post[], now: number, buyer = "", qsui = false) {
   const content = trades && !single ? recap(posts, label)
     : posts.map((p) => headline(p, title(p), single)).join("\n\n");
   const extra = single ? details(first, first.trade ? amount(first.trade) : "", buyer) : "";
-  const attribution = qsui && single && first.trade?.usd ? "\n\n<i>USD estimates from Blast</i>" : "";
+  const estimate = single && first.trade?.usd ? "<i>USD estimates</i> · " : "";
+  const attribution = qsui ? `\n\n${estimate}<a href="https://blast.fun/">Visit Blast ↗</a>` : "";
   const links = [...new Map(posts.map((p) => [p.launch, p])).values()].slice(0, 3);
   const date = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
   return {
