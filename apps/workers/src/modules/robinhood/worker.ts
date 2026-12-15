@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 
+import { currentQuote } from "./quotes.ts";
 import { inspectMarket, type Watch } from "./monitor.ts";
 
 export type Observation = Awaited<ReturnType<typeof inspectMarket>> | { step: "unavailable" };
@@ -19,7 +20,15 @@ export function watchMarket(
   return Effect.tryPromise((signal) => inspectMarket(watch, signal)).pipe(
     Effect.timeout(intervalMs),
     Effect.catch(() => Effect.succeed({ step: "unavailable" } as const)),
-    Effect.flatMap(publish),
+    Effect.flatMap((result) => {
+      if (!("buyOnSui" in result) || !result.buyOnSui || !result.buyOnRobinhood) return publish(result);
+      const now = Date.now();
+      return publish({
+        ...result,
+        buyOnSui: currentQuote(result.buyOnSui, now),
+        buyOnRobinhood: currentQuote(result.buyOnRobinhood, now),
+      });
+    }),
     Effect.repeat(Schedule.spaced(intervalMs)),
   );
 }

@@ -4,7 +4,7 @@ import test from "node:test";
 import { contribute, funding, TARGET, USDC } from "@blast/core/modules/robinhood/campaign.ts";
 import { inspectMarket } from "./monitor.ts";
 import { nextStep, type CampaignSnapshot } from "./plan.ts";
-import { evaluate, type Quote } from "./quotes.ts";
+import { currentQuote, evaluate, type Quote } from "./quotes.ts";
 
 const initial: CampaignSnapshot = {
   migrated: true, donated: TARGET, deployment: "absent", bridge: "absent",
@@ -76,4 +76,16 @@ test("watch both directions only after settlement, and respect shutdown", async 
     quotes: async () => assert.fail("unexpected market read") }, controller.signal)).step, "prepare");
   controller.abort();
   await assert.rejects(inspectMarket(watch, controller.signal), { name: "AbortError" });
+});
+
+test("opportunities expire before the next poll and retain exact transferable size", () => {
+  const quote = evaluate(sui, hood, costs, 1000, 100);
+  assert.equal(quote.amount, 10n);
+  assert.equal(quote.coin, sui.coin);
+  assert.equal(quote.validUntilMs, 1051);
+  assert.equal(currentQuote(quote, 1050).status, "opportunity");
+  assert.equal(currentQuote(quote, 1051).status, "stale");
+  assert.equal(currentQuote(quote, 900).status, "stale");
+  const short = evaluate(sui, { ...hood, expiresMs: 1001 }, costs, 1000, 100);
+  assert.equal(currentQuote(short, 1001).status, "stale");
 });

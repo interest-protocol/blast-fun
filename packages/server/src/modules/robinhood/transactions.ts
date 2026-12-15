@@ -46,15 +46,15 @@ function approve(token: string, spender: string, amount: bigint) {
  * Quote delivery for the same recipient chain and 0x00 instructions before simulation.
  */
 export function returnToSui(
-  route: Readonly<{ token: string; manager: string; decimals: number }>,
+  route: Readonly<{ token: string; manager: string; decimals: number; suiDecimals: number }>,
   recipient: string, amount: bigint, deliveryWei: bigint,
 ) {
   addresses(route.token, route.manager);
   if (!SUI_OBJECT_ID_PATTERN.test(recipient) || BigInt(recipient) === 0n ||
       !Number.isInteger(route.decimals) || route.decimals < 0 || route.decimals > 18 ||
-      amount <= 0n || deliveryWei < 0n) throw new RangeError("Invalid transfer");
+      route.decimals !== route.suiDecimals || amount <= 0n || amount >= (1n << 64n) || deliveryWei < 0n) throw new RangeError("Invalid transfer");
   const quantum = 10n ** BigInt(Math.max(0, route.decimals - 8));
-  if (amount % quantum || amount / quantum >= 1n << 64n) throw new RangeError("Unrepresentable amount");
+  if (amount % quantum !== 0n) throw new RangeError("Unrepresentable amount");
   return [
     approve(route.token, route.manager, amount),
     call(route.manager, ntt.encodeFunctionData("transfer", [amount, 21, recipient]), deliveryWei),
@@ -81,8 +81,9 @@ export function seedPosition(seed: Seed, nowSeconds: number) {
   const { token, weth, positionManager, locker, tokenAtoms, wethWei, sqrtPriceX96, deadlineSeconds } = seed;
   addresses(token, weth, positionManager, locker);
   if (!Number.isSafeInteger(nowSeconds) || !Number.isSafeInteger(deadlineSeconds) ||
+      sqrtPriceX96 < 4_295_128_739n || sqrtPriceX96 >= 1461446703485210103287273052203988822378723970342n ||
       deadlineSeconds <= nowSeconds || deadlineSeconds > nowSeconds + 120 ||
-      tokenAtoms <= 0n || wethWei <= 0n || sqrtPriceX96 <= 0n) throw new RangeError("Invalid seed");
+      tokenAtoms <= 0n || wethWei <= 0n) throw new RangeError("Invalid seed");
   const tokenFirst = BigInt(token) < BigInt(weth);
   const [a, b] = tokenFirst ? [token, weth] : [weth, token];
   const [x, y] = tokenFirst ? [tokenAtoms, wethWei] : [wethWei, tokenAtoms];

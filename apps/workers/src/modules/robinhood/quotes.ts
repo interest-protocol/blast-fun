@@ -43,6 +43,16 @@ export function evaluate(buy: Quote, sell: Quote, costs: Costs, now: number, max
   const netUsdc = sell.sellMinUsdc - buy.buyMaxUsdc - expenses;
   return {
     status: netUsdc > costs.bufferUsdc ? "opportunity" : "skip",
+    coin: buy.coin, amount: buy.amount,
+    validUntilMs: Math.min(buy.expiresMs, sell.expiresMs, buy.observedMs + maxAgeMs + 1, sell.observedMs + maxAgeMs + 1),
+    observedMs: Math.max(buy.observedMs, sell.observedMs),
     buy: buy.market, sell: sell.market, netUsdc,
   } as const;
+}
+
+/** Recheck both the observation time and exclusive deadline whenever a result is consumed. */
+export function currentQuote(result: ReturnType<typeof evaluate>, now: number) {
+  if (result.status !== "opportunity" && result.status !== "skip") return result;
+  return Number.isSafeInteger(now) && result.observedMs <= now && now < result.validUntilMs
+    ? result : { status: "stale" } as const;
 }

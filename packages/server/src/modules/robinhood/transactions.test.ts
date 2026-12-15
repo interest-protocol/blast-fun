@@ -26,7 +26,7 @@ test("donation PTB spends native USDC and calls only the pinned campaign", () =>
 });
 
 test("return transfer encodes Wormhole Sui, preserves all recipient bytes and rejects dust", () => {
-  const route = { token: address(1), manager: address(2), decimals: 9 };
+  const route = { token: address(1), manager: address(2), decimals: 9, suiDecimals: 9 };
   const [approval, transfer] = returnToSui(route, sui(3), 500n, 2n);
   assert.equal(approval!.to, route.token);
   assert.equal(transfer!.to, route.manager);
@@ -35,6 +35,8 @@ test("return transfer encodes Wormhole Sui, preserves all recipient bytes and re
   assert.equal(dataSlice(transfer!.data, 0, 4), id("transfer(uint256,uint16,bytes32)").slice(0, 10));
   assert.deepEqual([...abi.decode(["uint256", "uint16", "bytes32"], dataSlice(transfer!.data, 4))], [500n, 21n, sui(3)]);
   assert.throws(() => returnToSui(route, sui(3), 501n, 2n));
+  assert.throws(() => returnToSui(route, sui(3), 18_446_744_073_709_551_620n, 2n));
+  assert.throws(() => returnToSui({ ...route, suiDecimals: 8 }, sui(3), 500n, 2n));
   assert.throws(() => returnToSui(route, sui(0), 500n, 2n));
 });
 
@@ -49,4 +51,6 @@ test("the position goes directly to permanent custody in sorted token order", ()
   ]);
   assert.deepEqual(calls.map((call) => call.to), [seed.weth, seed.token, seed.positionManager, seed.weth, seed.token]);
   assert.throws(() => seedPosition(seed, 101));
+  assert.throws(() => seedPosition({ ...seed, sqrtPriceX96: 1n }, 100));
+  assert.throws(() => seedPosition({ ...seed, sqrtPriceX96: 1461446703485210103287273052203988822378723970342n }, 100));
 });

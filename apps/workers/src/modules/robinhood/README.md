@@ -12,10 +12,11 @@ Its inputs must come from independently verified reads before any operational us
   bridge sequences and destination receipts before retrying. Unknown broadcasts stay pending.
 - A sealed authority requires independently verified code and control on both chains.
   A manager address alone is insufficient. Verify the pool and permanent position custody
-  before releasing the service fee. No refund or withdrawal is proposed.
+  before releasing the service fee. Verify ownerOf directly because a direct NFT mint
+  can skip the receiver callback. No refund or withdrawal is proposed.
 - Quote both venues for the same transferable amount. Include adverse price impact,
   fees, conservative USD conversion bounds and the cost of returning inventory.
-  An opportunity is only a simulation. The two swaps cannot settle atomically.
+  Recheck currentQuote at use time, even between polls. An opportunity is only a simulation. The two swaps cannot settle atomically.
 - The server's robinhood/transactions module builds unsigned Sui donations,
   NTT returns and V3 liquidity calls for offline rehearsal. Verify rate limits,
   inventory, allowance, delivery quote, peer, chain, market price, metadata-safe
