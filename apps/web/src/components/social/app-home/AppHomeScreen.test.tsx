@@ -158,3 +158,43 @@ test("starting and settling one Quick Buy leaves unrelated rows untouched", asyn
     container.remove();
   }
 });
+
+test("an early navigation keeps the server rows visible and Back resumes hydration without replacing them", async () => {
+  const { watchFirstTap, endFirstTap, connectFirstTap } = await import("#web/lib/first-tap.ts");
+  const home = <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
+    <AppHomeScreen initial={null} initialPrefs={APP_HOME_DEFAULT_PREFS} nowMs={1_764_800_000_000} seeds={null} trading={false} />
+  </PresetPrefsProvider>;
+  const container = document.createElement("div");
+  const target = document.createElement("div");
+  target.innerHTML = '<div data-phone-home><div data-list-lane="new"><a href="/coin/test" data-early-coin="ABC" data-early-name="Alpha">ABC</a></div></div>';
+  document.body.append(container, target);
+  document.body.dataset.width = "phone";
+  const disconnect = connectFirstTap(() => {});
+  let root: ReturnType<typeof hydrateRoot> | undefined;
+  try {
+    container.innerHTML = renderToString(home);
+    const phone = container.querySelector('[data-frame="PhoneHome"]');
+    assert.ok(phone);
+    watchFirstTap();
+    const link = target.querySelector("a")!;
+    link.dispatchEvent(testEvent("pointerdown", { pointerType: "touch", isPrimary: true }));
+    assert.equal(link.dispatchEvent(testEvent("click", { detail: 1 })), false);
+    const errors: unknown[] = [];
+    await act(async () => { root = hydrateRoot(container, home, { onRecoverableError: error => errors.push(error) }); });
+    assert.equal(container.querySelectorAll("[data-frame]").length, 2);
+    assert.equal(phone.closest("[hidden]"), null);
+    assert.equal(container.querySelector("[data-frame]"), phone);
+    await act(async () => { window.dispatchEvent(new Event("popstate")); });
+    assert.equal(container.querySelectorAll("[data-frame]").length, 1);
+    assert.equal(container.querySelector("[data-frame]"), phone);
+    assert.deepEqual(errors, []);
+  } finally {
+    window.dispatchEvent(new Event("pagehide"));
+    disconnect();
+    endFirstTap();
+    await act(async () => root?.unmount());
+    container.remove();
+    target.remove();
+    delete document.body.dataset.width;
+  }
+});

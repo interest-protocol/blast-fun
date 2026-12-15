@@ -1,6 +1,7 @@
 "use client";
 
-import { Activity, useEffect, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
+import { initialNavigation } from "#web/lib/first-tap.ts";
+import { Activity, use, useEffect, useState, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
 
 import type { DehydratedState } from "@tanstack/react-query";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -57,7 +58,14 @@ function HomeReceiptDock() {
  * choices (the tab, the lane, the view, the filters, the quick buy) live here and in one cookie, which the server reads, so
  * both trees paint the first frame as the reader left it.
  */
-export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: AppHomeScreenProps) {
+export function AppHomeScreen(props: AppHomeScreenProps) {
+  return <Activity mode="visible"><HomeBoard {...props} /></Activity>;
+}
+
+function HomeBoard({ initial, initialPrefs, nowMs, seeds, trading }: AppHomeScreenProps) {
+  // Only delay the initial hydration, never suspend an interactive board.
+  const [navigation] = useState(initialNavigation);
+  if (navigation) use(navigation);
   const [prefs, update] = useHomePrefs(initialPrefs);
   // Snapshot only list choices. Positions and Following are URL-backed, and
   // wallet data, balances and financial presets never enter browser history.

@@ -2,13 +2,15 @@
 
 import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profilePath } from "#web/components/blast-ui/nav.ts";
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { loadCoinRenderer } from "#web/components/charts/kline/coin-renderer.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 
-import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
+import { flushSync } from "react-dom";
+import { connectFirstTap } from "#web/lib/first-tap.ts";
+import { OpeningPage, RouteFeedback, type CoinPreview } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useWarmProfile } from "./use-warm-profile";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import { HeaderExtrasProvider } from "#web/components/blast-ui/header-extras.tsx";
@@ -92,6 +94,20 @@ function warmCoinChart() {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (connection?.saveData || connection?.effectiveType?.includes("2g")) return;
   void loadCoinRenderer().catch(() => undefined);
+}
+
+// Keep early feedback independent of the still-hydrating board and its providers.
+export function FirstCoinTap() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [opening, setOpening] = useState<{ symbol: string; coin: CoinPreview } | null>(null);
+  useLayoutEffect(() => connectFirstTap((href, symbol, coin, signal) => {
+    signal.addEventListener("abort", () => setOpening(null), { once: true });
+    flushSync(() => setOpening({ symbol, coin }));
+    warmCoinChart();
+    router.push(href);
+  }), [router]);
+  return opening && isHomePath(pathname) ? <OpeningPage {...opening} /> : null;
 }
 
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
