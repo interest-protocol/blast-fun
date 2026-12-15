@@ -316,7 +316,7 @@ function AutoSwap(props: SignerControls) {
     return () => clearTimeout(timer);
   }, [expired, expiresAtMs]);
   const expiry = new Date(expiresAtMs).toISOString();
-  const unavailable = expired || revokeOnly;
+  const unavailable = expired || revokeOnly === true;
   return (
     <section className={styles.recovery} aria-label="Telegram signer">
       <strong>Telegram swap · Sui mainnet</strong>
