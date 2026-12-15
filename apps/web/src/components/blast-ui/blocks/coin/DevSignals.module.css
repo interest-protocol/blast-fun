@@ -15,7 +15,7 @@
   border: 1px solid var(--hair);
   border-radius: var(--rd-l);
 }
-.toggle:focus-visible, .list a:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.toggle:focus-visible, .list a:focus-visible { outline: .125rem solid currentColor; outline-offset: -.1875rem; }
 .toggle:active, .list a:active { opacity: .8; }
 .list { display: grid; overflow: auto; max-block-size: min(45svh, 22rem); }
 .list a { flex-wrap: wrap; gap: .25rem .75rem; justify-content: space-between; }
