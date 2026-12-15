@@ -704,17 +704,23 @@ function ChartStudies({ view, children }: Readonly<{ view: ChartViewControls; ch
   return <LevelControls value={levels}><ChartLevels value={plotted.length ? plotted : null}>{children}</ChartLevels></LevelControls>;
 }
 
+function useChartTraders(keepContext: boolean) {
+  const coin = useContext(ChartCoin);
+  const traders = useTradersShown("wallet-tags");
+  const dev = useTradersShown("dev-trades");
+  const launcher = useLaunchWallet();
+  const allVenues = useContext(ChartPeopleTrades) !== null;
+  const creator = keepContext && coin && launcher && !allVenues ? dev : undefined;
+  return { traders, creator, allVenues };
+}
+
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const coin = useContext(ChartCoin);
   const phone = usePhoneLayout();
   const pageRanges = useContext(CoinPageRanges) !== null;
   const ranges = pageRanges || (phone && coin !== null);
-  const traders = useTradersShown("wallet-tags");
-  const dev = useTradersShown("dev-trades");
-  const launcher = useLaunchWallet();
-  const allVenues = useContext(ChartPeopleTrades) !== null;
-  const creator = view.keepContext && coin && launcher && !allVenues ? dev : undefined;
-  const { source, geometry } = view;
+  const { traders, creator, allVenues } = useChartTraders(view.keepContext);
+  const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   return <><PortalHost value={expanded}><ChartStudies view={view}>
     <CompactChartFrame head={<>
@@ -724,7 +730,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         {pageRanges && <PriceCurrencySelect />}
         {pageRanges && <ExpandChartButton expanded={!!expanded} trigger={trigger} toggle={toggle} phone={phone} />}
         {/* Held while the bars load, so the row never shifts when they arrive. */}
-        {(geometry || loadingBars(view)) && <ChartTradersToggle phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues} />}
+        <ChartTradersToggle view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues} />
       </div>
     </>} footer={<CoinReturnStrip active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <ShowDevTrades value={creator?.on ?? true}>
@@ -756,12 +762,14 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
   </>;
 }
 
-function ChartTradersToggle({ phone, iconOnly, traders, dev, allVenues }: Readonly<{
+function ChartTradersToggle({ view, phone, iconOnly, traders, dev, allVenues }: Readonly<{
+  view: ChartViewControls;
   phone: boolean; iconOnly: boolean; allVenues: boolean;
   traders: ReturnType<typeof useTradersShown>; dev?: ReturnType<typeof useTradersShown>;
 }>) {
   const settings = useContext(LevelControls);
   if (settings || dev) return <TradersMenu phone={phone} className={styles.phoneTraders} wallets={traders} allVenues={allVenues} dev={dev} levels={settings} />;
+  if (!view.geometry && !loadingBars(view)) return null;
   if (iconOnly) return <IconButton size="lg" className={styles.phoneTraders}
     aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders.on} onClick={() => traders.toggle(!traders.on)}><PeopleIcon /></IconButton>;
   return <label className={styles.tradersToggle} data-all-venues={allVenues || undefined}>

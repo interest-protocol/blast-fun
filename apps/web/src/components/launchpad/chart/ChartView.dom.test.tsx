@@ -506,15 +506,19 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
   const root = createRoot(container);
   const preference = "blast.coin-chart.dev-trades";
   try {
-    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+    const render = (loading: boolean) => act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
       <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}>
         <ChartView compact keepContext
           source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
-          state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+          state={{ key: "5m|all", curve: loading ? { state: "loading" } : {
+            state: "available", data: { poolKey: "blast_curve:0x1", source: "curve", venue: "blast_curve", interval: "5m", migration: null, candles: [] },
+            provenance: { source: "blast-infra", network: "localnet", deployment: "fixture", checkpoint: 1, timestampMs: 1_790_341_200_000, observedAt: 1_790_341_200_000, lagMs: 0 },
+          }, venue: null, migration: null }}
           controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
           onControls={() => assert.fail("changing overlays must preserve the timeframe")} onToggle={() => {}} onRefresh={() => {}} />
       </CoinPageRanges></ChartCoin></WalletTradesProvider>
     </AppRouterContext>));
+    await render(true);
     const time = container.querySelector<HTMLButtonElement>('[aria-label^="Chart range and interval"]')!;
     const traders = container.querySelector<HTMLButtonElement>('[aria-label="Traders"]')!;
     await act(async () => time.click());
@@ -524,6 +528,8 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     await act(async () => close.click());
     await act(async () => traders.click());
     const dev = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]'), "Dev switch");
+    await render(false);
+    assert.ok(traders.isConnected && dev.isConnected, "empty history keeps the Traders panel open");
     const panel = dev.closest('[role="dialog"]')!;
     assert.equal(traders.getAttribute("aria-expanded"), "true");
     assert.equal(dev.getAttribute("aria-checked"), "true");

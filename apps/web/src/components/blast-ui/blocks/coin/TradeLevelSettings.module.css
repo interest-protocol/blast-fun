@@ -21,7 +21,7 @@
   inline-size: min(20rem, calc(100vw - 1.5rem));
   max-block-size: min(var(--available-height, 90dvh), 90dvh);
   padding: .75rem 1rem;
-  border-radius: var(--r-sm);
+  border-radius: var(--rd-l);
 }
 .head { display: flex; align-items: center; justify-content: space-between; margin-block-end: .5rem; }
 .head h2 { margin: 0; font-size: 1rem; font-weight: 650; }
