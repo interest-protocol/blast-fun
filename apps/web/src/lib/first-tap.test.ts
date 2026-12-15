@@ -137,6 +137,8 @@ test("a slow shell can claim the tap once while the preview is still visible", a
   connect();
   await Promise.resolve();
   t.mock.timers.tick(5000);
+  assert.equal(visible, true);
+  t.mock.timers.tick(7000);
   assert.deepEqual(opened, ["/coin/abc"]);
   assert.equal(visible, false);
 });

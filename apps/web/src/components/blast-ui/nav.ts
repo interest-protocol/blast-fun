@@ -11,6 +11,7 @@ import { SOCIAL_CALLSIGN_PATTERN } from "@blast/core/modules/social/contracts/ac
 
 export type ShellNavKey = "home" | "launch" | "leaderboard" | "vesting" | "alerts" | "profile";
 
+export const ABANDONED_NAVIGATION_MS = 15_000;
 export const SHELL_PHONE_QUERY = "(max-width: 760px)";
 
 /** `/@<callsign>`: the canonical profile URL (OA-4). */

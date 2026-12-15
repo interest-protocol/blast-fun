@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 
 import { readableUsdPrice } from "../../lib/market-format.ts";
 import { idleCode } from "./idle-code.ts";
-import { isHomePath } from "./nav.ts";
+import { ABANDONED_NAVIGATION_MS, isHomePath } from "./nav.ts";
 import styles from "./RouteFeedback.module.css";
 
 export type CoinPreview = Readonly<{ name: string; marketCap: string | null; priceUsd: string | null }>;
@@ -36,7 +36,6 @@ export function useIdlePreparation() {
 
 const CoinIntentContext = createContext<(() => void) | undefined>(undefined);
 const RouteFeedbackContext = createContext<((href: string, symbol?: string, coin?: CoinPreview) => void) | null>(null);
-const ABANDONED_NAVIGATION_MS = 15_000;
 
 export function useCoinIntent() {
   return useContext(CoinIntentContext);

@@ -1,3 +1,5 @@
+import { ABANDONED_NAVIGATION_MS } from "#web/components/blast-ui/nav.ts";
+
 type ShowPreview = (link: HTMLAnchorElement, signal: AbortSignal) => void;
 type OpenCoin = (href: string) => void;
 
@@ -87,12 +89,15 @@ function queueCoin(href: string) {
   }
   // A slow CPU can take several seconds to mount the shell after the click.
   // Never start a second navigation once the router has claimed this tap.
-  const release = window.setTimeout(() => {
-    const unclaimed = !!pending;
+  const fallback = window.setTimeout(() => {
     cancel();
-    if (unclaimed && location.href === start) location.assign(href);
+    if (location.href === start) location.assign(href);
   }, 6000);
+  // A claimed route keeps the board paused until commit, input or the
+  // same abandonment deadline as ordinary route feedback.
+  const release = window.setTimeout(cancel, ABANDONED_NAVIGATION_MS);
   signal.addEventListener("abort", () => {
+    window.clearTimeout(fallback);
     window.clearTimeout(release);
     handoff = undefined;
     pending = undefined;
@@ -100,6 +105,7 @@ function queueCoin(href: string) {
   pending = () => {
     if (location.href !== start) return cancel();
     if (!open) return;
+    window.clearTimeout(fallback);
     pending = undefined;
     open(href);
   };
