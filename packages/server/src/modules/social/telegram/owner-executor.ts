@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 
 import { autoConfig, maxAutoLifetimeMs, sameTerms } from "./auto-config.ts";
 import type { BotReply } from "./bot.ts";
+import { supportsDirectSwap } from "./chat/intent.ts";
 import type { TelegramConfig } from "./config.ts";
 import { TradeRefusal } from "./execution-review.ts";
 import { autoBuyCommand, matchesAutoBuy } from "./owner-auto.ts";
@@ -37,6 +38,7 @@ export async function armOwnerAuto(
   const appId = env.PRIVY_APP_ID;
   const appSecret = env.PRIVY_APP_SECRET;
   if (!initial || !grant || !client || !appId || !appSecret || !secret || !did ||
+      (grant.terms && !supportsDirectSwap(grant.coinType.split("::")[2])) ||
       !config.ownerBuy || grant.coinType !== config.ownerBuy.coinType ||
       grant.launchId !== config.ownerBuy.launchId || config.ownerAccountId !== initial.accountId ||
       initial.telegramId !== env.BLAST_TELEGRAM_TRIAL_IDS?.trim() ||

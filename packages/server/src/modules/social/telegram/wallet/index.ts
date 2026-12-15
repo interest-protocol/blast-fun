@@ -6,6 +6,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import type { AutoConfig } from "../auto-config.ts";
 import type { TelegramBalance } from "../balance.ts";
 import type { BotReply } from "../bot.ts";
+import { supportsDirectSwap } from "../chat/intent.ts";
 import type { TelegramLink } from "../store.ts";
 import { createProvider, externalId } from "./provider.ts";
 import type { PublishWallet, WalletProjection } from "./projection.ts";
@@ -130,7 +131,8 @@ export function createAiWallet(options: Options) {
           offlineAuto: {
             walletId, address, signerId, policyId, expiresAtMs, enabled, coinType: auto.config.coinType,
             ...(auto.config.terms ? { terms: auto.config.terms } : {}),
-            revokeOnly: !matched || ("revokeOnly" in target && target.revokeOnly === true),
+            revokeOnly: !matched || (!!auto.config.terms && !supportsDirectSwap(auto.config.coinType.split("::")[2])) ||
+              ("revokeOnly" in target && target.revokeOnly === true),
           },
         };
       },
