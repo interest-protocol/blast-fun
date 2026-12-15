@@ -11,13 +11,17 @@ import { POSTS_SEEN_KEY, UNREAD_POSTS_GAP_MS } from "./posts/unread-posts.ts";
 
 const { document, window } = installTestDom();
 const { act, Profiler } = await import("react");
-const { createRoot } = await import("react-dom/client");
+const { renderToString } = await import("react-dom/server");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
 const reactUrl = import.meta.resolve("react");
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (!context.parentURL?.endsWith("/AppHomeScreen.tsx")) return next(specifier, context);
     if (specifier === "./use-home-board") {
-      return { shortCircuit: true, url: "data:text/javascript,export const useOnPhone = () => document.body.dataset.width === 'phone' ? true : null" };
+      const stub = `import { useSyncExternalStore } from ${JSON.stringify(reactUrl)};
+        const width = () => document.body.dataset.width ? document.body.dataset.width === "phone" : null;
+        export const useOnPhone = () => useSyncExternalStore(() => () => {}, width, () => null);`;
+      return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
     }
     if (specifier === "./use-home-seeds") {
       return { shortCircuit: true, url: "data:text/javascript,export const useHomeSeeds = () => true" };
@@ -27,8 +31,9 @@ const hooks = registerHooks({
     }
     if (specifier === "./PhoneHome" || specifier === "./desktop/DesktopHome") {
       const name = specifier === "./PhoneHome" ? "PhoneHome" : "DesktopHome";
-      const stub = `import { createElement as h } from ${JSON.stringify(reactUrl)};
+      const stub = `import { createElement as h, useLayoutEffect } from ${JSON.stringify(reactUrl)};
         export function ${name}({ home, unreadPosts }) {
+          useLayoutEffect(() => { document.dispatchEvent(new Event("mount-${name}")); }, []);
           return h("section", { "data-frame": "${name}", "data-dot": unreadPosts, key: home.tab },
             ...["launches", "trending", "posts"].map((tab) =>
               h("button", { key: tab, onClick: () => home.openTab(tab) }, tab)));
@@ -40,6 +45,38 @@ const hooks = registerHooks({
 });
 const { AppHomeScreen } = await import("./AppHomeScreen");
 hooks.deregister();
+
+for (const width of ["phone", "desktop"]) test(`${width} hydration keeps the visible server frame and skips the hidden one`, async () => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const home = <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
+    <AppHomeScreen initial={null} initialPrefs={APP_HOME_DEFAULT_PREFS} nowMs={1_764_800_000_000} seeds={null} trading={false} />
+  </PresetPrefsProvider>;
+  const mounts: string[] = [];
+  const mounted = (event: Event) => { mounts.push(event.type); };
+  document.body.dataset.width = width;
+  document.addEventListener("mount-PhoneHome", mounted);
+  document.addEventListener("mount-DesktopHome", mounted);
+  let root: ReturnType<typeof hydrateRoot> | undefined;
+  try {
+    container.innerHTML = renderToString(home);
+    const phone = container.querySelector('[data-frame="PhoneHome"]');
+    assert.ok(phone);
+    const desktop = container.querySelector('[data-frame="DesktopHome"]');
+    assert.ok(desktop);
+    const errors: unknown[] = [];
+    await act(async () => { root = hydrateRoot(container, home, { onRecoverableError: (error) => errors.push(error) }); });
+    assert.deepEqual(errors, []);
+    assert.deepEqual(mounts, [width === "phone" ? "mount-PhoneHome" : "mount-DesktopHome"]);
+    assert.equal(container.querySelector("[data-frame]"), width === "phone" ? phone : desktop);
+    assert.equal(container.querySelectorAll("[data-frame]").length, 1);
+  } finally {
+    await act(async () => root?.unmount());
+    container.remove();
+    document.removeEventListener("mount-PhoneHome", mounted);
+    document.removeEventListener("mount-DesktopHome", mounted);
+    delete document.body.dataset.width;
+  }
+});
 
 test("Home shares one unread count across first-frame layouts and phone tab switches", async (t) => {
   let nowMs = 1_764_800_000_000;

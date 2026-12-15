@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
+import { Activity, useEffect, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
 
 import type { DehydratedState } from "@tanstack/react-query";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -74,11 +74,21 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: 
   return <HomeQuickBuy ref={buy} store={home.quickBuys}>
     <HomeReceiptDock />
     <div className={styles.history} ref={list}>
+      {/* Visible Activity boundaries keep both boards in the initial HTML.
+          CSS picks the first frame and React can skip hydrating the hidden board. */}
       <div className={styles.phoneTree}>
-        {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
+        {onPhone === false ? null : (
+          <Activity mode="visible">
+            <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
+          </Activity>
+        )}
       </div>
       <div className={styles.wideTree}>
-        {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
+        {onPhone === true ? null : (
+          <Activity mode="visible">
+            <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
+          </Activity>
+        )}
       </div>
     </div>
   </HomeQuickBuy>;
