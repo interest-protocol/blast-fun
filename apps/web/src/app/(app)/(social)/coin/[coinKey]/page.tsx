@@ -15,6 +15,8 @@ import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 
+import { canExpand } from "#web/components/social/bonding/robinhood.ts";
+import { RobinhoodCampaign } from "#web/components/blast-ui/blocks/coin/RobinhoodPreview.tsx";
 import { BondingCoinScreen, LegacyCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
 import { CompactChartLoading } from "#web/components/launchpad/chart/CoinChart.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChartEntry.tsx";
@@ -235,6 +237,9 @@ async function resolveScreen(params: Params, searchParams: SearchParams | undefi
   // Decide HTTP status and presale redirects before streaming a successful page.
   const { read, ...transfer } = resolved.transfer;
   if (read.kind === "not-found") notFound();
+  if ((await searchParams)?.robinhood === "1" && canExpand(read.page, webConfig().robinhoodPreview)) {
+    return <RobinhoodCampaign launchId={resolved.launchId} symbol={coinIdentity(read.page).symbol} />;
+  }
   const screen = renderLaunchCoin((await params).coinKey, resolved.launchId, read.page, transfer, searchParams, flags, { started, canonicalWaitMs });
   return <Suspense fallback={<CoinLoading />}>{screen}</Suspense>;
 }
@@ -359,7 +364,7 @@ async function renderLaunchCoin(
   return (
     <>
       <HydrationBoundary state={quoteRate ?? undefined}>
-        <BondingCoinScreen creator={creator} page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
+        <BondingCoinScreen robinhoodPreview={canExpand(page, config.robinhoodPreview)} creator={creator} page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
       </HydrationBoundary>
       <CoinLive launchId={launchId} coinType={identity.coinType} tradable={page.tradable} refreshMs={refreshMs} restWhileListening={flags.liveScreen && healthy} />
     </>

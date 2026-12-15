@@ -61,6 +61,7 @@ export type WebConfig = Readonly<{
    */
   bridge: boolean;
   bridgeOut: boolean;
+  robinhoodPreview: boolean;
   /** The dev component catalog (`/dev/ui`) is on in every deployment but production. */
   catalog: boolean;
   /** The dev.blast.fun custom environment stays out of search results. */
@@ -121,6 +122,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     presale,
     bridge,
     bridgeOut: bridge && relay.siteOrigin === MAYAN_BRIDGE_OUT_DEV_ORIGIN && environment.NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV === "1",
+    robinhoodPreview: !production && environment.NEXT_PUBLIC_ROBINHOOD_PREVIEW === "1",
     catalog: !production,
     searchIndexingAllowed: target !== "dev",
     legacyDevLaunchFilters: target === "dev" && !production,

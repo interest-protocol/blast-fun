@@ -231,3 +231,10 @@ test("the Telegram deposit address has an independent non-production kill switch
     ...production, BLAST_TELEGRAM_ENABLED: "true", BLAST_TELEGRAM_AI_DEPOSITS_ENABLED: "true",
   }).telegramDepositsEnabled, false);
 });
+
+test("Robinhood previews require an explicit opt-in and stay off in production", () => {
+  const flag = { NEXT_PUBLIC_ROBINHOOD_PREVIEW: "1" };
+  assert.equal(parseWebConfig({}).robinhoodPreview, false);
+  assert.equal(parseWebConfig(flag).robinhoodPreview, true);
+  assert.equal(parseWebConfig({ ...production, ...flag }).robinhoodPreview, false);
+});
