@@ -375,7 +375,8 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
           // Keep the full swipe height before hydration without mounting
           // offscreen links, figures or buy controls in the first HTML.
           if (!streaming && home.view !== "grid" && index >= 12) {
-            return <div key={key} className={styles.deferredRow} aria-hidden="true" />;
+            // RankMotion reads these same row IDs before the first live reorder.
+            return <div key={key} className={styles.deferredRow} data-list-row={key} data-list-lane={column} inert />;
           }
           const stat = statKey(row.coin_type);
           const inactive = ranks[column].inactive.has(key);
