@@ -5,7 +5,7 @@ import { z } from "zod";
 import { isValidStructTag } from "@mysten/sui/utils";
 import { readCoinMetadata } from "@blast/server/modules/social/portfolio/coin-metadata.ts";
 import { coinTypeName, wireIconUrl, wireText } from "@blast/core/modules/social/contracts/financial-wire.ts";
-import { CORE_COINS, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { CORE_COINS, coinNameMatches, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { readTradeCoins, TRADE_PRICES_SQL } from "./coins.ts";
 import { BLAST_LAUNCH_COINS, TEST_SUI_COIN_TYPES_SQL, TEST_SUI_LAUNCH_TYPES } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
@@ -181,7 +181,7 @@ function ecosystemSearchCoins(q: string): readonly (typeof CORE_COINS)[number][]
   const term = q.toLowerCase();
   const rank = (symbol: string) => (symbol === term ? 0 : symbol.startsWith(term) ? 1 : 2);
   return CORE_COINS
-    .filter((coin) => coin.symbol.toLowerCase().includes(term) || coin.name.toLowerCase().includes(term))
+    .filter((coin) => coin.symbol.toLowerCase().includes(term) || coinNameMatches(coin.coinType, coin.name, term))
     .sort((a, b) => rank(a.symbol.toLowerCase()) - rank(b.symbol.toLowerCase()));
 }
 
