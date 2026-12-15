@@ -8,7 +8,6 @@ import { loadCoinRenderer } from "#web/components/charts/kline/coin-renderer.ts"
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 
-import { flushSync } from "react-dom";
 import { connectFirstTap } from "#web/lib/first-tap.ts";
 import { OpeningPage, RouteFeedback, type CoinPreview } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useWarmProfile } from "./use-warm-profile";
@@ -103,7 +102,7 @@ export function FirstCoinTap() {
   const [opening, setOpening] = useState<{ symbol: string; coin: CoinPreview } | null>(null);
   useLayoutEffect(() => connectFirstTap((href, symbol, coin, signal) => {
     signal.addEventListener("abort", () => setOpening(null), { once: true });
-    flushSync(() => setOpening({ symbol, coin }));
+    setOpening({ symbol, coin });
     warmCoinChart();
     router.push(href);
   }), [router]);
