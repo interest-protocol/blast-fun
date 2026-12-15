@@ -788,6 +788,7 @@ The design board's line icons, path for path, so a kit piece draws what the boar
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `vesting-lock-icon` | Closed padlock | both |
 | `leaderboard-icon` | Crowned podium | both |
 
 ## Layer 3: blocks

@@ -36,7 +36,7 @@ import {
   UserIcon,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { GroupIcon, LeaderboardIcon } from "./kit/icons.tsx";
+import { LeaderboardIcon, LockIcon } from "./kit/icons.tsx";
 import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { useRoutePush } from "./RouteFeedback.tsx";
@@ -379,7 +379,7 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
             Leaderboard
           </BlastMenuLinkItem>
           <BlastMenuLinkItem className={styles.mitem} render={<Link href="/vesting" prefetch={false} />}>
-            <GroupIcon group="recent" />
+            <LockIcon />
             Vesting
           </BlastMenuLinkItem>
           <BlastMenuItem className={styles.mitem} onClick={() => run("openQuickBuy")}>
@@ -416,7 +416,7 @@ function RailPlaces({ current, onSearch, onSwap }: Readonly<{
       <RailLabel>Swap</RailLabel>
     </Button>
     <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" />
-    <RailItem current={current} href="/vesting" icon={<GroupIcon group="recent" />} item="vesting" label="Vesting" />
+    <RailItem current={current} href="/vesting" icon={<LockIcon />} item="vesting" label="Vesting" />
     <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.search ?? "/"} aria-label="Search" className={styles.navItem} onClick={onSearch}>
       <SearchIcon />
       <RailLabel>Search</RailLabel>

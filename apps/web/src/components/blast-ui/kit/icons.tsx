@@ -157,9 +157,9 @@ export const GROUP_ICON = {
 } as const;
 
 /** One coin picker group head's glyph (sized by the head's rule). */
-export function GroupIcon({ group, size }: Readonly<{ group: keyof typeof GROUP_ICON; size?: number }>) {
+export function GroupIcon({ group }: Readonly<{ group: keyof typeof GROUP_ICON }>) {
   return (
-    <svg {...line} width={size} height={size} strokeWidth="1.8">
+    <svg {...line} strokeWidth="1.8">
       <path d={GROUP_ICON[group]} />
     </svg>
   );
@@ -170,6 +170,16 @@ export function WalletIcon({ className }: IconProps) {
   return (
     <svg {...line} className={className} height="14" strokeWidth="2" width="14">
       <path d={GROUP_ICON.yours} />
+    </svg>
+  );
+}
+
+/** Closed padlock for vesting and private profiles. */
+export function LockIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className} height="20" width="20" strokeWidth="1.8">
+      <rect x="4" y="10" width="16" height="11" rx="2.5" />
+      <path d="M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10M12 14.5v2" />
     </svg>
   );
 }

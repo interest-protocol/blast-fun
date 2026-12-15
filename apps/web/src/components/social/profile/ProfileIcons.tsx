@@ -15,9 +15,6 @@ function LineIcon({ children, className, strokeWidth = "1.8" }: Readonly<{ child
 type IconProps = Readonly<{ className?: string }>;
 
 export const ChevIcon = (p: IconProps) => <LineIcon {...p}><path d="m9 6 6 6-6 6" /></LineIcon>;
-export const LockIcon = (p: IconProps) => (
-  <LineIcon {...p}><rect height="9" rx="2.5" width="14" x="5" y="11" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></LineIcon>
-);
 export const GlobeIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <circle cx="12" cy="12" r="8.5" />
