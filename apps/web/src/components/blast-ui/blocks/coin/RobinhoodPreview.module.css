@@ -9,7 +9,7 @@
 .campaign p {
   margin: 0;
   color: var(--muted);
-  line-height: 1.5;
+  line-height: 1.5rem;
 }
 
 .progress,
@@ -41,7 +41,7 @@
   gap: 1rem;
   max-width: 32rem;
   margin: 1rem auto;
-  padding: 1.25rem;
+  padding: 1rem;
   border-radius: var(--rd-l);
   background: var(--raised);
   overflow-wrap: anywhere;
@@ -50,4 +50,4 @@
 .page > :first-child { justify-self: start; }
 .page h1, .page p, .page dd { margin: 0; }
 .page h1 { font-size: 1.5rem; }
-.page > p { line-height: 1.5; }
+.page > p { line-height: 1.5rem; }
