@@ -69,7 +69,7 @@ export function createOwnerBuyStore(
   const isAuto = autoAmount !== undefined;
   const expectedAmount = autoAmount ?? "0.001";
   // Keep the original web review hash. Auto enrollments use a separate
-  // scope per amount, also checked by migration 0203 on the prepared intent.
+  // scope per amount, also checked by migration 0204 on the prepared intent.
   function scopeHash(amount?: "0.001" | "0.01") {
     if (!target) return null;
     if (amount !== undefined && amount !== "0.001" && amount !== "0.01") return null;
