@@ -1,5 +1,6 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { exampleTerms, RobinhoodCampaign, RobinhoodEntry, RobinhoodPanel, RobinhoodPreview } from "./RobinhoodPreview.tsx";
+import { exampleTerms } from "./robinhood-example-terms.ts";
+import { RobinhoodCampaign, RobinhoodEntry, RobinhoodPanel, RobinhoodPreview } from "./RobinhoodPreview.tsx";
 
 const examples: KitExample[] = [
   {

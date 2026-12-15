@@ -6,6 +6,7 @@ import { useState } from "react";
 import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
 import { LoadingIndicator } from "../../LoadingIndicator.tsx";
 import { ProgressBar } from "../../ProgressBar.tsx";
+import { exampleTerms, PRESETS } from "./robinhood-example-terms.ts";
 import styles from "./RobinhoodPreview.module.css";
 
 type DisplayTerms = {
@@ -13,14 +14,7 @@ type DisplayTerms = {
   budget: CampaignBinding["budget"];
 };
 
-// Example values only. Released campaigns read their own independently checked snapshot.
-const USDC = 1_000_000n;
-export const exampleTerms = {
-  payment: { symbol: "USDC", decimals: 6 },
-  budget: { minimum: USDC, liquidity: 200n * USDC, trading: 100n * USDC, serviceFee: 25n * USDC },
-};
 const EMPTY = 0n;
-const PRESETS = [USDC, 5n * USDC, 25n * USDC];
 
 export function RobinhoodEntry({ enabled, launchId }: Readonly<{ enabled?: boolean; launchId: string }>) {
   if (!enabled) return null;
@@ -85,17 +79,40 @@ function fundingMessage(state: "funded" | "funding" | "dispatched") {
   return state === "funded" ? "Funded. Waiting for the worker." : "Donations are disabled.";
 }
 
+type CampaignResult =
+  | { state: "funded" | "funding" | "dispatched"; raised: bigint }
+  | { state: "settled"; raised: bigint; token: string; pool: string };
+
+function CampaignProgress({ terms, result, failed }: Readonly<{
+  terms?: DisplayTerms;
+  result?: CampaignResult;
+  failed?: boolean;
+}>) {
+  if (failed || !terms) return <p role="alert">Couldn’t verify this campaign. Try again.</p>;
+  if (!result) return <LoadingIndicator label="Checking the Sui vault" />;
+  const { percent, target } = funding(terms.budget, result.raised);
+  const { decimals, symbol } = terms.payment;
+  return (
+    <>
+      <ProgressBar pct={percent} label="Vault funding" />
+      <p>{amount(result.raised, decimals)} / {amount(target, decimals)} {symbol}</p>
+      {result.state === "settled" ? (
+        <dl><dt>Robinhood token</dt><dd>{result.token}</dd><dt>Pool</dt><dd>{result.pool}</dd></dl>
+      ) : <p>{fundingMessage(result.state)}</p>}
+    </>
+  );
+}
+
 export function RobinhoodPanel({ launchId, symbol, released, terms, result, failed, refreshing, refresh }: Readonly<{
   launchId: string;
   symbol: string;
   released: boolean;
   terms?: DisplayTerms;
-  result?: { state: "funded" | "funding" | "dispatched"; raised: bigint } | { state: "settled"; raised: bigint; token: string; pool: string };
+  result?: CampaignResult;
   failed?: boolean;
   refreshing?: boolean;
   refresh?: () => void;
 }>) {
-  const progress = result && terms ? funding(terms.budget, result.raised) : undefined;
   return (
     <section className={styles.page} aria-label="Robinhood Chain">
       <KitButtonLink href={"/coin/" + launchId} variant="text" prefetch={false}>Back to {symbol}</KitButtonLink>
@@ -103,16 +120,7 @@ export function RobinhoodPanel({ launchId, symbol, released, terms, result, fail
       <p>Fund a second pool for {symbol}. The original Sui liquidity stays in place.</p>
       {!released ? <RobinhoodPreview key={launchId} symbol={symbol} /> : (
         <>
-          {failed || !terms ? <p role="alert">Couldn’t verify this campaign. Try again.</p> : !result || !progress ?
-            <LoadingIndicator label="Checking the Sui vault" /> : (
-              <>
-                <ProgressBar pct={progress.percent} label="Vault funding" />
-                <p>{amount(result.raised, terms.payment.decimals)} / {amount(progress.target, terms.payment.decimals)} {terms.payment.symbol}</p>
-                {result.state === "settled" ? (
-                  <dl><dt>Robinhood token</dt><dd>{result.token}</dd><dt>Pool</dt><dd>{result.pool}</dd></dl>
-                ) : <p>{fundingMessage(result.state)}</p>}
-              </>
-            )}
+          <CampaignProgress terms={terms} result={result} failed={failed} />
           <KitButton type="button" disabled={!refresh || refreshing} loading={Boolean(refreshing && result)} loadingLabel="Refreshing campaign" onClick={refresh}>Refresh</KitButton>
         </>
       )}
