@@ -3,7 +3,7 @@
 import { useKitSheetHandle } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
@@ -336,8 +336,9 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);
   useVisibleArrivals(live.arrivals, shown);
   const moveThumb = useRef<MoveThumb>(null);
-  // Server-render just the selected lane. Once the phone layout is active,
-  // fill its swipe neighbors. Keep all lanes mounted after the first move.
+  // Subscribe to the selected lane immediately. Mount its swipe neighbors at lower
+  // priority so the first tap can interrupt that work. A swipe still renders them now.
+  const prepareNeighbors = useDeferredValue(streaming);
   const [firstLane] = useState(lane);
   const [moved, setMoved] = useState(false);
   const laneIndex = APP_HOME_COLUMNS.indexOf(lane);
@@ -348,7 +349,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const on = choiceOn(lane, choice);
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
   const page = (column: AppHomeColumn, index: number) => {
-    if (!moved && lane === firstLane && Math.abs(index - laneIndex) > (streaming ? 1 : 0)) {
+    if (!moved && lane === firstLane && Math.abs(index - laneIndex) > (prepareNeighbors ? 1 : 0)) {
       return { key: column, label: LANE_WORD[column], rows: null };
     }
     const rows = shown[column];
