@@ -1,3 +1,4 @@
+type ShowPreview = (link: HTMLAnchorElement, signal: AbortSignal) => void;
 type OpenCoin = (href: string) => void;
 
 let open: OpenCoin | undefined;
@@ -20,7 +21,7 @@ function coinLink(event: MouseEvent) {
 
 // A discrete event on an unhydrated row makes React hydrate the board synchronously.
 // Keep native scrolling and link activation. Only a completed tap can start a route.
-export function watchFirstTap() {
+export function watchFirstTap(showPreview: ShowPreview) {
   if (location.pathname !== "/" && location.pathname !== "/feed") return;
   const controller = new AbortController();
   watching = controller;
@@ -52,7 +53,10 @@ export function watchFirstTap() {
     event.stopPropagation();
     endFirstTap();
     if (document.activeElement === target.link) target.link.blur();
-    queueCoin(target.link, target.href);
+    const signal = queueCoin(target.href);
+    // Render in the click task. Loading the preview after the click can leave
+    // it waiting behind the hydration work this tap just bypassed.
+    showPreview(target.link, signal);
   }, options);
   window.addEventListener("scroll", endFirstTap, { ...options, passive: true });
   window.addEventListener("pagehide", endFirstTap, options);
@@ -69,7 +73,7 @@ export function endFirstTap() {
 
 // The public router may mount after the click. Keep the server-rendered board
 // in place during that transition, but release it on new input, Back or failure.
-function queueCoin(link: HTMLAnchorElement, href: string) {
+function queueCoin(href: string) {
   const start = location.href;
   const controller = new AbortController();
   handoff = controller;
@@ -92,9 +96,6 @@ function queueCoin(link: HTMLAnchorElement, href: string) {
     handoff = undefined;
     pending = undefined;
   });
-  // Start the preview at click time, even if the shell has not mounted yet.
-  // A missed chunk must never block the actual navigation.
-  void import("./first-tap-preview.ts").then(({ showPreview }) => showPreview(link, signal)).catch(() => undefined);
   pending = () => {
     if (location.href !== start) return cancel();
     if (!open) return;
@@ -103,6 +104,7 @@ function queueCoin(link: HTMLAnchorElement, href: string) {
     open(href);
   };
   pending();
+  return signal;
 }
 
 export function finishFirstNavigation() {

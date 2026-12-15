@@ -21,7 +21,7 @@ beforeEach(() => {
   </div></div>`;
   link = document.querySelector("a")!;
   opened = [];
-  watchFirstTap();
+  watchFirstTap(() => {});
 });
 
 afterEach(() => {

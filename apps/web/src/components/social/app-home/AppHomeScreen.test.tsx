@@ -175,12 +175,12 @@ test("an early navigation keeps the server rows visible and Back resumes hydrati
     container.innerHTML = renderToString(home);
     const phone = container.querySelector('[data-frame="PhoneHome"]');
     assert.ok(phone);
-    watchFirstTap();
+    const { showPreview } = await import("#web/lib/first-tap-preview.ts");
+    watchFirstTap(showPreview);
     const link = target.querySelector("a")!;
     link.dispatchEvent(testEvent("pointerdown", { pointerType: "touch", isPrimary: true }));
     await act(async () => {
       assert.equal(link.dispatchEvent(testEvent("click", { detail: 1 })), false);
-      await import("#web/lib/first-tap-preview.ts");
     });
     const errors: unknown[] = [];
     await act(async () => { root = hydrateRoot(container, home, { onRecoverableError: error => errors.push(error) }); });
@@ -232,10 +232,11 @@ test("early routing preserves the full Home return path without the Navigation A
     return null;
   }
   try {
-    watchFirstTap();
+    const { showPreview } = await import("#web/lib/first-tap-preview.ts");
+    watchFirstTap(showPreview);
     const link = target.querySelector("a")!;
     link.dispatchEvent(testEvent("pointerdown", { pointerType: "touch", isPrimary: true }));
-    link.dispatchEvent(testEvent("click", { detail: 1 }));
+    await act(async () => { link.dispatchEvent(testEvent("click", { detail: 1 })); });
     await act(async () => root.render(<AppRouterContext value={router}><PathnameContext value="/feed">
       <FirstCoinTap />
     </PathnameContext></AppRouterContext>));
