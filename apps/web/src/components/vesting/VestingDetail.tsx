@@ -1,4 +1,5 @@
 "use client";
+import { justOneSui } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
@@ -128,7 +129,9 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
     refetchInterval: (query) => query.state.error instanceof VestingCapabilityUnavailable ? false : pollInterval(15_000, query),
     refetchOnWindowFocus: (query) => !(query.state.error instanceof VestingCapabilityUnavailable),
   });
-  const schedule = read.data.schedule;
+  const raw = read.data.schedule;
+  const one = justOneSui(raw.coin_type);
+  const schedule = one ? { ...raw, coin_symbol: one.symbol, coin_name: one.name } : raw;
   // Never older than the latest read: its `released` may already count what vested since the page's last turn.
   const clock = useBoundaryClock((at) => nextChange(schedule, at), read.data.now_ms);
   const now = BigInt(clock),
