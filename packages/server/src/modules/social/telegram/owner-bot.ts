@@ -21,7 +21,8 @@ import { membership } from "./chat/membership.ts";
 import { telegramBotToken, telegramConfig } from "./config.ts";
 import { createManualStore } from "./manual-store.ts";
 import { telegramWalletMemberSql } from "./membership.ts";
-import { createOwnerBuy } from "./owner-buy.ts";
+import { buyPrompt, quoteAction, quoteButtons, quoteCard } from "./owner-quote.ts";
+import { createOwnerBuy, type OwnerAmount } from "./owner-buy.ts";
 import { armOwnerAuto } from "./owner-executor.ts";
 import { createOwnerBuyStore } from "./owner-store.ts";
 import { createTelegramStore, type TelegramLink } from "./store.ts";
@@ -66,8 +67,8 @@ export async function pollTelegramOwner(
   const botId = config.clientId;
   const ownerAccountId = config.ownerAccountId;
   const ownerDid = config.ownerDid;
-  const { quote, symbol } = createOwnerBuy(baseUrl, config.ownerBuy);
-  const reviewOnly = `Only 0.001 SUI of ${symbol} at 0.5% max slippage is available for review.`;
+  const { preview, quote, symbol } = createOwnerBuy(baseUrl, config.ownerBuy);
+  const reviewOnly = `I can quote 0.001 or 0.1 SUI of ${symbol}. No swap sent.`;
   const bot = telegramTransport(token, signal);
   await bot.check(config);
   const store = createTelegramStore(pool, botId);
@@ -121,7 +122,7 @@ export async function pollTelegramOwner(
   // An expired or revoked signer must never take down /disconnect.
   const auto = await arm().catch(() => null);
   const inactive = "Auto unavailable. No trade. /disconnect stops the bot. Remove the signer separately on Blast.";
-  const help = configured && !auto ? inactive : ownerHelp(symbol, !!auto);
+  const help = configured && !auto ? inactive : ownerHelp(symbol, auto);
 
   function handler(updateId: number, raw?: unknown) {
     return createTelegramHandler({
@@ -129,6 +130,7 @@ export async function pollTelegramOwner(
       store: ownerStore,
       balance,
       send: bot.send,
+      sendMessageDraft: bot.sendMessageDraft,
       disconnectedText: configured ? "Bot disconnected. Remove the Privy signer separately on Blast.\n" + page : undefined,
       answerCallbackQuery: bot.answerCallbackQuery,
       manual: (turn) => respond(turn, updateId, raw),
@@ -163,10 +165,29 @@ export async function pollTelegramOwner(
     if (text === "/briefing" || text === "/balance") {
       return briefing(link, text === "/briefing");
     }
-    if (configured && !auto) return { text: inactive };
     if (!assistant) return { text: "AI is offline. Use /briefing for live market data." };
-    const consent = "trial:" + hash(link.grantId).slice(0, 24);
+    const scope = hash(link.grantId).slice(0, 24);
+    const consent = "trial:" + scope;
     if (callback) {
+      const button = quoteAction(text, scope);
+      if (button) {
+        const { amount, action } = button;
+        if (action === "quote") return liveQuote(amount, scope, turn.draft);
+        const buttons = quoteButtons(scope, amount);
+        if (action === "wallet") {
+          const ai = await wallet.read(link);
+          const funds = ai?.balanceMist != null ? sui(ai.balanceMist) : "Balance unavailable";
+          return { text: "AI wallet  ·  Sui mainnet\n" + funds, buttons };
+        }
+        const reply = await assistant("What does minimum received mean in a swap quote?", {
+          lastCoin: null,
+          meter: meter(link),
+          draft: turn.draft,
+          explain: async () => "Minimum received is the output floor after slippage. A lower output causes the swap to fail. Network gas may still apply.",
+        });
+        if (reply.kind === "status") return plan(await access.status(link), consent, help);
+        return { text: reply.kind === "answer" ? reply.text : "Explanation unavailable.", buttons };
+      }
       if (text !== consent) {
         return { text: "Use /status for a fresh invitation." };
       }
@@ -180,26 +201,43 @@ export async function pollTelegramOwner(
     }
 
     if (text.trim().toLowerCase() === "swap") {
-      return auto ? auto.execute(raw, link) : { text: "Auto is off. No trade." };
+      return auto?.command === "swap" ? auto.execute(raw, link) : { text: "Include the amount and coin. No swap sent." };
     }
-    return natural(link, text, updateId, consent);
+    void turn.draft?.("Blast AI  ·  Reading your request…");
+    return natural(link, text, updateId, scope, raw, turn.draft);
+  }
+
+  function meter(link: TelegramLink) {
+    return {
+      reserve: () => access.reserve(link),
+      settle: access.settle,
+      release: access.release,
+    };
+  }
+
+  async function liveQuote(amount: OwnerAmount, scope: string, draft: ManualRequest["draft"]) {
+    void draft?.(amount + " SUI  →  " + symbol + "\nChecking the Blast pool…");
+    const value = await preview(amount).catch(() => null);
+    return value ? quoteCard(value, scope, auto) : {
+      text: "No fresh quote available. No swap sent.",
+      buttons: quoteButtons(scope, amount),
+    };
   }
 
   async function natural(
     link: TelegramLink,
     text: string,
     updateId: number,
-    consent: string,
+    scope: string,
+    raw: unknown,
+    draft: ManualRequest["draft"],
   ): Promise<BotReply> {
-    const prompt = text.trim().replace(/ with (?:max )?0\.5% slippage[?!.]?$/i, "");
+    const consent = "trial:" + scope;
+    const prompt = buyPrompt(text.trim().replace(/ with (?:max )?0\.5% slippage[?!.]?$/i, ""));
     if (!assistant) return { text: "AI is offline. Use /briefing for live market data." };
     const intent = await assistant(prompt, {
       lastCoin: null,
-      meter: {
-        reserve: () => access.reserve(link),
-        settle: access.settle,
-        release: access.release,
-      },
+      meter: meter(link),
     });
     if (intent.kind === "status") {
       return plan(await access.status(link), consent, help);
@@ -216,15 +254,19 @@ export async function pollTelegramOwner(
     if (intent.kind !== "buy") {
       return { text: help };
     }
-    if (intent.amount !== "0.001" || intent.query.toUpperCase() !== symbol.toUpperCase()) {
-      return { text: reviewOnly };
+    if ((intent.amount !== "0.001" && intent.amount !== "0.1") ||
+        intent.query.toUpperCase() !== symbol.toUpperCase()) return { text: reviewOnly };
+
+    // No model, preview, callback or old approval can authorize a different order.
+    if (auto && auto.amount === intent.amount && text.trim().toLowerCase() === auto.command.toLowerCase()) {
+      void draft?.(intent.amount + " SUI  →  " + symbol + "\nVerifying the AI wallet and live quote…");
+      const reply = await auto.execute(raw, link);
+      return { ...reply, buttons: [[{ text: "AI wallet", data: "wallet:" + scope + ":" + intent.amount }]] };
     }
-    if (/\bpreview\b/i.test(prompt)) {
-      return briefing(link, true);
-    }
+    if (configured || intent.amount !== "0.001" || /\bpreview\b/i.test(prompt))
+      return liveQuote(intent.amount, scope, draft);
 
     const estimate = await quote();
-    if (auto) return { text: quoteText(estimate, symbol) + "\nQuote only. No trade.\n" + help };
     const details = quoteText(estimate, symbol);
     if (!(await verified(link)) || !(await request(link, updateId))) {
       return {
@@ -270,12 +312,12 @@ function quoteText(value: Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["
   ].join("\n");
 }
 
-function ownerHelp(symbol: string, auto: boolean) {
+function ownerHelp(symbol: string, auto: Awaited<ReturnType<typeof armOwnerAuto>>) {
   return [
     `/briefing · Balances and live ${symbol} quote`,
     "/status · AI trial",
     auto
-      ? `“swap” executes one ${symbol} buy. Blast limits it to 0.001 SUI, 0.5% slippage and up to 0.05 SUI gas.`
+      ? `“${auto.command}” executes one ${symbol} buy. Blast limits it to ${auto.amount} SUI, 0.5% slippage and up to 0.05 SUI gas.`
       : `Try “Buy 0.001 SUI of ${symbol}”. Review and sign on Blast.`,
     auto ? "/disconnect stops the bot. Remove the Privy signer separately on Blast." : "/disconnect · Remove access",
   ].join("\n");

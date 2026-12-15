@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { AutoConfig } from "./auto-config.ts";
+import { autoCommand, type AutoConfig } from "./auto-config.ts";
 import { incoming } from "./bot-wire.ts";
 import type { createOwnerBuy } from "./owner-buy.ts";
 import type { TelegramLink } from "./store.ts";
@@ -9,9 +9,10 @@ import type { TelegramLink } from "./store.ts";
 type Quote = Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["quote"]>>;
 
 export function matchesAutoBuy(quote: Quote, grant: AutoConfig) {
+  const amount = grant.amount ?? "0.001";
   return quote.launchId === grant.launchId && quote.coinType === grant.coinType &&
-    quote.amount === "0.001" && quote.slippageBps === 50 &&
-    quote.gasBudgetMist === "50000000" && quote.fee === "0.000015 SUI";
+    quote.amount === amount && quote.slippageBps === 50 &&
+    quote.gasBudgetMist === "50000000" && quote.fee === (amount === "0.1" ? "0.0015 SUI" : "0.000015 SUI");
 }
 
 const direct = incoming.options[0].extend({
@@ -23,7 +24,7 @@ const direct = incoming.options[0].extend({
   }),
 });
 
-export function autoBuyCommand(update: unknown, link: TelegramLink, startedAtMs: number) {
+export function autoBuyCommand(update: unknown, link: TelegramLink, startedAtMs: number, grant: AutoConfig) {
   const event = direct.safeParse(update).data;
   if (!event) return null;
   const { message } = event;
@@ -36,6 +37,6 @@ export function autoBuyCommand(update: unknown, link: TelegramLink, startedAtMs:
     sentAtMs <= startedAtMs || sentAtMs > now || now - sentAtMs > 30_000
   ) return null;
   const text = message.text.trim().toLowerCase();
-  if (text !== "swap") return null;
+  if (text !== autoCommand(grant).toLowerCase()) return null;
   return { updateId: event.update_id, sentAtMs };
 }

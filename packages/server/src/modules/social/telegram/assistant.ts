@@ -4,6 +4,7 @@ import { concurrencyFromEnvironment, createSemaphore } from "@blast/server/lib/c
 
 import type { AgentClient } from "./agent-client.ts";
 import { classify, type Model, type Usage, type proposal } from "./agent-model.ts";
+import { streamAnswer } from "./answer-model.ts";
 import { sensitive } from "./chat/privacy.ts";
 import { clarify, grounded, ticker, type Plan } from "./chat/intent.ts";
 import type { TrialStore } from "./trial-store.ts";
@@ -79,6 +80,20 @@ export function createAssistant(
       return interpret(text, await agent.plan(grantId, messageId, text, model));
     }
     if (!apiKey) return null;
+    if (explain) {
+      const result = await streamAnswer(
+        { kind: "answer", model, text, evidence: await explain() },
+        [],
+        apiKey,
+        AbortSignal.timeout(10_000),
+        (frame) => { void draft?.(frame).catch(() => undefined); },
+        transport,
+      );
+      return {
+        usage: result.usage,
+        reply: result.text ? { kind: "answer", text: result.text } : clarify("Explanation unavailable."),
+      };
+    }
     const previous = context.lastCoin;
     const lastCoin =
       previous && (COIN_TYPE.test(previous) || isSuiAddress(previous) || ticker.test(previous))

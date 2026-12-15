@@ -21,7 +21,7 @@ const intentSchema = z.strictObject({
   walletId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).refine((value) => !value.startsWith("ai-")),
   walletAddress: address,
   mainAddress: address,
-  amount: z.literal("0.001"),
+  amount: z.enum(["0.001", "0.1"]),
   slippageBps: z.literal(50),
   output: amount,
   minimum: amount,
@@ -53,17 +53,31 @@ const preparedRows = `FROM ${proof} JOIN ${table} r ON ${match}
 const live = `${latest} AND r.id = $8 AND b.created_at <= clock_timestamp()
   AND b.created_at > clock_timestamp() - interval '60 seconds'
   AND (b.intent->>'expiresAtMs')::bigint > extract(epoch FROM clock_timestamp()) * 1000
-  AND b.intent->>'launchId' = $9 AND b.intent->>'coinType' = $10`;
+  AND b.intent->>'launchId' = $9 AND b.intent->>'coinType' = $10 AND b.intent->>'amount' = $11`;
 
 type Prepared = { intent: OwnerBuyIntent; digest: string };
 
-export function createOwnerBuyStore(pool: Pool, botId: string, config: TelegramConfig) {
+export function createOwnerBuyStore(
+  pool: Pool,
+  botId: string,
+  config: TelegramConfig,
+  autoAmount?: "0.001" | "0.1",
+) {
   const target = config.ownerBuy;
-  // Bot and API deployments may rotate independently. A later configuration
-  // must never redirect an existing request to another launch.
-  const targetHash = target
-    ? createHash("sha256").update(JSON.stringify([target.launchId, target.coinType])).digest()
-    : null;
+  const isAuto = autoAmount !== undefined;
+  const expectedAmount = autoAmount ?? "0.001";
+  // Keep the original web review hash. Auto enrollments use a separate
+  // scope per amount, also checked by migration 0203 on the prepared intent.
+  function scopeHash() {
+    if (!target) return null;
+    if (isAuto && (autoAmount !== "0.001" && autoAmount !== "0.1")) return null;
+    if (isAuto && !target.coinType.endsWith("::BLASTY")) return null;
+    const scope = isAuto
+      ? `sui:mainnet:owner-auto:${expectedAmount}:${target.launchId}:${target.coinType}`
+      : JSON.stringify([target.launchId, target.coinType]);
+    return createHash("sha256").update(scope).digest();
+  }
+  const targetHash = scopeHash();
 
   function keys(link: TelegramLink) {
     if (!targetHash || !config.ownerDid || config.clientId !== botId || config.ownerAccountId !== link.accountId)
@@ -107,17 +121,19 @@ export function createOwnerBuyStore(pool: Pool, botId: string, config: TelegramC
   }
 
   async function request(link: TelegramLink, updateId: number) {
+    if (isAuto) return false;
     return (await insertRequest(link, updateId, null)) !== null;
   }
 
   async function requestForAuto(link: TelegramLink, updateId: number, walletAddress: string) {
-    if (!address.safeParse(walletAddress).success) return null;
+    if (!isAuto || !address.safeParse(walletAddress).success) return null;
     // A newer Telegram message can arrive immediately after the insert.
     // Only the ID returned by this write belongs to this authorization.
     return insertRequest(link, updateId, walletAddress);
   }
 
   async function pending(link: TelegramLink) {
+    if (isAuto) return null;
     const params = keys(link);
     if (!params) return null;
     const result = await autocommitRead<{ id: string }>(pool, "social", `SELECT r.id ${requested}`, params);
@@ -128,7 +144,8 @@ export function createOwnerBuyStore(pool: Pool, botId: string, config: TelegramC
     const parsed = intentSchema.safeParse(intent);
     if (!parsed.success || !target || !isValidTransactionDigest(digest)) return false;
     const order = parsed.data;
-    if (order.mainAddress !== link.address || order.launchId !== target.launchId || order.coinType !== target.coinType)
+    if (order.amount !== expectedAmount || order.mainAddress !== link.address ||
+        order.launchId !== target.launchId || order.coinType !== target.coinType)
       return false;
     return append(link, `INSERT INTO ${table}
         (account_id, id, phase, bot_id, grant_id, owner_hash, target_hash, wallet_address, intent, digest)
@@ -143,7 +160,8 @@ export function createOwnerBuyStore(pool: Pool, botId: string, config: TelegramC
     const params = keys(link);
     if (!params || !target || !socialRequestIdSchema.safeParse(id).success) return null;
     const result = await autocommitRead<Prepared>(pool, "social",
-      `SELECT b.intent, b.digest ${preparedRows} AND ${live}`, [...params, id, target.launchId, target.coinType]);
+      `SELECT b.intent, b.digest ${preparedRows} AND ${live}`,
+      [...params, id, target.launchId, target.coinType, expectedAmount]);
     return result.rows[0] ?? null;
   }
 
@@ -153,9 +171,9 @@ export function createOwnerBuyStore(pool: Pool, botId: string, config: TelegramC
     return append(link, `INSERT INTO ${table}
         (account_id, id, phase, bot_id, grant_id, owner_hash, target_hash, wallet_address, digest)
       SELECT r.account_id, r.id, 'submitted', r.bot_id, r.grant_id, r.owner_hash, r.target_hash, r.wallet_address, b.digest
-      ${preparedRows} AND ${live} AND b.digest = $11
-        AND $12::bigint > extract(epoch FROM clock_timestamp()) * 1000`,
-      [id, target.launchId, target.coinType, digest, sessionDeadline]);
+      ${preparedRows} AND ${live} AND b.digest = $12
+        AND $13::bigint > extract(epoch FROM clock_timestamp()) * 1000`,
+      [id, target.launchId, target.coinType, expectedAmount, digest, sessionDeadline]);
   }
 
   async function receipt(link: TelegramLink, digest: string) {

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 
-import { autoConfig, maxAutoLifetimeMs } from "./auto-config.ts";
+import { autoCommand, autoConfig, maxAutoLifetimeMs } from "./auto-config.ts";
 import type { BotReply } from "./bot.ts";
 import type { TelegramConfig } from "./config.ts";
 import { TradeRefusal } from "./execution-review.ts";
@@ -49,8 +49,9 @@ export async function armOwnerAuto(
   const signingKey = authorizationKey(secret);
   const provider = createProvider({ appId, appSecret });
   const projection = createWalletProjection(pool, config.clientId);
-  const store = createOwnerBuyStore(pool, config.clientId, config);
-  const buy = createOwnerBuy(baseUrl, config.ownerBuy, "auto");
+  const amount = grant.amount ?? "0.001";
+  const store = createOwnerBuyStore(pool, config.clientId, config, amount);
+  const buy = createOwnerBuy(baseUrl, config.ownerBuy, "auto", amount);
   const mandate = grant;
   const owner = initial;
   const { address, expiresAtMs } = grant;
@@ -69,7 +70,7 @@ export async function armOwnerAuto(
   }
 
   async function execute(update: unknown, link: TelegramLink): Promise<BotReply> {
-    const order = autoBuyCommand(update, link, startedAtMs);
+    const order = autoBuyCommand(update, link, startedAtMs, mandate);
     if (!order || link.accountId !== owner.accountId || link.address !== owner.address ||
         link.telegramId !== owner.telegramId || link.grantId !== owner.grantId) {
       return { text: "No trade. Auto accepts only a fresh direct message for the configured buy." };
@@ -110,7 +111,16 @@ export async function armOwnerAuto(
         return store.claim(owner, request.id, rebuilt, deadline);
       }, deadline);
       if (result.status === "confirmed") {
-        return { text: `Bought ${buy.symbol} with 0.001 SUI from your AI wallet.\n${digest}` };
+        return {
+          text: [
+            "✓  Swap confirmed · Sui mainnet",
+            "",
+            result.receipt.amount + " SUI → " + result.receipt.output + " " + buy.symbol,
+            "AI wallet · Checkpoint " + result.receipt.checkpoint,
+            "",
+            "https://suiscan.xyz/mainnet/tx/" + digest,
+          ].join("\n"),
+        };
       }
       if (result.status === "submitted") return { text: "Submitted. Confirmation pending. Do not retry.\n" + digest };
       return { text: "Buy failed. Auto stopped.\n" + digest };
@@ -121,5 +131,5 @@ export async function armOwnerAuto(
     }
   }
 
-  return { execute, startedAtMs, expiresAtMs };
+  return { execute, startedAtMs, expiresAtMs, amount, command: autoCommand(grant) };
 }

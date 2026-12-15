@@ -20,7 +20,7 @@ import {
 } from "./execution-review.ts";
 import { createBlastMarket, type Market } from "./market.ts";
 
-const amount = "0.001";
+export type OwnerAmount = "0.001" | "0.1";
 const slippageBps = 50;
 const gasBudgetMist = gasBudget.toString();
 const mainnet = launchpadDeployment(getBlastDeployment("mainnet"));
@@ -61,7 +61,8 @@ function ensureFresh(order: ReviewedOrder, market: Market) {
 }
 
 /** The target is pinned in trusted server configuration, independent of any chat or URL. */
-export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" | "auto" = "review") {
+export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" | "auto" = "review", autoAmount: OwnerAmount = "0.001") {
+  const amount = mode === "auto" ? autoAmount : "0.001";
   const { coinType, launchId: id } = target;
   if (!COIN_TYPE.test(coinType) || !isSuiAddress(id) || launchId(mainnet, coinType) !== id)
     throw new TradeRefusal("Invalid buy target.");
@@ -74,13 +75,17 @@ export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" |
     fetch: boundedFetch(5_000),
   });
 
-  async function quote() {
+  function quote() {
+    return preview(amount);
+  }
+
+  async function preview(input: OwnerAmount) {
     const market = await markets.read(id);
     if (market.coinType !== coinType || market.launchId !== id || market.symbol !== symbol)
       throw new TradeRefusal("Launch changed.");
-    const { output, fee } = markets.quote(market, "buy", amount);
+    const { output, fee } = markets.quote(market, "buy", input);
     const minimum = reviewedMinimum({
-      amount,
+      amount: input,
       output,
       side: "buy",
       decimals: market.decimals,
@@ -91,7 +96,7 @@ export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" |
       coinType,
       symbol,
       decimals: market.decimals,
-      amount,
+      amount: input,
       output,
       minimum,
       slippageBps,
@@ -188,5 +193,5 @@ export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" |
     return reconcileExecution(client, { ...order, status: "submitted", digest }, market.decimals);
   }
 
-  return { symbol, quote, prepare, submit, reconcile: receipt };
+  return { symbol, preview, quote, prepare, submit, reconcile: receipt };
 }
