@@ -1,4 +1,3 @@
-import Image from "next/image";
 import type { SmartMoneyFill, SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { venueName } from "@blast/core/lib/format.ts";
@@ -80,7 +79,9 @@ export function CoinResults({ pnl, callsign, own }: Readonly<{ pnl: SocialPnl; c
       const card: PnlCard = { callsign, figures: asset, asset, period: "Since launch" };
       return <details key={asset.coin_type}>
         <summary>
-          <Image unoptimized width={1200} height={675} alt={pnlCardDescription(card)} src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(pnlCardSvg(card))} />
+          {/* The supplied card is an inline SVG data URL. It has no remote asset to optimize. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img decoding="async" width={1200} height={675} alt={pnlCardDescription(card)} src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(pnlCardSvg(card))} />
         </summary>
         <div className={styles.detail}>
           <span>Realized <b>{pnlFigure(asset.realized_usd).text}</b></span>
