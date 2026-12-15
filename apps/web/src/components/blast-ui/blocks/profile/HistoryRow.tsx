@@ -1,3 +1,4 @@
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HistoryEvent } from "@blast/core/web/contracts/account-history.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -12,7 +13,7 @@ function quantityOf(event: HistoryEvent) {
   const quote = event.kind === "reward_paid" ? event.quote_atoms : event.refund_atoms;
   if (!quote || quote === "0") return tokens;
   const amount = event.quote_decimals == null ? quote + " atoms" : atomsGrouped(quote, event.quote_decimals);
-  const unit = event.quote_symbol || event.quote_type?.split("::").at(-1);
+  const unit = (event.quote_type && coreCoin(event.quote_type)?.symbol) || event.quote_symbol || event.quote_type?.split("::").at(-1);
   const payment = <>{event.kind === "presale_claim" ? "Refund " : ""}{amount} {unit}</>;
   return tokens ? <>{tokens}<small>+ {payment}</small></> : payment;
 }

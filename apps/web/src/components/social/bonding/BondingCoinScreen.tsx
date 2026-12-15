@@ -1,6 +1,7 @@
 "use client";
 
-import { HeaderLead } from "#web/components/blast-ui/header-extras.tsx";
+import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
+import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
 import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 
@@ -19,7 +20,6 @@ import { changeBps as priceChangeBps } from "@blast/core/modules/social/prices/c
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
-import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -29,7 +29,6 @@ import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/c
 import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
 import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
 import { CoinTradeRequest, CoinTradeVisibility, type TradeSideRequest } from "#web/components/social/coins/coin-trade-visibility.ts";
-import { listOriginHistoryState, useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
 
 import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -63,9 +62,8 @@ import type { LegacyCoinMarket } from "@blast/core/modules/launchpad-discovery/r
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
-import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { GlobeIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { GlobeIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCurveRecovery } from "./use-curve-recovery.ts";
@@ -90,7 +88,6 @@ import { statsAfterRead, useLiveCoin, type LiveCoinStats } from "#web/components
 import { dayVolume } from "#web/components/social/coin-home/home-model.ts";
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
-import { BACK_PLACES, isGraduatedPoolCoin, originLabel, poolCoinBackPlace, type BackPlace } from "./coin-back-place.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { marketPoll, moveChipPoll } from "#web/components/presale-pages/sale-market-poll.ts";
@@ -128,7 +125,7 @@ function coinView(page: CoinPage, tick: Pick<NonNullable<ReturnType<typeof useCo
   const quoteType = curve?.launch.quoteType ?? fresh?.quoteType ?? "";
   const quote = createQuoteOf(quoteType);
   const quoteKey = quote?.symbol === "SUI" ? "sui" : quote?.symbol === "USDC" ? "usdc" : quoteType;
-  const quoteMark = <QuoteMark coinType={quoteType} coinKey={quoteKey} symbol={identity.quoteSymbol} markSymbol={quote?.symbol === "TEST_SUI" ? "TSUI" : quote?.symbol} />;
+  const quoteMark = <QuoteMark coinType={quoteType} coinKey={quoteKey} symbol={identity.quoteSymbol} />;
   const venue = venueRoute(page)?.venue ?? (curve ? witnessVenue(curve.launch.launch.migrationWitness) : null);
   const inputs = tick?.economics?.inputs ?? curve?.launch.economics.inputs;
   const economics = lifecycle === "migrated" || page.source.kind === "venue" ? pool?.economics : tick?.economics ?? curve?.launch.economics;
@@ -181,8 +178,8 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
   </CoinIdentityHeader>;
 }
 
-function QuoteMark({ coinType, coinKey, symbol, markSymbol = symbol }: Readonly<{ coinType: string; coinKey: string; symbol: string; markSymbol?: string }>) {
-  return <><CoinMark coin={{ key: coinKey, coinType, round: true, iconUrl: null, symbol: markSymbol }} size={18} /><span>{symbol}</span></>;
+function QuoteMark({ coinType, coinKey, symbol }: Readonly<{ coinType: string; coinKey: string; symbol: string }>) {
+  return <><CoinMark coin={{ key: coinKey, coinType, round: true, iconUrl: null, symbol }} size={18} /><span>{symbol}</span></>;
 }
 
 type PriceUnits = Readonly<{ symbol: string; memeDecimals: number; quoteDecimals: number; quoteSymbol: string; quoteMark: ReactNode }>;
@@ -591,68 +588,12 @@ function AboutLinks({ links }: Readonly<{ links: LaunchPageDetails["links"] }>) 
   </div>;
 }
 
-/** `place`: a graduated coin goes back to Home's Graduated tab, every other coin to Home. */
-function BackAnchor({ origin, place }: Readonly<{ origin: string | null; place: BackPlace }>) {
-  const from = coinBackOrigin(origin);
-  const href = from ? `${from.pathname}${from.search}${from.hash}` : BACK_PLACES[place].href;
-
-  return (
-    <Link className={styles.backLink} href={href} replace onNavigate={(event) => {
-      if (!from || window.history.length < 2) {
-        return;
-      }
-      const navigation = window.navigation;
-      if (navigation) {
-        const previous = navigation.entries()[(navigation.currentEntry?.index ?? 0) - 1];
-        const { blastOriginEntry } = listOriginHistoryState();
-        const matches = blastOriginEntry
-          ? previous?.key === blastOriginEntry && coinBackOrigin(previous.url)?.pathname === from.pathname
-          : previous?.url === from.href;
-        if (!matches) return;
-      }
-      event.preventDefault();
-      window.history.back();
-    }}>
-      <PreviousIcon strokeWidth="2" /><span>{from ? originLabel(from) : BACK_PLACES[place].label}</span>
-    </Link>
-  );
-}
-
-function CoinBackLink({ origin, place = "home" }: Readonly<{ origin: string | null; place?: BackPlace }>) {
-  const link = <BackAnchor origin={origin} place={place} />;
-  return <>
-    {/*
-      * From 761px up this row is hidden and the link is drawn in the shell's header, in the empty
-      * left track beside the trade pill (`header-extras.tsx`). It used to have a row of its own
-      * above the chart, which cost 46px of plot for one line of text, and the wallet beside it
-      * repeated the pill the shell's header now carries on every page.
-      */}
-    <HeaderLead>{link}</HeaderLead>
-    <div className={styles.back}>
-      {link}
-      <CoinPageWallet />
-    </div>
-  </>;
-}
-
-function coinBackOrigin(origin: string | null | undefined): URL | null {
-  if (typeof origin !== "string") {
-    return null;
-  }
-  try {
-    const from = new URL(origin);
-    return from.origin === window.location.origin && from.pathname === "/" ? from : null;
-  } catch {
-    return null;
-  }
-}
-
 function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compact }: Readonly<{
   page: CoinPage; view: View; details: LaunchPageDetails | null; verified: boolean; marketCatchingUp: boolean; compact: boolean;
 }>) {
-  const origin = useListOrigin(page.launchId);
   return <>
-    <CoinBackLink origin={origin} place={view.lifecycle === "migrated" ? "graduated" : "home"} />
+    <PageBack header />
+    <CoinPageWallet />
     {!compact && <Identity page={page} view={view} details={details} verified={verified} compact={false} />}
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<ButtonLink href={`/coin/${page.launchId}`}>Reload</ButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
     {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
@@ -1332,8 +1273,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean;
 }>) {
-  const origin = useListOrigin(coinType);
-  const graduated = isGraduatedPoolCoin(legacy, major);
+  const graduated = legacy && !major;
   const quoteKey = quote.coinType === SUI_COIN_TYPE ? "sui" : quote.coinType === USDC_COIN_TYPE ? "usdc" : quote.coinType;
   const units = {
     coinType, symbol, iconUrl: logoUrl, memeDecimals: decimals,
@@ -1347,7 +1287,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const metadata = <PoolMetadata coinType={coinType} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
   const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
   return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
-    <CoinBackLink origin={origin} place={poolCoinBackPlace(legacy, major)} />
+    <PageBack header />
+    <CoinPageWallet />
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <WalletTradesProvider key={coinType} deployer={null}>
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>

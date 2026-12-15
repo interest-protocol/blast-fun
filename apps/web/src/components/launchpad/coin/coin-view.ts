@@ -4,7 +4,7 @@ import type { Destination } from "@interest-protocol/blast-sdk";
 import type { AllocationPlan } from "@interest-protocol/blast-sdk/launchpad";
 
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
-import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
+import { typeSymbol } from "#web/components/social/coins/coin-display.ts";
 // How the coin page names its states, sources and reasons. The section
 // mapping keeps every indexed fact with its own provenance; nothing here
 // computes a market value.
@@ -86,11 +86,7 @@ export function venueRoute(page: Pick<CoinPage, "curve" | "source">): VenueRoute
   return { venue: poolKey?.split(":")[0] ?? source?.venue ?? "venue", poolKey, migration };
 }
 
-/** A Move type's struct name: `0x2::sui::SUI` is `SUI`. */
-export function typeSymbol(type: string): string {
-  const symbol = type.split("::").at(-1) ?? type;
-  return coinDisplay(type, symbol, symbol).symbol;
-}
+export { typeSymbol };
 
 export function feeRouteLabel(destination: Destination): string {
   if (destination.kind === "Address") return shortId(destination.address);

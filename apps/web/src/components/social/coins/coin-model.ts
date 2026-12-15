@@ -1,7 +1,7 @@
 import { parseAtoms } from "../trade/trade-ticket.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
-import { coinPriority, coreCoin, curatedIdentity, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinNameMatches, coinPriority, coreCoin, curatedIdentity, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
@@ -144,7 +144,7 @@ export const PUBLIC_PREFERRED_COINS: readonly WalletCoinView[] = PREFERRED_COINS
 
 /** A coin type's own name when nothing else names it: `0x2::sui::SUI` → `SUI`, `0x…::lp::LP<A, B>` → `LP`. */
 export function coinTypeName(coinType: string): string {
-  return coinType.replace(/<.*$/s, "").split("::").at(-1) || "Coin";
+  return coreCoin(coinType)?.symbol || coinType.replace(/<.*$/s, "").split("::").at(-1) || "Coin";
 }
 
 export function withPreferredCoins(coins: readonly WalletCoinView[]): WalletCoinView[] {
@@ -369,7 +369,8 @@ export const EMPTY_COIN_BROWSER: Readonly<{ search: string; page: number }> = { 
 
 export function visibleHoldings(coins: readonly WalletCoinView[], search: string, hideSmall: boolean) {
   const term = search.trim().toLowerCase();
-  return coins.filter(coin => (!hideSmall || !isSmallBalance(coin.atoms, coin.metadataAvailable === false ? null : coin.decimals, coin.coinType)) && [coin.name, coin.symbol, coin.coinType, coreCoin(coin.coinType)?.symbol ?? ""].some(text => text.toLowerCase().includes(term)))
+  return coins.filter(coin => (!hideSmall || !isSmallBalance(coin.atoms, coin.metadataAvailable === false ? null : coin.decimals, coin.coinType)) &&
+    (coinNameMatches(coin.coinType, coin.name, term) || [coin.symbol, coin.coinType, coreCoin(coin.coinType)?.symbol ?? ""].some(text => text.toLowerCase().includes(term))))
     .sort(compareHoldings);
 }
 

@@ -14,6 +14,7 @@ import icons from "#web/components/blast-ui/Icons.example.tsx";
 import liveFigureCue from "#web/components/blast-ui/LiveFigureCue.example.tsx";
 import navigationLink from "#web/components/blast-ui/NavigationLink.example.tsx";
 import notFoundPanel from "#web/components/blast-ui/NotFoundPanel.example.tsx";
+import pageBack from "#web/components/blast-ui/PageBack.example.tsx";
 import pageHeader from "#web/components/blast-ui/PageHeader.example.tsx";
 import pendingPanel from "#web/components/blast-ui/PendingPanel.example.tsx";
 import progressBar from "#web/components/blast-ui/ProgressBar.example.tsx";
@@ -153,6 +154,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(liveFigureCue, { component: "LiveFigureCue", path: "src/components/blast-ui/LiveFigureCue.tsx", layer: 2 }),
   ...withSource(navigationLink, { component: "NavigationLink", path: "src/components/blast-ui/NavigationLink.tsx", layer: 2 }),
   ...withSource(notFoundPanel, { component: "NotFoundPanel", path: "src/components/blast-ui/NotFoundPanel.tsx", layer: 2 }),
+  ...withSource(pageBack, { component: "PageBack", path: "src/components/blast-ui/PageBack.tsx", layer: 2 }),
   ...withSource(pageHeader, { component: "PageHeader", path: "src/components/blast-ui/PageHeader.tsx", layer: 2 }),
   ...withSource(pendingPanel, { component: "PendingPanel", path: "src/components/blast-ui/PendingPanel.tsx", layer: 2 }),
   ...withSource(progressBar, { component: "ProgressBar", path: "src/components/blast-ui/ProgressBar.tsx", layer: 2 }),

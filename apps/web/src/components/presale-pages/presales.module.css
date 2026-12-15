@@ -6,9 +6,6 @@
  * module class and its plain name (`cx`), so shared global rules still apply.
  */
 :global([data-blast-ui]) .backbar { display: flex; align-items: center; gap: 0.5rem; height: max(44px, 2.75rem); margin: 1.3125rem 0px 0.8125rem; }
-:global([data-blast-ui]) .backbar a { height: 2.25rem; padding: 0px 0.8125rem 0px 0.5rem; border-radius: var(--r-button); display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.875rem; font-weight: 500; color: var(--ink-2); transition: background var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
-:global([data-blast-ui]) .backbar a svg { width: 1.125rem; height: 1.125rem; }
-@media (hover: hover) { :global([data-blast-ui]) .backbar a:hover { background: var(--chip); } }
 :global([data-blast-ui]) .follow .l-on, :global([data-blast-ui]) .follow .l-hover { display: none; }
 :global([data-blast-ui]) .follow-icon { display: none; }
 :global([data-blast-ui]) .follow.on { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair-2); opacity: 1; }
@@ -569,13 +566,7 @@
 :global([data-blast-ui]) .coin-page .sale-head { gap: 0; margin-bottom: 0; padding-top: 0.75rem; }
 /* On wide screens the Sale board's head spans the page and the right column, which starts beside the main card. */
 @media (min-width: 1220px) { :global([data-blast-ui]) .sale-page:not(.coin-page) .sale-head { margin-right: calc(-1 * (var(--gap) + var(--aside))); } }
-@media (width > 760px) { :global([data-blast-ui]) .coin-page .sale-head .backbar { display: none; } }
-:global([data-blast-ui]) header .backbar { margin: 0; }
 :global([data-blast-ui]) .sale-head .backbar { height: auto; margin: 0; }
-:global([data-blast-ui]) .sale-head .backbar a { height: 2rem; padding: 0; gap: 0.25rem; border-radius: var(--r-inner); color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
-:global([data-blast-ui]) .sale-head .backbar a svg { width: 1rem; height: 1rem; }
-@media (hover: hover) { :global([data-blast-ui]) .sale-head .backbar a:hover { background: transparent; color: var(--ink); } }
-@media (pointer: coarse) { :global([data-blast-ui]) .sale-head .backbar a { min-height: 44px; } }
 /* The coin page's folded history keeps the column's 16px between its cards; the claims and the ticket add no margins of their own. */
 :global([data-blast-ui]) .coin-page .presale-history { margin-top: 0; }
 :global([data-blast-ui]) .coin-page .presale-history > * + * { margin-top: 1rem; }
@@ -722,16 +713,6 @@
 
 @media (max-width: 760px) {
   :global([data-blast-ui]) .sale-head { padding-top: 0.375rem; }
-  /* Keep the contextual link and identity on one row above the chart. */
-  :global([data-blast-ui]) .coin-page .sale-head {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    margin-inline: -.75rem;
-  }
-  :global([data-blast-ui]) .coin-page .sale-head .backbar a { width: 2.75rem; height: 2.75rem; justify-content: center; }
-  :global([data-blast-ui]) .coin-page .sale-head .backbar a span { display: none; }
-  :global([data-blast-ui]) .coin-page .sale-head .backbar a svg { width: 1.25rem; height: 1.25rem; }
   :global([data-blast-ui]) .coin-page .sale-actions-compact { flex-wrap: nowrap; }
   :global([data-blast-ui]) .sale-cover-art { aspect-ratio: 4 / 1; border-radius: var(--r-md); }
   :global([data-blast-ui]) .sale-cover > :global([data-artwork-size]) { left: 1rem; bottom: -1.75rem; width: 3.5rem; height: 3.5rem; border-radius: 1.0625rem; box-shadow: 0 0 0 0.25rem var(--bg); }

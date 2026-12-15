@@ -19,12 +19,12 @@ for (const [path, label, href] of [
   ["/feed", "Home", "/feed"],
   ["/presale", "Presales", "/presale"],
   ["/presale/current", "Presales", "/presale"],
-  ["/presale/other", "Presales", "/presale"],
+  ["/presale/other", "Presale", "/presale/other"],
   ["/settings", "Settings", "/settings"],
   ["/notifications", "Notifications", "/notifications"],
   ["/notifications/x", "Presales", "/presale"],
   ["/crew/kai", "Presales", "/presale"],
-  ["/invites", "Presales", "/presale"],
+  ["/invites", "Invites", "/invites"],
 ]) {
   test(`the sale back link safely labels the referrer ${path}`, async () => {
     window.history.pushState({}, "", "/presale/current");

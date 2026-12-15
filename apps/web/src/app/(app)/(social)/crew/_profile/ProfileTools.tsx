@@ -1,6 +1,7 @@
 "use client";
 
-import { showProfileSection } from "#web/components/blast-ui/nav.ts";
+import { BackLink } from "#web/components/blast-ui/PageBack.tsx";
+import { profilePath, showProfileSection } from "#web/components/blast-ui/nav.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
@@ -30,7 +31,7 @@ class ToolBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   }
 }
 
-export function ProfileTools({ tool, nowMs }: Readonly<{ tool: NonNullable<ReturnType<typeof useProfileTool>>; nowMs: number }>) {
+export function ProfileTools({ callsign, tool, nowMs }: Readonly<{ callsign: string; tool: NonNullable<ReturnType<typeof useProfileTool>>; nowMs: number }>) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
@@ -39,7 +40,11 @@ export function ProfileTools({ tool, nowMs }: Readonly<{ tool: NonNullable<Retur
 
   return (
     <section aria-label="Profile tools" ref={panel} tabIndex={-1}>
-      <KitButton onClick={() => showProfileSection("")} size="sm" variant="text">← Back to profile</KitButton>
+      <BackLink href={profilePath(callsign)} label="Profile" onClick={event => {
+        if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button !== 0) return;
+        event.preventDefault();
+        showProfileSection("");
+      }} />
       <ToolBoundary key={tool}>
         <Suspense fallback={<PendingPanel label={"Loading " + tool.slice(1)} />}>
           {tool === "#settings" ? <><PageHeader title="Settings" /><Settings /><Suspense fallback={<PendingPanel label="Reading wallet" />}><Wallet /></Suspense></> : null}

@@ -87,15 +87,7 @@
   gap: 1.3125rem;
 }
 .card > * { flex-shrink: 0; }
-.back {
-  display: inline-flex;
-  align-items: center;
-  min-height: max(44px, 2.75rem);
-  margin: 0.5625rem 0 0;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--ink-2);
-}
+.back { margin-top: 0.5625rem; }
 @media (max-width: 760px) {
   .page { padding: 1.3125rem 0; }
   .card { --sheet-px: 1.3125rem; padding: 1.75rem var(--sheet-px) 1.3125rem; }

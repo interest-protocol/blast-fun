@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { SIGN_IN_DRAFT_EVENT } from "#web/components/social/sign-in-draft.ts";
 import { redirect } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -495,9 +496,9 @@ export function SignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
           </>
         )}
       </section>
-      <Link className={styles.back} href={returnTo}>
-        Back
-      </Link>
+      <div className={styles.back}>
+        <PageBack parent={{ href: returnTo, label: "Back" }} fixedParent />
+      </div>
     </div>
   );
 }

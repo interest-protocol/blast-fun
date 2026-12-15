@@ -76,11 +76,20 @@ export function rememberListOrigin(href: string): void {
   stageListOrigin(href);
 }
 
+function homeTab(tab: unknown) {
+  if (tab === "launches") return "Launches";
+  if (tab === "trending") return "Trending";
+  if (tab === "posts") return "Posts";
+  return undefined;
+}
+
 function stageListOrigin(href: string): void {
   try {
     window.sessionStorage.setItem("blast:list-origin", JSON.stringify({
       from: window.location.href,
+      fromLength: window.history.length,
       fromEntry: window.navigation?.currentEntry?.key,
+      tab: savedList<{ tab?: string }>("home")?.value.tab,
       to: new URL(href, window.location.href).href,
       at: Date.now(),
     }));
@@ -146,8 +155,10 @@ function restorePosition(root: HTMLElement, position: Position): void {
   const edge = scroll === document.scrollingElement ? 0 : scroll.getBoundingClientRect().top;
   scroll.scrollTop = row ? scroll.scrollTop + row.getBoundingClientRect().top - edge - position.offset : position.top;
   scroll.scrollLeft = position.left;
-  const focus = row && [row, ...row.querySelectorAll<HTMLElement>("a[href]")].find(link => link.matches("a[href]") && link.getAttribute("href") === position.focus);
-  focus?.focus({ preventScroll: true });
+  const focus = position.focus && [row ?? root, ...(row ?? root).querySelectorAll<HTMLElement>("a[href]")].find(
+    link => link.matches("a[href]") && link.getAttribute("href") === position.focus && !link.closest("[inert]"),
+  );
+  if (focus) focus.focus({ preventScroll: true });
 }
 
 /** Restore content first, then anchor once its local loading has settled. No timed scroll retries. */
@@ -155,7 +166,7 @@ export function useListRestoration<T>(
   identity: string,
   value: T | (() => T),
   restore: (value: T) => void,
-  { restoreOnMount = "always" }: Readonly<{ restoreOnMount?: "always" | "history-traversal" }> = {},
+  { restoreOnMount = "always", enabled = true }: Readonly<{ restoreOnMount?: "always" | "history-traversal"; enabled?: boolean }> = {},
 ) {
   const root = useRef<HTMLDivElement>(null);
   const current = useRef({ value, restore });
@@ -164,7 +175,7 @@ export function useListRestoration<T>(
   useLayoutEffect(() => { saveChanges.current?.(); }, [value]);
   useLayoutEffect(() => {
     const element = root.current;
-    if (!element) return;
+    if (!element || !enabled) return;
     const historyOnly = restoreOnMount === "history-traversal";
     let observer: MutationObserver | undefined;
     let frame = 0;
@@ -258,7 +269,7 @@ export function useListRestoration<T>(
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const target = event.target instanceof Element ? event.target : null;
       const link = target?.closest<HTMLAnchorElement>("a[href]");
-      if (link && link.origin === window.location.origin && link.target !== "_blank") {
+      if (link && !link.hasAttribute("data-page-return") && link.origin === window.location.origin && link.target !== "_blank") {
         capture(target);
         stageListOrigin(link.href);
       }
@@ -293,7 +304,7 @@ export function useListRestoration<T>(
       window.removeEventListener("blast:capture-lists", pagehide);
       window.removeEventListener(traversalEvent, restoreEntry);
     };
-  }, [identity, restoreOnMount]);
+  }, [identity, restoreOnMount, enabled]);
   return root;
 }
 
@@ -353,9 +364,16 @@ const originSnapshot = (): string | null => {
   return typeof origin === "string" ? origin : null;
 };
 const serverOrigin = () => null;
-export function listOriginHistoryState(): Readonly<{ blastOrigin: string | null; blastOriginEntry?: string }> {
+export function listOriginHistoryState(): Readonly<{ blastOrigin: string | null; blastOriginEntry?: string; blastOriginLength?: number; blastHomeTab?: string }> {
   const entry = window.history.state?.blastOriginEntry;
-  return { blastOrigin: originSnapshot(), blastOriginEntry: typeof entry === "string" ? entry : undefined };
+  const label = window.history.state?.blastHomeTab;
+  const length = window.history.state?.blastOriginLength;
+  return {
+    blastOrigin: originSnapshot(),
+    blastOriginEntry: typeof entry === "string" ? entry : undefined,
+    ...(typeof label === "string" ? { blastHomeTab: label } : {}),
+    ...(typeof length === "number" ? { blastOriginLength: length } : {}),
+  };
 }
 
 function writeListOrigin(state: ReturnType<typeof listOriginHistoryState>): void {
@@ -411,7 +429,12 @@ export function useListOrigin(route: string): string | null {
       window.sessionStorage.removeItem("blast:list-origin");
       const from = new URL(pending.from);
       if (from.origin !== window.location.origin) return;
-      writeListOrigin({ blastOrigin: from.href, blastOriginEntry: typeof pending.fromEntry === "string" ? pending.fromEntry : undefined });
+      writeListOrigin({
+        blastOrigin: from.href,
+        blastHomeTab: homeTab(pending.tab),
+        blastOriginLength: Number.isSafeInteger(pending.fromLength) ? pending.fromLength : undefined,
+        blastOriginEntry: typeof pending.fromEntry === "string" ? pending.fromEntry : undefined,
+      });
     } catch { /* A direct visit or unavailable storage uses the default Back link. */ }
   }, [route]);
   return origin;

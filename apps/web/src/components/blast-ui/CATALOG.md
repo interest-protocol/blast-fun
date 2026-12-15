@@ -165,6 +165,16 @@ The one Blast 404, for every route that can miss: the root layout's catch-all, t
 | --- | --- | --- |
 | `not-found-panel` | 404: the one not-found page, on every route that can miss | both |
 
+### PageBack
+
+[PageBack.tsx](PageBack.tsx) · examples [PageBack.example.tsx](PageBack.example.tsx) · `/dev/ui#PageBack`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `return-coin` | Coin from Trending | desktop |
+| `return-phone` | Phone return to Launches | phone |
+| `return-profile` | Connections to profile | both |
+
 ### PageHeader
 
 [PageHeader.tsx](PageHeader.tsx) · examples [PageHeader.example.tsx](PageHeader.example.tsx) · `/dev/ui#PageHeader`

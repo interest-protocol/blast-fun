@@ -1,4 +1,4 @@
-import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
+import { typeSymbol as quoteSymbol } from "#web/components/social/coins/coin-display.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { atomsGrouped, NO_VALUE } from "@blast/core/web/format.ts";
@@ -128,11 +128,7 @@ export function afterNextPage(previous: SectionState<ViewList>, response: PageRe
   return next.status === "stale" ? { ...next, value } : { ...previous, value };
 }
 
-/** The quote coin's symbol from its type, such as `SUI`. */
-export function quoteSymbol(quoteType: string): string {
-  const symbol = quoteType.split("::").at(-1) ?? quoteType;
-  return coinDisplay(quoteType, symbol, symbol).symbol;
-}
+export { quoteSymbol };
 
 /** Format only when the scale is known from the row or the quote registry. */
 export function formatQuoteAmount(atomic: string, decimals: number | null, quoteType?: string): string {

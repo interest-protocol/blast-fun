@@ -164,7 +164,7 @@ export function ProfileScreen({
     <ProfileBoard busy={loading} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
       <Identity loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />
       {!loading && !tool ? <ProfileCrewCard key={profile.callsign} callsign={profile.callsign} own={own} /> : null}
-      {tool ? <ProfileTools tool={tool} nowMs={nowMs} /> : null}
+      {tool ? <ProfileTools callsign={profile.callsign} tool={tool} nowMs={nowMs} /> : null}
       {closed ? (
         <PrivateNote />
       ) : (

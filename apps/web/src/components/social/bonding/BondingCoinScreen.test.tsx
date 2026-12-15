@@ -7,7 +7,6 @@ import { JSDOM } from "jsdom";
 
 import { checkWithdrawal, signedWithdrawal } from "./creator-rewards.ts";
 import { BondingCoinScreen } from "./BondingCoinScreen.tsx";
-import { originLabel } from "./coin-back-place.ts";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
@@ -82,21 +81,10 @@ test("the post-quantum badge opens the coin publication transaction and keeps th
   assert.equal(render(page, true).querySelector(selector), null);
 });
 
-// This fails if a graduated coin's page sends the trader somewhere other than the tab it belongs to.
-test("opened directly, a graduated page goes back to Home's Graduated tab and a filling curve to Home", () => {
-  const back = (page: CoinPage) => render(page).querySelector("a")!;
-  const graduated = back(coinScreenFixture("migrated"));
-  assert.equal(graduated.textContent, "Graduated");
-  assert.equal(graduated.getAttribute("href"), "/?stage=graduated");
-  const live = back(coinScreenFixture("live"));
-  assert.equal(live.textContent, "Home");
-  assert.equal(live.getAttribute("href"), "/");
-});
-
-test("back from a list names where the viewer came from: Home, or the Home tab its link named", () => {
-  const label = (path: string) => originLabel(new URL(path, "https://blast.test"));
-  assert.deepEqual(["/", "/?stage=almost", "/?stage=graduated", "/?src=following&stage=almost"].map(label),
-    ["Home", "Graduating", "Graduated", "Home"]);
+test("a direct coin link does not suggest a list the visitor never opened", () => {
+  for (const state of ["live", "migrated"] as const) {
+    assert.equal(render(coinScreenFixture(state)).querySelector("[data-page-return]"), null);
+  }
 });
 
 test("the creator byline uses the wallet’s SuiNS name when available", () => {
@@ -222,7 +210,8 @@ test("fresh graduation wins over a lagging curve lifecycle and source", () => {
   const doc = render({ ...graduated, curve: lagging.curve, source: lagging.source, conflict: { indexed: "live", fresh: "migrated" } });
   assert.ok(doc.querySelector('[aria-label="Market overview"]'));
   assert.equal(doc.querySelector("progress"), null);
-  assert.match(doc.body.textContent!, /Graduated.*index is catching up/);
+  assert.match(doc.body.textContent!, /Graduated/);
+  assert.match(doc.body.textContent!, /index is catching up/);
 });
 
 test("graduated reading order puts market stats between the chart and the holders tape", () => {
@@ -454,6 +443,22 @@ test("active curve puts activity before tokenomics and opens on Holders beside T
     assert.equal(tab?.getAttribute("aria-controls"), panel.id);
   }
   assert.deepEqual(panels.filter((panel) => !panel.hasAttribute("hidden")).map((panel) => panel.textContent), ["Top holders fixture"]);
+});
+
+test("QSUI bonding progress labels both amounts in ONE", () => {
+  const page = coinScreenFixture("live");
+  assert.ok(page.curve.state === "available" && page.coin.state === "available");
+  const curve = page.curve.data;
+  const economics = curve.launch.economics;
+  const quoteType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
+  const inputs = { ...economics.inputs, quoteDecimals: 6n, quoteReserve: 4_688_518_706_588n, graduationTarget: 20_000_000_000_000n };
+  const doc = render({ ...page,
+    coin: { ...page.coin, data: { ...page.coin.data, quoteDecimals: 6 } },
+    curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType, economics: { ...economics, inputs } } } },
+  });
+  doc.querySelectorAll('[aria-hidden="true"]').forEach((mark) => mark.remove());
+  assert.ok(doc.body.textContent!.includes("15,311,481.29ONE leftof 20,000,000ONE"));
+  assert.doesNotMatch(doc.body.textContent!, /SUIPUMP/);
 });
 
 test("known TSUI decimals fill missing indexed fields and unknown quote amounts stay hidden", () => {

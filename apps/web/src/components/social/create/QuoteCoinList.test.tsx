@@ -37,6 +37,7 @@ test("the list grows a search field and the catalog's groups once a seventh coin
 
 test("a search reads the ticker, the name and the coin type", () => {
   assert.ok(quoteSearchMatch(quoteOf("LOFI"), "lofi"));
+  assert.ok(quoteSearchMatch(quoteOf("ONE"), "Just One Sui"));
   assert.ok(quoteSearchMatch(quoteOf("ONE"), "justone"), "JustOneSui by name");
   assert.ok(quoteSearchMatch(quoteOf("WAL"), "walrus"), "Walrus by name");
   assert.ok(quoteSearchMatch(quoteOf("LOFI"), "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503"));
@@ -124,7 +125,7 @@ test("a coin the venues cannot support says why and answers no press", async () 
 test("a grouped row names the coin where the ticker does not", () => {
   const sub = (symbol: string) => quoteSubtitle(quoteOf(symbol), true);
   assert.equal(sub("WAL"), "Walrus", "the name a search for walrus matches");
-  assert.equal(sub("ONE"), "JustOneSui");
+  assert.equal(sub("ONE"), "Just One Sui");
   assert.equal(sub("USDC"), "USD Coin");
   assert.equal(sub("LOFI"), null, "the name is the ticker, so the line is gone");
   assert.equal(sub("BLUB"), null);

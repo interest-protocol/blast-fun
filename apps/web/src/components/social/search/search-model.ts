@@ -5,7 +5,7 @@ import { normalizeSearchQuery, peopleForViewer, type SocialSearchPresale, type S
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
@@ -77,8 +77,7 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
   // The route also answers SUI for a search that names it; the browser's SUI row stands for both.
   const sales = saleCoins.filter((coin) => !sui.length || coin.coin_type !== SUI_COIN_TYPE).map((coin): SearchCoinListing => ({
     key: coin.presale_id ?? (coin.coin_type === SUI_COIN_TYPE ? "sui" : coin.coin_type === USDC_COIN_TYPE ? "usdc" : coin.coin_type),
-    name: coin.name,
-    symbol: coin.symbol,
+    ...searchIdentity(coin),
     coinType: coin.coin_type,
     iconUrl: coin.icon_url,
     presaleId: coin.presale_id,
@@ -88,6 +87,11 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
     ...(coin.post_quantum && { postQuantum: coin.post_quantum }),
   }));
   return [...sui, ...sales].slice(0, term ? SEARCH_COINS_LIMIT : SEARCH_COINS_SUGGESTED);
+}
+
+function searchIdentity(coin: SocialTradeCoin) {
+  const { name, symbol } = coinDisplayAlias(coin.coin_type) ?? coin;
+  return { name, symbol };
 }
 
 /** What a listed coin's price read is asked by: its sale, or SUI's coin type. */

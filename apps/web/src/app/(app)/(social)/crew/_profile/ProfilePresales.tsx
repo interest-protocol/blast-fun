@@ -3,6 +3,7 @@
 import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
 import { sparkOf, usePrice } from "#web/components/social/prices/price-client.ts";
 
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useState } from "react";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { BackedPresales } from "#web/components/presale-pages/BackedPresales.tsx";
@@ -31,6 +32,7 @@ function AllBackings({ nowMs }: Readonly<{ nowMs: number }>) {
 function Backings({ nowMs }: Readonly<{ nowMs: number }>) {
   const { account } = useSocialAccount();
   const [view, setView] = useState("active");
+  useListContent("profile:backings", view, setView, { restoreOnMount: true });
   const multiple = (account?.wallets.length ?? 0) > 1;
   return <>
     {multiple ? <div className={styles.profilePair}>
@@ -68,6 +70,7 @@ function RecordList({ callsign, nowMs, own }: Readonly<{ callsign: string; nowMs
 
 export default function ProfilePresales({ callsign, nowMs, own }: Readonly<{ callsign: string; nowMs: number; own: boolean }>) {
   const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("backed");
+  useListContent("profile:presales:" + callsign, view, setView, { restoreOnMount: true });
   if (!own) return <RecordList callsign={callsign} nowMs={nowMs} own={own} />;
   return <>
     <div className={styles.profilePair}>

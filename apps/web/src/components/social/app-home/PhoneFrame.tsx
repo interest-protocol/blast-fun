@@ -1,5 +1,6 @@
 "use client";
 
+import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { useState, type ReactNode } from "react";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
@@ -38,6 +39,7 @@ export function PhoneFrame({ current, priceStatus, onSwap, portfolio, pill, chil
   pill?: ReactNode;
   children?: ReactNode;
 }>) {
+  const { lead } = useHeaderExtras();
   const viewer = useSocialViewer();
   const warmProfile = useWarmProfile();
   const avatar = useViewerAvatar();
@@ -54,6 +56,7 @@ export function PhoneFrame({ current, priceStatus, onSwap, portfolio, pill, chil
   const signIn = useOpenSignIn();
   return <>
     <PhoneHeader
+      lead={lead}
       onRetryAccount={retry ? account.refresh : undefined}
       status={<ServiceStatus corner prices={priceStatus} />}
       homeHref={HOME_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }}
