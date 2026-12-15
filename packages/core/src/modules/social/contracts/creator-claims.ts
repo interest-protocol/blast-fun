@@ -50,6 +50,22 @@ export const creatorCommitmentSchema = z.looseObject({
 });
 export type CreatorCommitment = Readonly<z.infer<typeof creatorCommitmentSchema>>;
 
+/** Private GET /api/social/me/creator-commitment?peek=1. Never mints a commitment. */
+export const creatorPeekSchema = z.object({
+  account_commitment: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+  check_assignments: z.boolean(),
+});
+export type CreatorPeek = z.infer<typeof creatorPeekSchema>;
+
+/** Private GET /api/social/me/creator-caps?inbox=1[&before=…]. No claim preparation. */
+export const creatorInboxSchema = z.object({
+  assigned: z.array(z.object({
+    launchId: addressSchema, coin: financialPlainCoinTypeSchema, symbol: z.string().nullable(), iconUrl: z.string().nullable(),
+  })).max(4),
+  next: addressSchema.nullable(),
+});
+export type CreatorInbox = z.infer<typeof creatorInboxSchema>;
+
 export const creatorCapsEligibilitySchema = z.looseObject({
   launch_id: addressSchema,
   claimant: addressSchema,
