@@ -44,7 +44,7 @@ function Traders({ groups, info }: { groups: Groups; info: boolean }) {
     {info && smart.on && <SummaryRow levels={smart.levels} loading={loading} ready={smart.wallets !== undefined} />}
     <Choice info={info} title="Top Traders" setting={top} count={top.wallets} hint="Top 10% by profit on this coin" />
     {info && top.on && <SummaryRow levels={top.levels} loading={loading} ready={top.wallets !== undefined} />}
-    <Choice info={info} title="Trade markers" setting={marks} hint="● Smart Money · ◆ Top Traders" />
+    <Choice info={info} title="Trade markers" setting={marks} hint={"Buys and sells for enabled groups.\n● Smart Money · ◆ Top Traders"} />
   </>;
 }
 

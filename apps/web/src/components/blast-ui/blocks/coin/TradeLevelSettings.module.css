@@ -7,7 +7,7 @@
 .choice, .summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .choice { min-block-size: 3rem; }
 .choice strong, .definition strong { font-size: .875rem; font-weight: 600; }
-.definition { display: grid; gap: .125rem; padding-block: .5rem; }
+.definition { white-space: pre-line; display: grid; gap: .125rem; padding-block: .5rem; }
 .info { justify-self: end; }
 .info svg { width: 1.125rem; height: 1.125rem; }
 .tally { font-size: .75rem; font-weight: 500; white-space: nowrap; }
