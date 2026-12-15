@@ -1,8 +1,6 @@
 "use client";
 
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { LockIcon } from "#web/components/blast-ui/kit/icons.tsx";
-import styles from "#web/components/blast-ui/blocks/profile/ProfileBoard.module.css";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -31,21 +29,7 @@ function SellPosition({ name, control }: Readonly<{ name: string; control: Retur
   return <KitButton size="sm" variant="line" onClick={() => run("openTrade", encodeTradeAction({ side: "sell", coin: swapCoin }))}>Sell</KitButton>;
 }
 
-type OwnerHoldings = Readonly<{ portfolio?: PositionPortfolio; callsign: string; pnl: Loadable<SocialPnl> }>;
-
-export function OwnPositions(props: OwnerHoldings) {
-  const { portfolio } = props;
-  return <>
-    {portfolio?.state?.status === "ready" ? <ProfileBalance summary={portfolio.state.summary} address={portfolio.address} hidden={portfolio.hidden} /> : null}
-    <div className={styles.walletTools}>
-      {portfolio?.address ? <CopyAddress label="Active wallet" copyLabel="Copy active wallet address" value={portfolio.address} /> : null}
-      <KitButtonLink id="profile-link-vesting" href="/vesting" icon={<LockIcon />} size="sm" variant="text">Vesting</KitButtonLink>
-    </div>
-    <WalletPositions {...props} />
-  </>;
-}
-
-function WalletPositions({ portfolio, callsign, pnl }: OwnerHoldings) {
+export function OwnPositions({ portfolio, callsign, pnl }: Readonly<{ portfolio?: PositionPortfolio; callsign: string; pnl: Loadable<SocialPnl> }>) {
   const preferences = usePositionPreferences();
   if (!portfolio) return <ProfileListNote>Connect a wallet to see positions.</ProfileListNote>;
   if (portfolio.positions === "unavailable") return <ProfileListNote>
@@ -53,6 +37,8 @@ function WalletPositions({ portfolio, callsign, pnl }: OwnerHoldings) {
   </ProfileListNote>;
   if (portfolio.positions === "pending" || !portfolio.coins) return <ProfileListNote>Reading your positions…</ProfileListNote>;
   return <>
+    {portfolio.state?.status === "ready" ? <ProfileBalance summary={portfolio.state.summary} address={portfolio.address} hidden={portfolio.hidden} /> : null}
+    {portfolio.address ? <ProfileListNote><CopyAddress label="Active wallet" copyLabel="Copy active wallet address" value={portfolio.address} /></ProfileListNote> : null}
     {!portfolio.hidden && pnl.status === "ready" ? <PositionCards callsign={callsign} coins={portfolio.coins} pnl={pnl.value} /> : null}
     <PositionList {...preferences}
     action={(coin) => <SellPosition name={coin.symbol} control={portfolio.quickSell(coin.key)} />}

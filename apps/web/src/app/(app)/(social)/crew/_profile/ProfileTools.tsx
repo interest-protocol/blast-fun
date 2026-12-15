@@ -9,6 +9,7 @@ import type { useProfileTool } from "#web/components/social/profile/profile-tool
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 
+const Vesting = lazy(() => import("./ProfileVesting.tsx"));
 const History = lazy(() => import("./ProfileHistory.tsx").then(m => ({ default: m.ProfileHistory })));
 const Wallet = lazy(() => import("#web/components/social/settings/WalletCard.tsx").then(m => ({ default: m.SettingsWalletCard })));
 const Settings = lazy(() => import("#web/components/social/settings/SettingsScreen.tsx").then(m => ({ default: m.SettingsScreen })));
@@ -44,6 +45,7 @@ export function ProfileTools({ tool, nowMs }: Readonly<{ tool: NonNullable<Retur
           {tool === "#history" ? <><PageHeader title="History" /><History nowMs={nowMs} /></> : null}
           {tool === "#settings" ? <><PageHeader title="Settings" /><Settings /><Suspense fallback={<PendingPanel label="Reading wallet" />}><Wallet /></Suspense></> : null}
           {tool === "#invites" ? <Invites embedded /> : null}
+          {tool === "#vesting" ? <Vesting /> : null}
           {tool === "#claims" ? <Claims embedded nowMs={nowMs} /> : null}
         </Suspense>
       </ToolBoundary>

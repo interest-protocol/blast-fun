@@ -43,3 +43,11 @@ test("active receipts, schedules created and history retain the wallet's role", 
   assert.deepEqual(scheduleRows(body, "created").map(row => row.schedule_id), ["outgoing", "canceled"]);
   assert.deepEqual(scheduleRows(body, "history").map(row => row.schedule_id), ["finished", "canceled"]);
 });
+
+test("a self-grant duplicated across roles has one schedule and one claim target", () => {
+  const row = schedule("self", MINE, MINE);
+  const body = { wallet: MINE, schedules: [row, { ...row }] };
+  assert.deepEqual(scheduleRows(body, "receiving"), [row]);
+  assert.deepEqual(scheduleRows(body, "created"), [row]);
+  assert.deepEqual(scheduleRows({ ...body, wallet: THEIRS }, "receiving"), []);
+});

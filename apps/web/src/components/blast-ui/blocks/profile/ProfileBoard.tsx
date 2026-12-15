@@ -4,6 +4,7 @@ import clsx from "clsx";
 import type { FocusEvent, MouseEventHandler, ReactNode } from "react";
 
 import { BoltIcon, UserIcon } from "../../Icons.tsx";
+import { LockIcon } from "../../kit/icons.tsx";
 import { HistoryIcon } from "../../kit/icons-overlay.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { profilePath, type currentProfileTool } from "../../nav.ts";
@@ -31,6 +32,7 @@ const destinations = [
   ["Profile", null, UserIcon],
   ["History", "#history", HistoryIcon],
   ["Claims", "#claims", BoltIcon],
+  ["Vesting", "#vesting", LockIcon],
   ["Invites", "#invites", MailIcon],
   ["Settings", "#settings", GearIcon],
 ] as const;

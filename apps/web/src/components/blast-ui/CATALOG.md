@@ -1894,6 +1894,17 @@ Open an existing public detail without connecting a wallet.
 | --- | --- | --- |
 | `profile-trade-results` | Public results and sale | both |
 
+### VestingRecord
+
+[blocks/profile/VestingRecord.tsx](blocks/profile/VestingRecord.tsx) · examples [blocks/profile/VestingRecord.example.tsx](blocks/profile/VestingRecord.example.tsx) · `/dev/ui#blocks/profile/VestingRecord`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `profile-vesting-ready` | Available and upcoming | both |
+| `profile-vesting-hidden` | Hidden balances | both |
+| `profile-vesting-created` | Created schedules | both |
+| `profile-vesting-history` | Past schedules | both |
+
 ### identity-actions
 
 [blocks/profile/identity-actions.tsx](blocks/profile/identity-actions.tsx) · examples [blocks/profile/identity-actions.example.tsx](blocks/profile/identity-actions.example.tsx) · `/dev/ui#blocks/profile/identity-actions`
