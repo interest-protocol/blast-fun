@@ -38,7 +38,6 @@
   padding: .5rem .75rem;
   color: var(--ink);
   background: var(--card);
-  border: 1px solid var(--line);
   border-radius: var(--rd-m);
   font-size: .875rem;
   font-weight: 600;
