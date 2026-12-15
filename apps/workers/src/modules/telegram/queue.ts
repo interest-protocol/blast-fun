@@ -1,3 +1,4 @@
+import { accepts } from "./qsui.ts";
 import { collectLocks } from "./vesting.ts";
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
@@ -37,7 +38,7 @@ async function reserve(tx: Tx, feed: Feed, cursor: Cursor, now: number, locks: b
     const lock = row.post.lock;
     const stale = row.post.kind === "vesting" && (!row.active || !lock?.finalMs || BigInt(lock.finalMs) <= BigInt(now));
     const post = stale ? undefined : current(row.post, row);
-    if (!post) obsolete.push(row.post.source);
+    if (!post || !accepts(feed, post)) obsolete.push(row.post.source);
     else if (post.kind !== row.post.kind) downgraded.push(post.source);
     else ready.push(post);
   }

@@ -96,7 +96,7 @@ function recap(posts: Post[], label: (post: Post) => string): string {
   return `⚡ <b>${posts.length} trade${posts.length === 1 ? "" : "s"} on Blast</b>\n\n${lines.join("\n\n")}`;
 }
 
-export function message(posts: Post[], now: number, buyer = "") {
+export function message(posts: Post[], now: number, buyer = "", qsui = false) {
   const first = posts[0];
   const trades = first.kind === "trade";
   const old = now - first.ms >= 120_000;
@@ -124,7 +124,7 @@ export function message(posts: Post[], now: number, buyer = "") {
       inline_keyboard: links.map((post) => [...(post.kind === "vesting" ? [{
         text: "View lock ↗", url: "https://www.blast.fun/vesting/" + post.source.slice(8),
       }] : []), {
-        text: `Open ${label(post)} ↗`, url: coinUrl(post),
+        text: qsui ? "Buy $QSUI on Blast ↗" : `Open ${label(post)} ↗`, url: coinUrl(post),
       }]),
     },
   };

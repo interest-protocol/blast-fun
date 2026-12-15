@@ -5,7 +5,8 @@ import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/bla
 import { current, progress, project, type Post, type Row, type State } from "./events.ts";
 import { message, choose } from "./message.ts";
 import { send } from "./delivery.ts";
-import { settings } from "./main.ts";
+import { QSUI, accepts } from "./qsui.ts";
+import { settings, telegramSecrets } from "./main.ts";
 
 const launch = "0x" + "1".repeat(64);
 const now = 1_800_000_000_000;
@@ -413,4 +414,57 @@ test("animation is a single silent upload with caption and buttons and no duplic
     throw new Error("timeout");
   }, media)).status, "uncertain");
   assert.equal(count, 1);
+});
+
+test("QSUI has a separate identity, topic, binding and non-sending preview", () => {
+  const env = {
+    TELEGRAM_DATABASE_URL: "postgresql://tester@127.0.0.1/test", BLAST_DEPLOYMENT_TARGET: "local", BLAST_NETWORK: "mainnet",
+    BLAST_DEPLOYMENT_FINGERPRINT: deploymentFingerprint(BLAST_DEPLOYMENTS.mainnet!),
+    TELEGRAM_MODE: "qsui-live", TELEGRAM_QSUI_BOT_TOKEN: destination.token, TELEGRAM_QSUI_CHAT_ID: destination.chat,
+    TELEGRAM_QSUI_THREAD_ID: "9", TELEGRAM_CHAT_ID: "-100999", TELEGRAM_THREAD_ID: "123",
+    TELEGRAM_GENERAL_CHAT_ID: "-100888", TELEGRAM_COMMUNITY_CHAT_ID: "-100777", TELEGRAM_PUBLIC_TOPIC_ONLY: "true",
+  };
+  const routes = settings(env)!.routes;
+  assert.deepEqual(routes.map(r => r.destination), [destination]);
+  assert.equal(routes[0].config.feed, "qsui-live");
+  assert.ok(telegramSecrets(env).includes(destination.token));
+  assert.ok(telegramSecrets(env).includes(destination.chat));
+  const preview = settings({ ...env, TELEGRAM_MODE: "qsui-dry-run" })!.routes;
+  assert.deepEqual(preview.map(r => r.destination), [undefined]);
+  assert.equal(preview[0].config.feed, "qsui-dry-run");
+  for (const change of [{ TELEGRAM_QSUI_THREAD_ID: undefined }, { TELEGRAM_QSUI_CHAT_ID: "-1006543" },
+    { TELEGRAM_QSUI_BOT_TOKEN: "9:" + "y".repeat(35) }]) {
+    const moved = settings({ ...env, ...change })!.routes[0];
+    assert.notEqual(moved.config.binding, routes[0].config.binding);
+    assert.notEqual(moved.destination?.thread, 123);
+  }
+  for (const change of [{ TELEGRAM_QSUI_CHAT_ID: undefined }, { TELEGRAM_QSUI_CHAT_ID: "123" },
+    { TELEGRAM_QSUI_THREAD_ID: "1e2" }, { TELEGRAM_QSUI_BOT_TOKEN: undefined }, { TELEGRAM_MODE: "qsui" }]) {
+    assert.throws(() => settings({ ...env, TELEGRAM_BOT_TOKEN: destination.token, ...change }));
+  }
+});
+
+test("QSUI checks both IDs on buys and locks and brands only the project feed", async () => {
+  const [post] = project([{ ...buy(1, 200), ...QSUI, symbol: "QSUI" }], new Map());
+  assert.equal(accepts("qsui-live", post), true);
+  const lifecycle = project([
+    { ...buy(1, 6200), ...QSUI, symbol: "QSUI" },
+    { ...buy(2, 10000), ...QSUI, symbol: "QSUI", event: "Migrated", side: null },
+  ], new Map());
+  assert.deepEqual(lifecycle.filter(p => accepts("qsui-live", p)).map(p => p.kind), ["level", "graduated"]);
+  assert.ok(lifecycle.every(p => !accepts("qsui-live", { ...p, launch })));
+  assert.equal(accepts("qsui-live", { ...post, kind: "vesting", trade: undefined }), true);
+  for (const change of [{ launch }, { coinType: undefined }, { coinType: "ORBIT" }, { presale: true },
+    { kind: "launch" as const }, { trade: { ...post.trade!, side: "fill" as const } }]) {
+    assert.equal(accepts("qsui-dry-run", { ...post, ...change }), false);
+  }
+  for (const posts of [[post], [post, { ...post, source: "2:1:0:0" }]]) {
+    assert.deepEqual(message(posts, now, "", true).reply_markup.inline_keyboard,
+      [[{ text: "Buy $QSUI on Blast ↗", url: "https://blast.fun/coin/" + QSUI.launch }]]);
+    assert.equal(message(posts, now).reply_markup.inline_keyboard[0][0].text, "Open $QSUI ↗");
+  }
+  const { overlay } = await import("./overlay.ts");
+  for (const scene of ["buy", "whale", "gold"] as const) {
+    assert.notDeepEqual(overlay(post, scene, undefined, true), overlay(post, scene));
+  }
 });

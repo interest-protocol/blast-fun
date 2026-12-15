@@ -1,10 +1,12 @@
+import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { accepts, QSUI, qsuiFeed } from "./qsui.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { priority, progress, project, type Post, type Row, type State, type Trade } from "./events.ts";
 
 export type Tx = ModuleTransaction<"telegram">;
-export type Feed = "dry-run" | "live" | "general" | "community";
+export type Feed = "dry-run" | "live" | "general" | "community" | "qsui-live" | "qsui-dry-run";
 export type Identity = { fingerprint: string; launchpad: string; logoHost?: string };
 
 // Limit by whole checkpoints so a page never splits a launch, a migration or
@@ -66,6 +68,7 @@ const EVENTS = `SELECT concat_ws(':',lpad(e.checkpoint::text,19,'0'),lpad(e.tx_s
   ) p ON p.matches=1
   LEFT JOIN chain_read_v1.coin_metadata m ON m.coin_type=p.coin_type
   LEFT JOIN chain_read_v1.coin_metadata q ON q.coin_type=e.quote_type
+  WHERE ($6::text IS NULL OR (p.coin_type=$6 AND p.pool_id=$7 AND e.presale_id IS NULL))
   ORDER BY e.checkpoint,e.tx_slot,e.event_slot,e.part`;
 
 export async function market(tx: Tx, identity: Identity) {
@@ -105,10 +108,18 @@ async function priorStates(tx: Tx, feed: Feed, rows: Row[], checkpoint: number, 
 export async function collect(tx: Tx, feed: Feed, identity: Identity, checkpoint: number, ms: number, end: number) {
   const types = ["Bought", "Sold", "LaunchCreated", "Migrated", "OpeningRoundDelivered"]
     .map((kind) => `${identity.launchpad}::events::${kind}`);
-  const { rows } = await tx.read<Row>(EVENTS, [checkpoint, end, ms, types, TEST_SUI_COIN_TYPES]);
+  const coin = qsuiFeed(feed) ? QSUI : undefined;
+  const { rows } = await tx.read<Row>(EVENTS, [checkpoint, end, ms, types, TEST_SUI_COIN_TYPES,
+    coin?.coinType ?? null, coin?.launch ?? null]);
   if (!rows.length) return 0;
+  if (coin) {
+    for (const row of rows) {
+      row.symbol = "QSUI";
+      if (row.quoteType) row.quote = coinDisplayAlias(row.quoteType)?.symbol ?? row.quote;
+    }
+  }
   const states = await priorStates(tx, feed, rows, checkpoint, types[0]);
-  const posts = project(rows, states, identity.logoHost);
+  const posts = project(rows, states, identity.logoHost).filter(post => accepts(feed, post));
   const launches = [...states].map(([launch, state]) => ({ ...state, launch }));
   await tx.write("telegram_launches", `INSERT INTO telegram_launches(feed,launch,peak,progress,graduated)
     SELECT $1,launch,peak,progress,graduated FROM jsonb_to_recordset($2::jsonb)
