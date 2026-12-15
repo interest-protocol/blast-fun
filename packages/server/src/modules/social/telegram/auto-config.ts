@@ -30,6 +30,7 @@ export function isAutoAmount(value: string, maximum?: string) {
 }
 
 export const autoTerms = z.strictObject({
+  repeat: z.literal(true).optional(),
   maxAmount: z.string().refine((value) => isAutoAmount(value)),
   slippageBps: z.int().positive().max(1000),
   maxFeeBps: z.int().positive().max(10_000),
@@ -37,7 +38,7 @@ export const autoTerms = z.strictObject({
 });
 export type AutoTerms = Readonly<z.infer<typeof autoTerms>>;
 export function sameTerms(a?: AutoTerms, b?: AutoTerms) {
-  return a === b || (!!a && !!b && a.maxAmount === b.maxAmount && a.maxFeeBps === b.maxFeeBps &&
+  return a === b || (!!a && !!b && a.repeat === b.repeat && a.maxAmount === b.maxAmount && a.maxFeeBps === b.maxFeeBps &&
     a.slippageBps === b.slippageBps && a.gasBudgetMist === b.gasBudgetMist);
 }
 
@@ -78,7 +79,7 @@ export function swapAmount(text: string, symbol: string, maximum: string) {
 export function policyName(grant: Omit<AutoConfig, "policyId">) {
   const { terms } = grant;
   const scope = JSON.stringify([
-    "sui:mainnet", terms ? "explicit-swap-v2" : "swap",
+    "sui:mainnet", terms?.repeat ? "explicit-swap-v3" : terms ? "explicit-swap-v2" : "swap",
     grant.grantHash, grant.address, grant.signerId, grant.signerKeyHash,
     grant.expiresAtMs, grant.launchId, grant.coinType,
     ...(terms
