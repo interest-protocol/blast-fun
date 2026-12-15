@@ -121,3 +121,22 @@ test("a scrolled board leaves its next tap and history capture to the list", () 
   assert.equal(click(), true);
   assert.deepEqual(opened, []);
 });
+
+test("a slow shell can claim the tap once while the preview is still visible", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  endFirstTap();
+  let visible = false;
+  watchFirstTap((_, signal) => {
+    visible = true;
+    signal.addEventListener("abort", () => { visible = false; });
+  });
+  press();
+  assert.equal(click(), false);
+  t.mock.timers.tick(3500);
+  assert.equal(visible, true);
+  connect();
+  await Promise.resolve();
+  t.mock.timers.tick(5000);
+  assert.deepEqual(opened, ["/coin/abc"]);
+  assert.equal(visible, false);
+});

@@ -82,16 +82,17 @@ function queueCoin(href: string) {
   // React must see the same promise when it retries suspended hydration.
   // Leave the resolved promise available until the phone has committed.
   leaving = new Promise<void>(resolve => signal.addEventListener("abort", () => resolve()));
-  const release = window.setTimeout(cancel, 3000);
   for (const type of ["pointerdown", "keydown", "popstate", "pagehide"]) {
     window.addEventListener(type, cancel, { capture: true, signal });
   }
-  const fallback = window.setTimeout(() => {
+  // A slow CPU can take several seconds to mount the shell after the click.
+  // Never start a second navigation once the router has claimed this tap.
+  const release = window.setTimeout(() => {
+    const unclaimed = !!pending;
     cancel();
-    if (location.href === start) location.assign(href);
-  }, 1800);
+    if (unclaimed && location.href === start) location.assign(href);
+  }, 6000);
   signal.addEventListener("abort", () => {
-    window.clearTimeout(fallback);
     window.clearTimeout(release);
     handoff = undefined;
     pending = undefined;
@@ -99,7 +100,6 @@ function queueCoin(href: string) {
   pending = () => {
     if (location.href !== start) return cancel();
     if (!open) return;
-    window.clearTimeout(fallback);
     pending = undefined;
     open(href);
   };
