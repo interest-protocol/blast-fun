@@ -852,7 +852,7 @@ async function runLaunch(
   requireSameDraft();
   const payment = currentLaunchPayment({ ...launchStore.get(), sheetOpen: false }, queries);
   if (!payment.eligible || !payment.costs) throw new PaymentChanged();
-  const { own } = payment.costs;
+  const { own, worker } = payment.costs;
   const draftId = current.draftId;
   const postQuantum = selectedPostQuantum(current);
   const [{ publishLaunch }, { loadPublishSigner }, { createMainnetClient }] = await Promise.all([
@@ -875,7 +875,8 @@ async function runLaunch(
       creator: signer.address,
       fee: signer.fee,
       postQuantum,
-      launchSuiMist: own,
+      launchSuiMist: current.stored?.payment_state === "legacy" ? own : own - worker,
+      paymentState: current.stored?.payment_state,
       sign: (bytes) => {
         requireSameDraft();
         // Every step signs through here, and a draft can go stale while an
