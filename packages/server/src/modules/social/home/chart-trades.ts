@@ -126,10 +126,11 @@ assertChainReadThroughViews(COIN_CREATOR_SQL);
 
 // Funding a vesting moves coins too. Exclude its entire digest, ambiguous
 // custody and trades before classifying a direct outgoing transfer.
-const DEV_SIGNALS = `WITH coverage AS (
-    SELECT least(checkpoint,$5::bigint) cp,first_checkpoint FROM chain_read_v1.projection_coverage
-    WHERE network='mainnet' AND pipeline='vesting' AND fault_checkpoint IS NULL AND checkpoint IS NOT NULL AND first_checkpoint IS NOT NULL
-  ), signals AS (
+export const DEV_SIGNALS_SQL = `SELECT kind,ts::float8 AS timestamp_ms,digest,schedule_id FROM (
+    WITH coverage AS (
+      SELECT least(checkpoint,$5::bigint) cp,first_checkpoint FROM chain_read_v1.projection_coverage
+      WHERE network='mainnet' AND pipeline='vesting' AND fault_checkpoint IS NULL AND checkpoint IS NOT NULL AND first_checkpoint IS NOT NULL
+    )
     (SELECT 'vest' AS kind,s.created_timestamp_ms AS ts,s.created_digest AS digest,s.schedule_id
      FROM chain_read_v1.utility_vesting_schedules s CROSS JOIN coverage c
      WHERE s.coin_type=$1 AND s.creator=$2 AND s.created_checkpoint BETWEEN c.first_checkpoint AND c.cp
@@ -149,10 +150,9 @@ const DEV_SIGNALS = `WITH coverage AS (
        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.activity a WHERE a.coin_type=$1
          AND a.checkpoint=m.checkpoint AND a.digest=m.digest AND a.kind IN ('trade_buy','trade_sell'))
      GROUP BY m.timestamp_ms,m.digest ORDER BY m.timestamp_ms DESC,m.digest LIMIT 100)
-  )
-  SELECT kind,ts::float8 AS timestamp_ms,digest,schedule_id FROM signals
+  ) AS signals
   ORDER BY ts DESC,digest,schedule_id`;
-assertChainReadThroughViews(DEV_SIGNALS);
+assertChainReadThroughViews(DEV_SIGNALS_SQL);
 
 type ChartRow = Readonly<{
   checkpoint: string;
@@ -212,6 +212,6 @@ export async function readChartTrades(
   const page = { ...empty(rows.length > HOME_CHART_TRADES_MAX), trades };
   if (!query.creator || !query.signals || !creator) return page;
   const signals = await db.read<NonNullable<HomeChartTradesPage["signals"]>[number]>(
-    DEV_SIGNALS, [query.coinType, creator, query.fromMs, toMs, bounds.marketCheckpoint]);
+    DEV_SIGNALS_SQL, [query.coinType, creator, query.fromMs, toMs, bounds.marketCheckpoint]);
   return { ...page, signals: signals.rows };
 }
