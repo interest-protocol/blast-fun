@@ -1319,6 +1319,13 @@ test("history pages equal-time events across linked wallets without leaking anot
     assert.equal(last.events[0].kind, "presale_commit");
     assert.equal(last.events[1].coin_type, curve);
     assert.equal(last.events[1].decimals, null);
+    assert.equal(last.events[1].symbol, curve.split("::")[2]);
+    // Metadata may arrive after graduation. Enrich the same page without changing eligibility or paging.
+    await admin.query(`INSERT INTO coins (coin_type, decimals, launcher, creator, metadata, pool_key, created_checkpoint, created_at_ms)
+      VALUES ($1, 9, $2, $2, $3, $4, 900, $5)`,
+    [curve, W.nova, JSON.stringify({ name: "Graduated curve", symbol: "LATE" }), "blast_curve:" + hex("fa1"), NOW - DAY]);
+    const enriched = await read(cursor);
+    assert.deepEqual(enriched.events, [last.events[0], { ...last.events[1], symbol: "LATE", decimals: 9 }]);
     assert.equal(last.next, null);
     const events = [...first.events, ...last.events];
     assert.equal(new Set(events.map((event) => event.id)).size, 102);
