@@ -8,8 +8,19 @@ export async function checkModalFocus(page, id) {
     assert.equal(await trigger.evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
     assert.equal(await menu.evaluate(el => getComputedStyle(el).animationPlayState), 'running');
     assert.match(await page.locator('.m-pm-scrim').evaluate(el => getComputedStyle(el).backdropFilter), /saturate/);
+    const face = trigger.locator(':scope > span').first();
+    assert.equal(await face.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+    const onTop = await trigger.evaluate(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+    assert.ok(onTop, 'The backdrop covers the active Profile tab');
+    const home = page.locator('[data-shell-tabbar] [aria-label="Home"]');
+    assert.equal(await home.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'detached' });
+    assert.equal(await face.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
+    assert.equal(await home.evaluate(el => getComputedStyle(el).pointerEvents), 'auto');
     assert.equal(await page.locator('[data-modal-background]').count(), 0);
   }
   if (id === 'components-sheet--story-sheet-stack') {

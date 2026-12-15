@@ -30,3 +30,20 @@
   color: var(--ink);
   background: var(--thumb);
 }
+
+/* Glass makes the whole bar a stacking context. Lift it past the menu scrim (44)
+   but let taps outside Profile reach the scrim, including taps on nested icons. */
+[data-blast-ui] .bar:has(> [data-header-profile][aria-expanded="true"]) {
+  z-index: 45;
+  pointer-events: none;
+}
+
+[data-blast-ui] .bar:has(> [data-header-profile][aria-expanded="true"]) :not([data-header-profile]) {
+  pointer-events: none;
+}
+
+[data-blast-ui] .bar:has(> [data-header-profile][aria-expanded="true"]) > :is(a, button):not([data-header-profile]) {
+  background: transparent;
+  filter: saturate(25%);
+  opacity: 0.6;
+}
