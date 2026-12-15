@@ -122,14 +122,19 @@ export function registerStudies() {
   });
 }
 
-const compactCap = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 4, style: "currency", currency: "USD" });
+const compactCap = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 5, style: "currency", currency: "USD" });
+/** Apply the same rounding to Low, High and the tag so Last stays inside the printed range. */
+export function marketCapLabel(value: number) {
+  return value >= 1_000 ? compactCap.format(value) : value > 0 ? readableUsd(numberDecimal(value)) : capText(value);
+}
+
 let priceAxesRegistered = false;
 
 /** Dollar formats for the last-value tag and crosshair. Market cap ticks get their own precision in createTicks. */
 export function registerPriceAxes() {
   if (priceAxesRegistered) return;
   priceAxesRegistered = true;
-  registerYAxis({ name: BLAST_MARKET_CAP_AXIS, displayValueToText: (value) => value >= 1_000 ? compactCap.format(value) : value > 0 ? readableUsd(numberDecimal(value)) : capText(value) });
+  registerYAxis({ name: BLAST_MARKET_CAP_AXIS, displayValueToText: marketCapLabel });
   registerYAxis({
     name: BLAST_USD_PRICE_AXIS,
     displayValueToText: (value, precision) => `${value < 0 ? MINUS : ""}$${Math.abs(value).toFixed(precision)}`,

@@ -118,3 +118,23 @@ test("an explicit pool interval saves even when it matches the fetch beneath the
   await act(async () => { chart.hooks.controls.commit(initial, true, { interval: "4h", range: "all" }); });
   assert.equal(new URLSearchParams(localStorage.getItem(key) ?? "").get("interval"), "15m");
 });
+
+test("switching a pool range restores its fitted Launch without pinning an interval on the next coin", async t => {
+  const key = "blast.coin-chart.controls";
+  const { history, location, localStorage } = dom.window;
+  const url = location.href;
+  history.replaceState(null, "", "/coin/legacy");
+  t.after(() => { history.replaceState(null, "", url); localStorage.removeItem(key); });
+  const chart = harness(t, false);
+  const initial = { interval: "15m", range: "all" } as const;
+  const fitted = { interval: "4h", range: "all" } as const;
+  await chart.render(initial, false);
+  await act(async () => { chart.hooks.controls.commit({ range: "24h", interval: "15m" }, true, fitted); });
+  await act(async () => { chart.hooks.controls.commit(initial); });
+  assert.deepEqual(chart.hooks.controls.controls, fitted);
+  assert.equal(new URLSearchParams(localStorage.getItem(key) ?? "").has("interval"), false);
+  history.replaceState(null, "", "/coin/next");
+  const next = harness(t, false);
+  await next.render(initial, false);
+  assert.equal(next.hooks.controls.chosen, false);
+});

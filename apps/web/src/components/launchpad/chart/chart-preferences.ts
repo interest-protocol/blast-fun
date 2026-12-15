@@ -61,7 +61,7 @@ export function saveChartControls(current: ChartControls, next: ChartControls, b
     if (legacy && savedRange && !fields.has(`interval.${savedRange}`)) fields.set(`interval.${savedRange}`, legacy);
     fields.delete("interval");
     if (next.range === current.range) fields.set(`interval.${next.range}`, next.interval);
-  } else if (next.interval !== current.interval) fields.set("interval", next.interval);
+  } else if (next.range === current.range && next.interval !== current.interval) fields.set("interval", next.interval);
   const value = fields.toString();
   saveChartPreference("controls", value);
   saveChartControlsCookie(value);
@@ -97,6 +97,9 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
   const overrides = useRef(new Map<ChartControls["range"], ChartControls["interval"]>());
   function resolve(choice: ChartControls, remember: boolean): ChartControls {
     let next = choice;
+    if (!live && choice.range === "all" && controls.range !== "all" && remember) {
+      return { ...choice, interval: overrides.current.get("all") ?? choice.interval };
+    }
     if (live && choice.range !== controls.range) {
       const fields = new URLSearchParams(snapshot("controls"));
       const savedInterval = fields.get(`interval.${choice.range}`) ?? (fields.get("range") === choice.range ? fields.get("interval") : null);

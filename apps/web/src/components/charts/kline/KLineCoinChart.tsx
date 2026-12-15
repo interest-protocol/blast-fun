@@ -17,7 +17,7 @@ import {
   barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, barReader, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
-import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
+import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
@@ -479,25 +479,32 @@ function Readout({ whole, latestAvailable, bars, hovered, interval, precision, m
   const at = useSignal(hovered);
   const index = at === null ? bars.length - 1 : bars.findIndex((bar) => bar.timestamp === at);
   const bar = at === null && !latestAvailable ? undefined : bars[index];
-  const dateTime = useMemo(() => readoutDate(interval), [interval]);
   const context = at === null ? earlierCandles(bars, contextFrom) : null;
+  const units = { precision, marketCap, dollar, quoteSymbol };
   const summary = whole && at === null && interval !== "1s" && bar && bar.volume > 0;
   // The live region stays while the card comes and goes, so a screen reader hears each step.
   return <div className={styles.readoutRegion} aria-live={spoken ? "polite" : "off"}>
-    {context}
-    {!context && summary && <HistoryReadout bars={bars} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} />}
-    {!context && !summary && bar && <p className={styles.readout} data-kline-readout={at === null ? undefined : ""} data-latest-bar={at === null || undefined} data-no-trades={bar.volume === 0 || undefined}>
-      <span className={styles.readoutLine}>
-        <span className={styles.readoutTime}>
-          <time dateTime={new Date(bar.timestamp).toISOString()}>{dateTime.format(bar.timestamp)}</time>
-          {bar.volume === 0 && <span className={styles.readoutTag}>No trades</span>}
-        </span>
-        <span className={styles.readoutVolume}><abbr title="Volume">Vol</abbr> {volumeText(bar.volume)} {quoteSymbol}</span>
-      </span>
-      <ReadoutPrices bar={bar} previous={bars[index - 1]?.close ?? bar.open} precision={precision} marketCap={marketCap} dollar={dollar} />
-      <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
-    </p>}
+    {context ?? (summary ? <HistoryReadout bars={bars} {...units} /> : bar &&
+      <CandleReadout bar={bar} interval={interval} previous={bars[index - 1]?.close} latest={at === null} {...units} />)}
   </div>;
+}
+
+function CandleReadout({ bar, interval, previous, latest, precision, marketCap, dollar, quoteSymbol }: Readonly<{
+  bar: Bar; interval: CandleInterval; previous: number | undefined; latest: boolean;
+  precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
+}>) {
+  const dateTime = useMemo(() => readoutDate(interval), [interval]);
+  return <p className={styles.readout} data-kline-readout={latest ? undefined : ""} data-latest-bar={latest || undefined} data-no-trades={bar.volume === 0 || undefined}>
+    <span className={styles.readoutLine}>
+      <span className={styles.readoutTime}>
+        <time dateTime={new Date(bar.timestamp).toISOString()}>{dateTime.format(bar.timestamp)}</time>
+        {bar.volume === 0 && <span className={styles.readoutTag}>No trades</span>}
+      </span>
+      <span className={styles.readoutVolume}><abbr title="Volume">Vol</abbr> {volumeText(bar.volume)} {quoteSymbol}</span>
+    </span>
+    <ReadoutPrices bar={bar} previous={previous ?? bar.open} precision={precision} marketCap={marketCap} dollar={dollar} />
+    <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
+  </p>;
 }
 
 /** When the whole page fits, report the move in view. Inspection still reads one candle. */
@@ -506,12 +513,12 @@ function HistoryReadout({ bars, precision, marketCap, dollar, quoteSymbol }: Rea
 }>) {
   const last = bars.at(-1)!;
   const values = [Math.min(...bars.map(bar => bar.low)), Math.max(...bars.map(bar => bar.high)), last.close];
-  const caps = marketCap ? capLabels(values, 3) : null;
+  const caps = marketCap ? values.map(marketCapLabel) : null;
   return <p className={styles.readout} data-latest-bar="" data-history-range="">
     {bars.length === 1 && last.high === last.low && <span className={styles.rangeLabel}>1 candle</span>}
     {["Low", "High", "Last"].map((label, index) => values[0] === values[1] && index < 2 ? null : <span key={label}>
       <span className={styles.rangeLabel}>{label}</span>{" "}
-      {caps ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={values[index]!} precision={precision} prefix={dollar ? "$" : ""} />}
+      {caps ? <span className={styles.price}>{caps[index]}</span> : <PriceText value={values[index]!} precision={precision} prefix={dollar ? "$" : ""} />}
     </span>)}
     <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
   </p>;
