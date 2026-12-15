@@ -139,18 +139,29 @@ function clearFreshDraftHistory(accountId: string | null, draftId: string): void
 export function resetToFreshLaunchDraft(): LaunchState | null {
   const current = launchStore.get();
   if (!current.accountId || !canStartAnotherLaunchDraft(current)) return null;
+  openFreshDraft(current);
+  return current;
+}
+
+export function showCompletedLaunch(current: LaunchState): void {
+  if (current !== launchStore.get() || current.phase !== "ready" || !current.accountId || !current.draftId ||
+    !current.publishedLaunchId || current.saveConflict || current.dirty) return;
+  openFreshDraft(current, { publishedLaunchId: current.publishedLaunchId, logoUrl: current.logoUrl, draft: current.draft });
+}
+
+function openFreshDraft(current: LaunchState, completedLaunch?: LaunchState["completedLaunch"]) {
   const draftId = crypto.randomUUID();
   window.history.replaceState({ ...window.history.state, blastLaunchDraftOwner: current.accountId }, "", `/launch?new_draft=${draftId}#coin`);
   launchStore.reset({
     ...initialLaunchState(current.context), phase: "ready", draftId, accountId: current.accountId,
     selfAddress: current.selfAddress, networkFees: current.networkFees,
+    completedLaunch, sheetOpen: !!completedLaunch,
   });
   // Card action, so no wizard navigation: `goToLaunchStep` would scroll the
   // page to the top as well. The `replaceState` above stays — that URL marks
   // which account owns the blank draft, and the fresh-draft history cleanup
   // reads it.
   setLaunchStep("coin");
-  return current;
 }
 
 async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise<void> {

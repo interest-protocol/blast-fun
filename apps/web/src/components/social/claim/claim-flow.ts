@@ -1,3 +1,4 @@
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { fromBase64, toBase64 } from "@mysten/sui/utils";
 
 import {
@@ -162,7 +163,7 @@ export function claimFailureCode(claim: Pick<SocialClaim, "failure_code" | "move
  * Signs the sponsor's bytes for a claim's kind (Blast pays). Null when there
  * is no sponsorship to sign.
  */
-export function signClaim(
+export async function signClaim(
   deps: ClaimFlowDependencies,
   kind: Uint8Array,
   signer: ClaimSigner,
@@ -170,9 +171,10 @@ export function signClaim(
   signal: AbortSignal,
 ): Promise<Signed | Unsigned | null> {
   if (sponsorship === null) {
-    return Promise.resolve(null);
+    return null;
   }
 
+  if (!await beforeTransaction("Claim", signal)) return { status: "unsigned", reason: "rejected" };
   return signSponsored({ api: deps.api, sponsorship, kind, signer, signal });
 }
 

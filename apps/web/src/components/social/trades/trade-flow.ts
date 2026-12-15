@@ -1,3 +1,4 @@
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { accountSwitchPending } from "../account-selection.ts";
 import { diagnosticMessage, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 import { bcs } from "@mysten/sui/bcs";
@@ -180,6 +181,9 @@ async function executeBuiltTrade(deps: TradeDependencies, request: TradeRequest,
   if (bytes === null) return { status: "failed", message: diagnosticMessage(TRADE_BYTES_UNEXPECTED, { code: "invalid_response" }), code: null, trade };
 
   if (!canSend(deps)) return changedAccount(trade);
+  if (!await beforeTransaction("Swap", deps.api.signal)) return unsignedFailure({ status: "unsigned", reason: "rejected" }, trade);
+  if (!canSend(deps)) return changedAccount(trade);
+  if (trade.expires_at_ms !== null && Date.now() >= trade.expires_at_ms) return failure("expired", request.inSymbol, trade);
   deps.onPhase?.("signing");
   const signed = await signExactly(deps.signer, bytes);
   if (signed.status === "unsigned") return unsignedFailure(signed, trade);

@@ -1,5 +1,6 @@
 "use client";
 
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { track } from "@vercel/analytics";
@@ -441,6 +442,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       return;
     }
     if (abandoned(source, press)) return;
+    if (!await beforeTransaction("Approval", press) || abandoned(source, press) || !guarded(fresh, ask)) return;
     await sdk.approve(fresh, ask, source, press, walletStep);
     // The approval succeeded. If the read fails, refresh the saved allowance independently.
     try {
@@ -478,6 +480,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       setFeeOpen(true);
       return;
     }
+    if (!await beforeTransaction("Bridge", press) || abandoned(source, press) || !guarded(fresh, ask)) return;
     await sendQuotedBridge(fresh, ask, source, fromAmount, press);
   };
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { getBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { launchId, LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
 import { bcs } from "@mysten/sui/bcs";
@@ -124,6 +125,7 @@ export async function signReviewedAiBuy(click: MouseEvent, reviewed: ReviewedAiB
       active();
       return token || refuse();
     }
+    if (!await beforeTransaction("Buy", session.signal)) return refuse();
     await verifyOwner(review, session.signal, getAccessToken);
 
     const { wallet } = active();

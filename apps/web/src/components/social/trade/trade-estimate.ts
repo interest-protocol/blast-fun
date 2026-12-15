@@ -11,8 +11,7 @@ import type { TradeQuoteRead } from "./trade-quotes";
  * our server. It is checked and priced by the same code as the server's quote
  * (`cetus-route.ts`, `route-quote.ts`), with the same providers and the 8-leg
  * rule, and Blast's fee at its published rate. It is shown, never traded: a
- * press asks the server for the sealed quote (`quote_id`), and the Undo
- * countdown runs on that.
+ * press asks the server for the sealed quote (`quote_id`) before signing.
  *
  * A coin in an Aftermath DAO-fee pool routes through that pool on the server
  * only, so its estimate is the server's; so is a pair Cetus cannot route now.

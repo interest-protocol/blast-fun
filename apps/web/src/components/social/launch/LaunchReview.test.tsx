@@ -126,7 +126,7 @@ test("a conflict returns the creator from the signing sheet to their unsaved dra
   assert.equal(launchStore.get().draft.name, "Pip");
 });
 
-test("a live confirmed launch plays the scene and flight before the success sheet; a restored launch does not replay", async (t) => {
+test("a live confirmed launch shows the coin link throughout the scene and flight; a restored launch does not replay", async (t) => {
   const { clock, advance } = handClock();
   t.mock.method(dom.window, "setTimeout", clock.after);
   t.mock.method(dom.window, "clearTimeout", clock.clear);
@@ -143,18 +143,19 @@ test("a live confirmed launch plays the scene and flight before the success shee
     await render(done);
     assert.ok(container.querySelector(".cr-launch-scene"));
     assert.equal(container.querySelector(".cr-launch-flight"), null);
-    assert.equal(container.querySelector('a[href^="/coin/"]'), null);
+    assert.equal(container.querySelector("a")?.getAttribute("href"), "/coin/" + done.publishedLaunchId);
+    assert.match(container.textContent, /Open coin page/);
     await tick(1200);
     const rocket = container.querySelector<HTMLElement>(".cr-launch-rocket");
     assert.ok(rocket);
     await tick(6000);
-    assert.equal(container.querySelector('a[href^="/coin/"]'), null, "the sheet waits for the rocket to land");
+    assert.ok(container.querySelector('a[href^="/coin/"]'), "navigation is ready while the rocket flies");
     await act(async () => { rocket.querySelector("img")!.dispatchEvent(new dom.window.Event("animationend", { bubbles: true })); });
-    assert.equal(container.querySelector('a[href^="/coin/"]'), null, "an animation inside the rocket does not land it");
+    assert.ok(container.querySelector(".cr-launch-flight"), "an animation inside the rocket does not land it");
     await act(async () => { rocket.dispatchEvent(new dom.window.Event("animationend", { bubbles: true })); });
-    assert.ok(container.querySelector('a[href^="/coin/"]'), "View coin shows as soon as the rocket lands");
-    assert.ok(container.querySelector(".cr-launch-seal"), "the scene stays, sealed, above the confirmed steps");
-    assert.ok(container.querySelector(".cr-launch-steps"));
+    assert.ok(container.querySelector('a[href^="/coin/"]'), "Open coin page stays after landing");
+    assert.ok(container.querySelector(".cr-launch-seal"), "the scene stays sealed");
+    assert.equal(container.querySelector(".cr-launch-steps"), null);
     await render(running);
     await render(done);
     await tick(1200);

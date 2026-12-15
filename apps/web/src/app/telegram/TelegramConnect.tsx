@@ -3,6 +3,7 @@
 import { notFound } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { startPrivy, usePrivyLoginEvents, usePrivySession } from "#web/components/auth/privy-session.ts";
+import { useTransactionDelay } from "#web/components/social/use-transaction-delay.tsx";
 import { TelegramPanel, type TelegramStep, type WalletAction, type RecoveryState } from "#web/components/blast-ui/TelegramPanel.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { autoOffer } from "#web/components/telegram/offline-auto.ts";
@@ -164,11 +165,11 @@ function usePairingSession() {
     return () => clearTimeout(timer);
   }, [expires, busy]);
 
-  return { runtime, latest, state, setState, busy, setBusy, current, run, refresh };
+  return { runtime, latest, state, setState, busy, setBusy, current, run, refresh, getAccessToken };
 }
 
 function Pairing({ depositsEnabled, offlineAutoAllowed }: Readonly<{ depositsEnabled: boolean; offlineAutoAllowed: boolean }>) {
-  const { runtime, latest, state, setState, busy, setBusy, current, run, refresh } = usePairingSession();
+  const { runtime, latest, state, setState, busy, setBusy, current, run, refresh, getAccessToken } = usePairingSession();
   const { step, status, challenge, expires, buy } = state;
 
   function begin() {
@@ -379,27 +380,31 @@ function Pairing({ depositsEnabled, offlineAutoAllowed }: Readonly<{ depositsEna
     });
   }
 
+  const delayDialog = useTransactionDelay({ accountId: buy && "review" in buy ? buy.review.accountId : undefined, getAccessToken });
   return (
-    <TelegramPanel
-      step={step} error={state.error} busy={busy || state.signer === "pending"} address={status?.address} botUsername={status?.botUsername}
-      key={status?.grantId} account={account} onWalletAction={manageWallet} disconnected={state.disconnected}
-      telegramId={telegramId}
-      signer={state.signer}
-      offlineAuto={offer ? {
-        address: offer.address, coinType: offer.coinType, expiresAtMs: offer.expiresAtMs, enabled: offer.enabled,
-        revokeOnly: offer.revokeOnly, onChange: updateSigner, onRefresh: checkSigner,
-      } : undefined}
-      ownerBuy={canBuy ? {
-        view: buy ? buyView(buy) : { phase: "idle" },
-        onOpen: openBuy,
-        onConfirm: confirmBuy,
-        onCheckReceipt: checkReceipt,
-        onDismiss: () => { if (!current.current) setState({ step, status }); },
-      } : undefined}
-      recovery={state.recovery} onRecover={canRecover ? recover : undefined}
-      walletAction={state.walletAction} showDeposit={!busy && state.showDeposit}
-      onAction={act} chatHref={chatHref} onCancel={cancel}
-    />
+    <>
+      {delayDialog}
+      <TelegramPanel
+        step={step} error={state.error} busy={busy || state.signer === "pending"} address={status?.address} botUsername={status?.botUsername}
+        key={status?.grantId} account={account} onWalletAction={manageWallet} disconnected={state.disconnected}
+        telegramId={telegramId}
+        signer={state.signer}
+        offlineAuto={offer ? {
+          address: offer.address, coinType: offer.coinType, expiresAtMs: offer.expiresAtMs, enabled: offer.enabled,
+          revokeOnly: offer.revokeOnly, onChange: updateSigner, onRefresh: checkSigner,
+        } : undefined}
+        ownerBuy={canBuy ? {
+          view: buy ? buyView(buy) : { phase: "idle" },
+          onOpen: openBuy,
+          onConfirm: confirmBuy,
+          onCheckReceipt: checkReceipt,
+          onDismiss: () => { if (!current.current) setState({ step, status }); },
+        } : undefined}
+        recovery={state.recovery} onRecover={canRecover ? recover : undefined}
+        walletAction={state.walletAction} showDeposit={!busy && state.showDeposit}
+        onAction={act} chatHref={chatHref} onCancel={cancel}
+      />
+    </>
   );
 }
 
