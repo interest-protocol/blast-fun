@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { normalizeStructTag } from '@mysten/sui/utils';
 import { readFileSync } from 'node:fs';
 import { SUI_COIN_TYPE, SUI_USDT_COIN_TYPE, USDC_COIN_TYPE } from '../packages/core/src/lib/sui/coin-types.ts';
 import { CORE_COINS } from '../packages/core/src/modules/social/portfolio/core-coins.ts';
@@ -116,6 +117,7 @@ test('every file that writes a coin type as a literal is accounted for', () => {
   const catalog = 'packages/core/src/modules/social/portfolio/core-coins.ts';
   const imported = new Set([SUI_COIN_TYPE, SUI_USDT_COIN_TYPE, USDC_COIN_TYPE]);
   const types = CORE_COINS.map((coin) => coin.coinType);
+  assert.deepEqual(types, types.map((type) => normalizeStructTag(type)), 'catalog types must be canonical');
   assert.equal(new Set(types).size, types.length, 'duplicate catalog coin type');
   const declared = types.filter((type) => !imported.has(type));
   const source = readFileSync(new URL('../' + catalog, import.meta.url), 'utf8');
