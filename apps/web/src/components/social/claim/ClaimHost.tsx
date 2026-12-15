@@ -67,7 +67,7 @@ export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostVa
     const signer = async (): Promise<ClaimSigner | null> => {
       // The shared `/me/wallet` read (OA-38): the address and the signer kind, fresh enough to sign with.
       const wallet = await queries.fetchQuery(walletQuery(api.getAccessToken)).catch(() => null);
-      return blastWalletSigner(wallet, () => privy.current?.signer() ?? null);
+      return blastWalletSigner(wallet, (address) => privy.current?.signer(address) ?? null);
     };
     const path = async (...args: Parameters<ClaimPath>) => {
       const [target, signal] = args;

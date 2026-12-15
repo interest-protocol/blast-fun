@@ -2,15 +2,18 @@
 
 // The production wallet bridge. It is loaded and mounted only after a
 // launchpad action asks for a signer, so public readers never initialize
-// Privy or a wallet connection. It creates no Blast Account and calls no Blast
-// backend: Privy supplies an embedded Sui key and a launchpad-owned dApp Kit a
-// direct wallet. Both sign for the one `network` the provider names.
+// Privy or a wallet connection. The owner pilot checks the authenticated
+// Blast wallet before selecting an embedded Sui key. Direct wallets stay independent.
 
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import type { User } from "@privy-io/react-auth";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { startPrivy, usePrivyLoginEvents, usePrivySession } from "#web/components/auth/privy-session.ts";
 import { PrivySessionProvider, usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
+
+import { findEmbeddedSuiWallet, hasPinnedPrimary } from "#web/components/mission-control/privy-embedded-wallet.ts";
+import { fetchWalletIdentity } from "#web/components/social/coins/coins-client.ts";
+import { requirePrivyAccessToken } from "#web/components/social/use-active-privy-session.ts";
 
 import type { SignerKind } from "./action-machine";
 import {
@@ -30,7 +33,7 @@ type PartReady = (kind: SignerKind, part: Part) => void;
 
 function useLatest<Value>(value: Value) {
   const ref = useRef(value);
-  useEffect(() => {
+  useLayoutEffect(() => {
     ref.current = value;
   });
   return ref;
@@ -77,9 +80,13 @@ function PrivyPart({ onReady, network }: Readonly<{ onReady: PartReady; network:
     reject: (error: Error) => void;
   } | null>(null);
   usePrivyLoginEvents((event) => {
-    if (event.kind === "login") pendingLogin.current?.resolve(event.user);
-    else if (event.kind === "login-error")
+    if (event.kind === "login" && !hasPinnedPrimary(event.user)) {
+      pendingLogin.current?.resolve(event.user);
+      pendingLogin.current = null;
+    } else if (event.kind === "login-error") {
       pendingLogin.current?.reject(new Error(`Privy sign-in did not finish (${event.code}).`));
+      pendingLogin.current = null;
+    }
   });
   const latest = useLatest(session.runtime);
   const { load } = session;
@@ -91,13 +98,43 @@ function PrivyPart({ onReady, network }: Readonly<{ onReady: PartReady; network:
   // it builds the WalletConnect entries asynchronously, so they must not wait for login.
   // A signed-in trader never opens the picker, so WalletConnect stays off.
   const runtime = session.runtime;
+  const primary = useRef<{ userId: string; address: string } | undefined>(undefined);
+  const activeDid = runtime?.authenticated ? runtime.user?.id : null;
+  useLayoutEffect(() => {
+    primary.current = undefined;
+    return () => { primary.current = undefined; };
+  }, [activeDid]);
+  // Privy can report a completed login before its bearer token reaches the runtime.
+  useEffect(() => {
+    if (runtime?.authenticated && runtime.user && hasPinnedPrimary(runtime.user)) {
+      pendingLogin.current?.resolve(runtime.user);
+      pendingLogin.current = null;
+    }
+  }, [runtime]);
   const enableWallets = runtime && !runtime.authenticated ? runtime.enableWallets : undefined;
   useEffect(() => enableWallets?.("picker"), [enableWallets]);
 
   useEffect(() => {
     const started = async () => latest.current ?? startPrivy(load);
+    function activeSession(userId: string) {
+      const current = latest.current;
+      if (!current?.authenticated || current.user?.id !== userId) throw new Error("The active account changed.");
+      return current;
+    }
     const state = {
       network,
+      verifyPrimary: async (userId: string) => {
+        const result = await fetchWalletIdentity({
+          getAccessToken: () => requirePrivyAccessToken(activeSession(userId).getAccessToken),
+        });
+        const current = activeSession(userId);
+        if (result.status !== "ok" || result.body.signer !== "privy" || !result.body.address ||
+            !findEmbeddedSuiWallet(current.user, result.body.address)) {
+          throw new Error("Your main Sui wallet could not be verified. Try again.");
+        }
+        primary.current = { userId, address: result.body.address };
+        return result.body.address;
+      },
       ready: started,
       login: async () => {
         const privy = await started();
@@ -106,17 +143,37 @@ function PrivyPart({ onReady, network }: Readonly<{ onReady: PartReady; network:
           privy.login();
         });
       },
-      createWallet: async () => (await started()).createWallet({ chainType: "sui" }),
-      signRawHash: async (input: Parameters<NonNullable<typeof latest.current>["signRawHash"]>[0]) =>
-        (await started()).signRawHash(input),
+      createWallet: async () => {
+        const current = await started();
+        if (hasPinnedPrimary(current.user)) throw new Error("Your main wallet could not be verified.");
+        return current.createWallet({ chainType: "sui" });
+      },
+      signRawHash: async (input: Parameters<NonNullable<typeof latest.current>["signRawHash"]>[0]) => {
+        const current = await started();
+        if (primary.current || hasPinnedPrimary(current.user)) {
+          const verified = primary.current;
+          if (!verified || input.address !== verified.address ||
+              findEmbeddedSuiWallet(activeSession(verified.userId).user, verified.address)?.address !== input.address) {
+            throw new Error("The active account changed.");
+          }
+          const result = await current.signRawHash(input);
+          activeSession(verified.userId);
+          if (primary.current !== verified) throw new Error("The active account changed.");
+          return result;
+        }
+        return current.signRawHash(input);
+      },
       accessToken: async () => (await started()).getAccessToken(),
     };
     onReady("privy", {
       current: () =>
-        latest.current?.authenticated
-          ? currentPrivySigner(state, latest.current.user)
+        latest.current?.authenticated && (!primary.current || latest.current.user?.id === primary.current.userId)
+          ? currentPrivySigner(state, latest.current.user, primary.current?.address)
           : null,
-      connect: () => connectPrivySigner(state),
+      connect: () => {
+        primary.current = undefined;
+        return connectPrivySigner(state);
+      },
     });
   }, [latest, load, network, onReady]);
   return null;

@@ -443,7 +443,7 @@ function NotifyingSaleDialog(props: Omit<SaleDialogProps, "notify">) {
   return <SaleDialog {...props} notify={{ on, toggle: () => void toggle() }} />;
 }
 
-function signerForWallet(wallet: SocialWallet | null, readEmbedded: () => CommitSigner | null): SponsoredSigner | null {
+function signerForWallet(wallet: SocialWallet | null, readEmbedded: (address: string) => CommitSigner | null): SponsoredSigner | null {
   return blastWalletSigner(wallet, readEmbedded);
 }
 
@@ -486,7 +486,7 @@ function createCommitSender({ api, privy, feel, explorer, toast, balances, queri
     const address = wallet?.address ?? null;
     // The embedded wallet's signer is the withdraw sheet's, which signs bytes
     // and executes nothing: exactly the sponsored arm of `CommitSigner`, the only one a commit takes.
-    const readEmbedded = () => privy.current?.signer() ?? null;
+    const readEmbedded = (verifiedAddress: string) => privy.current?.signer(verifiedAddress) ?? null;
     const signer = signerForWallet(wallet, readEmbedded);
     if (!signer || !address || signer.address !== address) {
       feel.play({ kind: "error" });

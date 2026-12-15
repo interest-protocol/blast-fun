@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 
 import { startPrivy, usePrivySession } from "#web/components/auth/privy-session.ts";
 
-import { findEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
+import { findEmbeddedSuiWallet, hasPinnedPrimary } from "#web/components/mission-control/privy-embedded-wallet.ts";
 
 import { accountSwitchSignal } from "../account-selection";
 import { useSocialViewer } from "../SignInGate";
@@ -21,7 +21,7 @@ export type PrivyCoinSigner = Readonly<{
   /** Creates the embedded Sui wallet (Sui is an extended chain: Privy never creates it at login). */
   createWallet(): Promise<void>;
   /** The sponsored-withdraw signer for the embedded wallet. */
-  signer(): WithdrawSigner | null;
+  signer(verifiedAddress?: string | null): WithdrawSigner | null;
 }>;
 
 /**
@@ -47,10 +47,11 @@ export function PrivyCoinSignerBridge({ onChange }: Readonly<{ onChange: (signer
     }
     let registered = true;
     const isActive = () => registered && !accountSwitchSignal.aborted;
-    const embedded = () => (isActive() && latest.current?.authenticated ? findEmbeddedSuiWallet(latest.current.user) : null);
+    const embedded = (verifiedAddress?: string | null) =>
+      isActive() && latest.current?.authenticated ? findEmbeddedSuiWallet(latest.current.user, verifiedAddress) : null;
     function signingRuntime(address: string) {
       const current = latest.current;
-      if (!current || embedded()?.address !== address) throw new Error("The active account changed.");
+      if (!current || embedded(address)?.address !== address) throw new Error("The active account changed.");
       return current;
     }
     onChange({
@@ -59,10 +60,11 @@ export function PrivyCoinSignerBridge({ onChange }: Readonly<{ onChange: (signer
         if (!isActive()) throw new Error("The active account changed.");
         const current = latest.current ?? await startPrivy(load);
         if (!isActive()) throw new Error("The active account changed.");
+        if (hasPinnedPrimary(current.user)) throw new Error("Refresh your session to load your primary wallet.");
         await current.createWallet({ chainType: "sui" });
       },
-      signer() {
-        const wallet = embedded();
+      signer(verifiedAddress) {
+        const wallet = embedded(verifiedAddress);
         if (!wallet) return null;
         return {
           fee: "sponsored",

@@ -105,7 +105,7 @@ export function useVestingWallet() {
         throw new Error("The wallet changed the reviewed transaction.");
       signature = signed.signature;
     } else {
-      const embedded = privy.current?.signer();
+      const embedded = privy.current?.signer(address);
       if (!embedded || embedded.address !== address)
         throw new Error("Your wallet is not ready. Please retry.");
       signature = await embedded.signTransaction(bytes);
