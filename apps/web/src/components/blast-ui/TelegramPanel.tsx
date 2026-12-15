@@ -73,7 +73,7 @@ type AutoControls = Readonly<{
   }>;
   coinType: string;
   address: string;
-  expiresAtMs: number;
+  expiresAtMs: number | null;
   enabled: boolean;
   revokeOnly?: boolean;
   onChange?(click: MouseEvent): void;
@@ -267,6 +267,8 @@ function AIWallet({ account, ...controls }: WalletControls & { account: LinkedAc
   );
 }
 
+const exampleSwapAmount = { n: 1n, scale: 2 };
+
 function SwapTerms({ terms, coinType }: Pick<AutoControls, "terms" | "coinType">) {
   const symbol = coinType.split("::").at(-1);
   if (!terms) {
@@ -278,13 +280,13 @@ function SwapTerms({ terms, coinType }: Pick<AutoControls, "terms" | "coinType">
     );
   }
   const cap = exactDecimal(terms.maxAmount);
-  const example = cap && compareExact(cap, { n: 1n, scale: 2 }) >= 0 ? "0.01" : terms.maxAmount;
+  const example = cap && compareExact(cap, exampleSwapAmount) >= 0 ? "0.01" : terms.maxAmount;
   return (
     <>
       {terms.repeat ? (
         <>
           <div className={styles.row}><strong>Up to {terms.maxAmount} SUI per order</strong></div>
-          <p>Until expiry, each new swap command in your private chat buys {symbol} for the amount you type. No website approval. Total spend can exceed {terms.maxAmount} SUI.</p>
+          <p>Each new swap command in your private chat buys {symbol} for the amount you type. No website approval. Total spend can exceed {terms.maxAmount} SUI.</p>
         </>
       ) : (
         <>
@@ -302,12 +304,12 @@ function SwapTerms({ terms, coinType }: Pick<AutoControls, "terms" | "coinType">
 
 type SignerControls = AutoControls & Pick<TelegramPanelProps, "busy" | "signer">;
 
-function SignerAction({ approval, terms, enabled, signer, busy, onChange, onRefresh, unavailable }:
+function SignerAction({ approval, terms, enabled, expiresAtMs, signer, busy, onChange, onRefresh, unavailable }:
   SignerControls & { unavailable: boolean }) {
   if (signer === "uncertain") {
     return <KitButton block size="lg" disabled={busy || !onRefresh} onClick={onRefresh}>Check signer status</KitButton>;
   }
-  const enableLabel = terms?.repeat
+  const enableLabel = expiresAtMs === null ? "Enable full AI wallet access" : terms?.repeat
     ? "Enable repeat swaps · " + terms.maxAmount + " SUI max per order"
     : terms ? "Enable Auto · " + terms.maxAmount + " SUI max" : "Enable one swap";
   return (
@@ -322,20 +324,21 @@ function SignerAction({ approval, terms, enabled, signer, busy, onChange, onRefr
 
 function AutoSwap(props: SignerControls) {
   const { terms, coinType, address, expiresAtMs, revokeOnly } = props;
-  const [expired, setExpired] = useState(() => Date.now() >= expiresAtMs);
+  const [expired, setExpired] = useState(() => expiresAtMs !== null && Date.now() >= expiresAtMs);
   useEffect(() => {
-    if (expired) return;
+    if (expired || expiresAtMs === null) return;
+    const deadline = expiresAtMs;
     function scheduleExpiry(): ReturnType<typeof setTimeout> {
       const remaining = expiresAtMs - Date.now();
       return setTimeout(() => {
-        if (Date.now() >= expiresAtMs) setExpired(true);
+        if (Date.now() >= deadline) setExpired(true);
         else timer = scheduleExpiry();
       }, Math.min(Math.max(0, remaining), 2_147_483_647));
     }
     let timer = scheduleExpiry();
     return () => clearTimeout(timer);
   }, [expired, expiresAtMs]);
-  const expiry = new Date(expiresAtMs).toISOString();
+  const expiry = expiresAtMs === null ? null : new Date(expiresAtMs).toISOString();
   const unavailable = expired || revokeOnly === true;
   return (
     <section className={styles.recovery} aria-label="Telegram signer">
@@ -347,8 +350,14 @@ function AutoSwap(props: SignerControls) {
           <details className={styles.deposit}><summary>Coin type</summary><code>{coinType}</code></details>
         </>
       )}
-      <p>{expired ? "Expired" : "Expires"} <time dateTime={expiry}>{expiry.slice(0, 19).replace("T", " ")} UTC</time></p>
-      <p>Blast limits the trade. Privy restricts direct transfers and expiry. <strong>A compromised signer could spend the full AI wallet.</strong></p>
+      {expiry === null ? (
+        <p><strong>Full AI wallet access until removed.</strong> Only Blast checks these trade limits. The server signer can spend the entire AI wallet, even after disconnect. Your main wallet stays separate.</p>
+      ) : (
+        <>
+          <p>{expired ? "Expired" : "Expires"} <time dateTime={expiry}>{expiry.slice(0, 19).replace("T", " ")} UTC</time></p>
+          <p>Blast limits the trade. Privy restricts direct transfers and expiry. <strong>A compromised signer could spend the full AI wallet.</strong></p>
+        </>
+      )}
       <SignerAction {...props} unavailable={unavailable} />
     </section>
   );

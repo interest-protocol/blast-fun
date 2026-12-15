@@ -44,6 +44,8 @@ const examples: KitExample[] = [
   { id: "telegram-swap-blasty", title: "BLASTY Auto · one order up to 1 SUI", frame: "both", height: 1640, render: () => <TelegramPanel {...swapPanel} offlineAuto={blasty} /> },
   { id: "telegram-swap-recurring", title: "Repeat swaps · per-order consent until expiry", frame: "both", height: 1740, render: () => <TelegramPanel {...swapPanel} offlineAuto={recurring} /> },
   { id: "telegram-swap-recurring-active", title: "Repeat swaps · remove signer", frame: "both", height: 1740, render: () => <TelegramPanel {...swapPanel} offlineAuto={{ ...recurring, enabled: true }} /> },
+  { id: "telegram-full-access", title: "Supervised Auto · full AI wallet access", frame: "both", height: 1740, render: () => <TelegramPanel {...swapPanel} offlineAuto={{ ...recurring, expiresAtMs: null }} /> },
+  { id: "telegram-full-active", title: "Supervised Auto · remove signer", frame: "both", height: 1740, render: () => <TelegramPanel {...swapPanel} offlineAuto={{ ...recurring, expiresAtMs: null, enabled: true }} /> },
   { id: "telegram-swap-pending", title: "Verifying signer · disconnect available", frame: "both", height: 1380, render: () => <TelegramPanel {...swapPanel} offlineAuto={swap} busy signer="pending" /> },
   { id: "telegram-swap-active", title: "AI wallet signer attached", frame: "both", height: 1380, render: () => <TelegramPanel {...swapPanel} offlineAuto={attached} /> },
   { id: "telegram-swap-uncertain", title: "Unconfirmed signer · check status", frame: "both", height: 1450, render: () => <TelegramPanel {...swapPanel} offlineAuto={swap} signer="uncertain" error="Signer status unconfirmed. Check status before trading." /> },

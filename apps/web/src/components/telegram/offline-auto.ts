@@ -75,9 +75,15 @@ export async function changeSigner(status: LinkStatus, signal: AbortSignal, sdk:
   signal.throwIfAborted();
   if (!fresh || signerApproval(status) !== signerApproval(before) ||
       verifyWallets(sdk.user(), userId, before.address, fresh) !== primaryId ||
-      (!fresh.enabled && Date.now() >= fresh.expiresAtMs)) throw Error("Approval changed");
+      (!fresh.enabled && fresh.expiresAtMs !== null && Date.now() >= fresh.expiresAtMs)) throw Error("Approval changed");
 
-  const signers = fresh.enabled ? [] : [{ signer_id: fresh.signerId, override_policy_ids: [fresh.policyId] }];
+  if (!fresh.enabled && fresh.supervised && window.location.origin !== "https://dev.blast.fun") {
+    throw Error("Supervised setup requires Blast dev");
+  }
+  const signer = fresh.policyId === null
+    ? { signer_id: fresh.signerId }
+    : { signer_id: fresh.signerId, override_policy_ids: [fresh.policyId] };
+  const signers = fresh.enabled ? [] : [signer];
   // Even a rejected SDK promise may have changed Privy. Never repeat the write.
   await sdk.updateWallet(fresh.walletId, { additional_signers: signers }).catch(() => undefined);
   signal.throwIfAborted();

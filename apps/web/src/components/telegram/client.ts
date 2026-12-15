@@ -34,11 +34,14 @@ const offlineAuto = z.strictObject({
   terms: autoTerms.optional(),
   coinType: z.string().max(512).regex(COIN_TYPE),
   signerId: recoveryTarget.shape.walletId,
-  policyId: recoveryTarget.shape.walletId,
-  expiresAtMs: z.int().positive().max(8_640_000_000_000_000),
+  policyId: recoveryTarget.shape.walletId.nullable(),
+  supervised: z.literal(true).optional(),
+  expiresAtMs: z.int().positive().max(8_640_000_000_000_000).nullable(),
   enabled: z.boolean(),
   revokeOnly: z.literal(true).optional(),
-});
+}).refine((grant) => grant.supervised
+  ? grant.policyId === null && grant.expiresAtMs === null && grant.terms?.repeat === true
+  : grant.policyId !== null && grant.expiresAtMs !== null);
 const aiWallet = z.object({
   address: aiAddress,
   network: z.literal("sui:mainnet"),
