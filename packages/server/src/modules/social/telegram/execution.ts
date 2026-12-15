@@ -64,7 +64,8 @@ async function coins(client: SuiGrpcClient, owner: string, coinType: string, req
   throw new TradeRefusal("Insufficient spendable coin objects for the trade and gas.");
 }
 
-export async function prepareTrade(client: SuiGrpcClient, trade: Trade, mode: "review" | "auto" = "review") {
+export async function prepareTrade(client: SuiGrpcClient, trade: Trade, mode: "review" | "auto" = "review", approvedGas?: bigint) {
+  const budget = mode === "auto" && approvedGas !== undefined ? approvedGas : gasBudget;
   const {
     side,
     amount,
@@ -75,7 +76,7 @@ export async function prepareTrade(client: SuiGrpcClient, trade: Trade, mode: "r
   const [runtime, epochInfo, gas, tokens] = await Promise.all([
     observeDeploymentRuntime(client, deployment),
     client.ledgerService.getEpoch({ readMask: { paths: ["epoch", "reference_gas_price"] } }),
-    coins(client, address, SUI_COIN_TYPE, gasBudget + (side === "buy" ? amount : 0n)),
+    coins(client, address, SUI_COIN_TYPE, budget + (side === "buy" ? amount : 0n)),
     side === "sell" ? coins(client, address, launch.memeType, amount) : [],
   ]);
   const access = evaluateProtocolAccess({ manifest: deployment, mode: "production", runtime });
@@ -92,7 +93,7 @@ export async function prepareTrade(client: SuiGrpcClient, trade: Trade, mode: "r
   const tx = new Transaction();
   tx.setSender(address);
   tx.setGasOwner(address);
-  tx.setGasBudget(gasBudget);
+  tx.setGasBudget(budget);
   tx.setGasPayment(gas);
   tx.setGasPrice(epoch.referenceGasPrice);
   tx.setExpiration({ Epoch: epoch.epoch.toString() });

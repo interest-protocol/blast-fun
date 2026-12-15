@@ -13,6 +13,7 @@ export type ReviewedOrder = Order;
 
 type Review = Pick<ReviewedOrder, "amount" | "output" | "side" | "slippageBps" | "limitPrice"> & {
   decimals: number;
+  approvedBuyCap?: bigint;
 };
 
 export type ExpectedTrade = {
@@ -22,6 +23,7 @@ export type ExpectedTrade = {
   side: Order["side"];
   amount: bigint;
   minimum: bigint;
+  maxQuoteFeeBps?: bigint;
   address: string;
 };
 
@@ -56,7 +58,7 @@ function limitFloor(text: string, amount: bigint, decimals: number, buy: boolean
   return (numerator + denominator - 1n) / denominator;
 }
 
-function bounds({ side, decimals, amount, output, slippageBps, limitPrice }: Review) {
+function bounds({ side, decimals, amount, output, slippageBps, limitPrice, approvedBuyCap }: Review) {
   if (
     (side !== "buy" && side !== "sell") ||
     !Number.isInteger(decimals) ||
@@ -72,7 +74,7 @@ function bounds({ side, decimals, amount, output, slippageBps, limitPrice }: Rev
   const inputScale = buy ? SUI_DECIMALS : decimals;
   const scale = buy ? decimals : SUI_DECIMALS;
   const input = atoms(amount, inputScale);
-  if (buy && input > buyCap) throw new TradeRefusal("Buys are limited to 1 SUI.");
+  if (buy && input > (approvedBuyCap ?? buyCap)) throw new TradeRefusal("Buy exceeds the approved amount.");
   const expected = atoms(output, scale);
   const floor = limitPrice === undefined ? undefined : limitFloor(limitPrice, input, decimals, buy);
   if (floor && floor > expected) throw new TradeRefusal("Quote misses the price limit.");
@@ -106,7 +108,7 @@ export function checkOrder(order: ReviewedOrder, wallet: BotWallet) {
     throw new TradeRefusal("Order unavailable.");
 }
 
-export function expectedTrade(order: ReviewedOrder, decimals: number): ExpectedTrade {
+export function expectedTrade(order: ReviewedOrder, decimals: number, approvedBuyCap?: bigint): ExpectedTrade {
   if (
     !COIN_TYPE.test(order.coinType) ||
     order.coinType === SUI_COIN_TYPE ||
@@ -114,7 +116,7 @@ export function expectedTrade(order: ReviewedOrder, decimals: number): ExpectedT
     launchId(mainnet, order.coinType) !== order.launchId
   )
     throw new TradeRefusal("Launch changed.");
-  const { input, minimum, scale } = bounds({ ...order, decimals });
+  const { input, minimum, scale } = bounds({ ...order, decimals, approvedBuyCap });
   if (atoms(order.minimum, scale) !== minimum) throw new TradeRefusal("Reviewed minimum changed.");
   return {
     side: order.side,
@@ -134,6 +136,7 @@ export function fresh(market: Market) {
 export async function refresh(
   markets: ReturnType<typeof createBlastMarket>,
   order: ReviewedOrder,
+  approvedBuyCap?: bigint,
 ): Promise<Trade> {
   const market = await markets.read(order.launchId);
   const { side } = order;
@@ -154,7 +157,7 @@ export async function refresh(
   )
     throw new TradeRefusal("Launch changed.");
 
-  const trade = expectedTrade(order, decimals);
+  const trade = expectedTrade(order, decimals, approvedBuyCap);
   const inputScale = side === "buy" ? SUI_DECIMALS : decimals;
   const scale = side === "buy" ? decimals : SUI_DECIMALS;
   const quote = markets.quote(market, side, order.amount);

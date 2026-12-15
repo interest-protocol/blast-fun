@@ -46,6 +46,7 @@ export function createOwnerActions(
   buy: ReturnType<typeof createOwnerBuy>,
   store: ReturnType<typeof createOwnerBuyStore>,
   invites: ReadonlySet<string>,
+  reconcileLargerBuy: ReturnType<typeof createOwnerBuy>["reconcile"],
 ) {
   async function review({ did, link, recover, tokenExpiresAtMs }: Owner) {
     const request = await store.pending(link);
@@ -141,7 +142,8 @@ export function createOwnerActions(
       throw new SocialRouteError("blast_wallet_missing");
 
     // Only look up the recorded digest. Never rebuild or submit on a missing receipt.
-    const result = await buy.reconcile(saved.intent, digest);
+    const reconcile = saved.capped ? reconcileLargerBuy : buy.reconcile;
+    const result = await reconcile(saved.intent, digest);
     const current = await store.receipt(link, digest);
     if (Date.now() >= tokenExpiresAtMs) throw new SocialRouteError("unauthorized");
     if (result.digest !== digest || current?.intent.id !== saved.intent.id)
