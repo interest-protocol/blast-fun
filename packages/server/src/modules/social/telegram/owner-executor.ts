@@ -68,8 +68,10 @@ export async function armOwnerAuto(
       !config.ownerBuy || grant.coinType !== config.ownerBuy.coinType ||
       grant.launchId !== config.ownerBuy.launchId || config.ownerAccountId !== initial.accountId ||
       initial.telegramId !== env.BLAST_TELEGRAM_TRIAL_IDS?.trim() ||
-      grant.address === initial.address || grant.expiresAtMs <= Date.now() ||
-      grant.expiresAtMs - Date.now() > maxAutoLifetimeMs ||
+      grant.address === initial.address ||
+      (grant.supervised && env.BLAST_TELEGRAM_WEB_ORIGIN !== "https://dev.blast.fun") ||
+      (grant.expiresAtMs !== null && (grant.expiresAtMs <= Date.now() ||
+        grant.expiresAtMs - Date.now() > maxAutoLifetimeMs)) ||
       createHash("sha256").update(initial.grantId).digest("hex") !== grant.grantHash) refuse();
 
   const ownerDid = did;
@@ -81,7 +83,8 @@ export async function armOwnerAuto(
   const store = createOwnerBuyStore(pool, config.clientId, config, grant);
   const mandate = grant;
   const owner = initial;
-  const { address, expiresAtMs } = grant;
+  const { address } = grant;
+  const expiresAtMs = grant.expiresAtMs ?? Infinity;
   const identity = () => provider.resolveAutoIdentity(externalId(owner.accountId), did, owner.address, grant);
   const wallet = await identity();
   if (!wallet || wallet.address !== address || !await active(owner)) refuse();

@@ -163,7 +163,7 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
 
   function ownerStatus(ai: Awaited<ReturnType<typeof aiStatus>>, canBuy: boolean) {
     const offline = ai?.offlineAuto;
-    const revokeOnly = offline && (offline.revokeOnly || offline.expiresAtMs <= Date.now());
+    const revokeOnly = offline && (offline.revokeOnly || (offline.expiresAtMs !== null && offline.expiresAtMs <= Date.now()));
     const visible = offline && (offline.enabled || !revokeOnly);
     return {
       aiWallet: ai?.aiWallet,
