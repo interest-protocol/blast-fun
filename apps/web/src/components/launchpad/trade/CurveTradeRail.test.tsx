@@ -10,7 +10,7 @@ import { readCurve } from "./curve-read";
 import { CurveTradeProvider } from "./CurveTradeProvider";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { CurveTradeRail } from "./CurveTradeRail";
-import { TradeUnavailableNotice } from "./TradeUnavailableNotice";
+import { TradeUnavailableNotice } from "#web/components/blast-ui/blocks/coin/TradeUnavailableNotice.tsx";
 import { indicativeEstimate } from "./curve-trade-rail-model";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID, type TradeLifecycle } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 

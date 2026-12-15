@@ -1022,6 +1022,15 @@ Trade averages and markers in the Traders popover and phone sheet.
 | `coin-levels` | Traders and info guide | both |
 | `coin-levels-sparse` | Trader guide with buys only | both |
 
+### TradeUnavailableNotice
+
+[blocks/coin/TradeUnavailableNotice.tsx](blocks/coin/TradeUnavailableNotice.tsx) · examples [blocks/coin/TradeUnavailableNotice.example.tsx](blocks/coin/TradeUnavailableNotice.example.tsx) · `/dev/ui#blocks/coin/TradeUnavailableNotice`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-trade-unavailable` | Trading unavailable | both |
+| `coin-trade-diagnostic` | Trading unavailable with an error code | both |
+
 ### TraderResults
 
 [blocks/coin/TraderResults.tsx](blocks/coin/TraderResults.tsx) · examples [blocks/coin/TraderResults.example.tsx](blocks/coin/TraderResults.example.tsx) · `/dev/ui#blocks/coin/TraderResults`

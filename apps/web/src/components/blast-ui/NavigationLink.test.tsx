@@ -87,6 +87,12 @@ test("phone Launch prefetch waits out a pending coin navigation and resumes afte
     assert.equal(tab().dataset.ready, "false");
     await act(async () => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")));
     assert.equal(tab().dataset.ready, "false");
+    const visibility = t.mock.getter(dom.document, "visibilityState", () => "hidden" as const);
+    dom.document.dispatchEvent(new dom.window.Event("visibilitychange"));
+    await act(async () => t.mock.timers.tick(1000));
+    assert.equal(tab().dataset.ready, "false");
+    visibility.mock.restore();
+    dom.document.dispatchEvent(new dom.window.Event("visibilitychange"));
     await act(async () => t.mock.timers.tick(1000));
     assert.equal(tab().dataset.ready, "true");
   } finally {

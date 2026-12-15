@@ -1,5 +1,5 @@
 import type { CoinActionSlots } from "../coin/CoinExecution";
-import { TradeUnavailableNotice } from "./TradeUnavailableNotice";
+import { TradeUnavailableNotice } from "#web/components/blast-ui/blocks/coin/TradeUnavailableNotice.tsx";
 import { CoinTrade } from "./CoinTradeEntry";
 import type { TradeAvailability, TradeUnavailable } from "./server-availability";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";

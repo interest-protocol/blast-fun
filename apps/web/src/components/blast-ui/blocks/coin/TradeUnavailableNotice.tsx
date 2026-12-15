@@ -1,6 +1,6 @@
 import { splitDiagnostic } from "#web/lib/errors.ts";
-import { StatusText } from "../primitives/StatusText";
-import styles from "./trade.module.css";
+import { StatusText } from "#web/components/launchpad/primitives/StatusText.tsx";
+import styles from "#web/components/launchpad/trade/trade.module.css";
 
 // Keep read-only notices independent of the interactive rails and their signers.
 export function TradeUnavailableNotice({ reason }: Readonly<{ reason: string }>) {

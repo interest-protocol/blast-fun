@@ -18,9 +18,20 @@ export function useIdleLaunchPrefetch() {
   const pending = useContext(NavigationPending);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (!pending && !ready) return idleCode(() => setReady(true));
+    if (pending || ready) return;
+    let cancel: (() => void) | undefined;
+    const schedule = () => {
+      cancel?.();
+      if (document.visibilityState === "visible") cancel = idleCode(() => setReady(true));
+    };
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      document.removeEventListener("visibilitychange", schedule);
+      cancel?.();
+    };
   }, [pending, ready]);
-  return ready && !pending;
+  return ready;
 }
 
 const CoinIntentContext = createContext<(() => void) | undefined>(undefined);

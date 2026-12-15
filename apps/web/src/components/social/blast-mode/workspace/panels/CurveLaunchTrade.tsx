@@ -4,7 +4,7 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { use, useCallback, useState, type ReactNode } from "react";
 
 import { StandaloneCurveTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
-import { TradeUnavailableNotice } from "#web/components/launchpad/trade/TradeUnavailableNotice.tsx";
+import { TradeUnavailableNotice } from "#web/components/blast-ui/blocks/coin/TradeUnavailableNotice.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";

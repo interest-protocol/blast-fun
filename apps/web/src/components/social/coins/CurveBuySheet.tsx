@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { StandaloneCurveTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
-import { TradeUnavailableNotice } from "#web/components/launchpad/trade/TradeUnavailableNotice.tsx";
+import { TradeUnavailableNotice } from "#web/components/blast-ui/blocks/coin/TradeUnavailableNotice.tsx";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
