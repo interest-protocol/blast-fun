@@ -8,5 +8,5 @@ type Props = Pick<ComponentProps<typeof HolderResults>, "data" | "isError" | "is
 
 export function HolderResultsExample({ canRetry, wallets, ...props }: Props) {
   const [accounts, setAccounts] = useState(false);
-  return <HoldersPanelExample><HolderResults mode={wallets ? { accounts, setAccounts, count: "279" } : undefined} {...props} retry={canRetry ? () => {} : undefined} /></HoldersPanelExample>;
+  return <HoldersPanelExample><HolderResults more={wallets && !props.changed ? () => {} : undefined} mode={wallets ? { accounts, setAccounts, count: "279" } : undefined} {...props} retry={canRetry ? () => {} : undefined} /></HoldersPanelExample>;
 }

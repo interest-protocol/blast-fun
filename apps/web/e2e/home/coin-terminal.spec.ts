@@ -10,36 +10,48 @@ import { COINS, openHome, stub } from "../lib/home.ts";
 
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
 
-test("phone thesis sheet validates evidence and keeps the unsent draft when cancelled", async t => {
-  const { page } = await openHome(t, { frame: "phone", path, signedIn: true, reducedMotion: true });
-  const button = (name: RegExp) => page.getByRole("button", { name });
-  await page.getByRole("tab", { name: /^Theses/ }).click();
-  await button(/your thesis on/i).click();
-  const body = page.locator("textarea:visible").first();
-  const text = "Watching liquidity and returning buyers after graduation.";
-  await body.fill(text);
-  await page.getByText("Bullish", { exact: true }).click();
-  await button(/Add evidence link/).click();
-  const link = page.getByLabel("Evidence link 1", { exact: true });
-  assert.equal(await link.evaluate(input => input === document.activeElement), true);
-  await link.fill("invalid");
-  assert.equal(await link.getAttribute("aria-invalid"), "true");
-  await link.fill("https://example.org/research");
-  assert.notEqual(await link.getAttribute("aria-invalid"), "true");
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
-  await page.getByText("Source 1 · example.org", { exact: true }).waitFor();
-  await button(/^Disclosure/).click();
-  const consent = page.getByRole("checkbox", { name: /Share the wallet/ });
-  assert.equal(await consent.isChecked(), false);
-  await consent.click();
-  await page.getByText("Wallet public", { exact: true }).waitFor();
-  await consent.click();
-  await button(/Remove link 1/).click();
-  assert.equal(await link.count(), 0);
-  await button(/^Cancel$/).click();
-  await button(/Continue draft/).click();
-  assert.equal(await body.inputValue(), text);
-});
+for (const frame of ["phone", "desktop"] as const) {
+  test(frame + " thesis editor validates evidence and keeps cancelled drafts", async t => {
+    const { page } = await openHome(t, { frame, path, signedIn: true, reducedMotion: true });
+    const button = (name: RegExp) => page.getByRole("button", { name });
+    await page.getByRole("tab", { name: /^Theses/ }).click();
+    const write = button(/^Write a thesis$/);
+    const viewport = page.viewportSize()!;
+    await write.waitFor();
+    assert.ok((await write.boundingBox())!.width < viewport.width / 2);
+    await write.click();
+    const dialog = page.getByRole("dialog", { name: /Thesis on/ });
+    await dialog.waitFor();
+    const box = (await dialog.boundingBox())!;
+    assert.ok(box.y >= 0 && box.y + box.height <= viewport.height + 1);
+    if (frame === "desktop") assert.ok(Math.abs(box.y + box.height / 2 - viewport.height / 2) <= 1);
+    const body = page.locator("textarea:visible").first();
+    assert.ok((await body.boundingBox())!.width <= box.width - 24);
+    const text = "Watching liquidity and returning buyers after graduation.";
+    await body.fill(text);
+    await page.getByText("Bullish", { exact: true }).click();
+    await button(/Add evidence link/).click();
+    const link = page.getByLabel("Evidence link 1", { exact: true });
+    assert.equal(await link.evaluate(input => input === document.activeElement), true);
+    await link.fill("invalid");
+    assert.equal(await link.getAttribute("aria-invalid"), "true");
+    await link.fill("https://example.org/research");
+    assert.notEqual(await link.getAttribute("aria-invalid"), "true");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    await page.getByText("Source 1 · example.org", { exact: true }).waitFor();
+    await button(/^Disclosure/).click();
+    const consent = page.getByRole("checkbox", { name: /Share the wallet/ });
+    assert.equal(await consent.isChecked(), false);
+    await consent.click();
+    await page.getByText("Wallet public", { exact: true }).waitFor();
+    await consent.click();
+    await button(/Remove link 1/).click();
+    assert.equal(await link.count(), 0);
+    await button(/^Cancel$/).click();
+    await button(/Continue draft/).click();
+    assert.equal(await body.inputValue(), text);
+  });
+}
 
 for (const frame of ["phone", "desktop"] as const) {
   test(frame + " coin chart and bounded activity retain their positions", async t => {
@@ -78,7 +90,7 @@ for (const frame of ["phone", "desktop"] as const) {
   });
 }
 
-test("holders scroll to the last rank automatically, keep position and copy the full address", async t => {
+test("holders page to the last rank on demand, keep position and copy the full address", async t => {
   const { page, context } = await openHome(t, { frame: "phone", path });
   const holders = page.locator('[data-activity-panel="holders"]');
   await page.getByRole("button", { name: /^Show [0-9]+ holders/ }).click();
@@ -93,14 +105,15 @@ test("holders scroll to the last rank automatically, keep position and copy the 
   const count = (await stub.state()).coins.find(coin => coin.symbol === "AUG")!.holders;
   for (let loaded = 50; loaded < count; loaded += 50) {
     const rank = Math.min(loaded + 50, count);
-    assert.equal(await holders.getByRole("button", { name: "Show more", exact: true }).count(), 0);
-    await holders.evaluate(e => { e.scrollTop = e.scrollHeight - e.clientHeight - 80; });
+    await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
+    assert.equal(await rows.count(), loaded);
+    await holders.getByRole("button", { name: "Show more", exact: true }).click();
     await rows.nth(rank - 1).waitFor({ state: "attached" });
   }
   assert.equal(await holders.getByRole("button", { name: "Show more", exact: true }).count(), 0);
   assert.equal(await rows.count(), count);
   assert.equal(await rows.evaluateAll(items => new Set(items.map(item => item.getAttribute("data-stat"))).size), count);
-  assert.equal(await holders.getByText("Showing the top 100 holders", { exact: true }).count(), 0);
+  assert.equal(await holders.getByText("Showing the top 100 accounts", { exact: true }).count(), 0);
   const scroll = await holders.evaluate(e => e.scrollTop);
   await page.getByRole("tab", { name: /^Trades/ }).click();
   await page.getByRole("tab", { name: /^Holders/ }).click();
@@ -124,7 +137,7 @@ function walletSnapshot(url: URL) {
   };
 }
 
-for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets scroll separately from the legacy account ranking on ${frame}`, async t => {
+for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page separately from the legacy account ranking on ${frame}`, async t => {
   const { page } = await openHome(t, { frame, path });
   let fail = true;
   let moved = frame === "phone";
@@ -156,16 +169,21 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets scroll 
   await page.reload({ waitUntil: "domcontentloaded" });
   const holders = page.locator('[data-activity-panel="holders"]');
   const rows = holders.locator("tr[data-stat]");
-  const bottom = () => holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
+  const more = holders.getByRole("button", { name: "Show more", exact: true });
   await holders.getByRole("radio", { name: "Wallets · 279" }).waitFor({ timeout: 30_000 });
   await rows.nth(99).waitFor({ state: "attached" });
-  await bottom();
+  const firstRank = rows.first().getByRole("button", { name: "Holder 1 details" });
+  assert.equal((await firstRank.innerText()).trim(), "1");
+  await firstRank.click();
+  assert.equal(await firstRank.getAttribute("aria-expanded"), "true");
+  await firstRank.click();
+  await more.click();
   const retry = holders.getByRole("button", { name: "Retry" });
   await retry.waitFor();
   assert.equal(await rows.count(), 100);
   await retry.click();
   await rows.nth(199).waitFor({ state: "attached" });
-  await bottom();
+  await more.click();
   if (frame === "phone") {
     await holders.getByText("Balances changed while you scrolled.", { exact: false }).waitFor();
     assert.equal(await rows.count(), 278);
@@ -174,28 +192,31 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets scroll 
   await rows.nth(278).waitFor({ state: "attached" });
   assert.equal(await rows.count(), 279);
   assert.equal(await rows.evaluateAll(items => new Set(items.map(item => item.getAttribute("data-stat"))).size), 279);
-  assert.equal(await holders.getByText("Showing the top 100 holders").count(), 0);
+  assert.equal(await holders.getByText("Showing the top 100 accounts").count(), 0);
   await holders.evaluate(e => { e.scrollTop = 0; });
   const reads = limits.length;
-  await holders.getByRole("radio", { name: "Top accounts" }).click();
-  await holders.getByRole("radio", { name: "Top accounts", checked: true }).waitFor();
+  const accounts = holders.getByRole("radio", { name: "Accounts" });
+  const target = await accounts.boundingBox();
+  await accounts.click();
+  await holders.getByRole("radio", { name: "Accounts", checked: true }).waitFor();
   await rows.nth(frame === "phone" ? 2 : 49).waitFor({ state: "attached" });
+  assert.equal((await accounts.boundingBox())?.x, target?.x, "account switch stays in place");
   assert.ok(limits.length > reads, "account permissions were revalidated");
   if (frame === "phone") {
     assert.equal(await rows.count(), 3);
     return;
   }
-  await bottom();
+  await more.click();
   await rows.nth(99).waitFor({ state: "attached" });
   assert.equal(await rows.count(), 100);
   assert.deepEqual([...new Set(limits)], [50, 100]);
-  assert.equal(await holders.getByText("Showing the top 100 holders", { exact: true }).count(), 1);
+  assert.equal(await holders.getByText("Showing the top 100 accounts", { exact: true }).count(), 1);
   assert.equal(await holders.getByText("Show more", { exact: true }).count(), 0);
   const wallets = holders.getByRole("radio", { name: "Wallets · 279" });
   await wallets.click();
   await rows.nth(278).waitFor({ state: "attached" });
   denyAccountRead = true;
-  await holders.getByRole("radio", { name: "Top accounts" }).click();
+  await holders.getByRole("radio", { name: "Accounts" }).click();
   await retry.waitFor();
   await wallets.click();
   await rows.nth(278).waitFor({ state: "attached" });
@@ -209,7 +230,7 @@ test("failed holder pagination offers retry at the bottom and keeps the previous
     route => route.fulfill({ status: 503, json: {} }), { times: 1 });
   await page.getByRole("tab", { name: /^Holders/ }).click();
   await rows.nth(49).waitFor({ state: "attached" });
-  await holders.evaluate(e => { e.scrollTop = e.scrollHeight - e.clientHeight - 80; });
+  await holders.getByRole("button", { name: "Show more", exact: true }).click();
   const retry = holders.getByRole("button", { name: "Retry", exact: true });
   await retry.waitFor();
   const panel = await holders.boundingBox();

@@ -79,7 +79,6 @@
 /* The spoken sentence rides with each row for a screen reader; the eye reads the short figure. */
 .said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.holdersEnd { block-size: 1px; }
 .historyEnd {
   position: sticky; bottom: 0; z-index: 1; background: var(--bg); text-align: center;
   box-shadow: 0 -.5rem .75rem var(--bg);
@@ -391,8 +390,7 @@
 .creatorTitle { min-block-size: 2.75rem; }
 .creatorFees .creatorTitle button { margin-inline-end: -.5rem; padding-inline: .5rem; min-block-size: 2.75rem; }
 .creatorTitle button svg { inline-size: 1rem; block-size: 1rem; }
-.creatorFees .feeHeading { margin-block: -1rem; }
-.feeDelay, .feeHeading, .creatorTitle {
+.feeDelay, .creatorTitle {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -418,8 +416,6 @@
   background: var(--raised);
 }
 .creatorFees h2 svg { inline-size: 1.125rem; }
-.feeHeading button { margin-inline-end: -.5rem; min-block-size: 2.75rem; color: var(--ink-2); }
-.feeHeading p { margin: 0; font-size: .8125rem; color: var(--muted); }
 .feeSummary {
   margin: 0;
   padding-inline: 1rem;
@@ -436,7 +432,6 @@
   gap: .5rem;
   padding-block: 1rem;
 }
-.feeSummary > div + div { box-shadow: inset 0 1px 0 var(--hair); }
 .feeSummary dt { font-size: .875rem; color: var(--ink-2); }
 .feeSummary dd {
   display: grid;
@@ -690,7 +685,10 @@
  */
 /* `thead` and `tbody` take `display: contents` so the rows, not the sections, are the grid's items.
    The table keeps its own `display: grid` for the column tracks the board draws. */
-.holderModes { display: flex; gap: .5rem; padding: .5rem 1rem; }
+.holderModes { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; padding-block: .5rem; }
+.holderModes > span { color: var(--ink-2); font-size: .8125rem; }
+.holderModes button[aria-checked="false"] svg { visibility: hidden; }
+.holderModes button svg { width: .875rem; height: .875rem; color: var(--pink-text); }
 .holdersTape { display: grid; border-collapse: collapse; }
 .holdersTape:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
 .tapeGroup { display: contents; }
@@ -772,7 +770,13 @@
 .holderDetails { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem 1rem; padding-block-end: .75rem; font-size: .8125rem; color: var(--ink-2); overflow-wrap: anywhere; }
 .holderDetails strong { white-space: nowrap; color: var(--ink); }
 .holderDetails a { color: var(--pink-text); }
-.holderGrid .rank button { padding-inline: 0; min-inline-size: 2.75rem; font: inherit; }
+.holderGrid.tapeHead .cRank { text-align: center; padding-inline-end: .875rem; }
+.holderGrid .rank button {
+  display: grid; grid-template-columns: minmax(0, 1fr) .875rem; gap: 0;
+  padding-inline: 0; inline-size: 2.75rem; font: inherit; color: var(--ink-2);
+}
+.holderGrid .rank button svg { width: .875rem; height: .875rem; color: var(--muted); }
+.holderGrid .rank button[aria-expanded="true"] svg { rotate: 90deg; }
 @container (max-width: 48rem) {
   .holderGrid { grid-template-columns: 2.75rem minmax(0, 1fr) 4rem 5rem; gap: .25rem; padding-inline: 0; }
   .holderGrid :is(.cEntry,.cProfit,.cThesis) { display: none; }

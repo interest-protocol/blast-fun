@@ -983,7 +983,7 @@ Cumulative trading fees, excluding the separate one-off creation charge.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-fees-caps` | Assigned creator | both |
-| `coin-fees-curve` | Public history | both |
+| `coin-fees-curve` | Available creator fees | both |
 | `coin-fees-pool` | Two reward tokens | both |
 | `coin-fees-claimed` | Fully claimed | both |
 

@@ -6,6 +6,7 @@ import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { readTheses } from "./theses-client";
 import { afterMore, afterRead, INITIAL_THESES, moreFocusIndex } from "./theses-model";
 import { ThesesView } from "./ThesesView";
+import styles from "./Theses.module.css";
 
 /**
  * A launch's Theses in the browser: the public list, read from the web app
@@ -72,13 +73,14 @@ export function ThesesBoard({
 
   const end = useEndReached(cursor && !state.loadingMore && !state.moreError ? () => void more(false) : null,
     cursor ?? "", 160, "[data-activity-panel]");
+  const firstPost = section.status === "empty";
   return (
-    <>
+    <div className={firstPost ? styles.firstPost : undefined}>
       {composer(reread)}
       <div ref={list}>
         <ThesesView state={state} symbol={symbol} onMore={() => void more(true)} onRetry={reread} />
         {cursor && <div ref={end} aria-hidden="true" />}
       </div>
-    </>
+    </div>
   );
 }

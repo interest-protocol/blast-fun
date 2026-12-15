@@ -68,7 +68,7 @@ test("no score, summary, profit, copy trading or chat appears anywhere", () => {
 test("loading, empty, stale and unavailable theses say so in words; a failed page keeps the posts", () => {
   assert.match(text(render(INITIAL_THESES)), /Loading Fetching thesis…/);
   const empty = afterRead(INITIAL_THESES, { launchId: FIXTURE_LAUNCH_ALPHA, theses: { state: "empty", provenance: PROVENANCE } });
-  assert.match(text(render(empty)), /Empty No thesis on this launch yet\./);
+  assert.match(text(render(empty)), /No theses yet\./);
   const unavailable = afterRead(INITIAL_THESES, null);
   assert.match(text(render(unavailable)), /Unavailable Thesis couldn’t load\. Try again/);
   const stale = afterRead(stateOf([DUPLICATE]), { launchId: FIXTURE_LAUNCH_ALPHA, theses: { state: "unavailable", reason: "replica-unavailable" } });
@@ -132,7 +132,7 @@ test("a creator update needs no stance; problems, progress and the result are an
 test("the collapsed composer exposes no fields and validates each evidence URL in the editor", () => {
   const html = renderToStaticMarkup(<ComposerForm draft={EMPTY_DRAFT} symbol="ALPHA" signer="wallet" creator={false} problems={[]}
     pending={null} result={null} onChange={() => {}} onPost={() => {}} />);
-  assert.match(text(html), /thesis on \$ALPHA/);
+  assert.match(text(html), /Write a thesis/);
   assert.doesNotMatch(html, /<textarea/);
   const links = form({ draft: { ...EMPTY_DRAFT, links: "https://example.com\nhttp://unsafe.test" } });
   assert.equal(links.match(/type="url"/g)?.length, 2);

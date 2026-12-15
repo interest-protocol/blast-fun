@@ -1,3 +1,4 @@
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -92,6 +93,7 @@ export function ThesesView({
   onMore: () => void;
   onRetry: () => void;
 }>) {
+  if (state.section.status === "empty") return <EmptyState compact title="No theses yet." role="status" />;
   const observed = "provenance" in state.section ? Date.parse(state.section.provenance?.observedAt ?? "") : NaN;
   return (
     <div className={styles.theses}>
@@ -99,7 +101,6 @@ export function ThesesView({
       <DataState
         state={state.section}
         subject="thesis"
-        empty="No thesis on this launch yet."
         recovery={
           <ButtonBase className={styles.textButton} onClick={onRetry}>
             Try again

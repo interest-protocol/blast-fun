@@ -5,6 +5,8 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { KitDialogPopup, KitDialogHeader } from "#web/components/blast-ui/kit/KitDialog.tsx";
 import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { CloseIcon, PlusIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useId, useRef, useState } from "react";
@@ -58,20 +60,25 @@ type EditorProps = Readonly<{
 
 export function ComposerForm(props: EditorProps) {
   const [open, setOpen] = useState(false);
+  const phone = usePhoneLayout();
   const subject = props.symbol ? "$" + props.symbol : "this coin";
   const { draft, result, pending } = props;
   const started = draft.body || draft.links || draft.disclosureText || draft.stance || draft.discloseWallet;
   if (props.embedded) return <ComposerFields {...props} />;
+  const fields = <ComposerFields {...props} onCancel={() => setOpen(false)} />;
+  const title = "Thesis on " + subject;
   return <KitSheet open={open} onOpenChange={setOpen}>
-    <KitSheetTrigger render={<KitButton block size="lg" />}>
-      {started ? "Continue draft" : "What’s your thesis on " + subject + "?"}
-      <span aria-hidden="true">＋</span>
+    <KitSheetTrigger render={<KitButton size="md" className={styles.write} />}>
+      {!started && <PlusIcon />}{started ? "Continue draft" : "Write a thesis"}
     </KitSheetTrigger>
     {!open && <ComposerStatus pending={pending} result={result} />}
-    <KitSheetPopup className={styles.sheet}>
-      <KitSheetHeader title={"Thesis on " + subject} />
-      <ComposerFields {...props} onCancel={() => setOpen(false)} />
-    </KitSheetPopup>
+    {phone ? <KitSheetPopup className={styles.sheet}>
+      <KitSheetHeader title={title} />
+      {fields}
+    </KitSheetPopup> : <KitDialogPopup wide>
+      <KitDialogHeader title={title} />
+      {fields}
+    </KitDialogPopup>}
   </KitSheet>;
 }
 
@@ -158,6 +165,7 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
         <textarea
           className={styles.textarea}
           id={`${id}-body`}
+          placeholder="What’s your view on this coin?"
           rows={4}
           value={draft.body}
           aria-describedby={`${id}-body-count`}
