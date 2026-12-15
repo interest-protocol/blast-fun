@@ -150,7 +150,8 @@ export async function reconcileExecution(
   client: SuiGrpcClient,
   order: ReviewedOrder,
   decimals: number,
-  maxQuoteFeeBps?: 150n,
+  maxQuoteFeeBps?: bigint,
+  approvedBuyCap?: bigint,
 ): Promise<Outcome> {
   if (
     order.mode !== "live" ||
@@ -160,5 +161,5 @@ export async function reconcileExecution(
   ) {
     throw new TypeError("Expected a submitted live order.");
   }
-  return reconcile(client, order.digest, { ...expectedTrade(order, decimals), maxQuoteFeeBps }, "once");
+  return reconcile(client, order.digest, { ...expectedTrade(order, decimals, approvedBuyCap), maxQuoteFeeBps }, "once");
 }

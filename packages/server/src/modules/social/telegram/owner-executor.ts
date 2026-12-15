@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 
-import { autoConfig, maxAutoLifetimeMs } from "./auto-config.ts";
+import { autoConfig, maxAutoLifetimeMs, sameTerms } from "./auto-config.ts";
 import type { BotReply } from "./bot.ts";
 import type { TelegramConfig } from "./config.ts";
 import { TradeRefusal } from "./execution-review.ts";
@@ -50,7 +50,7 @@ export async function armOwnerAuto(
   const provider = createProvider({ appId, appSecret });
   const projection = createWalletProjection(pool, config.clientId);
   const target = config.ownerBuy;
-  const store = createOwnerBuyStore(pool, config.clientId, config, grant.maxAmount ?? "0.001");
+  const store = createOwnerBuyStore(pool, config.clientId, config, grant);
   const mandate = grant;
   const owner = initial;
   const { address, expiresAtMs } = grant;
@@ -92,12 +92,13 @@ export async function armOwnerAuto(
       if (!await verify(deadline)) refuse();
       const publish = await projection.begin(owner);
       if (!publish || !await publish(ownerDid, address)) refuse();
-      const buy = createOwnerBuy(baseUrl, target, "auto", order.amount);
+      const buy = createOwnerBuy(baseUrl, target, "auto", order.amount, mandate.terms);
       const quote = await buy.quote();
       if (!matchesAutoBuy(quote, mandate, order.amount)) refuse();
       const request = await store.requestForAuto(owner, order.updateId, address);
       if (!request) refuse();
       const intent: OwnerBuyIntent = {
+        ...(mandate.terms && { terms: mandate.terms }),
         approved: true, id: request.id, walletId, walletAddress: address, mainAddress: owner.address,
         launchId: quote.launchId, coinType: quote.coinType, amount: quote.amount, output: quote.output,
         minimum: quote.minimum, slippageBps: quote.slippageBps, expiresAtMs: deadline,
@@ -109,7 +110,8 @@ export async function armOwnerAuto(
         if (!await verify(deadline)) return false;
         const saved = await store.prepared(owner, request.id);
         return saved?.digest === prepared.digest && saved.intent.walletAddress === address &&
-          saved.intent.walletId === walletId && saved.intent.amount === order.amount && Date.now() < deadline;
+          saved.intent.walletId === walletId && saved.intent.amount === order.amount &&
+          sameTerms(saved.intent.terms, mandate.terms) && Date.now() < deadline;
       });
       const signed = await signer.signTransaction(Buffer.from(prepared.bytes, "base64"));
       const result = await buy.submit(intent, digest, signed.signature, async (rebuilt) => {
@@ -138,5 +140,5 @@ export async function armOwnerAuto(
     }
   }
 
-  return { execute, currentWallet, startedAtMs, expiresAtMs, maxAmount: grant.maxAmount };
+  return { execute, currentWallet, startedAtMs, expiresAtMs, terms: grant.terms };
 }

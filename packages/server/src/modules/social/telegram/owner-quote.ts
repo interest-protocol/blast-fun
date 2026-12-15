@@ -1,9 +1,10 @@
 import type { BotReply } from "./bot.ts";
-import { isAutoAmount } from "./auto-config.ts";
+import { exactText } from "@blast/core/lib/exact-amount.ts";
+import { isAutoAmount, legacyAmount, type AutoTerms } from "./auto-config.ts";
 import type { createOwnerBuy } from "./owner-buy.ts";
 
 type Quote = Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["preview"]>>;
-type Pilot = { maxAmount?: "1"; expiresAtMs: number };
+type Pilot = { terms?: AutoTerms; expiresAtMs: number };
 
 // Normalize only a single explicit swap. The model still has to return the same
 // asset and decimal; the signer checks the unmodified Telegram message separately.
@@ -35,8 +36,8 @@ export function quoteCard(value: Quote, scope: string, pilot: Pilot | null): Bot
   const { amount, symbol, output, minimum, fee } = value;
   const limit = !pilot || Date.now() >= pilot.expiresAtMs
     ? "Auto unavailable."
-    : !pilot.maxAmount && amount !== "0.001"
-      ? "Auto covers only 0.001 SUI."
+    : !isAutoAmount(amount, pilot.terms?.maxAmount ?? legacyAmount) || (!pilot.terms && amount !== legacyAmount)
+      ? "Auto covers " + (pilot.terms ? "up to " + pilot.terms.maxAmount : legacyAmount) + " SUI."
       : "This is a preview.";
   return {
     text: [
@@ -45,8 +46,8 @@ export function quoteCard(value: Quote, scope: string, pilot: Pilot | null): Bot
       amount + " SUI  →  ~" + output + " " + symbol,
       "Minimum  " + minimum + " " + symbol,
       "",
-      "Max slippage  0.5%   ·   Fee  " + fee,
-      "Gas cap  0.05 SUI   ·   " + value.asOf.slice(11, 19) + " UTC",
+      "Max slippage  " + value.slippageBps / 100 + "%   ·   Fee  " + fee,
+      "Gas cap  " + exactText({ n: BigInt(value.gasBudgetMist), scale: 9 }) + " SUI   ·   " + value.asOf.slice(11, 19) + " UTC",
       "",
       limit + " No swap sent.",
     ].join("\n"),

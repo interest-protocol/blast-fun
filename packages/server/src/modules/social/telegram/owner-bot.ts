@@ -22,7 +22,7 @@ import { telegramBotToken, telegramConfig } from "./config.ts";
 import { createManualStore } from "./manual-store.ts";
 import { telegramWalletMemberSql } from "./membership.ts";
 import { buyPrompt, quoteAction, quoteButtons, quoteCard } from "./owner-quote.ts";
-import { isAutoAmount, swapAmount } from "./auto-config.ts";
+import { isAutoAmount, legacyAmount, legacySlippageBps, legacyTerms, swapAmount } from "./auto-config.ts";
 import { createOwnerBuy } from "./owner-buy.ts";
 import { armOwnerAuto } from "./owner-executor.ts";
 import { createOwnerBuyStore } from "./owner-store.ts";
@@ -68,8 +68,8 @@ export async function pollTelegramOwner(
   const botId = config.clientId;
   const ownerAccountId = config.ownerAccountId;
   const ownerDid = config.ownerDid;
-  const { preview, quote, symbol } = createOwnerBuy(baseUrl, config.ownerBuy);
-  const reviewOnly = `I can quote up to 1 SUI of ${symbol}. No swap sent.`;
+  const { preview: basePreview, quote, symbol } = createOwnerBuy(baseUrl, config.ownerBuy);
+  const reviewOnly = `I need a valid SUI amount and the ticker ${symbol}. No swap sent.`;
   const bot = telegramTransport(token, signal);
   await bot.check(config);
   const store = createTelegramStore(pool, botId);
@@ -122,6 +122,9 @@ export async function pollTelegramOwner(
   };
   // An expired or revoked signer must never take down /disconnect.
   const auto = await arm().catch(() => null);
+  const preview = auto?.terms
+    ? createOwnerBuy(baseUrl, config.ownerBuy, "auto", auto.terms.maxAmount, auto.terms).preview
+    : basePreview;
   const inactive = "Auto unavailable. No trade. /disconnect stops the bot. Remove the signer separately on Blast.";
   const help = configured && !auto ? inactive : ownerHelp(symbol, auto);
 
@@ -178,7 +181,7 @@ export async function pollTelegramOwner(
     }
 
     if (text.trim().toLowerCase() === "swap") {
-      return auto && !auto.maxAmount ? auto.execute(raw, link, "0.001") : { text: "Include the amount and coin. No swap sent." };
+      return auto && !auto.terms ? auto.execute(raw, link, legacyAmount) : { text: "Include the amount and coin. No swap sent." };
     }
     void turn.draft?.("Blast AI  ·  Reading your request…");
     return natural(link, text, updateId, scope, raw, turn.draft);
@@ -258,12 +261,12 @@ export async function pollTelegramOwner(
         intent.query.toUpperCase() !== symbol.toUpperCase()) return { text: reviewOnly };
 
     // No model, preview, callback or old approval can authorize a different order.
-    if (auto?.maxAmount === "1" && swapAmount(text) === intent.amount) {
+    if (auto?.terms && swapAmount(text, symbol, auto.terms.maxAmount) === intent.amount) {
       void draft?.(intent.amount + " SUI  →  " + symbol + "\nVerifying the AI wallet and live quote…");
       const reply = await auto.execute(raw, link, intent.amount);
       return { ...reply, buttons: [[{ text: "AI wallet", data: "wallet:" + scope + ":" + intent.amount }]] };
     }
-    if (configured || intent.amount !== "0.001" || /\bpreview\b/i.test(prompt))
+    if (configured || intent.amount !== legacyAmount || /\bpreview\b/i.test(prompt))
       return liveQuote(intent.amount, scope, draft);
 
     const estimate = await quote();
@@ -309,27 +312,28 @@ export async function pollTelegramOwner(
 }
 
 function quoteText(value: Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["quote"]>>, symbol: string) {
-  if (value.symbol !== symbol || value.amount !== "0.001" || value.slippageBps !== 50) {
+  if (value.symbol !== symbol || value.amount !== legacyAmount || value.slippageBps !== legacySlippageBps) {
     throw new OwnerBotError("telegram_owner_target_mismatch");
   }
   return [
-    "0.001 SUI → about " + value.output + " " + symbol,
-    "Minimum " + value.minimum + " " + symbol + " · Max slippage 0.5%",
+    value.amount + " SUI → about " + value.output + " " + symbol,
+    "Minimum " + value.minimum + " " + symbol + " · Max slippage " + value.slippageBps / 100 + "%",
     "Fee " + value.fee + " · Gas budget " + sui(value.gasBudgetMist),
     "Checkpoint " + value.checkpoint + " · " + value.asOf,
   ].join("\n");
 }
 
 function ownerHelp(symbol: string, auto: Awaited<ReturnType<typeof armOwnerAuto>>) {
-  const command = auto?.maxAmount
-    ? "Auto · One order up to 1 SUI. Example: swap 0.01 SUI to BLASTY"
-    : "“swap” executes one " + symbol + " buy for 0.001 SUI.";
+  const limits = auto?.terms ?? legacyTerms;
+  const command = auto?.terms
+    ? "Auto · One order up to " + limits.maxAmount + " SUI. Type swap <amount> SUI to " + symbol
+    : "“swap” executes one " + symbol + " buy for " + legacyAmount + " SUI.";
   return [
     `/briefing · Balances and live ${symbol} quote`,
     "/status · AI trial",
     auto
-      ? command + "\nMax slippage 0.5% · Gas up to 0.05 SUI"
-      : `Try “Buy 0.001 SUI of ${symbol}”. Review and sign on Blast.`,
+      ? command + "\nMax slippage " + limits.slippageBps / 100 + "% · Gas up to " + sui(limits.gasBudgetMist)
+      : `Try “Buy ${legacyAmount} SUI of ${symbol}”. Review and sign on Blast.`,
     auto ? "/disconnect stops the bot. Remove the Privy signer separately on Blast." : "/disconnect · Remove access",
   ].join("\n");
 }

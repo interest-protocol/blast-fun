@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { exactDecimal, unitsAt } from "@blast/core/lib/exact-amount.ts";
-import { isAutoAmount, swapAmount, type AutoConfig } from "./auto-config.ts";
+import { isAutoAmount, legacyAmount, legacyFee, legacyTerms, swapAmount, type AutoConfig } from "./auto-config.ts";
 import { incoming } from "./bot-wire.ts";
 import type { createOwnerBuy } from "./owner-buy.ts";
 import type { TelegramLink } from "./store.ts";
@@ -9,19 +9,22 @@ import type { TelegramLink } from "./store.ts";
 // from a bare "swap", a reply to another message, or an AI suggestion.
 type Quote = Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["quote"]>>;
 
-function feeWithinCap(amount: string, fee: string) {
+function feeWithinCap(amount: string, fee: string, maxFeeBps: number) {
   const match = /^(\d+(?:\.\d{1,9})?) SUI$/.exec(fee);
   const cost = match && exactDecimal(match[1]);
   const input = exactDecimal(amount);
   if (!cost || !input) return false;
-  return unitsAt(cost, 9, "floor") * 10_000n <= unitsAt(input, 9, "floor") * 150n;
+  return unitsAt(cost, 9, "floor") * 10_000n <= unitsAt(input, 9, "floor") * BigInt(maxFeeBps);
 }
 
-export function matchesAutoBuy(quote: Quote, grant: AutoConfig, requested = "0.001") {
+export function matchesAutoBuy(quote: Quote, grant: AutoConfig, requested = legacyAmount) {
+  const limits = grant.terms ?? legacyTerms;
   if (quote.launchId !== grant.launchId || quote.coinType !== grant.coinType ||
-      quote.amount !== requested || quote.slippageBps !== 50 || quote.gasBudgetMist !== "50000000") return false;
-  if (grant.maxAmount === "1") return isAutoAmount(requested) && feeWithinCap(requested, quote.fee);
-  return requested === "0.001" && quote.fee === "0.000015 SUI";
+      quote.amount !== requested || quote.slippageBps !== limits.slippageBps ||
+      quote.gasBudgetMist !== limits.gasBudgetMist || !isAutoAmount(requested, limits.maxAmount)) return false;
+  return grant.terms
+    ? feeWithinCap(requested, quote.fee, limits.maxFeeBps)
+    : requested === legacyAmount && quote.fee === legacyFee;
 }
 
 const direct = incoming.options[0].extend({
@@ -46,9 +49,9 @@ export function autoBuyCommand(update: unknown, link: TelegramLink, startedAtMs:
     sentAtMs <= startedAtMs || sentAtMs > now || now - sentAtMs > 30_000
   ) return null;
   const text = message.text.trim().toLowerCase();
-  if (grant.maxAmount === "1") {
-    const amount = swapAmount(text);
+  if (grant.terms) {
+    const amount = swapAmount(text, grant.coinType.split("::")[2], grant.terms.maxAmount);
     return amount ? { updateId: event.update_id, sentAtMs, amount } : null;
   }
-  return text === "swap" ? { updateId: event.update_id, sentAtMs, amount: "0.001" } : null;
+  return text === "swap" ? { updateId: event.update_id, sentAtMs, amount: legacyAmount } : null;
 }

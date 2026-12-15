@@ -7,7 +7,7 @@ import { isValidTransactionSignature } from "@mysten/sui/verify";
 
 import { COIN_TYPE, isSuiAddress } from "@blast/core/lib/sui/ids.ts";
 import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
-import { isAutoAmount } from "./auto-config.ts";
+import { autoTerms, isAutoAmount, legacyAmount, legacyTerms, mist, sameTerms, type AutoTerms } from "./auto-config.ts";
 import { gasBudget, prepareTrade } from "./execution.ts";
 import { reconcile, reconcileExecution, type Outcome } from "./execution-receipt.ts";
 import {
@@ -22,8 +22,6 @@ import {
 import { createBlastMarket, type Market } from "./market.ts";
 
 
-const slippageBps = 50;
-const gasBudgetMist = gasBudget.toString();
 const mainnet = launchpadDeployment(getBlastDeployment("mainnet"));
 
 type Target = Readonly<{ launchId: string; coinType: string }>;
@@ -31,6 +29,7 @@ type Target = Readonly<{ launchId: string; coinType: string }>;
 /** Loaded from an owner-confirmed server record. Never deserialize this from the browser. */
 export type OwnerBuyIntent = Target &
   Readonly<{
+    terms?: AutoTerms;
     id: string;
     approved: true;
     walletId: string;
@@ -62,9 +61,21 @@ function ensureFresh(order: ReviewedOrder, market: Market) {
 }
 
 /** The target is pinned in trusted server configuration, independent of any chat or URL. */
-export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" | "auto" = "review", autoAmount = "0.001") {
-  const amount = mode === "auto" ? autoAmount : "0.001";
-  if (!isAutoAmount(amount)) throw new TradeRefusal("Invalid buy amount.");
+export function createOwnerBuy(
+  baseUrl: string,
+  target: Target,
+  mode: "review" | "auto" = "review",
+  autoAmount = legacyAmount,
+  approvedTerms?: AutoTerms,
+) {
+  const terms = mode === "auto" && approvedTerms ? autoTerms.parse(approvedTerms) : undefined;
+  const amount = mode === "auto" ? autoAmount : legacyAmount;
+  if (terms ? !isAutoAmount(amount, terms.maxAmount) : amount !== legacyAmount)
+    throw new TradeRefusal("Invalid buy amount.");
+  const approvedBuyCap = terms ? mist(terms.maxAmount) ?? undefined : undefined;
+  const { slippageBps, maxFeeBps } = terms ?? legacyTerms;
+  const gasBudgetMist = terms?.gasBudgetMist ?? gasBudget.toString();
+  const maxQuoteFeeBps = mode === "auto" ? BigInt(maxFeeBps) : undefined;
   const { coinType, launchId: id } = target;
   if (!COIN_TYPE.test(coinType) || !isSuiAddress(id) || launchId(mainnet, coinType) !== id)
     throw new TradeRefusal("Invalid buy target.");
@@ -89,6 +100,7 @@ export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" |
     const { output, fee } = markets.quote(market, "buy", input);
     const minimum = reviewedMinimum({
       amount: input,
+      approvedBuyCap,
       output,
       side: "buy",
       decimals: market.decimals,
@@ -112,7 +124,7 @@ export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" |
 
   function review(intent: OwnerBuyIntent): ReviewedOrder {
     if (
-      intent.approved !== true ||
+      intent.approved !== true || !sameTerms(intent.terms, terms) ||
       intent.launchId !== id ||
       intent.coinType !== coinType ||
       intent.amount !== amount ||
@@ -144,9 +156,9 @@ export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" |
   async function build(intent: OwnerBuyIntent) {
     const order = review(intent);
     checkOrder(order, { walletId: intent.walletId, address: intent.walletAddress });
-    const trade = await refresh(markets, order);
-    if (mode === "auto") trade.maxQuoteFeeBps = 150n;
-    const { bytes, digest } = await prepareTrade(client, trade, mode);
+    const trade = await refresh(markets, order, approvedBuyCap);
+    if (maxQuoteFeeBps !== undefined) trade.maxQuoteFeeBps = maxQuoteFeeBps;
+    const { bytes, digest } = await prepareTrade(client, trade, mode, BigInt(gasBudgetMist));
     ensureFresh(order, trade.market);
     return { bytes, digest, order, trade };
   }
@@ -194,7 +206,7 @@ export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" |
     const order = review(intent);
     const market = await markets.read(id);
     if (market.coinType !== coinType) throw new TradeRefusal("Launch changed.");
-    return reconcileExecution(client, { ...order, status: "submitted", digest }, market.decimals, mode === "auto" ? 150n : undefined);
+    return reconcileExecution(client, { ...order, status: "submitted", digest }, market.decimals, maxQuoteFeeBps, approvedBuyCap);
   }
 
   return { symbol, preview, quote, prepare, submit, reconcile: receipt };

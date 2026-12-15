@@ -129,7 +129,7 @@ export function createAiWallet(options: Options) {
           aiWallet,
           offlineAuto: {
             walletId, address, signerId, policyId, expiresAtMs, enabled, coinType: auto.config.coinType,
-            ...(auto.config.maxAmount === "1" ? { maxAmount: auto.config.maxAmount } : {}),
+            ...(auto.config.terms ? { terms: auto.config.terms } : {}),
             revokeOnly: !matched || ("revokeOnly" in target && target.revokeOnly === true),
           },
         };
