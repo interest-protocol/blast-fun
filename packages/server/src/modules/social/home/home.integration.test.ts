@@ -2066,6 +2066,39 @@ test("Discover and saved coins fill missing price and supply from tracked pools 
   });
 });
 
+test("FAITH uses its SUI pool identity and starts its Home history at registration", { skip }, () => {
+  const faith = INDEXED_POOL_COINS.find((coin) => coin.symbol === "FAITH")!;
+  const start = faith.trackingStartedAtMs;
+  const firstPrice = start + 5 * MINUTE;
+  const clock = start + 15 * MINUTE;
+  const step = 5 * MINUTE;
+  return withFixture(async ({ admin, coins }) => {
+    const history = (points: readonly (readonly [number, string])[]) => points.map(([at, price]) => ({
+      coin_type: faith.coinType, resolution: "5m" as const, bucket_ms: Math.floor(at / step) * step,
+      usd_price: price, as_of_ms: at, source: "pyth" as const,
+    }));
+    const byId = `?presale=${encodeURIComponent(faith.coinType)}&mobile_market=1`;
+    await seedChainRead(admin, {
+      prices: [{ coin_type: faith.coinType, usd_price: "35000", as_of_ms: start - MINUTE, source: "pyth" }],
+      price_history: history([[clock - DAY - MINUTE, "30000"], [start - MINUTE, "35000"]]),
+    });
+    for (const suffix of ["", "&rolling_change=1"]) {
+      const before = await ok<HomeCoinsByIds>(await coins(byId + suffix), "home-coins-page");
+      assert.deepEqual([before.coins[0]?.price_usd, before.coins[0]?.price_as_of_ms, before.coins[0]?.spark], [null, null, []]);
+    }
+
+    await admin.query("UPDATE blast_infra_fixture.prices SET usd_price='44000', as_of_ms=$2 WHERE coin_type=$1", [faith.coinType, clock]);
+    await seedChainRead(admin, { price_history: history([[firstPrice, "40000"], [clock, "44000"]]) });
+    const page = await ok<HomeCoinsByIds>(await coins(byId + "&rolling_change=1"), "home-coins-page");
+    const coin = page.coins[0];
+    assert.ok(coin);
+    assert.deepEqual([coin.coin_type, coin.venue, coin.decimals, coin.quote.symbol, coin.quote.decimals],
+      [faith.coinType, "cetus", 9, "SUI", 9]);
+    assert.deepEqual([coin.change_24h_bps, coin.change_24h_from_ms, coin.mobile_market?.change_1h_bps], [1000, firstPrice, null]);
+    assert.deepEqual(coin.spark, [[firstPrice, "40000"], [clock, "44000"]]);
+  }, { now: clock });
+});
+
 test("Tracked pool coins date Age from their package publish and share Top 10 of the node supply", { skip }, () => {
   const bySymbol = new Map(INDEXED_POOL_COINS.map((coin) => [coin.symbol, coin]));
   const one = bySymbol.get("ONE")!;

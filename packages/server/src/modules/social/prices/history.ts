@@ -54,6 +54,7 @@ function priceFiguresSql(native: boolean): string {
   const priceAtCutoff = native ? rollingPriceAtSql : recentPriceAtSql;
   return `SELECT k.ord::int AS ord, trim_scale(p.usd_price)::text AS price_usd,
     p.as_of_ms::text AS price_as_of_ms,
+    open_24h.as_of_ms::text AS at_24h_as_of_ms,
     open_24h.bucket_ms || ' ' || trim_scale(open_24h.usd_price) AS at_24h,
     (SELECT bucket_ms || ' ' || trim_scale(usd_price) FROM (${recentPriceAtSql("k.coin_type", "$3::bigint")}) open) AS at_day_open
   FROM unnest($1::text[]) WITH ORDINALITY AS k(coin_type, ord)
@@ -102,7 +103,7 @@ function priceAt(text: string | null): Readonly<{ bucketMs: number; usd: string 
   return bucket === undefined || usd === undefined ? null : { bucketMs: Number(bucket), usd };
 }
 
-export type PriceKey = Readonly<{ presaleId: string | null; coinType: string; launchedMs: number | null }>;
+export type PriceKey = Readonly<{ presaleId: string | null; coinType: string; launchedMs: number | null; trackingStartMs?: number }>;
 
 /**
  * What a window reads for one key: its tier, the bucket range `(lo, hi]`,
@@ -124,14 +125,20 @@ export function windowPlan(window: PriceWindow, key: PriceKey, clockMs: number, 
     return { tier, from, lo, hi: clockMs, step: priceStepFor(span, tier, points), head: lo + width, after };
   };
   // Fixed ranges select observations after their starting instant.
-  if (window !== "launch") return plan(clockMs - PRICE_WINDOW_MS[window], clockMs - PRICE_WINDOW_MS[window]);
+  if (window !== "launch") {
+    const from = clockMs - PRICE_WINDOW_MS[window];
+    const start = key.trackingStartMs;
+    if (start === undefined) return plan(from, from);
+    if (start > clockMs) return null;
+    return plan(Math.max(from, start), Math.max(from, start - 1));
+  }
   if (key.launchedMs === null || key.launchedMs > clockMs) return null;
   // A sale's coin has no price before its launch: its line opens on its first trade.
   return plan(key.launchedMs, key.launchedMs - 1);
 }
 
 type PresaleRow = Readonly<{ presale_id: string; sale_token: string; launched_ms: string | null }>;
-type FigureRow = Readonly<{ ord: number; price_usd: string | null; price_as_of_ms: string | null; at_24h: string | null; at_day_open: string | null }>;
+type FigureRow = Readonly<{ ord: number; price_usd: string | null; price_as_of_ms: string | null; at_24h: string | null; at_24h_as_of_ms: string | null; at_day_open: string | null }>;
 type SeriesRow = Readonly<{ ord: number; as_of_ms: string; usd_price: string }>;
 
 /** The keys the request names, in its order: sales (shown and trading) first as asked, then coins. */
@@ -189,8 +196,9 @@ export async function readPriceHistories(
 
   const usdHistories: SocialPriceHistory[] = keys.flatMap((key, index) => {
     const figure = figures.get(key.coinType);
-    const now = figure?.price_usd ?? null;
-    const dayAgo = priceAt(figure?.at_24h ?? null);
+    const start = key.trackingStartMs;
+    const now = start === undefined || Number(figure?.price_as_of_ms) >= start ? figure?.price_usd ?? null : null;
+    const dayAgo = start === undefined || Number(figure?.at_24h_as_of_ms) >= start ? priceAt(figure?.at_24h ?? null) : null;
     const dayOpen = priceAt(figure?.at_day_open ?? null);
     const plan = plans[index];
     // A coin with no price at all has nothing to show.
