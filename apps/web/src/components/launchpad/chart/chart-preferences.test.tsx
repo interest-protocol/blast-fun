@@ -16,12 +16,12 @@ const answered = (candles: ReturnType<typeof candle>[]) => ({ state: "available"
 
 type Hooks = Readonly<{ controls: ReturnType<typeof useCoinChartControls>; entry: ReturnType<typeof useEntryRange> }>;
 
-function harness(t: test.TestContext) {
+function harness(t: test.TestContext, native = true) {
   const root = createRoot(dom.document.createElement("div"));
   t.after(async () => { await act(() => root.unmount()); });
   let hooks: Hooks | null = null;
   function Probe({ initial, seeded }: Readonly<{ initial: ChartControls; seeded: boolean }>) {
-    hooks = { controls: useCoinChartControls(true, initial, true, true, seeded, () => "1d"), entry: useEntryRange() };
+    hooks = { controls: useCoinChartControls(true, initial, native, native, seeded, () => "1d"), entry: useEntryRange() };
     return null;
   }
   return {
@@ -104,4 +104,37 @@ test("Launch restores the visible overview after zooming without saving it for o
   await act(async () => { chart.hooks.controls.commit({ range: "all", interval: "15m" }); });
   assert.deepEqual(chart.hooks.controls.controls, { range: "all", interval: "4h" });
   assert.equal(new URLSearchParams(dom.window.localStorage.getItem("blast.coin-chart.controls") ?? "").has("interval.all"), false);
+});
+
+test("an explicit pool interval saves even when it matches the fetch beneath the overview", async t => {
+  const key = "blast.coin-chart.controls";
+  const { history, location, localStorage } = dom.window;
+  const url = location.href;
+  history.replaceState(null, "", "/coin/legacy");
+  t.after(() => { history.replaceState(null, "", url); localStorage.removeItem(key); });
+  const chart = harness(t, false);
+  const initial = { interval: "15m", range: "all" } as const;
+  await chart.render(initial, false);
+  await act(async () => { chart.hooks.controls.commit(initial, true, { interval: "4h", range: "all" }); });
+  assert.equal(new URLSearchParams(localStorage.getItem(key) ?? "").get("interval"), "15m");
+});
+
+test("switching a pool range restores its fitted Launch without pinning an interval on the next coin", async t => {
+  const key = "blast.coin-chart.controls";
+  const { history, location, localStorage } = dom.window;
+  const url = location.href;
+  history.replaceState(null, "", "/coin/legacy");
+  t.after(() => { history.replaceState(null, "", url); localStorage.removeItem(key); });
+  const chart = harness(t, false);
+  const initial = { interval: "15m", range: "all" } as const;
+  const fitted = { interval: "4h", range: "all" } as const;
+  await chart.render(initial, false);
+  await act(async () => { chart.hooks.controls.commit({ range: "24h", interval: "15m" }, true, fitted); });
+  await act(async () => { chart.hooks.controls.commit(initial); });
+  assert.deepEqual(chart.hooks.controls.controls, fitted);
+  assert.equal(new URLSearchParams(localStorage.getItem(key) ?? "").has("interval"), false);
+  history.replaceState(null, "", "/coin/next");
+  const next = harness(t, false);
+  await next.render(initial, false);
+  assert.equal(next.hooks.controls.chosen, false);
 });

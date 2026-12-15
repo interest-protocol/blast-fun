@@ -8,16 +8,17 @@ const hours = (count: number) => Array.from({ length: count }, (_, i) => i * hou
 test("a 22-day launch and its tail fit at both widths without counting inactive hours or duplicate pools", () => {
   const times = hours(22 * 24).filter((_, i) => i % 3 !== 2);
   assert.equal(overviewInterval(times, "1h", 1100), "4h");
-  assert.equal(overviewInterval(times, "1h", 390), "4h");
+  assert.equal(overviewInterval(times, "1h", 390), "1d");
   assert.equal(overviewInterval(times, "1h", 320), "1d", "keep the launch visible when four-hour bars no longer fit");
   assert.equal(overviewInterval(hours(40 * 24), "4h", 390), "1d");
   const quiet = times.filter((_, i) => i % 10 === 0);
   assert.equal(overviewInterval([...quiet, ...quiet], "1h", 390), "1h");
 });
 
-test("widening JOEY from phone to a split desktop never collapses four-hour swings into days", () => {
+test("JOEY uses four-hour swings as soon as the candle bodies are distinguishable", () => {
   const times = hours(24 * 24);
-  for (const width of [374, 500, 501, 628, 746, 914, 1100]) {
+  for (const width of [374, 500, 501]) assert.equal(overviewInterval(times, "1h", width), "1d");
+  for (const width of [549, 628, 746, 914, 1100]) {
     assert.equal(overviewInterval(times, "1h", width), "4h", String(width));
   }
   assert.equal(overviewInterval(hours(60 * 24), "1h", 746), "1d");
@@ -41,4 +42,10 @@ test("a phone keeps the five-minute swings of a six-hour session when they fit",
   const session = Array.from({ length: 72 }, (_, index) => index * 300_000);
   assert.equal(overviewInterval(session, "5m", 374), "5m");
   assert.equal(overviewInterval(session, "5m", 304), "15m");
+});
+
+test("a dense opening burst cannot fall off the plot when the next interval has few bars", () => {
+  const minutes = Array.from({ length: 92 }, (_, index) => index * 60_000);
+  assert.equal(overviewInterval(minutes, "1m", 542), "5m");
+  assert.equal(overviewInterval(minutes, "1m", 450), "1m");
 });

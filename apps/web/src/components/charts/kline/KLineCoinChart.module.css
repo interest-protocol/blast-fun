@@ -58,7 +58,7 @@
   .readout[data-latest-bar] .readoutPrices { flex-wrap: nowrap; gap: .375rem; }
   .readout[data-latest-bar] .readoutPrices > [data-side] { display: none; }
 }
-.readout abbr { color: var(--muted); font-weight: 600; text-decoration: none; }
+.rangeLabel, .readout abbr { color: var(--muted); font-weight: 600; text-decoration: none; }
 .readoutTime { display: inline-flex; align-items: center; gap: .375rem; color: var(--ink); font-weight: 600; }
 .readoutTag {
   padding: 0 .375rem;
@@ -72,9 +72,11 @@
 .readoutPrices { display: inline-flex; gap: .625rem; }
 .readoutPrices[data-side="up"] .price { color: var(--coin-chart-up); }
 .readoutPrices[data-side="down"] .price { color: var(--coin-chart-down); }
-.readoutPrices [data-side="up"] { color: var(--coin-chart-up); }
-.readoutPrices [data-side="down"] { color: var(--coin-chart-down); }
+.recent [data-side="up"], .readoutPrices [data-side="up"] { color: var(--coin-chart-up); }
+.recent [data-side="down"], .readoutPrices [data-side="down"] { color: var(--coin-chart-down); }
 /* Time and volume share a line on a narrow chart; a wide one sets them as one row with the prices between. */
+.recent { display: inline-flex; align-items: center; flex-basis: 100%; gap: .5rem; }
+.recentLine { inline-size: 4.5rem; block-size: 1.5rem; }
 .readoutLine { display: contents; }
 .readoutVolume { order: 1; }
 .price sub { font-size: .75em; line-height: 0; }
@@ -85,6 +87,11 @@
   .readoutPrices { order: 3; flex-basis: 100%; flex-wrap: wrap; gap: 0 .5rem; }
   .readoutLine { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .5rem; min-width: 0; }
   .readout[data-no-trades] .readoutVolume { display: none; }
+}
+
+/* The last-price tag already carries Last. Leave it clear when the newest candle is the high. */
+@container (max-width: 360px) {
+  .readout[data-history-range] > :nth-child(3):not(:last-child) { display: none; }
 }
 
 @container (max-width: 345px) {

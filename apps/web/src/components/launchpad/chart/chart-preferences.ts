@@ -61,7 +61,7 @@ export function saveChartControls(current: ChartControls, next: ChartControls, b
     if (legacy && savedRange && !fields.has(`interval.${savedRange}`)) fields.set(`interval.${savedRange}`, legacy);
     fields.delete("interval");
     if (next.range === current.range) fields.set(`interval.${next.range}`, next.interval);
-  } else if (next.interval !== current.interval) fields.set("interval", next.interval);
+  } else if (next.range === current.range && next.interval !== current.interval) fields.set("interval", next.interval);
   const value = fields.toString();
   saveChartPreference("controls", value);
   saveChartControlsCookie(value);
@@ -97,6 +97,9 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
   const overrides = useRef(new Map<ChartControls["range"], ChartControls["interval"]>());
   function resolve(choice: ChartControls, remember: boolean): ChartControls {
     let next = choice;
+    if (!live && choice.range === "all" && controls.range !== "all" && remember) {
+      return { ...choice, interval: overrides.current.get("all") ?? choice.interval };
+    }
     if (live && choice.range !== controls.range) {
       const fields = new URLSearchParams(snapshot("controls"));
       const savedInterval = fields.get(`interval.${choice.range}`) ?? (fields.get("range") === choice.range ? fields.get("interval") : null);
@@ -114,7 +117,7 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
     if (remember && displayed.range === "all" && choice.range !== "all") overrides.current.set("all", displayed.interval);
     const next = resolve(choice, remember);
     if (remember && live && next.range === controls.range && next.range !== "live") overrides.current.set(next.range, next.interval);
-    if (remember && compact && next.range !== "live") saveChartControls(controls, next, live);
+    if (remember && compact && next.range !== "live") saveChartControls(displayed, next, live);
     setControls(next);
     // An automatic step is not the viewer's choice: it stays out of the URL, so a reload or a shared link decides again.
     if (!remember) return next;
@@ -124,8 +127,9 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
     window.history.replaceState(listOriginHistoryState(), "", url);
     return next;
   }
-  // A link is explicit for this coin. A saved interval is a starting point for its activity.
-  const chosen = typeof window !== "undefined" && linkedInterval(window.location.search) !== undefined;
+  // Legacy pools restore one fixed interval. Native Launch adapts its saved starting point.
+  const chosen = (typeof window !== "undefined" && linkedInterval(window.location.search) !== undefined)
+    || (!live && linkedInterval(saved ?? "") !== undefined);
   return { controls, ready, commit, chosen, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
 }
 

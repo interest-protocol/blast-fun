@@ -10,9 +10,10 @@ import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/
 import { ChartStream } from "#web/components/launchpad/chart/chart-stream.ts";
 import { canWidenPool, chartReadAtLeast, chartTailRequest, readChartPool, type ChartPoolRead, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
+import { useChartOverview } from "#web/components/launchpad/chart/use-chart-overview.ts";
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { contextImproves } from "#web/components/launchpad/chart/chart-context.ts";
-import { ContextRetry, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
+import { ContextRetry, openingHistory, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import { ChartTouchInspection, useChartInspection } from "#web/components/charts/kline/chart-inspection.ts";
 import styles from "#web/components/launchpad/chart/Chart.module.css";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
@@ -50,7 +51,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   /** Wrap the chart and its fallback in the page's card. */
   frame?: (chart: ReactNode) => ReactNode;
 }>) {
-  const { controls, ready, commit } = useCoinChartControls(true, initialControls, false);
+  const { controls, ready, commit, chosen } = useCoinChartControls(true, initialControls, false);
   // A saved range this pool barely traded in opens on all history instead, once (`useEntryRange`).
   const entryRange = useEntryRange();
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
@@ -73,12 +74,13 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   }, client);
   const handoff = useRef<{ key: string; read: ChartPoolRead } | undefined>(undefined);
   const checkpoint = useRef<{ key: string; poolKey: string; value: number } | undefined>(undefined);
-  const host = useRef<HTMLDivElement>(null);
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
+  const { host, overview, fit, clear } = useChartOverview(inspectedRef);
   const checked = useRef(false);
   const [contextRetry] = useState(() => new ContextRetry());
   const pendingRange = useRef<ChartControls | null>(null);
   const change = (choice: ChartControls) => {
+    clear();
     entryRange.picked();
     contextRetry.cancel();
     inspectedRef.current = true;
@@ -86,7 +88,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     stream.current?.stop();
     stream.current = null;
     handoff.current = undefined;
-    commit(choice);
+    commit(choice, true, overview ?? controls);
   };
   const readCandidate = (choice: ChartControls): Promise<ChartSnapshot> => {
     const key = chartKey(choice);
@@ -96,10 +98,18 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
       staleTime: REFRESH_MS, retry: false,
     }).then(read => ({ key, readAt: read.readAt, pools: [[poolKey, read]] }));
   };
+  const fitOpening = (section: Section<ChartCandlePage>) => {
+    const history = openingHistory([section]);
+    if (!history?.times.length) return;
+    checked.current = history.fresh;
+    fit(history.times, controls);
+  };
   const fitContext = useEffectEvent(async (section: Section<ChartCandlePage>, currentSection: () => Section<ChartCandlePage> | null) => {
-    if (inspectedRef.current || section.state !== "available") return;
+    if (inspectedRef.current) return;
     const now = Date.now();
     if (contextRetry.blocks(checked.current, now, [section])) return;
+    if (!chosen && controls.range === "all") return fitOpening(section);
+    if (section.state !== "available") return;
     const wide = pendingRange.current ?? entryRange.step(controls, [section]);
     pendingRange.current = wide;
     checked.current = true;
@@ -123,6 +133,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     stream.current = null;
     setState(afterChartSourceRead(initialChart(snapshot.key, true), snapshot.key, "venue", read.section, null));
     handoff.current = { key: snapshot.key, read };
+    if (!chosen && fitted.range === "all") fit(snapshotTrades(snapshot), fitted);
     commit(fitted, false);
   });
   const load = useEffectEvent(async (checkpoint: number | null) => {
@@ -183,7 +194,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     // While the dollar rate is still being read, the chart holds its loading frame rather than plot in the quote coin first.
     state={state.key === key && !holding ? state : initialChart(key, true)}
     currentPrice={latest?.price ?? null}
-    controls={controls}
+    controls={overview ?? controls}
     request={chartRequest(controls, query.data?.readAt ?? 0)}
     quoteUsd={quoteUsd}
     tradeUsd={tradeUsd}

@@ -286,3 +286,35 @@ test("a legacy coin keeps the venue tail on an explicitly selected quiet range",
   await waitFor(() => chart.container.querySelector("[data-earlier-candles]"), "legacy venue history", 2_000);
   assert.match(chart.text(), /Last candle · 2h ago/);
 });
+
+for (const [width, preference, expected] of [
+  [390, "auto", "4h"], [2012, "auto", "15m"], [390, "link", "15m"], [390, "saved", "15m"],
+] as const) {
+  test(`legacy Launch fits the opening history locally at ${width}px (${preference})`, async t => {
+    const saved = window.location.href;
+    const storage = "blast.coin-chart.controls";
+    window.history.replaceState(null, "", preference === "link" ? "/coin/test?interval=15m" : "/coin/test");
+    if (preference === "saved") window.localStorage.setItem(storage, "interval=15m");
+    t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem(storage); });
+    t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => width);
+    const intervals: string[] = [];
+    const end = candleBucketStart("15m", AT);
+    const chart = await mount(t, (path, url) => {
+      if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+      intervals.push(url.searchParams.get("interval")!);
+      return Response.json({ ...CANDLES, migration: null, interval: "15m",
+        provenance: { ...CANDLES.provenance, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
+        candles: Array.from({ length: 318 }, (_, i) => ({
+          ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, bucket_start: end - (317 - i) * 900_000, interval: "15m",
+        })),
+      });
+    }, { kind: "legacy", initialControls: { range: "all", interval: "15m" } });
+    await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "legacy Launch chart", 3_000);
+    assert.deepEqual(intervals, ["15m"]);
+    assert.ok(chart.container.querySelector('[aria-label^="Chart range and interval"]')?.getAttribute("aria-label")?.endsWith(expected));
+    if (preference === "auto") {
+      assert.equal(window.location.search, "");
+      assert.equal(window.localStorage.getItem(storage), null);
+    }
+  });
+}
