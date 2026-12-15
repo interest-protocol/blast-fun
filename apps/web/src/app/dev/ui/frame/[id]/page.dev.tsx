@@ -9,6 +9,7 @@ import "#web/components/blast-ui/blast-ui.css";
 import "#web/components/blast-ui/kit/kit.css";
 import { bricolage, geist, geistMono } from "#web/components/blast-ui/fonts.ts";
 import { catalogExamples } from "#web/components/blast-ui/kit/catalog/registry.gen.ts";
+import { VestingCharts } from "#web/app/(app)/vesting/VestingCharts.tsx";
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { webConfig } from "#web/lib/server-config.ts";
@@ -47,7 +48,7 @@ export default async function CatalogFrame({ params, searchParams }: Props) {
       <LibraryProviders nonce={nonce}>
         <QueryProvider>
           <div data-example={example.id} data-kit="">
-            {example.render()}
+            {example.source.path.includes("blocks/vesting/") ? <VestingCharts>{example.render()}</VestingCharts> : example.render()}
           </div>
         </QueryProvider>
       </LibraryProviders>

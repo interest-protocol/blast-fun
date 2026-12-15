@@ -157,11 +157,12 @@ test("one's own profile: Edit and Share, account navigation, the record and the 
   assert.match(html, /href="#settings"/);
   assert.match(html, /href="#invites"/);
   assert.match(html, /href="#claims"/);
+  assert.match(html, /href="\/vesting"/);
   assert.match(text(html), /Blast PnL · Since launch/);
   assert.match(text(html), /TradesPortfolioPresalesPosts/);
   // Someone else's: Follow and Share, no doors.
   const other = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "mira" });
-  assert.doesNotMatch(other, /href="#settings"|href="#invites"|href="#claims"/);
+  assert.doesNotMatch(other, /href="\/vesting"|href="#settings"|href="#invites"|href="#claims"/);
   assert.match(text(other), /Share/);
   assert.doesNotMatch(text(other), /History|Export CSV|Coin card/);
 });

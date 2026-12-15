@@ -1,3 +1,4 @@
+import { COVERED, VESTING_READY, walletScheduleWhere } from "./coverage.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { ObjectError } from "@mysten/sui/client";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
@@ -27,10 +28,9 @@ export function normalizeScheduleId(id: string): string {
   if (!isValidSuiAddress(id)) throw new VestingReadError("not_found");
   return normalizeSuiAddress(id);
 }
-const COLUMNS = `s.schedule_id,s.coin_type,s.beneficiary,s.creator,s.total::text,s.released::text,s.refunded::text,
+export const COLUMNS = `s.schedule_id,s.coin_type,s.beneficiary,s.creator,s.total::text,s.released::text,s.refunded::text,
  s.refund_recipient,s.cancel_cap_id,s.terms || jsonb_build_object('kind',s.kind) AS terms,s.status,
  s.created_timestamp_ms::text,s.created_digest,s.coin_name,s.coin_symbol,s.coin_decimals,s.coin_icon_url,true AS indexed`;
-const COVERED = `EXISTS (SELECT FROM chain_read_v1.projection_coverage c WHERE c.pipeline = 'vesting' AND c.network = 'mainnet' AND c.fault_checkpoint IS NULL AND c.checkpoint >= s.applied_checkpoint)`;
 type Dependencies = Readonly<{
   database: () => ReadableDatabase;
   client: Pick<VestingClient, "getVesting">;
@@ -119,17 +119,21 @@ export function createVestingReads(dependencies: Dependencies) {
   }
   async function walletVestings(
     wallet: string,
-  ): Promise<readonly PublicVesting[]> {
+    options?: { includeDeveloper: boolean },
+  ): Promise<readonly (PublicVesting & { developer?: string | null })[]> {
     const database = dependencies.database();
     const ready = (
       await database.read<{ ready: boolean }>(
-        `SELECT EXISTS(SELECT FROM chain_read_v1.projection_coverage WHERE pipeline='vesting' AND network='mainnet' AND fault_checkpoint IS NULL AND checkpoint IS NOT NULL) AS ready`,
+        `SELECT ${VESTING_READY} AS ready`,
       )
     ).rows[0]?.ready;
     if (!ready) throw new VestingReadError("index_unavailable");
+    // Keep the portfolio read independent of the coin index.
+    const developer = options?.includeDeveloper ? ", coin.launcher AS developer" : "";
+    const join = options?.includeDeveloper ? "LEFT JOIN chain_read_v1.coins coin ON coin.coin_type=s.coin_type" : "";
     return (
-      await database.read<PublicVesting>(
-        `SELECT ${COLUMNS} FROM chain_read_v1.utility_vesting_schedules s WHERE (s.beneficiary=$1 OR s.creator=$1) AND ${COVERED} ORDER BY s.created_checkpoint DESC,s.schedule_id LIMIT 200`,
+      await database.read<PublicVesting & { developer?: string | null }>(
+        `SELECT ${COLUMNS}${developer} FROM chain_read_v1.utility_vesting_schedules s ${join} WHERE ${walletScheduleWhere("$1")} ORDER BY s.created_checkpoint DESC,s.schedule_id LIMIT 200`,
         [wallet],
       )
     ).rows;

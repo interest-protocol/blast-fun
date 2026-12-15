@@ -1,5 +1,6 @@
 import {
   isContinuousLinear,
+  type PublicVesting,
   type VestingTerms,
 } from "@blast/core/modules/vesting/model.ts";
 
@@ -48,4 +49,31 @@ export function releaseInterval(ms: string): string {
     }
   }
   return `${value} ms`;
+}
+
+export function singleLinearRelease(terms: Extract<VestingTerms, { kind: "linear" }>, total: string): boolean {
+  const count = BigInt(terms.periods);
+  return count === 1n || BigInt(total) === 1n || BigInt(terms.cliff_ms) === count * BigInt(terms.period_ms);
+}
+
+/** Only promise a repeating payout when every step actually unlocks tokens. */
+export function scheduleCadence({ terms, total }: Pick<PublicVesting, "terms" | "total">): string {
+  if (terms.kind === "linear") {
+    if (singleLinearRelease(terms, total)) return "Single release";
+    if (isContinuousLinear(terms)) return "Continuous";
+    const count = BigInt(terms.periods);
+    const interval = releaseInterval(terms.period_ms);
+    if (BigInt(terms.cliff_ms) > BigInt(terms.period_ms) || BigInt(total) < count)
+      return `Step length · ${interval}`;
+    return `Every ${interval}`;
+  }
+  const points = terms.checkpoints;
+  if (points?.length === 1) return "Single release";
+  if (!points || points.length < 3) return "Custom dates";
+  const first = BigInt(points[0]!.timestamp_ms);
+  const step = BigInt(points[1]!.timestamp_ms) - first;
+  const regular = step > 0n && points.every(
+    (point, index) => BigInt(point.timestamp_ms) === first + step * BigInt(index),
+  );
+  return regular ? `Every ${releaseInterval(String(step))}` : "Custom dates";
 }

@@ -8,6 +8,7 @@ import '../src/components/blast-ui/coin-motion.css';
 import { installMotionMode, MODES, setMotionMode } from '../src/components/ui-libraries/motion-mode.ts';
 import { LibraryProviders } from '../src/components/ui-libraries/LibraryProviders.tsx';
 import { QueryProvider } from '../src/lib/query/provider.tsx';
+import { VestingCharts } from '../src/app/(app)/vesting/VestingCharts.tsx';
 import './preview.css';
 
 // Dialogs look up the theme root on first render. Commit it before mounting any story.
@@ -50,7 +51,9 @@ const meta = {
         <LibraryProviders nonce={null}>
           <QueryProvider>
             <div data-kit="" key={context.args.example} data-example={context.args.example ?? context.parameters.exampleId}>
-              <Story />
+              {context.title.startsWith('Blocks/vesting/')
+                ? <VestingCharts><Story /></VestingCharts>
+                : <Story />}
             </div>
           </QueryProvider>
         </LibraryProviders>

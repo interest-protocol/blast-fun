@@ -120,6 +120,11 @@ async function checkGuestHeader(page, id) {
   }
 }
 
+async function checkVestingChart(page, id) {
+  if (!id.startsWith('blocks-vesting-vestingchart--')) return;
+  await page.locator('.story-root [role="img"] canvas').first().waitFor({ state: 'visible' });
+}
+
 async function worker() {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   page.setDefaultTimeout(6000);
@@ -135,6 +140,7 @@ async function worker() {
       await page.goto(origin + '/iframe.html?viewMode=story&id=' + encodeURIComponent(id), {waitUntil:'domcontentloaded'});
       // The decorator by itself is insufficient. A dialog can have a mounted but empty portal.
       await target.waitFor({ state: 'attached', timeout: 20000 });
+      await checkVestingChart(page, id);
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
       await checkPortfolioHeader(page, id);

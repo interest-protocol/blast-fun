@@ -29,7 +29,7 @@ import { WarmAccountSettingsContext } from "#web/components/social/settings/use-
 import type { PositionPortfolio } from "./ProfilePositions.tsx";
 import { useMutuals } from "#web/components/social/profile/use-profile-data.ts";
 import { mutualsLine } from "#web/components/social/profile/profile-model.ts";
-import { LockIcon } from "#web/components/social/profile/ProfileIcons.tsx";
+import { LockIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { ProfileConnectionCounts } from "./ProfileConnectionCounts";
 import { ProfileFollow } from "./ProfileFollow.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";

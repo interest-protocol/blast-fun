@@ -1369,6 +1369,27 @@
 
 .reconnecting { margin: 0; padding-inline: .5rem; color: var(--ink-2); font-size: .8125rem; line-height: 1.25rem; }
 
+/* The fifth tab remains reachable even with large text or a narrow desktop column. */
+.card .vestingTabs {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: clamp(.5rem, 3vw, 1.5rem);
+}
+.card .vestingTabs [role="tab"] { min-height: 2.75rem; min-width: 2.75rem; }
+@media (max-width: 420px) {
+  .card .vestingTabs { gap: .5rem; justify-content: space-between; }
+  .card .vestingTabs [role="tab"] { font-size: .875rem; }
+}
+.vested { display: inline-flex; gap: .125rem; align-items: center; flex: none; color: var(--pink-text); font-size: .75rem; }
+.vested svg { width: .9375rem; height: .9375rem; }
+@container (max-width: 46rem) {
+  .vested span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+}
+@media (max-width: 350px) {
+  .card .vestingTabs { gap: .25rem; margin-inline: -.5rem; padding-inline: .125rem; }
+  .card .vestingTabs [role="tab"] { font-size: .8125rem; }
+}
+
 /* Only the settled all-history state owns this layout. A second pool can
    still supply real rows, and its own loading and retry states stay visible. */
 .emptyVenue { display: none; }
@@ -1376,4 +1397,4 @@
 .page[data-coin-page] .marketChart:has([data-empty-history]) [data-no-price="true"],
 .marketChart:has([data-empty-history]):has(.emptyVenue) [data-market-fact="DEX"],
 .marketChart:has([data-empty-history]):has(.emptyVenue) .marketStats:has([data-market-fact="DEX"]:only-child),
-.market:has([data-empty-history]) > .card:has([data-empty-trades]) { display: none; }
+.market:has([data-empty-history]) > .card:has([data-empty-trades]):not(:has(.vestingTabs)) { display: none; }
