@@ -44,7 +44,7 @@ function Ranking({ spans, changed, data, supply, suiNames, isPending, isError, o
     <HoldersTape decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} nowMs={data.as_of.timestamp_ms} stale={isError}
     emptyNote="No holders reported." />
     <RankingNote rankLimit={rankLimit} spans={spans} isError={isError} changed={changed} />
-    {!isError && !changed && (more || loadingMore) &&
+    {!isError && !changed &&
       <HistoryMore load={more} disabled={refreshing} loading={loadingMore} label="Loading more holders" />}
     {(isError || changed) && <div className={styles.historyEnd}>
       {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">{holderWarning(moreFailed, changed)} {recovery}</p>}

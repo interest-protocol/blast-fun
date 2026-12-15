@@ -45,6 +45,7 @@ for (const frame of ["phone", "desktop"] as const) {
     await consent.click();
     await page.getByText("Wallet public", { exact: true }).waitFor();
     await consent.click();
+    await button(/^Post thesis$/).click({ trial: true });
     await button(/Remove link 1/).click();
     assert.equal(await link.count(), 0);
     await button(/^Cancel$/).click();
@@ -75,13 +76,19 @@ for (const frame of ["phone", "desktop"] as const) {
     await rows.nth(loaded).waitFor({ state: "attached" });
     assert.ok(await panel.evaluate(e => e.scrollTop > 0));
     const before = await rows.count();
-    await panel.evaluate(e => { e.scrollTop = e.scrollHeight; });
+    await panel.evaluate(async e => {
+      e.scrollTop = e.scrollHeight;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    assert.equal(await panel.locator("[data-trade-page]").count(), 0);
+    assert.equal(await rows.count(), before);
+    await panel.getByRole("button", { name: "Show more", exact: true }).click();
     await rows.nth(before).waitFor({ state: "attached" });
     const scroll = await panel.evaluate(e => e.scrollTop);
     assert.ok(scroll > 0);
     const first = await trades.boundingBox();
     await activity.getByRole("tab", { name: /^Theses/ }).click();
-    await activity.getByText("No thesis on this launch yet.", { exact: false }).first().waitFor();
+    await activity.getByText("No theses yet.", { exact: false }).first().waitFor();
     const after = await trades.boundingBox();
     assert.ok(first && after && Math.abs(first.y - after.y) < 2);
     assert.ok((await activity.getByRole("tabpanel").boundingBox())!.height < box.height);
@@ -110,7 +117,8 @@ test("holders page to the last rank on demand, keep position and copy the full a
     await holders.getByRole("button", { name: "Show more", exact: true }).click();
     await rows.nth(rank - 1).waitFor({ state: "attached" });
   }
-  assert.equal(await holders.getByRole("button", { name: "Show more", exact: true }).count(), 0);
+  await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
+  await holders.getByRole("button", { name: "Show more", exact: true }).waitFor({ state: "hidden" });
   assert.equal(await rows.count(), count);
   assert.equal(await rows.evaluateAll(items => new Set(items.map(item => item.getAttribute("data-stat"))).size), count);
   assert.equal(await holders.getByText("Showing the top 100 accounts", { exact: true }).count(), 0);
@@ -190,6 +198,11 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
     await retry.click();
   }
   await rows.nth(278).waitFor({ state: "attached" });
+  const top = await holders.evaluate(e => e.scrollTop);
+  await more.click();
+  assert.ok(await holders.evaluate(e => e.scrollTop) > top, "the button also advances through loaded rows");
+  await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
+  await more.waitFor({ state: "hidden" });
   assert.equal(await rows.count(), 279);
   assert.equal(await rows.evaluateAll(items => new Set(items.map(item => item.getAttribute("data-stat"))).size), 279);
   assert.equal(await holders.getByText("Showing the top 100 accounts").count(), 0);
@@ -211,7 +224,8 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   assert.equal(await rows.count(), 100);
   assert.deepEqual([...new Set(limits)], [50, 100]);
   assert.equal(await holders.getByText("Showing the top 100 accounts", { exact: true }).count(), 1);
-  assert.equal(await holders.getByText("Show more", { exact: true }).count(), 0);
+  await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
+  await more.waitFor({ state: "hidden" });
   const wallets = holders.getByRole("radio", { name: "Wallets · 279" });
   await wallets.click();
   await rows.nth(278).waitFor({ state: "attached" });
@@ -250,9 +264,8 @@ test("an open receipt pauses history loading and the timestamp links back to the
   await panel.waitFor({ state: "visible" });
   const row = panel.locator('[aria-label="Recent trades"] > li').first();
   const receipt = row.locator("button[aria-controls][aria-expanded]").first();
-  // The dollar quote can arrive after the initial render. Wait for the second
-  // page of the busy fixture so its automatic fill is not counted as a receipt read.
-  await panel.locator('[aria-label="Recent trades"] > li').nth(50).waitFor({ state: "attached" });
+  // Let the first screen fill before checking that an open receipt pauses paging.
+  await panel.locator('[aria-label="Recent trades"] > li').nth(24).waitFor({ state: "attached" });
   const cursors: string[] = [];
   page.on("request", request => {
     const url = new URL(request.url());

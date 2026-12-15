@@ -465,8 +465,7 @@ function useTradePaging(props: ActivityViewProps, cursor: string | null | undefi
     setReading(active);
     holdTape?.(active);
   }, [holdTape]);
-  const requireScroll = (props.activity.view?.rows.length ?? 0) >= INITIAL_ACTIVITY_BUDGET;
-  const end = useEndReached(cursor && !reading && !failed && !props.pending ? load : null, cursor ?? "", 160, "[data-activity-panel]", requireScroll);
+  const end = useEndReached(cursor && !reading && !failed && !props.pending ? load : null, cursor ?? "", 160, "[data-activity-panel]");
   return { hold, end, load, reading };
 }
 
@@ -565,13 +564,12 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   const requested = useContext(TradeListRequested);
   if (!requested) return null;
 
-  // A page can include protocol records and filtered trades. Fill a useful first screen
-  // before moving the observer below the last trade for normal scroll pagination.
+  // A page can include protocol records and filtered trades. Fill the first 25 visible
+  // trades, then leave all older pages to Show more.
   // Bound automatic reads when almost the whole history is under the selected floor.
   const fill = visibility.rows.length < 25 && activityCount < INITIAL_ACTIVITY_BUDGET;
-  const marker = pageMarker && <div aria-hidden="true" data-trade-page="" ref={pageMarker} className={styles.pageMarker} />;
   return <>
-    {fill && marker}
+    {fill && pageMarker && <div aria-hidden="true" data-trade-page="" ref={pageMarker} className={styles.pageMarker} />}
     {!rows.length ? <EmptyState icon={<SwapIcon />} title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} /> :
     <CompactTradeList visibility={visibility} marketSide={tradeSide} entering={entering} leaving={leaving} slide={slide} hold={hold}>
     {(row, state) => <LaunchTradeRow launchId={launchId} key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
@@ -579,7 +577,6 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
       profile={row.actor ? profiles[traderProfileKey({ address: row.actor, timestampMs: row.timestampMs })] ?? null : null}
     />}
     </CompactTradeList>}
-    {!fill && marker}
   </>;
 });
 
