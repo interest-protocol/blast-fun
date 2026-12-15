@@ -193,6 +193,21 @@ test("phone: the server renders rows only for the saved phone lane, then both sw
   }
 });
 
+test("phone: switching layouts keeps the selected lane and leaves only the active board mounted", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone" });
+  await lane(page, "Bonding").tap();
+  await row("SNOW").waitFor();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator("[data-phone-home]").waitFor({ state: "detached" });
+  await page.locator("[data-desktop-home] [data-list-lane=graduating]").first().waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("[data-desktop-home]").waitFor({ state: "detached" });
+  await laneBecomes(page, "Bonding");
+  await row("SNOW").waitFor();
+  await lane(page, "New").tap();
+  await row("MOON").waitFor();
+});
+
 test("phone: a swipe changes the lane and the pill follows; a vertical scroll does not", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   await home.row("MOON").waitFor();
