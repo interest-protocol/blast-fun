@@ -61,6 +61,7 @@ import kitSpinner from "#web/components/blast-ui/kit/Spinner.example.tsx";
 import kitSwitch from "#web/components/blast-ui/kit/Switch.example.tsx";
 import kitTag from "#web/components/blast-ui/kit/Tag.example.tsx";
 import kitTile from "#web/components/blast-ui/kit/Tile.example.tsx";
+import kitTransactionDelayDialog from "#web/components/blast-ui/kit/TransactionDelayDialog.example.tsx";
 import kitUnderlineTabs from "#web/components/blast-ui/kit/UnderlineTabs.example.tsx";
 import kitCatalogBridgeLiveFrame from "#web/components/blast-ui/kit/catalog/BridgeLiveFrame.example.tsx";
 import kitIcons from "#web/components/blast-ui/kit/icons.example.tsx";
@@ -206,6 +207,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitSwitch, { component: "Switch", path: "src/components/blast-ui/kit/Switch.tsx", layer: 2 }),
   ...withSource(kitTag, { component: "Tag", path: "src/components/blast-ui/kit/Tag.tsx", layer: 2 }),
   ...withSource(kitTile, { component: "Tile", path: "src/components/blast-ui/kit/Tile.tsx", layer: 2 }),
+  ...withSource(kitTransactionDelayDialog, { component: "TransactionDelayDialog", path: "src/components/blast-ui/kit/TransactionDelayDialog.tsx", layer: 2 }),
   ...withSource(kitUnderlineTabs, { component: "UnderlineTabs", path: "src/components/blast-ui/kit/UnderlineTabs.tsx", layer: 2 }),
   ...withSource(kitCatalogBridgeLiveFrame, { component: "BridgeLiveFrame", path: "src/components/blast-ui/kit/catalog/BridgeLiveFrame.tsx", layer: 2 }),
   ...withSource(kitIcons, { component: "icons", path: "src/components/blast-ui/kit/icons.tsx", layer: 2 }),

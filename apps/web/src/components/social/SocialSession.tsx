@@ -28,6 +28,7 @@ import { accountSwitchPreview, subscribeAccountSwitch, setAccountSwitchVerifying
 import { useActivePrivySession } from "./use-active-privy-session";
 import { HOME_FEED_ENDPOINT } from "./feed-client";
 import { showWallet } from "./app-home/wallet/wallet-store";
+import { useTransactionDelay } from "./use-transaction-delay.tsx";
 import { viewerSession } from "./viewer-session";
 
 type AccountScope = Readonly<{
@@ -138,6 +139,14 @@ function SwitchPreviewProvider({ account, privy, signingOut, children }: Readonl
   return <HeaderWalletPreview value={visible ? preview : undefined}>{children}</HeaderWalletPreview>;
 }
 
+function delayAccount(account: ReturnType<typeof useSessionAccount>, signingOut: boolean) {
+  return {
+    accountId: account.account?.account_id,
+    retryAccount: account.status === "error" ? account.refresh : undefined,
+    pending: signingOut || account.status === "loading" || account.status === "error",
+  };
+}
+
 function SocialSessionViewer({ children, accountSeed, candidate }: SessionContent & { candidate?: SwitchCandidate }) {
   const privy = useActivePrivySession();
   useRestorePrivyWallet(privy.ready && privy.authenticated ? privy.user?.wallet : undefined);
@@ -199,6 +208,8 @@ function SocialSessionViewer({ children, accountSeed, candidate }: SessionConten
     signOutInFlight.current = attempt;
     return attempt;
   }, [end, keepAccount, privyLogout]);
+  const viewer = socialViewerProps(privy, account, privy.walletActive);
+  const delayDialog = useTransactionDelay({ ...delayAccount(account, signingOut), getAccessToken: viewer.getAccessToken });
   const leaveWallet = useLeaveWallet();
   const activityEnabled = isAccountActivityEnabled();
   const activitySession = activityEnabled
@@ -210,10 +221,11 @@ function SocialSessionViewer({ children, accountSeed, candidate }: SessionConten
         signingOut={signingOut}
         sessionIdentity={account.sessionIdentity}
         accountId={account.account?.account_id ?? null}
-        {...socialViewerProps(privy, account, privy.walletActive)}
+        {...viewer}
         signOut={logout}
         leaveWallet={leaveWallet}
       >
+        {delayDialog}
         {activityEnabled && <AccountActivity session={activitySession} />}
         <SwitchPreviewProvider account={account} privy={privy} signingOut={signingOut}>
           {children}

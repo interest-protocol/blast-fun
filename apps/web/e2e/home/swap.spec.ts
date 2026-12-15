@@ -457,3 +457,32 @@ test("desktop: signed out, Swap opens sign-in", async (t) => {
   assert.deepEqual(home.wallet.requests(), []);
   assert.deepEqual(await stub.trades(), []);
 });
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: transaction delay lets you cancel a swap before the wallet signs`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true, transactionDelay: true });
+    await aggregatorDown(home);
+    const symbol = frame === "phone" ? CURVE_COIN : "AUG";
+    const page = await swapFor(home, symbol);
+    const dialog = swapDialog(page);
+    await quotedOut(home, symbol);
+    const buy = dialog.getByRole("button", { name: `Buy ${symbol}`, exact: true });
+    const countdown = page.getByRole("dialog", { name: /^(Transaction|Swap) in [123]s/ });
+    await buy.click();
+    await countdown.waitFor({ timeout: 15_000 });
+    const cancel = countdown.getByRole("button", { name: "Cancel", exact: true });
+    if (frame === "phone") await cancel.tap();
+    else await page.keyboard.press("Escape");
+    await countdown.waitFor({ state: "hidden" });
+    await buy.waitFor();
+    assert.equal(home.wallet.requests().length, 0);
+    await buy.click();
+    await countdown.waitFor({ timeout: 15_000 });
+    await countdown.getByText(/ in 1s$/).waitFor();
+    assert.equal(home.wallet.requests().length, 0);
+    const request = await home.wallet.next(10_000);
+    assert.equal(request.kind, "signTransaction");
+    assert.equal(home.wallet.requests().length, 1);
+    await home.wallet.reject();
+  });
+}

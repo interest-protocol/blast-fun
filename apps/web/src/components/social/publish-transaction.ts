@@ -1,3 +1,4 @@
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
@@ -171,6 +172,9 @@ export async function sendPublishTransaction(input: PublishSend, prepared: Saved
   // creator's own gas because a saved step lost its reservation.
   if (prepared.reservationId === undefined && options.fee === "sponsored") {
     throw new PublicError("Saved progress uses wallet gas. Keep this draft and contact support.", { code: "publish_progress_invalid" });
+  }
+  if (!await beforeTransaction("Publish", input.api.signal)) {
+    throw new PublicError(options.cancelled, { code: "wallet_rejected" });
   }
   const signed = await input.sign(fromBase64(prepared.bytes)).catch((error: unknown) => {
     const rejected = isWalletRejection(error);

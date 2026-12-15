@@ -1,5 +1,6 @@
 "use client";
 
+import { transactionDelayEnabled } from "#web/components/social/transaction-delay.ts";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -264,7 +265,7 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
     if (!account) return { status: "ready" };
     if (settings.isError) return { status: "error", retry: () => { void settings.refetch(); } };
     if (!settings.data) return { status: "pending" };
-    return { status: "ready", undoAccount: settings.data.withdrawal_undo === true ? account.account_id : undefined };
+    return { status: "ready", undoAccount: transactionDelayEnabled(settings.data) ? account.account_id : undefined };
   };
   const withdraw = useWalletWithdraw({
     active: withdrawing, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent,

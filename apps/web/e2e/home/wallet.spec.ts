@@ -81,7 +81,7 @@ test("desktop: a drawer page's back arrow returns to your coins and to the butto
 });
 
 test("desktop: Escape cancels a withdrawal before the drawer finishes closing", async (t) => {
-  const home = await openHome(t, { frame: "desktop", withdrawalUndo: true, signedIn: true });
+  const home = await openHome(t, { frame: "desktop", transactionDelay: true, signedIn: true });
   const { page } = home;
   await openWallet(home, "desktop", "Withdraw");
   const root = drawer(page);
@@ -200,7 +200,7 @@ for (const frame of ["desktop", "phone"] as const) {
   });
 
   test(`${frame}: Withdraw counts down three seconds and Undo sends nothing`, async (t: TestContext) => {
-    const home = await openHome(t, { frame, withdrawalUndo: true, signedIn: true });
+    const home = await openHome(t, { frame, transactionDelay: true, signedIn: true });
     await openWallet(home, frame, "Withdraw");
     const root = panel(home.page, frame);
     await pick(home.page, frame, "sui");
@@ -215,7 +215,7 @@ for (const frame of ["desktop", "phone"] as const) {
   });
 
   test(`${frame}: Withdraw holds the amount and address while it counts; leaving Withdraw sends nothing`, async (t: TestContext) => {
-    const home = await openHome(t, { frame, withdrawalUndo: true, signedIn: true });
+    const home = await openHome(t, { frame, transactionDelay: true, signedIn: true });
     await openWallet(home, frame, "Withdraw");
     const root = panel(home.page, frame);
     await pick(home.page, frame, "sui");

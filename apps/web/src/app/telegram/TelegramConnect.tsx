@@ -3,6 +3,7 @@
 import { notFound } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { startPrivy, usePrivyLoginEvents, usePrivySession } from "#web/components/auth/privy-session.ts";
+import { useTransactionDelay } from "#web/components/social/use-transaction-delay.tsx";
 import { TelegramPanel, type TelegramStep, type WalletAction, type RecoveryState } from "#web/components/blast-ui/TelegramPanel.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { approveBuy, buyView, readBuyReceipt, reviewBuy, type OwnerBuy } from "./owner-buy.ts";
@@ -317,23 +318,27 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
     });
   }
 
+  const delayDialog = useTransactionDelay({ accountId: buy && "review" in buy ? buy.review.accountId : undefined, getAccessToken });
   const { chatHref, telegramId, canBuy, canRecover } = pairingControls(state, !!account?.wallet);
   return (
-    <TelegramPanel
-      step={step} error={state.error} busy={busy} address={status?.address} botUsername={status?.botUsername}
-      key={status?.grantId} account={account} onWalletAction={manageWallet} disconnected={state.disconnected}
-      telegramId={telegramId}
-      ownerBuy={canBuy ? {
-        view: buy ? buyView(buy) : { phase: "idle" },
-        onOpen: openBuy,
-        onConfirm: confirmBuy,
-        onCheckReceipt: checkReceipt,
-        onDismiss: () => { if (!current.current) setState({ step, status }); },
-      } : undefined}
-      recovery={state.recovery} onRecover={canRecover ? recover : undefined}
-      walletAction={state.walletAction} showDeposit={!busy && state.showDeposit}
-      onAction={act} chatHref={chatHref} onCancel={cancel}
-    />
+    <>
+      {delayDialog}
+      <TelegramPanel
+        step={step} error={state.error} busy={busy} address={status?.address} botUsername={status?.botUsername}
+        key={status?.grantId} account={account} onWalletAction={manageWallet} disconnected={state.disconnected}
+        telegramId={telegramId}
+        ownerBuy={canBuy ? {
+          view: buy ? buyView(buy) : { phase: "idle" },
+          onOpen: openBuy,
+          onConfirm: confirmBuy,
+          onCheckReceipt: checkReceipt,
+          onDismiss: () => { if (!current.current) setState({ step, status }); },
+        } : undefined}
+        recovery={state.recovery} onRecover={canRecover ? recover : undefined}
+        walletAction={state.walletAction} showDeposit={!busy && state.showDeposit}
+        onAction={act} chatHref={chatHref} onCancel={cancel}
+      />
+    </>
   );
 }
 

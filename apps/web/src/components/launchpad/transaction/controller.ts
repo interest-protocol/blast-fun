@@ -1,3 +1,4 @@
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { accountSwitchSignal } from "#web/components/social/account-selection.ts";
 import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
@@ -141,7 +142,7 @@ export function createActionController<Input, Fresh>({
     }
   }
 
-  async function preflight(current: ActionState<Input>) {
+  async function preflight(current: Extract<ActionState<Input>, { phase: "preflighting" }>) {
     // A wallet connection may resolve before React publishes the bridge's current
     // account. Its return value is valid for this first, unsigned review only.
     if (connectedForAttempt !== current.attempt) signer = signers.current();
@@ -156,6 +157,14 @@ export function createActionController<Input, Fresh>({
         },
       });
       return;
+    }
+    // Reprice and simulate after the optional pause. A preview alone never starts a countdown.
+    if (current.purpose !== "review") {
+      const permission = beforeTransaction("Transaction", account);
+      if (permission !== true && !await permission) {
+        dispatch({ type: "delay-cancelled", attempt: current.attempt });
+        return;
+      }
     }
     const result = await runFreshPreflight({ chain, signer, adapter, input: current.input, reviewId: newReviewId() });
     if (result.outcome.status === "ready") {

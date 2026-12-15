@@ -1,7 +1,7 @@
 /*
  * The desktop buy dialog is the Swap dialog opened on a coin: the coin on the get side, its live
- * price and change under the title (`Buy STONE`), the amount and the "at least" line, the count with
- * Undo, signing and Bought. The board draws it as `openSwap(row)`.
+ * price and change under the title (`Buy STONE`), the amount and the "at least" line, the optional
+ * delay, signing and Bought. The board draws it as `openSwap(row)`.
  */
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 

@@ -6,6 +6,7 @@ import { decodeVaultDelayedEvent, decodeVaultObject, vaultId, type VaultState } 
 import { ObjectError, TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
+import { beforeTransaction } from "../transaction-delay.ts";
 import { feeRouteLabel } from "#web/components/launchpad/coin/coin-view.ts";
 import { findCurrencyRegistration } from "#web/components/launchpad/launch/chain-facts.ts";
 import { reconcileTransaction, signAndSubmitOnce } from "#web/components/launchpad/transaction/execution.ts";
@@ -15,11 +16,15 @@ type FeeSubmission = Parameters<typeof signAndSubmitOnce>[0];
 
 /** Re-read the server session after the wallet prompt. A different tab can
  * switch wallets without changing this tab's connected signer or fee cap. */
-export function signFeeUpdate({ recheckAuthority, readActive, onSigned, ...submission }: FeeSubmission & {
+export async function signFeeUpdate({ recheckAuthority, readActive, onSigned, ...submission }: FeeSubmission & {
   recheckAuthority: () => Promise<void>;
   readActive: () => Promise<{ address: string | null; signer: string | null }>;
   onSigned: (digest: string) => void;
 }) {
+  if (!await beforeTransaction("Fee update")) return { status: "rejected" } as const;
+  if (submission.review.expiresAtMs != null && submission.review.expiresAtMs <= Date.now()) {
+    return { status: "signature-failed", message: "Review expired. Refresh and try again." } as const;
+  }
   return signAndSubmitOnce({
     ...submission,
     async onSigned(digest) {
