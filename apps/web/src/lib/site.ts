@@ -1,3 +1,4 @@
+import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
 import { normalizeSiteOrigin } from "@blast/core/lib/site-origin.ts";
 
 import { LANDING_THEME_COLOR } from "./site-theme-colors.generated.ts";
@@ -8,6 +9,12 @@ export const SITE_ORIGIN = normalizeSiteOrigin(process.env.NEXT_PUBLIC_SITE_URL)
 /** Public build-time opt-in for live Home rankings (the last 24 hours). */
 export function isHomeRankStreamEnabled(): boolean {
   return process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED === "true";
+}
+
+/** Ignore an invalid third Home slot so the other cards still load. */
+export function homeFeaturedCoin(): string | undefined {
+  const coin = process.env.NEXT_PUBLIC_BLAST_HOME_FEATURED_COIN?.trim();
+  return coin && COIN_TYPE.test(coin) ? coin : undefined;
 }
 
 export const SITE_NAME = "BLAST.FUN";

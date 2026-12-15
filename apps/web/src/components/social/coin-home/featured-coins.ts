@@ -1,14 +1,13 @@
-import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
+import { homeFeaturedCoin } from "#web/lib/site.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 
-/** Optional third slot. A malformed setting must not break the entire batch. */
-const extraCoin = process.env.NEXT_PUBLIC_BLAST_HOME_FEATURED_COIN?.trim();
+const extraCoin = homeFeaturedCoin();
 
 /** Home uses the NOGAS presale ID and canonical coin types for standalone launches. */
 export const HOME_FEATURED_COINS = [...new Set([
   "0xeb9dce118d582bb2ed3e5cb7da316ed0afc6365a5eeb0e20184fb32d3f533944",
   "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY",
-  ...(extraCoin && COIN_TYPE.test(extraCoin) ? [extraCoin] : []),
+  ...(extraCoin ? [extraCoin] : []),
 ])] as const;
 
 /** Fisher–Yates on a copy keeps the shared request and cache key in their original order. */
