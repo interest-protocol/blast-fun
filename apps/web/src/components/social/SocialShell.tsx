@@ -4,6 +4,7 @@ import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profile
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
+import { loadCoinRenderer } from "#web/components/charts/kline/coin-renderer.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useMemo, type ReactNode } from "react";
 
@@ -89,7 +90,7 @@ function warmCoinChart() {
   // Load the shared renderer only. History and route data still require a destination.
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (connection?.saveData || connection?.effectiveType?.includes("2g")) return;
-  void import("#web/components/charts/kline/KLineCoinChart.tsx").catch(() => undefined);
+  void loadCoinRenderer().catch(() => undefined);
 }
 
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {

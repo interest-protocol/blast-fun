@@ -6,6 +6,8 @@ import { ChartPriceStatus } from "#web/components/blast-ui/blocks/coin/ChartPric
 import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
 import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
+import type { KLineCoinChartProps } from "#web/components/charts/kline/KLineCoinChart.tsx";
+import { loadCoinRenderer, loadedCoinRenderer } from "#web/components/charts/kline/coin-renderer.ts";
 import dynamic from "next/dynamic";
 import { KitSheet, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { FullscreenPanel, useFullscreenPanel } from "#web/components/blast-ui/kit/FullscreenPanel.tsx";
@@ -61,10 +63,17 @@ import { HIDDEN_AMOUNT, NO_VALUE, venueName } from "@blast/core/lib/format.ts";
 export const PRICE_HISTORY_UNAVAILABLE = "Price history couldn’t load.";
 
 /** The coin page's chart library loads only when a chart is on screen. */
-const KLineCoinChart = dynamic(() => import("#web/components/charts/kline/KLineCoinChart.tsx"), {
+const LazyPlot = dynamic(loadCoinRenderer, {
   ssr: false,
   loading: () => <div data-timing-state="pending"><CompactPlotLoading /></div>,
 });
+
+function KLineCoinChart(props: KLineCoinChartProps) {
+  // Pin the renderer for this mount. Finishing a cold import must not replace
+  // a live plot, which would discard the visible range and user inspection.
+  const [Plot] = useState(() => loadedCoinRenderer() ?? LazyPlot);
+  return <Plot {...props} />;
+}
 
 export type ChartSourceName = "curve" | "venue";
 type ChartViewSource = Omit<ChartSource, "curvePoolKey"> & Readonly<{ curvePoolKey: string | null }>;

@@ -146,7 +146,8 @@ before(async () => {
   const route = await import("#web/app/(app)/(social)/coin/[coinKey]/page.tsx");
   generateMetadata = route.generateMetadata;
   CoinPage = async input => {
-    const page = await route.default(input);
+    const frame = await route.default(input);
+    const page = await (frame.props as { children: Promise<ReactElement> }).children;
     if (page.type !== Suspense) return page;
     // Inspect the resolved terminal. Routing failures must reject before this boundary.
     const { children, fallback } = page.props as { children: Promise<typeof page>; fallback: ReactElement };
@@ -187,6 +188,17 @@ async function pageStatus(launchId: string): Promise<number | null> {
     throw error;
   }
 }
+
+test("navigation can load the live screen code before the coin resolves, without committing a success fallback", { timeout: 5000 }, async () => {
+  const { default: route } = await import("./page.tsx");
+  const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
+  const pending = Promise.withResolvers<{ coinKey: string }>();
+  const frame = await route({ params: pending.promise });
+  assert.equal(frame.type, LiveScreen);
+  const screen = (frame.props as { children: Promise<ReactElement> }).children;
+  pending.resolve({ coinKey: "not-a-launch" });
+  await assert.rejects(screen, error => isHTTPAccessFallbackError(error) && getAccessFallbackHTTPStatus(error) === 404);
+});
 
 test("malformed, unknown and foreign launch IDs answer 404 from the page itself, before any slot", async () => {
   for (const id of ["not-a-launch", "0x2%3", COIN_FIXTURE.launchId.toUpperCase(), "0x2", COIN_FIXTURE.unknownLaunchId, FOREIGN_OBJECT_ID]) {

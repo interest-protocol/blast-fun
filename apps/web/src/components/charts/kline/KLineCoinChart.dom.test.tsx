@@ -11,6 +11,13 @@ const { init } = await import("klinecharts");
 const { default: KLineCoinChart } = await import("./KLineCoinChart.tsx");
 const NOW = 1_795_188_300_000;
 
+test("Home can resolve the same chart renderer before the first coin mounts", async () => {
+  const { loadedCoinRenderer, loadCoinRenderer } = await import("./coin-renderer.ts");
+  assert.equal(loadedCoinRenderer(), undefined);
+  await loadCoinRenderer();
+  assert.equal(loadedCoinRenderer(), KLineCoinChart);
+});
+
 function history(corrected = false): DrawnSeries[] {
   return [{ source: "venue", page: {
     poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1m", migration: null,
