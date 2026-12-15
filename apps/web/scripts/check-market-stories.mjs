@@ -184,7 +184,10 @@ export async function checkMarketStory(page, id) {
   if (id === 'markets--home-snapshot') return checkSnapshot(page);
   if (id === 'markets--graduated-rows') return checkGraduatedRows(page);
   if (id.startsWith('blocks-home-desktop-desktopcoinrow--story-desktop-coin-row-worst')) return checkLongRows(page);
-  if (id !== 'markets--home' && id !== 'markets--home-phone') return;
+  if (id === 'markets--home' || id === 'markets--home-phone') return checkHomeThemes(page, id);
+}
+
+async function checkHomeThemes(page, id) {
   const url = new URL(page.url());
   for (const theme of ['dark', 'light']) {
     if (theme === 'light') {

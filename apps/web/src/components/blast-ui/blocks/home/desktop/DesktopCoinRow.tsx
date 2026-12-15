@@ -95,7 +95,7 @@ function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
     <>
       <span className={styles.links}>{links}</span>
       <KitPopover>
-        <KitPopoverTrigger aria-label={label} className={clsx("lr2-cp", styles.more)}><DotsIcon /></KitPopoverTrigger>
+        <KitPopoverTrigger aria-label={label} className={clsx(kitSlots.rowControl, styles.more)}><DotsIcon /></KitPopoverTrigger>
         <KitPopoverPanel title={label}>
           <div className={styles.actions}>{links}</div>
         </KitPopoverPanel>
