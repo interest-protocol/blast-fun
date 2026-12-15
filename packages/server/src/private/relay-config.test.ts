@@ -233,6 +233,7 @@ test("on the dev branch a Launches publisher miss makes one signed legacy read",
   let publishedStatus = 200;
   let bodyText = JSON.stringify(answer);
   let abortOnPublisher: AbortController | null = null;
+  let headerDelay = 0;
   const relay = privateBackendRelay(config, {
     clientAddress: () => "192.0.2.1",
     fetch: async (target, init) => {
@@ -240,6 +241,7 @@ test("on the dev branch a Launches publisher miss makes one signed legacy read",
       calls.push(url.href);
       if (url.origin === dev.BLAST_DEV_HOME_API_ORIGIN) {
         abortOnPublisher?.abort();
+        if (headerDelay) await delay(headerDelay, undefined, { signal: init?.signal ?? undefined });
         return new Response(bodyText, { status: publishedStatus, headers: { "X-Blast-Home-Source": "publisher" } });
       }
       assert.ok(config.quotaNamespace);
@@ -260,6 +262,15 @@ test("on the dev branch a Launches publisher miss makes one signed legacy read",
   assert.equal(firstPaint.status, 200);
   assert.deepEqual(await firstPaint.json(), answer);
   assert.deepEqual(calls.splice(0), [publisherPreferred]);
+
+  // A slow first connection still has time to serve the published board.
+  headerDelay = 725;
+  assert.equal((await relay(request(preferred), "ssr-read")).status, 200);
+  assert.deepEqual(calls.splice(0), [publisherPreferred]);
+  headerDelay = 1500;
+  assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
+  assert.deepEqual(calls.splice(0), [publisherPreferred, sharedLegacy]);
+  headerDelay = 0;
 
   publishedStatus = 502;
   assert.equal((await relay(request(preferred), "ssr-read")).status, 201);

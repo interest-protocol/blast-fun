@@ -21,6 +21,10 @@ type Dependencies = Readonly<{
 type BoardDeadline = Readonly<{ headersMs: number; totalMs: number }>;
 // A response that has started can use more of Home's 1 s first-render budget.
 const FIRST_RENDER_DEADLINE: BoardDeadline = { headersMs: 650, totalMs: 900 };
+// On canonical Dev a cold connection can take more than 650 ms. Keep the
+// authoritative Launches read within the same 900 ms cap instead of starting
+// a second cold connection to a different board just before the seed expires.
+const LAUNCHES_FIRST_RENDER: BoardDeadline = { headersMs: FIRST_RENDER_DEADLINE.totalMs, totalMs: FIRST_RENDER_DEADLINE.totalMs };
 // A browser refresh has no first-render budget, so it waits longer for the board (ours): a slow publisher
 // then does not swap in the legacy board, whose columns can differ. Still well inside the 30 s refresh.
 const REFRESH_DEADLINE: BoardDeadline = { headersMs: 3_000, totalMs: 5_000 };
@@ -41,6 +45,11 @@ function publishedHomeBoard(url: URL) {
 function publisherBoardFor(url: URL, purpose: PrivatePurpose): "launches" | "trending" | null {
   const board = publishedHomeBoard(url);
   return purpose === "ssr-read" || board === "launches" ? board : null;
+}
+
+function boardDeadline(purpose: PrivatePurpose, board: "launches" | "trending", legacyFallback: boolean): BoardDeadline {
+  if (purpose !== "ssr-read") return REFRESH_DEADLINE;
+  return board === "launches" && legacyFallback ? LAUNCHES_FIRST_RENDER : FIRST_RENDER_DEADLINE;
 }
 
 function unavailable(): Response {
@@ -169,7 +178,7 @@ export function privateBackendRelay(
       const { devHomeBoard } = config;
       const boardType = devHomeBoard ? publisherBoardFor(source, purpose) : null;
       if (boardType && devHomeBoard) {
-        const deadline = purpose === "ssr-read" ? FIRST_RENDER_DEADLINE : REFRESH_DEADLINE;
+        const deadline = boardDeadline(purpose, boardType, devHomeBoard.legacyFallback);
         const board = await readDevHomeFirst(
           boardType,
           devHomeBoard,
