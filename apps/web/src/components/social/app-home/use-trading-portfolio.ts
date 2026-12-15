@@ -11,6 +11,7 @@ import { recheckFailed } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
+import { warmHoldings } from "./portfolio/warm-holdings";
 import { useWalletSuiName } from "../account-wallets";
 import { portfolioQuery, walletIdentityQuery, walletIdentityScope } from "../queries";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
@@ -172,7 +173,7 @@ function summaryCandidate(wallets: ReturnType<typeof useWalletResolution>["walle
 }
 
 /** Start the wallet-scoped read alongside identity, but publish only the verified signer's query. */
-function useWalletSummary(enabled: boolean, { identity, wallets, pendingPortfolioWallet }: ReturnType<typeof useWalletResolution>) {
+function useWalletSummary(enabled: boolean, demandHoldings: boolean, { identity, wallets, pendingPortfolioWallet }: ReturnType<typeof useWalletResolution>) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const token = viewer.getAccessToken ?? noToken;
@@ -181,8 +182,14 @@ function useWalletSummary(enabled: boolean, { identity, wallets, pendingPortfoli
   const switching = enabled && viewer.signedIn && viewer.sessionPending && !viewer.signingOut;
   const warm = switching ? pendingPortfolioWallet : candidate;
   useEffect(() => {
-    if (warm) void client.prefetchQuery({ ...portfolioQuery(token, undefined, true, warm), retry: false });
-  }, [warm, client, token]);
+    if (!warm) return;
+    void client.prefetchQuery({ ...portfolioQuery(token, undefined, true, warm), retry: false });
+    // Only the one account-listed candidate can warm rows alongside its summary.
+    // Switch hints never qualify. The observer still waits for the verified signer.
+    if (demandHoldings && !switching && enabled && viewer.signedIn && !viewer.signingOut) {
+      void warmHoldings(client, token, warm);
+    }
+  }, [warm, client, token, demandHoldings, switching, enabled, viewer.signedIn, viewer.signingOut]);
   // Observe only a listed candidate. Attaching to a switch hint first would cancel the
   // in-flight prefetch when /me lists multiple wallets and the signer is still pending.
   // Enabling at verification rechecks freshness and only exposes the verified key.
@@ -200,12 +207,12 @@ function useWalletSummary(enabled: boolean, { identity, wallets, pendingPortfoli
   }, client);
 }
 
-export function useHomeWalletPortfolio(enabled = true) {
+export function useHomeWalletPortfolio(enabled = true, demandHoldings = false) {
   const client = useAppQueryClient();
   const { refresh } = useShellPortfolioContext();
   const resolution = useWalletResolution(enabled);
   const { address, unavailable, walletCount, accountId, reconnect } = resolution.identity;
-  const scoped = useWalletSummary(enabled, resolution);
+  const scoped = useWalletSummary(enabled, demandHoldings, resolution);
   const failed = unavailable || (Boolean(address) && scoped.isError && !scoped.data);
   return {
     accountId,

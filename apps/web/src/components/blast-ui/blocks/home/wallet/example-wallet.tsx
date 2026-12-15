@@ -81,7 +81,7 @@ const ROWS: readonly WalletWithdrawRow[] = [
 
 const noop = () => {};
 
-export type WithdrawDemo = "list" | "none" | "loading" | "form" | "ready" | "name" | "over" | "counting" | "sending" | "failed" | "done";
+export type WithdrawDemo = "list" | "none" | "loading" | "form" | "ready" | "name" | "over" | "checking" | "retry" | "counting" | "sending" | "failed" | "done";
 
 type WalletWithdrawLine = Readonly<{ text: string; err: boolean }>;
 type FormDemo = Exclude<WithdrawDemo, "list" | "none" | "loading" | "done">;
@@ -89,6 +89,8 @@ type FormDemo = Exclude<WithdrawDemo, "list" | "none" | "loading" | "done">;
 const SEND_LINE = (to: string) => `Send 2 SUI ($6.40) to ${to}. Transfers can’t be reversed.`;
 const FORM_LINE: Readonly<Record<FormDemo, WalletWithdrawLine>> = {
   form: { text: "", err: false },
+  checking: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
+  retry: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
   counting: { text: "", err: false },
   sending: { text: "", err: false },
   over: { text: "Not enough SUI. You have 140.1.", err: true },
@@ -98,6 +100,8 @@ const FORM_LINE: Readonly<Record<FormDemo, WalletWithdrawLine>> = {
 };
 const FORM_LABEL: Readonly<Record<FormDemo, string>> = {
   form: "Enter an amount",
+  checking: "Checking settings",
+  retry: "Retry settings",
   counting: "Sending in 3",
   sending: "Sending",
   over: "Not enough SUI",
@@ -128,7 +132,7 @@ function formView(demo: FormDemo): WalletWithdrawView {
     fee: "sponsored",
     line: FORM_LINE[demo],
     label: FORM_LABEL[demo],
-    off: empty || over,
+    off: empty || over || demo === "checking",
     sending: demo === "sending",
     counting,
     onPress: noop,

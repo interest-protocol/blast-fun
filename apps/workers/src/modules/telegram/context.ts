@@ -58,7 +58,7 @@ function marketLines(trade: Trade, ticker: string) {
   return lines;
 }
 
-export function details(post: Post, quote: string) {
+export function details(post: Post, quote: string, buyer = "") {
   const { trade, coinType, digest } = post;
   const ticker = post.symbol.startsWith("$") ? post.symbol.slice(1) : "";
   const blocks: string[] = [];
@@ -69,7 +69,7 @@ export function details(post: Post, quote: string) {
   const actor = trade?.actor;
   if (actor && isSuiAddress(actor)) {
     const again = trade?.side === "buy" && trade.day?.repeat ? " · Repeat buy (24h)" : "";
-    links.push(`👤 <a href="${explorerAccountUrl("suivision", actor)}">${actor.slice(0, 6)}…${actor.slice(-4)}</a>${again}`);
+    links.push(`👤 ${buyer ? buyer + " · " : ""}<a href="${explorerAccountUrl("suivision", actor)}">${actor.slice(0, 6)}…${actor.slice(-4)}</a>${again}`);
   }
   const tx = digest && explorerTransactionUrl("suivision", digest);
   if (tx) links.push(`🔗 <a href="${tx}">Transaction ↗</a>`);

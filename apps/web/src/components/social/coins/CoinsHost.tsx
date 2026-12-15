@@ -1,5 +1,6 @@
 "use client";
 
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { findBrowserRoute } from "../trade/trade-estimate.ts";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
@@ -312,6 +313,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       clearWithdrawReceipt(key);
       if (attempt.current === current) attempt.current = null;
     };
+    if (!current.digest && !await beforeTransaction("Withdraw", signal)) return false;
     if (client.current === null) client.current = mainnet();
     const result = await runWithdraw(
       {

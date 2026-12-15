@@ -1,3 +1,5 @@
+import { venueName } from "@blast/core/lib/format.ts";
+import { activityTime } from "./activity-time.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HistoryEvent } from "@blast/core/web/contracts/account-history.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
@@ -28,15 +30,17 @@ function eventUsd(event: HistoryEvent) {
   return value === "0.00" && amount.n > 0n ? "<$0.01" : "$" + groupDigits(value);
 }
 
-export function HistoryRow({ event }: Readonly<{ event: HistoryEvent }>) {
+export function HistoryRow({ event, nowMs }: Readonly<{ event: HistoryEvent; nowMs: number }>) {
   const time = new Date(Number(event.timestamp_ms));
+  const exact = time.toISOString().slice(0, 16).replace("T", " ") + " UTC";
+  const venue = event.venue && venueName(event.venue);
   const detail = event.counterparty ? <CopyAddress inline
     label={event.kind === "transfer_in" ? "From" : "To"} copyLabel="Copy counterparty address" value={event.counterparty} />
-    : event.settlement === "gross" ? "Gross · " + (event.venue ?? "Trade") : event.venue;
+    : event.settlement === "gross" ? "Gross · " + (venue ?? "Trade") : venue;
   return <li className={styles.historyRow}>
     <b>{labels[event.kind]} {event.symbol}</b>
     <span>{eventUsd(event)}</span>
-    <small><time dateTime={time.toISOString()}>{time.toISOString().slice(0, 16).replace("T", " ")} UTC</time> <CopyAddress inline label="Wallet" copyLabel="Copy wallet address" value={event.wallet} /></small>
+    <small><time dateTime={time.toISOString()} title={exact}>{activityTime(time, nowMs)}</time> <CopyAddress inline label="Wallet" copyLabel="Copy wallet address" value={event.wallet} /></small>
     {detail ? <small>{detail}</small> : null}
   </li>;
 }

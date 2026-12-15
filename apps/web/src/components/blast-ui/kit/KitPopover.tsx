@@ -4,7 +4,7 @@ import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import clsx from "clsx";
 import { RouteLink as Link } from "../NavigationLink.tsx";
-import { useRef, type ComponentProps, type HTMLAttributes, type ReactNode } from "react";
+import { useId, useRef, type ComponentProps, type HTMLAttributes, type ReactNode } from "react";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
@@ -45,6 +45,7 @@ type PopoverSurfaceProps = SurfaceProps &
      * ref, or `false` to leave focus on the trigger. (A menu has no such prop: Base UI focuses
      * its first row on a keyboard open and the popup itself on a pointer open.)
      */
+    anchor?: ComponentProps<typeof Popover.Positioner>["anchor"];
     initialFocus?: ComponentProps<typeof Popover.Popup>["initialFocus"];
     finalFocus?: ComponentProps<typeof Popover.Popup>["finalFocus"];
   }>;
@@ -82,12 +83,13 @@ export function KitPopoverNote({ children }: Readonly<{ children: string }>) {
 /** Tall panels that can flip or slide at the viewport edge. Keep scrolling inside the body. */
 export function KitPopoverPanel({ title, end, children }: Readonly<{ title: string; end?: ReactNode; children: ReactNode }>) {
   const panel = useRef<HTMLDivElement>(null);
+  const heading = useId();
   return (
     <PopoverSurface
       positioner={{ align: "end", sideOffset: 8, collisionPadding: 12, className: styles.panelLayer }}
       popup={{ className: styles.panel, ref: panel, initialFocus: panel }}
     >
-      <div className={styles.head}><KitPopoverTitle>{title}</KitPopoverTitle>{end}<KitPopoverClose /></div>
+      <div className={styles.head}><KitPopoverTitle id={heading}>{title}</KitPopoverTitle>{end}<KitPopoverClose /></div>
       {children}
     </PopoverSurface>
   );
@@ -103,7 +105,7 @@ export function KitPopoverPopup(props: PopoverSurfaceProps) {
   const { children, id, initialFocus, finalFocus, "aria-label": label, "aria-labelledby": labelledBy } = props;
   return (
     <Popover.Portal container={container}>
-      <Popover.Positioner {...overlayAnchor}>
+      <Popover.Positioner {...overlayAnchor} anchor={props.anchor}>
         <Popover.Popup
           aria-label={label}
           aria-labelledby={labelledBy}

@@ -10,6 +10,8 @@ const { DesktopBalance } = await import("./desktop/DesktopPortfolio.tsx");
 const { PortfolioWallet } = await import("./portfolio/PortfolioWallet.tsx");
 const { WalletWithdraw } = await import("./wallet/WalletWithdraw.tsx");
 
+const header = { value: "$44", today: null };
+const tokens = { SUI: "10", USDC: "<1" };
 const noop = () => {};
 
 function mountHome() {
@@ -31,13 +33,13 @@ test("the balance follows a controlled drawer even when a shortcut opened it", a
   const { root, container, dispose } = mountHome();
   try {
     for (const open of [false, true, false]) {
-      await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
+      await act(async () => root.render(<DesktopBalance header={{ value: "$1", today: { text: "−<1%", dir: "down" } }} tokens={tokens} onWallet={noop} portfolio={{
         total: "$1.52", today: { dir: "down", amount: "0.42%" }, todayUsd: "$0.01", open,
         coins: [], page: null, onPage: noop, onSell: noop, onBuy: noop,
       }} />));
       const button = container.querySelector('[data-header-balance="ready"]');
       assert.equal(button?.getAttribute("aria-expanded"), String(open));
-      assert.equal(button?.getAttribute("aria-label"), `Portfolio $1.52, down $0.01, 0.42% over 24 hours. ${open ? "Close" : "Open"} portfolio.`);
+      assert.equal(button?.getAttribute("aria-label"), `Portfolio $1.52, down $0.01, 0.42% over 24 hours. SUI balance 10, USDC balance less than one. ${open ? "Close" : "Open"} portfolio.`);
     }
   } finally {
     await dispose();
@@ -47,7 +49,7 @@ test("the balance follows a controlled drawer even when a shortcut opened it", a
 test("the desktop portfolio exposes the displayed quantity and the dollar balance", async () => {
   const { root, dispose } = mountHome();
   try {
-    await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
+    await act(async () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{
       total: "$44.00", today: null, hotkey: "P", open: true,
       coins: [
         { key: "sui", symbol: "SUI", name: "Sui", value: "$4", amount: "1 SUI", gain: null },
@@ -71,36 +73,36 @@ test("the desktop portfolio exposes the displayed quantity and the dollar balanc
   }
 });
 
-test("the portfolio button keeps the priced dollars, percentage and drawer icon together", async () => {
+test("the portfolio button keeps the priced dollars, percentage and token balances together", async () => {
   const { root, container, dispose } = mountHome();
   const view = { page: null, onPage: noop, onSell: noop, onBuy: noop, coins: [] };
   try {
-    await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
+    await act(async () => root.render(<DesktopBalance header={{ value: "$226", hasUnpricedAssets: true, today: { dir: "down", text: "−1%" } }} tokens={tokens} onWallet={noop} portfolio={{
       ...view, total: "$226.77", hasUnpricedAssets: true, today: { dir: "down", amount: "1%" },
     }} />));
     const pill = container.querySelector<HTMLButtonElement>('[data-header-balance="ready"]');
-    assert.equal(pill?.querySelector("[data-total]")?.textContent, "$226.77*");
-    assert.equal(pill?.querySelector(".k-delta")?.textContent, "▼ 1%");
-    assert.ok(pill?.querySelector("svg"));
+    assert.equal(pill?.querySelector("[data-total]")?.textContent, "$226*");
+    assert.equal(pill?.querySelector(".k-delta")?.textContent, "−1%");
+    assert.equal(pill?.querySelectorAll("img").length, 2);
     assert.match(pill?.getAttribute("aria-label") ?? "", /down 1% over 24 hours\. Some assets are unpriced\./);
     await act(async () => pill?.focus());
     const tip = await waitFor(() => container.querySelector("[data-base-ui-portal] .tip"), "unpriced tooltip", 1_000);
     assert.equal(tip.textContent, "Some assets are unpriced.");
-    await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{ ...view, total: "••••", today: null }} />));
+    await act(async () => root.render(<DesktopBalance header={{ value: "••••", today: null }} tokens={null} onWallet={noop} portfolio={{ ...view, total: "••••", today: null }} />));
     assert.equal(container.querySelector('[data-header-balance="ready"]')?.textContent, "••••");
   } finally {
     await dispose();
   }
 });
 
-test("an unavailable valuation keeps funding accessible and explains the marked zero", async () => {
+test("an unavailable valuation keeps funding accessible and shows placeholders", async () => {
   const { root, container, dispose } = mountHome();
   let opened = false;
   try {
-    await act(async () => root.render(<DesktopBalance onWallet={() => { opened = true; }} portfolio={null} />));
+    await act(async () => root.render(<DesktopBalance header={{ value: null, today: null }} tokens={{ SUI: "—", USDC: "—" }} onWallet={() => { opened = true; }} portfolio={null} />));
     const pill = container.querySelector<HTMLButtonElement>('[data-header-balance="unavailable"]')!;
-    assert.equal(pill.textContent, "$0.00*");
-    assert.equal(pill.getAttribute("aria-label"), "Portfolio value unavailable. $0.00* is a placeholder. Open wallet.");
+    assert.equal(pill.querySelector("[data-total]")?.textContent, "—");
+    assert.equal(pill.getAttribute("aria-label"), "Portfolio value unavailable. 24h change unavailable. SUI balance unavailable, USDC balance unavailable. Open wallet.");
     await act(async () => pill.click());
     assert.ok(opened);
     await act(async () => root.render(<PortfolioWallet total={null} today={null} balances={[]} />));
@@ -114,15 +116,15 @@ test("an unavailable valuation keeps funding accessible and explains the marked 
 test("a wallet without a total opens to quantities and funding actions", async () => {
   const { root, container, dispose } = mountHome();
   try {
-    await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
+    await act(async () => root.render(<DesktopBalance header={{ value: null, today: null }} tokens={tokens} onWallet={noop} portfolio={{
       total: null, hasUnpricedAssets: true, today: null, hotkey: "P",
       coins: [{ key: "moon", symbol: "MOON", name: "Paper Moon", value: "", amount: "12 MOON", cost: "$13", gain: null, href: "/coin/moon" }],
       page: null, onPage: noop, onSell: noop, onBuy: noop,
     }} />));
     const pill = container.querySelector<HTMLButtonElement>('[data-header-balance="ready"]');
-    assert.equal(pill?.querySelector("[data-total]")?.textContent, "$0.00*");
-    assert.equal(pill?.querySelector(".k-delta"), null);
-    assert.ok(pill?.querySelector("svg"));
+    assert.equal(pill?.querySelector("[data-total]")?.textContent, "—");
+    assert.equal(pill?.querySelector(".k-delta")?.textContent, "—%");
+    assert.equal(pill?.querySelectorAll("img").length, 2);
     assert.doesNotMatch(pill?.textContent ?? "", /Portfolio/);
     await act(async () => pill?.click());
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
@@ -142,12 +144,12 @@ test("the desktop portfolio marks the list busy before revealing the decorative 
     page: null, onPage: noop, onSell: noop, onBuy: noop,
   };
   try {
-    await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{ ...view, coins: null }} />));
+    await act(async () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{ ...view, coins: null }} />));
     const list = await waitFor(() => document.querySelector('[aria-label="Your coins"]'), "portfolio coin list", 1_000);
     assert.equal(list.getAttribute("aria-busy"), "true");
     assert.equal(list.closest(".k-sk-visual"), null);
     assert.equal(list.querySelectorAll('li.k-sk-visual[aria-hidden="true"]').length, 3);
-    await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{ ...view, coins: [] }} />));
+    await act(async () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{ ...view, coins: [] }} />));
     assert.equal(list.hasAttribute("aria-busy"), false);
     assert.equal(list.querySelectorAll(".k-sk-visual").length, 0);
   } finally {
@@ -155,19 +157,20 @@ test("the desktop portfolio marks the list busy before revealing the decorative 
   }
 });
 
-test("at $0 the header's balance is a Deposit that opens the wallet, and loading holds the pill's place", async () => {
+test("at $0 the balance opens the portfolio, and loading holds the pill's place", async () => {
   const { root, container, dispose } = mountHome();
   let deposits = 0;
   try {
-    await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
+    await act(async () => root.render(<DesktopBalance header={{ value: "$0", today: null }} tokens={{ SUI: "0", USDC: "0" }} onWallet={noop} portfolio={{
       total: "$0.00", today: null, hotkey: "P", empty: true, coins: [],
       page: null, onPage: (page) => { if (page === "deposit") deposits += 1; }, onSell: noop, onBuy: noop,
     }} />));
     const pill = container.querySelector<HTMLButtonElement>('[data-header-balance="empty"]');
-    assert.equal(pill?.textContent, "Deposit");
+    assert.equal(pill?.querySelector("[data-total]")?.textContent, "$0");
     await act(async () => pill?.click());
-    assert.equal(deposits, 1);
-    await act(async () => root.render(<DesktopBalance loading onWallet={noop} portfolio={null} />));
+    assert.equal(deposits, 0);
+    assert.ok(container.querySelector('[role="dialog"]'));
+    await act(async () => root.render(<DesktopBalance header={header} tokens={tokens} loading onWallet={noop} portfolio={null} />));
     assert.ok(container.querySelector('[data-header-balance="loading"]'));
   } finally {
     await dispose();
@@ -249,7 +252,7 @@ test("going back keeps the money page's panel until its slide ends, and a page o
   const { root, dispose } = mountHome();
   let page: "deposit" | "withdraw" | "bridge" | null = "bridge";
   let lastLive: boolean | null = null;
-  const render = () => act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
+  const render = () => act(async () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{
     total: "$44.00", today: null, hotkey: "P", open: true, coins: [], page,
     onPage: (next) => { page = next; void render(); },
     // `live` is what stops a withdrawal's countdown at the Back press while the panel is still drawn,

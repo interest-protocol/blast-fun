@@ -50,8 +50,8 @@ function Created() {
   return <CreatedPresalesList presales={me.status === "ready" ? { status: "ready", value: me.value.created } : me} onRetry={me.retry} />;
 }
 
-function RecordList({ callsign, nowMs, own }: Readonly<{ callsign: string; nowMs: number; own: boolean }>) {
-  const me = useMePresales(true, true);
+function RecordList({ preview, callsign, nowMs, own }: Readonly<{ preview?: boolean; callsign: string; nowMs: number; own: boolean }>) {
+  const me = useMePresales(!preview, true);
   const calls = useProfileCalls(callsign, null);
   const hidden = useAmountsHidden();
   return <>
@@ -68,10 +68,10 @@ function RecordList({ callsign, nowMs, own }: Readonly<{ callsign: string; nowMs
   </>;
 }
 
-export default function ProfilePresales({ callsign, nowMs, own }: Readonly<{ callsign: string; nowMs: number; own: boolean }>) {
+export default function ProfilePresales({ preview, callsign, nowMs, own }: Readonly<{ preview?: boolean; callsign: string; nowMs: number; own: boolean }>) {
   const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("backed");
   useListContent("profile:presales:" + callsign, view, setView, { restoreOnMount: true });
-  if (!own) return <RecordList callsign={callsign} nowMs={nowMs} own={own} />;
+  if (!own) return <RecordList preview={preview} callsign={callsign} nowMs={nowMs} own={own} />;
   return <>
     <div className={styles.profilePair}>
       <Seg aria-label="Your presales" items={VIEWS} fit value={view} onValueChange={setView} />

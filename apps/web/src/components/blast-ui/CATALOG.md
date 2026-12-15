@@ -82,6 +82,29 @@ The desktop dock, Profile and Settings share the same music controls.
 | `blast-menu-docked` | Docked phone menu over the account trigger | phone |
 | `blast-menu-anchored` | Desktop menu leaves the page active | desktop |
 
+### CoinArtwork
+
+[CoinArtwork.tsx](CoinArtwork.tsx) · examples [CoinArtwork.example.tsx](CoinArtwork.example.tsx) · `/dev/ui#CoinArtwork`
+
+One image policy and deterministic fallback across every coin surface.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-artwork-logo` | Issuer artwork | both |
+| `coin-artwork-initial` | Export fallback | both |
+
+### CoinMark
+
+[CoinMark.tsx](CoinMark.tsx) · examples [CoinMark.example.tsx](CoinMark.example.tsx) · `/dev/ui#CoinMark`
+
+A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), as the design's `mark` draws them.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-mark-native` | Native SUI | both |
+| `coin-mark-symbol` | Missing artwork | both |
+| `coin-mark-logo` | Coin with artwork | both |
+
 ### CoinMedia
 
 [CoinMedia.tsx](CoinMedia.tsx) · examples [CoinMedia.example.tsx](CoinMedia.example.tsx) · `/dev/ui#CoinMedia`
@@ -131,9 +154,9 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `profile-account-pending` | Verifying wallet | both |
 | `profile-account-error` | Account unavailable | both |
 | `desktop-header-switching` | Switching wallets, balance pending | desktop |
-| `desktop-header-switching-cached` | Switching wallets, recent balance | desktop |
+| `desktop-header-switching-cached` | Switching wallets, cached amounts withheld | desktop |
 | `phone-header-switching` | Switching wallets, balance pending | phone |
-| `phone-header-switching-cached` | Switching wallets, recent balance | phone |
+| `phone-header-switching-cached` | Switching wallets, cached amounts withheld | phone |
 
 ### Icons
 
@@ -219,6 +242,26 @@ The optional sale key gives the Blast Feel animation its landing target.
 | `progress-99` | 99 percent | both |
 | `progress-100` | 100 percent | both |
 
+### QrCode
+
+[QrCode.tsx](QrCode.tsx) · examples [QrCode.example.tsx](QrCode.example.tsx) · `/dev/ui#QrCode`
+
+A four-module quiet zone keeps the public URL or wallet scannable over artwork.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `qr-public-url` | Public URL | both |
+
+### RouteFeedback
+
+[RouteFeedback.tsx](RouteFeedback.tsx) · examples [RouteFeedback.example.tsx](RouteFeedback.example.tsx) · `/dev/ui#RouteFeedback`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `opening-coin` | Opening a coin from Home | both |
+| `opening-unpriced-coin` | Opening a new coin without prices | both |
+| `opening-symbol` | Opening a coin by ticker | both |
+
 ### Sheet
 
 [Sheet.tsx](Sheet.tsx) · examples [Sheet.example.tsx](Sheet.example.tsx) · `/dev/ui#Sheet`
@@ -231,7 +274,7 @@ The optional sale key gives the Blast Feel animation its landing target.
 
 [TelegramPanel.tsx](TelegramPanel.tsx) · examples [TelegramPanel.example.tsx](TelegramPanel.example.tsx) · `/dev/ui#TelegramPanel`
 
-Private Telegram pairing, with optional read-only access to a separate AI wallet.
+Private Telegram pairing and optional owner controls for a separate AI wallet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -256,6 +299,14 @@ Private Telegram pairing, with optional read-only access to a separate AI wallet
 | `telegram-ai-opening` | Verifying owner | both |
 | `telegram-ai-closed` | Privy closed | both |
 | `telegram-ai-recovery-failed` | Recovery unavailable | both |
+| `telegram-swap-setup` | One Telegram swap · consent | both |
+| `telegram-swap-blasty` | BLASTY Auto · one order up to 1 SUI | both |
+| `telegram-swap-pending` | Verifying signer · disconnect available | both |
+| `telegram-swap-active` | AI wallet signer attached | both |
+| `telegram-swap-uncertain` | Unconfirmed signer · check status | both |
+| `telegram-swap-expired` | Expired signer · removal available | both |
+| `telegram-swap-unlinked` | Disconnect · remove signer separately | both |
+| `telegram-swap-removed` | Signer removed | both |
 | `telegram-disconnected` | Disconnected, recovery available | both |
 | `telegram-disconnect-retry` | Still connected | both |
 | `telegram-retry` | Unavailable | both |
@@ -758,6 +809,14 @@ The board's coin tile (`k-tile`): a rounded square holding the coin's logo, fill
 | `tile-sizes` | Sizes and tints, letter and logo | both |
 | `tile-broken-logo` | Logo fails, letter shows | both |
 
+### TransactionDelayDialog
+
+[kit/TransactionDelayDialog.tsx](kit/TransactionDelayDialog.tsx) · examples [kit/TransactionDelayDialog.example.tsx](kit/TransactionDelayDialog.example.tsx) · `/dev/ui#kit/TransactionDelayDialog`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `transaction-delay` | Opt-in transaction delay | both |
+
 ### UnderlineTabs
 
 [kit/UnderlineTabs.tsx](kit/UnderlineTabs.tsx) · examples [kit/UnderlineTabs.example.tsx](kit/UnderlineTabs.example.tsx) · `/dev/ui#kit/UnderlineTabs`
@@ -788,6 +847,8 @@ The design board's line icons, path for path, so a kit piece draws what the boar
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `schedule-symbols` | Schedule states and amounts | both |
+| `vesting-lock-icon` | Closed padlock | both |
 | `leaderboard-icon` | Crowned podium | both |
 
 ## Layer 3: blocks
@@ -801,6 +862,7 @@ Keep an opening refresh out of the plot layout.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-price-refreshing` | Opening price refresh | both |
+| `coin-price-switch` | Switching candle intervals | both |
 | `coin-price-delayed` | Delayed chart price | both |
 | `coin-price-ready` | Current chart price | both |
 
@@ -814,6 +876,17 @@ Keep an opening refresh out of the plot layout.
 | `coin-edit-busy` | Wallet approval | both |
 | `coin-edit-check` | Previous transaction | both |
 | `coin-edit-failed` | Retry changes | both |
+
+### CoinHistoryEmpty
+
+[blocks/coin/CoinHistoryEmpty.tsx](blocks/coin/CoinHistoryEmpty.tsx) · examples [blocks/coin/CoinHistoryEmpty.example.tsx](blocks/coin/CoinHistoryEmpty.example.tsx) · `/dev/ui#blocks/coin/CoinHistoryEmpty`
+
+An empty history read says nothing about trading before this market was tracked.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-empty-history` | No chart history | both |
+| `coin-opening-history` | Before the first trade | both |
 
 ### CoinLoading
 
@@ -864,6 +937,15 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-returns` | Weekly and launch returns | both |
 | `coin-sparse` | Missing history | both |
 
+### DevSignals
+
+[blocks/coin/DevSignals.tsx](blocks/coin/DevSignals.tsx) · examples [blocks/coin/DevSignals.example.tsx](blocks/coin/DevSignals.example.tsx) · `/dev/ui#blocks/coin/DevSignals`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-dev-vested` | Dev vested | both |
+| `coin-dev-transferred` | Dev transferred | both |
+
 ### FeeSummary
 
 [blocks/coin/FeeSummary.tsx](blocks/coin/FeeSummary.tsx) · examples [blocks/coin/FeeSummary.example.tsx](blocks/coin/FeeSummary.example.tsx) · `/dev/ui#blocks/coin/FeeSummary`
@@ -901,6 +983,7 @@ The board's Holders tape: who is in this coin, how much of it they hold, what th
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-holders` | Accounted position | both |
+| `coin-holders-vested` | Locked recipient | both |
 | `coin-holders-stale` | Previous snapshot | both |
 | `coin-holders-empty` | No holders | both |
 
@@ -1063,11 +1146,11 @@ Sound, social links, documentation and service status in the desktop page's righ
 
 [blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`
 
-The desktop Home bar: the live buy pill centred on it; on the right, money (balance and ⚡ Preset), then you (the address pill and the account menu).
+The desktop Home bar: the live buy pill centred on it; on the right, money (portfolio and balances), then you (the address pill and the account menu).
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-header` | Header: balance and ⚡ Preset, then address and you | desktop |
+| `desktop-header` | Header: portfolio and token balances, address and you | desktop |
 | `desktop-header-portfolio-down` | Portfolio, small balance and a loss | desktop |
 | `desktop-header-portfolio-large` | Portfolio, large balance and gain | desktop |
 | `desktop-header-portfolio-flat` | Portfolio, no change over 24 hours | desktop |
@@ -1077,9 +1160,9 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-header-portfolio-hidden` | Portfolio, hidden balance | desktop |
 | `desktop-header-menu` | Header, account menu open | desktop |
 | `desktop-header-unavailable` | Header with no portfolio valuation | desktop |
-| `desktop-header-empty` | Header, a trader at $0: the balance is a pink Deposit | desktop |
+| `desktop-header-empty` | Header, zero portfolio and zero balances | desktop |
 | `desktop-header-loading` | Header, total still loading (the stand-in holds the pill's width) | desktop |
-| `desktop-header-preset` | Header, ⚡ Preset open | desktop |
+| `desktop-header-preset` | Header, Quick Buy Settings open | desktop |
 | `desktop-header-shortcuts` | Hotkeys (from the rail, Search or ?): press a key chip, then a key; Escape cancels | desktop |
 | `desktop-home-frame` | Home frame: rail, header and Trending at the frame's width | desktop |
 | `desktop-home-frame-empty` | Home frame, a trader at $0 | desktop |
@@ -1088,12 +1171,12 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-home-frame-portfolio-deposit` | Home frame, portfolio drawer on its Deposit page | desktop |
 | `desktop-home-frame-portfolio-withdraw` | Home frame, portfolio drawer on its Withdraw page | desktop |
 | `desktop-home-frame-portfolio-bridge` | Home frame, portfolio drawer on its Bridge page | desktop |
-| `desktop-home-frame-preset` | Home frame, ⚡ Preset open | desktop |
+| `desktop-home-frame-preset` | Home frame, Quick Buy Settings open | desktop |
 | `desktop-header-live` | Header, live buys (a new one every 3 s; over 100 SUI flashes gold) | desktop |
 | `desktop-header-presale` | Header, a presale commit | desktop |
 | `desktop-header-named` | Header, a Blast account: their callsign and picture, not a wallet address | desktop |
 | `desktop-header-named-no-picture` | Header, a Blast account with no picture, and the longest callsign | desktop |
-| `desktop-header-signed-out` | Header, signed out: the ⚡ Preset beside Sign in | desktop |
+| `desktop-header-signed-out` | Header, signed out | desktop |
 | `desktop-header-no-buy` | Header, before the first buy | desktop |
 | `desktop-header-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | desktop |
 
@@ -1139,6 +1222,16 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 | `desktop-portfolio-loading` | Portfolio sheet, coins loading (stand-in rows at the rows' height) | desktop |
 | `desktop-portfolio-unpriced` | Portfolio sheet with an unpriced holding | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
+
+### DesktopPreset
+
+[blocks/home/desktop/DesktopPreset.tsx](blocks/home/desktop/DesktopPreset.tsx) · examples [blocks/home/desktop/DesktopPreset.example.tsx](blocks/home/desktop/DesktopPreset.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopPreset`
+
+Quick Buy Settings: what one ⚡ press spends and in which coin, set once and forgotten.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-preset-empty` | Quick Buy Settings with an empty wallet | desktop |
 
 ### DesktopRail
 
@@ -1544,12 +1637,18 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-withdraw-ready` | Wallet, Withdraw: 2 SUI to a 0x address, ready | desktop |
 | `wallet-withdraw-name` | Wallet, Withdraw: to a name.sui, resolved | desktop |
 | `wallet-withdraw-over` | Wallet, Withdraw: more than you hold | desktop |
-| `wallet-withdraw-counting` | Wallet, Withdraw: Sending in 3, with Undo | desktop |
+| `wallet-withdraw-checking` | Wallet, Withdraw: checking the account preference | desktop |
+| `wallet-withdraw-retry` | Wallet, Withdraw: retry the account preference | desktop |
+| `wallet-withdraw-counting` | Wallet, Withdraw: Undo enabled, sending in 3 | desktop |
 | `wallet-withdraw-sending` | Wallet, Withdraw: with the wallet | desktop |
 | `wallet-withdraw-failed` | Wallet, Withdraw: signing refused | desktop |
 | `wallet-withdraw-done` | Wallet, Withdraw: Sent | desktop |
 | `wallet-phone-withdraw` | Phone wallet, Withdraw flow sheet: your coins | phone |
 | `wallet-phone-withdraw-ready` | Phone wallet, Withdraw flow sheet: ready | phone |
+| `wallet-phone-withdraw-sending` | Phone wallet, Withdraw flow sheet: sending immediately by default | phone |
+| `wallet-phone-withdraw-checking` | Wallet, Withdraw: checking the account preference | phone |
+| `wallet-phone-withdraw-retry` | Wallet, Withdraw: retry the account preference | phone |
+| `wallet-phone-withdraw-counting` | Phone wallet, Withdraw flow sheet: Undo enabled | phone |
 
 ### LaunchBalance
 
@@ -1751,7 +1850,7 @@ The list itself: the rows this page shows, then its own end.
 
 [blocks/profile/ProfileBoard.tsx](blocks/profile/ProfileBoard.tsx) · examples [blocks/profile/ProfileBoard.example.tsx](blocks/profile/ProfileBoard.example.tsx) · `/dev/ui#blocks/profile/ProfileBoard`
 
-The board's column: the page's cards, up to 920 px wide, inside the kit's own reset.
+The shared Profile cover, identity, account menu and active section.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1810,6 +1909,25 @@ Open an existing public detail without connecting a wallet.
 | `record-presales` | Presales in progress | both |
 | `record-presale-result` | Trading return | both |
 
+### TradeResults
+
+[blocks/profile/TradeResults.tsx](blocks/profile/TradeResults.tsx) · examples [blocks/profile/TradeResults.example.tsx](blocks/profile/TradeResults.example.tsx) · `/dev/ui#blocks/profile/TradeResults`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `profile-trade-results` | Public results and sale | both |
+
+### VestingRecord
+
+[blocks/profile/VestingRecord.tsx](blocks/profile/VestingRecord.tsx) · examples [blocks/profile/VestingRecord.example.tsx](blocks/profile/VestingRecord.example.tsx) · `/dev/ui#blocks/profile/VestingRecord`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `profile-vesting-ready` | Available and upcoming | both |
+| `profile-vesting-hidden` | Hidden balances | both |
+| `profile-vesting-created` | Created schedules | both |
+| `profile-vesting-history` | Past schedules | both |
+
 ### identity-actions
 
 [blocks/profile/identity-actions.tsx](blocks/profile/identity-actions.tsx) · examples [blocks/profile/identity-actions.example.tsx](blocks/profile/identity-actions.example.tsx) · `/dev/ui#blocks/profile/identity-actions`
@@ -1820,3 +1938,131 @@ Open an existing public detail without connecting a wallet.
 | `profile-icon-share` | Share action | both |
 | `profile-icon-settings` | Settings action | both |
 | `profile-icon-invites` | Invites action | both |
+
+### CoinVesting
+
+[blocks/vesting/CoinVesting.tsx](blocks/vesting/CoinVesting.tsx) · examples [blocks/vesting/CoinVesting.example.tsx](blocks/vesting/CoinVesting.example.tsx) · `/dev/ui#blocks/vesting/CoinVesting`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-allocation-bar` | Paid, ready and locked | both |
+| `vesting-coin-vesting` | Coin supply | both |
+| `vesting-coin-partial` | Outstanding across pages | both |
+| `vesting-coin-tape` | Coin vestings | both |
+
+### CreationReview
+
+[blocks/vesting/CreationReview.tsx](blocks/vesting/CreationReview.tsx) · examples [blocks/vesting/CreationReview.example.tsx](blocks/vesting/CreationReview.example.tsx) · `/dev/ui#blocks/vesting/CreationReview`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-dialog` | Confirmation dialog | both |
+| `vesting-creation-review` | Review before signing | both |
+
+### CreationSummary
+
+[blocks/vesting/CreationSummary.tsx](blocks/vesting/CreationSummary.tsx) · examples [blocks/vesting/CreationSummary.example.tsx](blocks/vesting/CreationSummary.example.tsx) · `/dev/ui#blocks/vesting/CreationSummary`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-creation-summary` | Scheduled releases | both |
+
+### ReviewDisclosure
+
+[blocks/vesting/ReviewDisclosure.tsx](blocks/vesting/ReviewDisclosure.tsx) · examples [blocks/vesting/ReviewDisclosure.example.tsx](blocks/vesting/ReviewDisclosure.example.tsx) · `/dev/ui#blocks/vesting/ReviewDisclosure`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-review-disclosure` | Release details | both |
+
+### ReviewIdentifier
+
+[blocks/vesting/ReviewIdentifier.tsx](blocks/vesting/ReviewIdentifier.tsx) · examples [blocks/vesting/ReviewIdentifier.example.tsx](blocks/vesting/ReviewIdentifier.example.tsx) · `/dev/ui#blocks/vesting/ReviewIdentifier`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-review-identifier` | Recipient wallet | both |
+
+### ScheduleField
+
+[blocks/vesting/ScheduleField.tsx](blocks/vesting/ScheduleField.tsx) · examples [blocks/vesting/ScheduleField.example.tsx](blocks/vesting/ScheduleField.example.tsx) · `/dev/ui#blocks/vesting/ScheduleField`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-schedule-field` | Release date | both |
+
+### UnlockLinks
+
+[blocks/vesting/UnlockLinks.tsx](blocks/vesting/UnlockLinks.tsx) · examples [blocks/vesting/UnlockLinks.example.tsx](blocks/vesting/UnlockLinks.example.tsx) · `/dev/ui#blocks/vesting/UnlockLinks`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-unlock-links` | Claim reminders | both |
+
+### VestingCard
+
+[blocks/vesting/VestingCard.tsx](blocks/vesting/VestingCard.tsx) · examples [blocks/vesting/VestingCard.example.tsx](blocks/vesting/VestingCard.example.tsx) · `/dev/ui#blocks/vesting/VestingCard`
+
+Export only public facts.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-card` | Public schedule | both |
+| `vesting-card-share` | Open share preview | both |
+| `vesting-card-risk` | Cancelable lock | both |
+| `vesting-card-refund` | Refunded | both |
+| `vesting-card-paid` | Paid out | both |
+
+### VestingCarousel
+
+[blocks/vesting/VestingCarousel.tsx](blocks/vesting/VestingCarousel.tsx) · examples [blocks/vesting/VestingCarousel.example.tsx](blocks/vesting/VestingCarousel.example.tsx) · `/dev/ui#blocks/vesting/VestingCarousel`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-coins-loading` | Loading locked coins | both |
+| `vesting-coins` | Locked by coin | both |
+| `vesting-coins-partial` | Loaded amounts only | both |
+| `vesting-one-coin` | One lock | both |
+
+### VestingChart
+
+[blocks/vesting/VestingChart.tsx](blocks/vesting/VestingChart.tsx) · examples [blocks/vesting/VestingChart.example.tsx](blocks/vesting/VestingChart.example.tsx) · `/dev/ui#blocks/vesting/VestingChart`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-vesting-chart` | Unlock curve | both |
+| `vesting-weekly-releases` | Weekly releases | both |
+
+### VestingFilters
+
+[blocks/vesting/VestingFilters.tsx](blocks/vesting/VestingFilters.tsx) · examples [blocks/vesting/VestingFilters.example.tsx](blocks/vesting/VestingFilters.example.tsx) · `/dev/ui#blocks/vesting/VestingFilters`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-all-filters` | All vestings | both |
+| `vesting-dev-filters` | Cancelable developer vestings | both |
+
+### VestingList
+
+[blocks/vesting/VestingList.tsx](blocks/vesting/VestingList.tsx) · examples [blocks/vesting/VestingList.example.tsx](blocks/vesting/VestingList.example.tsx) · `/dev/ui#blocks/vesting/VestingList`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-explore` | Explore schedules | both |
+| `vesting-explore-claim` | Explore as recipient | both |
+| `vesting-shield` | Irrevocable | both |
+| `vesting-receiving` | Available to claim | both |
+| `vesting-public` | Public schedules | both |
+| `vesting-hidden` | Hidden balances | both |
+| `vesting-history` | Canceled and closed | both |
+| `vesting-created` | Outgoing wallet and future release | both |
+| `vesting-stream` | Streaming and fully unlocked | both |
+| `vesting-unknown` | Unknown dev and decimals | both |
+
+### WalletAddressField
+
+[blocks/vesting/WalletAddressField.tsx](blocks/vesting/WalletAddressField.tsx) · examples [blocks/vesting/WalletAddressField.example.tsx](blocks/vesting/WalletAddressField.example.tsx) · `/dev/ui#blocks/vesting/WalletAddressField`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-wallet-address-field` | Beneficiary | both |

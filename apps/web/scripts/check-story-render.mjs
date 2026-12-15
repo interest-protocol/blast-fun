@@ -64,12 +64,14 @@ async function checkPortfolioHeader(page, id) {
     const { top, height } = button.getBoundingClientRect();
     return { top, height };
   }));
-  if (row.length !== (phone ? 2 : 4) || row.some(box => box.top !== row[0].top || box.height !== (phone ? 44 : 36))) {
+  if (row.length !== (phone ? 2 : 3) || row.some(box => box.top !== row[0].top || box.height !== (phone ? 44 : 36))) {
     throw new Error('Uneven header controls ' + JSON.stringify(row));
   }
   if (desktop) {
-    const box = await page.locator('[data-header-balance="ready"]').boundingBox();
-    if (!box || Math.abs(box.width - 148) > 3) throw new Error('Unexpected portfolio dimensions ' + JSON.stringify(box));
+    const portfolio = page.locator('button[data-header-balance="ready"]');
+    if (await portfolio.locator('img').count() !== 2) throw new Error('Missing portfolio token marks');
+    const box = await portfolio.boundingBox();
+    if (!box || Math.abs(box.width - 240) > 3) throw new Error('Unexpected portfolio dimensions ' + JSON.stringify(box));
   } else {
     await checkPhoneWallet(page);
   }
@@ -118,6 +120,11 @@ async function checkGuestHeader(page, id) {
   }
 }
 
+async function checkVestingChart(page, id) {
+  if (!id.startsWith('blocks-vesting-vestingchart--')) return;
+  await page.locator('.story-root [role="img"] canvas').first().waitFor({ state: 'visible' });
+}
+
 async function worker() {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   page.setDefaultTimeout(6000);
@@ -133,6 +140,7 @@ async function worker() {
       await page.goto(origin + '/iframe.html?viewMode=story&id=' + encodeURIComponent(id), {waitUntil:'domcontentloaded'});
       // The decorator by itself is insufficient. A dialog can have a mounted but empty portal.
       await target.waitFor({ state: 'attached', timeout: 20000 });
+      await checkVestingChart(page, id);
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
       await checkPortfolioHeader(page, id);

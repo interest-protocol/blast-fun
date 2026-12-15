@@ -168,9 +168,18 @@ async function publishFromWallet(input: LaunchPublishInput, checkpoint: Checkpoi
   };
 }
 
-async function workerStep(input: LaunchPublishInput, terms: LaunchPostQuantumTerms) {
+async function workerStep(input: LaunchPublishInput, terms: LaunchPostQuantumTerms, paid: boolean) {
   input.api.signal?.throwIfAborted();
-  const response = await requestPostQuantumPublication(input.api, input.draftId, input.version, input.creator, terms);
+  const request = () => requestPostQuantumPublication(input.api, input.draftId, input.version, input.creator, terms);
+  let response = await request();
+  // A transient failure between recording payment and delivering the ticket
+  // can be resumed from the server's pinned transaction. Never retry signing.
+  if (paid && response.status === "refused" && response.code === "service_unavailable") {
+    await new Promise(resolve => setTimeout(resolve, 1_000));
+    input.api.signal?.throwIfAborted();
+    input.progress("publish_coin"); // Recheck the editor before resuming.
+    response = await request();
+  }
   if (response.status === "refused" && response.code === "insufficient_gas") {
     const funding = launchFundingSchema.safeParse(response.error.funding);
     if (funding.success) throw new LaunchFundingError(input.creator, funding.data);
@@ -183,7 +192,7 @@ async function workerStep(input: LaunchPublishInput, terms: LaunchPostQuantumTer
 
 async function publishWithWorker(input: LaunchPublishInput, terms: LaunchPostQuantumTerms) {
   input.progress("publish_coin");
-  let step = await workerStep(input, terms);
+  let step = await workerStep(input, terms, input.paymentState === "paid");
   if ("payment" in step) {
     if (step.draft_id !== input.draftId || step.version !== input.version || step.worker !== terms.worker ||
         step.fee_mist !== terms.fee_mist || (input.paymentState && input.paymentState !== "waiting")) {
@@ -195,19 +204,22 @@ async function publishWithWorker(input: LaunchPublishInput, terms: LaunchPostQua
     if (digest !== step.payment.digest || !validPublishingPayment(tx, input.creator, terms)) {
       throw new PublicError("Couldn’t verify the publishing payment. Reload your draft.");
     }
-    const existing = await findTransaction(input.client, digest);
-    if (!existing) {
+    let paid = await findTransaction(input.client, digest);
+    if (!paid) {
       await assertGasCovered(input.client, input.creator, tx, "create_launch", (input.launchSuiMist ?? 0n) + BigInt(terms.fee_mist));
       // The server persists these exact bytes before returning them. Never
       // overwrite the coin publication checkpoint with the payment digest.
-      const paid = await sendPublishTransaction(input, { bytes: toBase64(bytes), digest }, {
+      paid = await sendPublishTransaction(input, { bytes: toBase64(bytes), digest }, {
         fee: "wallet", keep() {}, drop() {},
         cancelled: "Payment cancelled. Resume to pay and publish.",
         unconfirmed: "Payment unconfirmed. Resume to check it.",
       });
-      if (paid.$kind !== "Transaction") throw new PublicError("Payment failed. Resume to retry.");
     }
-    step = await workerStep(input, terms);
+    if (paid.$kind !== "Transaction") throw new PublicError("Payment failed. Resume to retry.");
+    if (paid.Transaction.digest !== digest) {
+      throw new PublicError("Payment unconfirmed. Resume to check it.");
+    }
+    step = await workerStep(input, terms, true);
     if ("payment" in step) throw new PublicError("Payment unconfirmed. Resume to check it.");
   }
   return { launchpad: step.launchpad_original_package_id, coin: step.coin };

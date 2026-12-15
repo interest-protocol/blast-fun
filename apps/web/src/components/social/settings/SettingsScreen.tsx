@@ -133,6 +133,7 @@ export function SettingsScreen() {
         onBuyAlerts={(on) => {
           setDevicePref("buyAlerts", on);
         }}
+        onTransactionDelay={(on) => saver.change({ patch: { withdrawal_undo: on } })}
         onBlastConfirmation={(on) => saver.change({ patch: { blast_mode_confirm_actions: on } })}
         holdCoins={holdCoins}
         onHoldCoin={(coinType) => saver.change({ patch: { commit_too_coin_type: coinType === null ? null : normalizeStructTag(coinType) } })}

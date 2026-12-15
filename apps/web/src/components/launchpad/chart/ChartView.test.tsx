@@ -260,6 +260,33 @@ test("delayed history with no known candles does not claim that there were no tr
   assert.doesNotMatch(text(html), /Chart starts with the next trade|Quiet in this range/);
 });
 
+test("only settled empty coin history collapses the returns, and the next real candle restores them", () => {
+  const empty = { state: "empty", provenance: PROVENANCE } as const;
+  const pool = { ...SOURCE, curvePoolKey: null, migration: null };
+  const curve = { ...SOURCE, venuePoolKey: null, migration: null, opening: { timestampMs: T0, price: "0.002" } };
+  const screen = (state: ChartState, source: typeof pool | typeof curve | ChartSource) => renderToStaticMarkup(
+    <CoinPageRanges value={{}}>
+      <ChartView compact state={state} source={source} controls={CONTROLS}
+        request={chartRequest(CONTROLS, T0 + 12 * MINUTE)} hidden={[]} pending={false}
+        onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+    </CoinPageRanges>,
+  );
+  const external = { ...MIGRATED, migration: null, venue: empty };
+  const start = screen(external, pool);
+  assert.match(text(start), /No chart history yet/);
+  assert.doesNotMatch(start, /data-coin-returns|first trade/);
+  const opened = screen({ ...external, venue: ready(page(VENUE_KEY, [candle(1, "1", "1")])) }, pool);
+  assert.match(opened, /data-coin-returns/);
+  assert.match(opened, /aria-label="Show All · price change unavailable"/);
+  assert.doesNotMatch(opened, /data-empty-history/);
+  const launch = screen({ ...external, curve: empty, venue: null }, curve);
+  assert.match(text(launch), /Opening price 0\.000002 SUI/);
+  assert.doesNotMatch(launch, /data-coin-returns/);
+  const migrated = screen({ ...MIGRATED, venue: empty }, SOURCE);
+  assert.match(migrated, /data-coin-returns/);
+  assert.doesNotMatch(migrated, /data-empty-history/);
+});
+
 test("a transient coin page outage recovers without prompting for a manual reload", () => {
   const section = { state: "unavailable", reason: "stream-history-unavailable" } as const;
   const html = renderToStaticMarkup(

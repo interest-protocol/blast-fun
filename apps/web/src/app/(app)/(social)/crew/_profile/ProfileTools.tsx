@@ -1,7 +1,5 @@
 "use client";
 
-import { BackLink } from "#web/components/blast-ui/PageBack.tsx";
-import { profilePath, showProfileSection } from "#web/components/blast-ui/nav.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
@@ -11,6 +9,8 @@ import type { useProfileTool } from "#web/components/social/profile/profile-tool
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 
+const Vesting = lazy(() => import("./ProfileVesting.tsx"));
+const History = lazy(() => import("./ProfileHistory.tsx").then(m => ({ default: m.ProfileHistory })));
 const Wallet = lazy(() => import("#web/components/social/settings/WalletCard.tsx").then(m => ({ default: m.SettingsWalletCard })));
 const Settings = lazy(() => import("#web/components/social/settings/SettingsScreen.tsx").then(m => ({ default: m.SettingsScreen })));
 const Invites = lazy(() => import("#web/components/social/referrals/InvitesPage.tsx").then(m => ({ default: m.InvitesPage })));
@@ -31,24 +31,21 @@ class ToolBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   }
 }
 
-export function ProfileTools({ callsign, tool, nowMs }: Readonly<{ callsign: string; tool: NonNullable<ReturnType<typeof useProfileTool>>; nowMs: number }>) {
+export function ProfileTools({ tool, nowMs }: Readonly<{ tool: NonNullable<ReturnType<typeof useProfileTool>>; nowMs: number }>) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
-    panel.current?.scrollIntoView({ block: "nearest" });
+    panel.current?.scrollIntoView?.({ block: "nearest" });
   }, [tool]);
 
   return (
     <section aria-label="Profile tools" ref={panel} tabIndex={-1}>
-      <BackLink href={profilePath(callsign)} label="Profile" onClick={event => {
-        if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button !== 0) return;
-        event.preventDefault();
-        showProfileSection("");
-      }} />
       <ToolBoundary key={tool}>
         <Suspense fallback={<PendingPanel label={"Loading " + tool.slice(1)} />}>
+          {tool === "#history" ? <><PageHeader title="History" /><History nowMs={nowMs} /></> : null}
           {tool === "#settings" ? <><PageHeader title="Settings" /><Settings /><Suspense fallback={<PendingPanel label="Reading wallet" />}><Wallet /></Suspense></> : null}
           {tool === "#invites" ? <Invites embedded /> : null}
+          {tool === "#vesting" ? <Vesting /> : null}
           {tool === "#claims" ? <Claims embedded nowMs={nowMs} /> : null}
         </Suspense>
       </ToolBoundary>

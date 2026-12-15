@@ -40,6 +40,32 @@
   .sheet:has([data-coin-execution] [data-inline-direction]) {
     block-size: min(calc(var(--sheet-viewport-height, 100dvh) * .92), 39rem);
   }
+  /* Leave the heading and close button outside the scrolling quote. */
+  .sheet:has([data-coin-execution] [data-inline-direction]) [data-coin-execution] {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block-end: 4rem;
+    padding-inline: .25rem;
+    margin-inline: -.25rem;
+  }
+  .sheet [data-coin-execution] [data-inline-direction] > [data-ui-variant="primary"] {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    box-shadow: 0 0 0 .5rem var(--card);
+  }
+  @media (max-height: 680px) {
+    .sheet:has([data-coin-execution] [data-inline-direction]) {
+      block-size: calc(var(--sheet-viewport-height, 100dvh) - 2rem);
+      max-height: calc(var(--sheet-viewport-height, 100dvh) - 2rem);
+      gap: 1rem;
+    }
+    .sheet:has([data-coin-execution] [data-inline-direction]) > [data-coin-execution] {
+      margin-block-end: .5rem;
+    }
+  }
   .sheet:has([data-coin-execution]) [aria-label="Amount presets"] button {
     --control-pad-start: .125rem;
     --control-pad-end: .125rem;

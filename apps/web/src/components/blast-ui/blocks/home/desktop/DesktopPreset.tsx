@@ -3,17 +3,18 @@
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import clsx from "clsx";
-import { useEffect, useEffectEvent, useId, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useId, useState } from "react";
 
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
-import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
+import { ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
+import { KitPopover, KitPopoverPopup, KitPopoverTitle } from "../../../kit/KitPopover.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
+import { ProfileAnchor } from "./profile-anchor.ts";
 import styles from "./DesktopPreset.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
 import { useLandFocus } from "./land-focus.ts";
@@ -23,7 +24,6 @@ export type DesktopPresetProps = Readonly<{
   /** The coin every ⚡ buy pays with, and every Sell pays out in. */
   pay: PayCoin;
   onPay: (coin: PayCoin) => void;
-  /** The pay switch's key ("U"). */
   /** The letter Home's board teaches for the pay switch; absent on every other page. */
   payKey?: string;
   /** Your balance of each pay coin as shown ("140.1"); null signed out (the switch names the coins alone). */
@@ -70,11 +70,12 @@ function usePayKey(shown: boolean, popId: string, key: string | undefined, toggl
 }
 
 /**
- * The header's ⚡ Preset: what one ⚡ press spends and in which coin, set once and forgotten. It is
+ * Quick Buy Settings: what one ⚡ press spends and in which coin, set once and forgotten. It is
  * a preset, not a quick buy: its coin is also what every Sell pays out in, and its slippage covers
  * sells. Neutral on purpose, so pink stays on the ⚡ buttons that spend.
  */
 export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, amountsHidden, onAmount, slippage, slippages, onSlippage, open, onOpenChange }: DesktopPresetProps) {
+  const profile = useContext(ProfileAnchor);
   const [own, setOwn] = useState(false);
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState(false);
@@ -116,75 +117,66 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
     setOpen(false);
   };
   return (
-    <div className={styles.host}>
-      <KitPopover onOpenChange={setOpen} open={shown}>
-        <KitPopoverTrigger render={<Chip aria-label={`Preset${amount === null ? ", not set" : `: ${amount} ${pay} per buy`}`} className={styles.pill} data-header-preset="" num title="Preset" />}>
-          <svg aria-hidden="true" className={styles.bolt} fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
-          {amount ?? "Set"}
-          {/* A local static icon at a fixed size. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {amount === null ? null : <img alt="" className={styles.coin} height={16} src={PAY_COIN_ICON[pay]} width={16} />}
-        </KitPopoverTrigger>
-        <KitPopoverPopup className={clsx(kitSlots.lanePopup, styles.pop)} id={popId} placement="below-end">
-          <KitPopoverTitle>Preset</KitPopoverTitle>
-          <div className={styles.group}>
-            <span className={styles.label} id={payId}>Buy with, sell to</span>
-            <Seg aria-keyshortcuts={payKey ? keyShortcuts(payKey) : undefined} aria-labelledby={payId} className={styles.paySegment} fit onValueChange={switchPay} size="sm" value={pay}
-              items={PAY_COINS.map((coin) => {
-                const balance = balances?.[coin];
-                return {
-                  value: coin,
-                  // A local static icon at a fixed size.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  icon: <img alt="" className={styles.payIcon} height={16} src={PAY_COIN_ICON[coin]} width={16} />,
-                  label: <span className={styles.payLabel}>{coin}{balance ? <span title={balance}>{balance}</span> : null}</span>,
-                  "aria-label": balance ? `${coin}, balance ${balance}` : coin,
-                  className: "num",
-                };
-              })} />
-          </div>
-          <div className={styles.group}>
-            <span className={styles.label} id={amountId}>
-              <svg aria-hidden="true" className={styles.labelBolt} fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
-              Buy amount
-            </span>
-            <ChipGroup aria-labelledby={amountId} className={styles.shares} num value={picked}
-              onValueChange={(label) => {
-                const preset = presets.find((each) => each.label === label)?.amount;
-                if (!preset) return;
-                onAmount(preset);
-                setOpen(false);
-              }}
-              options={presets.map((preset) => ({
-                value: preset.label, label: preset.label, disabled: preset.amount === null,
-                "aria-label": presetSaid(preset, pay, amountsHidden),
-              }))} />
-            <FieldBox className={clsx(kitSlots.laneAmount, styles.amount)} element="div" num size="md">
-              <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
-              <FieldBoxInput aria-describedby={invalid ? errorId : undefined} aria-invalid={invalid} aria-label={`Custom buy amount in ${pay}`} autoComplete="off" inputMode="decimal" placeholder={custom} value={draft}
-                {...decimalFieldProps(updateDraft)}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter") return;
-                  event.preventDefault();
-                  apply();
-                }} />
-              {/* eslint-disable-next-line @next/next/no-img-element -- a local static icon at a fixed size */}
-              <img alt={pay} className={styles.payIcon} height={16} src={PAY_COIN_ICON[pay]} width={16} />
-            </FieldBox>
-            {invalid ? (
-              <p className={styles.error} id={errorId} role="alert"><DiagnosticText message={INVALID_AMOUNT} /></p>
-            ) : null}
-          </div>
-          <div className="bb-sl">
-            <span id={slipId}>Slippage</span>
-            <ChipGroup aria-labelledby={slipId} className={styles.inline} num onValueChange={onSlippage} value={slippage}
-              options={slippages.map((slip) => ({ value: slip, label: `${slip}%`, "aria-label": `Slippage ${slip}%` }))} />
-          </div>
-          <div className={clsx("k-actions", styles.actions)}>
-            <KitButton onClick={apply} variant="primary">Done</KitButton>
-          </div>
-        </KitPopoverPopup>
-      </KitPopover>
-    </div>
+    <KitPopover onOpenChange={setOpen} open={shown}>
+      <KitPopoverPopup anchor={profile} finalFocus={profile} className={clsx(kitSlots.lanePopup, styles.pop)} id={popId} placement="below-end">
+        <KitPopoverTitle>Quick Buy Settings</KitPopoverTitle>
+        <div className={styles.group}>
+          <span className={styles.label} id={payId}>Buy with, sell to</span>
+          <Seg aria-keyshortcuts={payKey ? keyShortcuts(payKey) : undefined} aria-labelledby={payId} className={styles.paySegment} fit onValueChange={switchPay} size="sm" value={pay}
+            items={PAY_COINS.map((coin) => {
+              const balance = balances?.[coin];
+              return {
+                value: coin,
+                // A local static icon at a fixed size.
+                // eslint-disable-next-line @next/next/no-img-element
+                icon: <img alt="" className={styles.payIcon} height={16} src={PAY_COIN_ICON[coin]} width={16} />,
+                label: <span className={styles.payLabel}>{coin}{balance ? <span title={balance}>{balance}</span> : null}</span>,
+                "aria-label": balance ? `${coin}, balance ${balance}` : coin,
+                className: "num",
+              };
+            })} />
+        </div>
+        <div className={styles.group}>
+          <span className={styles.label} id={amountId}>
+            <svg aria-hidden="true" className={styles.labelBolt} fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
+            Buy amount
+          </span>
+          <ChipGroup aria-labelledby={amountId} className={styles.shares} num value={picked}
+            onValueChange={(label) => {
+              const preset = presets.find((each) => each.label === label)?.amount;
+              if (!preset) return;
+              onAmount(preset);
+              setOpen(false);
+            }}
+            options={presets.map((preset) => ({
+              value: preset.label, label: preset.label, disabled: preset.amount === null,
+              "aria-label": presetSaid(preset, pay, amountsHidden),
+            }))} />
+          <FieldBox className={clsx(kitSlots.laneAmount, styles.amount)} element="div" num size="md">
+            <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
+            <FieldBoxInput aria-describedby={invalid ? errorId : undefined} aria-invalid={invalid} aria-label={`Custom buy amount in ${pay}`} autoComplete="off" inputMode="decimal" placeholder={custom} value={draft}
+              {...decimalFieldProps(updateDraft)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                apply();
+              }} />
+            {/* eslint-disable-next-line @next/next/no-img-element -- a local static icon at a fixed size */}
+            <img alt={pay} className={styles.payIcon} height={16} src={PAY_COIN_ICON[pay]} width={16} />
+          </FieldBox>
+          {invalid ? (
+            <p className={styles.error} id={errorId} role="alert"><DiagnosticText message={INVALID_AMOUNT} /></p>
+          ) : null}
+        </div>
+        <div className="bb-sl">
+          <span id={slipId}>Slippage</span>
+          <ChipGroup aria-labelledby={slipId} className={styles.inline} num onValueChange={onSlippage} value={slippage}
+            options={slippages.map((slip) => ({ value: slip, label: `${slip}%`, "aria-label": `Slippage ${slip}%` }))} />
+        </div>
+        <div className={clsx("k-actions", styles.actions)}>
+          <KitButton onClick={apply} variant="primary">Done</KitButton>
+        </div>
+      </KitPopoverPopup>
+    </KitPopover>
   );
 }

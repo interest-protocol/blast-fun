@@ -3,7 +3,10 @@
 import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profilePath } from "#web/components/blast-ui/nav.ts";
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
-import { useMemo, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import { loadCoinRenderer } from "#web/components/charts/kline/coin-renderer.ts";
+import { idleCode } from "#web/components/blast-ui/idle-code.ts";
+import { useEffect, useMemo, type ReactNode } from "react";
 
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useWarmProfile } from "./use-warm-profile";
@@ -76,20 +79,23 @@ const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} /
  */
 type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialPreset?: PresetPrefs; initialSession?: HeaderSession | null; initialProfile?: HeaderProfileSeed | null; rail?: ReactNode; presaleDeployed?: boolean; trading?: boolean; children: ReactNode }>;
 
+const VestingAlerts = dynamic(() => import("#web/components/vesting/use-unlocks.ts").then(module => module.VestingAlerts), { ssr: false });
+
 export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_PREFS, ...props }: SocialShellProps) {
   // Above `SocialShellContent`, so every hook it runs -- the header's included -- is inside the provider.
   return <ToastProvider><CurveTradeSetupContext value={curveTrade}><PresetPrefsProvider initial={initialPreset}><SocialShellContent {...props} /></PresetPrefsProvider></CurveTradeSetupContext></ToastProvider>;
 }
 
 function warmCoinChart() {
-  // Overlap chart code with the route and history. Only a committed navigation pays for it.
-  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
-  void import("#web/components/charts/kline/KLineCoinChart.tsx").catch(() => undefined);
+  // Load the shared renderer only. History and route data still require a destination.
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (connection?.saveData || connection?.effectiveType?.includes("2g")) return;
+  void loadCoinRenderer().catch(() => undefined);
 }
 
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
-  return <RouteFeedback onBegin={pathname => {
+  return <RouteFeedback onCoinIntent={warmCoinChart} onBegin={pathname => {
     if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
     warmCoinChart();
   }}>{children}</RouteFeedback>;
@@ -153,6 +159,7 @@ function SocialShellContent({
   const pathname = usePathname();
   const bridge = useBridge();
   useListTraversal(isHomePath);
+  useEffect(() => isHomePath(pathname) ? idleCode(warmCoinChart) : undefined, [pathname]);
   const viewer = useSocialViewer();
   const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
@@ -190,6 +197,7 @@ function SocialShellContent({
     <BalancesProvider value={balances}>
     <ShellPortfolioProvider value={shared}>
     <UnreadNotificationsProvider value={unread}>
+    {accountId ? <VestingAlerts /> : null}
     <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={watchlistViewerKey}>
     <FeedOverlaysProvider value={overlays}>
     <HeldBalanceProvider>

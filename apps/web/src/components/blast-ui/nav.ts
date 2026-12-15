@@ -9,7 +9,7 @@ import { SOCIAL_CALLSIGN_PATTERN } from "@blast/core/modules/social/contracts/ac
  * HTML and the browser's render agree.
  */
 
-export type ShellNavKey = "home" | "launch" | "leaderboard" | "alerts" | "profile";
+export type ShellNavKey = "home" | "launch" | "leaderboard" | "vesting" | "alerts" | "profile";
 
 export const SHELL_PHONE_QUERY = "(max-width: 760px)";
 
@@ -40,6 +40,7 @@ export function profileCallsignOf(pathname: string): string | null {
 export function shellNavKeyFor(pathname: string | null, ownCallsign: string | null): ShellNavKey | null {
   if (!pathname) return null;
   if (isHomePath(pathname)) return "home";
+  if (pathname === "/vesting" || pathname.startsWith("/vesting/")) return "vesting";
   if (pathname === LAUNCH_PATH) return "launch";
   if (pathname === LEADERBOARD_PATH) return "leaderboard";
   // Coins belong to Home: V2 has no separate launch lists.
@@ -76,6 +77,7 @@ const PAGE_LABELS: ReadonlyMap<string, string> = new Map([
   [NOTIFICATIONS_PATH, "Notifications"],
   [LEADERBOARD_PATH, "Leaderboard"],
   [CLAIMS_PATH, "Claims"],
+  ["/vesting", "Vesting"],
   [SETTINGS_PATH, "Settings"],
 ]);
 
@@ -141,7 +143,7 @@ export function shortcutFor(
 
 export function currentProfileTool() {
   const section = window.location.hash;
-  return section === "#settings" || section === "#invites" || section === "#claims" ? section : null;
+  return section === "#history" || section === "#settings" || section === "#invites" || section === "#claims" || section === "#vesting" ? section : null;
 }
 
 // Keep one history entry when switching tools, including from the phone menu.

@@ -37,6 +37,13 @@ test("only paired posters have a playback URL and even detail SSR loads only a s
   const poster = prefix + ".poster.webp";
   assert.equal(loopUrl(poster), prefix + ".motion.webp");
   assert.equal(loopUrl(poster.replace("h4swpwiztxadr5wd", "untrusted")), null);
+  const draft = "cf9acd32-0659-4bf1-9a7f-df55adcb550e";
+  const saved = poster.replace("/create-logos/", `/create-logos/${draft}/`);
+  assert.equal(loopUrl(saved), saved.replace(".poster.", ".motion."));
+  for (const invalid of ["other", draft + "/nested", "..", draft.slice(1)]) {
+    assert.equal(loopUrl(saved.replace(draft, invalid)), null);
+  }
+  assert.equal(loopUrl(saved.replace("h4swpwiztxadr5wd", "untrusted")), null);
   for (const src of [prefix + ".webp", prefix + ".gif", poster + "?image=1", poster.replace("create-logos", "social-pictures")]) {
     assert.equal(loopUrl(src), null);
   }

@@ -6,6 +6,8 @@ import amountFit from "#web/components/blast-ui/AmountFit.example.tsx";
 import appShell from "#web/components/blast-ui/AppShell.example.tsx";
 import audioMenu from "#web/components/blast-ui/AudioMenu.example.tsx";
 import blastMenu from "#web/components/blast-ui/BlastMenu.example.tsx";
+import coinArtwork from "#web/components/blast-ui/CoinArtwork.example.tsx";
+import coinMark from "#web/components/blast-ui/CoinMark.example.tsx";
 import coinMedia from "#web/components/blast-ui/CoinMedia.example.tsx";
 import coinTypeTag from "#web/components/blast-ui/CoinTypeTag.example.tsx";
 import disclosure from "#web/components/blast-ui/Disclosure.example.tsx";
@@ -19,6 +21,8 @@ import pageBack from "#web/components/blast-ui/PageBack.example.tsx";
 import pageHeader from "#web/components/blast-ui/PageHeader.example.tsx";
 import pendingPanel from "#web/components/blast-ui/PendingPanel.example.tsx";
 import progressBar from "#web/components/blast-ui/ProgressBar.example.tsx";
+import qrCode from "#web/components/blast-ui/QrCode.example.tsx";
+import routeFeedback from "#web/components/blast-ui/RouteFeedback.example.tsx";
 import sheet from "#web/components/blast-ui/Sheet.example.tsx";
 import telegramPanel from "#web/components/blast-ui/TelegramPanel.example.tsx";
 import ticker from "#web/components/blast-ui/Ticker.example.tsx";
@@ -60,16 +64,19 @@ import kitSpinner from "#web/components/blast-ui/kit/Spinner.example.tsx";
 import kitSwitch from "#web/components/blast-ui/kit/Switch.example.tsx";
 import kitTag from "#web/components/blast-ui/kit/Tag.example.tsx";
 import kitTile from "#web/components/blast-ui/kit/Tile.example.tsx";
+import kitTransactionDelayDialog from "#web/components/blast-ui/kit/TransactionDelayDialog.example.tsx";
 import kitUnderlineTabs from "#web/components/blast-ui/kit/UnderlineTabs.example.tsx";
 import kitCatalogBridgeLiveFrame from "#web/components/blast-ui/kit/catalog/BridgeLiveFrame.example.tsx";
 import kitIcons from "#web/components/blast-ui/kit/icons.example.tsx";
 import blocksCoinChartPriceStatus from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.example.tsx";
 import blocksCoinCoinEditForm from "#web/components/blast-ui/blocks/coin/CoinEditForm.example.tsx";
+import blocksCoinCoinHistoryEmpty from "#web/components/blast-ui/blocks/coin/CoinHistoryEmpty.example.tsx";
 import blocksCoinCoinLoading from "#web/components/blast-ui/blocks/coin/CoinLoading.example.tsx";
 import blocksCoinCoinMetadataRow from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.example.tsx";
 import blocksCoinCoinPosition from "#web/components/blast-ui/blocks/coin/CoinPosition.example.tsx";
 import blocksCoinCoinQuote from "#web/components/blast-ui/blocks/coin/CoinQuote.example.tsx";
 import blocksCoinCoinReturnStrip from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.example.tsx";
+import blocksCoinDevSignals from "#web/components/blast-ui/blocks/coin/DevSignals.example.tsx";
 import blocksCoinFeeSummary from "#web/components/blast-ui/blocks/coin/FeeSummary.example.tsx";
 import blocksCoinHolderResults from "#web/components/blast-ui/blocks/coin/HolderResults.example.tsx";
 import blocksCoinHoldersSkeleton from "#web/components/blast-ui/blocks/coin/HoldersSkeleton.example.tsx";
@@ -88,6 +95,7 @@ import blocksHomeDesktopDesktopHeader from "#web/components/blast-ui/blocks/home
 import blocksHomeDesktopDesktopHotkeys from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.example.tsx";
 import blocksHomeDesktopDesktopLane from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.example.tsx";
 import blocksHomeDesktopDesktopPortfolio from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.example.tsx";
+import blocksHomeDesktopDesktopPreset from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.example.tsx";
 import blocksHomeDesktopDesktopRail from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.example.tsx";
 import blocksHomeDesktopDesktopSearch from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.example.tsx";
 import blocksHomeDesktopDesktopTabs from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.example.tsx";
@@ -140,7 +148,22 @@ import blocksProfileProfileFollowView from "#web/components/blast-ui/blocks/prof
 import blocksProfileProfileRecordCard from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.example.tsx";
 import blocksProfilePublicSchedule from "#web/components/blast-ui/blocks/profile/PublicSchedule.example.tsx";
 import blocksProfileRecordGroup from "#web/components/blast-ui/blocks/profile/RecordGroup.example.tsx";
+import blocksProfileTradeResults from "#web/components/blast-ui/blocks/profile/TradeResults.example.tsx";
+import blocksProfileVestingRecord from "#web/components/blast-ui/blocks/profile/VestingRecord.example.tsx";
 import blocksProfileIdentityActions from "#web/components/blast-ui/blocks/profile/identity-actions.example.tsx";
+import blocksVestingCoinVesting from "#web/components/blast-ui/blocks/vesting/CoinVesting.example.tsx";
+import blocksVestingCreationReview from "#web/components/blast-ui/blocks/vesting/CreationReview.example.tsx";
+import blocksVestingCreationSummary from "#web/components/blast-ui/blocks/vesting/CreationSummary.example.tsx";
+import blocksVestingReviewDisclosure from "#web/components/blast-ui/blocks/vesting/ReviewDisclosure.example.tsx";
+import blocksVestingReviewIdentifier from "#web/components/blast-ui/blocks/vesting/ReviewIdentifier.example.tsx";
+import blocksVestingScheduleField from "#web/components/blast-ui/blocks/vesting/ScheduleField.example.tsx";
+import blocksVestingUnlockLinks from "#web/components/blast-ui/blocks/vesting/UnlockLinks.example.tsx";
+import blocksVestingVestingCard from "#web/components/blast-ui/blocks/vesting/VestingCard.example.tsx";
+import blocksVestingVestingCarousel from "#web/components/blast-ui/blocks/vesting/VestingCarousel.example.tsx";
+import blocksVestingVestingChart from "#web/components/blast-ui/blocks/vesting/VestingChart.example.tsx";
+import blocksVestingVestingFilters from "#web/components/blast-ui/blocks/vesting/VestingFilters.example.tsx";
+import blocksVestingVestingList from "#web/components/blast-ui/blocks/vesting/VestingList.example.tsx";
+import blocksVestingWalletAddressField from "#web/components/blast-ui/blocks/vesting/WalletAddressField.example.tsx";
 
 export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(accountBalance, { component: "AccountBalance", path: "src/components/blast-ui/AccountBalance.tsx", layer: 2 }),
@@ -149,6 +172,8 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(appShell, { component: "AppShell", path: "src/components/blast-ui/AppShell.tsx", layer: 2 }),
   ...withSource(audioMenu, { component: "AudioMenu", path: "src/components/blast-ui/AudioMenu.tsx", layer: 2 }),
   ...withSource(blastMenu, { component: "BlastMenu", path: "src/components/blast-ui/BlastMenu.tsx", layer: 2 }),
+  ...withSource(coinArtwork, { component: "CoinArtwork", path: "src/components/blast-ui/CoinArtwork.tsx", layer: 2 }),
+  ...withSource(coinMark, { component: "CoinMark", path: "src/components/blast-ui/CoinMark.tsx", layer: 2 }),
   ...withSource(coinMedia, { component: "CoinMedia", path: "src/components/blast-ui/CoinMedia.tsx", layer: 2 }),
   ...withSource(coinTypeTag, { component: "CoinTypeTag", path: "src/components/blast-ui/CoinTypeTag.tsx", layer: 2 }),
   ...withSource(disclosure, { component: "Disclosure", path: "src/components/blast-ui/Disclosure.tsx", layer: 2 }),
@@ -162,6 +187,8 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(pageHeader, { component: "PageHeader", path: "src/components/blast-ui/PageHeader.tsx", layer: 2 }),
   ...withSource(pendingPanel, { component: "PendingPanel", path: "src/components/blast-ui/PendingPanel.tsx", layer: 2 }),
   ...withSource(progressBar, { component: "ProgressBar", path: "src/components/blast-ui/ProgressBar.tsx", layer: 2 }),
+  ...withSource(qrCode, { component: "QrCode", path: "src/components/blast-ui/QrCode.tsx", layer: 2 }),
+  ...withSource(routeFeedback, { component: "RouteFeedback", path: "src/components/blast-ui/RouteFeedback.tsx", layer: 2 }),
   ...withSource(sheet, { component: "Sheet", path: "src/components/blast-ui/Sheet.tsx", layer: 2 }),
   ...withSource(telegramPanel, { component: "TelegramPanel", path: "src/components/blast-ui/TelegramPanel.tsx", layer: 2 }),
   ...withSource(ticker, { component: "Ticker", path: "src/components/blast-ui/Ticker.tsx", layer: 2 }),
@@ -203,16 +230,19 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitSwitch, { component: "Switch", path: "src/components/blast-ui/kit/Switch.tsx", layer: 2 }),
   ...withSource(kitTag, { component: "Tag", path: "src/components/blast-ui/kit/Tag.tsx", layer: 2 }),
   ...withSource(kitTile, { component: "Tile", path: "src/components/blast-ui/kit/Tile.tsx", layer: 2 }),
+  ...withSource(kitTransactionDelayDialog, { component: "TransactionDelayDialog", path: "src/components/blast-ui/kit/TransactionDelayDialog.tsx", layer: 2 }),
   ...withSource(kitUnderlineTabs, { component: "UnderlineTabs", path: "src/components/blast-ui/kit/UnderlineTabs.tsx", layer: 2 }),
   ...withSource(kitCatalogBridgeLiveFrame, { component: "BridgeLiveFrame", path: "src/components/blast-ui/kit/catalog/BridgeLiveFrame.tsx", layer: 2 }),
   ...withSource(kitIcons, { component: "icons", path: "src/components/blast-ui/kit/icons.tsx", layer: 2 }),
   ...withSource(blocksCoinChartPriceStatus, { component: "ChartPriceStatus", path: "src/components/blast-ui/blocks/coin/ChartPriceStatus.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinEditForm, { component: "CoinEditForm", path: "src/components/blast-ui/blocks/coin/CoinEditForm.tsx", layer: 3 }),
+  ...withSource(blocksCoinCoinHistoryEmpty, { component: "CoinHistoryEmpty", path: "src/components/blast-ui/blocks/coin/CoinHistoryEmpty.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinLoading, { component: "CoinLoading", path: "src/components/blast-ui/blocks/coin/CoinLoading.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinMetadataRow, { component: "CoinMetadataRow", path: "src/components/blast-ui/blocks/coin/CoinMetadataRow.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinPosition, { component: "CoinPosition", path: "src/components/blast-ui/blocks/coin/CoinPosition.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinQuote, { component: "CoinQuote", path: "src/components/blast-ui/blocks/coin/CoinQuote.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinReturnStrip, { component: "CoinReturnStrip", path: "src/components/blast-ui/blocks/coin/CoinReturnStrip.tsx", layer: 3 }),
+  ...withSource(blocksCoinDevSignals, { component: "DevSignals", path: "src/components/blast-ui/blocks/coin/DevSignals.tsx", layer: 3 }),
   ...withSource(blocksCoinFeeSummary, { component: "FeeSummary", path: "src/components/blast-ui/blocks/coin/FeeSummary.tsx", layer: 3 }),
   ...withSource(blocksCoinHolderResults, { component: "HolderResults", path: "src/components/blast-ui/blocks/coin/HolderResults.tsx", layer: 3 }),
   ...withSource(blocksCoinHoldersSkeleton, { component: "HoldersSkeleton", path: "src/components/blast-ui/blocks/coin/HoldersSkeleton.tsx", layer: 3 }),
@@ -231,6 +261,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeDesktopDesktopHotkeys, { component: "DesktopHotkeys", path: "src/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopLane, { component: "DesktopLane", path: "src/components/blast-ui/blocks/home/desktop/DesktopLane.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopPortfolio, { component: "DesktopPortfolio", path: "src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopDesktopPreset, { component: "DesktopPreset", path: "src/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopRail, { component: "DesktopRail", path: "src/components/blast-ui/blocks/home/desktop/DesktopRail.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopSearch, { component: "DesktopSearch", path: "src/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopTabs, { component: "DesktopTabs", path: "src/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx", layer: 3 }),
@@ -283,5 +314,20 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksProfileProfileRecordCard, { component: "ProfileRecordCard", path: "src/components/blast-ui/blocks/profile/ProfileRecordCard.tsx", layer: 3 }),
   ...withSource(blocksProfilePublicSchedule, { component: "PublicSchedule", path: "src/components/blast-ui/blocks/profile/PublicSchedule.tsx", layer: 3 }),
   ...withSource(blocksProfileRecordGroup, { component: "RecordGroup", path: "src/components/blast-ui/blocks/profile/RecordGroup.tsx", layer: 3 }),
+  ...withSource(blocksProfileTradeResults, { component: "TradeResults", path: "src/components/blast-ui/blocks/profile/TradeResults.tsx", layer: 3 }),
+  ...withSource(blocksProfileVestingRecord, { component: "VestingRecord", path: "src/components/blast-ui/blocks/profile/VestingRecord.tsx", layer: 3 }),
   ...withSource(blocksProfileIdentityActions, { component: "identity-actions", path: "src/components/blast-ui/blocks/profile/identity-actions.tsx", layer: 3 }),
+  ...withSource(blocksVestingCoinVesting, { component: "CoinVesting", path: "src/components/blast-ui/blocks/vesting/CoinVesting.tsx", layer: 3 }),
+  ...withSource(blocksVestingCreationReview, { component: "CreationReview", path: "src/components/blast-ui/blocks/vesting/CreationReview.tsx", layer: 3 }),
+  ...withSource(blocksVestingCreationSummary, { component: "CreationSummary", path: "src/components/blast-ui/blocks/vesting/CreationSummary.tsx", layer: 3 }),
+  ...withSource(blocksVestingReviewDisclosure, { component: "ReviewDisclosure", path: "src/components/blast-ui/blocks/vesting/ReviewDisclosure.tsx", layer: 3 }),
+  ...withSource(blocksVestingReviewIdentifier, { component: "ReviewIdentifier", path: "src/components/blast-ui/blocks/vesting/ReviewIdentifier.tsx", layer: 3 }),
+  ...withSource(blocksVestingScheduleField, { component: "ScheduleField", path: "src/components/blast-ui/blocks/vesting/ScheduleField.tsx", layer: 3 }),
+  ...withSource(blocksVestingUnlockLinks, { component: "UnlockLinks", path: "src/components/blast-ui/blocks/vesting/UnlockLinks.tsx", layer: 3 }),
+  ...withSource(blocksVestingVestingCard, { component: "VestingCard", path: "src/components/blast-ui/blocks/vesting/VestingCard.tsx", layer: 3 }),
+  ...withSource(blocksVestingVestingCarousel, { component: "VestingCarousel", path: "src/components/blast-ui/blocks/vesting/VestingCarousel.tsx", layer: 3 }),
+  ...withSource(blocksVestingVestingChart, { component: "VestingChart", path: "src/components/blast-ui/blocks/vesting/VestingChart.tsx", layer: 3 }),
+  ...withSource(blocksVestingVestingFilters, { component: "VestingFilters", path: "src/components/blast-ui/blocks/vesting/VestingFilters.tsx", layer: 3 }),
+  ...withSource(blocksVestingVestingList, { component: "VestingList", path: "src/components/blast-ui/blocks/vesting/VestingList.tsx", layer: 3 }),
+  ...withSource(blocksVestingWalletAddressField, { component: "WalletAddressField", path: "src/components/blast-ui/blocks/vesting/WalletAddressField.tsx", layer: 3 }),
 ];

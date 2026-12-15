@@ -5,17 +5,13 @@ import { useContext } from "react";
 
 import { AccountFace } from "./blocks/home/AccountFace";
 import { shortAddress } from "@blast/core/web/format.ts";
-import { compactFigure } from "#web/lib/market-format.ts";
-import { useShellPrefs } from "./use-shell-prefs";
 import { HeaderProfilePreview, HeaderWalletPreview } from "./header-profile-preview";
 import { SkeletonBox } from "./Skeleton";
 import styles from "./HeaderAccountSlots.module.css";
 
 export function useWalletPreview() {
   const preview = useContext(HeaderWalletPreview);
-  const { amountsHidden } = useShellPrefs();
-  const amount = !amountsHidden && preview?.sui ? compactFigure(preview.sui, 9) : null;
-  return { address: preview?.address, label: preview && shortAddress(preview.address), amountsHidden, balance: amount ? `≈${amount} SUI` : undefined };
+  return { address: preview?.address, label: preview && shortAddress(preview.address) };
 }
 
 export function HeaderWalletSkeleton({ text }: Readonly<{ text?: string }>) {

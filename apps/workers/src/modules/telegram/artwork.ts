@@ -83,5 +83,9 @@ export async function coinLogo(post: Post, host?: string, request = fetch) {
 export async function artwork(post: Post, host?: string, request = fetch): Promise<Buffer | undefined> {
   if (post.kind === "trade" || !/^\$[A-Za-z0-9_]{1,16}$/.test(post.symbol)) return;
   const logo = await coinLogo(post, host, request);
+  if (post.kind === "vesting") {
+    const { lockFrame } = await import("./lock-card.ts");
+    return lockFrame(post, 19, logo);
+  }
   if (logo) return banner(post, logo);
 }

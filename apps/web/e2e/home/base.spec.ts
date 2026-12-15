@@ -3,6 +3,7 @@
  * lanes, views and filters, the live numbers of each kind of coin, the trade pop and ticker, the one-tap quick buy
  * through the stub wallet, and the desktop keys. Each area's own spec covers its controls in depth.
  */
+import { openQuickBuySettings } from "../lib/quick-buy-settings.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -173,6 +174,7 @@ test("tablet: opening the side ticket preserves the price plot and a single trad
     const stacked = width < 1280;
     await (stacked ? dock : ticket).waitFor();
     assert.equal(await (stacked ? ticket : dock).count(), 0);
+    if (!stacked) await ticket.locator("[data-availability]").waitFor();
     const box = await plot.boundingBox();
     assert.ok(box && box.width > 640 && box.width >= previous * 0.9, `plot width at ${width}: ${box?.width}`);
     previous = box.width;
@@ -185,9 +187,85 @@ test("tablet: opening the side ticket preserves the price plot and a single trad
       await dock.getByRole("button", { name: "Buy" }).click();
       const sheet = page.getByRole("dialog", { name: /Trade/ });
       await sheet.waitFor();
+      await sheet.locator("[data-availability]").waitFor();
+      assert.doesNotMatch(await sheet.innerText(), /could not be shown/i);
       await page.keyboard.press("Escape");
       await sheet.waitFor({ state: "hidden" });
     }
+  }
+});
+
+test("phone: one navigation opens a read-only Home snapshot until the coin arrives", async t => {
+  const { page, row, wallet } = await openHome(t, { frame: "phone", signedIn: true });
+  const link = row("MOON").locator('a[href^="/coin/"]').first();
+  await link.waitFor();
+  const flights: string[] = [];
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route(url => url.pathname.startsWith("/coin/"), async route => {
+    const headers = route.request().headers();
+    if (headers.rsc) flights.push(headers["next-router-prefetch"] ?? "navigation");
+    await promise;
+    await route.continue();
+  });
+  const preview = page.locator("[data-coin-preview]");
+  try {
+    await link.tap({ position: { x: 12, y: 20 } });
+    await preview.waitFor();
+    const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
+    const bounds = await preview.boundingBox();
+    assert.ok(header && bounds && bounds.y >= header.y + header.height, "the preview clears the wallet controls");
+    assert.match(await preview.innerText(), /MOON[\s\S]*\$[0-9]/);
+    assert.equal(await preview.locator("a, button").count(), 0);
+  } finally {
+    resolve();
+  }
+  await page.locator("[data-kline-plot][data-timing-state=settled] canvas").first().waitFor();
+  assert.equal(await preview.count(), 0);
+  assert.deepEqual(flights, ["navigation"]);
+  await page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Buy" }).click();
+  const ticket = page.getByRole("dialog", { name: /Trade/ });
+  await ticket.locator("[data-availability]").waitFor();
+  assert.doesNotMatch(await ticket.innerText(), /could not be shown/i);
+  assert.equal(wallet.requests().length, 0);
+});
+
+test("desktop: opening a coin clears the sticky header and Back restores the Home row", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop" });
+  await page.setViewportSize({ width: 1024, height: 560 });
+  const link = row("HALO").locator('a[href^="/coin/"]').first();
+  await link.waitFor();
+  await page.evaluate(() => window.scrollTo({ top: 48, behavior: "instant" }));
+  assert.equal(await page.evaluate(() => window.scrollY), 48);
+  await link.click();
+  await page.locator("[data-kline-plot][data-timing-state=settled] canvas").first().waitFor();
+  const identity = page.locator("[data-coin-identity] h1:visible");
+  await identity.waitFor();
+  const header = await page.locator("header.bar:visible").boundingBox();
+  const coin = await identity.boundingBox();
+  assert.ok(header && coin && coin.y >= header.y + header.height, `coin at ${coin?.y} clears the ${header?.height}px desktop header`);
+  await page.goBack({ waitUntil: "commit" });
+  await link.waitFor();
+  await eventually(() => page.evaluate(() => window.scrollY === 48), "Back restores the desktop row");
+});
+
+test("phone: opening a coin clears the sticky header and Back restores the Home row", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone" });
+  // A small scroll leaves the route's top inside the header. A long feed can also
+  // collapse to the height of the opening skeleton during navigation.
+  for (const [symbol, top] of [["HALO", 48], ["DUNE", 566]] as const) {
+    const link = row(symbol).locator('a[href^="/coin/"]').first();
+    await link.waitFor();
+    await page.evaluate(y => window.scrollTo({ top: y, behavior: "instant" }), top);
+    assert.equal(await page.evaluate(() => window.scrollY), top);
+    await link.tap();
+    const identity = page.locator("[data-coin-identity]");
+    await identity.waitFor();
+    const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
+    const coin = await identity.boundingBox();
+    assert.ok(header && coin && coin.y >= header.y + header.height, `${symbol} clears the phone header`);
+    await page.goBack({ waitUntil: "commit" });
+    await link.waitFor();
+    await eventually(() => page.evaluate(y => window.scrollY === y, top), `Back restores ${symbol}`);
   }
 });
 
@@ -1257,8 +1335,8 @@ test("phone: the profile menu's quick-buy amount sets the one-tap pill", async (
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.row("MOON").waitFor();
   await home.page.getByRole("button", { name: "Your profile" }).click();
-  await home.page.getByRole("menuitem", { name: "Quick Buy settings" }).click();
-  const sheet = home.page.getByRole("dialog", { name: "Quick buy" });
+  await home.page.getByRole("menuitem", { name: "Quick Buy Settings" }).click();
+  const sheet = home.page.getByRole("dialog", { name: "Quick Buy Settings" });
   await sheet.getByRole("textbox", { name: "Amount" }).fill("3");
   await sheet.getByRole("button", { name: "Done" }).click();
   await sheet.waitFor({ state: "hidden" });
@@ -1385,31 +1463,30 @@ for (const frame of FRAMES) {
 test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const page = home.page;
-  const preset = page.locator("button[data-header-preset]");
-  const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Preset", exact: true }) });
+  const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Quick Buy Settings", exact: true }) });
   const custom = pop.getByRole("textbox", { name: "Custom buy amount in SUI" });
   await home.row("MOON").waitFor();
   await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });
-  await preset.click();
+  await openQuickBuySettings(page);
   await pop.getByRole("radio", { name: "50% of your SUI, 70.05 SUI", exact: true }).click();
   await pop.waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: "Preset: 70.05 SUI per buy", exact: true }).waitFor();
+  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 70.05 SUI", "the action shows 70.05 SUI");
   await eventually(async () => /70\.05 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 70.05 SUI pill");
 
-  await preset.click();
-  await custom.pressSequentially("1,000");
-  assert.equal(await custom.inputValue(), "1,000");
+  await openQuickBuySettings(page);
+  await custom.fill("1,000");
+  assert.equal(await custom.inputValue(), "1000");
   await custom.press("Enter");
   await pop.waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: "Preset: 1000 SUI per buy", exact: true }).waitFor();
+  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 1000 SUI", "the action shows 1000 SUI");
 
-  await preset.click();
+  await openQuickBuySettings(page);
   await custom.pressSequentially("2,5");
   await pop.getByRole("button", { name: "Done", exact: true }).click();
   await pop.waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: "Preset: 2.5 SUI per buy", exact: true }).waitFor();
+  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 2.5 SUI", "the action shows 2.5 SUI");
 
-  await preset.click();
+  await openQuickBuySettings(page);
   await custom.fill("1000000000");
   await pop.getByRole("button", { name: "Done", exact: true }).click();
   const error = pop.getByRole("alert");
@@ -1417,18 +1494,18 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   assert.equal(await custom.getAttribute("aria-invalid"), "true");
   assert.equal(await custom.getAttribute("aria-describedby"), await error.getAttribute("id"));
   assert.equal(await custom.inputValue(), "1000000000");
-  assert.equal(await preset.getAttribute("aria-label"), "Preset: 2.5 SUI per buy");
+  assert.equal(await home.row("MOON").locator(".k-qbuy").textContent(), "Buy 2.5 SUI");
 
   await custom.fill("1.2.3");
   await error.waitFor({ state: "hidden" });
   await custom.press("Enter");
   await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor();
-  assert.equal(await preset.getAttribute("aria-label"), "Preset: 2.5 SUI per buy");
+  assert.equal(await home.row("MOON").locator(".k-qbuy").textContent(), "Buy 2.5 SUI");
 
   await custom.fill("1,234.50");
   await custom.press("Enter");
   await pop.waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: "Preset: 1234.50 SUI per buy", exact: true }).waitFor();
+  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 1234.50 SUI", "the action shows 1234.50 SUI");
 });
 
 test("desktop: copy puts the coin's full type on the clipboard", async (t) => {
@@ -1492,7 +1569,7 @@ test("desktop: the keys Q W E, G, /, ?, L, S, P, U and M work", async (t) => {
   await page.keyboard.press("Escape");
   await portfolio.waitFor({ state: "hidden" });
   await press("u");
-  await page.locator("button[data-header-preset]").click();
+  await openQuickBuySettings(page);
   await page.getByRole("radio", { name: /^USDC, balance/, checked: true }).waitFor();
   // U also works inside the open Preset, where its chip shows (focus starts in the Custom field).
   await page.keyboard.press("u");

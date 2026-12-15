@@ -127,7 +127,7 @@ test("a missing scoped record leaves positions and verified claims available unt
   const screen = (pnl: ProfileScreenData["pnl"], claimable: string | null) =>
     at(<ProfileScreen data={{ ...OWN, pnl, period, claimable }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
   const missing = screen({ status: "none" }, null);
-  assert.match(text(missing), /PositionsHistoryPresalesPosts/);
+  assert.match(text(missing), /TradesPortfolioPresalesPosts/);
   assert.doesNotMatch(missing, /Trading record|Trading PnL period|PnL card|Try again|Presale claims|\$0\.00/);
   const claims = screen({ status: "none" }, "32.00");
   assert.match(text(claims), /Presale claims \$32\.00Claim/);
@@ -150,18 +150,19 @@ test("the selected interval is independent of the lifetime result", () => {
   assert.doesNotMatch(fallback, /170\.00|PnL card/);
 });
 
-test("one's own profile: Edit and Share, the three doors, the record and the sections", () => {
+test("one's own profile: Edit and Share, account navigation, the record and the sections", () => {
   const html = at(<ProfileScreen data={OWN} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
   assert.match(text(html), /EditShare/);
-  assert.match(text(html), /SettingsInvitesClaims/);
+  assert.match(text(html), /ProfileHistoryClaimsVestingInvitesSettings/);
   assert.match(html, /href="#settings"/);
   assert.match(html, /href="#invites"/);
   assert.match(html, /href="#claims"/);
-  assert.match(text(html), /PnL · Blast launches, since launch/);
-  assert.match(text(html), /PositionsHistoryPresalesPosts/);
+  assert.match(html, /href="#vesting"/);
+  assert.match(text(html), /Blast PnL · Since launch/);
+  assert.match(text(html), /TradesPortfolioPresalesPosts/);
   // Someone else's: Follow and Share, no doors.
   const other = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "mira" });
-  assert.doesNotMatch(other, /href="#settings"|href="#invites"|href="#claims"/);
+  assert.doesNotMatch(other, /href="#vesting"|href="#settings"|href="#invites"|href="#claims"/);
   assert.match(text(other), /Share/);
   assert.doesNotMatch(text(other), /History|Export CSV|Coin card/);
 });
@@ -200,5 +201,5 @@ test("a visitor sees no record unless the account made its portfolio public", ()
   const closed = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />);
   assert.doesNotMatch(text(closed), /PnL/);
   const open = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={{ ...KAI, portfolio_public: true }} />);
-  assert.match(text(open), /PnL · Blast launches, since launch/);
+  assert.match(text(open), /Blast PnL · Since launch/);
 });

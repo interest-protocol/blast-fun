@@ -42,7 +42,7 @@ export const publicVestingSchema = z.object({
 
 export const walletVestingSchedulesSchema = z.object({
   wallet: z.string().nullable(),
-  schedules: z.array(publicVestingSchema),
+  schedules: z.array(publicVestingSchema.extend({ developer: z.string().nullable().optional() })),
 });
 
 export const vestingEligibilitySchema = z.object({ can_cancel: z.boolean() });

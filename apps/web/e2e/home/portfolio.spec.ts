@@ -7,6 +7,7 @@
  * The portfolio module (`social/app-home/portfolio`, `usePortfolio`) shares the full portfolio across the
  * desktop board and wallet sheets, prices it live and sells in place; DesktopHome and PhoneHome mount it.
  */
+import { openQuickBuySettings } from "../lib/quick-buy-settings.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -57,12 +58,12 @@ test("desktop: the total and today's change show; the total button and P open th
   const total = totalButton(home.page);
   await total.waitFor({ timeout: 20_000 });
   assert.match((await total.getAttribute("aria-label")) ?? "", /^Portfolio \$[\d,]+\.\d\d/);
-  assert.match(await total.locator("[data-total]").innerText(), /^\$[\d,]+\.\d\d$/);
+  assert.match(await total.locator("[data-total]").innerText(), /^\$[\d,]+$/);
   assert.match(await total.getAttribute("aria-label") ?? "", /Open portfolio/);
   assert.equal(await total.getAttribute("aria-haspopup"), "dialog");
   assert.equal(await total.getAttribute("aria-expanded"), "false");
-  assert.equal(await total.locator("svg").getAttribute("aria-hidden"), "true");
-  assert.equal((await total.locator("svg").boundingBox())?.width, 16);
+  assert.equal(await total.locator("img").count(), 2);
+  assert.match(await total.getAttribute("aria-label") ?? "", /SUI balance 140, USDC balance 25/);
   await total.hover();
   await home.page.getByText("Open portfolio", { exact: true }).waitFor();
   await home.page.mouse.move(0, 0);
@@ -104,10 +105,10 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   const balance = page.locator('[data-header-balance="loading"]');
   await balance.waitFor();
   const money = page.locator("[data-header-money]");
-  const slots = money.locator("[data-header-balance], [data-header-preset], [data-header-wallet]");
+  const slots = money.locator("[data-header-balance], [data-header-wallet]");
   const geometry = () => slots.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
   const pending = await geometry();
-  assert.equal(pending.length, 3);
+  assert.equal(pending.length, 2);
   assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
   assert.equal(await page.getByRole("button", { name: "Deposit", exact: true }).count(), 0);
   await page.keyboard.press("p");
@@ -116,10 +117,10 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
 
   identity.resolve();
   await totalButton(page).waitFor({ timeout: 25_000 });
-  assert.equal(await money.locator("button").count(), 3);
+  assert.equal(await money.locator("button").count(), 2);
   const ready = await geometry();
-  assert.deepEqual(ready.slice(1), pending.slice(1), "Preset and wallet fill their skeletons exactly");
-  assert.equal(pending[0].width, 148);
+  assert.deepEqual(ready.slice(1), pending.slice(1), "wallet fills its skeleton exactly");
+  assert.equal(pending[0].width, 240);
   for (const edge of ["right", "top", "bottom"]) {
     assert.equal(ready[0][edge], pending[0][edge], `only the balance's left edge can change (${edge})`);
   }
@@ -150,7 +151,7 @@ async function eventuallyFocused(page: Page, selector: string) {
 for (const theme of ["dark", "light"] as const) {
   test(`desktop: the Sui holding uses the shared transparent mark in ${theme} mode`, async (t) => {
     const { page } = await openHome(t, { frame: "desktop", theme, signedIn: true });
-    const quickBuyMark = page.locator("[data-header-preset] img");
+    const quickBuyMark = totalButton(page).locator("img").first();
     const quickBuySrc = await quickBuyMark.getAttribute("src");
     await openSheet(page);
     const suiTile = holding(page, "SUI").locator(".k-tile");
@@ -199,16 +200,11 @@ test("desktop: no coins yet explains where holdings appear", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await stub.portfolioEmpty(true);
   await home.page.reload({ waitUntil: "domcontentloaded" });
-  // A read $0 turns the balance into Deposit; P still opens the drawer, which invites the first buy.
-  const deposit = home.page.locator('[data-header-balance="empty"]');
-  await deposit.waitFor({ timeout: 20_000 });
-  assert.equal((await deposit.innerText()).trim(), "Deposit");
-  await home.page.keyboard.press("p");
+  const balance = home.page.locator('[data-header-balance="empty"]');
+  assert.equal(await balance.locator("[data-total]").innerText({ timeout: 20_000 }), "$0");
+  await balance.click();
   await sheet(home.page).locator(".pf-list").getByText("Your first buy lands here.").waitFor({ timeout: 10_000 });
-  await home.page.keyboard.press("Escape");
-  // At $0 the pill opens the drawer straight on its Deposit page.
-  await deposit.click();
-  await sheet(home.page).getByRole("tab", { name: "Deposit", selected: true }).waitFor();
+  await sheet(home.page).getByRole("button", { name: "Deposit", exact: true }).click();
   await sheet(home.page).getByRole("button", { name: "Copy your Sui address" }).waitFor();
 });
 
@@ -248,7 +244,7 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
   await wallets.getByRole("menuitemradio", { checked: true }).waitFor();
   await page.keyboard.press("Escape");
   await wallets.waitFor({ state: "hidden" });
-  await page.locator("button[data-header-preset]").click();
+  await openQuickBuySettings(page);
   const pay = page.getByRole("radiogroup", { name: "Buy with, sell to" });
   await pay.getByRole("radio", { name: "SUI, balance 140.1" }).waitFor();
   await pay.getByRole("radio", { name: "USDC, balance 25" }).waitFor();
@@ -267,12 +263,12 @@ test("desktop: a missing signing identity keeps Deposit accessible and hides unr
     route.fulfill({ json: { address: null, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: Date.now() } }));
   await page.reload({ waitUntil: "domcontentloaded" });
   const unavailable = page.locator('[data-header-balance="unavailable"]');
-  assert.equal(await unavailable.innerText({ timeout: 20_000 }), "$0.00*");
+  assert.equal(await unavailable.locator("[data-total]").innerText({ timeout: 20_000 }), "—");
   await unavailable.click();
   await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
   await page.keyboard.press("Escape");
   await page.locator("#wal-sheet").waitFor({ state: "hidden" });
-  await page.locator("button[data-header-preset]").click();
+  await openQuickBuySettings(page);
   assert.equal(await page.getByRole("radio", { name: /balance/ }).count(), 0);
 });
 
@@ -536,10 +532,10 @@ test("desktop: a busy Buy and an unaffordable Buy keep their face beside Sell", 
   const card = page.locator(".gc").filter({ has: sell });
   const buy = card.locator(".k-qbuy");
   const setAmount = async (value: string) => {
-    await page.locator("button[data-header-preset]").click();
+    await openQuickBuySettings(page);
     await page.getByRole("textbox", { name: /^Custom buy amount/ }).fill(value);
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: new RegExp(`^Preset: ${value}\\b`) }).waitFor();
+    await assertEventually(async () => (await buy.textContent()) === `Buy ${value} SUI`, "preset on the buy button");
   };
   // Unaffordable: the amount is more SUI than the wallet holds.
   await setAmount("999999999");
@@ -665,7 +661,7 @@ test("desktop: USDC stays selected on a SUI curve and a missing route stops both
 
   await page.keyboard.press("Escape");
   await sheet(page).waitFor({ state: "hidden" });
-  await page.locator("button[data-header-preset]").click();
+  await openQuickBuySettings(page);
   await page.getByRole("radio", { name: /^SUI, balance/ }).click();
   await page.keyboard.press("Escape");
   await openSheet(page);
@@ -709,7 +705,7 @@ test("desktop: Portfolio All uses the BLAST artwork and keeps positive dust visi
   assert.equal(await row.locator(".pf-val b").innerText(), "<$0.01");
   assert.equal(await row.locator(".pf-val span").innerText(), "<0.01 BLAST");
   const buy = row.getByRole("button", { name: `Quick buy 0.01 USDC of ${BLAST.name}` });
-  assert.equal(await buy.innerText(), "0.01");
+  assert.equal(await buy.innerText(), "Buy 0.01 USDC");
   await row.getByRole("button", { name: `Sell ${BLAST.name}` }).click();
   await page.getByRole("menuitem", { name: /Sell 25% of OurBlastBot.*To USDC/ }).waitFor();
 });
@@ -838,7 +834,10 @@ test("phone: the wallet sheet shows balances and 24-hour performance without a p
         && bounds.bottom <= box.bottom && part.scrollWidth <= Math.ceil(bounds.width);
     };
     const move = button.querySelector(".mp-d")!;
-    return fits(button.querySelector(".mp-v")!) && fits(move);
+    const value = button.querySelector(".mp-v")!;
+    const a = value.getBoundingClientRect();
+    const b = move.getBoundingClientRect();
+    return fits(value) && fits(move) && a.top < b.bottom && b.top < a.bottom;
   }), "the portfolio value and 24h change both fit the button");
   await pill.click();
   const wallet = home.page.locator("#wl-sheet");

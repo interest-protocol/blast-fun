@@ -1,18 +1,17 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { TRANSACTION_DELAY_SECONDS } from "#web/components/social/transaction-delay.ts";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { focusWithdrawField, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import { resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
-import { cleanAmount, kfmt, nameToLookUp, presetText, rowAria, shortUsd, withdrawForm, withdrawRows, type NameLookup, type WithdrawFailure } from "./wallet-model.ts";
+import { cleanAmount, kfmt, nameToLookUp, presetText, rowAria, shortUsd, withdrawForm, withdrawRows, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
 
 /** How long a typed name.sui rests before it is looked up: one lookup per name, not per key. */
 const NAME_LOOKUP_DELAY_MS = 400;
-/** The board's Undo window. */
-const UNDO_SECONDS = 3;
 
 export type WithdrawSendResult =
   | Readonly<{ status: "sent"; digest: string }>
@@ -22,9 +21,15 @@ export type WithdrawSendResult =
 
 export type WithdrawSent = Readonly<{ amountText: string; toText: string; digest: string }>;
 
+export type WithdrawalPreference =
+  | { status: "pending" }
+  | { status: "error"; retry: () => void }
+  | { status: "ready"; undoAccount?: string };
+
 export type WalletWithdrawInput = Readonly<{
   /** False once the wallet closes or leaves Withdraw: an Undo window still open then sends nothing. */
   active: boolean;
+  preference: WithdrawalPreference;
   /** Every coin of the Blast wallet; null while the read is out. */
   coins: readonly WalletCoinView[] | null;
   fee: SocialTransferFee;
@@ -71,13 +76,20 @@ function listNote(rows: readonly unknown[] | null, held: boolean): string | null
   return held ? "No coin matches. Try the ticker." : "No coins yet. Deposit to start.";
 }
 
+function withdrawButton(form: WithdrawFormView, busy: boolean, preference: WithdrawalPreference) {
+  if (busy || !form.ready || preference.status === "ready") return { label: form.label, off: form.off };
+  if (preference.status === "error") return { label: "Retry settings", off: false };
+  return { label: "Checking settings", off: true };
+}
+
 /**
  * The wallet's Withdraw, live: pick a coin you hold, the amount (Max and presets), a 0x address or a
- * name.sui (looked up once the typing rests), three seconds to Undo, then the V1 send. Key it by the
+ * name.sui (looked up once the typing rests), then send immediately unless the account opted into Undo. Key it by the
  * wallet's open, so each open starts fresh; closing or leaving Withdraw (`active` false) cancels an
  * Undo window still open, and the amount and address hold still while it counts.
  */
-export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: WalletWithdrawInput): WalletWithdrawView {
+export function useWalletWithdraw({ active, coins, fee, own, send, onSent, preference }: WalletWithdrawInput): WalletWithdrawView {
+  const undoAccount = preference.status === "ready" ? preference.undoAccount : undefined;
   const [query, setQuery] = useState("");
   const [coinKey, setCoinKey] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
@@ -103,15 +115,26 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
     };
   }, []);
 
-  useLayoutEffect(() => {
-    shown.current = active;
-    if (active || timer.current === null) return;
+  const undo = useCallback(() => {
+    if (timer.current === null) return;
     window.clearInterval(timer.current);
     timer.current = null;
     held.current = false;
-  }, [active]);
-  // Leaving Withdraw ends its Undo window: back on it, nothing is counting.
-  if (!active && count > 0) setCount(0);
+    setCount(0);
+  }, []);
+
+  // Leaving the form, switching senders or losing the opt-in cancels a queued send.
+  useLayoutEffect(() => {
+    shown.current = active;
+    undo();
+    if (!active || !undoAccount) return;
+    window.addEventListener("pagehide", undo);
+    document.addEventListener("visibilitychange", undo);
+    return () => {
+      window.removeEventListener("pagehide", undo);
+      document.removeEventListener("visibilitychange", undo);
+    };
+  }, [active, own, undoAccount, undo]);
 
   const name = nameToLookUp(to);
   useEffect(() => {
@@ -181,11 +204,17 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
   };
 
   const start = (ready: Ready) => {
-    let left = UNDO_SECONDS;
     held.current = true;
     setFailure(null);
+    if (!undoAccount) {
+      void fire(ready);
+      return;
+    }
+    let left = TRANSACTION_DELAY_SECONDS;
     setCount(left);
-    timer.current = window.setInterval(() => {
+    const interval = window.setInterval(() => {
+      if (timer.current !== interval) return;
+      if (document.hidden) return undo();
       left -= 1;
       if (left > 0) {
         setCount(left);
@@ -196,6 +225,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
       setCount(0);
       void fire(ready);
     }, 1000);
+    timer.current = interval;
   };
 
   return {
@@ -234,24 +264,22 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
     resolved: form.resolved,
     fee,
     line: form.line,
-    label: form.label,
-    off: form.off,
+    ...withdrawButton(form, busy, preference),
     sending,
     counting: count > 0,
     onPress: () => {
-      if (busy) return;
+      if (!active || busy || held.current) return;
       if (form.ready === null) {
         if (form.focus) focusWithdrawField(form.focus);
         return;
       }
+      if (preference.status !== "ready") {
+        if (preference.status === "error") preference.retry();
+        return;
+      }
       start({ coin, ...form.ready });
     },
-    onUndo: () => {
-      if (timer.current !== null) window.clearInterval(timer.current);
-      timer.current = null;
-      held.current = false;
-      setCount(0);
-    },
+    onUndo: undo,
     onChange: () => {
       if (busy) return;
       setCoinKey(null);

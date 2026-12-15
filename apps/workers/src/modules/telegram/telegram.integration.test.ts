@@ -7,6 +7,7 @@ import { freshTestDatabase } from "../../../../../packages/core/test/fixtures/mo
 import { FIXTURE_CHECKPOINT, FIXTURE_FINGERPRINT } from "../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { finish, prepare, prune, type Config } from "./queue.ts";
 import { message } from "./message.ts";
+import { QSUI } from "./qsui.ts";
 
 const launch = "0x" + "a".repeat(64);
 const config: Config = { feed: "dry-run", binding: "test", fingerprint: FIXTURE_FINGERPRINT, launchpad: "0xabc" };
@@ -263,6 +264,68 @@ test("presale graduation and subsequent buys use the sale identity even on other
     assert.equal(next.queued, 1);
     assert.deepEqual(next.claim!.posts[0].trade?.day, { volume: "10.77", buys: 2, repeat: true });
     assert.equal(message(next.claim!.posts, now + 150000).reply_markup.inline_keyboard[0][0].url, link);
+  } finally {
+    await reader.end();
+    await admin.end();
+    await db.drop();
+  }
+});
+
+test("QSUI isolates migrated venue buys, rejects a ticker clone and never replays preview into live", { skip }, async () => {
+  const db = await freshTestDatabase();
+  const admin = new Pool({ connectionString: db.url });
+  const reader = new Pool({ connectionString: db.url, options: "-c role=blast_telegram" });
+  const preview: Config = { ...config, feed: "qsui-dry-run", binding: "preview" };
+  const live: Config = { ...config, feed: "qsui-live", binding: "qsui" };
+  const one = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
+  try {
+    await admin.query(`CREATE TABLE launch_rows(checkpoint bigint, tx_slot bigint, event_slot bigint,
+      part bigint, timestamp_ms bigint, event_type text, payload jsonb, tx_digest text);
+      CREATE VIEW chain_read_v1.launch_activity AS SELECT * FROM launch_rows;
+      INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,decimals)
+        VALUES ('${QSUI.coinType}','QSUI',9),('CLONE','QSUI',9),('${one}','SUIPUMP',6);
+      INSERT INTO pools VALUES
+        ('blast_curve:${QSUI.launch}','blast_curve','${QSUI.coinType}','${one}','migrated',${FIXTURE_CHECKPOINT},0,0,'{}'),
+        ('blast_curve:${launch}','blast_curve','CLONE','${one}','migrated',${FIXTURE_CHECKPOINT},0,0,'{}')`);
+    await admin.query(await readFile(new URL("../../../scripts/telegram-reader.sql", import.meta.url), "utf8"));
+    const now = await marketTime(admin);
+    assert.equal((await prepare(reader, preview, now)).queued, 0);
+    async function advance(n: number) {
+      const cp = FIXTURE_CHECKPOINT + n;
+      await admin.query(`INSERT INTO checkpoint_journal
+        (checkpoint,network,digest,previous_digest,epoch,timestamp_ms,total_transactions,format_version,payload,payload_hash)
+        VALUES ($1,'mainnet',$2,NULL,900,$3,0,1,''::bytea,decode(repeat('00',32),'hex'))`,
+        [cp, String(n).padStart(32,"2"), now + n]);
+      await admin.query(`INSERT INTO blast_infra_fixture.activity
+        (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,
+         coin_type,quote_type,quote_amount,venue,usd_value)
+        VALUES ($1,1,1,0,$2,'fake','trade_buy','market','user','user','CLONE',$4,10000000,'cetus',840),
+               ($1,1,2,0,$2,'sell','trade_sell','market','user','user',$3,$4,10000000,'cetus',10),
+               ($1,1,3,0,$2,'buy','trade_buy','market','user','user',$3,$4,10000000,'cetus',12)`,
+        [cp, now + n, QSUI.coinType, one]);
+      await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive=$1,timestamp_ms_hi_inclusive=$2 WHERE pipeline IN ('market','intake')", [cp, now + n]);
+    }
+    await advance(1);
+    const first = await prepare(reader, preview, now + 1);
+    assert.equal(first.queued, 1);
+    const post = first.claim!.posts[0];
+    assert.equal(post.launch, QSUI.launch);
+    assert.equal(post.coinType, QSUI.coinType);
+    assert.match(message([post], now).text, /10 ONE.*QSUI\/ONE/s);
+    await finish(reader, preview.feed, first.claim!, { status: "preview" }, now + 1);
+    assert.equal((await prepare(reader, live, now + 1)).queued, 0);
+    await advance(2);
+    // Even a stale payload inserted into the correct queue cannot join a recap.
+    await admin.query(`INSERT INTO telegram_posts(feed,source,launch,event_ms,priority,post)
+      VALUES ('qsui-live','wrong',$1,$2,2,$3)`, [QSUI.launch, now, { ...post, source: "wrong", coinType: "CLONE" }]);
+    const second = await prepare(reader, live, now + 2);
+    assert.equal(second.queued, 1);
+    assert.equal(second.claim?.posts.length, 1);
+    assert.equal(second.claim?.posts[0].coinType, QSUI.coinType);
+    assert.equal((await admin.query("SELECT status FROM telegram_posts WHERE source='wrong'")).rows[0].status, "superseded");
+    await assert.rejects(prepare(reader, { ...live, binding: "other-chat" }, now + 3), /invalid_cursor/);
+    await assert.rejects(admin.query(await readFile(new URL(
+      "../../../../../packages/core/src/modules/database/migrations/0203_telegram_qsui.down.sql", import.meta.url), "utf8")), { code: "23514" });
   } finally {
     await reader.end();
     await admin.end();

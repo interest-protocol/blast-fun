@@ -1,3 +1,5 @@
+import { QSUI, qsuiFeed, buyVideo } from "./qsui.ts";
+import { identifyBuyer } from "./buyer.ts";
 import { createHash } from "node:crypto";
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-deployments-sdk";
 import { createRuntimePool, watcherPoolSettingsFromEnvironment } from "@blast/core/modules/database/pool.ts";
@@ -9,12 +11,13 @@ import { animation } from "./animation.ts";
 import { send, type Destination } from "./delivery.ts";
 import type { Post } from "./events.ts";
 import { message } from "./message.ts";
-import { finish, prepare, prune, type Config } from "./queue.ts";
+import { finish, prepare, prepareLocks, prune, type Config } from "./queue.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
 export function telegramSecrets(env: Environment): string[] {
-  return [env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_DATABASE_URL, env.TELEGRAM_CHAT_ID,
+  return [env.TELEGRAM_QSUI_BUY_VIDEO_ID, env.TELEGRAM_QSUI_BOT_TOKEN, env.TELEGRAM_QSUI_CHAT_ID,
+    env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_DATABASE_URL, env.TELEGRAM_CHAT_ID,
     env.TELEGRAM_GENERAL_CHAT_ID, env.TELEGRAM_COMMUNITY_CHAT_ID].filter((s): s is string => !!s);
 }
 
@@ -37,34 +40,45 @@ function checkDatabase(url: string, env: Environment) {
   }
 }
 
+function liveDestination(env: Environment, feed: Config["feed"]): Destination | undefined {
+  if (feed !== "live" && feed !== "qsui-live") return;
+  const qsui = qsuiFeed(feed);
+  const chat = qsui ? env.TELEGRAM_QSUI_CHAT_ID : env.TELEGRAM_CHAT_ID;
+  const token = qsui ? env.TELEGRAM_QSUI_BOT_TOKEN : env.TELEGRAM_BOT_TOKEN;
+  const topic = qsui ? env.TELEGRAM_QSUI_THREAD_ID : env.TELEGRAM_THREAD_ID;
+  const chatPattern = qsui ? /^-100[0-9]+$/ : /^-[1-9]\d+$/;
+  const thread = topic === undefined ? undefined : Number(topic);
+  if (qsui && topic !== undefined && !/^[1-9]\d*$/.test(topic)) throw new Error("telegram.invalid_destination");
+  if (!chat || !chatPattern.test(chat) || !Number.isSafeInteger(Number(chat)) ||
+      !token || !/^\d+:[A-Za-z0-9_-]{30,}$/.test(token) ||
+      (thread !== undefined && (!Number.isSafeInteger(thread) || thread <= 0))) {
+    throw new Error("telegram.invalid_destination");
+  }
+  return { chat, token, thread };
+}
+
 export function settings(env: Environment): { routes: Route[]; url: string } | undefined {
   const feed = env.TELEGRAM_MODE ?? "off";
   if (feed === "off") return;
   const selection = expectedDeployment(env);
   const stack = BLAST_DEPLOYMENTS.mainnet;
   const url = env.TELEGRAM_DATABASE_URL;
-  if (!stack || !url || (feed !== "dry-run" && feed !== "live") || selection?.network !== "mainnet" ||
+  const qsui = qsuiFeed(feed);
+  if (!stack || !url || (feed !== "dry-run" && feed !== "live" && !qsui) || selection?.network !== "mainnet" ||
       selection.deployment !== deploymentFingerprint(stack)) throw new Error("telegram.invalid_configuration");
   checkDatabase(url, env);
-  let destination: Destination | undefined;
-  if (feed === "live") {
-    const chat = env.TELEGRAM_CHAT_ID;
-    const token = env.TELEGRAM_BOT_TOKEN;
-    const thread = env.TELEGRAM_THREAD_ID === undefined ? undefined : Number(env.TELEGRAM_THREAD_ID);
-    if (!chat || !/^-[1-9]\d+$/.test(chat) || !Number.isSafeInteger(Number(chat)) ||
-        !token || !/^\d+:[A-Za-z0-9_-]{30,}$/.test(token) ||
-        (thread !== undefined && (!Number.isSafeInteger(thread) || thread <= 0))) throw new Error("telegram.invalid_destination");
-    destination = { chat, token, thread };
-  }
+  const destination = liveDestination(env, feed);
   const fingerprint = selection.deployment;
   const launchpad = stack.packages.launchpad.originalPackageId;
   function route(name: Config["feed"], target?: Destination): Route {
     const binding = createHash("sha256").update(JSON.stringify([
       fingerprint, target?.chat, target?.thread, target?.token.split(":")[0],
+      ...(qsui ? [QSUI.launch, QSUI.coinType] : []),
     ])).digest("hex");
     return { config: { feed: name, fingerprint, binding, logoHost: env.TELEGRAM_LOGO_HOST, launchpad }, destination: target };
   }
   const routes = [route(feed, destination)];
+  if (qsui) return { routes, url };
   // Additional groups never inherit the primary topic. Only explicit numeric
   // destinations are allowed, even when the bot joins another group.
   function addGroup(name: "general" | "community", chat: string | undefined, topic?: string) {
@@ -89,10 +103,12 @@ export function settings(env: Environment): { routes: Route[]; url: string } | u
   return { routes, url };
 }
 
-async function decorate(post: Post, env: Environment, log: (event: string) => void) {
+async function decorate(post: Post, env: Environment, log: (event: string) => void, qsui: boolean) {
   if (env.TELEGRAM_ANIMATIONS !== "off") {
+    const clip = buyVideo(post, env.TELEGRAM_MODE, env.TELEGRAM_QSUI_BUY_VIDEO_ID);
+    if (clip) return clip;
     try {
-      return await animation(post, env.TELEGRAM_LOGO_HOST);
+      return await animation(post, env.TELEGRAM_LOGO_HOST, qsui);
     } catch {
       log("telegram.animation_unavailable");
     }
@@ -109,13 +125,14 @@ async function decorate(post: Post, env: Environment, log: (event: string) => vo
   log("telegram.artwork_unavailable");
 }
 
-async function deliver(posts: Post[], now: number, destination: Destination | undefined,
+async function deliver(posts: Post[], now: number, buyer: string, destination: Destination | undefined,
   env: Environment, log: (event: string) => void) {
-  const body = message(posts, now);
+  const qsui = qsuiFeed(env.TELEGRAM_MODE ?? "");
+  const body = message(posts, now, buyer, qsui);
   if (!destination) return { body, result: { status: "preview" as const } };
   const single = posts.length === 1;
   const media = single && body.text.replace(/<[^>]*>/g, "").length <= 1024
-    ? await decorate(posts[0], env, log) : undefined;
+    ? await decorate(posts[0], env, log, qsui) : undefined;
   return { body, result: await send(destination, body, fetch, media) };
 }
 
@@ -133,13 +150,18 @@ export async function runTelegram(env: Environment, signal: AbortSignal): Promis
       const now = Date.now();
       if (now < due) return due;
       try {
-        const { queued, claim, caughtUp, paused, lag } = await prepare(pool, config, now);
+        const locks = env.TELEGRAM_VESTING === "on" && await prepareLocks(pool, config).catch(() => {
+          log("telegram.vesting_unavailable", { mode: config.feed });
+          return false;
+        });
+        const { queued, claim, caughtUp, paused, lag } = await prepare(pool, config, now, locks);
         if (queued || now >= nextHeartbeat) {
           log("telegram.collect", { queued, caughtUp, paused, lag_ms: lag, mode: config.feed });
           nextHeartbeat = now + 60_000;
         }
         if (claim) {
-          const { body, result } = await deliver(claim.posts, now, destination, env, log);
+          const buyer = destination && claim.posts.length === 1 ? await identifyBuyer(pool, claim.posts[0]) : "";
+          const { body, result } = await deliver(claim.posts, now, buyer, destination, env, log);
           const status = await finish(pool, config.feed, claim, result, Date.now());
           log("telegram.delivery", { mode: config.feed, status, count: claim.posts.length, age_ms: now - claim.posts[0].ms,
             ...(destination ? {} : { preview: body.text }) });

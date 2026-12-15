@@ -3,6 +3,7 @@ import { contextImproves } from "#web/components/launchpad/chart/chart-context.t
 import { burstInterval } from "#web/components/launchpad/chart/chart-overview.ts";
 import { currentChartSnapshot, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import { Suspense } from "react";
+import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import type { CoinPage as LaunchCoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { Metadata } from "next";
@@ -17,19 +18,20 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { canExpand } from "#web/components/social/bonding/robinhood.ts";
 import { RobinhoodCampaign } from "#web/components/blast-ui/blocks/coin/RobinhoodPreview.tsx";
 import { BondingCoinScreen, LegacyCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
-import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
+import { CompactChartLoading } from "#web/components/launchpad/chart/CoinChart.tsx";
+import { PoolChart } from "#web/components/social/coins/PoolChartEntry.tsx";
 import { type ChartControls, allChartInterval, CHART_CONTROLS_COOKIE, linkedInterval, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { coinIdentity, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
-import { coinChartOptions, coinTerminalSlots, type CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
+import { coinChartOptions, coinScreenSlots, type CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
 import { canWidenPool, readChartSnapshot, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { initialMarketDependencies, initialQuoteRate, wantsInitialMarket, withinMarketTimeout } from "#web/modules/launchpad-coin/initial-market.ts";
 import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigrationSlot.tsx";
 import { openingBidActions } from "#web/components/launchpad/opening/opening-slot.tsx";
-import { CoinTradeExecution, GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
+import { CoinTradeExecution, GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTradeEntry.tsx";
 import { coinTradeActions } from "#web/components/launchpad/trade/coin-trade-slot.tsx";
 import { CoinThesesSlot } from "#web/components/launchpad/theses/CoinThesesSlot.tsx";
 import { hasReleasedSigningDeployment, serverTradeAvailability, serverOpeningAvailability } from "#web/components/launchpad/trade/server-availability.ts";
@@ -43,6 +45,9 @@ import { activityAnchor } from "@blast/core/modules/launchpad-contract/activity.
 import type { FreshLaunch } from "@blast/core/modules/launchpad-coin/fresh-types.ts";
 import type { CoinPageTransfer } from "@blast/core/modules/launchpad-coin/transfer.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+
+// This server instance always targets the same configured market relay.
+const activityFees = { retryAt: 0 };
 
 type Params = Promise<{ coinKey: string }>;
 
@@ -216,23 +221,32 @@ async function timedCoinRead(params: Params) {
   return { resolved, started, canonicalWaitMs: Math.round(performance.now() - started) };
 }
 
-// Resolve status before streaming. A segment loading.tsx would commit an HTTP 200 early.
+// Send the client module references in the first Flight chunk, while the
+// server resolves the coin. Keep Suspense *inside* the status decision so a
+// document request can still return a real 404 or presale redirect.
 export default async function CoinPage({ params, searchParams }: { params: Params; searchParams?: SearchParams }) {
+  const flags = await requestLaunchFlags();
+  return <LiveScreen enabled={flags.liveScreen}>{resolveScreen(params, searchParams, flags)}</LiveScreen>;
+}
+
+type Flags = Awaited<ReturnType<typeof requestLaunchFlags>>;
+
+async function resolveScreen(params: Params, searchParams: SearchParams | undefined, flags: Flags) {
   const { resolved, started, canonicalWaitMs } = await timedCoinRead(params);
   if (resolved.kind === "not-found") notFound();
   if (resolved.kind === "presale") redirect(await presaleDestination(resolved.presaleId, searchParams));
-  if (resolved.kind === "generic") return renderGenericCoin(resolved, searchParams);
+  if (resolved.kind === "generic") return renderGenericCoin(resolved, flags, searchParams);
   // Decide HTTP status and presale redirects before streaming a successful page.
   const { read, ...transfer } = resolved.transfer;
   if (read.kind === "not-found") notFound();
   if ((await searchParams)?.robinhood === "1" && canExpand(read.page, webConfig().robinhoodPreview)) {
     return <RobinhoodCampaign launchId={resolved.launchId} symbol={coinIdentity(read.page).symbol} />;
   }
-  const screen = renderLaunchCoin((await params).coinKey, resolved.launchId, read.page, transfer, searchParams, { started, canonicalWaitMs });
+  const screen = renderLaunchCoin((await params).coinKey, resolved.launchId, read.page, transfer, searchParams, flags, { started, canonicalWaitMs });
   return <Suspense fallback={<CoinLoading />}>{screen}</Suspense>;
 }
 
-async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string }>, searchParams?: SearchParams) {
+async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string }>, { trading }: Flags, searchParams?: SearchParams) {
   const poolCoin = indexedPoolCoin(coin.coinType);
   if (!poolCoin) {
     return (
@@ -245,17 +259,17 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   }
 
   const { coinType, name, symbol, decimals, logoUrl, poolKey, poolKeys, quote, major } = poolCoin;
-  const [{ trading, liveScreen }, search] = await Promise.all([requestLaunchFlags(), searchParams]);
+  const search = await searchParams;
   const controls = parseChartControls(search ?? {}, DEFAULT_CHART_CONTROLS);
   return (
-    <LiveScreen enabled={liveScreen}><LegacyCoinScreen
+    <LegacyCoinScreen
       coinType={coinType} name={name} symbol={symbol} logoUrl={logoUrl} decimals={decimals} poolKey={poolKey} poolKeys={poolKeys} quote={quote} major={major}
-      chart={<PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} />}
-      trade={trading ? <GraduatedCoinTrade coinType={coinType} name={name} symbol={symbol} decimals={decimals} iconUrl={logoUrl} /> : null}
+      chart={<Suspense fallback={<CompactChartLoading controls={controls} />}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></Suspense>}
+      trade={trading ? <Suspense fallback={<SkeletonLine label="Loading trading" />}><GraduatedCoinTrade coinType={coinType} name={name} symbol={symbol} decimals={decimals} iconUrl={logoUrl} /></Suspense> : null}
       legacy={poolCoin.category === "Legacy"}
       verified={poolCoin.category === "Legacy" && poolCoin.verifiedTeam}
       verifiedCommunity={"verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity}
-    /></LiveScreen>
+    />
   );
 }
 
@@ -271,6 +285,7 @@ async function renderLaunchCoin(
   page: LaunchCoinPage,
   { browserMarket, explorer, details, verifiedTeam }: Omit<CoinPageTransfer, "read">,
   searchParams: SearchParams | undefined,
+  flags: Flags,
   timing: Readonly<{ started: number; canonicalWaitMs: number }>,
 ) {
   // The curve and venue rails mount in the execution slot's `trade` contract,
@@ -280,7 +295,7 @@ async function renderLaunchCoin(
   // Complete migration mounts in its `migration` contract while MigrationReady.
   // They need a released, connected deployment; until then each says why
   // nothing can be signed.
-  const [flags, requestHeaders, requestCookies, query] = await Promise.all([requestLaunchFlags(), headers(), cookies(), searchParams]);
+  const [requestHeaders, requestCookies, query] = await Promise.all([headers(), cookies(), searchParams]);
   const config = webConfig();
   const tradeAvailability = serverTradeAvailability(config, flags.trading);
   const connection = {
@@ -322,7 +337,7 @@ async function renderLaunchCoin(
     : undefined;
   const initialChart = chartRead?.then(({ entry }) => entry);
   const initialActivity = market
-    ? readActivityPage(launchId, listStart(launchId, anchor), market).catch(() => undefined)
+    ? readActivityPage(launchId, listStart(launchId, anchor), market, activityFees).catch(() => undefined)
     : undefined;
   // Keep the shared USD rate seeded for the price headline and chart; each market slot streams on its own.
   const quoteStarted = performance.now();
@@ -336,19 +351,24 @@ async function renderLaunchCoin(
       quoteSeeded: quoteRate !== null,
     }, chart, chartRead);
   }
-  const slots = coinTerminalSlots(page, actions, browserMarket, {
+  const slots = coinScreenSlots(page, actions, browserMarket, {
     chartControls: typeof chart === "string" ? requestedControls : chart.initialControls, initialChart, initialActivity, activity: { explorer, anchor }, theses: THESES, quoteLabel: "", compact: true,
   });
-  const execution = <CoinTradeExecution key={launchId} page={page} availability={tradeAvailability} connection={connection}>{slots.execution}</CoinTradeExecution>;
+  // Only an unverified launch is guaranteed to have a wholly inert execution slot.
+  // Show its reason immediately. No action may render outside the signer boundary.
+  const fallback = page.availability.kind === "unverified" ? slots.execution : <SkeletonLine label="Loading trading" />;
+  const execution = <Suspense key={launchId} fallback={fallback}>
+    <CoinTradeExecution page={page} availability={tradeAvailability} connection={connection}>{slots.execution}</CoinTradeExecution>
+  </Suspense>;
   const refreshMs = refreshIntervalMs(page);
   // The live screen loads once and listens; its timer rests while the stream listens on a healthy read.
   const healthy = refreshMs === HEALTHY_REFRESH_MS && page.confirmed && browserMarket !== null;
   return (
-    <LiveScreen enabled={flags.liveScreen}>
+    <>
       <HydrationBoundary state={quoteRate ?? undefined}>
         <BondingCoinScreen robinhoodPreview={canExpand(page, config.robinhoodPreview)} creator={creator} page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
       </HydrationBoundary>
       <CoinLive launchId={launchId} coinType={identity.coinType} tradable={page.tradable} refreshMs={refreshMs} restWhileListening={flags.liveScreen && healthy} />
-    </LiveScreen>
+    </>
   );
 }

@@ -97,6 +97,12 @@ import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
+import { VestedWallets } from "../../blast-ui/blocks/coin/vested-wallets.ts";
+import { lockedRecipients } from "#web/lib/vesting/directory.ts";
+import { useDirectory, useReleaseClock } from "../../vesting/use-directory.ts";
+import { useActiveWallet } from "../use-active-wallet.ts";
+import { PendingPanel } from "../../blast-ui/PendingPanel.tsx";
+import { CoinVestingSummary, CoinSchedules } from "../../blast-ui/blocks/vesting/CoinVesting.tsx";
 import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
 import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
@@ -288,13 +294,17 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
 }
 
 /** The pool headline and the daily shortcut use the same repriced Home row. */
-function PoolTerminal({ price, streamed, streamJoining, returns, ...panel }: Readonly<{
+function PoolTerminal({ price, venue, streamed, streamJoining, returns, ...panel }: Readonly<{
+  venue?: string;
   price: Parameters<typeof MarketPrice>[0] & { coinType: string | null };
   streamed: LiveCoinStats | null; streamJoining: boolean;
 }> & Omit<Parameters<typeof CoinTerminal>[0], "price">) {
   const read = price.read?.price != null ? price.read : null;
   const changeBps = useHomeDayChange(price.coinType, streamed, price.units, read, streamJoining);
-  return <CoinTerminal {...panel} price={<MarketPrice {...price} changeBps={changeBps} />}
+  return <CoinTerminal {...panel} price={<>
+      {venue && !read && <span className={styles.emptyVenue}><DexIdentity venue={venue} size={18} /></span>}
+      <MarketPrice {...price} changeBps={changeBps} />
+    </>}
     returns={{ ...returns, "24h": changeBps ?? undefined }} />;
 }
 
@@ -1268,6 +1278,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean;
 }>) {
   const graduated = legacy && !major;
+  const venue = major ? undefined : poolKey.split(":")[0];
   const quoteKey = quote.coinType === SUI_COIN_TYPE ? "sui" : quote.coinType === USDC_COIN_TYPE ? "usdc" : quote.coinType;
   const units = {
     coinType, symbol, iconUrl: logoUrl, memeDecimals: decimals,
@@ -1288,7 +1299,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
           <div className={styles.market}>
             <ChartMarketCapSupply value={homeMarket.supply}>
-              <PoolTerminal streamed={live.stats} streamJoining={live.joining}
+              <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, units, read: price, tradeId: price?.price != null && !price.quiet ? price.cursor : null,
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
@@ -1298,12 +1309,12 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                   <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>
                 </SectionBoundary>}
                 overview={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
-                  volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
-                activity={<Card title="Trades">
-                  <SectionBoundary subject="trades" key={poolKeys.join()}>
-                    <IndexedPoolTrades trades={trades} units={units} />
-                  </SectionBoundary>
-                </Card>}
+                  volumeFigure={homeMarket.volume} timing={homeMarket} venue={venue} />}
+                activity={<CoinTradingActivity coin holders={null} defaultTab="trades"
+                  trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} />}
+                  holderSummary={open => <CoinVesting coinType={coinType} open={open} />}
+                  vestings={<CoinVesting coinType={coinType} />}
+                />}
               />
             </ChartMarketCapSupply>
           </div>
@@ -1354,6 +1365,8 @@ function TradingActivity({ page, coinType, slots, slot, anchored }: Readonly<{
 }>) {
   return <CoinTradingActivity coin key={page.launchId}
     holders={slot("holders")}
+    holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} open={open}>{holders}</CoinVesting> : undefined}
+    vestings={coinType ? <CoinVesting coinType={coinType} /> : null}
     top={coinType ? <CoinTopTraders coinType={coinType} /> : null}
     trades={slots.activity}
     /*
@@ -1424,4 +1437,25 @@ function BondPreview({ children }: Readonly<{ children: ReactNode }>) {
   return <Publish value={setValue}><Confirm value={setChecked}>
     <Preview value={value}><Validated value={checked === value ? checked : null}>{children}</Validated></Preview>
   </Confirm></Publish>;
+}
+
+function CoinVesting({ coinType, open, children }: Readonly<{ coinType: string; open?: () => void; children?: ReactNode }>) {
+  const read = useDirectory(coinType);
+  const rows = read.data?.pages.flatMap(page => page.schedules) ?? [];
+  const now = useReleaseClock(rows, read.dataUpdatedAt, open ? "amounts" : "list");
+  const active = useActiveWallet(!open);
+  const figures = { rows, now, partial: !!read.hasNextPage, aggregate: read.data?.pages[0]?.aggregate };
+  if (open) return <VestedWallets.Provider value={lockedRecipients(read.isError ? [] : rows, now)}>
+    {!read.isError && <CoinVestingSummary {...figures} open={open} />}
+    {children}
+  </VestedWallets.Provider>;
+  if (read.isError && !read.isFetchNextPageError) return <EmptyState title="Vestings unavailable" action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
+  if (read.isPending) return <PendingPanel label="Loading vestings" />;
+  if (!rows.length) return <EmptyState title="No Blast vestings" />;
+  return <>
+    <CoinSchedules {...figures} wallet={active.isError ? null : active.wallet?.address ?? null} />
+    {read.hasNextPage && <KitButton size="lg" loading={read.isFetchingNextPage} loadingLabel="Loading schedules" onClick={() => void read.fetchNextPage()}>
+      {read.isFetchNextPageError ? "Retry loading more" : "Load more"}
+    </KitButton>}
+  </>;
 }

@@ -7,6 +7,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import { headerChange, headerDollars } from "../../../header-figures.ts";
 import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
@@ -156,7 +158,7 @@ export type HeaderStart = Readonly<{
   unpriced?: boolean;
 }>;
 
-/** The header as Home draws it: the live buy on the left, money (balance, ⚡ Preset), then you. */
+/** The header as Home draws it: the live buy on the left, portfolio and balances, then you. */
 export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, corner, unpriced = false }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
   const [menu, setMenu] = useState(menuOpen);
@@ -192,7 +194,7 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
     setTimeout(() => setPending(null), 1500);
   };
   const money = signedIn ? <>
-    <DesktopBalance onWallet={() => undefined}
+    <DesktopBalance onWallet={() => undefined} {...exampleBalance(who, total, shownToday, unpriced)}
       portfolio={who === "unavailable" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, unpriced, ...popover("portfolio") })} />
     {preset}
     <AddressPill />
@@ -202,6 +204,7 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
       <DesktopHeader buy={shownBuy} money={who === "loading" ? null : money} onSignIn={() => undefined}
         account={signedIn ? {
           menu: ACCOUNT_MENU,
+          onQuickBuySettings: () => setOpen("preset"),
           menuOpen: menu,
           onMenuOpenChange: setMenu,
           onLogOut: () => undefined,
@@ -212,6 +215,20 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
       <DesktopHotkeys hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("shortcuts") }} />
     </>
   );
+}
+
+function exampleBalance(who: HeaderStart["who"], total: string | null, move: DesktopMove | null, unpriced: boolean) {
+  const unknown = { value: null, today: null };
+  if (total === HIDDEN_AMOUNT) return { header: { value: total, today: null }, tokens: null };
+  if (who === "unavailable") return { header: unknown, tokens: { SUI: "—", USDC: "—" } };
+  const zero = { SUI: "0", USDC: "0" };
+  if (who === "empty") return { header: { value: "$0", today: null }, tokens: zero };
+  const value = headerDollars(total === null ? null : Number(total.replace(/[$,]/g, "")));
+  const pct = move ? Number(move.amount.replace(/[%,]/g, "")) * (move.dir === "down" ? -1 : 1) : undefined;
+  return {
+    header: { value, today: headerChange(pct), hasUnpricedAssets: unpriced && total !== null },
+    tokens: total === BOARD_TOTAL ? { SUI: "140", USDC: "1,930" } : zero,
+  };
 }
 
 function exampleHoldings(total: string | null): readonly DesktopPortfolioCoin[] {

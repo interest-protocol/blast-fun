@@ -32,6 +32,7 @@ export type HomeOptions = {
   theme?: "dark" | "light";
   signedIn?: boolean;
   explorer?: SocialExplorer;
+  transactionDelay?: boolean;
   holdWalletIdentity?: Promise<void>;
   /**
    * Signer reads answer a wallet the account does not list (a stale account or signer read). With
@@ -327,11 +328,11 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     });
   }
 
-  if (options.explorer) {
+  if (options.explorer || options.transactionDelay !== undefined) {
     await context.route(`${APP_ORIGIN}/api/social/me/settings`, async (route) => {
       const response = await fetch(`${STUB_URL}/api/social/me/settings`, { headers: { cookie: `__Host-blast_wallet=${VIEWER.sessionToken}` } });
       assert.equal(response.status, 200);
-      await route.fulfill({ json: { ...await response.json(), explorer: options.explorer } });
+      await route.fulfill({ json: { ...await response.json(), ...(options.explorer && { explorer: options.explorer }), withdrawal_undo: options.transactionDelay } });
     });
   }
 

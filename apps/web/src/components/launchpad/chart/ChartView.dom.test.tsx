@@ -665,7 +665,12 @@ test("Coin keeps range controls usable while history changes and clears the skel
   ));
   try {
     await render(false);
+    assert.ok(container.querySelector("[data-empty-history]"));
+    assert.equal(container.querySelector("[data-coin-returns]"), null);
+    assert.match(container.textContent!, /No chart history yet/);
+    await render(true);
     const strip = container.querySelector("[data-coin-returns]")!;
+    assert.match(strip.querySelector('[data-return-window="all"]')!.getAttribute("aria-label")!, /Launch/);
     for (const range of ["7d", "24h", "6h"]) {
       const tile = strip.querySelector<HTMLButtonElement>(`[data-return-window="${range}"]`)!;
       await act(async () => { tile.focus(); tile.click(); });
@@ -678,7 +683,7 @@ test("Coin keeps range controls usable while history changes and clears the skel
     }
     await render(false);
     assert.equal(container.querySelector("[data-chart-skeleton]"), null);
-    assert.match(container.textContent!, /Waiting for the first trade/);
+    assert.match(container.textContent!, /No trades in this range/);
   } finally {
     await act(async () => root.unmount());
     container.remove();

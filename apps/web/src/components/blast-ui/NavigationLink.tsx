@@ -3,7 +3,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
 import { isHomePath } from "./nav.ts";
-import { useRouteFeedback } from "./RouteFeedback.tsx";
+import { useCoinIntent, useRouteFeedback, type CoinPreview } from "./RouteFeedback.tsx";
 import { useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 
 /** With a label, marks the text it wraps; without one, marks its link for the shared pressed style in `globals.css`. */
@@ -21,10 +21,12 @@ export function NavPending({ label, children }: Readonly<{ label?: string; child
 /** Keep Next's normal link navigation while reporting the click outside the route. */
 export function RouteLink({
   href,
+  destinationSymbol,
+  destinationCoin,
   onClick,
   onNavigate,
   ...props
-}: ComponentProps<typeof Link>) {
+}: ComponentProps<typeof Link> & { destinationSymbol?: string; destinationCoin?: CoinPreview }) {
   const begin = useRouteFeedback();
   const pointerLink = useRef<HTMLAnchorElement | null>(null);
 
@@ -45,7 +47,7 @@ export function RouteLink({
         const link = pointerLink.current;
         if (link && link === document.activeElement && href.startsWith("/coin/") &&
           isHomePath(window.location.pathname) && link.closest("[data-list-row]")) link.blur();
-        begin?.(href);
+        begin?.(href, destinationSymbol, destinationCoin);
       }}
     />
   );
@@ -88,29 +90,39 @@ export function PrimaryLink({
 /** Detail lists prefetch only the link targeted by pointer, keyboard or touch. */
 export function IntentLink({
   children,
+  onPointerEnter,
   onMouseEnter,
   onPointerUp,
   onFocus,
   ...props
-}: Omit<ComponentProps<typeof Link>, "prefetch">) {
+}: Omit<ComponentProps<typeof RouteLink>, "prefetch">) {
+  // Touch generates mouse/focus events too. Starting a route prefetch there races the
+  // actual tap. Warm only shared chart code on real hover or keyboard focus.
+  const warmCoinChart = useCoinIntent();
+  const coin = props.destinationCoin && typeof props.href === "string" && props.href.startsWith("/coin/");
   // A live ticker can replace the coin without remounting this link.
   const [activeHref, setActiveHref] = useState<typeof props.href | null>(null);
   return (
     <RouteLink
       {...props}
-      prefetch={activeHref === props.href ? null : false}
+      prefetch={!coin && activeHref === props.href ? null : false}
+      onPointerEnter={(event) => {
+        onPointerEnter?.(event);
+        if (coin && !event.defaultPrevented && event.pointerType === "mouse") warmCoinChart?.();
+      }}
       onMouseEnter={(event) => {
         onMouseEnter?.(event);
-        setActiveHref(props.href);
+        if (!coin) setActiveHref(props.href);
       }}
       onPointerUp={(event) => {
         onPointerUp?.(event);
         // Touch scrolling delivers pointercancel. Never prefetch every row crossed by a swipe.
-        if (!event.defaultPrevented && event.pointerType === "touch" && event.isPrimary) setActiveHref(props.href);
+        if (!coin && !event.defaultPrevented && event.pointerType === "touch" && event.isPrimary) setActiveHref(props.href);
       }}
       onFocus={(event) => {
         onFocus?.(event);
-        setActiveHref(props.href);
+        if (!coin) setActiveHref(props.href);
+        else if (!event.defaultPrevented && event.currentTarget.matches(":focus-visible")) warmCoinChart?.();
       }}
     >
       {children}

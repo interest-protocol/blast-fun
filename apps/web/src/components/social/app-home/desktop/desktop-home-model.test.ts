@@ -231,6 +231,14 @@ test("a held coin shows its value, cost and gain, or hides them", () => {
   assert.equal(portfolioCoinOf({ ...COIN, pnl_usd: null, pnl_multiple: null, value_usd: null }, false).value, "");
 });
 
+test("rounded dollars or a rounded multiple keep the direction of a small return", () => {
+  const gain = (usd: string, multiple: string) => portfolioCoinOf({ ...COIN, value_usd: COIN.basis_usd, pnl_usd: usd, pnl_multiple: multiple }, false).gain;
+  assert.deepEqual(gain("-0.00", "0.5350"), { amount: "<$0.01", dir: "down", pct: "−46.5%" });
+  assert.deepEqual(gain("0.00", "1.0001"), { amount: "<$0.01", dir: "up", pct: "+<0.1%" });
+  assert.deepEqual(gain("-0.01", "1.0000"), { amount: "$0.01", dir: "down", pct: "−<0.1%" });
+  assert.deepEqual(gain("0.00", "1.0000"), { amount: "$0.00", dir: "flat", pct: "0.0%" });
+});
+
 test("an unpriced asset keeps the priced subtotal and the reported 24-hour move", () => {
   const summary = { total_usd: null, known_value_usd: 226.77, unpriced_assets: true as const, today: { usd: -2.29, pct: -1 } };
   assert.deepEqual(balanceFigures({ status: "ready", summary }, false), {

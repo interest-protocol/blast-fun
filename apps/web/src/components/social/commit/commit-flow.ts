@@ -1,3 +1,4 @@
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
@@ -192,6 +193,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   // being readable, and a sale can close, while the dialog is open.
   if (blockers.length > 0) return { status: "blocked", reasons: blockers };
 
+  if (!await beforeTransaction("Commit", deps.api.signal)) return notSigned({ status: "unsigned", reason: "rejected" });
   const { signer } = deps;
   deps.onPhase?.("preparing");
   // The server builds the commit for the account's Blast wallet: it holds the

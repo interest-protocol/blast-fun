@@ -1,5 +1,6 @@
 "use client";
 
+import { transactionDelayEnabled } from "#web/components/social/transaction-delay.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { AudioMenu } from "#web/components/blast-ui/AudioMenu.tsx";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
@@ -69,6 +70,7 @@ export type SettingsViewProps = Readonly<{
   onNotification(key: NotificationPreferenceKey, on: boolean): void;
   onCelebrate(on: boolean): void;
   onBuyAlerts(on: boolean): void;
+  onTransactionDelay(on: boolean): void;
   onBlastConfirmation(on: boolean): void;
   onPrivate(on: boolean): void;
   onPublicPortfolio(on: boolean): void;
@@ -376,6 +378,14 @@ function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProp
           <span aria-hidden="true" className={clsx(styles.skeleton, styles.fieldSize)} />
         ) : (
           <ExplorerControl onChange={props.onExplorer} value={props.explorer} />
+        )}
+      </div>
+      <div className={clsx(styles.row, styles.tall)}>
+        <Text sub={COPY.transactionDelay.sub} title={COPY.transactionDelay.title} />
+        {busy ? <span aria-hidden="true" className={clsx(styles.skeleton, styles.switchSize)} /> : (
+          <AccountOnly props={props}>
+            {(settings) => <Switch label={COPY.transactionDelay.title} on={transactionDelayEnabled(settings)} onChange={props.onTransactionDelay} busy={false} />}
+          </AccountOnly>
         )}
       </div>
       <div className={clsx(styles.row, styles.tall)}>

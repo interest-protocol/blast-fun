@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import { JSDOM } from "jsdom";
 import sharp from "sharp";
 import { cloneElement, isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
+import { prerender } from "react-dom/static";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
@@ -45,6 +46,8 @@ const SALE_ID = `0x${"24".repeat(32)}`;
 const UNAVAILABLE_SALE_ID = `0x${"42".repeat(32)}`;
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    // Match the App Router. Plain Node resolves next/dynamic to the Pages Router.
+    if (specifier === "next/dynamic") return { shortCircuit: true, url: import.meta.resolve("next/dist/shared/lib/app-dynamic.js") };
     if (specifier === "next/headers")
       return {
         shortCircuit: true,
@@ -143,7 +146,8 @@ before(async () => {
   const route = await import("#web/app/(app)/(social)/coin/[coinKey]/page.tsx");
   generateMetadata = route.generateMetadata;
   CoinPage = async input => {
-    const page = await route.default(input);
+    const frame = await route.default(input);
+    const page = await (frame.props as { children: Promise<ReactElement> }).children;
     if (page.type !== Suspense) return page;
     // Inspect the resolved terminal. Routing failures must reject before this boundary.
     const { children, fallback } = page.props as { children: Promise<typeof page>; fallback: ReactElement };
@@ -185,6 +189,17 @@ async function pageStatus(launchId: string): Promise<number | null> {
   }
 }
 
+test("navigation can load the live screen code before the coin resolves, without committing a success fallback", { timeout: 5000 }, async () => {
+  const { default: route } = await import("./page.tsx");
+  const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
+  const pending = Promise.withResolvers<{ coinKey: string }>();
+  const frame = await route({ params: pending.promise });
+  assert.equal(frame.type, LiveScreen);
+  const screen = (frame.props as { children: Promise<ReactElement> }).children;
+  pending.resolve({ coinKey: "not-a-launch" });
+  await assert.rejects(screen, error => isHTTPAccessFallbackError(error) && getAccessFallbackHTTPStatus(error) === 404);
+});
+
 test("malformed, unknown and foreign launch IDs answer 404 from the page itself, before any slot", async () => {
   for (const id of ["not-a-launch", "0x2%3", COIN_FIXTURE.launchId.toUpperCase(), "0x2", COIN_FIXTURE.unknownLaunchId, FOREIGN_OBJECT_ID]) {
     assert.equal(await pageStatus(id), 404, id);
@@ -202,7 +217,8 @@ test("the same launch URL renders every lifecycle as one page", async () => {
     assert.ok(terminal && live);
     assert.equal(live.props.launchId, COIN_FIXTURE.launchId);
     assert.equal(live.props.tradable, false, `${lifecycle}: indexed data cannot enable signing without a released deployment`);
-    assert.ok(terminal.props.market && terminal.props.overview && terminal.props.execution);
+    assert.ok(terminal.props.chart && terminal.props.activity && terminal.props.execution);
+    for (const key of ["market", "overview", "discovery"]) assert.equal(terminal.props[key], null);
   }
   const meta = await generateMetadata(params(COIN_FIXTURE.launchId));
   const canonical = `/coin/${encodeURIComponent(COIN_FIXTURE.coinType)}`;
@@ -280,13 +296,27 @@ test("a short coin type opens an ordinary coin and an unknown type returns 404",
   assert.equal(await pageStatus("0x2::sui::UNKNOWN"), 404);
 });
 
+// Read complete SSR output, including lazy chart and ticket boundaries, without
+// depending on the order in which the modules happened to load in earlier tests.
+async function settledHtml(element: ReactNode) {
+  const { prelude } = await prerender(element);
+  // A completed stream can still contain placement scripts that a static JSDOM
+  // fragment cannot run. Resolve the imports, then inspect the settled tree.
+  await new Response(prelude).text();
+  return renderToStaticMarkup(element);
+}
+
+async function settledMarkup(element: ReactNode) {
+  return JSDOM.fragment(await settledHtml(element));
+}
+
 test("OurBlastBot renders the inline swap with no open sheet before market data arrives", async () => {
   const coinType = "0x577a8addf60a34d4c705914ad066a3b28c3fc40d365ed0d9dfc408f29b4725d3::blast::BLAST";
   const previous = process.env.BLAST_TRADING_ENABLED;
   process.env.BLAST_TRADING_ENABLED = "true";
   try {
     const input = params(encodeURIComponent(coinType));
-    const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(input)));
+    const dom = await settledMarkup(await CoinPage(input));
     assert.equal(dom.querySelector("h1 button")?.getAttribute("aria-label"), "$BLAST. OurBlastBot. Show the full name");
     assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$BLAST");
     // How Blast built the coin is not something a trader decides on: no version badge.
@@ -294,7 +324,10 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     assert.equal(dom.querySelector('.status[data-tone="live"]')?.textContent, "Graduated");
     assert.match(dom.querySelector('aside[id="coin-trade"]')?.textContent ?? "", /Buy \$BLAST.*You pay.*You get/);
     assert.match(dom.querySelector('[aria-label="Market overview"]')?.textContent ?? "", /DEXBluefin/);
-    assert.equal(dom.querySelector('[role="dialog"], [aria-label="Trading activity"]'), null);
+    assert.equal(dom.querySelector('[role="dialog"]'), null);
+    const tabs = dom.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]');
+    assert.deepEqual([...tabs].map(tab => tab.textContent), ["Trades", "Vestings"]);
+    assert.equal(tabs[0]?.getAttribute("aria-selected"), "true");
     const tradeDetails = [...dom.querySelectorAll("#coin-trade button")].find((button) => button.textContent === "Trade details");
     assert.equal(tradeDetails?.getAttribute("aria-expanded"), "false", "details start collapsed before the first quote");
     const costs = dom.querySelector('#coin-trade [aria-label="Trade costs"]');
@@ -343,7 +376,7 @@ function marketDexName(dom: DocumentFragment) {
 test("all four legacy coin pages show the known deployer helmet, shared chart and their DEX", async () => {
   const expected = ["MANIFEST/Bluefin", "Blast Wheels/Bluefin", "OurBlastBot/Bluefin", "Trench Helmet/Cetus"];
   const actual = await Promise.all(BLAST_V1_COINS.map(async ({ coinType, name, symbol }) => {
-    const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));
+    const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
     const chart = dom.querySelector('section[aria-label="Price chart"]');
     const interval = chart?.querySelector('button[aria-label^="Chart range and interval"]');
     assert.equal(interval?.textContent, "15m");
@@ -367,7 +400,7 @@ test("all four legacy coin pages show the known deployer helmet, shared chart an
 
 test("FAITH shows the community mark and a Cetus chart without a deployer badge", async () => {
   const coinType = "0x965c6cb391f2e240cea5f43a10de3495004c78c057d4c233159205c40c7e03e3::faith::FAITH";
-  const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));
+  const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
   const heading = dom.querySelector("h1");
   assert.equal(heading?.querySelector(".ticker")?.textContent, "$FAITH");
   assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
@@ -378,7 +411,7 @@ test("FAITH shows the community mark and a Cetus chart without a deployer badge"
 
 test("JustOneSui has a Cetus chart and is marked as a verified community", async () => {
   const coinType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
-  const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));
+  const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
   const heading = dom.querySelector("h1");
   assert.match(heading?.textContent ?? "", /Just One Sui\$ONE/);
   assert.ok(dom.querySelector('button[aria-label="Coin ONE · 0xaaff…2cb5. Copy full coin address"]'));
@@ -393,7 +426,8 @@ test("WP2: the server reads keyed blast-infra; the browser's market slots are ha
   const element = (await CoinPage(params(COIN_FIXTURE.launchId))) as ReactElement<{ children: ReactElement[] }>;
   const terminal = terminalOf<Record<string, ReactElement<Record<string, unknown>>>>(element);
   // The header's indexed facts came from the keyed fixture (it refuses a request without the key).
-  const header = renderToStaticMarkup(terminal.props.market).replace(/<[^>]+>/g, " ");
+  const { CoinHeader } = await import("#web/components/launchpad/coin/CoinHeader.tsx");
+  const header = renderToStaticMarkup(<CoinHeader page={screenOf(element).props.page} />).replace(/<[^>]+>/g, " ");
   assert.match(header, /Indexed holders\s+\d/, header.slice(0, 400));
   for (const slot of ["chart", "holders", "activity"] as const) {
     const props = JSON.stringify(terminal.props[slot].props, (_, value) => (typeof value === "bigint" ? String(value) : value));
@@ -431,8 +465,10 @@ test("a MigrationReady launch on a supported route renders the public Complete m
   Object.assign(fixture.state, { indexed: "migration_ready", fresh: "migration_ready", infra: "ok", venue: "ok" });
   try {
     const element = (await CoinPage(params(COIN_FIXTURE.launchId))) as ReactElement<{ children: ReactElement[] }>;
-    const terminal = terminalOf<{ execution: ReactElement<{ actions?: CoinActionSlots }> }>(element);
-    const execution = terminal!.props.execution as ReactElement<{ children: ReactElement<{ actions?: CoinActionSlots }> }>;
+    type ActionSlot = ReactElement<{ actions?: CoinActionSlots }>;
+    type Ticket = ReactElement<{ children: ActionSlot }>;
+    const terminal = terminalOf<{ execution: ReactElement<{ children: Ticket }> }>(element);
+    const execution = terminal.props.execution.props.children;
     const migration = execution.props.children.props.actions?.migration;
     assert.ok(migration, "the page wires the migration slot");
     const slot = migration({
@@ -450,8 +486,10 @@ test("indexed lifecycle data never enables execution before the launch can be re
   for (const lifecycle of ["opening_round", "live", "migration_ready", "migrated"] as const) {
     Object.assign(fixture.state, {indexed: lifecycle, fresh: lifecycle});
     const element = await CoinPage(params(COIN_FIXTURE.launchId)) as ReactElement<{children: ReactElement<{execution: ReactNode}>[]}>;
-    const slot = terminalOf<{execution: ReactNode}>(element).props.execution as ReactElement<{actions?: CoinActionSlots}>;
-    const html = renderToStaticMarkup(cloneElement(slot, {actions: {...slot.props.actions, migration: undefined}}));
+    const execution = terminalOf<{execution: ReactElement}>(element).props.execution;
+    // Check both the non-interactive first frame and the fully streamed execution slot.
+    assert.match(renderToStaticMarkup(execution), /data-availability="unverified"/);
+    const html = await settledHtml(execution);
     assert.match(html, /data-availability="unverified"/);
     assert.match(html, /Nothing can be signed until the launch object can be read/);
     assert.doesNotMatch(html, /<button(?![^>]*disabled)[^>]*>(Buy|Sell|Review|Join)/);

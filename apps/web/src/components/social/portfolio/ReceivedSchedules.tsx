@@ -12,8 +12,8 @@ import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { displayVestingAmount } from "#web/components/vesting/amount-display.ts";
-import { scheduleState } from "#web/components/vesting/detail-schedule.ts";
+import { displayVestingAmount } from "#web/lib/vesting/amount-display.ts";
+import { scheduleState } from "#web/lib/vesting/detail-schedule.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSocialViewer } from "../SignInGate.tsx";
@@ -31,25 +31,7 @@ const TITLE = { receiving: "Schedules paying you", created: "Schedules you creat
 /** Read the signer's existing schedules only when the portfolio found one. Actions stay on the schedule detail. */
 export function ReceivedSchedules({ nowMs, hasSchedule, hidden, scope }: Readonly<{ nowMs: number; hasSchedule: boolean; hidden: boolean; scope?: string }>) {
   const [filter, setFilter] = useState<ScheduleFilter>("receiving");
-  const viewer = useSocialViewer();
-  const client = useAppQueryClient();
-  const read = useQuery({
-    queryKey: ["blast", "me", "vesting", scope],
-    enabled: !!scope && hasSchedule && viewer.signedIn && !viewer.sessionPending,
-    queryFn: async () => {
-      const result = await callSocialApi(
-        { getAccessToken: viewer.getAccessToken ?? (async () => null) },
-        "/api/social/me/vesting",
-        { method: "GET" },
-        walletVestingSchedulesSchema,
-      );
-      const body = unwrapApiResult(result);
-      if (body.wallet !== scope) throw new Error("Schedule wallet changed");
-      return body;
-    },
-    staleTime: 30_000,
-  }, client);
-
+  const read = useWalletSchedules(scope, hasSchedule);
   if (!hasSchedule) return null;
   const schedules = !read.isError && read.data ? scheduleRows(read.data, filter) : undefined;
   return <section aria-labelledby="pf-received" className={styles.claimsPart}>
@@ -83,4 +65,27 @@ function ScheduleRow({ schedule, nowMs, hidden, direction }: Readonly<{ directio
       </span>
     </Link>
   </div>;
+}
+
+export function useWalletSchedules(scope?: string, hasSchedule = true) {
+  const viewer = useSocialViewer();
+  const client = useAppQueryClient();
+  return useQuery({
+    queryKey: ["blast", "me", "vesting", scope],
+    enabled: !!scope && hasSchedule && viewer.signedIn && !viewer.sessionPending,
+    queryFn: async () => {
+      const result = await callSocialApi(
+        { getAccessToken: viewer.getAccessToken ?? (async () => null) },
+        "/api/social/me/vesting",
+        { method: "GET" },
+        walletVestingSchedulesSchema,
+      );
+      const body = unwrapApiResult(result);
+      if (body.wallet !== scope) throw new Error("Schedule wallet changed");
+      return body;
+    },
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: 120_000,
+  }, client);
 }

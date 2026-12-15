@@ -95,6 +95,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
             onAccountMenuOpen?.();
           }
         },
+        onQuickBuySettings: () => run("openQuickBuy"),
         onLogOut: logOut,
       } : null}
       accountState={viewer.signingOut ? "loading" : accountState}

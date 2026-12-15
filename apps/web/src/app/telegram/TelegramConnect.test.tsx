@@ -9,7 +9,7 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { TelegramConnect } = await import("./TelegramConnect.tsx");
-const { telegramClient } = await import("./client.ts");
+const { telegramClient } = await import("#web/components/telegram/client.ts");
 
 const challenge = "84a28d7e-41f2-4c43-b30d-7c5023122694";
 const grant = "0f27bc3a-98ad-4297-88bf-73ffee1cf0fa";

@@ -115,6 +115,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/health", ["GET", "HEAD"]],
   ["/api/launchpad/theses", ["GET", "HEAD", "POST"]],
   ["/api/vesting/:scheduleId", ["GET", "HEAD"]],
+  ["/api/vesting", ["GET"]],
   ["/api/gate", ["GET"]],
   ["/api/feedback", ["POST"]],
 ]);

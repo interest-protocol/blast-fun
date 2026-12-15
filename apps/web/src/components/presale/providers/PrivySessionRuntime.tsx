@@ -1,7 +1,7 @@
 "use client";
 
 import { MAYAN_BRIDGE_NETWORKS } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
-import { SUPPORTED_CHAINS, useConnectWallet, useLogin, useLoginWithOAuth, usePrivy, useUser, useWallets, type PrivyClientConfig } from "@privy-io/react-auth";
+import { SUPPORTED_CHAINS, useConnectWallet, useLogin, useLoginWithOAuth, usePrivy, useUpdateWallet, useUser, useWallets, type PrivyClientConfig } from "@privy-io/react-auth";
 import { openVerifiedSuiRecovery } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { useCreateWallet, useExportWallet, useSignRawHash } from "@privy-io/react-auth/extended-chains";
 import { toSolanaWalletConnectors, useSignMessage, useSignTransaction, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
@@ -9,6 +9,7 @@ import { getWallets, type Wallets } from "@wallet-standard/app";
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PrivyAuthProvider } from "#web/components/auth/PrivyAuthProvider.tsx";
 import type { PrivyLoginListener, PrivyRuntime, PrivySourceWallets as SourceWallets } from "#web/components/auth/privy-session.ts";
+import { consumeWalletClick } from "#web/components/auth/wallet-click.ts";
 import { EnableWallets } from "#web/components/auth/privy-wallet-picker.ts";
 import { useIsDark } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { mayanRpc } from "#web/components/social/bridge/bridge-config.ts";
@@ -99,9 +100,10 @@ function PrivySessionBridge({ start, emit }: Pick<PrivySessionRuntimeProps, "sta
   const { signRawHash } = useSignRawHash();
   const { exportWallet } = useExportWallet();
   const { refreshUser } = useUser();
-  const latest = useRef({ privy, enableWallets, login, initOAuth, createWallet, signRawHash, exportWallet, refreshUser });
+  const { updateWallet } = useUpdateWallet();
+  const latest = useRef({ privy, enableWallets, login, initOAuth, createWallet, signRawHash, exportWallet, refreshUser, updateWallet });
   useEffect(() => {
-    latest.current = { privy, enableWallets, login, initOAuth, createWallet, signRawHash, exportWallet, refreshUser };
+    latest.current = { privy, enableWallets, login, initOAuth, createWallet, signRawHash, exportWallet, refreshUser, updateWallet };
   });
   // Stable actions: readers keep their callbacks while Privy re-renders.
   const [actions] = useState(() => ({
@@ -111,6 +113,32 @@ function PrivySessionBridge({ start, emit }: Pick<PrivySessionRuntimeProps, "sta
     initOAuth: (...args: Parameters<PrivyRuntime["initOAuth"]>) => latest.current.initOAuth(...args),
     createWallet: (...args: Parameters<PrivyRuntime["createWallet"]>) => latest.current.createWallet(...args),
     refreshUser: () => latest.current.refreshUser(),
+    setTelegramSigner: async (...[click, displayed, signal]: Parameters<NonNullable<PrivyRuntime["setTelegramSigner"]>>) => {
+      consumeWalletClick(click);
+      const userId = latest.current.privy.user?.id;
+      function active() {
+        signal.throwIfAborted();
+        const current = latest.current;
+        if (window.location.origin !== "https://dev.blast.fun" || window.location.pathname !== "/telegram" ||
+            !current.privy.authenticated || !userId || current.privy.user?.id !== userId) throw Error("Session changed");
+        return current;
+      }
+      active();
+      const snapshot = structuredClone(displayed);
+      const action = snapshot.offlineAuto?.enabled ? "remove" : "enable";
+      const button = click.target instanceof Element && click.target.closest("button");
+      if (!button || button.disabled || button.dataset.telegramSigner !== action ||
+          button.dataset.telegramAmount !== undefined || button.dataset.telegramMaxAmount !== undefined) throw Error("Approval required");
+      const approval = button.dataset.telegramApproval;
+      const { changeSigner, signerApproval } = await loadTelegramSigner();
+      if (!approval || approval !== signerApproval(snapshot)) throw Error("Approval changed");
+      return changeSigner(snapshot, signal, {
+        user: () => active().privy.user,
+        refreshUser: () => active().refreshUser(),
+        getAccessToken: () => active().privy.getAccessToken(),
+        updateWallet: (id, input) => active().updateWallet(id, input),
+      });
+    },
     openSuiRecovery: (...args: Parameters<PrivyRuntime["openSuiRecovery"]>) =>
       openVerifiedSuiRecovery(...args, {
         activeUserId: () => latest.current.privy.authenticated ? latest.current.privy.user?.id : undefined,
@@ -163,4 +191,8 @@ function matchesDiscoveredWallets(connectors: ReturnType<typeof toSolanaWalletCo
   }
   const detected = connectors.get().filter((connector) => connector.walletBranding.id !== "walletconnect_solana");
   return detected.length === eligible.size && detected.every(({ wallet }) => eligible.get(wallet.name) === wallet);
+}
+
+function loadTelegramSigner() {
+  return import("#web/components/telegram/offline-auto.ts");
 }

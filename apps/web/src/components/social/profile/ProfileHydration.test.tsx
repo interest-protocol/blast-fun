@@ -26,7 +26,10 @@ const profile = { callsign: "kai", display_name: "Kai", avatar_url: null, x_hand
 const router = { bfcacheId: "hydration-test", push() {}, replace() {}, refresh() {}, prefetch() {}, back() {}, forward() {} };
 
 test("session restoration goes from the shared skeleton directly to owner controls and Created, then fills crew and counts", async (t) => {
-  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  t.mock.method(globalThis, "fetch", (input: RequestInfo | URL) =>
+    String(input).includes("/api/social/profiles/kai?include_bio=1")
+      ? Promise.resolve(Response.json({ ...profile, portfolio_public: false, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } }))
+      : new Promise<Response>(() => {}));
   const client = createTestQueryClient();
   client.setQueryData(queryKeys.me.presales(true), { created: [], positions: [], watchlist: [], coins: [], vestings: [] });
   const address = "0x" + "a".repeat(64);
@@ -72,7 +75,7 @@ test("session restoration goes from the shared skeleton directly to owner contro
   const actions = [...container.querySelectorAll("button")].map((button) => button.textContent);
   assert.ok(actions.includes("Edit"), `the owner's own actions: ${actions.join(", ")}`);
   assert.ok(actions.includes("Share"));
-  assert.equal(container.querySelector('[role="tab"][aria-selected="true"]')!.textContent, "Positions");
+  assert.equal(container.querySelector('[role="tab"][aria-selected="true"]')!.textContent, "Portfolio");
   assert.equal(container.querySelector('[data-gated="sign-in"]'), null);
   await act(async () => {
     client.setQueryData(summary, { ...snapshot, coins: null });
@@ -91,6 +94,30 @@ test("session restoration goes from the shared skeleton directly to owner contro
   assert.match(container.textContent ?? "", /−\$170.00/);
   assert.ok([...container.querySelectorAll("summary")].some(title => title.textContent === "PnL by coin"));
   assert.equal(client.getQueryState(queryKeys.me.presales()), undefined);
+  async function visibility(privacy: "private" | "public", public_portfolio: boolean) {
+    await act(async () => {
+      client.setQueryData(queryKeys.me.settings("kai"), { privacy, public_portfolio });
+      await new Promise(resolve => setTimeout(resolve, 10));
+    });
+  }
+  await visibility("private", true);
+  assert.match(container.textContent ?? "", /Private account/);
+  await visibility("public", false);
+  assert.match(container.textContent ?? "", /Portfolio hidden/);
+  const action = (label: string) => [...container.querySelectorAll("button")].find(button => button.textContent === label);
+  const preview = action("View as public");
+  assert.ok(preview);
+  await act(async () => preview.click());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); });
+  assert.match(container.textContent ?? "", /Kai/);
+  assert.doesNotMatch(container.textContent ?? "", /KSTL|Sell|Created|Edit|PnL/);
+  assert.equal(container.querySelector("#profile-link-history"), null);
+  const exit = action("Exit preview");
+  assert.ok(exit);
+  await act(async () => exit.click());
+  assert.equal(container.querySelector("#profile-link-profile")?.getAttribute("aria-current"), "page");
+  await visibility("public", true);
+  assert.match(container.textContent ?? "", /Portfolio public/);
   const presales = container.querySelector<HTMLButtonElement>("#profile-tab-presales");
   assert.ok(presales);
   await act(async () => { presales.click(); await import("#web/app/(app)/(social)/crew/_profile/ProfilePresales.tsx"); });
@@ -99,8 +126,12 @@ test("session restoration goes from the shared skeleton directly to owner contro
   await act(async () => created.click());
   assert.equal(client.getQueryState(queryKeys.me.presales())?.fetchStatus, "fetching");
   assert.equal(client.getQueryState(queryKeys.me.accountHistory(address)), undefined);
-  const history = container.querySelector<HTMLButtonElement>("#profile-tab-history");
+  const history = container.querySelector<HTMLAnchorElement>("#profile-link-history");
   assert.ok(history);
-  await act(async () => history.click());
+  await act(async () => {
+    history.click();
+    await import("#web/app/(app)/(social)/crew/_profile/ProfileHistory.tsx");
+  });
+  assert.equal(history.getAttribute("aria-current"), "page");
   assert.equal(client.getQueryState(queryKeys.me.accountHistory(address))?.fetchStatus, "fetching");
 });

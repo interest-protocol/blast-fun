@@ -16,18 +16,18 @@ const examples: KitExample[] = [
     height: 64,
     render: () => (
       <HeaderWalletPreview value={{ address: "0xce40263c426e4f8a7f7a0fd8b31051fc79fbc2daba326e274f7e42ab9fdde147" }}>
-        <DesktopHeader account={null} accountState="loading" buy={null} switchingWallet money={<DesktopMoneySkeleton switching preset="2 SUI" />} />
+        <DesktopHeader account={null} accountState="loading" buy={null} switchingWallet money={<DesktopMoneySkeleton switching />} />
       </HeaderWalletPreview>
     ),
   },
   {
     id: "desktop-header-switching-cached",
-    title: "Switching wallets, recent balance",
+    title: "Switching wallets, cached amounts withheld",
     frame: "desktop",
     height: 64,
     render: () => (
       <HeaderWalletPreview value={{ address: "0xce40263c426e4f8a7f7a0fd8b31051fc79fbc2daba326e274f7e42ab9fdde147", sui: "42500000000" }}>
-        <DesktopHeader account={null} accountState="loading" buy={null} switchingWallet money={<DesktopMoneySkeleton switching preset="2 SUI" />} />
+        <DesktopHeader account={null} accountState="loading" buy={null} switchingWallet money={<DesktopMoneySkeleton switching />} />
       </HeaderWalletPreview>
     ),
   },
@@ -44,7 +44,7 @@ const examples: KitExample[] = [
   },
   {
     id: "phone-header-switching-cached",
-    title: "Switching wallets, recent balance",
+    title: "Switching wallets, cached amounts withheld",
     frame: "phone",
     height: 60,
     render: () => (

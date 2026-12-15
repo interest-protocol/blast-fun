@@ -1,3 +1,4 @@
+import { expireUnusedCreation } from "./expire-creation.ts";
 import { testClient } from "../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -131,6 +132,12 @@ test(
         const executor = executeHarness({
           executions: new PostgresSponsorExecutions(db),
         });
+        const store = new PostgresSponsorExecutions(db);
+        const attempt = { sponsor_reservation_id: reserved.reservation_id, digest, sender };
+        const later = new Date(reserved.expires_at_ms + 1);
+        assert.equal(await expireUnusedCreation(store, DID, attempt, CLOCK), false);
+        assert.equal(await expireUnusedCreation(store, OTHER_DID, attempt, later), false);
+        assert.equal(await expireUnusedCreation(store, DID, { ...attempt, digest: "wrong" }, later), false);
         const { signature } = await wallet.signTransaction(bytes);
         assert.equal(
           (
@@ -165,6 +172,7 @@ test(
           ).status,
           200,
         );
+        assert.equal(await expireUnusedCreation(store, DID, attempt, later), false);
         assert.equal(executor.pool.state.submissions.length, 1);
         assert.equal(executor.consumed(), 1);
         assert.equal(
@@ -177,6 +185,19 @@ test(
           "executed",
         );
       }
+      const unused = new Transaction();
+      unused.moveCall({ target: `${VESTING_PACKAGE}::blast_fun_linear_vesting::create` });
+      const grant = await sponsor.sponsor({
+        intent: "vesting", presaleId: null, caller: { kind: "privy", did: DID }, sender,
+        kindBytes: await unused.build({ onlyTransactionKind: true }), ip: "203.0.113.9",
+      });
+      const store = new PostgresSponsorExecutions(db);
+      const receipt = { sponsor_reservation_id: grant.reservation_id, sender,
+        digest: TransactionDataBuilder.getDigestFromBytes(fromBase64(grant.transaction_bytes)) };
+      const later = new Date(grant.expires_at_ms + 1);
+      assert.equal(await expireUnusedCreation(store, DID, receipt, later), true);
+      assert.equal(await expireUnusedCreation(store, DID, receipt, later), true);
+      assert.equal(await store.submit(grant.reservation_id, DID, CLOCK), false);
     } finally {
       await db.end();
     }

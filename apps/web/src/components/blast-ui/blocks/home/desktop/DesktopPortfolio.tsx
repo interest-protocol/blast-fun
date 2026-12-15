@@ -11,9 +11,9 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PanelRightIcon, PieIcon } from "../../../Icons.tsx";
+import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PieIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
-import type { PayCoin } from "../../../kit/icons-coin.tsx";
+import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { BackIcon } from "../../../kit/icons-overlay.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
@@ -24,7 +24,8 @@ import { QuickBuy, type QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import { T3 } from "../../../motion-tokens.ts";
-import { UNAVAILABLE_AMOUNT_LABEL, UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
+import type { PhoneWallet } from "../phone/PhoneHeader.tsx";
+import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
 import { blastUiRoot } from "../../../use-shell-prefs.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
@@ -71,7 +72,7 @@ export type DesktopPortfolioCoin = Readonly<{
   gainMissing?: Readonly<{ text?: string; note?: string }>;
   /**
    * The one-tap buy: "Quick buy 2 SUI of Stone Cut", in flight, or not possible (no amount, no
-   * funds). `amount` and `coin` put what it spends on the button, as the board does ("⚡ 5 ⬡").
+   * funds). `amount` and `coin` put what it spends on the button, as the board does ("⚡ Buy 5 SUI").
    * Left out for the wallet's own SUI and USDC: they are cash, so that row swaps instead.
    */
   buy?: Readonly<{ label: string; amount?: string; coin?: PayCoin; busy?: boolean; disabled?: boolean; signs?: boolean; tip?: QuickBuyTip }>;
@@ -89,7 +90,7 @@ export type DesktopPortfolioProps = Readonly<{
   today: DesktopMove | null;
   /** The same move in dollars ("$26.41", no sign), for the drawer's headline; null while unknown. */
   todayUsd?: string | null;
-  /** Balances are read and the total is $0: the header pill becomes a pink Deposit. */
+  /** All balances are known and the portfolio is empty. */
   empty?: boolean;
   /** Presale funds counted in the total but not in the coin rows. */
   presaleFunds?: string;
@@ -141,28 +142,28 @@ function todaySaid(today: DesktopMove | null, usd?: string | null): string {
 export type DesktopBalanceProps = Readonly<{
   /** Signed in with holdings available. Null: still loading (`loading`), or no valuation available. */
   portfolio: DesktopPortfolioProps | null;
+  header: PhoneWallet;
+  tokens: Readonly<Record<PayCoin, string>> | null;
   loading?: boolean;
   /** Opens the wallet dialog: the fallback when there is no total to show. */
   onWallet: () => void;
 }>;
 
-/**
- * The header's money pill: the portfolio total with its 24-hour move. Press it, or its key, and the
- * portfolio slides in from the right over a faded page. At $0 it is a pink Deposit instead, the one
- * move a new trader needs. While the total loads, a stand-in of the same width holds its place.
- */
-export function DesktopBalance({ portfolio, loading = false, onWallet }: DesktopBalanceProps) {
+/** One portfolio trigger for every verified balance, including zero. */
+export function DesktopBalance({ portfolio, header, tokens, loading = false, onWallet }: DesktopBalanceProps) {
   const [own, setOwn] = useState(false);
   const pill = useRef<HTMLButtonElement>(null);
   const container = usePortalContainer();
   const isOpen = Boolean(portfolio && (portfolio.open ?? own));
   useSideDrawerFlag(isOpen);
-  const viaDepositRef = usePageReset(isOpen, portfolio?.page ?? null, portfolio?.onPage);
+  usePageReset(isOpen, portfolio?.page ?? null, portfolio?.onPage);
   if (!portfolio) {
     if (loading) return <span aria-hidden="true" className={clsx("k-sk k-sk-visual", styles.pillSkeleton)} data-header-balance="loading" />;
     return (
       <HoverTip say={UNAVAILABLE_NOTE}>
-        <KitButton aria-label={`${UNAVAILABLE_AMOUNT_LABEL} Open wallet.`} data-header-balance="unavailable" onClick={onWallet} size="sm" variant="line">{UNAVAILABLE_USD}*</KitButton>
+        <KitButton aria-label={`${UNAVAILABLE_NOTE} ${holdingsLabel(header, tokens)} Open wallet.`} className={styles.pill} data-header-balance="unavailable" onClick={onWallet} size="sm" variant="line">
+          <BalanceFace header={header} tokens={tokens} />
+        </KitButton>
       </HoverTip>
     );
   }
@@ -172,32 +173,20 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
     portfolio.onOpenChange?.(open);
   };
   // A closed drawer forgets its page once it has slid away, so the next open shows your coins.
-  // A Deposit whose open the parent declined must not keep the next open on Deposit.
   const settled = (open: boolean) => {
-    if (!open) viaDepositRef.current = false;
     if (!open && portfolio.page) portfolio.onPage(null);
     portfolio.onOpenChangeComplete?.(open);
-  };
-  // At $0 the pill opens the drawer straight on Deposit.
-  const deposit = () => {
-    viaDepositRef.current = true;
-    portfolio.onPage("deposit");
-    setOpen(true);
   };
   return (
     // The drawer portals to the Blast UI root, so it covers the window and not the header.
     <Dialog.Root onOpenChange={setOpen} onOpenChangeComplete={settled} open={shown}>
-      {portfolio.empty ? (
-        <KitButton aria-expanded={shown} aria-haspopup="dialog" className={styles.deposit} data-header-balance="empty" icon={<ArrowDownIcon />} onClick={deposit} ref={pill} size="sm" variant="primary">
-          Deposit
-        </KitButton>
-      ) : (
-        <HoverTip say={portfolio.total === null ? UNAVAILABLE_NOTE : portfolio.hasUnpricedAssets ? UNPRICED_NOTE : "Open portfolio"}>
-          <Dialog.Trigger {...pillName(portfolio, shown)} className={clsx("k-chip num", styles.pill)} data-header-balance="ready" ref={pill}>
-            <BalanceFace portfolio={portfolio} />
-          </Dialog.Trigger>
-        </HoverTip>
-      )}
+      <HoverTip say={portfolio.total === null ? UNAVAILABLE_NOTE : portfolio.hasUnpricedAssets ? UNPRICED_NOTE : "Open portfolio"}>
+        <Dialog.Trigger aria-keyshortcuts={portfolio.hotkey ? keyShortcuts(portfolio.hotkey) : undefined}
+          aria-label={`Portfolio ${balanceSaid(portfolio)} ${holdingsLabel(header, tokens)} ${shown ? "Close" : "Open"} portfolio.`}
+          className={clsx("k-chip num", styles.pill)} data-header-balance={portfolio.empty ? "empty" : "ready"} ref={pill}>
+          <BalanceFace header={header} tokens={tokens} today={portfolio.today} />
+        </Dialog.Trigger>
+      </HoverTip>
       <Dialog.Portal container={container} ref={focusModal}>
         <Dialog.Backdrop className={clsx("k-scrim fixed", scrimStyles.scrim)} data-kit="" />
         <Drawer finalFocus={pill} onClose={() => setOpen(false)} portfolio={portfolio} />
@@ -219,24 +208,17 @@ function useSideDrawerFlag(open: boolean): void {
   }, [open]);
 }
 
-/**
- * Every open starts on your coins, unless the $0 Deposit pill sent it to Deposit. A reopen during the exit's
- * slide never reaches `settled`, so the open itself drops a left-over page.
- * Returns the flag the $0 Deposit pill sets so its own open keeps Deposit.
- */
-function usePageReset(open: boolean, page: WalletTab | null, onPage: ((next: WalletTab | null) => void) | undefined): React.RefObject<boolean> {
-  const viaDepositRef = useRef(false);
+/** A reopen during the exit slide skips settled. Clear the previous page on that open. */
+function usePageReset(open: boolean, page: WalletTab | null, onPage: ((next: WalletTab | null) => void) | undefined): void {
   const was = useRef(open);
   const latest = useRef({ page, onPage });
   useLayoutEffect(() => {
     latest.current = { page, onPage };
   });
   useLayoutEffect(() => {
-    if (open && !was.current && !viaDepositRef.current && latest.current.page) latest.current.onPage?.(null);
-    if (open) viaDepositRef.current = false;
+    if (open && !was.current && latest.current.page) latest.current.onPage?.(null);
     was.current = open;
   }, [open]);
-  return viaDepositRef;
 }
 
 function balanceSaid({ total, today, todayUsd, hasUnpricedAssets }: DesktopPortfolioProps) {
@@ -245,31 +227,34 @@ function balanceSaid({ total, today, todayUsd, hasUnpricedAssets }: DesktopPortf
   return `${total ?? "value unavailable"}${todaySaid(today, todayUsd)}${note}`;
 }
 
-function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
-  const { hotkey } = portfolio;
-  return {
-    "aria-keyshortcuts": hotkey ? keyShortcuts(hotkey) : undefined,
-    "aria-label": `${portfolio.total === null ? UNAVAILABLE_AMOUNT_LABEL : `Portfolio ${balanceSaid(portfolio)}`} ${shown ? "Close" : "Open"} portfolio.`,
-  };
+type Tokens = DesktopBalanceProps["tokens"];
+
+function holdingsLabel(header: PhoneWallet, tokens: Tokens) {
+  if (!tokens) return "Balances hidden.";
+  const describe = (value: string) => value === "—" ? "unavailable" : value === "<1" ? "less than one" : value;
+  const change = header.today ? "" : "24h change unavailable. ";
+  return `${change}SUI balance ${describe(tokens.SUI)}, USDC balance ${describe(tokens.USDC)}.`;
 }
 
-/** An unknown valuation is marked with an asterisk and never triggers Deposit. */
-function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
-  const { total, today } = portfolio;
-  const [whole, cents] = splitCents(total ?? UNAVAILABLE_USD);
+function BalanceFace({ header, tokens, today }: Readonly<{ header: PhoneWallet; tokens: Tokens; today?: DesktopMove | null }>) {
   const amount = useRef<HTMLSpanElement>(null);
-  useFeedbackReveal(whole, amount);
+  useFeedbackReveal(header.value ?? "", amount);
   return (
     <>
-      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents}>{cents}</small>{total === null || portfolio.hasUnpricedAssets ? "*" : null}</span>
-      {today ? (
-        <span aria-hidden="true" className={clsx("k-delta num", styles.move)} data-dir={today.dir} data-fx={flash(today)}>
-          {ARROW[today.dir]} {today.amount}
+      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{header.value ?? "—"}{header.hasUnpricedAssets ? "*" : null}</span>
+      {tokens ? <>
+        <span aria-hidden="true" className={clsx("k-delta num", styles.move)} data-dir={header.today?.dir} data-fx={today ? flash(today) : undefined}>
+          {header.today?.text ?? "—%"}
         </span>
-      ) : total === null || total === HIDDEN_AMOUNT ? null : (
-        <span aria-hidden="true" className={clsx("k-delta num", styles.move)}>—%</span>
-      )}
-      <PanelRightIcon className={styles.panel} paneClassName={styles.pane} />
+        <span className={styles.tokens} aria-hidden="true">
+          {(["SUI", "USDC"] as const).map((coin) => (
+            <span className={styles.token} key={coin}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- Local pay coin mark. */}
+              <img alt="" height={16} width={16} src={PAY_COIN_ICON[coin]} />{tokens[coin]}
+            </span>
+          ))}
+        </span>
+      </> : null}
     </>
   );
 }

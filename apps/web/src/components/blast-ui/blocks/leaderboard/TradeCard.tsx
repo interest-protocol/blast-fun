@@ -1,3 +1,4 @@
+import { saveCard } from "../../save-card.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { confirmedNameQuery } from "./name-query";
@@ -19,33 +20,6 @@ import { Helmet } from "./art";
 import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { money, type Player } from "./scores";
 
-async function save(node: SVGSVGElement, signal: AbortSignal, share = false) {
-  const image = new Image();
-  image.src =
-    "data:image/svg+xml;charset=utf-8," +
-    encodeURIComponent(new XMLSerializer().serializeToString(node));
-  await image.decode();
-  if (signal.aborted) return;
-  const canvas = document.createElement("canvas");
-  canvas.width = 1200;
-  canvas.height = 840;
-  canvas.getContext("2d")!.drawImage(image, 0, 0, 1200, 840);
-  if (share) {
-    const png = await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(Error("PNG unavailable")))),
-    );
-    if (signal.aborted) return;
-    const files = [new File([png], "blast-trade.png", { type: "image/png" })];
-    if (navigator.canShare?.({ files })) {
-      await navigator.share({ files });
-      return;
-    }
-  }
-  const a = document.createElement("a");
-  a.download = "blast-trade.png";
-  a.href = canvas.toDataURL();
-  a.click();
-}
 export function TradeCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
   const iconClip = useId(),
     shade = useId(),
@@ -335,7 +309,7 @@ function ExportActions({
           onClick={() => {
             fail(false);
             if (art.current && grant.current)
-              save(art.current, grant.current.signal).catch(() => fail(true));
+              saveCard(art.current, "blast-trade.png", grant.current.signal).catch(() => fail(true));
           }}
         >
           Download
@@ -383,7 +357,7 @@ function ExportActions({
             onClick={() => {
               fail(false);
               if (art.current && grant.current)
-                save(art.current, grant.current.signal, true).catch((e) => {
+                saveCard(art.current, "blast-trade.png", grant.current.signal, true).catch((e) => {
                   if (e.name !== "AbortError") fail(true);
                 });
             }}

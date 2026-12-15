@@ -1,5 +1,6 @@
 "use client";
 
+import { transactionDelayEnabled } from "#web/components/social/transaction-delay.ts";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -31,24 +32,24 @@ import { useWalletSuiName } from "../../account-wallets.ts";
 import { BridgePanel } from "../bridge/index.ts";
 import { useBalancesContext } from "../../coins/balances.tsx";
 import { walletCoinViews, type WalletCoinView } from "../../coins/coin-model.ts";
-import { qrMatrix } from "../../coins/qr.ts";
+import { qrMatrix } from "#web/lib/qr.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
 import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
 import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "../../coins/withdraw-attempt.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
-import { walletIdentityScope, walletQuery } from "../../queries.ts";
+import { settingsQuery, walletIdentityScope, walletQuery } from "../../queries.ts";
 import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
 import { useSocialAccount } from "../../use-social-account.ts";
-import { useWalletWithdraw, type WithdrawSendResult, type WithdrawSent } from "./use-wallet-withdraw.ts";
+import { useWalletWithdraw, type WithdrawalPreference, type WithdrawSendResult, type WithdrawSent } from "./use-wallet-withdraw.ts";
 import { qrPath } from "./wallet-model.ts";
 import { closeWallet, showWallet, useWallet, type WalletPlace, type WalletView } from "./wallet-store.ts";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 const PENDING = "Still confirming. Press again to check; it won’t send twice.";
 
-// Opening Withdraw warms the transaction code during amount entry and the Undo window.
+// Opening Withdraw warms the transaction code during amount entry.
 // A failed warmup must not prevent a fresh attempt at send time.
 const loadWithdrawal = () => Promise.all([import("../../coins/withdraw-flow.ts"), import("../../sponsored-transaction.ts")]);
 
@@ -162,7 +163,7 @@ function needsWalletAddress(view: WalletView, frame: WalletHostProps["frame"]) {
 
 function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; portfolio: PortfolioWalletProps | null; view: WalletView }>) {
   const viewer = useSocialViewer();
-  const { refresh: refreshAccount } = useSocialAccount();
+  const { account, status: accountStatus, refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();
   const balances = useBalancesContext();
   const { explorer } = useDevicePrefs();
@@ -252,7 +253,24 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
     if (closing) closeWallet(place);
   };
 
-  const withdraw = useWalletWithdraw({ active: active && view === "withdraw", coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent });
+  const withdrawing = active && view === "withdraw";
+  const settings = useQuery({
+    ...settingsQuery(getAccessToken, account?.account_id),
+    enabled: withdrawing && !!account,
+  });
+  // Resolve the account choice alongside the wallet. A failed read is not an opt-out.
+  const withdrawalPreference = (): WithdrawalPreference => {
+    if (accountStatus === "error") return { status: "error", retry: refreshAccount };
+    if (accountStatus !== "ready") return { status: "pending" };
+    if (!account) return { status: "ready" };
+    if (settings.isError) return { status: "error", retry: () => { void settings.refetch(); } };
+    if (!settings.data) return { status: "pending" };
+    return { status: "ready", undoAccount: transactionDelayEnabled(settings.data) ? account.account_id : undefined };
+  };
+  const withdraw = useWalletWithdraw({
+    active: withdrawing, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent,
+    preference: withdrawalPreference(),
+  });
 
   const tab: WalletTab = view === null || view === "wallet" ? "deposit" : view;
   const close = () => closeWallet(place);

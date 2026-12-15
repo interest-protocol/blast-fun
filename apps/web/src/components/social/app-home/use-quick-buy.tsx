@@ -42,7 +42,7 @@ function warmCurveBuy() {
   void loadRunner().catch(() => undefined);
 }
 
-/** Only an affordable, signing row with a known balance warms its own route on intent. */
+/** Only an affordable, signing row with a known balance can preload its route code. */
 export function quickBuyPill(buy: RowBuy | null) {
   if (!buy || !buy.pill.enough || buy.pill.held == null || !buy.pill.signs) return buy?.pill ?? null;
   return { ...buy.pill, onIntent: buy.route === "curve" ? warmCurveBuy : warmTrade };

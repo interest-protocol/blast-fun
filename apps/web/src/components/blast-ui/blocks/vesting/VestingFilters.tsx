@@ -1,0 +1,47 @@
+"use client";
+
+import { useState } from "react";
+import { Chip } from "../../kit/Chip.tsx";
+import { IconButton } from "../../kit/IconButton.tsx";
+import { FieldGroup, SelectField, TextField } from "../../kit/FormFields.tsx";
+import { SearchIcon } from "../../kit/icons.tsx";
+import { CloseIcon } from "../../kit/icons-overlay.tsx";
+import { UnderlineTabs } from "../../kit/UnderlineTabs.tsx";
+import styles from "./VestingList.module.css";
+
+const tabs = ["All", "Next 7d", "Canceled"] as const;
+const locks = ["All", "Irrevocable", "Cancelable"] as const;
+export type VestingTab = typeof tabs[number];
+export type LockFilter = typeof locks[number];
+
+export function VestingFilters({ tab, lock, dev, query, counts, more, onTab, onLock, onDev, onSearch }: Readonly<{
+  tab: VestingTab; lock: LockFilter; dev: boolean; query: string; more: boolean;
+  counts: Record<VestingTab, number>; onTab: (tab: VestingTab) => void; onLock: (lock: LockFilter) => void;
+  onDev: (dev: boolean) => void; onSearch: (query: string) => void;
+}>) {
+  const [draft, setDraft] = useState(query);
+  const count = (value: VestingTab) => counts[value] > 999 ? "999+" : counts[value] + (more ? "+" : "");
+  return <div className={styles.filters}>
+    <UnderlineTabs label="Schedule filter" tabs={tabs} tab={tab} onTab={onTab}
+      names={{ All: "All · " + count("All"), "Next 7d": "Next 7d · " + count("Next 7d"), Canceled: "Canceled · " + count("Canceled") }} />
+    <form role="search" className={styles.search} onSubmit={event => {
+      event.preventDefault();
+      onSearch(draft.trim());
+    }}>
+      <FieldGroup size="lg">
+        <IconButton type="submit" aria-label="Search vestings" size="lg" tone="plain" square><SearchIcon /></IconButton>
+        <TextField aria-label="Ticker, coin type, wallet or schedule ID" placeholder="Coin, wallet or schedule"
+          value={draft} onChange={event => setDraft(event.currentTarget.value)} maxLength={512} enterKeyHint="search" />
+        {(draft || query) && <IconButton type="button" aria-label="Clear search" size="lg" tone="plain" square
+          onClick={() => { setDraft(""); onSearch(""); }}><CloseIcon /></IconButton>}
+      </FieldGroup>
+    </form>
+    <div className={styles.options}>
+      <SelectField aria-label="Lock type" size="lg" disabled={tab === "Canceled"} value={lock}
+        onChange={event => onLock(locks.find(item => item === event.target.value) ?? "All")}>
+        {locks.map(value => <option key={value} value={value}>{value === "All" ? "Any lock" : value}</option>)}
+      </SelectField>
+      <Chip pressed={dev} aria-label="DEV as creator or recipient" onClick={() => onDev(!dev)}>DEV</Chip>
+    </div>
+  </div>;
+}

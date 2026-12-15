@@ -1,13 +1,14 @@
 "use client";
 
 import clsx from "clsx";
-import { useId, type MouseEventHandler, type ReactNode } from "react";
+import { idleCode } from "../idle-code.ts";
+import { useEffect, useId, type MouseEventHandler, type ReactNode } from "react";
 
 import { LoadingIndicator } from "../LoadingIndicator.tsx";
 import { kitSlots } from "./board-slots.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
-import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
+import { BOLT_PATH, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
 import { useQuickBuyWait } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
@@ -17,15 +18,15 @@ export type QuickBuyTip = HoverTipWords;
 
 export type QuickBuyProps = Readonly<{
   /**
-   * `phone`: the phone row's button (`m-qb`), the amount then the pay coin's icon, pinned to the
+   * `phone`: the phone row's button (`m-qb`), the amount then the pay coin's symbol, pinned to the
    * row's right edge inside an `m-qbw` wrapper. `phone-post`: stays beside the share action
    * with either Buy or an amount and coin. `desktop`: the bolt, the amount, then the pay
-   * coin's icon when `coin` is set.
+   * coin's symbol when `coin` is set.
    */
   form: "phone-card" | "phone" | "phone-post" | "desktop";
   /** The amount one tap spends, as shown ("10"). Omit for the Posts tab's "Buy" button (`hp-qb`). */
   amount?: string;
-  /** The coin it pays with; its icon follows the amount (always on the phone). */
+  /** The coin it pays with; its symbol follows the amount (always on the phone). */
   coin?: PayCoin;
   /** What the tap does, spoken in full, e.g. "Quick buy 10 SUI of Paper Moon". */
   label: string;
@@ -60,6 +61,7 @@ const AMOUNT_BUTTON_VARIANTS = {
 export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, belowQuote, onClick, onIntent }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
   const warm = wait || disabled || busy ? undefined : onIntent;
+  useEffect(() => signs && warm ? idleCode(warm) : undefined, [signs, warm]);
   const { shown, title, description, hint } = useQuickBuyTip(form, label, tip, wait);
   const button = (
     <ActionButton onFocus={warm} onPointerEnter={warm} focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
@@ -100,11 +102,7 @@ function CardAmount({ amount, coin, busy }: Pick<QuickBuyProps, "amount" | "coin
   const [whole, fraction] = amount?.split(".") ?? [];
   return <span><LoadingIndicator label="Buying" loading={busy}><span className={styles.amount}>
     Buy {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
-    {coin === "SUI" ? (
-      // A local static mark with a fixed paint size.
-      // eslint-disable-next-line @next/next/no-img-element
-      <img alt="" className={styles.payIcon} height={12} src={PAY_COIN_ICON.SUI} width={12} />
-    ) : coin}
+    {coin}
   </span></LoadingIndicator></span>;
 }
 
@@ -128,19 +126,13 @@ function PostContent({ form }: Readonly<{ form: QuickBuyProps["form"] }>) {
   );
 }
 
-/** A row's button: the bolt on desktop, the amount, then the pay coin's icon (SUI by default on the phone; on the phone row's small pill a 12px icon). */
+/** Keep the exact preset and currency visible on the action. */
 function AmountContent({ form, amount, coin }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin }>) {
   const pay = coin ?? (form === "phone" ? "SUI" : undefined);
-  const size = form === "desktop" ? 14 : 12;
   return (
     <>
       {form === "desktop" ? <Bolt /> : null}
-      <span>{form === "phone" ? `Buy ${amount}` : amount}</span>
-      {pay ? (
-        // A local static icon at a fixed size.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img alt={form === "desktop" ? pay : ""} className={styles.coin} decoding="async" height={size} loading="lazy" src={PAY_COIN_ICON[pay]} width={size} />
-      ) : null}
+      <span>{amount ? `Buy ${amount}${pay ? ` ${pay}` : ""}` : "Buy"}</span>
     </>
   );
 }

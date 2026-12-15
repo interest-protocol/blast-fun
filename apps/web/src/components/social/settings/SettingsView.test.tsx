@@ -47,6 +47,7 @@ function view(props: Partial<SettingsViewProps> = {}): string {
       onPublicPortfolio={noop}
       onRetry={noop}
       onSignIn={noop}
+      onTransactionDelay={noop}
       onBlastConfirmation={noop}
       settings={SETTINGS}
       wallets={WALLETS}
@@ -73,6 +74,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
     ["People you follow", "true"],
     ["Graduations", "true"],
     ["Celebrations", "true"],
+    ["Transaction delay", "false"],
     ["Confirm Blast mode trades", "false"],
     ["Public portfolio", "false"],
     ["Private account", "false"],
@@ -235,6 +237,14 @@ test("OA-24: the link sheet's monogram is the gate's `.wmono`: 24px, radius 7, c
   assert.doesNotMatch(css, /\.mark\b/, "no coin-mark box is left");
 });
 
+test("the transaction delay is off without an explicit account opt-in, independent of trade confirmation", () => {
+  assert.match(view({ settings: { ...SETTINGS, blast_mode_confirm_actions: true } }), /aria-checked="false" aria-label="Transaction delay"/);
+  assert.match(view({ settings: { ...SETTINGS, withdrawal_undo: true } }), /aria-checked="true" aria-label="Transaction delay"/);
+  for (const mode of ["visitor", "loading", "error", "no-account"] as const) {
+    assert.doesNotMatch(view({ mode, settings: null }), /aria-label="Transaction delay"/);
+  }
+});
+
 test("account Settings offers optional Blast Mode confirmation and never shows an unknown read as off", () => {
   assert.match(view(), /aria-checked="false" aria-label="Confirm Blast mode trades"/);
   assert.match(view({ settings: { ...SETTINGS, blast_mode_confirm_actions: true } }), /aria-checked="true" aria-label="Confirm Blast mode trades"/);
@@ -258,9 +268,9 @@ test("failed account settings never invent notification or privacy switch values
   assert.match(html, /Your privacy preference could not load/);
   assert.match(html, /Your portfolio visibility could not load/);
   // Every switch whose stored value failed to load says so rather than
-  // showing a default: the two notification switches and the four device and
+  // showing a default: the two notification switches and the five transaction and
   // privacy rows. An exact count, so a switch that starts inventing a value
   // is a failure here instead of passing a floor.
-  assert.equal((html.match(/Unavailable/g) ?? []).length, 6);
+  assert.equal((html.match(/Unavailable/g) ?? []).length, 7);
   assert.match(html, /Inspect full Blast wallet address/);
 });
