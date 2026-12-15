@@ -5,7 +5,7 @@ import type { useCreateWallet, useSignRawHash } from "@privy-io/react-auth/exten
 import type { useSignMessage, useSignTransaction, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from "react";
 
-import type { LinkStatus } from "#web/app/telegram/client.ts";
+import type { LinkStatus } from "#web/components/telegram/client.ts";
 import type { SuiRecoveryTarget } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import type { WalletMode } from "./privy-wallet-picker.ts";
 

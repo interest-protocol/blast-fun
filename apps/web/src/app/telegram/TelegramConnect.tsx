@@ -5,9 +5,9 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import { startPrivy, usePrivyLoginEvents, usePrivySession } from "#web/components/auth/privy-session.ts";
 import { TelegramPanel, type TelegramStep, type WalletAction, type RecoveryState } from "#web/components/blast-ui/TelegramPanel.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { autoOffer } from "./offline-auto.ts";
+import { autoOffer } from "#web/components/telegram/offline-auto.ts";
 import { approveBuy, buyView, readBuyReceipt, reviewBuy, type OwnerBuy } from "./owner-buy.ts";
-import { linkedAIAccount, telegramClient, type LinkStatus } from "./client.ts";
+import { linkedAIAccount, telegramClient, type LinkStatus } from "#web/components/telegram/client.ts";
 
 export function TelegramConnect({ depositsEnabled = false, existingSessionOnly = false, offlineAutoAllowed = false }: Readonly<{
   depositsEnabled?: boolean;

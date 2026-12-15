@@ -128,7 +128,7 @@ function PrivySessionBridge({ start, emit }: Pick<PrivySessionRuntimeProps, "sta
       const action = snapshot.offlineAuto?.enabled ? "remove" : "enable";
       const button = click.target instanceof Element && click.target.closest("button");
       if (!button || button.disabled || button.dataset.telegramSigner !== action) throw Error("Approval required");
-      const { changeSigner } = await import("#web/app/telegram/offline-auto.ts");
+      const { changeSigner } = await import("#web/components/telegram/offline-auto.ts");
       return changeSigner(snapshot, signal, {
         user: () => active().privy.user,
         refreshUser: () => active().refreshUser(),

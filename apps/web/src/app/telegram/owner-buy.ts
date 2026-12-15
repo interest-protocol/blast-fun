@@ -1,8 +1,8 @@
 import type { PrivyRuntime } from "#web/components/auth/privy-session.ts";
 import { privySuiSigner } from "#web/components/mission-control/privy-sui-wallet.ts";
 import type { BuyView } from "#web/components/blast-ui/TelegramPanel.tsx";
-import { linkedAIAccount, type LinkStatus, type ReviewedAiBuy, type telegramClient } from "./client.ts";
-import { linkedSigner, signReviewedAiBuy } from "./sign-ai-buy.ts";
+import { linkedAIAccount, type LinkStatus, type ReviewedAiBuy, type telegramClient } from "#web/components/telegram/client.ts";
+import { linkedSigner, signReviewedAiBuy } from "#web/components/telegram/sign-ai-buy.ts";
 
 type Client = ReturnType<typeof telegramClient>;
 export type OwnerBuy =

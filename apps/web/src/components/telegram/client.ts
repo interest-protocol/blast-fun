@@ -77,8 +77,8 @@ const status = z.object({
   linked: z.boolean(),
   // An unavailable or malformed wallet must never block disconnect or imply eligibility.
   ownerRecoveryEnabled: z.literal(true).optional().catch(undefined),
-  offlineAuto: offlineAuto.optional().catch(null),
-  offlineAutoRemoved: recoveryTarget.optional().catch(null),
+  offlineAuto: offlineAuto.nullish().catch(null),
+  offlineAutoRemoved: recoveryTarget.nullish().catch(null),
   ownerBuyEnabled: z.literal(true).optional().catch(undefined),
   submittedDigest: socialDigestSchema.optional(),
   telegramId: telegramId.optional().catch(undefined),
