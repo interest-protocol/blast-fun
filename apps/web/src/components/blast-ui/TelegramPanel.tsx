@@ -2,7 +2,6 @@
 
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
-import { compareExact, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { atomsGrouped, shortCoinType } from "@blast/core/web/format.ts";
 import { useEffect, useRef, useState } from "react";
 import { useDevicePrefs } from "./device-prefs.ts";
@@ -271,13 +270,11 @@ function SwapTerms({ terms, coinType }: Pick<AutoControls, "terms" | "coinType">
       </>
     );
   }
-  const cap = exactDecimal(terms.maxAmount);
-  const example = cap && compareExact(cap, { n: 1n, scale: 2 }) >= 0 ? "0.01" : terms.maxAmount;
   return (
     <>
       <div className={styles.row}><strong>Up to {terms.maxAmount} SUI</strong><span>One {symbol} order</span></div>
       <p>Blast swaps exactly the amount you type in your private chat. No website approval.</p>
-      <div className={styles.deposit}>Example command<code>swap {example} SUI to {symbol}</code></div>
+      <div className={styles.deposit}>Telegram command<code>swap &lt;amount&gt; SUI to {symbol}</code></div>
       <div className={styles.row}><span>Fee included</span><strong>Up to {bpsPercent(terms.maxFeeBps)}</strong></div>
       <div className={styles.row}><span>Max slippage</span><strong>{bpsPercent(terms.slippageBps)}</strong></div>
       <div className={styles.row}><span>Gas extra</span><strong>Up to {atomsGrouped(terms.gasBudgetMist, 9)} SUI</strong></div>
@@ -285,8 +282,26 @@ function SwapTerms({ terms, coinType }: Pick<AutoControls, "terms" | "coinType">
   );
 }
 
-function AutoSwap({ approval, terms, coinType, address, expiresAtMs, enabled, revokeOnly, signer, busy, onChange, onRefresh }:
-  AutoControls & Pick<TelegramPanelProps, "busy" | "signer">) {
+type SignerControls = AutoControls & Pick<TelegramPanelProps, "busy" | "signer">;
+
+function SignerAction({ approval, terms, enabled, signer, busy, onChange, onRefresh, unavailable }:
+  SignerControls & { unavailable: boolean }) {
+  if (signer === "uncertain") {
+    return <KitButton block size="lg" disabled={busy || !onRefresh} onClick={onRefresh}>Check signer status</KitButton>;
+  }
+  const enableLabel = terms ? "Enable Auto · " + terms.maxAmount + " SUI max" : "Enable one swap";
+  return (
+    <KitButton
+      block wrap size="xl" variant={enabled ? "default" : "primary"} loading={signer === "pending"}
+      loadingLabel="Checking signer" disabled={busy || !onChange || (!enabled && unavailable)}
+      data-telegram-signer={enabled ? "remove" : "enable"} data-telegram-approval={approval}
+      onClick={(event) => onChange?.(event.nativeEvent)}
+    >{enabled ? "Remove signer" : enableLabel}</KitButton>
+  );
+}
+
+function AutoSwap(props: SignerControls) {
+  const { terms, coinType, address, expiresAtMs, revokeOnly } = props;
   const [expired, setExpired] = useState(() => Date.now() >= expiresAtMs);
   useEffect(() => {
     if (expired) return;
@@ -314,16 +329,7 @@ function AutoSwap({ approval, terms, coinType, address, expiresAtMs, enabled, re
       )}
       <p>{expired ? "Expired" : "Expires"} <time dateTime={expiry}>{expiry.slice(0, 19).replace("T", " ")} UTC</time></p>
       <p>Blast limits the trade. Privy restricts direct transfers and expiry. <strong>A compromised signer could spend the full AI wallet.</strong></p>
-      {signer === "uncertain" ? (
-        <KitButton block size="lg" disabled={busy || !onRefresh} onClick={onRefresh}>Check signer status</KitButton>
-      ) : (
-        <KitButton
-          block wrap size="xl" variant={enabled ? "default" : "primary"} loading={signer === "pending"}
-          loadingLabel="Checking signer" disabled={busy || !onChange || (!enabled && unavailable)}
-          data-telegram-signer={enabled ? "remove" : "enable"} data-telegram-approval={approval}
-          onClick={(event) => onChange?.(event.nativeEvent)}
-        >{enabled ? "Remove signer" : terms ? "Enable Auto · " + terms.maxAmount + " SUI max" : "Enable one swap"}</KitButton>
-      )}
+      <SignerAction {...props} unavailable={unavailable} />
     </section>
   );
 }
