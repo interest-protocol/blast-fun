@@ -19,7 +19,7 @@
 .link span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (hover: hover) { .link:hover { background: var(--chip-hover, var(--line)); } }
 .link:active { transform: scale(.97); }
-.link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.link:focus-visible { outline: 0.125rem solid currentColor; outline-offset: 0.125rem; }
 @media (prefers-reduced-motion: reduce) { .link { transition: none; } .link:active { transform: none; } }
 @media (max-width: 760px) {
   .link[data-page-return="header"] { padding: 0; inline-size: 2.75rem; margin-inline: -.25rem; }
