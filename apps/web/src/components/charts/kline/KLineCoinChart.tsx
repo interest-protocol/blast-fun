@@ -105,7 +105,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const mobile = useMobileChartLayout();
   const coinTrades = useContext(ChartPeopleTrades);
   const bars = useLiveBars(sources, interval, memeDecimals, quoteDecimals, quoteUsd, trade);
-  const { people, signals } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
+  const { people, signals, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const precision = pricePrecision(bars, marketCap ? 0 : 2);
   const dollar = Boolean(quoteUsd);
   const layout = mobile ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
@@ -424,7 +424,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
-        {(people.length > 0 || signals.length > 0) && <PeopleBubbles signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
+        {hasMarkers && <PeopleBubbles signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
     </div>

@@ -121,7 +121,7 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   }, [enabled, showDev, launch, coinTrades, recent, deployer, history, kept]);
   const signals = showDev && launch ? history?.signals ?? NO_EVENTS : NO_EVENTS;
   const people = useMemo(() => trades ? barPeople(trades, bars, own, callsign, interval) : NO_PEOPLE, [trades, bars, own, callsign, interval]);
-  return { people, signals };
+  return { people, signals, hasMarkers: people.length > 0 || signals.length > 0 };
 }
 
 /**
