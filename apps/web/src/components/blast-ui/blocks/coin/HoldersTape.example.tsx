@@ -1,5 +1,6 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
-import { HoldersTape, VestedWallets } from "./HoldersTape.tsx";
+import { VestedWallets } from "./vested-wallets.ts";
+import { HoldersTape } from "./HoldersTape.tsx";
 
 const holder = {    actor: { type: "address", address: `0x${"a".repeat(64)}`, short: "0xaaaa…aaaa" },
     balance: "1000",

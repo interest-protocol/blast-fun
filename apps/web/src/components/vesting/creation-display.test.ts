@@ -5,8 +5,11 @@ import { releaseTimestamp, CreationFieldError } from "./creation-model";
 
 test("large financial displays preserve exact atoms and never round into the next unit", () => {
   const amount = 124968397112711982n;
-  assert.equal(compactVestingAmount(amount, 9), "≈ 124.9683M");
-  assert.equal(compactVestingAmount(999999999999n, 9), "999.999999999");
+  assert.equal(compactVestingAmount(amount, 9), "≈ 124.96M");
+  assert.equal(compactVestingAmount(999999999999n, 9), "≈ 999.99");
+  assert.equal(compactVestingAmount(1n, 9), "<0.01");
+  assert.equal(compactVestingAmount(10672914546573066n, 9), "≈ 10.67M");
+  assert.equal(compactVestingAmount(1250000000n, 9), "1.25");
   assert.equal(amount, 124968397112711982n);
   assert.equal(compactVestingAmount(1_000_000_000_000_000n, 9), "≈ 1M");
   assert.equal(compactVestingAmount(1_050_000n, 0), "≈ 1.05M");

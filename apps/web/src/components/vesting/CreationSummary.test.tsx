@@ -61,7 +61,7 @@ test("a single checkpoint has one date and retains its exact amount", () => {
       coin={coin}
     />,
   );
-  assert.match(html, /≈ 124.9683M SUI/);
+  assert.match(html, /≈ 124.96M SUI/);
   assert.match(html, /aria-label="Inspect full vesting amount: 124968397\.112711982 SUI"/);
   assert.doesNotMatch(html, /title="124968397\.112711982 SUI"/);
   assert.match(html, /1 release date/);

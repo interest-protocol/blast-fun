@@ -21,6 +21,7 @@ import type {
 import { VestingReviewRequiredError } from "./vesting-errors";
 
 /** The send path (the node client, the sponsor), loaded at the first submission, not with the page. */
+const loadTransactions = () => import("@mysten/sui/transactions");
 const loadVestingSend = () => import("./execute-reviewed");
 
 export function useVestingWallet() {
@@ -104,8 +105,10 @@ export function useVestingWallet() {
   async function signTransaction(bytes: Uint8Array): Promise<string> {
     const address = wallet.data?.address;
     if (!address) throw new Error("Your Blast wallet is not ready yet.");
-    const current = await queries.fetchQuery({ ...active, staleTime: 0 });
-    const { Transaction } = await import("@mysten/sui/transactions");
+    const [current, { Transaction }] = await Promise.all([
+      queries.fetchQuery({ ...active, staleTime: 0 }),
+      loadTransactions(),
+    ]);
     if (current.address !== address || current.signer !== wallet.data?.signer || Transaction.from(bytes).getData().sender !== address)
       throw new VestingReviewRequiredError("Your wallet changed. Review again with the active wallet.");
     let signature: string;

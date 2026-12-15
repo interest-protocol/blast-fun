@@ -168,7 +168,7 @@ function ReleaseData({ schedule }: Readonly<{ schedule: PublicVesting }>) {
         className={styles.tableScroll}
         tabIndex={0}
         role="region"
-        aria-label="Exact vesting schedule data"
+        aria-label="Vesting schedule data"
       >
         <table>
           <caption>Release data · page {cursors.length}</caption>
@@ -192,7 +192,6 @@ function ReleaseData({ schedule }: Readonly<{ schedule: PublicVesting }>) {
                       decimals={schedule.coin_decimals}
                       symbol={symbol}
                       label="release amount"
-                      compact={false}
                     />
                   </td>
                 ) : null}
@@ -202,7 +201,6 @@ function ReleaseData({ schedule }: Readonly<{ schedule: PublicVesting }>) {
                     decimals={schedule.coin_decimals}
                     symbol={symbol}
                     label="cumulative amount"
-                    compact={false}
                   />
                 </td>
               </tr>

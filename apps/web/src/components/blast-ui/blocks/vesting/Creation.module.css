@@ -6,7 +6,7 @@
 }
 .page > :global([data-page-head]) h1 {
   font-size: clamp(1.5rem, 5vw, 1.75rem);
-  line-height: 1.15;
+  line-height: 2rem;
 }
 .layout {
   display: grid;
@@ -16,14 +16,14 @@
 }
 .fields {
   display: grid;
-  gap: var(--s5);
+  gap: 1.5rem;
   padding: 0;
   border: 0;
   margin: 0;
   min-width: 0;
 }
 .section {
-  padding: var(--s5);
+  padding: 1.5rem;
   background: var(--card);
   border-radius: var(--rd-l);
   display: grid;
@@ -33,8 +33,8 @@
 .sectionHeading {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
-  margin-bottom: 0.3125rem;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
 }
 .number {
   display: grid;
@@ -63,10 +63,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.8125rem;
+  gap: 0.75rem;
   width: 100%;
-  min-height: 3.875rem;
-  padding: 0.8125rem;
+  min-height: 4rem;
+  padding: 0.75rem;
   border-radius: var(--rd-m);
   background: var(--field);
   box-shadow: inset 0 0 0 1px var(--hair-2);
@@ -92,7 +92,7 @@
   font-size: 0.8125rem;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 5.9375rem;
+  max-width: 6rem;
   flex-shrink: 0;
 }
 .available {
@@ -104,7 +104,7 @@
 .available b {
   color: var(--ink-2);
   font-weight: 500;
-  margin-left: 0.3125rem;
+  margin-left: 0.25rem;
   overflow-wrap: anywhere;
 }
 .disclosure {
@@ -114,7 +114,7 @@
 .disclosure summary {
   color: var(--muted);
   cursor: pointer;
-  padding: 0.375rem 0;
+  padding: 0.5rem 0;
 }
 .disclosure dl {
   margin-top: 0.5rem;
@@ -134,7 +134,7 @@
 }
 .section .selectField select {
   appearance: none;
-  padding-right: 2.75rem;
+  padding-right: 3rem;
 }
 .selectField > svg {
   position: absolute;
@@ -157,7 +157,7 @@
 .pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.8125rem;
+  gap: 0.75rem;
 }
 .releaseRow {
   display: grid;
@@ -175,7 +175,7 @@
 }
 .releaseRow .remove {
   width: max(44px, 2.75rem);
-  height: 2.875rem;
+  height: 3rem;
   margin-top: 1.5rem;
   color: var(--muted);
 }
@@ -191,23 +191,23 @@
 .allocation {
   display: flex;
   justify-content: space-between;
-  gap: 0.8125rem;
+  gap: 0.75rem;
   flex-wrap: wrap;
   font-size: 0.75rem;
   color: var(--muted);
-  padding: 0.8125rem;
+  padding: 0.75rem;
   background: var(--raised);
   border-radius: var(--rd-m);
 }
 .allocation b {
   display: block;
   color: var(--ink-2);
-  margin-top: 0.3125rem;
+  margin-top: 0.25rem;
   overflow-wrap: anywhere;
 }
 .cancellationRow {
   display: flex;
-  gap: 1.3125rem;
+  gap: 1.5rem;
   align-items: center;
   justify-content: space-between;
 }
@@ -215,13 +215,13 @@
   min-width: 0;
 }
 .page .cancellationRow p {
-  margin-top: 0.3125rem;
+  margin-top: 0.25rem;
 }
 .fieldError,
 .page p.fieldError {
   color: var(--down);
   font-size: 0.75rem;
-  line-height: 1.5;
+  line-height: 1.25rem;
   overflow-wrap: anywhere;
 }
 .summary {
@@ -243,8 +243,8 @@
 .summaryAmount {
   display: flex;
   align-items: center;
-  gap: .625rem;
-  font: 600 2rem/1.25 var(--display);
+  gap: 0.75rem;
+  font: 600 2rem/2.5rem var(--display);
   letter-spacing: -1px;
   margin-top: 1.5rem;
   overflow-wrap: anywhere;
@@ -252,13 +252,13 @@
 .summaryContent, .desktopPreview { display: contents; }
 .page .summaryContent > p {
   font-size: 0.75rem;
-  margin-top: 0.3125rem;
+  margin-top: 0.25rem;
 }
 .summary dl {
   margin-top: 1.5rem;
 }
 .summary dl > div {
-  gap: 0.8125rem;
+  gap: 0.75rem;
 }
 .summary dl dd {
   font-size: 0.75rem;
@@ -269,17 +269,17 @@
 .reviewAction {
   margin-top: 1.5rem;
   display: grid;
-  gap: 0.625rem;
+  gap: 0.75rem;
 }
 .reviewAction > p:first-child { min-height: 1.1rem; }
 .page .reviewAction p {
   margin: 0;
   font-size: 0.75rem;
-  line-height: 1.6;
+  line-height: 1.25rem;
 }
 .reviewAction > button {
   width: 100%;
-  min-height: 2.875rem;
+  min-height: 3rem;
 }
 @media (hover: hover) and (pointer: fine) {
   .coinSelect:hover {
@@ -289,10 +289,10 @@
 @media (max-width: 1054px) {
   .layout {
     grid-template-columns: minmax(0, 1fr) 18.75rem;
-    gap: 1.75rem;
+    gap: 2rem;
   }
   .summary {
-    padding: 1.3125rem;
+    padding: 1.5rem;
   }
   .releaseRow {
     grid-template-columns: minmax(0, 1fr) 2.75rem;
@@ -306,7 +306,7 @@
     padding: 1rem;
   }
   .summary {
-    padding: 1.3125rem 1rem;
+    padding: 1.5rem 1rem;
   }
   .pair {
     grid-template-columns: minmax(0, 1fr);
@@ -322,7 +322,7 @@
 
 .portions {
   display: flex;
-  gap: 0.3125rem;
+  gap: 0.25rem;
   justify-content: flex-end;
   margin-top: -0.5rem;
 }
@@ -332,7 +332,7 @@
   padding-bottom: 0;
 }
 .summary dl {
-  gap: 1.125rem;
+  gap: 1rem;
 }
 .portions button {
   min-height: 2.25rem;
@@ -345,7 +345,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.3125rem 0.8125rem;
+  gap: 0.25rem 0.75rem;
 }
 .amountFooter .portions {
   margin: 0;
@@ -362,7 +362,7 @@
 .review p {
   margin: 0;
   font-size: 0.8125rem;
-  line-height: 1.6;
+  line-height: 1.25rem;
   color: var(--muted);
 }
 
@@ -387,7 +387,7 @@
 .bothWallets {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.5rem;
   min-height: 2.5rem;
 }
 .walletLabel svg,
@@ -432,7 +432,7 @@
     font-size: 0.75rem;
   }
   .page {
-    padding-bottom: calc(6.25rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
   }
 }
 
@@ -455,14 +455,14 @@
   .desktopPreview { display: none; }
   .layout .reviewAction {
     position: sticky;
-    bottom: var(--shell-phone-nav-height, max(5.25rem, calc(3.125rem + env(safe-area-inset-bottom, 0px))));
+    bottom: var(--shell-phone-nav-height, max(5.5rem, calc(3rem + env(safe-area-inset-bottom, 0px))));
     z-index: 5;
     margin: 0;
     padding-block: 1.5rem 0.5rem;
     border-image: linear-gradient(to bottom, transparent, var(--bg) 1.3125rem) fill 0 / 0 / 0 100vmax;
   }
   :global(html):has(.reviewAction) {
-    scroll-padding-bottom: calc(max(5.25rem, calc(3.125rem + env(safe-area-inset-bottom, 0px))) + 5.5rem);
+    scroll-padding-bottom: calc(max(5.5rem, calc(3rem + env(safe-area-inset-bottom, 0px))) + 5.5rem);
   }
 }
 

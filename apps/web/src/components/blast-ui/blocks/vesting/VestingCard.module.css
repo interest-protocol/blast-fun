@@ -1,6 +1,6 @@
 .art { width: 100%; max-width: 25rem; height: auto; display: block; margin: 1rem auto; border-radius: var(--rd-f); }
 .icon, .actions svg { width: 1.125rem; height: 1.125rem; }
-.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .625rem; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
 .actions > * { flex: 1; }
 .feedback, .url { font-size: .8125rem; text-align: center; overflow-wrap: anywhere; }
 .feedback { min-height: 1.5rem; margin-top: .75rem; }

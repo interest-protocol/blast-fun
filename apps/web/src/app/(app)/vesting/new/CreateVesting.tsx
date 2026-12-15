@@ -813,7 +813,7 @@ function ScheduleFields({ form }: Readonly<{ form: CreationForm }>) {
               error={form.issue?.field === "end" ? form.issue.message : undefined}
             />
 
-            <label>
+            <label htmlFor="vesting-cliff">
               Cliff · days after start
               <TextField
                 {...fieldProps(form, "cliff")}
@@ -885,9 +885,10 @@ function CheckpointGenerator({ form }: Readonly<{ form: CreationForm }>) {
               </SelectField>
             </span>
           </label>
-          <label>
+          <label htmlFor="vesting-periods">
             Number of releases
             <TextField
+              id="vesting-periods"
               inputMode="numeric"
               min="1"
               max="256"
@@ -1080,7 +1081,7 @@ function ReleaseRow({ row, index, form, patch, remove }: Readonly<{
           : undefined
       }
     />
-    <label>
+    <label htmlFor={`vesting-amount-${row.key}`}>
       Amount
       <TextField
         {...fieldProps(form, `amount-${row.key}`)}

@@ -13,10 +13,10 @@ type Figures = Readonly<{
 }>;
 
 /** Parts of the outstanding allocation, never the circulating supply. */
-export function AllocationBar({ locked, ready, paid = 0n }: Readonly<{ locked: bigint; ready: bigint; paid?: bigint }>) {
+export function AllocationBar({ locked, ready, paid = BigInt(0) }: Readonly<{ locked: bigint; ready: bigint; paid?: bigint }>) {
   const total = locked + ready + paid;
   if (!total) return null;
-  const x = (n: bigint) => Number(n * 10000n / total);
+  const x = (n: bigint) => Number(n * BigInt(10000) / total);
   return <svg className={styles.bar} aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
     <rect width="10000" height="10" fill="var(--pink-accent)" />
     <rect width={x(paid + ready)} height="10" fill="var(--up)" />
@@ -32,13 +32,37 @@ function DevRole({ made, receives }: Readonly<{ made: boolean; receives: boolean
   </span>;
 }
 
+function CoinFigures({ first, summary, aggregate }: Readonly<{
+  first: DirectoryRow;
+  summary: ReturnType<typeof coinSummary>;
+  aggregate: Figures["aggregate"];
+}>) {
+  const format = (atoms: bigint | string) => compactVestingAmount(atoms, first.coin_decimals);
+  if (!summary) return aggregate ? <span className={styles.figures}>
+    <span><ScheduleIcon name="total" /><b>{format(aggregate.remaining)}</b> unclaimed</span>
+  </span> : null;
+  const ready = format(summary.ready);
+  return <>
+    <span className={styles.figures}>
+      <span><b>{format(summary.locked)}</b> locked</span>
+      <span className={styles.ready}><ScheduleIcon name="ready" />
+        <LiveFigureCue tradeId={String(summary.ready)} value={ready}><b>{ready}</b></LiveFigureCue> ready
+      </span>
+    </span>
+    <AllocationBar {...summary} />
+  </>;
+}
+
+function hasOutstanding(summary: ReturnType<typeof coinSummary>, partial: boolean, aggregate: Figures["aggregate"]) {
+  if (partial) return aggregate?.remaining !== "0";
+  return summary && (summary.locked || summary.ready);
+}
+
 export function CoinVestingSummary({ rows, now, partial, aggregate, open }: Figures & { open?: () => void }) {
   const first = rows[0];
   const summary = partial ? null : coinSummary(rows, now);
   const roles = partial ? aggregate : summary;
-  if (!first || (!partial && !summary) || (partial && aggregate?.remaining === "0") || (summary && !summary.locked && !summary.ready)) return null;
-  const format = (atoms: bigint | string) => compactVestingAmount(atoms, first.coin_decimals);
-  const amount = summary ? format(summary.locked) : aggregate ? format(aggregate.remaining) : null;
+  if (!first || !hasOutstanding(summary, partial, aggregate)) return null;
   const content = <span className={styles.strip}>
     <LockIcon className={styles.lock} />
     <span className={styles.stats}>
@@ -47,13 +71,7 @@ export function CoinVestingSummary({ rows, now, partial, aggregate, open }: Figu
         {roles && <DevRole {...roles} />}
         {partial && <span className={styles.coverage}>{open ? "Tags cover " : ""}{rows.length} loaded schedules</span>}
       </span>
-      <span className={styles.figures}>
-        {amount && <span>{!summary && <ScheduleIcon name="total" />}<b>{amount}</b> {summary ? "locked" : "unclaimed"}</span>}
-        {summary && <span className={styles.ready}><ScheduleIcon name="ready" />
-          <LiveFigureCue tradeId={String(summary.ready)} value={format(summary.ready)}><b>{format(summary.ready)}</b></LiveFigureCue> ready
-        </span>}
-      </span>
-      {summary && <AllocationBar {...summary} />}
+      <CoinFigures first={first} summary={summary} aggregate={aggregate} />
     </span>
     {open && <ScheduleIcon name="open" />}
   </span>;

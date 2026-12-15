@@ -1,22 +1,11 @@
 import { formatVestingAmount } from "@blast/core/modules/vesting/model.ts";
+import { compactVestingAmount as compact } from "./amount-display.ts";
 
-/** Display only: truncate a bigint scaled to four places, without Number conversion. */
 export function compactVestingAmount(atoms: bigint, decimals: number): string {
-  const scale = 10n ** BigInt(decimals);
-  for (const [units, suffix] of [
-    [1_000_000_000n, "B"],
-    [1_000_000n, "M"],
-    [1_000n, "K"],
-  ] as const) {
-    if (atoms >= scale * units) {
-      const digits = (atoms * 10_000n) / (scale * units);
-      const fraction = String(digits % 10_000n)
-        .padStart(4, "0")
-        .replace(/0+$/, "");
-      return `≈ ${digits / 10_000n}${fraction ? `.${fraction}` : ""}${suffix}`;
-    }
-  }
-  return formatVestingAmount(atoms, decimals);
+  const short = compact(atoms, decimals);
+  if (short.startsWith("<")) return short;
+  return short === formatVestingAmount(atoms, decimals)
+    ? short : `≈ ${short}`;
 }
 
 const summaryFormat = new Intl.DateTimeFormat("en-GB", {

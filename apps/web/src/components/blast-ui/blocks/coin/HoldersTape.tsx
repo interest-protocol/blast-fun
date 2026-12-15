@@ -2,7 +2,8 @@
 
 import type { MarketCapSupply } from "./holders-tape.ts";
 import { LockIcon } from "../../kit/icons.tsx";
-import { createContext, useContext, useState } from "react";
+import { VestedWallets } from "./vested-wallets.ts";
+import { useContext, useState } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
@@ -88,8 +89,6 @@ function columnsAttribute({ entry, profit, thesis }: TapeColumns): string {
   const values = entry ? (profit ? "figures" : "entry") : (profit ? "profit" : "plain");
   return values + (thesis ? "-thesis" : "-quiet");
 }
-
-export const VestedWallets = createContext<ReadonlySet<string>>(new Set());
 
 function HolderRowView({ row, columns, hidden }: Readonly<{ hidden: boolean; row: HolderRow; columns: TapeColumns }>) {
   const vested = useContext(VestedWallets);

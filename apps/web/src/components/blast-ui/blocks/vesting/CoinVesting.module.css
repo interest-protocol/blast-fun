@@ -1,16 +1,16 @@
 .jump.jump { padding: 0; height: auto; }
 .strip {
-  display: flex; align-items: center; gap: .75rem; width: 100%; padding: .875rem 1rem;
+  display: flex; align-items: center; gap: .75rem; width: 100%; padding: 1rem 1rem;
   background: linear-gradient(105deg, var(--pink-soft), transparent 80%);
   color: var(--ink); border-radius: var(--rd-f); text-align: left;
-  font: 500 .875rem/1.35 var(--font); font-variant-numeric: tabular-nums;
+  font: 500 .875rem/1.25rem var(--font); font-variant-numeric: tabular-nums;
 }
 .strip > svg.lock.lock { flex: none; color: var(--pink-text); width: 2rem; height: auto; }
-.stats { flex: 1; min-width: 0; display: grid; align-items: center; grid-template-columns: auto 1fr; gap: .5rem 1.25rem; }
-.title, .figures, .figures > span, .dev { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem; }
-.title strong { font: 700 1rem/1.2 var(--font); }
+.stats { flex: 1; min-width: 0; display: grid; align-items: center; grid-template-columns: auto 1fr; gap: .5rem 1.5rem; }
+.title, .figures, .figures > span, .dev { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.title strong { font: 700 1rem/1.25rem var(--font); }
 .dev { color: var(--pink-text); font-size: .75rem; font-weight: 750; }
-.figures { justify-content: flex-end; color: var(--ink-2); gap: .25rem 1.25rem; overflow-wrap: anywhere; }
+.figures { justify-content: flex-end; color: var(--ink-2); gap: .25rem 1.5rem; overflow-wrap: anywhere; }
 .figures b { font-size: 1rem; color: var(--ink); }
 .figures svg { color: var(--pink-text); width: 1rem; height: 1rem; }
 .ready, .ready b, .ready svg { color: var(--up); }
@@ -20,7 +20,7 @@ svg.bar, .stats > svg.bar.bar {
 @container (max-width: 37rem) {
   .strip > svg.lock.lock { width: 1.75rem; }
   .strip { padding: .75rem .5rem; gap: .5rem; }
-  .stats { grid-template-columns: minmax(0,1fr); gap: .375rem; }
+  .stats { grid-template-columns: minmax(0,1fr); gap: 0.5rem; }
   .figures { justify-content: start; font-size: .75rem; gap: .25rem .75rem; }
   .figures > span { gap: .25rem; }
   .figures b { font-size: .875rem; }

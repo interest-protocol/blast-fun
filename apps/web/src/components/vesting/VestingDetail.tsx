@@ -326,7 +326,7 @@ function DisplayAmount({
   view: DetailView;
   value: bigint | string;
   label: string;
-  compact?: boolean | "readable" | "gain";
+  compact?: boolean | "gain";
 }>) {
   return (
     <TokenAmount
@@ -361,7 +361,7 @@ function NextUnlock({ view }: Readonly<{ view: DetailView }>) {
               <span className={detailStyles.nextAmount}>
                 <DisplayAmount compact="gain" view={view} value={next.amount} label="next release amount" />
               </span>
-              <ExactDate value={unlockAt} clock={unlockAt - view.now < 86_400_000n} />
+              <ExactDate value={unlockAt} clock={unlockAt - view.now < BigInt(86_400_000)} />
             </span>
           ) : null}
         </>
@@ -379,7 +379,6 @@ function Breakdown({ view }: Readonly<{ view: DetailView }>) {
 function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
   const phone = usePhoneLayout();
   const { schedule, amounts } = view;
-  const span = timeline(schedule, view.now);
   return (
     <section className={detailStyles.overview}>
       <div className={detailStyles.overviewTop}>
@@ -434,11 +433,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
           {view.bounds ? (
             <div className={clsx("card", styles.panel, detailStyles.timing)}>
               {!phone ? <NextUnlock view={view} /> : null}
-              {span?.term && schedule.status === "active" && <div className={detailStyles.elapsed}>
-                <span>{view.now < span.term.start ? "Starts " + duration(span.term.start - view.now, false) : duration(span.term.elapsed) + " elapsed"}</span>
-                <b>{duration(span.remaining)} left</b>
-                <progress aria-label="Schedule elapsed" max={100} value={span.term.percent} />
-              </div>}
+              <ScheduleProgress view={view} />
               <ScheduleFacts view={view} />
             </div>
           ) : null}
@@ -472,6 +467,17 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
       ) : null}
     </section>
   );
+}
+
+function ScheduleProgress({ view }: Readonly<{ view: DetailView }>) {
+  const span = timeline(view.schedule, view.now);
+  if (!span?.term || view.schedule.status !== "active") return null;
+  const { start, elapsed, percent } = span.term;
+  return <div className={detailStyles.elapsed}>
+    <span>{view.now < start ? "Starts " + duration(start - view.now, false) : duration(elapsed) + " elapsed"}</span>
+    <b>{duration(span.remaining)} left</b>
+    <progress aria-label="Schedule elapsed" max={100} value={percent} />
+  </div>;
 }
 
 function ScheduleFacts({ view }: Readonly<{ view: DetailView }>) {
@@ -608,12 +614,12 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
     <div className={detailStyles.claim}>
       <h3><ScheduleIcon name="ready" />Available to claim</h3>
       {amounts ? (
-        <div className={detailStyles.claimAmount} data-ready={amounts.releasable > 0n || undefined}>
+        <div className={detailStyles.claimAmount} data-ready={amounts.releasable > BigInt(0) || undefined}>
           <DisplayAmount
             view={view}
             value={amounts.releasable}
             label="claimable amount"
-            compact="readable"
+            compact
           />
         </div>
       ) : null}
@@ -647,14 +653,7 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
           </ButtonBase>
         </>
       ) : null}
-      {amounts && amounts.releasable > BigInt(0) &&
-      (wallet.fee === "sponsored" || wallet.fee === "wallet") ? (
-        <p>
-          {wallet.fee === "sponsored"
-            ? "Gas covered by Blast"
-            : "Network gas paid in SUI"}
-        </p>
-      ) : null}
+      <ClaimGas view={view} />
       {error && !attempt ? (
         <p className={styles.error} role="alert">
           {error}
@@ -662,6 +661,13 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
       ) : null}
     </div>
   );
+}
+
+function ClaimGas({ view: { amounts, wallet } }: Readonly<{ view: DetailView }>) {
+  if (!amounts || amounts.releasable <= BigInt(0)) return null;
+  if (wallet.fee === "sponsored") return <p>Gas covered by Blast</p>;
+  if (wallet.fee === "wallet") return <p>Network gas paid in SUI</p>;
+  return null;
 }
 
 function ScheduleDetails({ view }: Readonly<{ view: DetailView }>) {

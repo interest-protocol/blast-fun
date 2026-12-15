@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { VestingRenderer, type ChartProps } from "#web/components/blast-ui/blocks/vesting/VestingChart.tsx";
+import { VestingRenderer, type ChartProps } from "#web/components/blast-ui/blocks/vesting/vesting-renderer.ts";
 import { DetailChart } from "#web/components/vesting/DetailChart.tsx";
 import { ReleasePlot } from "#web/components/vesting/SchedulePlot.tsx";
 

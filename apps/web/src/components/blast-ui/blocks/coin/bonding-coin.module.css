@@ -1353,7 +1353,7 @@
 .card .vestingTabs {
   overflow-x: auto;
   scrollbar-width: thin;
-  gap: clamp(.625rem, 3vw, 1.5rem);
+  gap: clamp(.5rem, 3vw, 1.5rem);
 }
 .card .vestingTabs [role="tab"] { min-height: 2.75rem; min-width: 2.75rem; }
 @media (max-width: 420px) {

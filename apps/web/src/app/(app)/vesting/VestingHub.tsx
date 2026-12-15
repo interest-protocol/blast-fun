@@ -103,7 +103,7 @@ function MyResults({ read, visible, now, wallet, hidden, filter, filtered, showA
 }
 
 function Explore({ query, wallet }: Readonly<{ query: string; wallet: string | null }>) {
-  const [text, setText] = useState(query);
+  const [draft, setDraft] = useState<string | null>(null);
   const router = useRouter();
   const params = useSearchParams();
   const scope = scopes.find(item => item === params.get("filter")) ?? "All";
@@ -120,17 +120,18 @@ function Explore({ query, wallet }: Readonly<{ query: string; wallet: string | n
   return <>
     <form className={styles.search} onSubmit={event => {
       event.preventDefault();
-      if (!text.trim()) return;
-      if (text.trim() === query) void read.refetch();
+      const text = (draft ?? query).trim();
+      if (!text) return;
+      if (text === query) void read.refetch();
       else {
-        const params = new URLSearchParams({ q: text.trim() });
+        const params = new URLSearchParams({ q: text });
         if (scope !== "All") params.set("filter", scope);
         if (dev) params.set("dev", "1");
         router.push("/vesting?" + params);
       }
     }}>
       <TextField type="search" aria-label="Ticker, coin type, wallet or schedule ID" placeholder="Coin, wallet or schedule ID"
-        value={text} onChange={event => setText(event.currentTarget.value)} maxLength={512} required />
+        value={draft ?? query} onChange={event => setDraft(event.currentTarget.value)} maxLength={512} required />
       <IconButton type="submit" aria-label="Search" size="lg" tone="raised" square busy={read.isFetching && !read.isFetchingNextPage}>
         <SearchIcon className="k-ico" />
       </IconButton>

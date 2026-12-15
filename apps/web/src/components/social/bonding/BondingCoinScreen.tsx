@@ -96,7 +96,7 @@ import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
-import { VestedWallets } from "../../blast-ui/blocks/coin/HoldersTape.tsx";
+import { VestedWallets } from "../../blast-ui/blocks/coin/vested-wallets.ts";
 import { lockedRecipients } from "#web/lib/vesting/directory.ts";
 import { useDirectory, useReleaseClock } from "../../vesting/use-directory.ts";
 import { useActiveWallet } from "../use-active-wallet.ts";

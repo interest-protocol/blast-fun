@@ -8,7 +8,6 @@ import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import {
   compactAmount,
   exactAmount,
-  readableAmount,
   readableDate,
 } from "./detail-format";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
@@ -26,16 +25,12 @@ export function TokenAmount({
   decimals: number | null;
   symbol: string;
   label: string;
-  compact?: boolean | "readable" | "gain";
+  compact?: boolean | "gain";
 }>) {
   const exact = exactAmount(value, decimals);
   const short =
     compact === "gain" ? "+" + compactVestingAmount(value, decimals)
-    : compact === "readable"
-      ? readableAmount(value, decimals)
-      : compact
-        ? compactAmount(value, decimals)
-        : exact;
+    : compact ? compactAmount(value, decimals) : exact;
   const text = (
     <span className={styles.token}>
       <span className={compact ? styles.numeric : styles.exactNumber}>
