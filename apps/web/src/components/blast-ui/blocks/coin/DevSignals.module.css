@@ -11,7 +11,7 @@
   pointer-events: auto;
   font-weight: 700;
   padding-inline: .75rem;
-  background: var(--card);
+  background: var(--raised);
   border: 1px solid var(--hair);
   border-radius: var(--rd-l);
 }
