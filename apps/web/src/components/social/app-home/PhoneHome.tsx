@@ -336,8 +336,8 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);
   useVisibleArrivals(live.arrivals, shown);
   const moveThumb = useRef<MoveThumb>(null);
-  // Paint the current lane and both swipe neighbors. Once the pager moves,
-  // keep every lane mounted, including the one a fast second swipe can reach.
+  // Server-render just the selected lane. Once the phone layout is active,
+  // fill its swipe neighbors. Keep all lanes mounted after the first move.
   const [firstLane] = useState(lane);
   const [moved, setMoved] = useState(false);
   const laneIndex = APP_HOME_COLUMNS.indexOf(lane);
@@ -348,7 +348,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const on = choiceOn(lane, choice);
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
   const page = (column: AppHomeColumn, index: number) => {
-    if (!moved && lane === firstLane && Math.abs(index - laneIndex) > 1) {
+    if (!moved && lane === firstLane && Math.abs(index - laneIndex) > (streaming ? 1 : 0)) {
       return { key: column, label: LANE_WORD[column], rows: null };
     }
     const rows = shown[column];
