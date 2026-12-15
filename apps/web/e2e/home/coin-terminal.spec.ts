@@ -177,12 +177,12 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets scroll 
   const reads = limits.length;
   await holders.getByRole("radio", { name: "Top accounts" }).click();
   await holders.getByRole("radio", { name: "Top accounts", checked: true }).waitFor();
+  await rows.nth(frame === "phone" ? 2 : 49).waitFor({ state: "attached" });
   assert.ok(limits.length > reads, "account permissions were revalidated");
   if (frame === "phone") {
     assert.equal(await rows.count(), 3);
     return;
   }
-  await rows.nth(49).waitFor({ state: "attached" });
   await bottom();
   await rows.nth(99).waitFor({ state: "attached" });
   assert.equal(await rows.count(), 100);
