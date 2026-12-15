@@ -69,6 +69,7 @@ const LEASE_SQL = `UPDATE ${TABLE} AS media
     ORDER BY candidate.retry_after, candidate.url LIMIT 4 FOR UPDATE OF candidate SKIP LOCKED
   ) AS ready WHERE media.url = ready.url RETURNING media.draft_id, media.url, media.kind`;
 
+const MOTION_POSTER = /^[0-9a-f]{64}\.poster\.webp$/;
 const DRAFT_MEDIA_FILE = /^[0-9a-f]{64}\.webp$/;
 
 /** Lease and finish separately so a Blob failure never loses the journal. */
@@ -84,10 +85,15 @@ export async function drainRetiredLaunchMedia(
     const folder = kind === "logo" ? draftLogoFolder(draft_id) : launchDraftCoverFolder(draft_id);
     const parsed = URL.canParse(url) ? new URL(url) : null;
     const prefix = `/${folder}/`;
+    const file = parsed?.pathname.slice(prefix.length) ?? "";
+    const paired = kind === "logo" && MOTION_POSTER.test(file);
     const owned = parsed && parsed.href === url && parsed.protocol === "https:" && !parsed.username && !parsed.password &&
-      !parsed.search && !parsed.hash && parsed.pathname.startsWith(prefix) && DRAFT_MEDIA_FILE.test(parsed.pathname.slice(prefix.length));
+      !parsed.search && !parsed.hash && parsed.pathname.startsWith(prefix) && (DRAFT_MEDIA_FILE.test(file) || paired);
     // Discard malformed entries without sending them to Blob.
-    if (!owned || await removeLaunchMediaObject(store, url, kind === "logo" ? "logo_remove" : "cover_remove")) return url;
+    if (!owned) return url;
+    // A missing object is a successful delete. Retry both files until the pair is gone.
+    if (paired && !await removeLaunchMediaObject(store, url.replace(/\.poster\.webp$/, ".motion.webp"), "logo_remove")) return null;
+    if (await removeLaunchMediaObject(store, url, kind === "logo" ? "logo_remove" : "cover_remove")) return url;
     return null;
   }));
   const confirmed = removed.filter((url) => url !== null);

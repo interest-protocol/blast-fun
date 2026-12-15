@@ -27,7 +27,7 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   `409 draft_conflict` with the stored draft in `error.draft`.
  * - `DELETE /api/social/me/drafts/{id}`: removes it; repeating is harmless (204).
  * - `PUT /api/social/me/drafts/{id}/logo`: the coin's image as the body
- *   (PNG, JPEG or WebP, at most 2 MiB), re-encoded to a 512 px square WebP in
+ *   (PNG, JPEG, GIF or WebP, at most 2 MiB), re-encoded to a 512 px square WebP in
  *   the public launch-asset store; answers the draft.
  * - `POST /api/social/me/drafts/{id}/cover` (R3-25): the sale's cover as
  *   `multipart/form-data` with one `cover` file (PNG, JPEG or WebP, at most
@@ -94,7 +94,7 @@ export const CREATE_DRAFT_PAGE_DEFAULT_LIMIT = 20;
 export const CREATE_DRAFT_PAGE_MAX_LIMIT = 50;
 /** A save body is at most 64 KiB (64 token and 64 raise recipients and 16 fee recipients fit in about 25 KiB). */
 export const CREATE_DRAFT_BODY_LIMIT_BYTES = 64 * 1_024;
-export const CREATE_LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+export const CREATE_LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
 /** The largest logo upload (the design: "Use an image under 2 MB"). */
 export const CREATE_LOGO_MAX_BYTES = 2 * 1_024 * 1_024;
 export const CREATE_LOGO_SIDE = 512;
