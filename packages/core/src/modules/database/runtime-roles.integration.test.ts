@@ -168,6 +168,7 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_telegram_signal_rules: ["blast_web:DELETE,SELECT"],
   social_telegram_signal_jobs: ["blast_web:SELECT"],
   social_telegram_wallet_projection: ["blast_web:DELETE,SELECT"],
+  social_telegram_owner_buy: ["blast_web:SELECT"],
   social_blast_workspaces: ["blast_web:INSERT,SELECT,UPDATE"],
   social_blast_workspace_writers: ["blast_web:INSERT,SELECT,UPDATE"],
   social_accounts: ["blast_replica:SELECT", "blast_watcher:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
@@ -433,6 +434,8 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
           .map((column) => `blast_web:social_telegram_wallet_projection:${column}:INSERT`),
         ...["owner_hash", "address", "refresh_requested_at", "refresh_claimed"]
           .map((column) => `blast_web:social_telegram_wallet_projection:${column}:UPDATE`),
+        ...["account_id", "id", "phase", "bot_id", "grant_id", "update_id", "owner_hash", "wallet_address", "intent", "digest", "target_hash"]
+          .map((column) => `blast_web:social_telegram_owner_buy:${column}:INSERT`),
         // 0165: the admin website's verified mark, never the audited flag.
         ...["presale_id", "verified_team", "verified_by", "verified_at_ms", "note", "updated_at_ms"].map((column) => `blast_web:social_sale_trust:${column}:INSERT`),
         ...["verified_team", "verified_by", "verified_at_ms", "note", "updated_at_ms"].map((column) => `blast_web:social_sale_trust:${column}:UPDATE`),
