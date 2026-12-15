@@ -48,18 +48,18 @@ const examples: KitExample[] = [
     id: "phone-header-worst",
     title: "Worst case: a nine-figure wallet, a nine-figure day, no day read yet",
     frame: "phone",
-    height: 120,
+    height: 180,
     render: () => (
       <>
         <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
           wallet={{ value: "$1.28B", today: { text: "\u221277%", dir: "down" } }} />
+        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+          wallet={{ value: "$999K", today: { text: "+12K%", dir: "up" } }} />
         <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />} wallet={{ value: "$0", today: null }} />
       </>
     ),
   },
   {
-    // Jose's own account, 2026-12-11: a short total and no 24-hour move yet. The pill must hug the
-    // figure instead of reserving a fixed 8rem for a move that is not there.
     id: "phone-header-switcher",
     title: "Header with the wallet switcher: loading, a short total, a long total, a nine-figure total",
     frame: "phone",

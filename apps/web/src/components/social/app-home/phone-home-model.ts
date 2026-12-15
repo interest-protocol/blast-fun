@@ -11,7 +11,8 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
 import { shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import type { WalletCoin } from "#web/components/blast-ui/portfolio.ts";
+import { headerWallet } from "#web/components/blast-ui/header-figures.ts";
+import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
@@ -26,7 +27,9 @@ import { PRESETS, presetText } from "./wallet/wallet-model";
 import type { HomeCoinView } from "./home-coin-view";
 import type { HomeTickerTrade } from "./use-home-board";
 
-export { headerWallet as phoneWallet } from "#web/components/blast-ui/header-figures.ts";
+export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean) {
+  return headerWallet(portfolio, hidden, true);
+}
 
 /** The trade's fee as the ticker says it; none when the fill's fee is not known (a DEX trade), so the line is left out. */
 function tickerFee(trade: HomeTickerTrade): string | undefined {

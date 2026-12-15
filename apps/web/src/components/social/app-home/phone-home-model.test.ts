@@ -24,6 +24,7 @@ function coin(over: Partial<Record<string, unknown>> = {}): AppHomeCoin {
 test("wallet pill: the total and today's move in the board's words; hidden stays hidden; unknown stays distinct from zero", () => {
   const ready = (total: number | null, today: number | null) =>
     ({ status: "ready", summary: { total_usd: total, today: today === null ? null : { usd: today * 10, pct: today } } }) as const;
+  assert.deepEqual(phoneWallet(ready(999_999.99, 12_345.67), false), { value: "$999K", today: { text: "+12K%", dir: "up" } });
   assert.equal(phoneWallet(ready(0.001, null), false).value, "<$1");
   assert.deepEqual(phoneWallet(ready(20, 1), false), { value: "$20", today: { text: "+1%", dir: "up" } });
   assert.deepEqual(phoneWallet(ready(14_251.4, 1.24), false), { value: "$14,251", today: { text: "+1%", dir: "up" } });

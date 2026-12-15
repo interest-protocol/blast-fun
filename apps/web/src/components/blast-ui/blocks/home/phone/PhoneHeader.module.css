@@ -107,10 +107,7 @@
 }
 [data-blast-ui] .bar.bar .account > :global(.mp) {
   justify-content: center;
-  /* Long figures get two 20px lines inside the existing touch target. */
-  flex-wrap: wrap;
-  align-content: center;
-  row-gap: 0;
+  flex-wrap: nowrap;
   overflow: clip;
 }
 
@@ -122,4 +119,12 @@
   }
 
   [data-blast-ui] .bar.bar .account > [data-header-wallet] { min-inline-size: 2.25rem; }
+}
+
+[data-blast-ui] .bar.bar .account > [data-long-pair] {
+  gap: 0.25rem;
+  padding-inline: 0.25rem;
+}
+[data-blast-ui] .bar.bar .account > [data-long-pair] :is(:global(.mp-v), :global(.mp-d)) {
+  font-size: 0.75rem;
 }

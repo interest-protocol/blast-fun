@@ -5,7 +5,10 @@ const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0, roundin
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3, roundingMode: "trunc" });
 
 /** Floor before abbreviating large holdings. Never round up into the next unit. */
-function figure(value: number | bigint) {
+const short = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 0, roundingMode: "trunc" });
+
+function figure(value: number | bigint, tight = false) {
+  if (tight) return short.format(value);
   return (value >= 1_000_000 ? compact : whole).format(value);
 }
 
@@ -16,30 +19,34 @@ export function headerToken(atoms: string | undefined, decimals: number): string
   return balance > 0n && units === 0n ? "<1" : figure(units);
 }
 
-export function headerDollars(total: number | null): string | null {
+export function headerDollars(total: number | null, tight = false): string | null {
   if (total === null || !Number.isFinite(total)) return null;
   const size = Math.abs(total);
-  const dollars = size > 0 && size < 1 ? "<$1" : `$${figure(Math.floor(size))}`;
+  const dollars = size > 0 && size < 1 ? "<$1" : `$${figure(Math.floor(size), tight)}`;
   return total < 0 ? `−${dollars}` : dollars;
 }
 
-export function headerChange(pct: number | undefined) {
+export function headerChange(pct: number | undefined, tight = false) {
   if (pct === undefined || !Number.isFinite(pct)) return null;
   const size = Math.abs(pct);
-  const amount = size > 0 && size < 1 ? "<1" : figure(Math.trunc(size));
+  const amount = size > 0 && size < 1 ? "<1" : figure(Math.trunc(size), tight);
   if (pct > 0) return { text: `+${amount}%`, dir: "up" } as const;
   if (pct < 0) return { text: `−${amount}%`, dir: "down" } as const;
   return { text: "0%", dir: "flat" } as const;
 }
 
 /** Shared by the two header sizes. Drawer figures keep the original precision. */
-export function headerWallet(portfolio: PortfolioSummaryState, hidden: boolean) {
+export function headerWallet(portfolio: PortfolioSummaryState, hidden: boolean, phone = false) {
   if (hidden) return { value: HIDDEN_AMOUNT, today: null };
   const summary = portfolio.status === "ready" ? portfolio.summary : null;
-  const value = headerDollars(summary && portfolioValue(summary));
+  const total = summary && portfolioValue(summary);
+  const value = headerDollars(total);
+  const today = value === null ? null : headerChange(summary?.today?.pct);
+  // Only abbreviate long pairs that cannot share the narrowest phone slot.
+  const tight = phone && value && today && value.length + today.text.length + Number(!!summary?.unpriced_assets) > 12;
   return {
-    value,
+    value: tight ? headerDollars(total, true) : value,
     ...(value !== null && summary?.unpriced_assets ? { hasUnpricedAssets: true } : {}),
-    today: value === null ? null : headerChange(summary?.today?.pct),
+    today: tight ? headerChange(summary?.today?.pct, true) : today,
   };
 }
