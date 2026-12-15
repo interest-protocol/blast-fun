@@ -10,6 +10,9 @@ export async function checkModalFocus(page, id) {
     assert.match(await page.locator('.m-pm-scrim').evaluate(el => getComputedStyle(el).backdropFilter), /saturate/);
     const face = trigger.locator(':scope > span').first();
     assert.equal(await face.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+    const accent = await face.evaluate(el => getComputedStyle(el).outlineColor);
+    const icons = await menu.locator('[role="menuitem"] > svg').evaluateAll(nodes => nodes.map(el => getComputedStyle(el).color));
+    assert.deepEqual(icons, Array(await menu.getByRole('menuitem').count()).fill(accent), 'Each phone menu icon should match the Profile ring');
     const onTop = await trigger.evaluate(el => {
       const { x, y, width, height } = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));

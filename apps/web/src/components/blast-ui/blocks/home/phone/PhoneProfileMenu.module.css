@@ -55,6 +55,10 @@
   flex-shrink: 0;
 }
 
+[data-blast-ui] .place :global(.m-pm-i) > svg {
+  color: var(--pink-accent);
+}
+
 /* Unread notifications, with the menu shut: the board's dot, over the ball's top right. */
 [data-blast-ui] .alert {
   position: absolute;
