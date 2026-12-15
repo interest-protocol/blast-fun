@@ -40,7 +40,7 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
       label={`${prefix}${name ?? preview}. ${copyLabel}`}
       tabIndex={tabIndex}
       stopPropagation={stopPropagation}
-      title={value}
+      title={inline ? value : copyLabel}
       onCopy={async () => {
         await navigator.clipboard.writeText(value);
         return true;

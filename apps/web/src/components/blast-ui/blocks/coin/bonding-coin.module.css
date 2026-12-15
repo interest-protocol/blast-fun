@@ -1324,18 +1324,18 @@
   .allocation { width: 6rem; justify-self: center; }
 }
 .splitTitle, .projectDescription { margin: var(--blast-space-6) 0 0; }
-.splitTitle { font-size: 1rem; line-height: 1.375rem; font-weight: 650; }
+.splitTitle { font-size: 1rem; line-height: 1.5rem; font-weight: 650; }
 .projectDescription { display: grid; gap: .75rem; font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
-.launchHistory, .projectDescription { border-top: 1px solid var(--hair); padding-block-start: 1.25rem; margin-block-start: 1.5rem; }
+.launchHistory, .projectDescription { border-top: 1px solid var(--hair); padding-block-start: 1rem; margin-block-start: 1.5rem; }
 .launchHistory .splitTitle, .projectDescription .splitTitle { margin: 0; color: var(--ink); }
 .detailPanel .launchHistory .facts { margin-block: 1rem 0; }
-.projectDescription p { margin: 0; max-width: 62ch; font-size: .9375rem; line-height: 1.5; color: var(--ink-2); white-space: pre-line; }
-.detailPanel .facts { gap: .875rem; }
+.projectDescription p { margin: 0; max-width: 62ch; font-size: .9375rem; line-height: 1.5rem; color: var(--ink-2); white-space: pre-line; }
+.detailPanel .facts { gap: .75rem; }
 .detailPanel .facts > div { flex-wrap: wrap; gap: .25rem .75rem; }
-.detailPanel .facts dt, .detailPanel .facts dd { font-size: .9375rem; line-height: 1.375rem; }
+.detailPanel .facts dt, .detailPanel .facts dd { font-size: .9375rem; line-height: 1.5rem; }
 .detailPanel .facts dt { color: var(--ink-2); }
 .detailPanel .facts dd { font-variant-numeric: tabular-nums; margin-inline-start: auto; overflow-wrap: normal; font-weight: 600; }
-.detailPanel .note { font-size: .875rem; line-height: 1.375rem; }
+.detailPanel .note { font-size: .875rem; line-height: 1.5rem; }
 .detailPanel[data-kind="fees"] .facts dd { text-wrap: balance; }
 .detailPanel .facts:empty { display: none; }
 

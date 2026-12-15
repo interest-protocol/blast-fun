@@ -1,12 +1,12 @@
-.totals { padding-block: 1.25rem; border-block-end: 1px solid var(--hair); font-variant-numeric: tabular-nums; }
+.totals { padding-block: 1rem; border-block-end: 1px solid var(--hair); font-variant-numeric: tabular-nums; }
 .totals h2, .totals h3, .totals dl, .totals dd, .totals p { margin: 0; }
 .totals h2 { font-size: 1.0625rem; font-weight: 650; }
 .totals p { color: var(--ink-2); font-size: .9375rem; margin-block-start: .75rem; }
 .assets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1.5rem 2.5rem; }
 .assets:not(:empty) { margin-top: 1rem; }
 .asset { min-width: 0; }
-.asset h3 { font-size: 1.375rem; line-height: 1.3; font-weight: 650; }
-.asset > svg { display: block; width: 100%; height: .625rem; margin-block: .625rem 1rem; border-radius: var(--rd-m); }
+.asset h3 { font-size: 1.375rem; line-height: 1.75rem; font-weight: 650; }
+.asset > svg { display: block; width: 100%; height: .625rem; margin-block: .5rem 1rem; border-radius: var(--rd-m); }
 .asset [data-part="creator"] { --part: var(--pink-text); }
 .asset [data-part="holders"] { --part: var(--up); }
 .asset [data-part="liquidity"] { --part: var(--warn); }
@@ -14,12 +14,12 @@
 .asset [data-part="recipients"] { --part: var(--muted); }
 .asset [data-part="blast"] { --part: var(--ink); }
 .asset rect { fill: var(--part); }
-.totals dl { display: grid; gap: .875rem; }
-.totals dl > div, .totals dd, .asset dt { display: flex; align-items: center; gap: .375rem .75rem; }
-.totals dl > div { flex-wrap: wrap; justify-content: space-between; font-size: .9375rem; line-height: 1.375rem; }
+.totals dl { display: grid; gap: .75rem; }
+.totals dl > div, .totals dd, .asset dt { display: flex; align-items: center; gap: .5rem .75rem; }
+.totals dl > div { flex-wrap: wrap; justify-content: space-between; font-size: .9375rem; line-height: 1.5rem; }
 .asset dt { gap: .5rem; }
 .asset dt::before { content: ""; inline-size: .5625rem; block-size: .5625rem; border-radius: 50%; background: var(--part); flex: none; }
 .totals dd { margin-inline-start: auto; flex-wrap: wrap; max-width: 100%; justify-content: flex-end; font-weight: 600; }
 .asset dd > span:first-child { color: var(--ink-2); font-weight: 450; }
 .value { overflow-wrap: anywhere; }
-.totals .burn { border-top: 1px solid var(--hair); padding-block-start: 1rem; margin-block-start: 1.25rem; }
+.totals .burn { border-top: 1px solid var(--hair); padding-block-start: 1rem; margin-block-start: 1.5rem; }

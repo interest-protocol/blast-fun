@@ -222,8 +222,8 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, coinHe
   return <><div className={styles.quote} data-no-price={!cap && price === NO_VALUE}>{headline}</div>{detail}{cap && holder}</>;
 }
 
-export function Fact({ label, children, timing }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming }>) {
-  const holders = label === "Holders" && typeof children === "string";
+export function Fact({ label, children, timing, linkHolders }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean }>) {
+  const holders = linkHolders && label === "Holders" && typeof children === "string";
   const name = label === "Top 10" ? <InspectValue label="Top 10 concentration" value="Share of supply held by the ten largest holders">{label}</InspectValue> : label;
   return <div data-market-fact={label} {...numberTiming(timing)}><dt>{name}</dt><dd>
     {holders ? <KitButton variant="text" className={styles.holderShortcut} aria-label={"Show " + children + " holders"} onClick={event => {
@@ -278,7 +278,7 @@ export function MarketOverview({
   if (available.length === 0) return null;
   return <section className={clsx(styles.card, styles.marketStats)} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
-      {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming}>{value ?? (given ? ABSENT : null)}</Fact>)}
+      {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
   </section>;
 }
@@ -513,7 +513,7 @@ export function CoinTradingActivity({ trades, holders, posts, top, vestings, hol
   const id = useId();
   const [visited, setVisited] = useState(() => new Set([defaultTab]));
   function select(key: ActivityTab) {
-    setVisited(previous => previous.has(key) ? previous : new Set(previous).add(key));
+    if (coin) setVisited(previous => previous.has(key) ? previous : new Set(previous).add(key));
     setTab(key);
   }
   function showVestings() {
@@ -530,7 +530,7 @@ export function CoinTradingActivity({ trades, holders, posts, top, vestings, hol
         stretch={phone} wrap={top != null} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />}
     {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
       {tab === "trades" && key === "trades" && !holders && holderSummary?.(showVestings, null)}
-      {(visited.has(key) || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"))) && <Activity mode={tab === key || key === "trades" || key === "holders" ? "visible" : "hidden"}><SectionBoundary subject={key}>
+      {((coin ? visited.has(key) : tab === key) || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"))) && <Activity mode={tab === key || key === "trades" || key === "holders" ? "visible" : "hidden"}><SectionBoundary subject={key}>
         {key === "holders" && holderSummary ? holderSummary(showVestings, holders) : panels[key]}
       </SectionBoundary></Activity>}
     </div>)}

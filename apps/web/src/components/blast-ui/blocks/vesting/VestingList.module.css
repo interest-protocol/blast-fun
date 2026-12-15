@@ -10,7 +10,7 @@
   overflow-wrap: anywhere;
 }
 /* Reuse the coin tape's sizing while preserving the schedule and wallet tap targets. */
-.list[data-on-coin] .row { padding-block: .75rem; gap: .375rem .75rem; }
+.list[data-on-coin] .row { padding-block: .75rem; gap: .5rem .75rem; }
 .list[data-on-coin] .row:first-child { border-top: 0; }
 .list[data-on-coin] :is(.symbol, .route, .values dd, .next strong, .next > span:last-child) {
   font-size: .875rem; line-height: 1.25rem; font-weight: 600;
