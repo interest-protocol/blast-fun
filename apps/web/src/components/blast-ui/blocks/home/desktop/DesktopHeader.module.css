@@ -46,11 +46,10 @@
 [data-blast-ui] .live .ticker:global(.tk):focus-visible { outline-offset: 0; }
 /* Shared dimensions for the inert slots and real controls. A long amount may grow leftward. */
 .money { display: flex; align-items: center; gap: var(--header-gap); }
-[data-blast-ui] .money :is([data-header-balance], [data-header-preset], [data-header-wallet]) {
+[data-blast-ui] .money :is([data-header-balance], [data-header-wallet]) {
   block-size: var(--header-action-height);
 }
-[data-blast-ui] .money :is([data-header-preset], [data-header-wallet]) { justify-content: center; }
-[data-blast-ui] .money [data-header-preset] { min-inline-size: 6.5rem; }
+[data-blast-ui] .money [data-header-wallet] { justify-content: center; }
 [data-blast-ui] .actions .money [data-header-wallet] { inline-size: var(--header-address-inline); }
 /* The desktop ticker belongs to the shell, outside the board that shows the receipt. */
 :global([data-blast-ui]:has(.k-toast-dock[data-y-position="top"] [data-sonner-toast])) .ticker { visibility: hidden; }
@@ -111,13 +110,13 @@
 }
 
 /* At large text sizes the rail leaves less room than a viewport query predicts.
-   Keep the account reachable even with a long preset or wallet balance. */
+   Keep the account reachable even with a long wallet balance. */
 [data-home] .bar { container: home-header / inline-size; }
 @container home-header (width < 32rem) {
   [data-blast-ui] .bar .in {
     padding-inline: .25rem;
     column-gap: 0;
-    overflow-x: auto;
+    grid-template-columns: minmax(0, 1fr) 0 auto;
   }
   [data-blast-ui] .actions:global(.hd-r) { --header-gap: .25rem; --header-address-inline: 6.75rem; }
 }

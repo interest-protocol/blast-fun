@@ -45,6 +45,7 @@ type PopoverSurfaceProps = SurfaceProps &
      * ref, or `false` to leave focus on the trigger. (A menu has no such prop: Base UI focuses
      * its first row on a keyboard open and the popup itself on a pointer open.)
      */
+    anchor?: ComponentProps<typeof Popover.Positioner>["anchor"];
     initialFocus?: ComponentProps<typeof Popover.Popup>["initialFocus"];
     finalFocus?: ComponentProps<typeof Popover.Popup>["finalFocus"];
   }>;
@@ -103,7 +104,7 @@ export function KitPopoverPopup(props: PopoverSurfaceProps) {
   const { children, id, initialFocus, finalFocus, "aria-label": label, "aria-labelledby": labelledBy } = props;
   return (
     <Popover.Portal container={container}>
-      <Popover.Positioner {...overlayAnchor}>
+      <Popover.Positioner {...overlayAnchor} anchor={props.anchor}>
         <Popover.Popup
           aria-label={label}
           aria-labelledby={labelledBy}
