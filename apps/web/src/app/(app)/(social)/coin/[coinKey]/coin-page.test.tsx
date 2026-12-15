@@ -106,6 +106,12 @@ registerHooks({
             const keyed = async (input, init) => {
               await globalThis.coinPageMarketGate?.(new URL(input));
               const response = await fetch(input, { ...init, headers: { ${JSON.stringify(BLAST_INFRA_KEY_HEADER)}: ${JSON.stringify(TEST_BLAST_INFRA_KEY)} } });
+              if (globalThis.coinPageFullMinutePage && new URL(input).searchParams.get("interval") === "1m") {
+                const body = await response.json();
+                const row = body.candles[0];
+                body.candles = Array.from({ length: 2000 }, (_, i) => ({ ...row, open: row.close, bucket_start: row.bucket_start + i * 60_000 }));
+                return Response.json(body);
+              }
               if (globalThis.coinPageExpiredInterval !== new URL(input).searchParams.get("interval")) return response;
               const body = await response.json();
               body.provenance.timestamp_ms -= 60_000;
@@ -522,8 +528,9 @@ test("fresh graduated entries start with an overview and a linked range stays", 
 });
 
 test("a sparse launch opens at the finer interval with its candles, without overriding a link", async t => {
-  t.mock.method(Date, "now", () => 1_790_200_000_000 + 5 * 86_400_000);
-  const state = globalThis as { coinPageExpiredInterval?: string; coinPageMarket?: string; coinPageMarketGate?: (url: URL) => Promise<void> };
+  let days = 5;
+  t.mock.method(Date, "now", () => 1_790_200_000_000 + days * 86_400_000);
+  const state = globalThis as { coinPageFullMinutePage?: boolean; coinPageExpiredInterval?: string; coinPageMarket?: string; coinPageMarketGate?: (url: URL) => Promise<void> };
   state.coinPageMarket = fixture.origin;
   const intervals: (string | null)[] = [];
   let fine: "ready" | "slow" | "offline" = "ready";
@@ -540,6 +547,7 @@ test("a sparse launch opens at the finer interval with its candles, without over
     delete state.coinPageMarket;
     delete state.coinPageMarketGate;
     delete state.coinPageExpiredInterval;
+    delete state.coinPageFullMinutePage;
     Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok", venue: "ok" });
   });
   const entry = async (search: Record<string, string>) => {
@@ -558,17 +566,34 @@ test("a sparse launch opens at the finer interval with its candles, without over
   const linked = await entry({ interval: "15m", range: "all" });
   assert.equal(linked.controls.interval, "15m");
   assert.deepEqual(intervals, ["15m"]);
+  const direct = await entry({});
+  assert.deepEqual(direct.controls, { range: "all", interval: "1m" });
+  assert.deepEqual(intervals, ["1m"], "the curve has only 38 lifetime trades, so skip the coarse read");
+  assert.ok(direct.snapshot.pools[0]![1].page!.candles.length > linked.snapshot.pools[0]![1].page!.candles.length);
+  fine = "offline";
+  const backup = await entry({});
+  assert.deepEqual(backup.controls, linked.controls);
+  assert.deepEqual(intervals, ["1m", "15m"]);
+  fine = "ready";
+  state.coinPageFullMinutePage = true;
+  const full = await entry({});
+  assert.deepEqual(intervals, ["1m", "15m"]);
+  assert.equal(full.snapshot.pools[0]![1].page?.candles.length, 2000, "a partial coarse response cannot replace known trades");
+  delete state.coinPageFullMinutePage;
+  // An older coin still compares the two histories and can recover from a failed detail read.
+  days = 10;
+  const coarse = await entry({ interval: "1h", range: "all" });
   const automatic = await entry({});
   assert.deepEqual(automatic.controls, { range: "all", interval: "1m" });
-  assert.deepEqual(intervals, ["15m", "1m"]);
-  assert.ok(automatic.snapshot.pools[0]![1].page!.candles.length > linked.snapshot.pools[0]![1].page!.candles.length);
+  assert.deepEqual(intervals, ["1h", "1m"]);
+  assert.ok(automatic.snapshot.pools[0]![1].page!.candles.length > coarse.snapshot.pools[0]![1].page!.candles.length);
   assert.equal(automatic.snapshot.densityChecked, true);
-  for (const expired of ["15m", "1m"]) {
+  for (const expired of ["1h", "1m"]) {
     state.coinPageExpiredInterval = expired;
     const delayed = await entry({});
-    assert.equal(delayed.controls.interval, "15m");
+    assert.equal(delayed.controls.interval, "1h");
     assert.ok(!delayed.snapshot.densityChecked, "expired history must not spend the browser's recovery check");
-    assert.deepEqual(intervals, expired === "15m" ? ["15m"] : ["15m", "1m"]);
+    assert.deepEqual(intervals, expired === "1h" ? ["1h"] : ["1h", "1m"]);
   }
   delete state.coinPageExpiredInterval;
   fine = "slow";
@@ -577,15 +602,15 @@ test("a sparse launch opens at the finer interval with its candles, without over
     const pending = entry({}).then(seed => { ready = seed; });
     const stalled = await waitFor(() => ready, "the usable chart while detail is stalled", 1_500);
     await pending;
-    assert.deepEqual(stalled.controls, linked.controls);
+    assert.deepEqual(stalled.controls, coarse.controls);
     assert.ok(!stalled.snapshot.densityChecked, "the browser can recover if the server probe times out");
   } finally {
     gate.resolve();
   }
   fine = "offline";
   const fallback = await entry({});
-  assert.deepEqual(fallback.controls, linked.controls);
-  assert.deepEqual(fallback.snapshot.pools, linked.snapshot.pools);
+  assert.deepEqual(fallback.controls, coarse.controls);
+  assert.deepEqual(fallback.snapshot.pools, coarse.snapshot.pools);
   fine = "ready";
   Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", venue: "ok" });
   const migrated = await entry({ range: "all" });

@@ -174,6 +174,10 @@ test("the initial read covers the launch without paging through a busy coin", ()
   assert.equal(allChartInterval(NOW - 22 * day, NOW), "1h");
   assert.equal(allChartInterval(NOW - 8 * day, NOW), "15m");
   assert.equal(allChartInterval(NOW - 3 * day, NOW), "15m");
+  assert.equal(allChartInterval(NOW - 3 * day, NOW, 60), "1m");
+  assert.equal(allChartInterval(NOW - 3 * day, NOW, 61), "15m");
+  assert.equal(allChartInterval(NOW - 3 * day, NOW, 0), "15m");
+  assert.equal(allChartInterval(NOW - 10 * day, NOW, 38), "1h");
   assert.equal(allChartInterval(NOW - day, NOW), "5m");
   assert.equal(allChartInterval(NOW + 1000, NOW), "1m");
 });
