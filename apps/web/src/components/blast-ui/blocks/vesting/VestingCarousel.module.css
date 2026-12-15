@@ -36,11 +36,10 @@
 .controls > button:first-child svg { transform: rotate(180deg); }
 @container (max-width: 55rem) {
   .strip { grid-auto-columns: minmax(calc((100% - 1.5rem) / 3), 1fr); gap: .75rem; }
-  .tile { padding: .875rem; }
+  .tile { padding: .75rem; }
 }
 @container (max-width: 37rem) {
   .strip { grid-auto-columns: minmax(calc((100% - .75rem) / 2), 1fr); }
-  .tile { padding: .75rem; }
   .value strong { font-size: 1.25rem; line-height: 1.5rem; }
   .strip .placeholder { height: 7.5rem; }
 }

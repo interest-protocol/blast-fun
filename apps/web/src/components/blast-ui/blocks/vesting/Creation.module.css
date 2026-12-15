@@ -24,7 +24,7 @@
   min-width: 0;
 }
 .section {
-  padding: 1.25rem;
+  padding: 1rem;
   background: var(--card);
   border-radius: var(--rd-l);
   display: grid;
@@ -232,7 +232,7 @@
   overflow-wrap: anywhere;
 }
 .summary {
-  padding: 1.25rem;
+  padding: 1rem;
   position: sticky;
   top: 5.3125rem;
   min-width: 0;
@@ -301,12 +301,6 @@
   }
 }
 @media (max-width: 500px) {
-  .section {
-    padding: 1rem;
-  }
-  .summary {
-    padding: 1rem;
-  }
   .pair {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -459,8 +453,8 @@
     bottom: var(--shell-phone-nav-height, max(5.5rem, calc(3rem + env(safe-area-inset-bottom, 0px))));
     z-index: 5;
     margin: 0;
-    padding-block: 1.25rem 0.5rem;
-    gap: .375rem;
+    padding-block: 1rem 0.5rem;
+    gap: .5rem;
     border-image: linear-gradient(to bottom, transparent, var(--bg) 1.3125rem) fill 0 / 0 / 0 100vmax;
   }
   :global(html):has(.reviewAction) {

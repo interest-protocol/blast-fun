@@ -105,7 +105,7 @@
   .list[data-explore] .row { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.95fr) minmax(8rem, .84fr) auto; }
 }
 @container (max-width: 58rem) {
-  .list[data-explore] .row { padding: .875rem 1rem; }
+  .list[data-explore] .row { padding: .75rem 1rem; }
   .list[data-explore] .next { gap: .5rem; padding: 0; text-align: start; }
   .list[data-explore] .next b { margin-left: auto; font-size: 1rem; }
 }
@@ -116,7 +116,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
     grid-template-areas: "asset values action" "route time action" "next next next";
     gap: .25rem 1rem;
-    padding-block: .875rem;
+    padding-block: .75rem;
   }
   .row[data-mixed="true"] { grid-template-areas: "asset values action" "route time action" "coin coin coin" "next next next"; }
   .values dt svg { display: none; }
@@ -126,7 +126,7 @@
   }
   .route { font-size: .875rem; gap: .25rem; }
   .route > svg { width: 1.125rem; }
-  .time { font-size: .75rem; gap: .375rem; }
+  .time { font-size: .75rem; gap: .5rem; }
   .list[data-explore] .next { min-height: 1.5rem; color: var(--ink-2); justify-content: flex-end; }
   .list[data-explore] .next b { margin-inline-start: .5rem; }
   .list[data-explore] .next strong { font-size: .9375rem; }

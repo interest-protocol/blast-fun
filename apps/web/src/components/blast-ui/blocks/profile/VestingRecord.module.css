@@ -7,7 +7,7 @@
 .available { justify-content: space-between; padding-block: .5rem; flex-wrap: wrap; }
 .available > div { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; min-width: 0; }
 .record strong { color: var(--up); line-height: 1.75rem; font-size: 1.25rem; overflow-wrap: anywhere; }
-.available strong { font-size: clamp(1.375rem, 4.5cqi, 2rem); line-height: 1.2; }
+.available strong { font-size: clamp(1.375rem, 4.5cqi, 2rem); line-height: 2.25rem; }
 .releases { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap: .75rem; }
 .release, .schedule { color: var(--ink); text-decoration: none; border-radius: var(--rd-l); }
 .release { display: grid; gap: .5rem; padding: 1rem; font-size: .875rem; max-width: 22rem; }
