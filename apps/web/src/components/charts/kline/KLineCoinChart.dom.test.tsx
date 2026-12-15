@@ -163,5 +163,5 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   await show(false);
   assert.equal(gap(), 0, "restoring the same chart preserves its manual range");
   await show(false, true);
-  assert.ok(gap() > 0, "switching to market cap reserves space for volume again");
+  assert.ok((gap() ?? 0) > 0, "switching to market cap reserves space for volume again");
 });
