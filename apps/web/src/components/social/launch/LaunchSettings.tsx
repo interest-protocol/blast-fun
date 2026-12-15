@@ -17,8 +17,8 @@ import {
 } from "@blast/core/modules/social/launch/model.ts";
 import { CrErr, CrField, CrSeg } from "../create/fields";
 import { splitShades } from "../create/create-colors.ts";
-import { CreatorRecipientField, Field, launchAmountsNote, RecipientRows } from "./LaunchForm";
-import { edit, shown, type Form } from "./launch-form-model";
+import { CreatorRecipientField, Field, RecipientRows } from "./LaunchForm";
+import { edit, launchAmountsNote, shown, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
 import { advancedRowOfIssue, amountsUnpriced, isCreatorRecipientIssue, launchFieldsLocked, launchStore, visibleIssues, type LaunchAdvancedRow } from "./launch-store";
 import { revealControl } from "./launch-reveal";

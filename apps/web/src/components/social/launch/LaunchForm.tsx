@@ -44,12 +44,11 @@ import { LockIcon, UploadIcon } from "../create/create-icons";
 import { cx, createSlots } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrIn, CrSeg, FoldList, FoldSection, PhoneCoverGuide, SplitSummary, useFold, type Fold } from "../create/fields";
 import type { FieldType } from "../create/create-field-model";
-import { launchPriceSource } from "@blast/core/modules/social/launch/quote-price.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { QuoteMark } from "../create/QuoteMark";
 import { splitShades } from "../create/create-colors.ts";
-import { amountsUnpriced, goToLaunchStep, launchStore, reviewLaunch, switchLaunchQuote, typeLaunchField } from "./launch-store";
-import { edit, shown, type Form } from "./launch-form-model";
+import { goToLaunchStep, launchStore, reviewLaunch, switchLaunchQuote, typeLaunchField } from "./launch-store";
+import { edit, launchAmountsNote, shown, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, launchAmount, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx, launchSlots } from "./lcx";
 
@@ -302,17 +301,6 @@ function QuoteChoice({ form }: Readonly<{ form: Form }>) {
       </BlastMenu>
     </CrField>
   );
-}
-
-/** Only label amounts filled in this session. A saved draft may contain the creator's own figures. */
-export function launchAmountsNote({ state }: Form, unit: string) {
-  if (amountsUnpriced(state)) return `Set both amounts in ${unit}.`;
-  if (state.suggestedQuote !== state.draft.quote_type) return null;
-  switch (launchPriceSource(state.draft.quote_type)) {
-    case "pool": return "Based on the higher of spot and the 3-day median.";
-    case "par": return `Based on $1 per ${unit}.`;
-    case "pyth": return `Based on the Pyth price for ${unit}.`;
-  }
 }
 
 function TokenSplit({ form }: Readonly<{ form: Form }>) {
