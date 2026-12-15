@@ -45,6 +45,7 @@ export type WebConfig = Readonly<{
   /** `PRIVY_APP_ID`, trimmed; null turns Privy sign-in off. */
   privyAppId: string | null;
   telegramEnabled: boolean;
+  telegramOwner: Readonly<{ accountId: string; did: string }> | null;
   telegramDepositsEnabled: boolean;
   /** `BLAST_BOOSTS_URL`: a public HTTPS link, or null for no link. */
   boostsUrl: string | null;
@@ -99,6 +100,8 @@ export function parseWebConfig(environment: Environment): WebConfig {
   const relay = parseRelayConfig(liveEnvironment);
   const presale = readPresaleConfig(environment);
   const bridge = readBridgeEnabled(environment) && !production;
+  const accountId = environment.BLAST_TELEGRAM_OWNER_ACCOUNT_ID?.trim();
+  const did = environment.BLAST_TELEGRAM_OWNER_DID?.trim();
   const canonicalDev = target === "dev" && branch === "dev" && !production && relay.siteOrigin === "https://dev.blast.fun";
 
   return {
@@ -108,6 +111,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     coinShareImageConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SHARE_IMAGE_CONCURRENCY", 2, 8),
     privyAppId: environment.PRIVY_APP_ID?.trim() || null,
     telegramEnabled: environment.BLAST_TELEGRAM_ENABLED === "true",
+    telegramOwner: accountId && did ? { accountId, did } : null,
     telegramDepositsEnabled: !production && environment.BLAST_TELEGRAM_ENABLED === "true" &&
       environment.BLAST_TELEGRAM_AI_DEPOSITS_ENABLED === "true",
     boostsUrl: boostsLinkUrl(environment.BLAST_BOOSTS_URL),

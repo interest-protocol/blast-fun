@@ -1,3 +1,5 @@
+import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
+import { socialDigestSchema, socialRequestIdSchema } from "@blast/core/web/contracts/primitives.ts";
 import { z } from "zod";
 
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
@@ -18,6 +20,48 @@ const aiWallet = z.object({
   tradingEnabled: z.literal(false),
 });
 
+const telegramId = z.string().regex(/^[1-9][0-9]{0,15}$/);
+const tokenAmount = z.string().regex(/^(?:0|[1-9][0-9]{0,19})(?:[.][0-9]{1,10})?$/).regex(/[1-9]/);
+// The live pilot has one buy size, slippage limit and gas cap. Refuse changes until reviewed.
+const buyReview = z.strictObject({
+  id: socialRequestIdSchema,
+  userId: z.string().regex(/^did:privy:[a-zA-Z0-9_-]+$/),
+  accountId: z.uuid(),
+  grantId: z.uuid(),
+  telegramId,
+  mainAddress: aiAddress,
+  address: aiAddress,
+  walletId: recoveryTarget.shape.walletId,
+  externalId: z.string().regex(/^blast_ai_[a-zA-Z0-9_-]{43}$/),
+  network: z.literal("sui:mainnet"),
+  transactionBytes: z.base64().min(1).max(180_000),
+  digest: socialDigestSchema,
+  expiresAtMs: z.int().positive(),
+  quote: z.strictObject({
+    launchId: aiAddress,
+    coinType: z.string().regex(COIN_TYPE),
+    symbol: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
+    amount: z.literal("0.001"),
+    decimals: z.int().min(0).max(10),
+    output: tokenAmount,
+    minimum: tokenAmount,
+    slippageBps: z.literal(50),
+    fee: z.string().min(1).max(512).regex(/^[0-9a-zA-Z_.+ ]+$/),
+    gasBudgetMist: z.literal("50000000"),
+    checkpoint: z.string().regex(/^[1-9][0-9]{0,19}$/),
+    asOf: z.iso.datetime(),
+  }).refine((quote) => quote.coinType.endsWith("::" + quote.symbol)),
+});
+const buyCheck = recoveryTarget.extend({
+  valid: z.literal(true),
+  expiresAtMs: z.int().positive(),
+});
+const buyResult = z.strictObject({
+  digest: socialDigestSchema,
+  status: z.enum(["confirmed", "submitted", "failed"]),
+});
+export type ReviewedAiBuy = Readonly<z.infer<typeof buyReview>>;
+
 const status = z.object({
   address: z.string().regex(/^0x[0-9a-f]{64}$/i),
   botUsername: z.string().regex(/^[a-z][a-z0-9_]{1,28}bot$/i),
@@ -25,7 +69,9 @@ const status = z.object({
   linked: z.boolean(),
   // An unavailable or malformed wallet must never block disconnect or imply eligibility.
   ownerRecoveryEnabled: z.literal(true).optional().catch(undefined),
-  telegramId: z.string().regex(/^[1-9][0-9]{0,15}$/).optional().catch(undefined),
+  ownerBuyEnabled: z.literal(true).optional().catch(undefined),
+  submittedDigest: socialDigestSchema.optional(),
+  telegramId: telegramId.optional().catch(undefined),
   aiWallet: aiWallet.nullable().optional().catch(undefined),
 }).refine((value) => value.linked === !!value.grantId);
 const started = z.object({ challenge: z.uuid() });
@@ -78,6 +124,12 @@ export function telegramClient(token: AccessTokenSource, signal: AbortSignal) {
     createAIWallet: (grantId: string, telegramId: string) =>
       request(accepted, { action: "create_ai_wallet", grantId, telegramId, approved: true }),
     recoverAIWallet: () => request(recoveryTarget, { action: "recover_ai_wallet" }),
+    reviewOwnerBuy: () => request(buyReview, { action: "review_owner_buy" }),
+    checkOwnerBuy: (id: string, digest: string, grantId: string) =>
+      request(buyCheck, { action: "check_owner_buy", id, digest, grantId }),
+    submitOwnerBuy: (id: string, digest: string, signature: string) =>
+      request(buyResult, { action: "submit_owner_buy", id, digest, signature }),
+    ownerBuyReceipt: (digest: string) => request(buyResult, { action: "owner_buy_receipt", digest }),
     disconnect: (grantId: string) => request(accepted, { action: "disconnect", grantId }),
   };
 }
