@@ -23,3 +23,15 @@ export function buyVideo(post: Post, feed?: string, video?: string) {
   if (feed === "qsui-live" && post.kind === "trade" && accepts(feed, post) &&
       video && /^[a-zA-Z0-9_-]{20,512}$/.test(video)) return { video };
 }
+
+// https://t.me/addemoji/QuantumSui_by_QSUIBlastBot
+const coin = '<tg-emoji emoji-id="5839189247877194853">🔵</tg-emoji>';
+
+export function quantumCoins(usd: number) {
+  if (!Number.isSafeInteger(usd) || usd < 1) return "";
+  const count = usd >= 5000 ? 60 : usd >= 100 ? 50 : Math.min(40, Math.max(3, usd));
+  const rows = Math.ceil(count / 10);
+  // Balance short rows instead of leaving a single coin on the last line.
+  return Array.from({ length: rows }, (_, i) =>
+    coin.repeat(Math.floor((count + i) / rows))).join("\n") + "\n";
+}

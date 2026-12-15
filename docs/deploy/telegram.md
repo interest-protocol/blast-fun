@@ -100,6 +100,11 @@ to discard either QSUI feed.
    Verify the source and preview it privately with this bot before activation.
    Only single buys use the video. Milestones and graduation keep Blast
    animations. Without this setting, buys also use Blast animations.
+   The [Quantum Sui emoji pack](https://t.me/addemoji/QuantumSui_by_QSUIBlastBot)
+   adds one spinning coin per whole USD with a minimum of three and a cap of
+   40 below $100. Buys from $100 show 50 coins and whales from $5,000 show 60.
+   Recaps use the largest single buy. Verify custom emoji entities in a
+   private caption after an ownership change. The fallback is a blue circle.
 3. For the approved group set `TELEGRAM_MODE=qsui-live`. Verify the first
    delivery, coin link and queue checkpoint. Live starts at the current
    watermark independently of preview. Use feed `qsui-live` to pause it or

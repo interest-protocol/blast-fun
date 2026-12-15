@@ -511,3 +511,23 @@ test("QSUI reuses its Telegram video for buys only, with the Blast caption and n
   }, media)).status, "uncertain");
   assert.equal(count, 1);
 });
+
+test("spinning QSUI coins reflect one purchase, stay bounded and leave other feeds unchanged", () => {
+  const purchase = (usd: string) => project([{ ...buy(1, 200), ...QSUI, symbol: "QSUI", usd }], new Map())[0];
+  const count = (text: string) => text.split('<tg-emoji emoji-id="5839189247877194853">🔵</tg-emoji>').length - 1;
+  for (const [usd, expected] of [["1", 3], ["10.79", 10], ["11", 11], ["39.85", 39], ["99", 40],
+    ["100", 50], ["4999", 50], ["5000", 60], ["9999999", 60]] as const) {
+    const post = purchase(usd);
+    const { text } = message([post], now, "", true);
+    assert.equal(count(text), expected);
+    assert.ok(text.split("\n").every(row => count(row) <= 10));
+    assert.ok(text.replace(/<[^>]*>/g, "").length <= 1024);
+    assert.equal(count(message([post], now).text), 0);
+  }
+  const recap = message([purchase("17"), purchase("20")], now, "", true).text;
+  assert.equal(count(recap), 20);
+  assert.match(recap, /Largest buy/);
+  const level = { ...purchase("10"), kind: "level" as const, level: 6000 };
+  assert.equal(count(message([level], now, "", true).text), 10);
+  assert.equal(count(message([{ ...level, trade: undefined }], now, "", true).text), 0);
+});

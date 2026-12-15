@@ -1,3 +1,4 @@
+import { quantumCoins } from "./qsui.ts";
 import { coinUrl, details } from "./context.ts";
 import { priority, type Post, type Trade } from "./events.ts";
 
@@ -11,8 +12,9 @@ function amount(trade: Trade): string {
 }
 
 // Each row fits a narrow Telegram bubble. Never turn recap volume into a big buy.
-function buyBurst(trade?: Trade): string {
+function buyBurst(trade: Trade | undefined, qsui = false): string {
   const usd = trade?.side === "buy" ? trade.buyUsd ?? 0 : 0;
+  if (qsui) return quantumCoins(usd);
   if (usd < 100) return "";
   const green = "🟢".repeat(6);
   if (usd >= 5000) return `🐋${green}🐋\n🚀${green}🚀\n🔥${green}🔥\n`;
@@ -21,10 +23,10 @@ function buyBurst(trade?: Trade): string {
   return "🟢🟢🟢🟢\n";
 }
 
-function tradeText(trade: Trade): string {
+function tradeText(trade: Trade, qsui: boolean): string {
   const icon = { buy: "🟢", fill: "⚡" }[trade.side];
   const label = { buy: "Bought", fill: "Opening fill" }[trade.side];
-  return buyBurst(trade).trimEnd() || `${icon} ${label}`;
+  return buyBurst(trade, qsui).trimEnd() || `${icon} ${label}`;
 }
 
 function meter(bps: number): string {
@@ -33,26 +35,26 @@ function meter(bps: number): string {
   return `<code>${bar}</code>  <b>${bps / 100}%</b>`;
 }
 
-function milestone(post: Post, name: string, action: string) {
+function milestone(post: Post, name: string, qsui: boolean) {
+  const action = post.trade ? `\n\n${tradeText(post.trade, qsui)}` : "";
   if (post.level === 10000) return `🎯 <b>${name} hit 100%!</b>\n\nTarget reached · Migration pending${action}`;
   const title = post.level === 9000 ? "🔥" : "⚡";
   return `${title} <b>${name} crossed ${Number(post.level) / 100}%</b>\n\n` +
     `${meter(post.progress!)}\n${post.level === 9000 ? "Final stretch" : "Over halfway"} to graduation${action}`;
 }
 
-function tradeHeadline(name: string, trade?: Trade, progress?: number): string {
+function tradeHeadline(name: string, qsui: boolean, trade?: Trade, progress?: number): string {
   if (!trade) throw new Error("telegram.invalid_trade");
   const title = trade.side === "buy" && (trade.buyUsd ?? 0) >= 5000 ? "Whale buy!" :
     { buy: "Buy!", fill: "Opening fill" }[trade.side];
   const icon = { buy: "🟢", fill: "⚡" }[trade.side];
-  const burst = buyBurst(trade);
+  const burst = buyBurst(trade, qsui);
   return `${burst ? "" : icon + " "}<b>${name} · ${title}</b>` + (burst ? "\n" + burst.trimEnd() : "") +
     (progress !== undefined && progress < 10000 ? `\n${meter(progress)} to graduation` : "");
 }
 
-function headline(post: Post, name: string, single: boolean): string {
+function headline(post: Post, name: string, single: boolean, qsui: boolean): string {
   const { kind, trade, progress } = post;
-  const action = trade ? `\n\n${tradeText(trade)}` : "";
   switch (kind) {
     case "vesting": {
       const lock = post.lock!;
@@ -66,12 +68,12 @@ function headline(post: Post, name: string, single: boolean): string {
         (kind === "opening" ? "\n⚡ Opening round" : "") +
         (trade ? `\n\n${buyBurst(trade) || "🟢 "}First buy` + (single ? "" : ` · <b>${amount(trade) || "confirmed"}</b>`) : "");
     case "graduated": return `🎓 <b>${name} graduated!</b>\n\n🏁 ${post.presale ? "Presale" : "Bonding curve"} complete · Migration confirmed`;
-    case "level": return milestone(post, name, action);
-    case "trade": return tradeHeadline(name, trade, progress);
+    case "level": return milestone(post, name, qsui);
+    case "trade": return tradeHeadline(name, qsui, trade, progress);
   }
 }
 
-function recap(posts: Post[], label: (post: Post) => string): string {
+function recap(posts: Post[], label: (post: Post) => string, qsui: boolean): string {
   const lines: string[] = [];
   const coins = [...new Set(posts.map((post) => post.launch))];
   for (const id of coins.slice(0, 3)) {
@@ -88,8 +90,8 @@ function recap(posts: Post[], label: (post: Post) => string): string {
     });
     const largest = group.reduce<Trade | undefined>((best, { trade }) =>
       (trade?.buyUsd ?? 0) > (best?.buyUsd ?? 0) ? trade : best, undefined);
-    const burst = buyBurst(largest);
-    const highlight = burst && largest ? `\n${burst}Large buy · <b>${amount(largest) || "confirmed"}</b>` : "";
+    const burst = buyBurst(largest, qsui);
+    const highlight = burst && largest ? `\n${burst}${qsui ? "Largest" : "Large"} buy · <b>${amount(largest) || "confirmed"}</b>` : "";
     lines.push(`<b>${label(group[0])}</b>\n${counts.join("\n")}${highlight}`);
   }
   if (coins.length > 3) lines.push(`+ ${coins.length - 3} more coins`);
@@ -109,8 +111,8 @@ export function message(posts: Post[], now: number, buyer = "", qsui = false) {
     ? `${symbol} · ${launch.slice(0, 6)}…${launch.slice(-4)}` : symbol;
   const single = posts.length === 1;
   const title = (p: Post) => `<a href="${coinUrl(p)}">${label(p)}</a>`;
-  const content = trades && !single ? recap(posts, label)
-    : posts.map((p) => headline(p, title(p), single)).join("\n\n");
+  const content = trades && !single ? recap(posts, label, qsui)
+    : posts.map((p) => headline(p, title(p), single, qsui)).join("\n\n");
   const extra = single ? details(first, first.trade ? amount(first.trade) : "", buyer) : "";
   const estimate = single && first.trade?.usd ? "<i>USD estimates</i> · " : "";
   const attribution = qsui ? `\n\n${estimate}<a href="https://blast.fun/">Visit Blast ↗</a>` : "";
