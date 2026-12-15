@@ -1,9 +1,9 @@
 import { bcs } from "@mysten/sui/bcs";
-import { normalizeStructTag, toHex } from "@mysten/sui/utils";
+import { deriveObjectID, normalizeStructTag, toHex } from "@mysten/sui/utils";
 import { parseLaunchId } from "@blast/core/lib/launchpad/launch-id.ts";
 import { ROBINHOOD_PATH } from "@blast/core/modules/backend-api/private/coin-page-contracts.ts";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
-import { funding, releasedCampaigns, type CampaignBinding, type CampaignStatus } from "@blast/core/modules/robinhood/campaign.ts";
+import { campaignTermsKey, funding, releasedCampaigns, type CampaignBinding, type CampaignStatus } from "@blast/core/modules/robinhood/campaign.ts";
 import { configuredLaunchReadChain } from "@blast/server/modules/launchpad-coin/chain.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { coinPageDependencies } from "@blast/server/modules/launchpad-coin/runtime.ts";
@@ -39,6 +39,9 @@ function evmAddress(universal: string) {
 export function decodeCampaign(binding: CampaignBinding, type: string, content: Uint8Array): CampaignStatus {
   const expected = binding.packageId + "::blast_expansion::Campaign<" + binding.meme + "," + binding.payment.type + ">";
   if (normalizeStructTag(type) !== normalizeStructTag(expected)) throw new Error("Wrong campaign type");
+  const key = binding.packageId + "::blast_expansion::CampaignKey<" + binding.meme + ">";
+  const derived = deriveObjectID(binding.registryId, key, bcs.u16().serialize(72).toBytes());
+  if (binding.campaignId !== derived) throw new Error("Campaign registry mismatch");
   const data = Campaign.parse(content);
   if (data.id !== binding.campaignId || data.vault !== binding.vaultId ||
       !Buffer.from(Campaign.serialize(data).toBytes()).equals(content)) throw new Error("Invalid campaign object");
@@ -81,15 +84,16 @@ async function readBoundCampaign(binding: CampaignBinding): Promise<CampaignStat
   return decodeCampaign(binding, object.type, object.content);
 }
 
-async function status(launchId: string): Promise<CampaignStatus | null> {
+async function status(launchId: string) {
   // Unknown IDs must never create cache entries or trigger arbitrary RPC fan-out.
   const binding = releasedCampaigns.find((entry) => entry.launchId === launchId);
   if (!binding) return null;
-  return publicReadCache("market")(
+  const campaign = await publicReadCache("market")(
     "robinhood:" + binding.campaignId,
     () => readBoundCampaign(binding),
     5_000,
   );
+  return { campaignId: binding.campaignId, termsKey: campaignTermsKey(binding), campaign };
 }
 
 export function robinhoodHandler(read = status) {
@@ -98,9 +102,9 @@ export function robinhoodHandler(read = status) {
     const id = parseLaunchId(routeSegments(ROBINHOOD_PATH, new URL(request.url).pathname)?.launchId ?? "");
     if (!id) return Response.json({ error: { code: "invalid_launch_id" } }, { status: 400, headers });
     try {
-      const campaign = await read(id);
-      if (!campaign) return Response.json({ error: { code: "ineligible_launch" } }, { status: 404, headers });
-      return Response.json({ launchId: id, campaign }, { headers });
+      const result = await read(id);
+      if (!result) return Response.json({ error: { code: "ineligible_launch" } }, { status: 404, headers });
+      return Response.json({ launchId: id, campaignId: result.campaignId, termsKey: result.termsKey, campaign: result.campaign }, { headers });
     } catch {
       return Response.json({ error: { code: "campaign_unavailable" } }, { status: 503, headers });
     }
