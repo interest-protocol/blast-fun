@@ -5,7 +5,7 @@ import { installNoopCanvas, installTestDom, waitFor } from "#web/test/fixtures/s
 
 const dom = installTestDom();
 installNoopCanvas(dom, (text) => text.length * 8);
-const { act } = await import("react");
+const { act, Suspense } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { init } = await import("klinecharts");
 const { default: KLineCoinChart } = await import("./KLineCoinChart.tsx");
@@ -114,3 +114,40 @@ for (const width of [390, 1414]) {
     assert.equal(chart.getOverlays({ groupId: "graduation" }).length, 0, "an inactive migration interval is not pinned to a different candle");
   });
 }
+
+test("returning from a suspended coin load restores volume, trader levels and graduation together", async t => {
+  const { ChartLevels } = await import("./chart-coin.ts");
+  const { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME } = await import("./kline-studies.ts");
+  const { BLAST_LEVELS } = await import("./level-study.ts");
+  const media = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...media(query), matches: true }));
+  t.mock.method(Date, "now", () => NOW);
+  for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 390);
+  for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const { promise: pending } = Promise.withResolvers<void>();
+  function Pending(): never { throw pending; }
+  const sources = history();
+  const levels = [{ side: "buy", count: 2, value: 1.5, label: "$1.50", group: "Smart" }] as const;
+  const show = (loading: boolean) => act(async () => root.render(
+    <Suspense fallback="Loading">
+      <ChartLevels value={levels}>
+        <KLineCoinChart sources={sources} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="test" traders={false} migrationAt={sources[0]!.page.candles[0]!.bucketStart} />
+      </ChartLevels>
+      {loading && <Pending />}
+    </Suspense>,
+  ));
+  const verify = () => {
+    const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+    assert.equal(chart.getDataList().length, 300);
+    assert.deepEqual(chart.getIndicators().map(item => item.name).sort(), [BLAST_FLOOR_VOLUME, BLAST_CONTINUITY, BLAST_LEVELS].sort());
+    assert.equal(chart.getOverlays({ groupId: "graduation" }).length, 1);
+  };
+  await show(false);
+  verify();
+  await show(true);
+  await show(false);
+  verify();
+});

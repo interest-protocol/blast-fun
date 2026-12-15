@@ -81,6 +81,7 @@ export type KLineCoinChartProps = Readonly<{
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
 export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
   const onInspect = useContext(ChartTouchInspection);
+  const inspect = useEffectEvent(() => onInspect?.());
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<Chart | null>(null);
   const shown = useRef<readonly Bar[]>([]);
@@ -176,7 +177,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       unsubscribeBar: () => { push.current = null; },
     });
     const unbindTouch = bindChartTouch(created, element, {
-      onInspect,
+      onInspect: () => inspect(),
       onCrosshair: (x) => view.hovered.set(x === undefined ? null : barAt(created, x)),
       onPriceRange: (range) => {
         view.priceRange.set({ range, axisWidth: created.getSize("candle_pane", "yAxis")?.width ?? 0 });
@@ -226,7 +227,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       element.dataset.timingState = "pending";
       dispose(element);
     };
-  }, [view, onInspect]);
+  }, [view]);
 
   // Commit an open-candle update before paint, in the same frame as the price readout.
   // Changes to older candles still restore the inspected timestamp below.
@@ -294,7 +295,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     tag.current = tagAt;
     readMarksAfterLayout();
   }, [tagAt, bars, priceHeight]);
-  useEffect(() => {
+  // Suspense can dispose and recreate the canvas without restarting passive effects.
+  // Attach its axes, indicators and overlays in the same layout phase as init.
+  useLayoutEffect(() => {
     chart.current?.setStyles({ candle: { priceMark: { last: { show: latestAvailable }, high: { show: marks.high }, low: { show: marks.low } } } });
   }, [latestAvailable, marks.high, marks.low, theme]);
 
@@ -316,7 +319,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   useEffect(() => {
     view.priceRange.set(null);
   }, [axisName, interval, view]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const current = chart.current;
     if (!current) return;
     const built: NonNullable<typeof axis.current> = { ticks: [], height: 0, covered: "", build: () => {} };
@@ -338,7 +341,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     axis.current = built;
     built.build();
   }, [priceHeight, floor, marketCap, axisName, interval, view]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const current = chart.current;
     if (!current) return;
     // Updating the existing axis preserves any range set by dragging it with a mouse.
@@ -347,12 +350,12 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     readMarksAfterLayout();
   }, [readoutSpace, traderRoom]);
   // The library builds axis labels only on a new range: the axis is built again only when the tag moves onto another label.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const built = axis.current;
     if (built && ticksUnderTag(built.ticks, tagAt, built.height).join() !== built.covered) built.build();
   }, [tagAt]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const current = chart.current;
     if (!current || interval === "1s") return;
     const boundary = migrationAt === undefined ? undefined : candleBucketStart(interval, migrationAt);
@@ -361,17 +364,17 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [interval, migrationAt]);
 
   const levels = useContext(ChartLevels);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const current = chart.current;
     const element = host.current;
     if (!current || !element || !levels?.length) return;
     const extendData = { levels, interval, floor, colors: palette(element) };
     current.createIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData }, true);
     return () => { current.removeIndicator({ id: BLAST_LEVELS }); };
-  }, [levels, interval, floor, theme, onInspect]);
+  }, [levels, interval, floor, theme]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.find((bar) => bar.timestamp === candleBucketStart(interval, migrationAt))?.timestamp;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const current = chart.current;
     if (!current) return;
     current.removeOverlay({ groupId: GRADUATION_GROUP });
@@ -413,7 +416,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 
 /** Put volume under the candles on wide charts and on the price pane's floor on phones. */
 function useChartVolume(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, layout: (typeof PANE_LAYOUT)[keyof typeof PANE_LAYOUT], theme: number) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const current = chart.current;
     const element = host.current;
     if (!current || !element) return;
