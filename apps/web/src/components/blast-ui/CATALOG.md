@@ -151,6 +151,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `empty-framed` | Framed | both |
 | `empty-compact` | Compact | both |
 | `empty-failure` | Failure | both |
+| `empty-home-reload` | Home reload | both |
 
 ### HeaderAccountSlots
 

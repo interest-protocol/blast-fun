@@ -11,7 +11,7 @@ import { QuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wa
 import { useListRestoration } from "#web/components/blast-ui/list-restoration.ts";
 
 import { parseAppHomePrefs, type AppHomePrefs } from "./app-home-model";
-import { DesktopHome } from "./desktop/DesktopHome";
+import { DesktopHome } from "./desktop/lazy-desktop-home";
 import { PhoneHome } from "./PhoneHome";
 import { useUnreadPosts } from "./posts/use-unread-posts.ts";
 import { useOnPhone } from "./use-home-board";

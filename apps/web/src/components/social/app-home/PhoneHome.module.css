@@ -73,6 +73,11 @@
   }
 }
 
+/* Match PhoneCoinRow's minimum height, including the phone rem scale. */
+.deferredRow {
+  block-size: 4rem;
+}
+
 /* WebKit can skip hit testing an auto-contained row until its second
    frame. Paint the first ten rows (640px) immediately. Keep the same
    containment and clipping for the rank anchors and swipe pager. */

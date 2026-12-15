@@ -29,7 +29,7 @@ const hooks = registerHooks({
     if (specifier === "./use-quick-buy") {
       return { shortCircuit: true, url: "data:text/javascript,export const useQuickBuy = () => ({ tap: () => {}, runner: null, walletPending: false })" };
     }
-    if (specifier === "./PhoneHome" || specifier === "./desktop/DesktopHome") {
+    if (specifier === "./PhoneHome" || specifier === "./desktop/lazy-desktop-home") {
       const name = specifier === "./PhoneHome" ? "PhoneHome" : "DesktopHome";
       const stub = `import { createElement as h, useLayoutEffect } from ${JSON.stringify(reactUrl)};
         export function ${name}({ home, unreadPosts }) {
