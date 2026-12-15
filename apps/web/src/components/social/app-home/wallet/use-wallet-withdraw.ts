@@ -22,11 +22,15 @@ export type WithdrawSendResult =
 
 export type WithdrawSent = Readonly<{ amountText: string; toText: string; digest: string }>;
 
+export type WithdrawalPreference =
+  | { status: "pending" }
+  | { status: "error"; retry: () => void }
+  | { status: "ready"; undoAccount?: string };
+
 export type WalletWithdrawInput = Readonly<{
   /** False once the wallet closes or leaves Withdraw: an Undo window still open then sends nothing. */
   active: boolean;
-  /** The account that opted in. A change cancels a pending countdown. */
-  undoAccount?: string;
+  preference: WithdrawalPreference;
   /** Every coin of the Blast wallet; null while the read is out. */
   coins: readonly WalletCoinView[] | null;
   fee: SocialTransferFee;
@@ -79,7 +83,8 @@ function listNote(rows: readonly unknown[] | null, held: boolean): string | null
  * wallet's open, so each open starts fresh; closing or leaving Withdraw (`active` false) cancels an
  * Undo window still open, and the amount and address hold still while it counts.
  */
-export function useWalletWithdraw({ active, coins, fee, own, send, onSent, undoAccount }: WalletWithdrawInput): WalletWithdrawView {
+export function useWalletWithdraw({ active, coins, fee, own, send, onSent, preference }: WalletWithdrawInput): WalletWithdrawView {
+  const undoAccount = preference.status === "ready" ? preference.undoAccount : undefined;
   const [query, setQuery] = useState("");
   const [coinKey, setCoinKey] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
@@ -156,6 +161,8 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, undoA
   const form = withdrawForm({ coin, fee, own, amount, to, lookup, count, sending, failure });
   const busy = count > 0 || sending;
   const max = maxWithdrawAtoms(coin, fee);
+  const checking = form.ready !== null && !busy && preference.status === "pending";
+  const retry = form.ready !== null && !busy && preference.status === "error" ? preference.retry : null;
 
   const fire = async (ready: Ready) => {
     setSending(true);
@@ -240,14 +247,18 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, undoA
     resolved: form.resolved,
     fee,
     line: form.line,
-    label: form.label,
-    off: form.off,
+    label: checking ? "Checking settings" : retry ? "Retry settings" : form.label,
+    off: form.off || checking,
     sending,
     counting: count > 0,
     onPress: () => {
       if (!active || busy || held.current) return;
       if (form.ready === null) {
         if (form.focus) focusWithdrawField(form.focus);
+        return;
+      }
+      if (preference.status !== "ready") {
+        retry?.();
         return;
       }
       start({ coin, ...form.ready });

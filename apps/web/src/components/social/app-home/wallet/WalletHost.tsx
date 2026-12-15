@@ -41,7 +41,7 @@ import { blastWalletSigner } from "../../commit/commit-signers.ts";
 import { settingsQuery, walletIdentityScope, walletQuery } from "../../queries.ts";
 import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
 import { useSocialAccount } from "../../use-social-account.ts";
-import { useWalletWithdraw, type WithdrawSendResult, type WithdrawSent } from "./use-wallet-withdraw.ts";
+import { useWalletWithdraw, type WithdrawalPreference, type WithdrawSendResult, type WithdrawSent } from "./use-wallet-withdraw.ts";
 import { qrPath } from "./wallet-model.ts";
 import { closeWallet, showWallet, useWallet, type WalletPlace, type WalletView } from "./wallet-store.ts";
 
@@ -162,7 +162,7 @@ function needsWalletAddress(view: WalletView, frame: WalletHostProps["frame"]) {
 
 function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; portfolio: PortfolioWalletProps | null; view: WalletView }>) {
   const viewer = useSocialViewer();
-  const { account, refresh: refreshAccount } = useSocialAccount();
+  const { account, status: accountStatus, refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();
   const balances = useBalancesContext();
   const { explorer } = useDevicePrefs();
@@ -255,11 +255,20 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
   const withdrawing = active && view === "withdraw";
   const settings = useQuery({
     ...settingsQuery(getAccessToken, account?.account_id),
-    enabled: withdrawing && !!account && !!viewer.getAccessToken,
+    enabled: withdrawing && !!account,
   });
+  // Resolve the account choice alongside the wallet. A failed read is not an opt-out.
+  const withdrawalPreference = (): WithdrawalPreference => {
+    if (accountStatus === "error") return { status: "error", retry: refreshAccount };
+    if (accountStatus !== "ready") return { status: "pending" };
+    if (!account) return { status: "ready" };
+    if (settings.isError) return { status: "error", retry: () => { void settings.refetch(); } };
+    if (!settings.data) return { status: "pending" };
+    return { status: "ready", undoAccount: settings.data.withdrawal_undo === true ? account.account_id : undefined };
+  };
   const withdraw = useWalletWithdraw({
     active: withdrawing, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent,
-    undoAccount: settings.data?.withdrawal_undo === true ? account?.account_id : undefined,
+    preference: withdrawalPreference(),
   });
 
   const tab: WalletTab = view === null || view === "wallet" ? "deposit" : view;
