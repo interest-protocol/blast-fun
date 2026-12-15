@@ -22,7 +22,7 @@ export type PresaleEmbeddedWallets = Readonly<{
  */
 export function createPresaleEmbeddedWallets(input: Readonly<{
   pool: Pool;
-  gateway: Pick<PrivyProviderGateway, "getUser">;
+  gateway: Pick<PrivyProviderGateway, "getUser" | "getWallet">;
 }>): PresaleEmbeddedWallets {
   const resolver = createEmbeddedSuiWalletResolver({
     cache: new PostgresEmbeddedWalletCache(input.pool),

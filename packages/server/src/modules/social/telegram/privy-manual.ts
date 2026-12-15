@@ -7,7 +7,8 @@ import { z } from "zod";
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import { concurrencyFromEnvironment, createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
-import { AI_WALLET_PREFIX, linkedWallet, publicKey } from "./wallet/identity.ts";
+import { isAiWalletId } from "@blast/core/lib/privy-adapter/wallet-role.ts";
+import { linkedWallet, publicKey } from "./wallet/identity.ts";
 import type { BotWallet } from "./manual-store.ts";
 
 const API = "https://api.privy.io/v1";
@@ -97,7 +98,7 @@ export function createManualPrivy(
     if (key.toSuiAddress() !== expected) invalid();
     const grants = wallet.additional_signers;
     const policies = grants[0]?.override_policy_ids;
-    const aiWallet = wallet.external_id?.startsWith(AI_WALLET_PREFIX) === true;
+    const aiWallet = isAiWalletId(wallet.external_id);
     const delegated = !aiWallet && signerId !== null && policyId !== null && grants.length === 1 &&
       grants[0].signer_id === signerId && policies?.length === 1 && policies[0] === policyId;
     return { key, url, aiWallet, delegated, otherSigners: grants.length > 0 && !delegated };
@@ -111,7 +112,7 @@ export function createManualPrivy(
     if (!user) invalid();
     const entries = user.linked_accounts.flatMap((entry) => {
       const linked = linkedWallet.safeParse(entry).data;
-      return linked ? [{ walletId: linked.id, address: linked.address }] : [];
+      return linked && !isAiWalletId(linked.external_id) ? [{ walletId: linked.id, address: linked.address }] : [];
     });
     if (entries.length > 16 || new Set(entries.map((w) => w.walletId)).size !== entries.length) invalid();
     const checked = await Promise.all(entries.map(async (wallet) => {

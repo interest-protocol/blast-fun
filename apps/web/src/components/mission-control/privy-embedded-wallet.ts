@@ -1,4 +1,5 @@
 import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
+import { isAiWalletId } from "@blast/core/lib/privy-adapter/wallet-role.ts";
 
 /** Only public account metadata. Reading a wallet never loads signing code. */
 type LinkedAccountLike = Readonly<{
@@ -6,6 +7,7 @@ type LinkedAccountLike = Readonly<{
   chainType?: string;
   connectorType?: string;
   delegated?: boolean;
+  externalId?: string | null;
   id?: string | null;
   imported?: boolean;
   publicKey?: string;
@@ -38,13 +40,13 @@ export function hasEmbeddedSuiWallet(user: UserWithLinkedAccounts | null) {
   return embeddedSuiAccounts(user).length > 0;
 }
 
-/** Never infer the main wallet from linked-account order or a nullable HD index. */
-export function findEmbeddedSuiWallet(
+function verifiedAccount(
   user: UserWithLinkedAccounts | null,
-  verifiedAddress?: string,
-): EmbeddedSuiWallet | null {
+  verifiedAddress: string,
+) {
+  if (!verifiedAddress || !isValidSuiAddress(verifiedAddress)) return null;
   const candidates = embeddedSuiAccounts(user);
-  const matches = verifiedAddress === undefined ? candidates : candidates.filter(
+  const matches = candidates.filter(
     (account) => account.address && normalizeSuiAddress(account.address) === normalizeSuiAddress(verifiedAddress),
   );
   const [wallet] = matches;
@@ -52,12 +54,23 @@ export function findEmbeddedSuiWallet(
     return null;
   }
 
+  if (candidates.some((other) => other !== wallet && other.id === wallet.id)) return null;
   const address = normalizeSuiAddress(wallet.address);
-  if (!isValidSuiAddress(address) || /^0x0{64}$/.test(address)) {
+  if (/^0x0{64}$/.test(address)) {
     return null;
   }
 
-  return { address, publicKey: wallet.publicKey ?? null };
+  return { wallet, address };
+}
+
+/** Normal account flows require the primary address verified by Blast, even for one wallet. */
+export function findEmbeddedSuiWallet(
+  user: UserWithLinkedAccounts | null,
+  verifiedAddress: string,
+): EmbeddedSuiWallet | null {
+  const account = verifiedAccount(user, verifiedAddress);
+  if (!account || isAiWalletId(account.wallet.externalId) || account.wallet.userCanSign === false) return null;
+  return { address: account.address, publicKey: account.wallet.publicKey ?? null };
 }
 
 export type SuiRecoveryTarget = Readonly<{
@@ -72,17 +85,15 @@ function verifiedRecoveryAddress(
   user: (UserWithLinkedAccounts & { id: string }) | null,
   target: SuiRecoveryTarget,
 ): string | null {
-  if (!user || user.id !== target.userId || target.address === target.mainAddress.toLowerCase()) {
+  if (!user || user.id !== target.userId || !isValidSuiAddress(target.mainAddress) ||
+      target.address === normalizeSuiAddress(target.mainAddress)) {
     return null;
   }
-  const wallet = findEmbeddedSuiWallet(user, target.address);
-  if (wallet?.address !== target.address) {
-    return null;
-  }
-
-  const matches = embeddedSuiAccounts(user).filter((account) => account.id === target.walletId);
-  const [owner] = matches;
-  if (matches.length !== 1 || owner?.address !== target.address || owner.userCanSign !== true || owner.delegated !== false) {
+  // Only an explicit recovery request supplies the AI wallet ID checked by the server.
+  const wallet = verifiedAccount(user, target.address)?.wallet;
+  if (!wallet || wallet.id !== target.walletId || wallet.address !== target.address ||
+      wallet.userCanSign !== true || wallet.delegated !== false ||
+      (wallet.externalId != null && !isAiWalletId(wallet.externalId))) {
     return null;
   }
 

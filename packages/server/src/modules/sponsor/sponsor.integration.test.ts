@@ -21,7 +21,7 @@ import { bcs } from "@mysten/sui/bcs";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
 
-import { syntheticGoogleOnlyUser } from "../../../../core/test/fixtures/lib/privy-adapter/fixtures.ts";
+import { syntheticGoogleOnlyUser, syntheticWalletRecord } from "../../../../core/test/fixtures/lib/privy-adapter/fixtures.ts";
 import { createPrivyHttpGateway } from "@blast/server/lib/privy-adapter/http-gateway.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { migrateDatabase } from "@blast/core/modules/database/migrations.ts";
@@ -553,6 +553,9 @@ function fixturePrivy() {
     appSecret: "fixture-secret-not-a-credential",
     baseUrl: "https://privy.fixture.test",
     fetch: async (input) => {
+      if (new URL(String(input)).pathname === "/v1/wallets/wallet-google-embedded") {
+        return Response.json(syntheticWalletRecord("wallet-google-embedded", SENDER));
+      }
       const did = decodeURIComponent(
         new URL(String(input)).pathname.replace(/^\/v1\/users\//, ""),
       );

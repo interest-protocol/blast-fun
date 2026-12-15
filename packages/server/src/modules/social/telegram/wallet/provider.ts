@@ -4,7 +4,8 @@ import { z } from "zod";
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
-import { AI_WALLET_PREFIX, linkedWallet, publicKey } from "./identity.ts";
+import { AI_WALLET_PREFIX, isAiWalletId } from "@blast/core/lib/privy-adapter/wallet-role.ts";
+import { linkedWallet, publicKey } from "./identity.ts";
 
 type Config = Readonly<{
   appId: string;
@@ -116,7 +117,7 @@ export function createProvider({
       return wallet ? [wallet] : [];
     });
     if (
-      !wallets.some((item) => item.address === main) ||
+      !wallets.some((item) => item.address === main && !isAiWalletId(item.external_id)) ||
       new Set(wallets.map((w) => w.id)).size !== wallets.length ||
       new Set(addresses).size !== addresses.length
     ) {
@@ -152,7 +153,8 @@ export function createProvider({
       !soleOwner.safeParse(quorum).success ||
       !wallets.some(
         (entry) =>
-          entry.id === wallet.id && entry.address === wallet.address && entry.delegated === false,
+          entry.id === wallet.id && entry.address === wallet.address && entry.delegated === false &&
+          (entry.external_id == null || entry.external_id === externalId),
       )
     ) {
       return invalid();
