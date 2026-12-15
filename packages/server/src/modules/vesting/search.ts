@@ -1,3 +1,4 @@
+import { DEVELOPER, DEVELOPER_JOINS } from "./developer.ts";
 import { isValidStructTag, isValidSuiAddress, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -44,9 +45,9 @@ export async function searchPage(db: ReadableDatabase, { by, value, after }: Sea
   const args = by === "all" ? [] : by === "type" ? [value, value.replace(/^0x0+(?=[0-9a-f])/, "0x")] : [value];
   args.push(after);
   const { rows } = await db.read<Row>(
-    `SELECT ${COLUMNS}, c.launcher AS developer
+    `SELECT ${COLUMNS}, ${DEVELOPER} AS developer
      FROM chain_read_v1.utility_vesting_schedules s
-     LEFT JOIN chain_read_v1.coins c ON c.coin_type=s.coin_type
+     ${DEVELOPER_JOINS}
      WHERE ${FILTERS[by]} AND s.schedule_id > $${args.length} AND ${COVERED}
      ORDER BY s.schedule_id LIMIT ${PAGE_SIZE + 1}`, args,
   );
@@ -55,11 +56,11 @@ export async function searchPage(db: ReadableDatabase, { by, value, after }: Sea
   if (by !== "type" || after || !next) return { schedules, next };
   // The coin page must not infer the developer's role or a total from just the first page.
   const aggregate = await db.read<{ made: boolean; receives: boolean; remaining: string }>(
-    `SELECT coalesce(bool_or(c.launcher=s.creator), false) AS made,
-            coalesce(bool_or(c.launcher=s.beneficiary), false) AS receives,
+    `SELECT coalesce(bool_or(${DEVELOPER}=s.creator), false) AS made,
+            coalesce(bool_or(${DEVELOPER}=s.beneficiary), false) AS receives,
             coalesce(sum(s.total-s.released),0)::text AS remaining
        FROM chain_read_v1.utility_vesting_schedules s
-       LEFT JOIN chain_read_v1.coins c ON c.coin_type=s.coin_type
+       ${DEVELOPER_JOINS}
       WHERE ${FILTERS.type} AND s.status='active' AND s.released<s.total AND ${COVERED}`,
     args.slice(0, 2),
   );
@@ -72,7 +73,7 @@ export async function searchSchedules(request: Request) {
   if (!search) return Response.json({ error: { code: "invalid_parameter" } }, { status: 400, headers });
   try {
     const page = await publicReadCache("social")(
-      JSON.stringify(["vesting-v1", search]),
+      JSON.stringify(["vesting-v2", search]),
       () => searchPage(autocommitReader(primaryPool(), "social"), search),
       10_000,
     );
