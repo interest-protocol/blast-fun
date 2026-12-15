@@ -13,7 +13,8 @@ import styles from "./TradeLevelSettings.module.css";
 type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string }>;
 type Summary = Readonly<{ sample: number; levels: readonly Average[] }>;
 type Toggle = Readonly<{ on: boolean; toggle: (value: boolean) => void }>;
-type Group = Toggle & Readonly<{ wallets?: number; levels: readonly Average[] }>;
+type Filter = Toggle & Readonly<{ paused?: boolean; pause?: () => void }>;
+type Group = Filter & Readonly<{ wallets?: number; levels: readonly Average[] }>;
 type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boolean; profitable?: number }>;
 
 function Choice({ title, hint, setting, count, info, highlight }: { highlight?: (group: string | null) => void; title: string; hint: string; setting: Toggle; count?: number; info: boolean }) {
@@ -50,7 +51,7 @@ function Traders({ groups, info, highlight }: { highlight?: Levels["setFocus"]; 
   </>;
 }
 
-type Levels = Toggle & Readonly<{ averages?: Toggle; setFocus?: (group: string | null) => void; result: Summary | null; pending: boolean; groups?: Groups | null }>;
+type Levels = Filter & Readonly<{ averages?: Toggle; setFocus?: (group: string | null) => void; result: Summary | null; pending: boolean; groups?: Groups | null }>;
 
 /** Trade averages and markers in the Traders popover and phone sheet. */
 export function TradeLevelSettings({ on, toggle, result, pending, groups, setFocus, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
@@ -63,11 +64,47 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, setFoc
   </div>;
 }
 
+// A selected group always needs an output. Wallet bubbles and developer trades are independent.
+function linkedDisplays(levels: Levels | null): Levels | null {
+  if (!levels) return null;
+  const { groups, averages } = levels;
+  const marks = groups?.marks;
+  const filters = [groups?.smart, groups?.top, levels];
+  function select(group: Toggle) {
+    return (enabled: boolean) => {
+      for (const filter of filters) if (filter?.paused && filter !== group) filter.toggle(false);
+      group.toggle(enabled);
+      if (enabled && !marks?.on && !averages?.on) (marks ?? averages)?.toggle(true);
+    };
+  }
+  function display(mode: Toggle, other?: Toggle) {
+    return { on: mode.on, toggle(enabled: boolean) {
+      if (!other?.on) {
+        for (const filter of filters) {
+          if (enabled && filter?.paused) filter.toggle(true);
+          if (!enabled && filter?.on) filter.pause?.();
+        }
+      }
+      mode.toggle(enabled);
+    } };
+  }
+  return {
+    ...levels, toggle: select(levels),
+    averages: averages && display(averages, marks),
+    groups: groups && {
+      ...groups, marks: display(groups.marks, averages),
+      smart: { ...groups.smart, toggle: select(groups.smart) },
+      top: { ...groups.top, toggle: select(groups.top) },
+    },
+  };
+}
+
 /** One panel for wallet bubbles, execution levels and fills. Opening it never changes the chart. */
 export function TradersMenu({ phone, className, dev, wallets, levels, allVenues }: Readonly<{
   phone: boolean; allVenues?: boolean; className?: string; dev?: Toggle; wallets: Toggle; levels: Levels | null;
 }>) {
   const [info, setInfo] = useState(false);
+  const linked = linkedDisplays(levels);
   const title = info ? "Trader guide" : "Traders";
   const action = <KitButton variant="text" size="lg" className={styles.info}
     aria-label={info ? "Back to switches" : "Trader info"} onClick={() => { levels?.setFocus?.(null); setInfo(!info); }}>
@@ -81,7 +118,7 @@ export function TradersMenu({ phone, className, dev, wallets, levels, allVenues 
   const trigger = <IconButton size="lg" className={className} aria-label={allVenues ? "Traders, all venues" : "Traders"} title="Traders" data-active={active || undefined}>
     <PeopleIcon />
   </IconButton>;
-  const controls = <TraderChoices key={title} info={info} dev={dev} levels={levels} wallets={wallets} allVenues={allVenues} />;
+  const controls = <TraderChoices key={title} info={info} dev={dev} levels={linked} wallets={wallets} allVenues={allVenues} />;
   if (phone) return <KitSheet onOpenChange={onOpenChange}>
     <KitSheetTrigger render={trigger} />
     <KitSheetPopup>
@@ -92,7 +129,7 @@ export function TradersMenu({ phone, className, dev, wallets, levels, allVenues 
   </KitSheet>;
   return <KitPopover onOpenChange={onOpenChange}>
     <KitPopoverTrigger render={trigger} />
-    <KitPopoverPanel title={title} end={action}>{controls}</KitPopoverPanel>
+    <KitPopoverPanel beside title={title} end={action}>{controls}</KitPopoverPanel>
   </KitPopover>;
 }
 
@@ -104,9 +141,9 @@ function TraderChoices({ info, dev, levels, wallets, allVenues }: Readonly<{
     {dev && <Choice info={info} title="Developer" hint="Creator buys and sells, vesting and transfers" setting={dev} />}
     {levels && <TradeLevelSettings {...levels} info={info} />}
     <h3>Display</h3>
+    {info && levels && <div className={styles.definition}><span>Choose a group to show its trades. Switch between markers and averages to see the same groups.</span></div>}
     <Choice info={info} title="Wallet bubbles" hint={allVenues ? "Wallets across all venues" : "Wallets on each candle. Open a count to see the wallets."} setting={wallets} />
     {levels?.groups && <TradeLevelSettings {...levels} info={info} display />}
     {levels?.averages && <Choice info={info} title="Average entry & exit" setting={levels.averages} hint="Volume-weighted buys and sells for the selected groups and venues. The chart range does not change the sample." />}
-    {!info && levels?.on && !levels.averages?.on && <SummaryRow levels={levels.result?.levels ?? []} loading={levels.pending} ready={!!levels.result} />}
   </div>;
 }

@@ -25,6 +25,18 @@ const examples: KitExample[] = [
     ),
   },
   {
+    id: "popover-beside",
+    title: "Controls beside the trigger",
+    frame: "desktop",
+    height: 320,
+    render: () => (
+      <KitPopover defaultOpen>
+        <KitPopoverTrigger>Notifications</KitPopoverTrigger>
+        <KitPopoverPanel beside title="Notifications"><span>No notifications yet</span></KitPopoverPanel>
+      </KitPopover>
+    ),
+  },
+  {
     id: "popover-note",
     title: "Value explanation",
     frame: "both",

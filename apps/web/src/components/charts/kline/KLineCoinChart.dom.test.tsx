@@ -157,6 +157,18 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   };
   await show(false);
   const chart = verify();
+  // Exercise the registered renderer, including its final visibility and spacing filters.
+  const study = chart.getIndicators().find(item => item.name === BLAST_LEVELS)!;
+  const canvas = document.createElement("canvas").getContext("2d")!;
+  const circles: number[] = [];
+  const ctx = new Proxy(canvas, { get: (target, key) => key === "arc" ? (x: number) => circles.push(x) : Reflect.get(target, key) });
+  const point = { timestampMs: 120001, value: 1.5 };
+  study.draw!({
+    indicator: { extendData: { ...study.extendData as object, interval: "1m", floor: 0, levels: [{ ...levels[0], hideLine: true, marks: [point] }] } },
+    chart: { getDataList: () => [{ timestamp: 120000, volume: 1 }], getVisibleRange: () => ({ realFrom: 0, realTo: 1 }), getBarSpace: () => ({ halfGapBar: 2 }) },
+    ctx, bounding: { width: 320, height: 160 }, xAxis: { convertToPixel: () => 310 }, yAxis: { convertToPixel: () => 80 },
+  } as unknown as Parameters<NonNullable<typeof study.draw>>[0]);
+  assert.deepEqual(circles, [310], "the only match on the newest candle is drawn");
   const target = chart.getDom("candle_pane", "main")!;
   t.mock.method(target, "getBoundingClientRect", () => ({ top: 0, height: 395 }));
   const fingers = [{ clientX: 80, clientY: 40, target }, { clientX: 80, clientY: 120, target }];
