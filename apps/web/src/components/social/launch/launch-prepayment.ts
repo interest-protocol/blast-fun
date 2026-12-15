@@ -33,7 +33,7 @@ function paysWorker(data: Data, creator: string, terms: LaunchPostQuantumTerms) 
   const send = coinCall(commands.at(-1), "send_funds");
   if (!split || split.amounts.length !== 1 || bcs.U64.parse(pure(data, split.amounts[0])) !== terms.fee_mist ||
       send?.length !== 2 || bcs.Address.parse(pure(data, send[1])) !== terms.worker ||
-      send[0]?.NestedResult?.[0] !== splitIndex || send[0].NestedResult[1] !== 0) return false;
+      send[0]?.$kind !== "NestedResult" || send[0].NestedResult[0] !== splitIndex || send[0].NestedResult[1] !== 0) return false;
   if (commands.length === 3) return split.coin.$kind === "GasCoin";
   if (commands.length !== 5) return false;
   const redeem = coinCall(commands[1], "redeem_funds");
@@ -41,8 +41,8 @@ function paysWorker(data: Data, creator: string, terms: LaunchPostQuantumTerms) 
   const withdrawal = source?.$kind === "Input" && data.inputs[source.Input]?.FundsWithdrawal;
   const change = coinCall(commands[3], "send_funds");
   return Boolean(withdrawal && withdrawal.withdrawFrom.$kind === "Sender" &&
-    withdrawal.reservation.MaxAmountU64 === terms.fee_mist && split.coin.Result === 1 &&
-    change?.length === 2 && change[0]?.Result === 1 && bcs.Address.parse(pure(data, change[1])) === creator);
+    withdrawal.reservation.MaxAmountU64 === terms.fee_mist && split.coin.$kind === "Result" && split.coin.Result === 1 &&
+    change?.length === 2 && change[0]?.$kind === "Result" && change[0].Result === 1 && bcs.Address.parse(pure(data, change[1])) === creator);
 }
 
 export function validPublishingPayment(tx: Transaction, creator: string, terms: LaunchPostQuantumTerms) {
