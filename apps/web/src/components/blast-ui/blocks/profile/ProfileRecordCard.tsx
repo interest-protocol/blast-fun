@@ -19,7 +19,7 @@ import { canCreatePnlCard, pnlFigure } from "./pnl-model.ts";
 import type { Loadable } from "#web/lib/query/seed.ts";
 
 /** What the figure counts, said on the label rather than left for the reader to assume. */
-const LABEL = "PnL · Blast launches, since launch";
+const LABEL = "Blast PnL · Since launch";
 
 /**
  * Money waiting to be taken keeps its cents, so this is not `bxUsdExact`, which drops `.00` from a
@@ -82,8 +82,8 @@ function cardAction({ value, slice }: ReturnType<typeof recordState>, ownerCalls
 
 function recordLabel(own: boolean, period?: Period) {
   if (!own) return LABEL;
-  if (!period || period.range === "all") return LABEL + " · All wallets";
-  return "PnL · Blast launches · " + (period.range === "1w" ? "7 days" : "30 days") + " · All wallets";
+  if (!period || period.range === "all") return LABEL + " · All linked wallets";
+  return "Blast PnL · " + (period.range === "1w" ? "7 days" : "30 days") + " · All linked wallets";
 }
 
 function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void) {

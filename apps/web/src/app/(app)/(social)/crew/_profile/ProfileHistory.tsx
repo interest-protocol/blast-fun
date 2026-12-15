@@ -1,5 +1,6 @@
 "use client";
 
+import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { HistoryRow } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
 
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -60,7 +61,7 @@ function ExportHistory() {
   </ProfileListEnd>;
 }
 
-export function ProfileHistory() {
+export function ProfileHistory({ nowMs }: Readonly<{ nowMs: number }>) {
   const { account, status, refresh, message } = useSocialAccount();
   const hidden = useAmountsHidden();
   const { signedIn } = useSocialViewer();
@@ -69,10 +70,11 @@ export function ProfileHistory() {
   if (signedIn && status === "loading") return <ProfileListNote>Reading wallets…</ProfileListNote>;
   if (signedIn && status === "error") return <ProfileListEnd><DiagnosticText message={message ?? diagnosticMessage("Wallets unavailable.")} /> <KitButton size="sm" onClick={refresh}>Retry</KitButton></ProfileListEnd>;
   if (!signedIn || status !== "ready" || !scope) return <ProfileListNote>Connect a wallet to see history.</ProfileListNote>;
-  return <WalletHistory key={scope} scope={scope} />;
+  return <WalletHistory nowMs={nowMs} key={scope} scope={scope} />;
 }
 
-function WalletHistory({ scope }: Readonly<{ scope: string }>) {
+function WalletHistory({ scope, nowMs }: Readonly<{ scope: string; nowMs: number }>) {
+  const now = useNow(nowMs, 30_000);
   const { getAccessToken = noToken } = useSocialViewer();
   const history = useInfiniteQuery({
     queryKey: queryKeys.me.accountHistory(scope),
@@ -94,7 +96,7 @@ function WalletHistory({ scope }: Readonly<{ scope: string }>) {
       {history.data.pages[0]?.transfers_through ? " Some transfers may be missing. Coverage varies by coin." : " Transfer history unavailable."}
     </ProfileListNote>
     {events.length ? <ExportHistory /> : <ProfileListNote>No indexed activity yet.</ProfileListNote>}
-    <ul className={styles.historyList}>{events.map((event) => <HistoryRow key={event.id} event={event} />)}</ul>
+    <ul className={styles.historyList}>{events.map((event) => <HistoryRow nowMs={now} key={event.id} event={event} />)}</ul>
     {failure}
     {history.hasNextPage ? <ProfileListEnd>
       <KitButton size="sm" disabled={history.isFetching} onClick={() => void history.fetchNextPage()}>Show more</KitButton>

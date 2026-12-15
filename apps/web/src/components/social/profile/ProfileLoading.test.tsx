@@ -25,7 +25,8 @@ test("the owner route skeleton reserves the counts and the sections without inve
   assert.match(html, /followers/);
   assert.match(html, /following/);
   assert.doesNotMatch(html, /Season Zero.*Crew/);
-  assert.match(html, /Positions/);
+  assert.match(html, /Trades/);
+  assert.match(html, /Portfolio/);
   assert.match(html, /Posts/);
   assert.doesNotMatch(html, /Presale calls|Created|Backed/);
 });

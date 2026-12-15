@@ -1,6 +1,5 @@
 "use client";
 
-import { ProfileHistory } from "./ProfileHistory.tsx";
 import { lazy, Suspense, useSyncExternalStore } from "react";
 
 import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -12,21 +11,21 @@ import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PositionPortfolio } from "./ProfilePositions.tsx";
-import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { useHomeHeaderWallet } from "#web/components/social/app-home/use-trading-portfolio.ts";
 import { OwnProfileActivity } from "#web/components/social/post/own-profile-activity.ts";
 import { FeedList } from "#web/components/social/FeedList.tsx";
 import { OwnPositions, PublicPositions } from "./ProfilePositions.tsx";
 import type { Loadable } from "#web/components/social/profile/use-profile-data.ts";
 
+const Trades = lazy(() => import("./ProfileTrades.tsx"));
 const Presales = lazy(() => import("./ProfilePresales.tsx"));
 const PANEL = "profile-section";
 const TABS = [
-  { value: "positions", label: "Positions", id: "profile-tab-positions", "aria-controls": PANEL },
-  { value: "history", label: "History", id: "profile-tab-history", "aria-controls": PANEL },
+  { value: "trades", label: "Trades", id: "profile-tab-trades", "aria-controls": PANEL },
+  { value: "positions", label: "Portfolio", id: "profile-tab-positions", "aria-controls": PANEL },
   { value: "presales", label: "Presales", id: "profile-tab-presales", "aria-controls": PANEL },
   { value: "posts", label: "Posts", id: "profile-tab-posts", "aria-controls": PANEL },
 ] as const;
+type TradeScope = Readonly<{ pnl: Loadable<SocialPnl>; shared: boolean; hidden: boolean }>;
 export type ProfileTab = (typeof TABS)[number]["value"];
 
 /** Whose positions this page shows, and on whose terms; null when there are none to show. */
@@ -42,36 +41,33 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-function PositionsAddress() {
-  const { wallet } = useHomeHeaderWallet();
-  return wallet ? <CopyAddress copyLabel="Copy your address" inline value={wallet.address} /> : null;
-}
-
-export function ProfileTabs({ callsign, holdings, nowMs, own, loading = false }: Readonly<{
+export function ProfileTabs({ trades, preview, callsign, holdings, nowMs, own, loading = false }: Readonly<{
   callsign: string;
   holdings: ProfileHoldings | null;
   nowMs: number;
   own: boolean;
   loading?: boolean;
+  preview?: boolean;
+  trades?: TradeScope;
 }>) {
-  const first: ProfileTab = holdings ? "positions" : "posts";
-  const saved = useSyncExternalStore(subscribe, () => remembered.get(callsign) ?? first, () => first);
-  const shown = TABS.filter((item) => item.value === "posts" || item.value === "presales" || (item.value === "history" ? own : Boolean(holdings)));
+  const first: ProfileTab = !holdings ? "posts" : !own && trades ? "trades" : "positions";
+  const key = (own ? "own:" : "visitor:") + callsign;
+  const saved = useSyncExternalStore(subscribe, () => remembered.get(key) ?? first, () => first);
+  const shown = TABS.filter(item => item.value === "trades" ? !!trades : item.value !== "positions" || !!holdings);
   const tab = shown.some((item) => item.value === saved) ? saved : first;
   // While the viewer is still being resolved the row keeps its shape but takes no press.
   const items = loading ? shown.map((item) => ({ ...item, disabled: true })) : shown;
   function select(next: ProfileTab) {
-    remembered.set(callsign, next);
+    remembered.set(key, next);
     for (const listener of listeners) listener();
   }
   return (
     <>
       <ProfileSections
-        filter={!loading && tab === "positions" && holdings?.kind === "own" ? <PositionsAddress /> : null}
         tabs={<SegTabs aria-label="Profile sections" fit items={items} onValueChange={select} value={tab} />}
       />
-      <section aria-labelledby={`profile-tab-${tab}`} className="k-card list" id={PANEL} role="tabpanel" tabIndex={0}>
-        <SectionContent callsign={callsign} holdings={holdings} loading={loading} nowMs={nowMs} own={own} tab={tab} />
+      <section aria-labelledby={`profile-tab-${tab}`} id={PANEL} role="tabpanel" tabIndex={0}>
+        <SectionContent trades={trades} preview={preview} callsign={callsign} holdings={holdings} loading={loading} nowMs={nowMs} own={own} tab={tab} />
       </section>
     </>
   );
@@ -82,14 +78,16 @@ function HoldingsList({ holdings }: Readonly<{ holdings: ProfileHoldings }>) {
     : <PublicPositions retry={holdings.retry} hidden={holdings.hidden} name={holdings.name} portfolio={holdings.portfolio} />;
 }
 
-function SectionContent({ callsign, holdings, loading, tab, nowMs, own }: Readonly<{
-  callsign: string; holdings: ProfileHoldings | null; loading: boolean; tab: ProfileTab; nowMs: number; own: boolean;
+function SectionContent({ trades, preview, callsign, holdings, loading, tab, nowMs, own }: Readonly<{
+  trades?: TradeScope; preview?: boolean; callsign: string; holdings: ProfileHoldings | null; loading: boolean; tab: ProfileTab; nowMs: number; own: boolean;
 }>) {
   if (loading) return <ProfileListNote>Reading {tab}…</ProfileListNote>;
-  if (tab === "presales") return <Suspense fallback={<ProfileListNote>Reading presales…</ProfileListNote>}>
-    <Presales key={callsign} callsign={callsign} nowMs={nowMs} own={own} />
+  if (tab === "trades" && trades) return <Suspense fallback={<ProfileListNote>Reading trades…</ProfileListNote>}>
+    <Trades key={callsign} callsign={callsign} nowMs={nowMs} own={own} {...trades} />
   </Suspense>;
-  if (tab === "history" && own) return <ProfileHistory />;
+  if (tab === "presales") return <Suspense fallback={<ProfileListNote>Reading presales…</ProfileListNote>}>
+    <Presales preview={preview} key={callsign} callsign={callsign} nowMs={nowMs} own={own} />
+  </Suspense>;
   if (tab === "positions" && holdings) return <HoldingsList holdings={holdings} />;
   return (
     <OwnProfileActivity value={own}>

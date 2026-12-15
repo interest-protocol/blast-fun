@@ -15,7 +15,7 @@ import {
   type SocialProfileMutuals,
 } from "@blast/core/web/contracts/profile-page.ts";
 import { socialPortfolioSchema, socialPublicPortfolioPath, type SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
-import { withProfileBio } from "@blast/core/web/contracts/profiles.ts";
+import { socialProfilePath, socialProfileSchema, type SocialProfile, withProfileBio } from "@blast/core/web/contracts/profiles.ts";
 
 import { callSocialApi, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
 
@@ -35,6 +35,11 @@ export type PublicReadResult<Body> = Readonly<{ status: "ok"; body: Body }> | Re
 
 async function publicRead<Body>(path: string, accept: SocialResponseBody<Body>, signal?: AbortSignal): Promise<PublicReadResult<Body>> {
   return callSocialApi({ getAccessToken: async () => null, signal }, path, { method: "GET" }, accept);
+}
+
+/** Refresh public visibility on entry, including after a privacy settings change. */
+export function fetchPreviewProfile(callsign: string, signal: AbortSignal): Promise<PublicReadResult<SocialProfile>> {
+  return publicRead(withProfileBio(socialProfilePath(callsign)), socialProfileSchema, signal);
 }
 
 /** `GET /api/social/profiles/{callsign}/calls` (public). */
