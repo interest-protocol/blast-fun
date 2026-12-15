@@ -126,7 +126,7 @@ export function TelegramPanel(props: TelegramPanelProps) {
         {step === "linked" && account ? (
           <AIWallet key={account.telegramId} {...props} account={account} />
         ) : null}
-        {props.signer === "removed" ? <p className={styles.help} role="status">AI wallet signer removed.</p> : null}
+        {props.signer === "removed" ? <p className={styles.help} role="status">Auto is off. Your AI wallet is still yours.</p> : null}
         {props.offlineAuto ? (
           <AutoSwap key={props.offlineAuto.approval ?? props.offlineAuto.expiresAtMs} {...props.offlineAuto} busy={props.busy} signer={props.signer} />
         ) : null}
@@ -175,7 +175,7 @@ function OwnerRecovery({ step, account, busy, onRecover, recovery, offlineAuto }
     return null;
   }
   if (offlineAuto?.enabled) {
-    return <p className={styles.help}>Remove the signer before recovering your AI wallet.</p>;
+    return <p className={styles.help}>Turn off Auto before recovering your AI wallet.</p>;
   }
   if (!onRecover) {
     return account?.wallet ? <p className={styles.help}>Recovery unavailable. Keep your Privy sign-in method safe.</p> : null;
@@ -214,7 +214,7 @@ function OwnerRecovery({ step, account, busy, onRecover, recovery, offlineAuto }
 
 function ConnectionNote({ step, disconnected, account, signer, offlineAuto }: TelegramPanelProps) {
   if (step === "linked" && (offlineAuto?.enabled || signer === "pending" || signer === "uncertain")) {
-    return <p className={styles.help}>Disconnecting won’t revoke the Privy signer. Remove it separately below.</p>;
+    return <p className={styles.help}>Disconnect stops Telegram commands. Turn off Auto below to revoke wallet access.</p>;
   }
   if (disconnected) {
     return <p className={styles.help} role="status">Telegram disconnected. Your wallets stay in Blast.</p>;
@@ -247,8 +247,8 @@ function MainWallet({ step, address, botUsername, telegramId }: Pick<TelegramPan
 type WalletControls = Pick<TelegramPanelProps, "busy" | "walletAction" | "onWalletAction" | "showDeposit" | "ownerBuy" | "offlineAuto" | "signer">;
 
 function walletLabel({ signer, offlineAuto, ownerBuy }: WalletControls) {
-  if (signer === "uncertain" || signer === "pending") return "Check signer";
-  if (offlineAuto?.enabled) return "Signer attached";
+  if (signer === "uncertain" || signer === "pending") return "Check access";
+  if (offlineAuto?.enabled) return "Wallet access granted";
   return ownerBuy ? "Owner approval" : "Trading off";
 }
 
@@ -307,18 +307,18 @@ type SignerControls = AutoControls & Pick<TelegramPanelProps, "busy" | "signer">
 function SignerAction({ approval, terms, enabled, expiresAtMs, signer, busy, onChange, onRefresh, unavailable }:
   SignerControls & { unavailable: boolean }) {
   if (signer === "uncertain") {
-    return <KitButton block size="lg" disabled={busy || !onRefresh} onClick={onRefresh}>Check signer status</KitButton>;
+    return <KitButton block size="lg" disabled={busy || !onRefresh} onClick={onRefresh}>Check wallet access</KitButton>;
   }
-  const enableLabel = expiresAtMs === null ? "Enable full AI wallet access" : terms?.repeat
+  const enableLabel = expiresAtMs === null ? "Enable Auto · full AI wallet access" : terms?.repeat
     ? "Enable repeat swaps · " + terms.maxAmount + " SUI max per order"
     : terms ? "Enable Auto · " + terms.maxAmount + " SUI max" : "Enable one swap";
   return (
     <KitButton
       block wrap size="xl" variant={enabled ? "default" : "primary"} loading={signer === "pending"}
-      loadingLabel="Checking signer" disabled={busy || !onChange || (!enabled && unavailable)}
+      loadingLabel="Checking access" disabled={busy || !onChange || (!enabled && unavailable)}
       data-telegram-signer={enabled ? "remove" : "enable"} data-telegram-approval={approval}
       onClick={(event) => onChange?.(event.nativeEvent)}
-    >{enabled ? "Remove signer" : enableLabel}</KitButton>
+    >{enabled ? "Turn off Auto" : enableLabel}</KitButton>
   );
 }
 
@@ -329,7 +329,7 @@ function AutoSwap(props: SignerControls) {
     if (expired || expiresAtMs === null) return;
     const deadline = expiresAtMs;
     function scheduleExpiry(): ReturnType<typeof setTimeout> {
-      const remaining = expiresAtMs - Date.now();
+      const remaining = deadline - Date.now();
       return setTimeout(() => {
         if (Date.now() >= deadline) setExpired(true);
         else timer = scheduleExpiry();
@@ -341,7 +341,7 @@ function AutoSwap(props: SignerControls) {
   const expiry = expiresAtMs === null ? null : new Date(expiresAtMs).toISOString();
   const unavailable = expired || revokeOnly === true;
   return (
-    <section className={styles.recovery} aria-label="Telegram signer">
+    <section className={styles.recovery} aria-label="Telegram Auto">
       <strong>{terms?.repeat ? "Repeat swaps" : "Telegram swap"} · Sui mainnet</strong>
       <div className={styles.deposit}>AI wallet<code>{address}</code></div>
       {unavailable ? <p>Swaps unavailable.</p> : (
@@ -351,11 +351,11 @@ function AutoSwap(props: SignerControls) {
         </>
       )}
       {expiry === null ? (
-        <p><strong>Full AI wallet access until removed.</strong> Only Blast checks these trade limits. The server signer can spend the entire AI wallet, even after disconnect. Your main wallet stays separate.</p>
+        <p><strong>Full wallet access until you turn off Auto.</strong> Only Blast checks these trade limits. The bot can spend the entire AI wallet, even after disconnect. Your main wallet stays separate.</p>
       ) : (
         <>
           <p>{expired ? "Expired" : "Expires"} <time dateTime={expiry}>{expiry.slice(0, 19).replace("T", " ")} UTC</time></p>
-          <p>Blast limits the trade. Privy restricts direct transfers and expiry. <strong>A compromised signer could spend the full AI wallet.</strong></p>
+          <p>Blast limits the trade. Privy restricts direct transfers and expiry. <strong>A compromised bot could spend the full AI wallet.</strong></p>
         </>
       )}
       <SignerAction {...props} unavailable={unavailable} />
