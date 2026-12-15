@@ -674,6 +674,19 @@ for (const indexed of [true, false]) {
   });
 }
 
+test("canceled schedules distinguish the refunded balance from planned dates", async (t) => {
+  const { host } = await mountDetail(t, {
+    schedule: { ...baseSchedule, status: "canceled", released: "2000000000", refunded: "3000000000", total: "5000000000" },
+    now: 1794868800000,
+  });
+  assert.match(host.textContent!, /Refunded3\s*TOKEN/);
+  assert.match(host.textContent!, /No more releases are due/);
+  assert.match(host.textContent!, /Planned end/);
+  assert.doesNotMatch(host.textContent!, /Final release/);
+  const claim = [...host.querySelectorAll("button")].find(button => button.textContent === "Claim vested coins");
+  assert.ok(claim?.disabled);
+});
+
 test("missing release data omits optional figures and chart while explaining the disabled claim", async (t) => {
   const { host } = await mountDetail(t, {
     schedule: { ...baseSchedule, terms: { kind: "checkpoints", checkpoints: null, checkpoint_count: "1" } },

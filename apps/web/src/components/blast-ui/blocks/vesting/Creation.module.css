@@ -1,5 +1,6 @@
 .page {
-  max-width: 70rem;
+  max-width: 66rem;
+  padding-top: 0;
 }
 .page > :global([data-page-head]) {
   padding-block: .75rem;
@@ -11,23 +12,23 @@
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 21.25rem;
-  gap: 3rem;
+  gap: 1.5rem;
   align-items: start;
 }
 .fields {
   display: grid;
-  gap: 1.5rem;
+  gap: 1rem;
   padding: 0;
   border: 0;
   margin: 0;
   min-width: 0;
 }
 .section {
-  padding: 1.5rem;
+  padding: 1rem;
   background: var(--card);
   border-radius: var(--rd-l);
   display: grid;
-  gap: 1rem;
+  gap: .75rem;
   min-width: 0;
 }
 .sectionHeading {
@@ -65,7 +66,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   width: 100%;
-  min-height: 4rem;
+  min-height: 3.5rem;
   padding: 0.75rem;
   border-radius: var(--rd-m);
   background: var(--field);
@@ -85,7 +86,7 @@
 }
 .section .amountField input {
   height: 3.5rem;
-  font: 550 1.5625rem var(--display);
+  font: 550 1.375rem var(--display);
 }
 .amountField > span {
   color: var(--muted);
@@ -154,11 +155,17 @@
   display: grid;
   gap: 1rem;
 }
+.regularFields {
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  align-items: start;
+}
+.regularFields > :not(:has(input[type="datetime-local"])) { grid-column: 1 / -1; }
 .pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
 }
+.custom { container-type: inline-size; }
 .releaseRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 2.75rem;
@@ -225,28 +232,29 @@
   overflow-wrap: anywhere;
 }
 .summary {
-  padding: 1.5rem;
+  padding: 1rem;
   position: sticky;
   top: 5.3125rem;
   min-width: 0;
 }
 .summaryHeading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
 }
 .summaryHeading span {
-  font-size: 0.625rem;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 .summaryAmount {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  font: 600 2rem/2.5rem var(--display);
+  font: 600 1.625rem/2rem var(--display);
   letter-spacing: -1px;
-  margin-top: 1.5rem;
+  margin-top: 1rem;
   overflow-wrap: anywhere;
 }
 .summaryContent, .desktopPreview { display: contents; }
@@ -289,25 +297,10 @@
 @media (max-width: 1054px) {
   .layout {
     grid-template-columns: minmax(0, 1fr) 18.75rem;
-    gap: 2rem;
-  }
-  .summary {
-    padding: 1.5rem;
-  }
-  .releaseRow {
-    grid-template-columns: minmax(0, 1fr) 2.75rem;
-  }
-  .releaseRow label:first-of-type {
-    grid-column: 1 / -1;
+    gap: 1rem;
   }
 }
 @media (max-width: 500px) {
-  .section {
-    padding: 1rem;
-  }
-  .summary {
-    padding: 1.5rem 1rem;
-  }
   .pair {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -410,8 +403,10 @@
   font-size: 0.75rem;
   font-weight: 400;
 }
-.releaseRow > div {
-  grid-column: 1 / -1;
+.releaseRow label:first-of-type { grid-column: 1 / -1; }
+@container (min-width: 32rem) {
+  .releaseRow { grid-template-columns: minmax(16rem, 1.3fr) minmax(0, 1fr) 2.75rem; }
+  .releaseRow label:first-of-type { grid-column: auto; }
 }
 @media (max-height: 850px) {
   .summary {
@@ -421,7 +416,7 @@
 @media (max-width: 900px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
+    gap: 1rem;
   }
   .summary {
     position: static;
@@ -450,7 +445,7 @@
 @media (max-width: 760px) {
   .summary.summary { display: contents; }
   .summaryContent { display: block; padding: 1rem; border-radius: var(--rd-m); background: var(--card); }
-  .summaryContent .summaryAmount { margin-top: 0.75rem; }
+  .summaryContent .summaryAmount { margin-top: 0.75rem; font-size: 1.375rem; }
   .summaryContent dl { margin-top: 0.75rem; }
   .desktopPreview { display: none; }
   .layout .reviewAction {
@@ -458,7 +453,8 @@
     bottom: var(--shell-phone-nav-height, max(5.5rem, calc(3rem + env(safe-area-inset-bottom, 0px))));
     z-index: 5;
     margin: 0;
-    padding-block: 1.5rem 0.5rem;
+    padding-block: 1rem 0.5rem;
+    gap: .5rem;
     border-image: linear-gradient(to bottom, transparent, var(--bg) 1.3125rem) fill 0 / 0 / 0 100vmax;
   }
   :global(html):has(.reviewAction) {

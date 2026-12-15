@@ -36,6 +36,16 @@ test("review prioritizes schedule, retains separate roles and shows UTC directly
   assert.doesNotMatch(html, /aria-expanded="true"/);
 });
 
+test("the final lock summary names the recipient and risk only before submission", () => {
+  const text = render().replace(/<[^>]+>/g, "");
+  assert.match(text, /Lock 124,968,397.112711982 SUI for 0xaaaa…aaaa, with unvested funds refunded if canceled.Create vesting in wallet/);
+  const fixed = render({ ...review, intent: { ...review.intent, refundRecipient: null, cancelCapRecipient: null } });
+  assert.match(fixed, /with no option to cancel/);
+  const pending = renderToStaticMarkup(<ReviewContent review={review} wallet={{ busy: false, phase: "idle" }} pending create={async () => {}} error={null} />);
+  assert.match(pending, /Check transaction status/);
+  assert.doesNotMatch(pending, /unvested funds refunded if canceled|Create vesting in wallet/);
+});
+
 test("cliff and single effective releases retain the model's actual dates and release count", () => {
   const schedule = review.intent.schedule;
   assert.equal(schedule.kind, "linear");
