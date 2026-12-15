@@ -53,6 +53,13 @@ async function slowDrawerExit(page: Page, duration: string) {
   await page.addStyleTag({ url: "/__e2e/drawer-exit.css" });
 }
 
+/** Freeze only after filling the form, before the three-second window starts. */
+async function pauseBeforeCountdown(page: Page) {
+  const now = Date.now();
+  await page.clock.install({ time: new Date(now - 60_000) });
+  await page.clock.pauseAt(new Date(now));
+}
+
 test("desktop: a drawer page's back arrow returns to your coins and to the button that opened it; Esc closes the drawer", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
@@ -74,7 +81,7 @@ test("desktop: a drawer page's back arrow returns to your coins and to the butto
 });
 
 test("desktop: Escape cancels a withdrawal before the drawer finishes closing", async (t) => {
-  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const home = await openHome(t, { frame: "desktop", withdrawalUndo: true, signedIn: true });
   const { page } = home;
   await openWallet(home, "desktop", "Withdraw");
   const root = drawer(page);
@@ -83,8 +90,7 @@ test("desktop: Escape cancels a withdrawal before the drawer finishes closing", 
   await root.locator("#ws-wd-to").fill(FRIEND);
   // Keep the exit visible even after the Undo window would have expired.
   await slowDrawerExit(page, "2s");
-  await page.clock.install();
-  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 250)));
+  await pauseBeforeCountdown(page);
   const submit = root.locator(".ws-go .k-btn.pri");
   await submit.dispatchEvent("click");
   assert.match(await submit.innerText(), /Sending in 3/);
@@ -162,7 +168,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await openWallet(home, frame, "Deposit");
     const root = panel(home.page, frame);
     await root.locator(".ws-av").waitFor({ timeout: 10_000 });
-    assert.equal(await root.locator(".ws-av").getAttribute("title"), VIEWER.address);
+    assert.equal(await root.locator(".ws-av").textContent(), VIEWER.address);
     assert.equal(await root.getByRole("img", { name: "QR code of your Sui address" }).count(), 1);
     await root.getByRole("button", { name: "Copy your Sui address" }).click();
     await root.getByRole("button", { name: "Address copied" }).waitFor();
@@ -194,7 +200,7 @@ for (const frame of ["desktop", "phone"] as const) {
   });
 
   test(`${frame}: Withdraw counts down three seconds and Undo sends nothing`, async (t: TestContext) => {
-    const home = await openHome(t, { frame, signedIn: true });
+    const home = await openHome(t, { frame, withdrawalUndo: true, signedIn: true });
     await openWallet(home, frame, "Withdraw");
     const root = panel(home.page, frame);
     await pick(home.page, frame, "sui");
@@ -209,13 +215,14 @@ for (const frame of ["desktop", "phone"] as const) {
   });
 
   test(`${frame}: Withdraw holds the amount and address while it counts; leaving Withdraw sends nothing`, async (t: TestContext) => {
-    const home = await openHome(t, { frame, signedIn: true });
+    const home = await openHome(t, { frame, withdrawalUndo: true, signedIn: true });
     await openWallet(home, frame, "Withdraw");
     const root = panel(home.page, frame);
     await pick(home.page, frame, "sui");
     await root.locator("#ws-wd-amt").fill("2");
     await root.locator("#ws-wd-to").fill(FRIEND);
-    await root.locator(".ws-go .k-btn.pri").click();
+    await pauseBeforeCountdown(home.page);
+    await root.locator(".ws-go .k-btn.pri").dispatchEvent("click");
     assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Sending in 3/);
     // Presses while it counts change nothing: not the amount, not the coin.
     for (const name of ["Max", "25%"]) await root.getByRole("button", { name, exact: true }).click({ force: true });
@@ -224,9 +231,8 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(await root.locator(".ws-cr").count(), 0, "the coin list stays shut");
     assert.equal(await root.locator("#ws-wd-amt").getAttribute("readonly"), "");
     assert.equal(await root.locator("#ws-wd-to").getAttribute("readonly"), "");
-    for (const name of ["Max", "Paste"]) {
-      assert.equal(await root.getByRole("button", { name, exact: true }).getAttribute("aria-disabled"), "true", `${name} holds while counting`);
-    }
+    assert.equal(await root.getByRole("button", { name: "Max", exact: true }).getAttribute("aria-disabled"), "true");
+    assert.equal(await root.getByRole("button", { name: "Paste" }).count(), 0, "a filled recipient cannot be replaced by Paste");
     assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Sending in/, "still counting, so the checks above ran in time");
     if (frame === "desktop") {
       await drawer(home.page).getByRole("tab", { name: "Deposit" }).click();
@@ -235,7 +241,8 @@ for (const frame of ["desktop", "phone"] as const) {
     } else {
       await home.page.keyboard.press("Escape");
     }
-    await new Promise((resolve) => setTimeout(resolve, 3_500));
+    await home.page.clock.runFor(3_500);
+    await home.page.clock.resume();
     assert.equal(home.wallet.requests().length, 0);
   });
 
@@ -271,6 +278,8 @@ for (const frame of ["desktop", "phone"] as const) {
     await root.locator("#ws-wd-amt").fill("2");
     await root.locator("#ws-wd-to").fill(FRIEND);
     await root.locator(".ws-go .k-btn.pri").click();
+    assert.equal(await root.locator(".ws-go .k-btn.pri").getAttribute("aria-busy"), "true");
+    assert.equal(await root.getByRole("button", { name: "Undo" }).count(), 0);
     const request = await home.wallet.next();
     assert.equal(home.wallet.requests().length, 1);
     const bytes = Buffer.from(request.bytes, "base64").toString("hex");

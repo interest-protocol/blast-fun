@@ -1291,6 +1291,28 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     } });
     assert.deepEqual([covered.coins[1]?.dex_volume?.usd, covered.coins[1]?.dex_volume?.usd_complete], ["0", true]);
 
+    const faith = INDEXED_POOL_COINS.find((coin) => coin.symbol === "FAITH")!;
+    const faithVolume = async (window = "24h") => {
+      const byId = await ok<HomeCoinsByIds>(await coins(`${trackedIds}&presale=${encodeURIComponent(faith.coinType)}&window=${window}`), "home-coins-page");
+      return byId.coins.find((coin) => coin.coin_type === faith.coinType)?.dex_volume;
+    };
+    assert.equal(await faithVolume(), undefined, "older shared coverage does not count for FAITH");
+    await admin.query(`CREATE TABLE blast_infra_fixture.dex_swap_volume_coin_coverage
+      (coin_type text PRIMARY KEY, checkpoint bigint NOT NULL, started_at_ms bigint NOT NULL);
+    CREATE VIEW chain_read_v1.dex_swap_volume_coin_coverage AS SELECT * FROM blast_infra_fixture.dex_swap_volume_coin_coverage;
+    GRANT SELECT ON chain_read_v1.dex_swap_volume_coin_coverage TO blast_replica, blast_web`);
+    assert.equal(await faithVolume(), undefined, "the current writer has yet to reach the coin");
+    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume_coin_coverage VALUES ($1, $2, $3)", [faith.coinType, marketCheckpoint, now - 2 * HOUR]);
+    await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1,'cetus',$2,$3,'31')`, [faith.coinType, now, marketCheckpoint]);
+    assert.deepEqual(await faithVolume(), { usd: "31", usd_complete: false, venues: {
+      cetus: { usd: "31", usd_complete: false }, bluefin: { usd: null, usd_complete: false },
+    } });
+    assert.deepEqual(await faithVolume("1h"), { usd: "31", usd_complete: true, venues: {
+      cetus: { usd: "31", usd_complete: true }, bluefin: { usd: "0", usd_complete: true },
+    } });
+    await admin.query("DELETE FROM blast_infra_fixture.dex_swap_volume WHERE coin_type=$1", [faith.coinType]);
+    await admin.query("DROP VIEW chain_read_v1.dex_swap_volume_coin_coverage");
+
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume SET trade_side = CASE WHEN venue = 'cetus' THEN 'buy' ELSE 'sell' END WHERE coin_type = $1", [one.coinType]);
     const coveredRank = await shadow();
     const dexOrbit = coveredRank.rows.find(row => row.key === P.orbit);
@@ -2042,6 +2064,39 @@ test("Discover and saved coins fill missing price and supply from tracked pools 
       };
     },
   });
+});
+
+test("FAITH uses its SUI pool identity and starts its Home history at registration", { skip }, () => {
+  const faith = INDEXED_POOL_COINS.find((coin) => coin.symbol === "FAITH")!;
+  const start = faith.trackingStartedAtMs;
+  const firstPrice = start + 5 * MINUTE;
+  const clock = start + 15 * MINUTE;
+  const step = 5 * MINUTE;
+  return withFixture(async ({ admin, coins }) => {
+    const history = (points: readonly (readonly [number, string])[]) => points.map(([at, price]) => ({
+      coin_type: faith.coinType, resolution: "5m" as const, bucket_ms: Math.floor(at / step) * step,
+      usd_price: price, as_of_ms: at, source: "pyth" as const,
+    }));
+    const byId = `?presale=${encodeURIComponent(faith.coinType)}&mobile_market=1`;
+    await seedChainRead(admin, {
+      prices: [{ coin_type: faith.coinType, usd_price: "35000", as_of_ms: start - MINUTE, source: "pyth" }],
+      price_history: history([[clock - DAY - MINUTE, "30000"], [start - MINUTE, "35000"]]),
+    });
+    for (const suffix of ["", "&rolling_change=1"]) {
+      const before = await ok<HomeCoinsByIds>(await coins(byId + suffix), "home-coins-page");
+      assert.deepEqual([before.coins[0]?.price_usd, before.coins[0]?.price_as_of_ms, before.coins[0]?.spark], [null, null, []]);
+    }
+
+    await admin.query("UPDATE blast_infra_fixture.prices SET usd_price='44000', as_of_ms=$2 WHERE coin_type=$1", [faith.coinType, clock]);
+    await seedChainRead(admin, { price_history: history([[firstPrice, "40000"], [clock, "44000"]]) });
+    const page = await ok<HomeCoinsByIds>(await coins(byId + "&rolling_change=1"), "home-coins-page");
+    const coin = page.coins[0];
+    assert.ok(coin);
+    assert.deepEqual([coin.coin_type, coin.venue, coin.decimals, coin.quote.symbol, coin.quote.decimals],
+      [faith.coinType, "cetus", 9, "SUI", 9]);
+    assert.deepEqual([coin.change_24h_bps, coin.change_24h_from_ms, coin.mobile_market?.change_1h_bps], [1000, firstPrice, null]);
+    assert.deepEqual(coin.spark, [[firstPrice, "40000"], [clock, "44000"]]);
+  }, { now: clock });
 });
 
 test("Tracked pool coins date Age from their package publish and share Top 10 of the node supply", { skip }, () => {

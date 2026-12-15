@@ -177,3 +177,20 @@ resend, reset a cursor, change the destination binding or drop the tables.
 Keep sent and preview receipts for seven days after the 30-second claim window.
 Unclaimed superseded rows expire seven days after the event. Unresolved rows
 stay available. After a database restore, reconcile the queue before resuming.
+
+## Vesting and buyer names
+
+Apply apps/workers/scripts/telegram-vesting.sql with the indicated owners and
+check both restricted reads before enabling TELEGRAM_VESTING=on. The first
+pass seeds each feed at the lower committed cut. Subsequent passes collect
+funded Blast launch and graduated presale schedules. Do not rewind a feed to
+replay an old lock. Each receipt uses vesting:<schedule id> as its source.
+The original QSUI creation already has a sent receipt on the general feed.
+Turning off the flag leaves queued locks on hold. Each reservation checks
+that the schedule is still active and has no refunds or releases. Check
+telegram.vesting_unavailable separately from trade delivery.
+
+Single live trade alerts look up the public callsign at the event time
+and confirm the wallet's current default SuiNS name in both directions.
+No private identity or resolved name is written to a post. The address
+remains visible when either lookup fails. Dry runs skip network lookups.

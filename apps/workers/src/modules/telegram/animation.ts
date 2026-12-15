@@ -28,11 +28,11 @@ function tradeScene(post: Post) {
 
 // Only the packaged clip and a locally rendered PNG reach the encoder.
 // The child has no bot token, database credentials or network inputs.
-export function encode(file: string, panel: Buffer): Promise<Buffer> {
+export function encode(file: string | null, panel: Buffer): Promise<Buffer> {
   const args = [
-    "-v", "error", "-nostdin", "-threads", "1", "-protocol_whitelist", "file", "-i", file,
+    "-v", "error", "-nostdin", ...(file ? ["-threads", "1", "-protocol_whitelist", "file", "-i", file] : ["-framerate", "12"]),
     "-threads", "1", "-f", "image2pipe", "-c:v", "png", "-i", "pipe:0",
-    "-filter_complex_threads", "1", "-filter_complex", "[0:v][1:v]overlay=0:0",
+    ...(file ? ["-filter_complex_threads", "1", "-filter_complex", "[0:v][1:v]overlay=0:0"] : []),
     "-an", "-c:v", "libx264", "-threads", "1", "-preset", "veryfast", "-crf", "22", "-bf", "0",
     "-pix_fmt", "yuv420p", "-movflags", "frag_keyframe+empty_moov+default_base_moof",
     "-f", "mp4", "pipe:1",
@@ -51,6 +51,12 @@ export function encode(file: string, panel: Buffer): Promise<Buffer> {
 }
 
 export async function animation(post: Post, host?: string) {
+  if (post.kind === "vesting") {
+    const { lockFrames } = await import("./lock-card.ts");
+    const logo = host && post.logo ? await import("./artwork.ts").then(({ coinLogo }) => coinLogo(post, host)).catch(() => undefined) : undefined;
+    const small = logo && await import("sharp").then(({ default: sharp }) => sharp(logo).resize(144).png().toBuffer());
+    return { animation: await encode(null, lockFrames(post, small)) };
+  }
   const name = scene(post);
   if (!name) return;
   const { overlay } = await import("./overlay.ts");

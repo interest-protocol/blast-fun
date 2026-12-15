@@ -137,6 +137,10 @@ async function refreshedChart(path: string, cached: string, pending: Promise<str
   }
 }
 
+// Keep a refusal out of the successful body cache. The activity reader needs
+// this exact status to retry an older relay without the optional fee flag.
+class UnsupportedActivityQuery extends Error {}
+
 /** One public read's body, shared across viewers by path for 5 s. */
 async function sharedRead(path: string, ingress: Headers): Promise<{ body: string; refresh?: Promise<string> }> {
   const load = async () => {
@@ -144,6 +148,12 @@ async function sharedRead(path: string, ingress: Headers): Promise<{ body: strin
       headers: ingress,
       signal: AbortSignal.timeout(INITIAL_MARKET_TIMEOUT_MS),
     }));
+    if (response.status === 400 && path.includes("/activity?") && path.includes("trade_fees=true")) {
+      const body = await boundedPageText(new Response(response.body), 4096, "Invalid market error");
+      const refusal = JSON.parse(body);
+      if (refusal?.error?.code === "invalid_parameter") throw new UnsupportedActivityQuery(body);
+      throw new Error("Initial market read unavailable");
+    }
     return boundedPageText(response, MAX_MARKET_BYTES, "Initial market read unavailable");
   };
   let pending: Promise<string> | undefined;
@@ -170,7 +180,11 @@ export function initialMarketDependencies(expected: ExpectedDeployment | null, r
     const remaining = deadline - performance.now();
     if (remaining <= 0) throw new Error("Initial market read timed out");
     // The chart ranges and activity share one visit budget. Other visits may still need the shared read.
-    const seed = await withinMarketTimeout(sharedRead(String(input), ingress), remaining);
+    const seed = await withinMarketTimeout(sharedRead(String(input), ingress), remaining).catch(error => {
+      if (error instanceof UnsupportedActivityQuery) return new Response(error.message, { status: 400, headers: { "content-type": "application/json" } });
+      throw error;
+    });
+    if (seed instanceof Response) return seed;
     // Each viewer has a different deadline. Never spend the last part of it waiting
     // for an optional refresh when we already have history to display.
     const body = seed.refresh && deadline - performance.now() > CHART_REFRESH_BUDGET_MS + 10

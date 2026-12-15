@@ -6,7 +6,7 @@ import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from 
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
-import type { SearchCoin } from "../../search/search-model.ts";
+import { isVerifiedCommunity, type SearchCoin } from "../../search/search-model.ts";
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
@@ -43,6 +43,7 @@ export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
   const value = coin.marketCap;
   return {
     key: `c:${coin.address}`,
+    verifiedCommunity: isVerifiedCommunity(coin.address),
     href: coin.href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.logo, toneKey: coin.address },
     name: coin.name,
@@ -102,6 +103,7 @@ export function listedCoinRow(coin: SearchCoin, href: string): SearchPanelRow {
   const type = coin.coinType ?? coin.key;
   return {
     key: `c:${type}`,
+    verifiedCommunity: isVerifiedCommunity(coin.coinType),
     href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },
     name: coin.name,
@@ -256,5 +258,8 @@ export function rememberPick(storage: PickStorage | null, picks: readonly Search
 /** Recent rows with a coin's live figures when Home shows it. */
 export function livePicks(picks: readonly SearchPanelRow[], homeRows: readonly SearchPanelRow[]): SearchPanelRow[] {
   const live = new Map(homeRows.map((row) => [row.key, row]));
-  return picks.map((pick) => live.get(pick.key) ?? pick);
+  return picks.map((pick) => live.get(pick.key) ?? {
+    ...pick,
+    verifiedCommunity: pick.key.startsWith("c:") && isVerifiedCommunity(pick.key.slice(2)),
+  });
 }

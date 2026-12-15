@@ -293,13 +293,17 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
 }
 
 /** The pool headline and the daily shortcut use the same repriced Home row. */
-function PoolTerminal({ price, streamed, streamJoining, returns, ...panel }: Readonly<{
+function PoolTerminal({ price, venue, streamed, streamJoining, returns, ...panel }: Readonly<{
+  venue?: string;
   price: Parameters<typeof MarketPrice>[0] & { coinType: string | null };
   streamed: LiveCoinStats | null; streamJoining: boolean;
 }> & Omit<Parameters<typeof CoinTerminal>[0], "price">) {
   const read = price.read?.price != null ? price.read : null;
   const changeBps = useHomeDayChange(price.coinType, streamed, price.units, read, streamJoining);
-  return <CoinTerminal {...panel} price={<MarketPrice {...price} changeBps={changeBps} />}
+  return <CoinTerminal {...panel} price={<>
+      {venue && !read && <span className={styles.emptyVenue}><DexIdentity venue={venue} size={18} /></span>}
+      <MarketPrice {...price} changeBps={changeBps} />
+    </>}
     returns={{ ...returns, "24h": changeBps ?? undefined }} />;
 }
 
@@ -1273,6 +1277,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean;
 }>) {
   const graduated = legacy && !major;
+  const venue = major ? undefined : poolKey.split(":")[0];
   const quoteKey = quote.coinType === SUI_COIN_TYPE ? "sui" : quote.coinType === USDC_COIN_TYPE ? "usdc" : quote.coinType;
   const units = {
     coinType, symbol, iconUrl: logoUrl, memeDecimals: decimals,
@@ -1293,7 +1298,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
           <div className={styles.market}>
             <ChartMarketCapSupply value={homeMarket.supply}>
-              <PoolTerminal streamed={live.stats} streamJoining={live.joining}
+              <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, units, read: price, tradeId: price?.price != null && !price.quiet ? price.cursor : null,
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
@@ -1303,7 +1308,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                   <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>
                 </SectionBoundary>}
                 overview={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
-                  volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
+                  volumeFigure={homeMarket.volume} timing={homeMarket} venue={venue} />}
                 activity={<CoinTradingActivity coin holders={null} defaultTab="trades"
                   trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} />}
                   holderSummary={open => <CoinVesting coinType={coinType} open={open} />}

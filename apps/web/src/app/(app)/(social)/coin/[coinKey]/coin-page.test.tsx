@@ -365,6 +365,17 @@ test("all four legacy coin pages show the known deployer helmet, shared chart an
   assert.deepEqual(actual, expected);
 });
 
+test("FAITH shows the community mark and a Cetus chart without a deployer badge", async () => {
+  const coinType = "0x965c6cb391f2e240cea5f43a10de3495004c78c057d4c233159205c40c7e03e3::faith::FAITH";
+  const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));
+  const heading = dom.querySelector("h1");
+  assert.equal(heading?.querySelector(".ticker")?.textContent, "$FAITH");
+  assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
+  assert.equal(dom.querySelector('[aria-label="Known deployer"]'), null);
+  assert.ok(dom.querySelector('section[aria-label="Price chart"]'));
+  assert.equal(marketDexName(dom), "Cetus");
+});
+
 test("JustOneSui has a Cetus chart and is marked as a verified community", async () => {
   const coinType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
   const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));

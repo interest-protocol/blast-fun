@@ -5,7 +5,7 @@ import { normalizeSearchQuery, peopleForViewer, type SocialSearchPresale, type S
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { indexedPoolCoin, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { INDEXED_POOL_COINS, indexedPoolCoin, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
@@ -57,6 +57,11 @@ export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: st
 /** A listed coin with its price and R3-20's 24-hour move, each null when unknown (the row omits it). */
 export type SearchCoin = Readonly<{ coinType?: string; key: string; name: string; symbol: string; iconUrl: string | null; presaleId: string | null; launchId?: string; price: number | null; changePct: number | null; verifiedTeam?: boolean; postQuantum?: string }>;
 
+export function isVerifiedCommunity(coinType: string | undefined): boolean {
+  const coin = coinType ? indexedPoolCoin(coinType) : undefined;
+  return !!coin && "verifiedCommunity" in coin && coin.verifiedCommunity;
+}
+
 /** Coins shown with nothing typed, and with a term (the gate's `slice(0, qq ? 5 : 3)`). */
 export const SEARCH_COINS_SUGGESTED = 3;
 export const SEARCH_COINS_LIMIT = 5;
@@ -86,7 +91,16 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
     ...(coin.verified_team === true && { verifiedTeam: true }),
     ...(coin.post_quantum && { postQuantum: coin.post_quantum }),
   }));
-  return [...sui, ...sales].slice(0, term ? SEARCH_COINS_LIMIT : SEARCH_COINS_SUGGESTED);
+  // The web catalog can ship before the search service. Keep exact tracked
+  // matches reachable and use the service's price when it already has the coin.
+  const local = INDEXED_POOL_COINS.filter((coin) =>
+    (coin.symbol.toLowerCase() === term || coin.name.toLowerCase() === term || coin.coinType === raw.trim())
+    && !sales.some((sale) => sale.coinType === coin.coinType),
+  ).map((coin): SearchCoinListing => ({
+    key: coin.coinType, coinType: coin.coinType, symbol: coin.symbol, name: coin.name,
+    iconUrl: coin.logoUrl, presaleId: null, usdPrice: null,
+  }));
+  return [...sui, ...local, ...sales].slice(0, term ? SEARCH_COINS_LIMIT : SEARCH_COINS_SUGGESTED);
 }
 
 function searchIdentity(coin: SocialTradeCoin) {

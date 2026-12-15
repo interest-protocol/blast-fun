@@ -4,7 +4,7 @@ import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { useId, useState, type ReactNode } from "react";
-import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
@@ -215,7 +215,7 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, coinHe
     </>}
   </span>;
   if (!coinHeader) return <>{headline}{detail}</>;
-  return <><div className={styles.quote}>{headline}</div>{detail}{cap && holder}</>;
+  return <><div className={styles.quote} data-no-price={!cap && price === NO_VALUE}>{headline}</div>{detail}{cap && holder}</>;
 }
 
 export function Fact({ label, children, timing }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming }>) {

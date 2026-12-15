@@ -1,0 +1,22 @@
+.toggle, .list a {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  font: inherit;
+  font-size: .8125rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+.toggle {
+  pointer-events: auto;
+  font-weight: 700;
+  padding-inline: .75rem;
+  background: var(--raised);
+  border: 1px solid var(--hair);
+  border-radius: var(--rd-l);
+}
+.toggle:focus-visible, .list a:focus-visible { outline: .125rem solid currentColor; outline-offset: -.1875rem; }
+.toggle:active, .list a:active { opacity: .8; }
+.list { display: grid; overflow: auto; max-block-size: min(45svh, 22rem); }
+.list a { flex-wrap: wrap; gap: .25rem .75rem; justify-content: space-between; }
+.list time { font-variant-numeric: tabular-nums; }

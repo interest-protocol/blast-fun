@@ -139,6 +139,12 @@ test("post-quantum is a toggle on the card, and names what launching costs eithe
   const on = card(ready({ selectPostQuantum: true }));
   assert.match(text(on), /Post-quantum publishing \+2.5 SUI.*Launch fee 3.5 SUI/);
   assert.doesNotMatch(text(on), /Gas reserve/);
+  assert.match(text(on), /Pay 2.5 SUI before publishing. If publishing fails, we refund this fee/);
+  const stored = { post_quantum: ready().context.post_quantum, publishing: true, payment_state: "paid" } as LaunchState["stored"];
+  const paid = text(card(ready({ publishing: true, stored })));
+  assert.match(paid, /Paid 2.5 SUI/);
+  assert.match(paid, /Creation fee 1 SUI/);
+  assert.doesNotMatch(paid, /Pay 2.5 SUI before/);
   assert.match(on, /<button(?=[^>]*aria-checked="true")(?=[^>]*aria-label="Post-quantum publishing")(?=[^>]*role="switch")/);
 });
 

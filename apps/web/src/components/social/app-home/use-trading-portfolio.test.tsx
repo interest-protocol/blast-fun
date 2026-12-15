@@ -191,6 +191,7 @@ const second = `0x${"c".repeat(64)}`;
 for (const [scenario, session, candidate, signer, switching = false] of [
   ["Privy with a linked wallet", "did:privy:test", embedded, embedded],
   ["direct wallet", "wallet", external, external],
+  ["trading rows", "wallet", external, external],
   ["switch to Privy", "did:privy:test", embedded, embedded, true],
   ["switch to direct wallet", "wallet", external, external, true],
   ["expired summary", "wallet", external, external],
@@ -238,7 +239,7 @@ for (const [scenario, session, candidate, signer, switching = false] of [
     });
     const output = new Set<string>();
     function Probe() {
-      const { address, portfolio, summaryUpdatedAt } = useHomeWalletPortfolio();
+      const { address, portfolio, summaryUpdatedAt } = useHomeWalletPortfolio(true, scenario === "trading rows");
       const value = JSON.stringify([address, portfolio?.balances?.sui.atoms, summaryUpdatedAt > 0]);
       useEffect(() => { output.add(value); }, [value]);
       return null;
@@ -266,6 +267,10 @@ for (const [scenario, session, candidate, signer, switching = false] of [
     await render(false);
     await waitFor(() => verifying && (slowSummary || !candidate || client.getQueryState(key)?.status === "success"), "overlapping reads", 5000);
     const expected = candidate ? [candidate] : [];
+    if (scenario === "trading rows") {
+      expected.push(external);
+      assert.ok(client.getQueryData(portfolioQuery(token, undefined, false, external).queryKey));
+    }
     assert.deepEqual(reads, expected);
     const hidden = JSON.stringify([null, null, false]);
     assert.deepEqual([...output], [hidden]);

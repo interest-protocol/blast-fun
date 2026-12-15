@@ -3,6 +3,7 @@
 import { useMotionMode } from "#web/components/ui-libraries/motion-mode.ts";
 import { useReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts";
 import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
+import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { useId, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
@@ -257,8 +258,7 @@ export function CoinMark({ draft, logo, size }: Readonly<{ draft: Pick<CreateDra
   if (logo && (!logo.startsWith("blob:") || (mode === "Full" && !reduced))) {
     return (
       <span className={cx("mk", size)}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the uploaded logo, any https host */}
-        <img alt="" src={logo} />
+        <CoinMedia alt="" detail src={logo} />
       </span>
     );
   }

@@ -96,6 +96,9 @@
           "maxLength": 512
         }
       ]
+    },
+    "withdrawal_undo": {
+      "type": "boolean"
     }
   },
   "required": [

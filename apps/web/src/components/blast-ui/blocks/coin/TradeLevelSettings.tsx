@@ -78,7 +78,7 @@ export function TradersMenu({ phone, className, dev, wallets, levels, allVenues 
     <PeopleIcon />
   </IconButton>;
   const controls = <div key={title} className={styles.controls}>
-    {dev && <Choice info={info} title="Dev" hint="Creator buys and sells" setting={dev} />}
+    {dev && <Choice info={info} title="Dev" hint="Creator buys and sells, vesting and transfers" setting={dev} />}
     <Choice info={info} title="Trader bubbles" hint={allVenues ? "Wallets across all venues" : "Wallets on each candle"} setting={wallets} />
     {levels && <TradeLevelSettings {...levels} info={info} />}
   </div>;

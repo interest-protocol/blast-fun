@@ -105,7 +105,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const mobile = useMobileChartLayout();
   const coinTrades = useContext(ChartPeopleTrades);
   const bars = useLiveBars(sources, interval, memeDecimals, quoteDecimals, quoteUsd, trade);
-  const people = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
+  const { people, signals, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const precision = pricePrecision(bars, marketCap ? 0 : 2);
   const dollar = Boolean(quoteUsd);
   const layout = mobile ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
@@ -134,6 +134,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const tag = useRef(tagAt);
   // High and low marks only where they say something: not on one flat price, not under the current-price tag.
   // They mark the bars in view, where the axis draws them, so they are read from the chart once it lays out.
+  const summary = useHistoryReadout(view.hovered, bars, interval, coinTrades === null && latestAvailable);
   const [marks, setMarks] = useState({ high: false, low: false, whole: true });
   const readMarks = useEffectEvent(() => {
     const current = chart.current;
@@ -146,8 +147,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     // resize callback. Measure the settled axis before reserving readout space.
     const height = current.getSize("candle_pane", "yAxis")?.height;
     if (height && height !== pricePane) setPricePane(height);
-    const next = priceMarks(visible, tag.current, y, height ?? 0);
     const whole = realFrom <= 0 && realTo >= current.getDataList().length;
+    const next = priceMarks(visible, tag.current, y, height ?? 0, whole && summary && people.length > 0);
     setMarks(shown => shown.high === next.high && shown.low === next.low && shown.whole === whole ? shown : { ...next, whole });
   });
   // The library lays out in microtasks after a change; the next frame is after all of them.
@@ -362,8 +363,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     // Updating the existing axis preserves any range set by dragging it with a mouse.
     current.getYAxes({ paneId: "candle_pane" })[0]?.override({ gap: axisGap() });
     current.resize();
-    readMarksAfterLayout();
   }, [readoutSpace, traderRoom]);
+  useLayoutEffect(() => {
+    readMarksAfterLayout();
+  }, [readoutSpace, traderRoom, summary]);
   // The library builds axis labels only on a new range: the axis is built again only when the tag moves onto another label.
   useLayoutEffect(() => {
     const built = axis.current;
@@ -417,11 +420,11 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   return (
     <div className={styles.chart} data-kline-chart="">
       <BubbleStage>
-        <Readout recent={recent} whole={marks.whole} latestAvailable={coinTrades === null && latestAvailable} bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
+        <Readout recent={recent} summary={marks.whole && summary} latestAvailable={coinTrades === null && latestAvailable} bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
-        {people.length > 0 && <PeopleBubbles chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
+        {hasMarkers && <PeopleBubbles signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
     </div>
@@ -464,6 +467,14 @@ function signal<T>(initial: T): Signal<T> {
 }
 const useSignal = <T,>(value: Signal<T>) => useSyncExternalStore(value.subscribe, value.get, value.get);
 
+/** Refresh duplicate wick labels on entering or leaving inspection. Moving
+ * between candles only updates the readout, not the whole plot. */
+function useHistoryReadout(hovered: Signal<number | null>, bars: readonly Bar[], interval: CandleInterval, available: boolean) {
+  const inspecting = useSyncExternalStore(hovered.subscribe, () => hovered.get() !== null, () => false);
+  const earlier = useContext(EarlierCandlesFrom);
+  return !inspecting && available && earlier === undefined && interval !== "1s" && (bars.at(-1)?.volume ?? 0) > 0;
+}
+
 /** The floating trades, out of the way while a bar is being read. */
 function Floats({ hovered }: Readonly<{ hovered: Signal<number | null> }>) {
   return <TradeFloats hidden={useSignal(hovered) !== null} />;
@@ -480,8 +491,8 @@ function barAt(chart: Chart, x: number): number | null {
  * the viewer's zone, open, high, low, close, the change from the bar before, and its volume.
  * It floats, so showing it never moves the page; the region stays so keyboard steps are heard.
  */
-function Readout({ recent, whole, latestAvailable, bars, hovered, interval, precision, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
-  recent: ReturnType<typeof compressedCloses>; whole: boolean; latestAvailable: boolean; bars: readonly Bar[]; hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
+function Readout({ recent, summary, latestAvailable, bars, hovered, interval, precision, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
+  recent: ReturnType<typeof compressedCloses>; summary: boolean; latestAvailable: boolean; bars: readonly Bar[]; hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
   /** Read out each change, while the keyboard steps through the bars. */
   spoken: boolean;
 }>) {
@@ -491,7 +502,6 @@ function Readout({ recent, whole, latestAvailable, bars, hovered, interval, prec
   const bar = at === null && !latestAvailable ? undefined : bars[index];
   const context = at === null ? earlierCandles(bars, contextFrom) : null;
   const units = { precision, marketCap, dollar, quoteSymbol };
-  const summary = whole && at === null && interval !== "1s" && bar && bar.volume > 0;
   // The live region stays while the card comes and goes, so a screen reader hears each step.
   return <div className={styles.readoutRegion} aria-live={spoken ? "polite" : "off"}>
     {context ?? (summary ? <HistoryReadout recent={recent} bars={bars} {...units} /> : bar &&

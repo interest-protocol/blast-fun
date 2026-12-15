@@ -4,7 +4,6 @@
   z-index: 100;
   height: 0.125rem;
   pointer-events: none;
-  overflow: hidden;
 }
 
 .progress::before {
@@ -22,4 +21,28 @@
 
 @media (prefers-reduced-motion: reduce) {
   .progress::before { animation: none; }
+}
+
+.destination {
+  position: fixed;
+  z-index: 100;
+  inset-block-start: calc(env(safe-area-inset-top, 0px) + .75rem);
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: fit-content;
+  max-inline-size: 80vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  padding: .5rem .75rem;
+  color: var(--ink);
+  background: var(--card);
+  border-radius: var(--rd-m);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .destination { inset-block-start: calc(env(safe-area-inset-top, 0px) + 4rem); }
 }

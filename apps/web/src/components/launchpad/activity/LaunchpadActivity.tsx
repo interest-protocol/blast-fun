@@ -84,7 +84,8 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const deployment = source.expected?.deployment ?? null;
   const [feed] = useState(() => {
     const dependencies = browserMarketDependencies(network && deployment ? { network, deployment } : null);
-    const readPage = createActivityReader(launchId);
+    const retryAt = initialActivity?.kind === "rows" && initialActivity.feeRetryMs ? Date.now() + initialActivity.feeRetryMs : 0;
+    const readPage = createActivityReader(launchId, Date.now, { retryAt });
     return createActivityFeed({
       start,
       initialActivity,
