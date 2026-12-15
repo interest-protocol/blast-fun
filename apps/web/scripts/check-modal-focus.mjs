@@ -8,8 +8,27 @@ export async function checkModalFocus(page, id) {
     assert.equal(await trigger.evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
     assert.equal(await menu.evaluate(el => getComputedStyle(el).animationPlayState), 'running');
     assert.match(await page.locator('.m-pm-scrim').evaluate(el => getComputedStyle(el).backdropFilter), /saturate/);
+    const face = trigger.locator(':scope > span').first();
+    assert.equal(await face.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+    const accent = await face.evaluate(el => getComputedStyle(el).outlineColor);
+    const icons = await menu.locator('[role="menuitem"] > svg').evaluateAll(nodes => nodes.map(el => getComputedStyle(el).color));
+    assert.deepEqual(icons, Array(await menu.getByRole('menuitem').count()).fill(accent), 'Each phone menu icon should match the Profile ring');
+    const onTop = await trigger.evaluate(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+    assert.ok(onTop, 'The backdrop covers the active Profile tab');
+    const home = page.locator('[data-shell-tabbar] [aria-label="Home"]');
+    assert.equal(await home.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+    const launch = page.locator('[data-shell-tabbar] [data-header-launch]');
+    assert.deepEqual(await launch.evaluate(el => {
+      const { filter, opacity } = getComputedStyle(el);
+      return [filter, opacity];
+    }), ['none', '1'], 'Opening Profile should keep the bar in full color');
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'detached' });
+    assert.equal(await face.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
+    assert.equal(await home.evaluate(el => getComputedStyle(el).pointerEvents), 'auto');
     assert.equal(await page.locator('[data-modal-background]').count(), 0);
   }
   if (id === 'components-sheet--story-sheet-stack') {
