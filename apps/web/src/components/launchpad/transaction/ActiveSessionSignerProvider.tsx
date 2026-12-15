@@ -18,6 +18,7 @@ import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import type { SocialWallet } from "@blast/core/modules/social/contracts/coins.ts";
 import { walletCommitSigner } from "#web/components/social/commit/commit-signers.ts";
 
+import { hasPinnedPrimary } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { currentPrivySigner } from "./bridge-signers";
 import { LaunchpadSignerSourceProvider } from "./LaunchpadSignerProvider";
 import type { LaunchpadSigner } from "./signer";
@@ -50,7 +51,7 @@ export function ActiveSessionSignerProvider({ network, children, createWalletOnC
   let embedded: LaunchpadSigner | null = null;
   if (runtime?.authenticated) {
     try {
-      embedded = embeddedSigner(runtime, network, runtime.user);
+      embedded = embeddedSigner(runtime, network, runtime.user, wallet?.address);
     } catch {
       // An incomplete embedded wallet must show recovery without crashing the coin page.
     }
@@ -59,7 +60,10 @@ export function ActiveSessionSignerProvider({ network, children, createWalletOnC
   const [session] = useState(createSessionSignerSource);
   const kind = wallet?.signer;
   const source = useMemo(() => ({ ...session.source, kinds: kind ? [kind] : [] }), [kind, session]);
-  const canCreate = Boolean(createWalletOnConnect && wallet?.signer === "privy" && wallet.address === null && runtime?.authenticated && runtime.user?.id === viewer.sessionIdentity);
+  const canCreate = Boolean(
+    createWalletOnConnect && wallet?.signer === "privy" && wallet.address === null &&
+    runtime?.authenticated && runtime.user?.id === viewer.sessionIdentity && !hasPinnedPrimary(runtime.user),
+  );
   useLayoutEffect(() => {
     const recover = canCreate && runtime ? async () => {
       const current = embeddedSigner(runtime, network, runtime.user);
@@ -105,12 +109,12 @@ export function ActiveSessionSignerProvider({ network, children, createWalletOnC
   );
 }
 
-function embeddedSigner(runtime: PrivyRuntime, network: string, user: PrivyRuntime["user"]) {
+function embeddedSigner(runtime: PrivyRuntime, network: string, user: PrivyRuntime["user"], verifiedAddress?: string | null) {
   return currentPrivySigner({
     network,
     signRawHash: (input) => signForActiveAccount(() => runtime.signRawHash(input)),
     accessToken: () => signForActiveAccount(runtime.getAccessToken),
-  }, user);
+  }, user, verifiedAddress);
 }
 
 function canonicalSigner(

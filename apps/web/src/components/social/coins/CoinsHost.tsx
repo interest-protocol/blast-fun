@@ -292,7 +292,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     if (!viewer.signedIn || viewer.sessionPending || read.status !== "ready") return false;
     const signal = walletSession.current?.signal;
     const wallet = read.wallet;
-    const signer = blastWalletSigner(wallet, () => privy.current?.signer() ?? null, walletSessionSigner);
+    const signer = blastWalletSigner(wallet, (address) => privy.current?.signer(address) ?? null, walletSessionSigner);
     if (!signer || signer.address !== wallet.address) {
       toast(diagnosticMessage("Your Blast wallet is not ready. Reload and try again.", { code: "blast_wallet_missing" }));
       return false;

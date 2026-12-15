@@ -5,6 +5,7 @@
 import { SLUSH_WALLET_NAME } from "@mysten/slush-wallet";
 
 import { findEmbeddedSuiWallet, type SignRawHash } from "#web/components/mission-control/privy-sui-wallet.ts";
+import { hasPinnedPrimary } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { privySigner, walletSigner, type LaunchpadSigner, type SignedTransaction } from "./signer.ts";
 
 type WalletAccount = Readonly<{ address: string; chains: readonly string[] }>;
@@ -67,6 +68,7 @@ export type PrivyState = Readonly<{
   login(): Promise<NonNullable<PrivyUser>>;
   createWallet(): Promise<Readonly<{ user: PrivyUser }>>;
   signRawHash: SignRawHash;
+  verifyPrimary?(userId: string): Promise<string | null>;
   /** The session's current access token, for same-origin outcome links (`LaunchpadSigner.accessToken`). */
   accessToken?: () => Promise<string | null>;
 }>;
@@ -75,8 +77,9 @@ export type PrivyState = Readonly<{
 export function currentPrivySigner(
   state: Pick<PrivyState, "network" | "signRawHash" | "accessToken">,
   user: PrivyUser,
+  verifiedAddress?: string | null,
 ): LaunchpadSigner | null {
-  const wallet = findEmbeddedSuiWallet(user);
+  const wallet = findEmbeddedSuiWallet(user, verifiedAddress);
   return wallet && privySigner({ wallet, signRawHash: state.signRawHash, network: state.network, accessToken: state.accessToken });
 }
 
@@ -84,6 +87,12 @@ export function currentPrivySigner(
 export async function connectPrivySigner(state: PrivyState): Promise<LaunchpadSigner> {
   const session = await state.ready();
   const user = session.authenticated && session.user ? session.user : await state.login();
+  if (hasPinnedPrimary(user)) {
+    const primary = user.id && await state.verifyPrimary?.(user.id);
+    const signer = currentPrivySigner(state, user, primary);
+    if (!signer) throw new Error("Your main Sui wallet could not be verified. Try again.");
+    return signer;
+  }
   const existing = currentPrivySigner(state, user);
   if (existing) return existing;
   const created = currentPrivySigner(state, (await state.createWallet()).user);

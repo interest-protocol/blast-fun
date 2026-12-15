@@ -19,7 +19,7 @@ import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { findEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
+import { findEmbeddedSuiWallet, hasPinnedPrimary } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -72,9 +72,11 @@ function AccountChoices({ active, closeMenu, walletScope }: Readonly<{
   const walletRead = useQuery({ ...walletQuery, enabled: wallet.active, refetchOnWindowFocus: false }, client);
   const walletAddress = walletRead.data?.address;
   const walletName = walletSessionName(walletAddress);
-  const privyAddress = findEmbeddedSuiWallet(privy.user)?.address;
   // The account itself, already read by `SocialSession`, says which sign-ins it has.
   const { account } = useSocialAccount();
+  const embedded = account?.wallets.filter(({ kind }) => kind === "embedded");
+  const primary = embedded?.length === 1 ? embedded[0]?.address : undefined;
+  const privyAddress = findEmbeddedSuiWallet(privy.user, primary)?.address;
   const offer = blastAccountOffer({
     active,
     hasXOrGoogleSignIn: account?.x_or_google_sign_in,
@@ -122,7 +124,7 @@ function AccountChoices({ active, closeMenu, walletScope }: Readonly<{
     setPendingSession(session);
     const verified = session === "wallet"
       ? client.fetchQuery({ ...walletQuery, staleTime: 0 })
-      : verifyPrivyAccount(privy.getAccessToken);
+      : verifyPrivyAccount(privy);
     void verified.then(() => {
       if (!switchAccountSession(session)) {
         setPendingSession(null);
@@ -177,9 +179,10 @@ function AccountChoices({ active, closeMenu, walletScope }: Readonly<{
   );
 }
 
-async function verifyPrivyAccount(getAccessToken: () => Promise<string | null>): Promise<void> {
-  const result = await fetchWalletIdentity({ getAccessToken: () => requirePrivyAccessToken(getAccessToken) });
-  if (result.status !== "ok") {
+async function verifyPrivyAccount(privy: ReturnType<typeof usePrivySession>): Promise<void> {
+  const result = await fetchWalletIdentity({ getAccessToken: () => requirePrivyAccessToken(privy.getAccessToken) });
+  if (result.status !== "ok" || (hasPinnedPrimary(privy.user) &&
+      (result.body.signer !== "privy" || !findEmbeddedSuiWallet(privy.user, result.body.address)))) {
     throw new Error("Privy could not verify this account.");
   }
 }

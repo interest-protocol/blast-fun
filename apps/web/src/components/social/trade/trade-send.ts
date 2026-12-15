@@ -44,7 +44,7 @@ export type TradeSendDependencies = Readonly<{
   /** Exact native SUI, read only when Blast cannot cover the fee. */
   suiBalance: (address: string) => Promise<bigint | null>;
   /** Privy's embedded signer (the sponsored arm), when its bridge is mounted. */
-  embedded: () => CommitSigner | null;
+  embedded: (address: string) => CommitSigner | null;
   /** A wallet session's own signer (Slush): signs, executes nothing; Blast's gas wraps it when sponsored. */
   walletSigner: (address: string) => CommitSigner;
   /** The trade path itself (`trades/trade-flow.ts`), loaded when a trade runs. */
