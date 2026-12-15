@@ -352,3 +352,28 @@ test("a one atom continuous schedule shows its only unlock", () => {
   );
   assert.match(card.text, /14 Jan 2027/);
 });
+
+test("General admins can tag the scanner as the forum, including on a coin reply", async () => {
+  const anonymous = {
+    from: { id: 1087968824, is_bot: true },
+    sender_chat: { id: -100, type: "supergroup" },
+    reply_to_message: { text: type },
+    message_thread_id: 17,
+  };
+  const { post, reads, sent } = setup();
+  for (const extra of [
+    { sender_chat: { id: -200, type: "supergroup" } },
+    { sender_chat: { id: -100, type: "channel" } },
+    { is_automatic_forward: true },
+    { is_topic_message: true, message_thread_id: 22 },
+    { sender_chat: undefined },
+  ])
+    await post(tag + " " + type, { ...anonymous, ...extra });
+  await post(type, anonymous);
+  assert.deepEqual(reads, []);
+  await post(tag + " " + type, anonymous);
+  await post(tag + " vesting", { ...anonymous, from: undefined });
+  assert.deepEqual(reads, [type]);
+  assert.match(sent[0]!, /14 buys/);
+  assert.match(sent[1]!, /Next unlock/);
+});

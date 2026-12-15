@@ -33,8 +33,11 @@ const updateSchema = z.object({
       type: z.literal("supergroup"),
       is_forum: z.literal(true),
     }),
-    from: z.object({ id, is_bot: z.literal(false) }),
-    sender_chat: z.never().optional(),
+    from: z.object({ id, is_bot: z.boolean() }).optional(),
+    sender_chat: z
+      .object({ id: z.int().negative(), type: z.literal("supergroup") })
+      .optional(),
+    is_automatic_forward: z.never().optional(),
     via_bot: z.never().optional(),
     is_topic_message: z.boolean().optional(),
     message_thread_id: id.optional(),
@@ -42,6 +45,13 @@ const updateSchema = z.object({
     reply_to_message: content.optional(),
   }),
 });
+
+// Telegram supplies a placeholder bot as "from" for anonymous group admins.
+// Only the destination forum itself may speak through sender_chat.
+function allowedSender(message: z.infer<typeof updateSchema>["message"]) {
+  if (message.sender_chat) return message.sender_chat.id === message.chat.id;
+  return message.from?.is_bot === false;
+}
 
 function parseRequest(
   message: z.infer<typeof updateSchema>["message"],
@@ -115,6 +125,7 @@ export function scannerHandler(
     if (
       !message ||
       !chats.has(message.chat.id) ||
+      !allowedSender(message) ||
       (message.is_topic_message && message.message_thread_id !== 1)
     )
       return;
