@@ -12,4 +12,4 @@
   border-radius: var(--rd-l);
 }
 .head { display: flex; align-items: center; gap: .5rem; margin-block-end: .5rem; }
-.head > :first-child { flex-grow: 1; }
+.head > :first-child { flex-grow: 1; overflow-wrap: anywhere; }
