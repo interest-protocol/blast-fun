@@ -19,7 +19,9 @@ export function launchCosts(state: LaunchState) {
     || (state.selectPostQuantum && !state.publishing && !quantum)
     || (quantum && !launchPostQuantumTermsSchema.safeParse(quantum).success)) return null;
 
-  const worker = BigInt(quantum?.fee_mist ?? 0);
+  const paymentState = state.stored?.payment_state;
+  const worker = paymentState === "paid" || paymentState === "refunding" || paymentState === "refunded"
+    ? 0n : BigInt(quantum?.fee_mist ?? 0);
   const fee = BigInt(rules.creation_fee) + worker;
   const minimum = Boolean(quantum || (state.publishing && (state.receipt?.coinPublished || state.stored?.coin_published)));
   const gas = minimum ? MIN_GAS_BUDGET_MIST : INITIAL_LAUNCH_GAS_RESERVE_MIST;
@@ -30,7 +32,7 @@ export function launchCosts(state: LaunchState) {
   const required = own + gas;
   if (required > 2n ** 64n - 1n) return null;
   const separate = buy > 0n && quote.quote_type !== SUI_COIN_TYPE;
-  return { fee, minimum, gas, buy, quote, separate, own, required, valid };
+  return { fee, minimum, gas, buy, quote, separate, own, required, valid, worker };
 }
 
 function shortfallText(atoms: bigint, decimals: number, symbol: string) {
@@ -54,14 +56,14 @@ function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs
   const loading = restoring || balances.some(b => b.status === "loading" || (b.status === "unavailable" && b.retrying));
   const available = sui.status === "ready" ? sui.atoms : null;
   const other = costs?.separate && quote.status === "ready" ? quote.atoms : null;
-  const shortfall = restoring ? null : paymentShortfall(costs, available, other);
+  const shortfall = restoring || state.stored?.payment_state === "waiting" ? null : paymentShortfall(costs, available, other);
   const busy = state.sheetOpen && !state.publishError;
   const wrongWallet = Boolean(state.publishing && state.stored?.launch_progress && state.selfAddress !== state.stored.launch_progress.creator);
   const active = Boolean(!busy && !wrongWallet && !state.receiptError && state.phase === "ready" && state.context.publish.available && state.accountId && state.draftId
     && state.selfAddress && state.networkFees === "wallet" && !state.publishedLaunchId
     && !state.saveConflict && !state.staleDraft && !state.reopening && !state.checkingDraftEdit);
   const finish = active && state.publishing && !!state.receipt?.launchId;
-  const ready = Boolean(active && !finish && costs && !failed && !loading && !shortfall
+  const ready = Boolean(active && state.stored?.payment_state !== "refunded" && state.stored?.payment_state !== "refunding" && !finish && costs && !failed && !loading && !shortfall
     && !state.pendingReset && !state.pendingImages
     && !state.logoPreview && !state.coverPreview && !state.logoFailed);
   // An incomplete draft can reveal its errors, but can never reach signing.

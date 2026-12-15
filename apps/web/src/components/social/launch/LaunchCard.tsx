@@ -337,7 +337,7 @@ function QuantumRow({ state }: Readonly<{ state: LaunchState }>) {
         <CoinPostQuantumMark decorative />
         <span>Post-quantum<span className="sr-only"> publishing</span></span>
       </span>
-      <span className={styles.quantumFee} id={id}>{valid ? <>+{paymentNumber(BigInt(offer.fee_mist), 9)} <Unit symbol="SUI" /></> : "Unavailable"}</span>
+      <span className={styles.quantumFee} id={id}>{valid ? <>{state.stored?.payment_state === "paid" ? "Paid " : "+"}{paymentNumber(BigInt(offer.fee_mist), 9)} <Unit symbol="SUI" /></> : "Unavailable"}</span>
       <Switch
         aria-describedby={id}
         aria-label="Post-quantum publishing"
@@ -366,10 +366,13 @@ function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payme
   const { number, buyAmount, hasBuy } = paymentAmounts(costs);
   const quantum = selectedPostQuantum(state);
   const atSigning = Boolean(quantum || costs?.minimum);
+  const stage = state.stored?.payment_state;
+  const upfront = quantum && stage !== "legacy" && stage !== "refunded" && stage !== "refunding";
+  const paid = stage === "paid";
   return (
     <div>
       <dl className={styles.charges} aria-label="Launch payment">
-        <PaymentRow label={quantum ? "Launch fee" : "Creation fee"}>{number(costs?.fee)}</PaymentRow>
+        <PaymentRow label={quantum && !paid ? "Launch fee" : "Creation fee"}>{number(costs?.fee)}</PaymentRow>
         <PaymentRow label={atSigning ? "Network gas" : "Gas reserve"}>
           {atSigning ? "At signing" : number(payment.restoring ? null : costs?.gas)}
         </PaymentRow>
@@ -381,6 +384,8 @@ function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payme
           <AvailableBalance payment={payment} />
         </PaymentRow>
       </dl>
+      {upfront && <p className={styles.gas}>{paid ? "Publishing paid. Resume without paying again." :
+        <>Pay {paymentNumber(BigInt(quantum.fee_mist), 9)} SUI before publishing. If publishing fails, we refund this fee.</>}</p>}
       {!atSigning && <p className={styles.gas}>Unused gas stays in your wallet.</p>}
     </div>
   );
@@ -415,6 +420,7 @@ function LaunchGuidance({ form, locked, message }: Readonly<{ form: Form; locked
 }
 
 function launchButtonLabel(state: LaunchState) {
+  if (state.stored?.payment_state === "waiting") return "Check payment";
   if (state.publishing) return "Resume launch";
   if (state.missingCreatorX) return "Retry launch";
   return state.draft.symbol ? `Launch $${state.draft.symbol}` : "Launch";
@@ -433,6 +439,14 @@ function paymentAction(state: LaunchState, payment: LaunchPayment) {
 function LaunchAction({ form, payment }: Readonly<{ form: Form; payment: LaunchPayment }>) {
   const { state } = form;
   const id = useId();
+  const stage = state.stored?.payment_state;
+  if (stage === "refunding" || stage === "refunded") return (
+    <div className={styles.finish}>
+      <p className={styles.note} role="status">{stage === "refunded"
+        ? "Publishing failed. Fee refunded to your wallet. Start a new draft."
+        : "Publishing failed. Your refund is on the way."}</p>
+    </div>
+  );
   if (payment.wrongWallet) return (
     <div className={styles.finish}>
       <p className={styles.note} id={id} role="status">Switch to the original launching wallet.</p>
