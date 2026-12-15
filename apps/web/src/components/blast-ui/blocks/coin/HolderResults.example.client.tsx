@@ -1,11 +1,12 @@
 "use client";
 
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { HoldersPanelExample } from "./HoldersTape.example.client.tsx";
 import { HolderResults } from "./HolderResults.tsx";
 
-type Props = Pick<ComponentProps<typeof HolderResults>, "data" | "isError" | "isPending" | "rankLimit" | "loadingMore" | "moreFailed"> & { canRetry?: boolean };
+type Props = Pick<ComponentProps<typeof HolderResults>, "data" | "isError" | "isPending" | "rankLimit" | "loadingMore" | "moreFailed" | "changed" | "spans"> & { canRetry?: boolean; wallets?: boolean };
 
-export function HolderResultsExample({ canRetry, ...props }: Props) {
-  return <HoldersPanelExample><HolderResults {...props} retry={canRetry ? () => {} : undefined} /></HoldersPanelExample>;
+export function HolderResultsExample({ canRetry, wallets, ...props }: Props) {
+  const [accounts, setAccounts] = useState(false);
+  return <HoldersPanelExample><HolderResults mode={wallets ? { accounts, setAccounts, count: "279" } : undefined} {...props} retry={canRetry ? () => {} : undefined} /></HoldersPanelExample>;
 }

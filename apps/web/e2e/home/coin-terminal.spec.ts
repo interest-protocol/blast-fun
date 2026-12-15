@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { HOME_HOLDERS_DEFAULT } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { holdersCursor } from "@blast/core/modules/launchpad-contract/holders.ts";
+import { encodeCursor, decodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
+import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
+import { launchIdOf } from "../stub/board.ts";
 import { COINS, openHome, stub } from "../lib/home.ts";
 
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
@@ -103,26 +107,98 @@ test("holders scroll to the last rank automatically, keep position and copy the 
   assert.equal(await holders.evaluate(e => e.scrollTop), scroll);
 });
 
-test("older holder responses expand once on scroll using the existing top 100 read", async t => {
-  const { page } = await openHome(t, { frame: "desktop", path });
+function walletSnapshot(url: URL) {
+  const shape = holdersCursor(launchIdOf(COINS.AUG!.n));
+  const cursor = url.searchParams.get("cursor");
+  const offset = cursor ? Number(BigInt(decodeCursor(cursor, shape).tie[1]!)) : 0;
+  const count = 279;
+  const provenance: Record<string, unknown> = { ...wireProvenance(Date.now(), 1000), network: "mainnet" };
+  const holders = Array.from({ length: Math.min(count - offset, Number(url.searchParams.get("limit"))) }, (_, i) => ({
+    address: "0x" + (offset + i + 1).toString(16).padStart(64, "0"), balance: "1", share_bps: "35",
+  }));
+  return {
+    provenance, coin: COINS.AUG!.coinType, holder_count: String(count), held_supply: String(count), holders,
+    snapshot: { state: "complete", checkpoint: provenance.checkpoint, timestamp_ms: provenance.timestamp_ms },
+    top_1: { amount: "1", share_bps: "35" }, top_10: { amount: "10", share_bps: "358" },
+    next_cursor: offset + holders.length < count ? encodeCursor(shape, [], ["1".padStart(20, "0"), holders.at(-1)!.address]) : null,
+  };
+}
+
+for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets scroll separately from the legacy account ranking on ${frame}`, async t => {
+  const { page } = await openHome(t, { frame, path });
+  let fail = true;
+  let moved = frame === "phone";
+  await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.get("view") === "snapshot", async route => {
+    const url = new URL(route.request().url());
+    if (fail && url.searchParams.has("cursor")) {
+      fail = false;
+      await route.fulfill({ status: 503, json: {} });
+      return;
+    }
+    const result = walletSnapshot(url);
+    if (moved && !result.next_cursor) {
+      moved = false;
+      result.holders.pop();
+    }
+    await route.fulfill({ json: result });
+  });
+  let denyAccountRead = false;
   const limits: number[] = [];
   await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.has("holder_wallet"), async route => {
     const url = new URL(route.request().url());
+    if (denyAccountRead) return route.fulfill({ status: 503, json: {} });
     limits.push(Number(url.searchParams.get("limit") ?? HOME_HOLDERS_DEFAULT));
     url.searchParams.delete("after_rank");
+    if (frame === "phone") url.searchParams.set("limit", "3");
     await route.fallback({ url: url.href });
   });
   // Holders is the initial tab, so install the legacy response before the first read.
   await page.reload({ waitUntil: "domcontentloaded" });
   const holders = page.locator('[data-activity-panel="holders"]');
   const rows = holders.locator("tr[data-stat]");
-  await rows.nth(49).waitFor({ state: "attached" });
-  await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
+  const bottom = () => holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
+  await holders.getByRole("radio", { name: "Wallets · 279" }).waitFor({ timeout: 30_000 });
+  await rows.nth(99).waitFor({ state: "attached" });
+  await bottom();
+  const retry = holders.getByRole("button", { name: "Retry" });
+  await retry.waitFor();
+  assert.equal(await rows.count(), 100);
+  await retry.click();
+  await rows.nth(199).waitFor({ state: "attached" });
+  await bottom();
+  if (frame === "phone") {
+    await holders.getByText("Balances changed while you scrolled.", { exact: false }).waitFor();
+    assert.equal(await rows.count(), 278);
+    await retry.click();
+  }
+  await rows.nth(278).waitFor({ state: "attached" });
+  assert.equal(await rows.count(), 279);
+  assert.equal(await rows.evaluateAll(items => new Set(items.map(item => item.getAttribute("data-stat"))).size), 279);
+  assert.equal(await holders.getByText("Showing the top 100 holders").count(), 0);
+  await holders.evaluate(e => { e.scrollTop = 0; });
+  const reads = limits.length;
+  await holders.getByRole("radio", { name: "Top accounts" }).click();
+  await holders.getByRole("radio", { name: "Top accounts", checked: true }).waitFor();
+  await rows.nth(frame === "phone" ? 2 : 49).waitFor({ state: "attached" });
+  assert.ok(limits.length > reads, "account permissions were revalidated");
+  if (frame === "phone") {
+    assert.equal(await rows.count(), 3);
+    return;
+  }
+  await bottom();
   await rows.nth(99).waitFor({ state: "attached" });
   assert.equal(await rows.count(), 100);
   assert.deepEqual([...new Set(limits)], [50, 100]);
   assert.equal(await holders.getByText("Showing the top 100 holders", { exact: true }).count(), 1);
   assert.equal(await holders.getByText("Show more", { exact: true }).count(), 0);
+  const wallets = holders.getByRole("radio", { name: "Wallets · 279" });
+  await wallets.click();
+  await rows.nth(278).waitFor({ state: "attached" });
+  denyAccountRead = true;
+  await holders.getByRole("radio", { name: "Top accounts" }).click();
+  await retry.waitFor();
+  await wallets.click();
+  await rows.nth(278).waitFor({ state: "attached" });
 });
 
 test("failed holder pagination offers retry at the bottom and keeps the previous ranks", async t => {

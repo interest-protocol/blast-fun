@@ -434,9 +434,11 @@ test("WP2: the server reads keyed blast-infra; the browser's market slots are ha
     assert.ok(!props.includes(fixture.origin), `${slot}: ${props.slice(0, 200)}`);
     assert.ok(!props.includes(TEST_BLAST_INFRA_KEY), slot);
   }
-  // Holders is handed no blast-infra at all, not even the expected deployment: the tape reads this
-  // app's own social holders route, so there is no origin on the slot for a leak to come from.
-  assert.deepEqual(Object.keys(terminal.props.holders.props), ["page"]);
+  // Wallet cursors validate the same public deployment as the chart. The relay owns its origin and key.
+  const holders = terminal.props.holders.props;
+  assert.deepEqual(Object.keys(holders).sort(), ["market", "page"]);
+  assert.deepEqual(Object.keys(holders.market as object), ["expected"]);
+  assert.deepEqual(holders.market, terminal.props.chart.props.market);
 });
 
 test("a blast-infra outage keeps a known launch's page instead of a 404", async () => {

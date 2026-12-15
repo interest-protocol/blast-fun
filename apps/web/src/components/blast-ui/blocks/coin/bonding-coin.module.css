@@ -690,6 +690,7 @@
  */
 /* `thead` and `tbody` take `display: contents` so the rows, not the sections, are the grid's items.
    The table keeps its own `display: grid` for the column tracks the board draws. */
+.holderModes { display: flex; gap: .5rem; padding: .5rem 1rem; }
 .holdersTape { display: grid; border-collapse: collapse; }
 .holdersTape:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
 .tapeGroup { display: contents; }
