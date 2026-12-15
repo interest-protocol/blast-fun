@@ -18,6 +18,6 @@
 [data-blast-ui] .popup :global(.k-title) {
   margin: 0;
   font-size: 1.125rem;
-  line-height: 1.4;
+  line-height: 1.5rem;
   font-weight: 600;
 }
