@@ -1,3 +1,4 @@
+import { identifyBuyer } from "./buyer.ts";
 import { createHash } from "node:crypto";
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-deployments-sdk";
 import { createRuntimePool, watcherPoolSettingsFromEnvironment } from "@blast/core/modules/database/pool.ts";
@@ -8,7 +9,7 @@ import { animation } from "./animation.ts";
 import { send, type Destination } from "./delivery.ts";
 import type { Post } from "./events.ts";
 import { message } from "./message.ts";
-import { finish, prepare, prune, type Config } from "./queue.ts";
+import { finish, prepare, prepareLocks, prune, type Config } from "./queue.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -90,9 +91,9 @@ async function decorate(post: Post, env: Environment, log: (event: string) => vo
   log("telegram.artwork_unavailable");
 }
 
-async function deliver(posts: Post[], now: number, destination: Destination | undefined,
+async function deliver(posts: Post[], now: number, buyer: string, destination: Destination | undefined,
   env: Environment, log: (event: string) => void) {
-  const body = message(posts, now);
+  const body = message(posts, now, buyer);
   if (!destination) return { body, result: { status: "preview" as const } };
   const single = posts.length === 1;
   const media = single && body.text.replace(/<[^>]*>/g, "").length <= 1024
@@ -114,13 +115,18 @@ export async function runTelegram(env: Environment, signal: AbortSignal): Promis
       const now = Date.now();
       if (now < due) return due;
       try {
-        const { queued, claim, caughtUp, paused, lag } = await prepare(pool, config, now);
+        const locks = env.TELEGRAM_VESTING === "on" && await prepareLocks(pool, config).catch(() => {
+          log("telegram.vesting_unavailable", { mode: config.feed });
+          return false;
+        });
+        const { queued, claim, caughtUp, paused, lag } = await prepare(pool, config, now, locks);
         if (queued || now >= nextHeartbeat) {
           log("telegram.collect", { queued, caughtUp, paused, lag_ms: lag, mode: config.feed });
           nextHeartbeat = now + 60_000;
         }
         if (claim) {
-          const { body, result } = await deliver(claim.posts, now, destination, env, log);
+          const buyer = destination && claim.posts.length === 1 ? await identifyBuyer(pool, claim.posts[0]) : "";
+          const { body, result } = await deliver(claim.posts, now, buyer, destination, env, log);
           const status = await finish(pool, config.feed, claim, result, Date.now());
           log("telegram.delivery", { mode: config.feed, status, count: claim.posts.length, age_ms: now - claim.posts[0].ms,
             ...(destination ? {} : { preview: body.text }) });
