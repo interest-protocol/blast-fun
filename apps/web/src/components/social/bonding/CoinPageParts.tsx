@@ -14,7 +14,7 @@ import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { TradeListRequested } from "#web/components/launchpad/activity/wallet-trades.tsx";
+import { TradeListRequested } from "#web/components/launchpad/activity/trade-list-requested.ts";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";

@@ -210,6 +210,23 @@ test("phone: switching layouts keeps the selected lane and leaves only the activ
   await row("MOON").waitFor();
 });
 
+test("phone: swipe reaches an unprepared lane even when idle work cannot run", async (t) => {
+  const home = await openHome(t, { frame: "phone" });
+  await home.page.addInitScript(() => {
+    window.requestIdleCallback = () => 1;
+    window.cancelIdleCallback = () => {};
+  });
+  await home.page.reload();
+  await home.row("MOON").waitFor();
+  await home.live();
+  assert.equal(await home.page.locator("[data-phone-home] [data-list-lane=graduating]").count(), 0);
+  const pager = home.page.locator(".ln-pg");
+  const box = (await pager.boundingBox())!;
+  await swipe(home.page, box.x + box.width / 2, box.y + 100, -300, 0);
+  await laneBecomes(home.page, "Bonding");
+  await home.row("SNOW").waitFor({ timeout: 5_000 });
+});
+
 test("phone: a swipe changes the lane and the pill follows; a vertical scroll does not", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   await home.row("MOON").waitFor();
