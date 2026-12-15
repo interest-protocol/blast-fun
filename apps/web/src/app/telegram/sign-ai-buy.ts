@@ -10,6 +10,7 @@ import { minimumOut } from "@blast/core/lib/bps.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { exactDecimal, unitsAt } from "@blast/core/web/exact-amount.ts";
 import { AI_WALLET_PREFIX } from "@blast/core/lib/privy-adapter/wallet-role.ts";
+import { consumeWalletClick } from "#web/components/auth/wallet-click.ts";
 import type { PrivyRuntime } from "#web/components/auth/privy-session.ts";
 import { findEmbeddedSuiWallet, privySuiSigner } from "#web/components/mission-control/privy-sui-wallet.ts";
 import { readSocialAccount } from "#web/components/social/social-account-client.ts";
@@ -20,18 +21,8 @@ type SigningSession = Readonly<{
   signal: AbortSignal;
 }>;
 
-const consumed = new WeakSet<MouseEvent>();
-
 function refuse(): never {
   throw new Error("Couldn’t verify this AI wallet purchase. Review a new quote.");
-}
-
-function consumeClick(click: MouseEvent) {
-  if (!(click instanceof MouseEvent) || !click.isTrusted || click.type !== "click" ||
-      !click.currentTarget || navigator.userActivation?.isActive !== true || consumed.has(click)) {
-    refuse();
-  }
-  consumed.add(click);
 }
 
 function atoms(text: string, decimals: number) {
@@ -90,7 +81,7 @@ async function verifyOwner(review: ReviewedAiBuy, signal: AbortSignal, getAccess
 
 type WalletTarget = Pick<ReviewedAiBuy, "userId" | "mainAddress" | "address"> & { externalId?: string };
 
-export function linkedSigner(user: PrivyRuntime["user"], target: WalletTarget) {
+export function linkedAiWallet(user: PrivyRuntime["user"], target: WalletTarget) {
   if (!user || user.id !== target.userId || target.address === target.mainAddress ||
       !findEmbeddedSuiWallet(user, target.mainAddress)) refuse();
   const accounts = user.linkedAccounts.filter((item) => item.type === "wallet");
@@ -98,11 +89,17 @@ export function linkedSigner(user: PrivyRuntime["user"], target: WalletTarget) {
   const [wallet] = matches;
   if (matches.length !== 1 || !wallet?.id || accounts.some((other) => other !== wallet && other.id === wallet.id) ||
       wallet.chainType !== "sui" || wallet.walletClientType !== "privy" || wallet.connectorType !== "embedded" ||
-      wallet.recoveryMethod !== "privy-v2" || wallet.imported !== false || wallet.delegated !== false ||
+      wallet.recoveryMethod !== "privy-v2" || wallet.imported !== false ||
       wallet.userCanSign !== true || !wallet.publicKey) refuse();
   if (target.externalId &&
       (("externalId" in wallet && wallet.externalId !== target.externalId) ||
        ("external_id" in wallet && wallet.external_id !== target.externalId))) refuse();
+  return { address: wallet.address, id: wallet.id, publicKey: wallet.publicKey, delegated: wallet.delegated };
+}
+
+export function linkedSigner(user: PrivyRuntime["user"], target: WalletTarget) {
+  const wallet = linkedAiWallet(user, target);
+  if (wallet.delegated !== false) refuse();
   return { address: wallet.address, id: wallet.id, publicKey: wallet.publicKey };
 }
 
@@ -118,7 +115,7 @@ function activeWallet(review: ReviewedAiBuy, session: SigningSession) {
 /** Call directly from the final approval button with event.nativeEvent. Signs only, never submits. */
 export async function signReviewedAiBuy(click: MouseEvent, reviewed: ReviewedAiBuy, session: SigningSession) {
   try {
-    consumeClick(click);
+    consumeWalletClick(click);
     const review = { ...reviewed, quote: { ...reviewed.quote } };
     const bytes = await reviewedBytes(review);
     const active = () => activeWallet(review, session);

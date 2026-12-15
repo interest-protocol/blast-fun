@@ -3,7 +3,7 @@
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { atomsGrouped, shortCoinType } from "@blast/core/web/format.ts";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDevicePrefs } from "./device-prefs.ts";
 import { FieldGroup, FieldInput } from "./kit/Field.tsx";
 import { CopyButton } from "./CopyButton.tsx";
@@ -20,11 +20,11 @@ export type TelegramStep = "loading" | "signin" | "consent" | "pending" | "uncon
 const copy = {
   loading: ["Checking connection", "", ""],
   signin: ["Blast on Telegram", "Get alerts, check your SUI balance and chat with AI. Sign in with your existing Blast account.", "Sign in to Blast"],
-  consent: ["Connect your private chat?", "Allow wallet balance checks and alerts. AI chat uses your Blast account credits. Telegram can’t trade or transfer funds.", "Continue to Telegram"],
+  consent: ["Connect your private chat?", "Allow wallet balance checks and alerts. AI chat uses your Blast account credits. With this link alone, Telegram can’t trade or transfer funds.", "Continue to Telegram"],
   pending: ["Connect Telegram", "Check the bot name and tap Start. Enter the code from your own private chat within five minutes.", ""],
   unconfirmed: ["Connection unconfirmed", "Telegram may already be connected. Check the status before trying again.", "Check status"],
   cancel: ["Cancel Telegram link", "Checking whether this wallet is still connected.", "Retry cancellation"],
-  linked: ["Telegram connected", "Send /balance in your private chat. Disconnect to stop alerts, wallet access and AI chat.", "Disconnect"],
+  linked: ["Telegram connected", "Send /balance in your private chat. Disconnect to stop alerts and AI chat.", "Disconnect"],
   retry: ["Connection unavailable", "", "Check connection"],
   missing: ["Blast wallet required", "Sign in to Blast with an account that already has a Sui wallet.", ""],
 } as const;
@@ -61,7 +61,18 @@ type OwnerBuyControls = Readonly<{
   onDismiss(): void;
 }>;
 
+type AutoControls = Readonly<{
+  address: string;
+  expiresAtMs: number;
+  enabled: boolean;
+  revokeOnly?: boolean;
+  onChange?(click: MouseEvent): void;
+  onRefresh?(): void;
+}>;
+
 export type TelegramPanelProps = Readonly<{
+  offlineAuto?: AutoControls;
+  signer?: "pending" | "uncertain" | "removed";
   ownerBuy?: OwnerBuyControls;
   account?: LinkedAccount;
   disconnected?: boolean;
@@ -81,7 +92,7 @@ export type TelegramPanelProps = Readonly<{
   onCancel?: () => void;
 }>;
 
-/** Private Telegram pairing, with optional read-only access to a separate AI wallet. */
+/** Private Telegram pairing and optional owner controls for a separate AI wallet. */
 export function TelegramPanel(props: TelegramPanelProps) {
   const { step, address, botUsername, error, account } = props;
   const [title, description] = copy[step];
@@ -105,17 +116,27 @@ export function TelegramPanel(props: TelegramPanelProps) {
         {step === "linked" && account ? (
           <AIWallet key={account.telegramId} {...props} account={account} />
         ) : null}
+        {props.signer === "removed" ? <p className={styles.help} role="status">AI wallet signer removed.</p> : null}
+        {props.offlineAuto ? (
+          <AutoSwap key={props.offlineAuto.expiresAtMs} {...props.offlineAuto} busy={props.busy} signer={props.signer} />
+        ) : null}
         <OwnerRecovery {...props} />
       </section>
     </main>
   );
 }
 
-function ConnectionActions({ step, chatHref, busy, onAction, onCancel, walletAction, recovery, ownerBuy }: TelegramPanelProps) {
-  const action = copy[step][2];
+function connectionBusy({ step, busy, walletAction, recovery, ownerBuy, signer }: TelegramPanelProps) {
   const phase = ownerBuy?.view.phase;
-  const secondaryBusy = !!walletAction || recovery === "opening" ||
+  const disconnectAvailable = step === "linked" && signer === "pending";
+  const disabled = !!walletAction || recovery === "opening" ||
     phase === "loading" || phase === "signing" || phase === "submitting" || phase === "checking";
+  return { disabled, loading: !!busy && !disabled && !disconnectAvailable };
+}
+
+function ConnectionActions(props: TelegramPanelProps) {
+  const { step, chatHref, busy, onAction, onCancel } = props;
+  const action = copy[step][2];
   return (
     <div className={styles.actions}>
       {chatHref ? (
@@ -126,7 +147,7 @@ function ConnectionActions({ step, chatHref, busy, onAction, onCancel, walletAct
       {action ? (
         <KitButton
           variant={chatHref ? "default" : "primary"} block size="xl"
-          disabled={secondaryBusy} loading={!!busy && !secondaryBusy} loadingLabel="Please wait" onClick={() => onAction?.()}
+          {...connectionBusy(props)} loadingLabel="Please wait" onClick={() => onAction?.()}
         >{action}</KitButton>
       ) : null}
       {step === "pending" ? <CodeEntry busy={busy} onAction={onAction} /> : null}
@@ -138,10 +159,13 @@ function ConnectionActions({ step, chatHref, busy, onAction, onCancel, walletAct
   );
 }
 
-function OwnerRecovery({ step, account, busy, onRecover, recovery }: TelegramPanelProps) {
+function OwnerRecovery({ step, account, busy, onRecover, recovery, offlineAuto }: TelegramPanelProps) {
   const [review, setReview] = useState(false);
   if (step !== "linked" && step !== "consent") {
     return null;
+  }
+  if (offlineAuto?.enabled) {
+    return <p className={styles.help}>Remove the signer before recovering your AI wallet.</p>;
   }
   if (!onRecover) {
     return account?.wallet ? <p className={styles.help}>Recovery unavailable. Keep your Privy sign-in method safe.</p> : null;
@@ -178,7 +202,10 @@ function OwnerRecovery({ step, account, busy, onRecover, recovery }: TelegramPan
   );
 }
 
-function ConnectionNote({ step, disconnected, account }: TelegramPanelProps) {
+function ConnectionNote({ step, disconnected, account, signer, offlineAuto }: TelegramPanelProps) {
+  if (step === "linked" && (offlineAuto?.enabled || signer === "pending" || signer === "uncertain")) {
+    return <p className={styles.help}>Disconnecting won’t revoke the Privy signer. Remove it separately below.</p>;
+  }
   if (disconnected) {
     return <p className={styles.help} role="status">Telegram disconnected. Your wallets stay in Blast.</p>;
   }
@@ -207,19 +234,68 @@ function MainWallet({ step, address, botUsername, telegramId }: Pick<TelegramPan
   );
 }
 
-type WalletControls = Pick<TelegramPanelProps, "busy" | "walletAction" | "onWalletAction" | "showDeposit" | "ownerBuy">;
+type WalletControls = Pick<TelegramPanelProps, "busy" | "walletAction" | "onWalletAction" | "showDeposit" | "ownerBuy" | "offlineAuto" | "signer">;
+
+function walletLabel({ signer, offlineAuto, ownerBuy }: WalletControls) {
+  if (signer === "uncertain" || signer === "pending") return "Check signer";
+  if (offlineAuto?.enabled) return "Signer attached";
+  return ownerBuy ? "Owner approval" : "Trading off";
+}
 
 function AIWallet({ account, ...controls }: WalletControls & { account: LinkedAccount }) {
   return (
     <section className={"k-card " + styles.ai} aria-labelledby="ai-title">
       <div className={styles.row}>
         <h2 id="ai-title">AI wallet</h2>
-        <span>{controls.ownerBuy ? "Owner approval" : "Trading off"}</span>
+        <span>{walletLabel(controls)}</span>
       </div>
       {account.wallet
         ? <WalletBalance wallet={account.wallet} {...controls} />
         : <CreateWallet {...controls} />}
       {controls.ownerBuy ? <OwnerBuy {...controls.ownerBuy} busy={controls.busy} /> : null}
+    </section>
+  );
+}
+
+function AutoSwap({ address, expiresAtMs, enabled, revokeOnly, signer, busy, onChange, onRefresh }:
+  AutoControls & Pick<TelegramPanelProps, "busy" | "signer">) {
+  const [expired, setExpired] = useState(() => Date.now() >= expiresAtMs);
+  useEffect(() => {
+    if (expired) return;
+    function scheduleExpiry(): ReturnType<typeof setTimeout> {
+      const remaining = expiresAtMs - Date.now();
+      return setTimeout(() => {
+        if (Date.now() >= expiresAtMs) setExpired(true);
+        else timer = scheduleExpiry();
+      }, Math.min(Math.max(0, remaining), 2_147_483_647));
+    }
+    let timer = scheduleExpiry();
+    return () => clearTimeout(timer);
+  }, [expired, expiresAtMs]);
+  const expiry = new Date(expiresAtMs).toISOString();
+  const unavailable = expired || revokeOnly;
+  return (
+    <section className={styles.recovery} aria-label="Telegram signer">
+      <strong>Telegram swap · Sui mainnet</strong>
+      <div className={styles.deposit}>AI wallet<code>{address}</code></div>
+      {unavailable ? <p>Swaps unavailable.</p> : (
+        <>
+          <p>After setup, one new <strong>swap</strong> message buys BLASTY for <strong>0.001 SUI</strong> in your private chat. No website approval.</p>
+          <div className={styles.row}><span>Slippage 0.5%</span><span>Gas up to 0.05 SUI</span></div>
+        </>
+      )}
+      <p>{expired ? "Expired" : "Expires"} <time dateTime={expiry}>{expiry.slice(0, 19).replace("T", " ")} UTC</time></p>
+      <p>Blast limits the trade. Privy restricts direct transfers and expiry. <strong>A compromised signer could spend the full AI wallet.</strong></p>
+      {signer === "uncertain" ? (
+        <KitButton block size="lg" disabled={busy || !onRefresh} onClick={onRefresh}>Check signer status</KitButton>
+      ) : (
+        <KitButton
+          block size="xl" variant={enabled ? "default" : "primary"} loading={signer === "pending"}
+          loadingLabel="Checking signer" disabled={busy || !onChange || (!enabled && unavailable)}
+          data-telegram-signer={enabled ? "remove" : "enable"}
+          onClick={(event) => onChange?.(event.nativeEvent)}
+        >{enabled ? "Remove signer" : "Enable one swap"}</KitButton>
+      )}
     </section>
   );
 }
@@ -346,7 +422,7 @@ function WalletBalance({ wallet, busy, showDeposit, walletAction, onWalletAction
         <strong>{wallet.balanceMist === null ? "Balance unavailable" : atomsGrouped(wallet.balanceMist, 9) + " SUI"}</strong>
         <span>{shortCoinType(wallet.address)}</span>
       </div>
-      <p>Withdrawals are off here. Telegram can’t move funds.</p>
+      <p>Withdrawals are off here.</p>
       {!wallet.depositEnabled ? <p>Deposits are off. Don’t send funds.</p> : null}
       {depositing ? <DepositAddress address={wallet.address} /> : null}
       <div className={styles.row}>

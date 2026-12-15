@@ -1,0 +1,82 @@
+import type { useUpdateWallet } from "@privy-io/react-auth";
+import type { PrivyRuntime } from "#web/components/auth/privy-session.ts";
+import { linkedAIAccount, type LinkStatus, telegramClient } from "./client.ts";
+import { linkedAiWallet } from "./sign-ai-buy.ts";
+
+export function autoOffer(status?: LinkStatus) {
+  if (!status?.offlineAuto) return;
+  const { offlineAuto: offer, offlineAutoRemoved: empty, aiWallet } = status;
+  if (offer.address === status.address.toLowerCase() || empty === null) return;
+  if (aiWallet && aiWallet.address !== offer.address) return;
+  if (empty && (empty.walletId !== offer.walletId || empty.address !== offer.address || offer.enabled)) return;
+  if (!offer.enabled && !empty) return;
+  if (offer.revokeOnly) return offer.enabled ? offer : undefined;
+  if (linkedAIAccount(status)?.wallet?.address !== offer.address) return;
+  return offer;
+}
+
+type Offer = NonNullable<ReturnType<typeof autoOffer>>;
+type SignerSdk = Readonly<{
+  user(): PrivyRuntime["user"];
+  refreshUser: NonNullable<PrivyRuntime["refreshUser"]>;
+  getAccessToken: PrivyRuntime["getAccessToken"];
+  updateWallet: ReturnType<typeof useUpdateWallet>["updateWallet"];
+}>;
+
+function sameAccount(previous: LinkStatus, next: LinkStatus) {
+  return next.linked === previous.linked && next.grantId === previous.grantId && next.telegramId === previous.telegramId &&
+    next.botUsername === previous.botUsername && next.address === previous.address;
+}
+
+function sameOffer(previous: Offer, next: Offer | undefined): next is Offer {
+  return next?.walletId === previous.walletId && next.address === previous.address &&
+    next.signerId === previous.signerId && next.policyId === previous.policyId &&
+    next.expiresAtMs === previous.expiresAtMs;
+}
+
+function verifyWallets(user: PrivyRuntime["user"], userId: string, mainAddress: string, offer: Offer) {
+  const wallet = linkedAiWallet(user, { userId, mainAddress, address: offer.address });
+  const primary = user?.linkedAccounts.filter((item) => item.type === "wallet" && item.address === mainAddress);
+  const main = primary?.[0];
+  if (primary?.length !== 1 || main?.type !== "wallet" || !main.id || main.id === wallet.id ||
+      main.delegated !== false || main.userCanSign !== true || wallet.id !== offer.walletId ||
+      (!offer.enabled && wallet.delegated !== false)) {
+    throw Error("Wallet changed");
+  }
+  return main.id;
+}
+
+/** The caller supplies only the displayed terms. Privy uses the server-verified target and policy. */
+export async function changeSigner(status: LinkStatus, signal: AbortSignal, sdk: SignerSdk): Promise<LinkStatus> {
+  const offer = autoOffer(status);
+  const userId = sdk.user()?.id;
+  if (!offer || !userId) throw Error("Session unavailable");
+  const user = await sdk.refreshUser();
+  const primaryId = verifyWallets(user, userId, status.address, offer);
+  const api = telegramClient(sdk.getAccessToken, signal);
+
+  // Privy replaces the entire signer list. This owner-only GET proves either
+  // an empty list or a single exact signer with the reviewed policy.
+  const before = await api.status();
+  const fresh = autoOffer(before);
+  signal.throwIfAborted();
+  if (!sameAccount(status, before) || !sameOffer(offer, fresh) || fresh.enabled !== offer.enabled ||
+      fresh.revokeOnly !== offer.revokeOnly ||
+      verifyWallets(sdk.user(), userId, before.address, fresh) !== primaryId ||
+      (!fresh.enabled && Date.now() >= fresh.expiresAtMs)) throw Error("Approval changed");
+
+  const signers = fresh.enabled ? [] : [{ signer_id: fresh.signerId, override_policy_ids: [fresh.policyId] }];
+  // Even a rejected SDK promise may have changed Privy. Never repeat the write.
+  await sdk.updateWallet(fresh.walletId, { additional_signers: signers }).catch(() => undefined);
+  signal.throwIfAborted();
+  const after = await api.status();
+  const observed = autoOffer(after);
+  // After unlink or expiry there may be no offer. Absence is never proof of removal.
+  const removed = offer.enabled && after.offlineAuto === undefined &&
+    after.offlineAutoRemoved?.walletId === offer.walletId && after.offlineAutoRemoved.address === offer.address;
+  const changed = observed && sameOffer(offer, observed) && observed.enabled !== offer.enabled && !observed.revokeOnly;
+  if (sdk.user()?.id !== userId || !sameAccount(status, after) || !(removed || changed)) {
+    throw Error("Signer change unconfirmed");
+  }
+  return after;
+}

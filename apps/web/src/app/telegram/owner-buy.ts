@@ -19,16 +19,18 @@ export function buyView(buy: OwnerBuy): BuyView {
 
 // A review or receipt requires a fresh verification of the same wallet and grant.
 // The server rotates its short-lived projection on this GET, so always await it.
-async function refreshOwner(api: Client, status: LinkStatus) {
+async function refreshOwner(api: Client, status: LinkStatus, receiptOnly = false) {
   const current = await api.status();
   const link = linkedAIAccount(current);
-  return !!(current.ownerBuyEnabled && current.ownerRecoveryEnabled && link?.wallet &&
+  const authorized = (current.ownerBuyEnabled && current.ownerRecoveryEnabled) ||
+    (receiptOnly && current.offlineAuto?.enabled && current.offlineAuto.address === link?.wallet?.address);
+  return !!(authorized && link?.wallet &&
     link.grantId === status.grantId && link.telegramId === status.telegramId &&
     current.address === status.address && link.wallet.address === status.aiWallet?.address);
 }
 
 export async function readBuyReceipt(api: Client, status: LinkStatus, digest: string) {
-  if (!(await refreshOwner(api, status))) return null;
+  if (!(await refreshOwner(api, status, true))) return null;
   const result = await api.ownerBuyReceipt(digest);
   return result.digest === digest ? result.status : null;
 }
