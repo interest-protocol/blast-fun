@@ -5,6 +5,7 @@ import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 import { AI_WALLET_PREFIX, isAiWalletId } from "@blast/core/lib/privy-adapter/wallet-role.ts";
+import { maxAutoLifetimeMs } from "../auto-config.ts";
 import { linkedWallet, publicKey } from "./identity.ts";
 
 type Config = Readonly<{
@@ -32,6 +33,25 @@ const walletSchema = z.object({
   parent_wallet_id: id.nullish(),
   additional_signers: z.array(z.unknown()).length(0),
   policy_ids: z.array(z.unknown()).length(0),
+});
+
+const autoWallet = walletSchema.extend({
+  additional_signers: z.tuple([
+    z.object({ signer_id: id, override_policy_ids: z.tuple([id]) }),
+  ]),
+});
+const primaryWallet = walletSchema.extend({
+  external_id: id.nullish(),
+  parent_wallet_id: z.null().optional(),
+  delegated: z.literal(false).optional(),
+  policy_ids: z.array(id),
+});
+const expectedAuto = z.object({
+  address: linkedWallet.shape.address,
+  signerId: id,
+  policyId: id,
+  signerKeyHash: z.string().regex(/^[0-9a-f]{64}$/),
+  expiresAtMs: z.int().positive().multipleOf(1000),
 });
 
 function invalid(): never {
@@ -127,29 +147,34 @@ export function createProvider({
     return { wallets, addresses, primary };
   }
 
-  async function verify(value: unknown, externalId: string, did: string, main: string) {
-    const wallet = walletSchema.safeParse(value).data;
-    if (
-      !wallet ||
-      wallet.external_id !== externalId ||
-      wallet.address === main ||
-      publicKey(wallet.public_key).toSuiAddress() !== wallet.address
-    ) {
-      return invalid();
-    }
-
-    // owner_id names a quorum, not a user. Reject any other key or nested authority.
-    const [{ wallets, primary }, quorum] = await Promise.all([
-      linked(did, main),
-      request("key_quorums/" + wallet.owner_id),
-    ]);
+  // owner_id names a quorum. Reject any other key or nested authority.
+  async function verifyOwner(ownerId: string, did: string) {
     const soleOwner = z.object({
-      id: z.literal(wallet.owner_id),
+      id: z.literal(ownerId),
       authorization_threshold: z.literal(1),
       user_ids: z.tuple([z.literal(did)]),
       authorization_keys: z.array(z.unknown()).length(0),
       key_quorum_ids: z.array(z.unknown()).length(0).optional(),
     });
+    const quorum = await request("key_quorums/" + ownerId);
+    if (!soleOwner.safeParse(quorum).success) return invalid();
+  }
+
+  async function verifyBinding(
+    wallet: z.infer<typeof walletSchema> | z.infer<typeof autoWallet>,
+    externalId: string,
+    did: string,
+    main: string,
+  ) {
+    const key = publicKey(wallet.public_key);
+    if (wallet.external_id !== externalId || wallet.address === main || key.toSuiAddress() !== wallet.address) {
+      return invalid();
+    }
+
+    const [{ wallets, primary }] = await Promise.all([
+      linked(did, main),
+      verifyOwner(wallet.owner_id, did),
+    ]);
     // Privy can derive a second Sui address from the user's embedded primary.
     // Never infer that relationship from wallet order or a shared owner alone.
     if (
@@ -158,17 +183,130 @@ export function createProvider({
     ) {
       return invalid();
     }
+    const entry = wallets.find((item) => item.id === wallet.id && item.address === wallet.address);
+    if (!entry || (entry.external_id != null && entry.external_id !== externalId)) {
+      return invalid();
+    }
+    return { key, primary, entry };
+  }
+
+  async function verify(value: unknown, externalId: string, did: string, main: string) {
+    const wallet = walletSchema.safeParse(value).data;
+    if (!wallet) return invalid();
+    const { entry } = await verifyBinding(wallet, externalId, did, main);
+    if (entry.delegated !== false) return invalid();
+    return { address: wallet.address, walletId: wallet.id };
+  }
+
+  async function verifyAutoGrant(target: z.infer<typeof expectedAuto>, ownerId: string) {
+    const remaining = target.expiresAtMs - Date.now();
+    if (remaining <= 0 || remaining > maxAutoLifetimeMs) return invalid();
+    const policy = z.object({
+      id: z.literal(target.policyId),
+      owner_id: z.literal(ownerId),
+      version: z.literal("1.0"),
+      chain_type: z.literal("sui"),
+      rules: z.tuple([
+        z.strictObject({
+          id: id.optional(),
+          name: z.string().optional(),
+          method: z.literal("signTransactionBytes"),
+          action: z.literal("ALLOW"),
+          conditions: z.tuple([
+            z.strictObject({
+              field_source: z.literal("system"),
+              field: z.literal("current_unix_timestamp"),
+              operator: z.literal("lt"),
+              value: z.literal(String(target.expiresAtMs / 1000)),
+            }),
+            z.strictObject({
+              field_source: z.literal("sui_transfer_objects_command"),
+              field: z.literal("recipient"),
+              operator: z.literal("eq"),
+              value: z.literal(target.address),
+            }),
+          ]),
+        }),
+      ]),
+    });
+    const server = z.object({
+      id: z.literal(target.signerId),
+      authorization_threshold: z.literal(1),
+      user_ids: z.array(z.unknown()).length(0),
+      authorization_keys: z.tuple([z.object({ public_key: z.string().max(2048).regex(/\S/) })]),
+      key_quorum_ids: z.array(z.unknown()).length(0).optional(),
+    });
+    const [rules, quorum] = await Promise.all([
+      request("policies/" + target.policyId),
+      request("key_quorums/" + target.signerId),
+    ]);
+    const signer = server.safeParse(quorum).data;
     if (
-      !soleOwner.safeParse(quorum).success ||
-      !wallets.some(
-        (entry) =>
-          entry.id === wallet.id && entry.address === wallet.address && entry.delegated === false &&
-          (entry.external_id == null || entry.external_id === externalId),
-      )
+      !policy.safeParse(rules).success || !signer ||
+      createHash("sha256").update(signer.authorization_keys[0].public_key).digest("hex") !== target.signerKeyHash ||
+      Date.now() >= target.expiresAtMs
     ) {
       return invalid();
     }
-    return { address: wallet.address, walletId: wallet.id };
+  }
+
+  /** Read only. An explicit grant on the AI wallet must never extend to the primary. */
+  async function inspectAuto(
+    externalId: string,
+    did: string,
+    main: string,
+    expected: Readonly<z.infer<typeof expectedAuto>>,
+  ) {
+    const target = expectedAuto.safeParse(expected).data;
+    if (
+      !target || target.address === main || !linkedWallet.shape.address.safeParse(main).success ||
+      !/^did:privy:[A-Za-z0-9_-]{1,128}$/.test(did) ||
+      !id.safeParse(externalId).success || !isAiWalletId(externalId)
+    ) {
+      return invalid();
+    }
+    const value = await request("wallets/ext_wal_" + externalId + "?include_archived=true");
+    if (value === null) return null;
+    // Disjoint cases: exactly one scoped signer, or the original zero-signer wallet.
+    const delegated = autoWallet.safeParse(value).data;
+    const wallet = delegated ?? walletSchema.safeParse(value).data;
+    const signer = delegated?.additional_signers[0];
+    if (
+      !wallet || wallet.address !== target.address || wallet.owner_id === target.signerId ||
+      (signer && (signer.signer_id !== target.signerId || signer.override_policy_ids[0] !== target.policyId))
+    ) {
+      return invalid();
+    }
+
+    const { key, primary, entry } = await verifyBinding(wallet, externalId, did, main);
+    if (primary.delegated !== false || (!signer && entry.delegated !== false)) return invalid();
+    const live = primaryWallet.safeParse(await request("wallets/" + primary.id)).data;
+    if (
+      !live || live.id !== primary.id || live.address !== main || live.owner_id === target.signerId ||
+      isAiWalletId(live.external_id) || publicKey(live.public_key).toSuiAddress() !== main
+    ) {
+      return invalid();
+    }
+    if (live.owner_id !== wallet.owner_id) await verifyOwner(live.owner_id, did);
+    return { address: wallet.address, walletId: wallet.id, enabled: !!signer, key, target, ownerId: wallet.owner_id };
+  }
+
+  async function resolveAutoCandidate(...args: Parameters<typeof inspectAuto>) {
+    const result = await inspectAuto(...args);
+    if (!result) return null;
+    // An existing grant must stay removable after expiry or policy/key drift.
+    if (!result.enabled) await verifyAutoGrant(result.target, result.ownerId);
+    const { address, walletId, enabled } = result;
+    return { address, walletId, enabled };
+  }
+
+  async function resolveAutoIdentity(...args: Parameters<typeof inspectAuto>) {
+    const result = await inspectAuto(...args);
+    if (!result) return null;
+    if (!result.enabled) return invalid();
+    await verifyAutoGrant(result.target, result.ownerId);
+    const { address, walletId, key } = result;
+    return { address, walletId, key };
   }
 
   async function resolveIdentity(externalId: string, did: string, main: string) {
@@ -179,6 +317,8 @@ export function createProvider({
   return {
     linked,
     resolveIdentity,
+    resolveAutoCandidate,
+    resolveAutoIdentity,
     async create(externalId: string, did: string, main: string) {
       const value = await request("wallets", { did, externalId });
       return (await verify(value, externalId, did, main)).address;

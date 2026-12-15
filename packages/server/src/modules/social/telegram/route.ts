@@ -143,13 +143,37 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
     return { challenge: await store.start(accountId, address) };
   }
 
-  async function aiStatus(current: Owner, link: TelegramLink) {
+  async function aiStatus(current: Owner, link: TelegramLink | null) {
     const wallet = deps.aiWallet;
-    if (!wallet || !(await deps.member(current.accountId, link.address, current.did))) return;
+    if (!wallet) return;
+    if (wallet.offlineAuto) {
+      const { accountId, did } = current;
+      const main = await current.wallet(true);
+      const auto = wallet.offlineAuto(accountId, did, main);
+      if (!auto) return;
+      const status = await auto.read(link);
+      return (await deps.member(accountId, main, did)) ? status : undefined;
+    }
+    if (!link || !(await deps.member(current.accountId, link.address, current.did))) return;
     const aiWallet = await wallet.read(link, current.did);
     if (aiWallet?.address === link.address) return;
     if (!aiWallet && !(await deps.canProvision?.(current.clientId, link))) return;
-    return { aiWallet };
+    return { aiWallet, offlineAuto: undefined };
+  }
+
+  function ownerStatus(ai: Awaited<ReturnType<typeof aiStatus>>, canBuy: boolean) {
+    const offline = ai?.offlineAuto;
+    const revokeOnly = offline && (offline.revokeOnly || offline.expiresAtMs <= Date.now());
+    const visible = offline && (offline.enabled || !revokeOnly);
+    return {
+      aiWallet: ai?.aiWallet,
+      ownerBuyEnabled: canBuy && !offline?.enabled ? true : undefined,
+      offlineAuto: visible ? { ...offline, revokeOnly: revokeOnly || undefined } : undefined,
+      // Missing provider data is never proof of a successful removal.
+      offlineAutoRemoved: offline && !offline.enabled
+        ? { walletId: offline.walletId, address: offline.address }
+        : undefined,
+    };
   }
 
   async function provision(current: Owner, input: z.infer<typeof createWallet>) {
@@ -165,13 +189,14 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
     await aiWallet.create(link, input, current.did);
   }
 
-  async function recover(current: Owner, expectedMain?: string) {
+  async function recover(current: Owner, expectedMain?: string, readOnly = false) {
     if (!deps.aiWallet) throw new SocialRouteError("not_found");
     const { accountId, did } = current;
     const main = await current.wallet(true);
     if (expectedMain !== undefined && main !== expectedMain)
       throw new SocialRouteError("blast_wallet_missing");
-    const target = await deps.aiWallet.recover(accountId, did, main);
+    const auto = readOnly && deps.aiWallet.offlineAuto?.(accountId, did, main);
+    const target = auto ? await auto.recover() : await deps.aiWallet.recover(accountId, did, main);
     if (!target || target.address === main || !(await deps.member(accountId, main, did)))
       throw new SocialRouteError("blast_wallet_missing");
     return { walletId: target.walletId, address: target.address };
@@ -247,7 +272,7 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
       did: current.did,
       tokenExpiresAtMs: ctx.privyTokenExpiresAtMs ?? 0,
       link,
-      recover: () => recover(current, link.address),
+      recover: () => recover(current, link.address, input.action === "owner_buy_receipt"),
     }, input);
     return ctx.json(result);
   }
@@ -266,7 +291,7 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
           link && deps.manual
             ? await manualStatus(deps.manual, current, link).catch(() => undefined)
             : undefined;
-        const ai = link ? await aiStatus(current, link).catch(() => undefined) : undefined;
+        const ai = await aiStatus(current, link).catch(() => undefined);
         const ownerBuy = link && ai?.aiWallet && deps.ownerBuy?.enabled(link) ? deps.ownerBuy : null;
         const submittedDigest = ownerBuy && link ? await ownerBuy.submittedDigest(link) : null;
         // Disconnect or relink can finish while Privy is responding, including on failure.
@@ -280,10 +305,9 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
           grantId: link?.grantId ?? null,
           telegramId: link?.telegramId,
           ownerRecoveryEnabled: deps.aiWallet ? true : undefined,
-          ownerBuyEnabled: ownerBuy ? true : undefined,
           submittedDigest: submittedDigest ?? undefined,
           manual,
-          ...ai,
+          ...ownerStatus(ai, !!ownerBuy),
         });
       },
     ),
@@ -307,7 +331,7 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
           if (!current.isPilotOwner) throw new SocialRouteError("not_found");
           await ctx.consume("social_account_update");
         }
-        if (input.action === "recover_ai_wallet") return ctx.json(await recover(current));
+        if (input.action === "recover_ai_wallet") return ctx.json(await recover(current, undefined, true));
         if (isOwnerAction(input)) return runOwnerAction(ctx, current, input);
         if (input.action === "create_ai_wallet") {
           await provision(current, input);
