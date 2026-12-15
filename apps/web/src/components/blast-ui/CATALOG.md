@@ -901,8 +901,8 @@ Trade averages and markers in the Traders popover and phone sheet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-levels` | Smart Money and Top Traders | both |
-| `coin-levels-sparse` | Buy average only | both |
+| `coin-levels` | Traders and info guide | both |
+| `coin-levels-sparse` | Trader guide with buys only | both |
 
 ### TraderResults
 

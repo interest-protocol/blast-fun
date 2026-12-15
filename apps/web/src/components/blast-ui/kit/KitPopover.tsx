@@ -80,14 +80,14 @@ export function KitPopoverNote({ children }: Readonly<{ children: string }>) {
 }
 
 /** Tall panels that can flip or slide at the viewport edge. Keep scrolling inside the body. */
-export function KitPopoverPanel({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
+export function KitPopoverPanel({ title, end, children }: Readonly<{ title: string; end?: ReactNode; children: ReactNode }>) {
   const panel = useRef<HTMLDivElement>(null);
   return (
     <PopoverSurface
       positioner={{ align: "end", sideOffset: 8, collisionPadding: 12, className: styles.panelLayer }}
       popup={{ className: styles.panel, ref: panel, initialFocus: panel }}
     >
-      <div className={styles.head}><KitPopoverTitle>{title}</KitPopoverTitle><KitPopoverClose /></div>
+      <div className={styles.head}><KitPopoverTitle>{title}</KitPopoverTitle>{end}<KitPopoverClose /></div>
       {children}
     </PopoverSurface>
   );

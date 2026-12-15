@@ -538,6 +538,13 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     for (const name of ["Smart Money", "Top Traders", "Large trades"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
     }
+    const info = panel.querySelector<HTMLButtonElement>('[aria-label="Trader info"]')!;
+    assert.doesNotMatch(panel.textContent ?? "", /Creator buys|Profitable|Top 10%|Avg buy/);
+    await act(async () => info.click());
+    assert.match(panel.textContent ?? "", /Creator buys and sells/);
+    assert.equal(panel.querySelector('[role="switch"]'), null);
+    await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
+    assert.equal(panel.querySelector('[aria-label="Dev"]')?.getAttribute("aria-checked"), "false");
     const done = [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
     await act(async () => done.click());
     assert.equal(traders.getAttribute("aria-expanded"), "false");

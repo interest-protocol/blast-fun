@@ -1,6 +1,7 @@
 "use client";
 
-import { PeopleIcon } from "../../Icons.tsx";
+import { useState } from "react";
+import { InfoIcon, PeopleIcon } from "../../Icons.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverTrigger, KitPopoverPanel } from "../../kit/KitPopover.tsx";
@@ -15,10 +16,14 @@ type Toggle = Readonly<{ on: boolean; toggle: (value: boolean) => void }>;
 type Group = Toggle & Readonly<{ wallets?: number; levels: readonly Average[] }>;
 type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boolean; profitable?: number }>;
 
-function Choice({ title, hint, setting, count }: { title: string; hint: string; setting: Toggle; count?: number }) {
+function Choice({ title, hint, setting, count, info }: { title: string; hint: string; setting: Toggle; count?: number; info: boolean }) {
+  if (info) return <div className={styles.definition}>
+    <strong>{title}{setting.on && !!count && <span className={styles.tally}> · {count} {count === 1 ? "wallet" : "wallets"}</span>}</strong>
+    <span>{hint}</span>
+  </div>;
   return <div className={styles.choice}>
-    <div><strong>{title}{setting.on && !!count && <span className={styles.tally}> · {count} {count === 1 ? "wallet" : "wallets"}</span>}</strong><span>{hint}</span></div>
-    <Switch aria-label={title} checked={setting.on} onCheckedChange={setting.toggle} />
+    <strong>{title}</strong>
+    <Switch aria-label={title} aria-description={hint} checked={setting.on} onCheckedChange={setting.toggle} />
   </div>;
 }
 
@@ -32,27 +37,26 @@ function SummaryRow({ levels, loading, ready }: { levels: readonly Average[]; lo
   </div>;
 }
 
-function Traders({ groups }: { groups: Groups }) {
+function Traders({ groups, info }: { groups: Groups; info: boolean }) {
   const { smart, top, loading, marks } = groups;
   return <>
-    <Choice title="Smart Money" setting={smart} count={smart.wallets} hint="Profitable across Blast" />
-    {smart.on && <SummaryRow levels={smart.levels} loading={loading} ready={smart.wallets !== undefined} />}
-    <Choice title="Top Traders" setting={top} count={top.wallets} hint="Top 10% by profit on this coin" />
-    {top.on && <SummaryRow levels={top.levels} loading={loading} ready={top.wallets !== undefined} />}
-    {(top.on || smart.on) && <Choice title="Trade markers" setting={marks}
-      hint={top.on && smart.on ? "● Smart Money  ·  ◆ Top Traders" : "Recent buys and sells"} />}
+    <Choice info={info} title="Smart Money" setting={smart} count={smart.wallets} hint="Profitable across Blast" />
+    {info && smart.on && <SummaryRow levels={smart.levels} loading={loading} ready={smart.wallets !== undefined} />}
+    <Choice info={info} title="Top Traders" setting={top} count={top.wallets} hint="Top 10% by profit on this coin" />
+    {info && top.on && <SummaryRow levels={top.levels} loading={loading} ready={top.wallets !== undefined} />}
+    <Choice info={info} title="Trade markers" setting={marks} hint="● Smart Money · ◆ Top Traders" />
   </>;
 }
 
 type Levels = Toggle & Readonly<{ result: Summary | null; pending: boolean; groups?: Groups | null }>;
 
 /** Trade averages and markers in the Traders popover and phone sheet. */
-export function TradeLevelSettings({ on, toggle, result, pending, groups }: Levels) {
+export function TradeLevelSettings({ on, toggle, result, pending, groups, info = false }: Levels & { info?: boolean }) {
   return <div className={styles.tradeLevels}>
-    {groups && <Traders groups={groups} />}
-    <Choice title="Large trades" setting={{ on, toggle }} hint="Top 10% per side · Min. 2" />
-    {on && <SummaryRow levels={result?.levels ?? []} loading={pending} ready={!!result} />}
-    {on && result && <span>Last {result.sample} trades</span>}
+    {groups && <Traders groups={groups} info={info} />}
+    <Choice info={info} title="Large trades" setting={{ on, toggle }} hint="Top 10% by size, at least two per side." />
+    {info && on && <SummaryRow levels={result?.levels ?? []} loading={pending} ready={!!result} />}
+    {info && on && result && <span>Last {result.sample} trades</span>}
   </div>;
 }
 
@@ -60,25 +64,34 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups }: Leve
 export function TradersMenu({ phone, className, dev, wallets, levels, allVenues }: Readonly<{
   phone: boolean; allVenues?: boolean; className?: string; dev?: Toggle; wallets: Toggle; levels: Levels | null;
 }>) {
+  const [info, setInfo] = useState(false);
+  const title = info ? "Trader guide" : "Traders";
+  const action = <KitButton variant="text" size={phone ? "lg" : "sm"} className={styles.info}
+    aria-label={info ? "Back to switches" : "Trader info"} onClick={() => setInfo(!info)}>
+    {info ? "Back" : <InfoIcon />}
+  </KitButton>;
+  function onOpenChange(open: boolean) {
+    if (open) setInfo(false);
+  }
   const active = wallets.on || levels?.on || levels?.groups?.smart.on || levels?.groups?.top.on;
   const trigger = <IconButton size="lg" className={className} aria-label={allVenues ? "Traders, all venues" : "Traders"} title="Traders" data-active={active || undefined}>
     <PeopleIcon />
   </IconButton>;
-  const controls = <div className={styles.controls}>
-    {dev && <Choice title="Dev" hint="Creator buys and sells" setting={dev} />}
-    <Choice title="Trader bubbles" hint={allVenues ? "Wallets across all venues" : "Wallets on each candle"} setting={wallets} />
-    {levels && <TradeLevelSettings {...levels} />}
+  const controls = <div key={title} className={styles.controls}>
+    {dev && <Choice info={info} title="Dev" hint="Creator buys and sells" setting={dev} />}
+    <Choice info={info} title="Trader bubbles" hint={allVenues ? "Wallets across all venues" : "Wallets on each candle"} setting={wallets} />
+    {levels && <TradeLevelSettings {...levels} info={info} />}
   </div>;
-  if (phone) return <KitSheet>
+  if (phone) return <KitSheet onOpenChange={onOpenChange}>
     <KitSheetTrigger render={trigger} />
     <KitSheetPopup>
-      <KitSheetHeader title="Traders" />
+      <KitSheetHeader title={title} end={action} />
       {controls}
       <KitSheetClose render={<KitButton block size="lg" variant="primary">Done</KitButton>} />
     </KitSheetPopup>
   </KitSheet>;
-  return <KitPopover>
+  return <KitPopover onOpenChange={onOpenChange}>
     <KitPopoverTrigger render={trigger} />
-    <KitPopoverPanel title="Traders">{controls}</KitPopoverPanel>
+    <KitPopoverPanel title={title} end={action}>{controls}</KitPopoverPanel>
   </KitPopover>;
 }
