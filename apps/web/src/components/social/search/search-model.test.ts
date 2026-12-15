@@ -34,6 +34,20 @@ const ANSWER: SocialSearchResponse = {
   as_of: AS_OF,
 };
 
+test("a tracked coin opens from exact search before the API catalog catches up", () => {
+  const coinType = "0x965c6cb391f2e240cea5f43a10de3495004c78c057d4c233159205c40c7e03e3::faith::FAITH";
+  for (const term of ["$FAITH", "faith", coinType]) {
+    const listed = listedCoins(term, []);
+    assert.deepEqual(listed.map((coin) => coin.coinType), [coinType]);
+    assert.deepEqual(coinPriceAsk(listed[0]!), { kind: "coin", id: coinType });
+    const [row] = searchGroups(term, null, [], null, pricedCoins(listed, []))[0]!.rows;
+    assert.equal(row?.kind === "coin" ? row.href : null, `/coin/${encodeURIComponent(coinType)}`);
+  }
+  const api = { coin_type: coinType, name: "FAITH", symbol: "FAITH", decimals: 9, presale_id: null, icon_url: null, usd_price: "0.001" };
+  assert.deepEqual(listedCoins("faith", [api]).map((coin) => coin.usdPrice), ["0.001"]);
+  assert.deepEqual(listedCoins("faith", [{ ...api, coin_type: "other" }]).map((coin) => coin.coinType), [coinType, "other"]);
+});
+
 test("a JustOneSui search result opens the indexed coin page", () => {
   const coinType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
   const listing = listedCoins("JustOneSui", [{
