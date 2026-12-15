@@ -338,7 +338,9 @@ function quoteText(value: Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["
 function ownerHelp(symbol: string, auto: Awaited<ReturnType<typeof armOwnerAuto>>) {
   const limits = auto?.terms ?? legacyTerms;
   const command = auto?.terms
-    ? "Auto · One order up to " + limits.maxAmount + " SUI. Type swap <amount> SUI to " + symbol
+    ? (auto.terms.repeat
+      ? "Auto · Up to " + limits.maxAmount + " SUI per order until " + new Date(auto.expiresAtMs).toISOString().slice(11, 16) + " UTC."
+      : "Auto · One order up to " + limits.maxAmount + " SUI.") + " Type swap <amount> SUI to " + symbol
     : "“swap” executes one " + symbol + " buy for " + legacyAmount + " SUI.";
   return [
     `/briefing · Balances and live ${symbol} quote`,
