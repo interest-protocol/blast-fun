@@ -62,19 +62,28 @@
 
 [data-blast-ui] .line .more { display: none; }
 
+/* The First buy shortcut must never reach up into Copy or the links. Keep
+   its extra hit area below the label, within the row even on touchscreens. */
+[data-blast-ui] .row[data-first-buy] .line :is(button, a)::after { inset-block-end: 0; }
+[data-blast-ui] .row [data-press] button { block-size: 1.125rem; line-height: 1rem; }
+[data-blast-ui] .row [data-press] button::after {
+  inset: 0 0 auto;
+  height: 1.5rem;
+}
+
 /* Each link needs a 22px hit box. The focus guards around an open trigger
    are siblings too, so the trigger need not immediately follow the links. */
 @container row-links (width < 5.5rem) {
-  .links:has(> :nth-child(4)) { display: none; }
-  [data-blast-ui] .links:has(> :nth-child(4)) ~ .more { display: inline-flex; }
+  .links[data-count="4"] { display: none; }
+  [data-blast-ui] .links[data-count="4"] ~ .more { display: inline-flex; }
 }
 @container row-links (width < 4.125rem) {
-  .links:has(> :nth-child(3)) { display: none; }
-  [data-blast-ui] .links:has(> :nth-child(3)) ~ .more { display: inline-flex; }
+  .links[data-count="3"] { display: none; }
+  [data-blast-ui] .links[data-count="3"] ~ .more { display: inline-flex; }
 }
 @container row-links (width < 2.75rem) {
-  .links:has(> :nth-child(2)) { display: none; }
-  [data-blast-ui] .links:has(> :nth-child(2)) ~ .more { display: inline-flex; }
+  .links[data-count="2"] { display: none; }
+  [data-blast-ui] .links[data-count="2"] ~ .more { display: inline-flex; }
 }
 
 @media (pointer: coarse) {

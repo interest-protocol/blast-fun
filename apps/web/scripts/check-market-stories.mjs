@@ -110,6 +110,22 @@ async function checkSnapshot(page) {
   }
 }
 
+async function checkUntradedRow(page) {
+  await page.evaluate(() => document.fonts.ready);
+  const row = page.locator('.lr2');
+  await row.getByRole('button', { name: /First buy/ }).waitFor();
+  // Check real hit targets, including the invisible extension of the shortcut below.
+  const intercepted = await row.evaluate(node => {
+    const controls = [...node.querySelectorAll('.lr2-l1 :is(button, a), [data-press] button')];
+    return controls.filter(control => {
+      const { left, right, bottom, width } = control.getBoundingClientRect();
+      return width && [left + 4, left + width / 2, right - 4].some(x =>
+        !control.contains(document.elementFromPoint(x, bottom - 1)));
+    }).map(control => control.getAttribute('aria-label'));
+  });
+  assert.deepEqual(intercepted, [], 'Each control must receive presses along its lower edge');
+}
+
 async function checkGraduatedRows(page) {
   await page.evaluate(() => document.fonts.ready);
   const lane = page.locator('.lane-col');
@@ -185,6 +201,7 @@ export async function checkMarketStory(page, id) {
     await page.locator('.story-root tbody tr').nth(8).waitFor();
   }
   if (id === 'markets--home-snapshot') return checkSnapshot(page);
+  if (id === 'markets--untraded-row') return checkUntradedRow(page);
   if (id === 'markets--graduated-rows') return checkGraduatedRows(page);
   if (id.startsWith('blocks-home-desktop-desktopcoinrow--story-desktop-coin-row-worst')) return checkLongRows(page);
   if (id === 'markets--home' || id === 'markets--home-phone') return checkHomeThemes(page, id);

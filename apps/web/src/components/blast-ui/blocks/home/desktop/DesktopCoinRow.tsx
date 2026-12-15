@@ -83,7 +83,8 @@ type RowProps = Readonly<{ coin: DesktopCoin; before: Before; tick: number; arri
 
 function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
   const { x, web, telegram } = coin.links;
-  if (!x && !web && !telegram && !coin.postQuantum) return null;
+  const count = [x, web, telegram, coin.postQuantum].filter(Boolean).length;
+  if (!count) return null;
   const label = `Links for ${coin.symbol}`;
   const links = (
     <>
@@ -93,7 +94,7 @@ function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
   );
   return (
     <span className={styles.options}>
-      <span className={styles.links}>{links}</span>
+      <span className={styles.links} data-count={count}>{links}</span>
       <KitPopover>
         <KitPopoverTrigger aria-label={label} className={clsx(kitSlots.rowControl, styles.more)}><DotsIcon /></KitPopoverTrigger>
         <KitPopoverPanel title={label}>
@@ -114,7 +115,7 @@ function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
 function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps & Readonly<{ pop?: TradePop | null; firstBuy?: FirstBuyPress }>) {
   const graduated = lane === "graduated";
   return (
-    <div className={clsx("k-row lr2", styles.row, arrived)}>
+    <div className={clsx("k-row lr2", styles.row, arrived)} data-first-buy={firstBuy ? true : undefined}>
       <TradeFlash pop={pop} />
       <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} title={coin.symbol} />
       <span className={styles.tile}>

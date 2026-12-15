@@ -96,6 +96,19 @@ export const GraduatedRows = {
   ),
 };
 
+// The links and the First buy shortcut must never share a hit area.
+export const UntradedRow = {
+  render: () => (
+    <div style={{width: 349}}>
+      <KitDefs />
+      <Lane group={['new', 'New', [{
+        ...NEW_LANE[0], links: { x: '#x', web: '#web', telegram: '#telegram' },
+        activity: { volume: { text: null, window: '24h', label: 'No trades yet' }, firstBuy: true },
+      }]]} amount="2" onIntent={() => {}} />
+    </div>
+  ),
+};
+
 export const HomePhone = {
   tags: ['blast-phone'],
   parameters: { blastFrame: 'phone' },
