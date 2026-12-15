@@ -35,8 +35,9 @@ const authorized = `${GRANT} AND ${VERIFIED}
   AND p.verified_at > clock_timestamp() - interval '5 minutes'`;
 const unused = `NOT EXISTS (SELECT 1 FROM ${table} s
   WHERE s.account_id = l.account_id AND s.phase = 'submitted')`;
-const match = `r.account_id = l.account_id AND r.bot_id = l.bot_id AND r.grant_id = l.grant_id
-  AND r.owner_hash = p.owner_hash AND r.wallet_address = p.address AND r.target_hash = $7`;
+const sameOwner = `r.account_id = l.account_id AND r.bot_id = l.bot_id AND r.grant_id = l.grant_id
+  AND r.owner_hash = p.owner_hash AND r.wallet_address = p.address`;
+const match = `${sameOwner} AND r.target_hash = $7`;
 const latest = `r.phase = 'requested' AND r.created_at <= clock_timestamp()
   AND r.created_at > clock_timestamp() - interval '10 minutes'
   AND NOT EXISTS (SELECT 1 FROM ${table} n WHERE n.grant_id = r.grant_id
@@ -45,11 +46,12 @@ const latest = `r.phase = 'requested' AND r.created_at <= clock_timestamp()
 const requested = `FROM ${proof} JOIN ${table} r ON ${match}
   WHERE ${authorized} AND ${latest}
     AND NOT EXISTS (SELECT 1 FROM ${table} b WHERE b.id = r.id AND b.phase = 'prepared')`;
-const preparedRows = `FROM ${proof} JOIN ${table} r ON ${match}
+const preparedHistory = `FROM ${proof} JOIN ${table} r ON ${sameOwner}
   JOIN ${table} b ON b.id = r.id AND b.phase = 'prepared' AND b.account_id = r.account_id
     AND b.grant_id = r.grant_id AND b.bot_id = r.bot_id AND b.wallet_address = r.wallet_address
     AND b.owner_hash = r.owner_hash AND b.target_hash = r.target_hash
   WHERE ${authorized} AND r.phase = 'requested' AND b.intent->>'mainAddress' = l.address`;
+const preparedRows = `${preparedHistory} AND r.target_hash = $7`;
 const live = `${latest} AND r.id = $8 AND b.created_at <= clock_timestamp()
   AND b.created_at > clock_timestamp() - interval '60 seconds'
   AND (b.intent->>'expiresAtMs')::bigint > extract(epoch FROM clock_timestamp()) * 1000
@@ -68,21 +70,27 @@ export function createOwnerBuyStore(
   const expectedAmount = autoAmount ?? "0.001";
   // Keep the original web review hash. Auto enrollments use a separate
   // scope per amount, also checked by migration 0203 on the prepared intent.
-  function scopeHash() {
+  function scopeHash(amount?: "0.001" | "0.1") {
     if (!target) return null;
-    if (isAuto && (autoAmount !== "0.001" && autoAmount !== "0.1")) return null;
-    if (isAuto && !target.coinType.endsWith("::BLASTY")) return null;
-    const scope = isAuto
-      ? `sui:mainnet:owner-auto:${expectedAmount}:${target.launchId}:${target.coinType}`
+    if (amount !== undefined && amount !== "0.001" && amount !== "0.1") return null;
+    if (amount !== undefined && !target.coinType.endsWith("::BLASTY")) return null;
+    const scope = amount !== undefined
+      ? `sui:mainnet:owner-auto:${amount}:${target.launchId}:${target.coinType}`
       : JSON.stringify([target.launchId, target.coinType]);
     return createHash("sha256").update(scope).digest();
   }
-  const targetHash = scopeHash();
+  const targetHash = scopeHash(autoAmount);
+  const receiptHashes = [scopeHash(), scopeHash("0.001"), scopeHash("0.1")];
 
-  function keys(link: TelegramLink) {
+  function ownerKeys(link: TelegramLink) {
     if (!targetHash || !config.ownerDid || config.clientId !== botId || config.ownerAccountId !== link.accountId)
       return null;
-    return [...projectionKeys(botId, link), config.ownerDid, targetHash];
+    return [...projectionKeys(botId, link), config.ownerDid];
+  }
+
+  function keys(link: TelegramLink) {
+    const params = ownerKeys(link);
+    return params && [...params, targetHash];
   }
 
   // Acquire the same link lock as revocation and wallet refresh. Recheck
@@ -176,25 +184,36 @@ export function createOwnerBuyStore(
       [id, target.launchId, target.coinType, expectedAmount, digest, sessionDeadline]);
   }
 
-  async function receipt(link: TelegramLink, digest: string) {
-    const params = keys(link);
-    if (!params || !isValidTransactionDigest(digest)) return null;
+  // The account has at most one submitted buy. Only its read-only recovery
+  // can span enrollments, even when the Auto signer is no longer enabled.
+  async function submitted(link: TelegramLink) {
+    const params = ownerKeys(link);
+    if (!params || !target) return null;
     const result = await autocommitRead<Prepared>(pool, "social",
-      `SELECT b.intent, b.digest ${preparedRows} AND b.digest = $8
+      `SELECT b.intent, b.digest ${preparedHistory}
+       AND b.intent->>'id' = r.id::text AND b.intent->>'walletAddress' = p.address
+       AND ((b.intent->>'amount' = '0.001' AND r.target_hash IN ($7, $8))
+         OR (b.intent->>'amount' = '0.1' AND r.target_hash = $9))
        AND EXISTS (SELECT 1 FROM ${table} s WHERE s.phase = 'submitted'
-         AND s.account_id = r.account_id AND s.id = r.id AND s.digest = b.digest AND s.target_hash = r.target_hash)`, [...params, digest]);
-    return result.rows[0] ?? null;
+         AND s.account_id = r.account_id AND s.id = r.id AND s.digest = b.digest
+         AND s.grant_id = r.grant_id AND s.bot_id = r.bot_id AND s.owner_hash = r.owner_hash
+         AND s.wallet_address = r.wallet_address AND s.target_hash = r.target_hash)`,
+      [...params, ...receiptHashes]);
+    const entry = result.rows[0];
+    if (!entry || !isValidTransactionDigest(entry.digest)) return null;
+    const intent = intentSchema.safeParse(entry.intent).data;
+    if (!intent || intent.launchId !== target.launchId || intent.coinType !== target.coinType) return null;
+    return { intent, digest: entry.digest };
+  }
+
+  async function receipt(link: TelegramLink, digest: string) {
+    if (!isValidTransactionDigest(digest)) return null;
+    const entry = await submitted(link);
+    return entry?.digest === digest ? entry : null;
   }
 
   async function submittedDigest(link: TelegramLink) {
-    const params = keys(link);
-    if (!params) return null;
-    const result = await autocommitRead<{digest: string}>(pool, "social",
-      `SELECT b.digest ${preparedRows}
-         AND EXISTS (SELECT 1 FROM ${table} s WHERE s.phase = 'submitted'
-          AND s.account_id = r.account_id AND s.id = r.id AND s.digest = b.digest
-          AND s.grant_id = l.grant_id AND s.target_hash = r.target_hash)`, params);
-    return result.rows[0]?.digest ?? null;
+    return (await submitted(link))?.digest ?? null;
   }
 
   return { request, requestForAuto, pending, prepare, prepared, claim, receipt, submittedDigest };

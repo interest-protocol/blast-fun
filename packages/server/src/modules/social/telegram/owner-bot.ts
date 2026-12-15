@@ -175,7 +175,7 @@ export async function pollTelegramOwner(
         if (action === "quote") return liveQuote(amount, scope, turn.draft);
         const buttons = quoteButtons(scope, amount);
         if (action === "wallet") {
-          const ai = await wallet.read(link);
+          const ai = await aiBalance(link);
           const funds = ai?.balanceMist != null ? sui(ai.balanceMist) : "Balance unavailable";
           return { text: "AI wallet  ·  Sui mainnet\n" + funds, buttons };
         }
@@ -282,10 +282,18 @@ export async function pollTelegramOwner(
     };
   }
 
+  async function aiBalance(link: TelegramLink) {
+    if (!auto) return wallet.read(link);
+    const address = await auto.currentWallet(link).catch(() => null);
+    if (!address) return null;
+    const funds = await balance(address).catch(() => null);
+    return { balanceMist: funds?.total ?? null };
+  }
+
   async function briefing(link: TelegramLink, withQuote: boolean) {
     const [main, ai, estimate] = await Promise.all([
       balance(link.address).catch(() => null),
-      wallet.read(link),
+      aiBalance(link),
       withQuote ? quote().catch(() => null) : null,
     ]);
     const funds = ai?.balanceMist != null ? sui(ai.balanceMist) : "Refresh on Blast · " + page;

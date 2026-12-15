@@ -69,6 +69,13 @@ export async function armOwnerAuto(
       await active(owner) && Date.now() < deadline;
   }
 
+  async function currentWallet(link: TelegramLink) {
+    if (link.grantId !== owner.grantId || link.accountId !== owner.accountId ||
+        link.telegramId !== owner.telegramId || link.address !== owner.address ||
+        !await verify(expiresAtMs)) return null;
+    return address;
+  }
+
   async function execute(update: unknown, link: TelegramLink): Promise<BotReply> {
     const order = autoBuyCommand(update, link, startedAtMs, mandate);
     if (!order || link.accountId !== owner.accountId || link.address !== owner.address ||
@@ -131,5 +138,5 @@ export async function armOwnerAuto(
     }
   }
 
-  return { execute, startedAtMs, expiresAtMs, amount, command: autoCommand(grant) };
+  return { execute, currentWallet, startedAtMs, expiresAtMs, amount, command: autoCommand(grant) };
 }

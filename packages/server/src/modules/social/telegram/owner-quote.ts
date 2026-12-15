@@ -41,7 +41,7 @@ export function quoteCard(value: Quote, scope: string, pilot: Pilot | null): Bot
     text: [
       "Blast  ·  Live quote",
       "",
-      amount + " SUI  →  ≈ " + output + " " + symbol,
+      amount + " SUI  →  ~" + output + " " + symbol,
       "Minimum  " + minimum + " " + symbol,
       "",
       "Max slippage  0.5%   ·   Fee  " + fee,
