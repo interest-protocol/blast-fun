@@ -176,6 +176,11 @@ test("tablet: opening the side ticket preserves the price plot and a single trad
     const box = await plot.boundingBox();
     assert.ok(box && box.width > 640 && box.width >= previous * 0.9, `plot width at ${width}: ${box?.width}`);
     previous = box.width;
+    if (stacked) {
+      const bar = await dock.boundingBox();
+      assert.ok(bar && box.y + box.height <= bar.y, "the dock clears the plot");
+      assert.ok(Math.abs(box.x + box.width / 2 - bar.x - bar.width / 2) < 2, "the dock stays centered under the plot");
+    }
     if (width === 1024) {
       await dock.getByRole("button", { name: "Buy" }).click();
       const sheet = page.getByRole("dialog", { name: /Trade/ });

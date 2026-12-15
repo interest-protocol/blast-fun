@@ -221,7 +221,10 @@ export class ChartStream {
     const pool = this.pools.get(key);
     if (this.stopped || !pool) return;
     pool.state = state;
-    if (state !== "connecting" && state !== "live" && state !== "paused" && openingRefresh(pool.section)) this.markStale(key);
+    // A recovering subscription can be the first fence arriving during the HTTP read.
+    if (openingRefresh(pool.section) && (state === "reconnecting" || state === "stale" || state === "unavailable")) {
+      this.markStale(key);
+    }
     // Nobody sees a hidden tab: the screen stays as it was, and the read after its return replaces it (`read`).
     if (state === "paused") {
       this.voidReads(pool);
@@ -427,6 +430,9 @@ export class ChartStream {
       if (newer) this.acceptRead(key, answer.page, answer.section, checkpoint);
       return;
     }
+    // Transport failures may resolve as an unavailable section. Do not mask one
+    // behind the seed's cutoff, or let a late failure downgrade a live trade.
+    if (!answer.page && openingRefresh(pool.section)) this.markStale(key);
     // Shown history already reaches the fence and follows the stream: an older or failed read changes nothing.
     if (pool.cutoff !== null) return;
     if (answer.page && newer) {

@@ -277,7 +277,7 @@ test("only an opening price refresh with readable candles can defer a warning", 
   const venue = { state: "stale", data: VENUE_PAGE, reason: "refreshing-snapshot", provenance: PROVENANCE } as const;
   const opening = render({ ...MIGRATED, venue }, [], SOURCE, CONTROLS, true);
   assert.match(opening, /aria-busy="true" aria-label="Updating price"/);
-  assert.match(opening, /data-tradingview-plot/);
+  assert.match(opening, /<figure/);
   assert.doesNotMatch(text(opening), /Reconnecting|Holding the last price|Show all trades/);
   const curve = { state: "unavailable", reason: "not_ready" } as const;
   assert.match(text(render({ ...MIGRATED, curve, venue }, [], SOURCE, CONTROLS, true)), /Prices delayed/);

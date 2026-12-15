@@ -202,6 +202,31 @@ test("a failed opening read reports the delay immediately and stopping cancels t
   assert.ok(!s.timers.some(timer => timer.ms === 800));
 });
 
+test("resolved unavailable history ends the opening refresh before the timer", async t => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.advance(60_000);
+  s.client.start([[CURVE, answer(10)]]);
+  s.loads[0]!.resolve({ page: null, section: { state: "unavailable", reason: "refused:offline" } });
+  await settle();
+  const section = s.sections.at(-1)?.section;
+  assert.equal(section?.state, "stale");
+  assert.equal(section.reason, "stream-reconnecting");
+  assert.equal(chartPriceRead(CURVE), null);
+});
+
+test("a lost socket immediately ends the opening refresh", t => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.advance(60_000);
+  s.client.start([[CURVE, answer(10)]]);
+  s.source().ready(60_000);
+  s.source().emit("error");
+  const section = s.sections.at(-1)?.section;
+  assert.equal(section?.state, "stale");
+  assert.equal(section.reason, "stream-reconnecting");
+});
+
 test("explicit upstream lag gets no opening grace", t => {
   const s = setup();
   t.after(() => s.client.stop());
@@ -227,7 +252,14 @@ test("expired seed stays visible while one immediate read and a live fence catch
   s.loads[0].resolve(answer(1_680_000));
   await settle();
   s.flush();
+  s.timers.find(timer => timer.ms === 800)!.run();
   assert.equal(chartPriceRead(CURVE)?.price, "2", "trade received during the refresh wins");
+  assert.equal(s.sections.at(-1)?.section.state, "available");
+  const later = s.client.refresh();
+  s.loads.at(-1)!.resolve({ page: null, section: { state: "unavailable", reason: "offline" } });
+  await later;
+  assert.equal(s.sections.at(-1)?.section.state, "available");
+  assert.equal(chartPriceRead(CURVE)?.price, "2");
 });
 
 test("a seeded pool starts from its own fence and only a behind pool reads again", async () => {
