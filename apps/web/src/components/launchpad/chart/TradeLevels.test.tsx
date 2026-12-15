@@ -268,6 +268,8 @@ test("the newest fill cannot crowd out another group's only visible trade when b
   const older = { ...top, x: 40 };
   assert.deepEqual(spacedMarks([older, smart, top], 2), [smart, older]);
   assert.deepEqual(spacedMarks([{ ...smart, dim: true }, top], 2), [top]);
+  const dimmed = [older, smart, top].map(mark => ({ ...mark, dim: true }));
+  assert.deepEqual(spacedMarks(dimmed, 2).map(mark => mark.x), [90, 40]);
 });
 
 test("crowded groups retry older fills before dropping a group", () => {

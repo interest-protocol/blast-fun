@@ -73,7 +73,9 @@ function groupRepresentatives(groups: Mark[][], limit: number) {
 
 export function spacedMarks(marks: Mark[], limit: number) {
   const recent = marks.slice().sort((a, b) => Number(!!a.dim) - Number(!!b.dim) || b.x - a.x);
-  const active = recent.filter(mark => !mark.dim);
+  // Hovering a group with no visible fills dims everything. Keep the same placements.
+  const focused = recent.filter(mark => !mark.dim);
+  const active = focused.length ? focused : recent;
   const groups = [
     active.filter(mark => mark.smart),
     active.filter(mark => mark.top),
