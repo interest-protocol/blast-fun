@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 
 import { webConfig } from "#web/lib/server-config.ts";
 
-import { CoinTheses } from "./CoinTheses";
+import { CoinTheses } from "./CoinThesesEntry";
 import { thesesPosting } from "./posting";
 
 /**

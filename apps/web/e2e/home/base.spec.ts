@@ -174,6 +174,7 @@ test("tablet: opening the side ticket preserves the price plot and a single trad
     const stacked = width < 1280;
     await (stacked ? dock : ticket).waitFor();
     assert.equal(await (stacked ? ticket : dock).count(), 0);
+    if (!stacked) await ticket.locator("[data-availability]").waitFor();
     const box = await plot.boundingBox();
     assert.ok(box && box.width > 640 && box.width >= previous * 0.9, `plot width at ${width}: ${box?.width}`);
     previous = box.width;
@@ -186,10 +187,46 @@ test("tablet: opening the side ticket preserves the price plot and a single trad
       await dock.getByRole("button", { name: "Buy" }).click();
       const sheet = page.getByRole("dialog", { name: /Trade/ });
       await sheet.waitFor();
+      await sheet.locator("[data-availability]").waitFor();
+      assert.doesNotMatch(await sheet.innerText(), /could not be shown/i);
       await page.keyboard.press("Escape");
       await sheet.waitFor({ state: "hidden" });
     }
   }
+});
+
+test("phone: one navigation opens a read-only Home snapshot until the coin arrives", async t => {
+  const { page, row, wallet } = await openHome(t, { frame: "phone", signedIn: true });
+  const link = row("MOON").locator('a[href^="/coin/"]').first();
+  await link.waitFor();
+  const flights: string[] = [];
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route(url => url.pathname.startsWith("/coin/"), async route => {
+    const headers = route.request().headers();
+    if (headers.rsc) flights.push(headers["next-router-prefetch"] ?? "navigation");
+    await promise;
+    await route.continue();
+  });
+  const preview = page.locator("[data-coin-preview]");
+  try {
+    await link.tap({ position: { x: 12, y: 20 } });
+    await preview.waitFor();
+    const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
+    const bounds = await preview.boundingBox();
+    assert.ok(header && bounds && bounds.y >= header.y + header.height, "the preview clears the wallet controls");
+    assert.match(await preview.innerText(), /MOON[\s\S]*\$[0-9]/);
+    assert.equal(await preview.locator("a, button").count(), 0);
+  } finally {
+    resolve();
+  }
+  await page.locator("[data-kline-plot][data-timing-state=settled] canvas").first().waitFor();
+  assert.equal(await preview.count(), 0);
+  assert.deepEqual(flights, ["navigation"]);
+  await page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Buy" }).click();
+  const ticket = page.getByRole("dialog", { name: /Trade/ });
+  await ticket.locator("[data-availability]").waitFor();
+  assert.doesNotMatch(await ticket.innerText(), /could not be shown/i);
+  assert.equal(wallet.requests().length, 0);
 });
 
 test("phone: opening a coin clears the sticky header and Back restores the Home row", async (t) => {
