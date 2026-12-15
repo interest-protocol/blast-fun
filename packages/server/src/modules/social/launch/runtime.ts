@@ -1,3 +1,4 @@
+import { recoverPrepayments } from "./prepayment.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { deploymentFingerprint, evaluateProtocolAccess, launchpadDeployment, observeDeploymentRuntime } from "@interest-protocol/blast-sdk/deployments";
 import { getLaunch, LAUNCHPAD_PAUSE_BITS } from "@interest-protocol/blast-sdk/launchpad";
@@ -11,7 +12,7 @@ import { autocommitReader, withTransaction } from "@blast/core/modules/database/
 import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
 import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
 import { launchPostQuantumDeliverySchema, type LaunchPageContext } from "@blast/core/modules/social/contracts/launch.ts";
-import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
+import type { LaunchRules, LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { reserveLaunchMediaCleanup } from "./media.ts";
 import { configuredLaunchReadChain } from "@blast/server/modules/launchpad-coin/chain.ts";
@@ -59,6 +60,15 @@ export function launchRules(): Promise<LaunchRules> {
       cache.pending = null;
     });
   return cache.pending;
+}
+
+async function canPublish(deployment: NonNullable<ReturnType<typeof launchDeployment>>, venue: LaunchVenue) {
+  const client = createNode();
+  if (!client) return false;
+  const runtime = await observeDeploymentRuntime(client, deployment).catch(() => null);
+  if (!runtime) return false;
+  const access = evaluateProtocolAccess({ manifest: deployment, mode: "production", runtime });
+  return access.signing === "enabled" && access.venues[venue].available && (access.paused.launchpad & LAUNCHPAD_PAUSE_BITS.Create) === 0;
 }
 
 const postQuantumPublisher = () => processSingleton("social.launch.post-quantum", () => {
@@ -116,15 +126,9 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
       kit: sharedSocialRouteKit(),
       rules: launchRules,
       postQuantumPublisher: postQuantumPublisher(),
+      requirePrepayment: config.launchPostQuantum?.requirePrepayment,
       deployment: launchDeployment,
-      async canPublish(deployment, venue) {
-        const client = createNode();
-        if (!client) return false;
-        const runtime = await observeDeploymentRuntime(client, deployment).catch(() => null);
-        if (!runtime) return false;
-        const access = evaluateProtocolAccess({ manifest: deployment, mode: "production", runtime });
-        return access.signing === "enabled" && access.venues[venue].available && (access.paused.launchpad & LAUNCHPAD_PAUSE_BITS.Create) === 0;
-      },
+      canPublish,
       logoStore: () => launchAssetStore(runtimeConfig().launchAssetBlobToken),
       coverStore: () => launchAssetStore(runtimeConfig().launchAssetBlobToken),
       reserveMediaCleanup: reserveLaunchMediaCleanup,
@@ -194,7 +198,12 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
         const deployment = launchDeployment();
         const worker = publication.postQuantum;
         if (worker?.delivery) {
-          if (!deployment || deploymentFingerprint(deployment) !== saved.plan.deployment_fingerprint) throw new LaunchStepError("launch_ticket_not_delivered");
+          if (!deployment || (deploymentFingerprint(deployment) !== saved.plan.deployment_fingerprint &&
+              !(worker.prepayment?.state === "paid" &&
+                saved.plan.launchpad_original_package_id === deployment.packages.launchpad.originalPackageId &&
+                saved.plan.core_original_package_id === deployment.packages.core.originalPackageId))) {
+            throw new LaunchStepError("launch_ticket_not_delivered");
+          }
           return launchPostQuantumDeliverySchema.parse(worker.delivery).coin;
         }
         const client = createNode();
@@ -220,4 +229,13 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
       database,
     });
   });
+}
+
+export async function recoverLaunchPayments() {
+  const publisher = postQuantumPublisher();
+  const deployment = launchDeployment();
+  if (!publisher || !deployment) return;
+  await recoverPrepayments({
+    transaction: (run, options) => withTransaction(primaryPool(), (tx) => run(tx.forModule("social"), tx), options),
+  }, publisher, deployment, canPublish);
 }

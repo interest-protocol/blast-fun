@@ -1,3 +1,4 @@
+import { recoverPrepayments } from "./prepayment.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
@@ -1513,7 +1514,7 @@ test("post-quantum retries reserve once, survive Reset and return persisted deli
     assert.deepEqual(await ok(await retry(routes)), delivery);
   }));
 
-test("post-quantum publishing charges the fee in the user launch and exposes the worker's publication digest after confirmation", { skip }, () =>
+for (const prepaid of [false, true]) test(`post-quantum final launch charges only legacy drafts and exposes the worker digest (prepaid=${prepaid})`, { skip }, () =>
   withDatabase(async ({ admin, database, routes: make, png }) => {
     const id = uuid(0x10c);
     const launchId = OBJECT("1a");
@@ -1547,7 +1548,8 @@ test("post-quantum publishing charges the fee in the user launch and exposes the
         creator: KAI.wallet,
         fee: "wallet",
         steps: { publish_coin: { digest: publishDigest } },
-        postQuantum: { ...terms, handoff: { digest: handoffDigest } },
+        postQuantum: { ...terms, handoff: { digest: handoffDigest },
+          ...(prepaid ? { prepayment: { state: "paid", payment: { digest: DIGEST } }, delivery: { coin: { coin_type: COIN } } } : {}) },
       }),
     ]);
     const currency = { object_id: OBJECT("cc"), version: "12", digest: DIGEST };
@@ -1561,13 +1563,17 @@ test("post-quantum publishing charges the fee in the user launch and exposes the
     const tx = commands(creation);
     assert.equal(tx.sender, KAI.wallet);
     const workerPayment = tx.commands.find((command) => command.MoveCall?.module === "coin" && command.MoveCall.function === "send_funds")?.MoveCall;
-    assert.ok(workerPayment);
-    const workerAddress = workerPayment.arguments[1];
-    assert.equal(workerAddress?.$kind, "Input");
-    assert.equal(bcs.Address.parse(Buffer.from(tx.inputs[workerAddress.Input]!.Pure!.bytes, "base64")), terms.worker);
-    const spend = tx.commands.find((command) => command.$kind === "$Intent" && command.$Intent.name === "CoinWithBalance" &&
-      String(command.$Intent.data.balance) === feeMist);
-    assert.ok(spend, "the publishing fee is included in the final user transaction");
+    if (prepaid) {
+      assert.equal(workerPayment, undefined, "a prepaid launch never charges the worker fee twice");
+    } else {
+      assert.ok(workerPayment);
+      const workerAddress = workerPayment.arguments[1];
+      assert.equal(workerAddress?.$kind, "Input");
+      assert.equal(bcs.Address.parse(Buffer.from(tx.inputs[workerAddress.Input]!.Pure!.bytes, "base64")), terms.worker);
+      const spend = tx.commands.find((command) => command.$kind === "$Intent" && command.$Intent.name === "CoinWithBalance" &&
+        String(command.$Intent.data.balance) === feeMist);
+      assert.ok(spend, "the publishing fee is included in the final user transaction");
+    }
 
     await refusal(await routes.draft.PUT(request(KAI.did, path(id), {
       method: "PUT", json: { version: draft.version, draft: named({ first_buy: 10 }) },
@@ -2403,4 +2409,75 @@ test("a stored step is handed back whatever the wallet holds now, and a later st
     await refusal(await publish(held(buy / 2n)), 409, "insufficient_first_buy");
     const bought = await ok<LaunchPublishPlan>(await publish(rich));
     assert.deepEqual(await ok<LaunchPublishPlan>(await publish(held(buy / 2n))), bought);
+  }));
+
+for (const full of [false, true]) test(`prepayment is pinned, resumed and refunded only once (quota filled during signing=${full})`, { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const id = uuid(0x10f);
+    const terms = { worker: MIRA.wallet, fee_mist: "3000000000" };
+    let paid = false;
+    let failed = false;
+    let expired = false;
+    let prepares = 0;
+    const executions: string[] = [];
+    const publisher: NonNullable<SocialLaunchRoutesDependencies["postQuantumPublisher"]> = {
+      terms,
+      async prepare(transaction) {
+        const refund = transaction.getData().commands.some(c => c.MoveCall?.function === "send_funds");
+        if (refund) {
+          const address = transaction.getData().commands.find(c => c.MoveCall?.function === "send_funds")!.MoveCall!.arguments[1]!;
+          assert.equal(address.$kind, "Input");
+          assert.equal(bcs.Address.parse(Buffer.from(transaction.getData().inputs[address.Input]!.Pure!.bytes, "base64")), KAI.wallet);
+        }
+        if (refund) return { digest: "refund", transaction: "{}" };
+        return { digest: ++prepares === 1 ? "original" : "publication", transaction: await transaction.toJSON() };
+      },
+      async read(digest) {
+        if ((digest === DIGEST && paid) || (digest === "refund" && executions.includes("refund"))) return { $kind: "Transaction", Transaction: { digest } } as never;
+        if (digest === "publication" && failed) return { $kind: "FailedTransaction", FailedTransaction: { digest } } as never;
+        return null;
+      },
+      async expiredWithoutExecution({ digest }) { return digest === "original" && expired; },
+      async execute({ digest }) {
+        executions.push(digest);
+        if (digest === "publication") throw new Error("ambiguous response");
+        if (full) throw new Error("lost refund acknowledgement");
+        return { digest } as never;
+      },
+    };
+    const routes = make({ postQuantumPublisher: publisher, requirePrepayment: true });
+    const draft = await finishedDraft(routes, png, id, named({ first_buy: 0 }));
+    const attempt = (prepay = true) => routes.publish.POST(request(KAI.did, path(id, "/publish"), {
+      method: "POST", json: { version: draft.version, step: "post_quantum", creator: KAI.wallet, post_quantum: terms, prepay },
+    }), testClient());
+    await refusal(await attempt(false), 409, "publish_unavailable");
+    const initial = await ok<{ payment: { digest: string; transaction: string } }>(await attempt());
+    assert.equal(initial.payment.digest, DIGEST);
+    const tx = Transaction.from(initial.payment.transaction).getData();
+    assert.equal(tx.sender, KAI.wallet);
+    assert.ok(tx.commands.some(c => c.$Intent?.name === "CoinWithBalance" && String(c.$Intent.data.balance) === terms.fee_mist));
+    assert.deepEqual(await ok(await attempt()), initial);
+    assert.deepEqual(executions, []);
+    assert.deepEqual((await admin.query("SELECT used FROM social_launch_post_quantum_quota")).rows, []);
+    expired = true;
+    assert.deepEqual(await ok(await attempt()), initial, "a valid payment survives worker expiry");
+    assert.equal(prepares, 2);
+    if (full) await admin.query("INSERT INTO social_launch_post_quantum_quota (utc_day, used, accounts) VALUES ((now() AT TIME ZONE 'UTC')::date, 10, '{}')");
+    paid = true;
+    const lost = await attempt();
+    assert.ok(lost.status >= 400);
+    if (full) {
+      assert.deepEqual(executions, ["refund"]);
+      assert.deepEqual(await ok(await attempt()), { refunded: true });
+      assert.deepEqual(executions, ["refund"]);
+      return;
+    }
+    assert.deepEqual(executions, ["publication"]);
+    assert.deepEqual((await admin.query("SELECT used FROM social_launch_post_quantum_quota")).rows, [{ used: 1 }]);
+    failed = true;
+    await admin.query("UPDATE social_launch_drafts SET updated_at = now() - interval '2 minutes' WHERE draft_id=$1", [id]);
+    await recoverPrepayments({ transaction: (run, options) => withTransaction(admin, tx => run(tx.forModule("social"), tx), options) }, publisher, DEPLOYMENT, async () => true);
+    assert.deepEqual(executions, ["publication", "refund"]);
+    assert.deepEqual(await ok(await attempt()), { refunded: true });
+    assert.deepEqual(executions, ["publication", "refund"]);
   }));

@@ -79,7 +79,7 @@ import {
   reopenLaunchDraft,
   saveLaunchDraft,
   saveLaunchPublication,
-  saveWorkerHandoff,
+  checkPostQuantumAllowance,
   saveWorkerDelivery,
   type LaunchCreatorX,
   type LaunchPublication,
@@ -95,7 +95,8 @@ import { sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/soc
 import { draftLogoFolder, launchDraftCoverFolder, retireRefusedLaunchMedia, scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "./media.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { HANDOFF_GAS_BUDGET, readWorkerHandoff, readWorkerPublication, workerHandoffTransaction, type PostQuantumPublisher } from "./post-quantum.ts";
+import { deliverPostQuantum, paymentTransaction, renewPayment, settlePrepayment } from "./prepayment.ts";
+import { readWorkerPublication, type PostQuantumPublisher } from "./post-quantum.ts";
 
 export type SocialLaunchRoutesDependencies = Readonly<{
   kit: SocialRouteKit;
@@ -135,6 +136,7 @@ export type SocialLaunchRoutesDependencies = Readonly<{
   /** Sponsors only the transaction this route built, after checking the draft and creator. */
   sponsorCreation?: (request: Readonly<{ caller: SponsorCaller; sender: string; transaction: Transaction; ip: string; signal: AbortSignal }>) => Promise<NonNullable<LaunchPublishStep["sponsorship"]>>;
   postQuantumPublisher?: PostQuantumPublisher | null;
+  requirePrepayment?: boolean;
   database?: () => ReadableDatabase;
 }>;
 
@@ -279,11 +281,18 @@ function publishRequestOf(body: Readonly<Record<string, unknown>>) {
   const fee = socialInput(z.enum(["wallet", "sponsored"]).optional(), body.fee) ?? "wallet";
   if (step === "post_quantum") {
     if (body.coin !== undefined || fee !== "wallet") throw new SocialRouteError("invalid_request");
-    return { step, terms: socialInput(launchPostQuantumTermsSchema, body.post_quantum) } as const;
+    return { step, prepay: body.prepay === true, terms: socialInput(launchPostQuantumTermsSchema, body.post_quantum) } as const;
   }
-  if (body.post_quantum !== undefined) throw new SocialRouteError("invalid_request");
+  if (body.post_quantum !== undefined || body.prepay !== undefined) throw new SocialRouteError("invalid_request");
   // A draft part-published while Blast still paid keeps its original fee mode.
   return { step, fee } as const;
+}
+
+function feeAtLaunch(publication: LaunchPublication | null) {
+  const worker = publication?.postQuantum;
+  if (!worker?.prepayment) return worker;
+  if (worker.prepayment.state !== "paid" || !worker.delivery) throw new SocialRouteError("draft_incomplete");
+  return undefined;
 }
 
 function withPublishingFee(rules: LaunchRules, terms?: LaunchPostQuantumTerms): LaunchRules {
@@ -478,6 +487,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       ...(searchParams.get(LAUNCH_POST_QUANTUM_CAPABILITY) === "1" && row.publication?.postQuantum
         ? { post_quantum: { worker: row.publication.postQuantum.worker, fee_mist: row.publication.postQuantum.fee_mist } }
         : {}),
+      ...(searchParams.get("prepay") === "1" && row.publication?.postQuantum
+        ? { payment_state: row.publication.postQuantum.prepayment?.state ?? "legacy" } : {}),
       updated_at_ms: row.updatedAtMs,
       draft,
       logo_url: row.logoUrl,
@@ -866,6 +877,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     deployment: BlastDeployment;
     creator: string;
     terms: LaunchPostQuantumTerms;
+    prepay: boolean;
   }>;
 
   async function saveWorkerPublication(context: Context, input: WorkerPublicationInput, worker: Readonly<{
@@ -884,6 +896,10 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       creatorRecipient: recipient.selection, template: worker.template, coin: null, sponsored: false,
     });
     const executable = await worker.publisher.prepare(tx, context.request.signal);
+    const prepayment = input.prepay && !row.publication ? {
+      state: "waiting" as const,
+      payment: await dependencies.preparePublication(paymentTransaction(creator, terms.worker, terms.fee_mist)),
+    } : undefined;
     const plan: LaunchPublishPlan = {
       draft_id: row.draftId, version: row.version, deployment_fingerprint: deploymentFingerprint(deployment),
       launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId,
@@ -892,7 +908,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     };
     return context.transaction((social) =>
       saveLaunchPublication(social, context.account!.account_id, row.draftId, row.version, creator, "wallet", "publish_coin",
-        { digest: executable.digest, plan }, worker.replaces, recipient.creatorX, terms),
+        { digest: executable.digest, plan }, worker.replaces, recipient.creatorX, { ...terms, prepayment }),
     { label: "social.launch_post_quantum_publish" });
   }
 
@@ -905,8 +921,11 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     if (!agreed || terms.worker !== agreed.worker || terms.fee_mist !== agreed.fee_mist) throw new SocialRouteError("publish_unavailable");
     const fingerprint = deploymentFingerprint(deployment);
     const prior = row.publication?.steps.publish_coin;
-    if (prior && prior.plan.deployment_fingerprint !== fingerprint) throw new SocialRouteError("publish_unavailable");
     const delivered = row.publication?.postQuantum?.delivery;
+    const compatibleDelivery = delivered && row.publication?.postQuantum?.prepayment?.state === "paid" &&
+      prior?.plan.launchpad_original_package_id === deployment.packages.launchpad.originalPackageId &&
+      prior.plan.core_original_package_id === deployment.packages.core.originalPackageId;
+    if (prior && prior.plan.deployment_fingerprint !== fingerprint && !compatibleDelivery) throw new SocialRouteError("publish_unavailable");
     if (delivered) return launchPostQuantumDeliverySchema.parse(delivered);
     if (!publisher || agreed.worker !== publisher.terms.worker) {
       const handoff = row.publication?.postQuantum?.handoff;
@@ -918,7 +937,52 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       }), { label: "social.launch_post_quantum_delivery" });
     }
     if (!template) throw new SocialRouteError("publish_unavailable");
+    if (row.publication?.postQuantum?.prepayment || (!row.publication && input.prepay)) {
+      return prepaidPublication(context, input, publisher, template);
+    }
+    if (!row.publication && dependencies.requirePrepayment) throw new SocialRouteError("publish_unavailable");
+    return legacyPublication(context, input, publisher, template);
+  }
+
+  async function prepaidPublication(context: Context, input: WorkerPublicationInput, publisher: PostQuantumPublisher, template: MemeTemplate) {
+    const { row, deployment, creator, terms } = input;
     const signal = context.request.signal;
+    const fingerprint = deploymentFingerprint(deployment);
+    if (!input.prepay) throw new SocialRouteError("publish_unavailable");
+    if (!row.publication) await saveWorkerPublication(context, input, { publisher, template, replaces: null });
+    const stored = row.publication ?? (await ownedDraft(context)).publication;
+    const charge = stored?.postQuantum?.prepayment;
+    const pinned = stored?.steps.publish_coin;
+    if (!stored || !charge || !pinned || stored.creator !== creator || pinned.plan.version !== row.version ||
+        pinned.plan.deployment_fingerprint !== fingerprint) throw new SocialRouteError("draft_conflict");
+    const draft = { draftId: row.draftId, accountId: context.account!.account_id, publication: stored };
+    const result = await settlePrepayment(context, draft, publisher, signal);
+    if ("refunded" in result) return result;
+    if ("unpaid" in result) {
+      const paymentPlan: LaunchStepPlan = { digest: charge.payment.digest, plan: { ...pinned.plan,
+        steps: [{ kind: "publish_coin", transaction: charge.payment.transaction }] } };
+      const status = await dependencies.publicationStatus(paymentPlan, creator, null);
+      if (status === "confirmed") throw new SocialRouteError("service_unavailable");
+      const expired = status === "pending" && await publisher.expiredWithoutExecution(charge.payment, signal);
+      if (row.publication) await context.transaction(social => checkPostQuantumAllowance(social, draft.accountId),
+        { label: "social.launch_prepayment_allowance" });
+      const proposed = status === "failed" || expired
+        ? await dependencies.preparePublication(paymentTransaction(creator, terms.worker, terms.fee_mist))
+        : charge.payment;
+      const payment = proposed !== charge.payment || await publisher.expiredWithoutExecution({
+        digest: pinned.digest, transaction: pinned.plan.steps[0].transaction,
+      }, signal) ? (await renewPayment(context, draft, proposed, publisher, signal)).payment : proposed;
+      return { payment, draft_id: row.draftId, version: row.version, worker: terms.worker, fee_mist: terms.fee_mist };
+    }
+    const publication = readWorkerPublication({ deployment, fingerprint, terms, published: result.published });
+    return deliverPostQuantum(context, signal, draft, { publisher, publication, creator, digest: pinned.digest });
+  }
+
+  async function legacyPublication(context: Context, input: WorkerPublicationInput, publisher: PostQuantumPublisher, template: MemeTemplate) {
+    const { row, deployment, creator, terms } = input;
+    const prior = row.publication?.steps.publish_coin;
+    const signal = context.request.signal;
+    const fingerprint = deploymentFingerprint(deployment);
     const priorResult = prior ? await publisher.read(prior.digest, signal) : null;
     const priorExpired = prior && priorResult === null && await publisher.expiredWithoutExecution({
       digest: prior.digest, transaction: prior.plan.steps[0].transaction,
@@ -931,34 +995,10 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const published = priorResult?.$kind === "Transaction" ? priorResult.Transaction :
       await publisher.execute({ digest: saved.digest, transaction: saved.plan.steps[0].transaction }, signal);
     const publication = readWorkerPublication({ deployment, fingerprint, terms, published });
-    return deliverPostQuantum(context, { publisher, publication, creator, digest: saved.digest });
-  }
-
-  async function deliverPostQuantum(context: Context, input: Readonly<{
-    publisher: PostQuantumPublisher;
-    publication: ReturnType<typeof readWorkerPublication>;
-    creator: string;
-    digest: string;
-  }>) {
-    const { publisher, publication, creator, digest } = input;
-    const signal = context.request.signal;
-    const row = await ownedDraft(context);
-    if (row.publication?.postQuantum?.delivery) return launchPostQuantumDeliverySchema.parse(row.publication.postQuantum.delivery);
-    const prior = row.publication?.postQuantum?.handoff;
-    const result = prior ? await publisher.read(prior.digest, signal) : null;
-    const expired = prior && result === null && await publisher.expiredWithoutExecution(prior, signal);
-    const handoff = prior && result?.$kind !== "FailedTransaction" && !expired ? prior :
-      await (async () => {
-        const proposed = await publisher.prepare(workerHandoffTransaction(publication.coin, creator), signal, HANDOFF_GAS_BUDGET);
-        return context.transaction((social) => saveWorkerHandoff(social, {
-          accountId: context.account!.account_id, draftId: row.draftId, publicationDigest: digest, proposed, replaces: prior?.digest ?? null,
-        }), { label: "social.launch_post_quantum_handoff" });
-      })();
-    const effects = result?.$kind === "Transaction" ? result.Transaction : await publisher.execute(handoff, signal);
-    const delivery = readWorkerHandoff(publication, effects, creator);
-    return context.transaction((social) => saveWorkerDelivery(social, {
-      accountId: context.account!.account_id, draftId: row.draftId, publicationDigest: digest, handoffDigest: handoff.digest, delivery,
-    }), { label: "social.launch_post_quantum_delivery" });
+    const stored = (await ownedDraft(context)).publication;
+    if (!stored) throw new SocialRouteError("draft_conflict");
+    return deliverPostQuantum(context, signal, { accountId: context.account!.account_id, draftId: row.draftId, publication: stored },
+      { publisher, publication, creator, digest: saved.digest });
   }
 
   return Object.freeze({
@@ -1136,7 +1176,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const row = await ownedDraft(context);
         if (row.publishedLaunchId !== null) throw new SocialRouteError("draft_published");
         const body = await readJson(context.request, 4 * 1_024);
-        exactKeys(body, ["version", "step", "creator"], ["coin", "fee", "post_quantum"]);
+        exactKeys(body, ["version", "step", "creator"], ["coin", "fee", "post_quantum", "prepay"]);
         const publish = publishRequestOf(body);
         if (versionOf(body.version) !== row.version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, row) } });
         const deployment = dependencies.deployment();
@@ -1148,11 +1188,11 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const draft = storedDraftOf(row.body, current);
         await assertDeployable(deployment, draft, current);
         if (publish.step === "post_quantum") {
-          return context.json(await publishPostQuantum(context, { row, draft, current, deployment, creator, terms: publish.terms }));
+          return context.json(await publishPostQuantum(context, { row, draft, current, deployment, creator, terms: publish.terms, prepay: publish.prepay }));
         }
         const { step, fee: requestedFee } = publish;
         if (step === "publish_coin" && row.publication?.postQuantum) throw new SocialRouteError("draft_published");
-        const postQuantum = row.publication?.postQuantum;
+        const postQuantum = feeAtLaunch(row.publication);
         const fundingRules = withPublishingFee(current, postQuantum);
         const fingerprint = deploymentFingerprint(deployment);
         const fee = row.publication?.creator === creator ? row.publication.fee : requestedFee;

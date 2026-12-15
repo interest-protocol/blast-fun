@@ -30,7 +30,7 @@ export function postQuantumSignerFromEnvironment(environment: Readonly<Record<st
     if (secret) {
       const signer = MLDSA65Keypair.fromSecretKey(secret);
       const terms = launchPostQuantumTermsSchema.safeParse({ worker: signer.toSuiAddress(), fee_mist: fee });
-      if (terms.success) return { signer, terms: terms.data };
+      if (terms.success) return { signer, terms: terms.data, requirePrepayment: environment.LAUNCH_POST_QUANTUM_REQUIRE_PREPAYMENT === "true" };
     }
   } catch {
     // Key parsers can include input in errors. Report only the failure category.
@@ -57,8 +57,9 @@ export function createPostQuantumPublisher(client: SuiGrpcClient, signer: MLDSA6
     read,
     async expiredWithoutExecution(saved: PublisherTransaction, signal: AbortSignal): Promise<boolean> {
       const expiration = Transaction.from(saved.transaction).getData().expiration;
-      if (expiration?.$kind !== "ValidDuring") return false;
-      const { minEpoch, maxEpoch, chain } = expiration.ValidDuring;
+      const window = expiration?.$kind === "Validity" ? expiration.Validity : expiration?.$kind === "ValidDuring" ? expiration.ValidDuring : null;
+      if (!window) return false;
+      const { minEpoch, maxEpoch, chain } = window;
       if (minEpoch == null || maxEpoch == null) return false;
       try {
         const lookup = client.ledgerService.batchGetTransactions({
@@ -130,13 +131,21 @@ type Publication = Readonly<{
 export function readWorkerPublication(input: Publication): LaunchPostQuantumDelivery {
   if (deploymentFingerprint(input.deployment) !== input.fingerprint) throw new SocialRouteError("publish_unavailable");
   const launchpad = launchpadDeployment(input.deployment);
-  const coin = readMemePublication(input.published, launchpad);
-  if (coin.ticket.owner !== input.terms.worker) throw new SocialRouteError("publish_unavailable");
+  return readPinnedPublication(input.published, input.terms, launchpad.originalPackageId, launchpad.core.originalPackageId);
+}
+
+// Delivery is still owed after an upgrade. Only the original package IDs
+// stored on the server when this exact publication was built authenticate it.
+export function readPinnedPublication(published: EffectsTransaction, terms: LaunchPostQuantumTerms,
+  originalPackageId: string, corePackageId: string | undefined): LaunchPostQuantumDelivery {
+  if (!corePackageId) throw new SocialRouteError("publish_unavailable");
+  const coin = readMemePublication(published, { originalPackageId, core: { originalPackageId: corePackageId } });
+  if (coin.ticket.owner !== terms.worker) throw new SocialRouteError("publish_unavailable");
   const ref = (object: { objectId: string; version: string | number; digest: string }) => ({
     object_id: object.objectId, version: String(object.version), digest: object.digest,
   });
   return {
-    launchpad_original_package_id: launchpad.originalPackageId,
+    launchpad_original_package_id: originalPackageId,
     coin: {
       coin_type: coin.memeType,
       ticket: ref(coin.ticket),
