@@ -352,14 +352,21 @@ function LinkNote({ id, launchId, anchor, shown, unavailable }: Readonly<{ id: s
 
 function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
   const { launchId, units, explorer, anchor, pending, compact } = props;
+  const labels = compact ? {
+    column: "Trade", link: "Link to trade", heading: "Trades", subject: "trades", caption: "Trades",
+    state: { subject: "trades", loading: "Loading trades…", empty: "No trades here.", recovery: "Retry to load trades." },
+  } : {
+    column: "Event", link: "Link to event", heading: "Launch activity", subject: "activity", caption: "Launch activity, newest first",
+    state: { subject: "launch activity", loading: "Loading launch activity…", empty: "No completed launch activity yet.", recovery: "Use Refresh activity to try again." },
+  };
   const source = props.activity;
   const activity = compact && source.view ? { ...source, view: { ...source.view, rows: source.view.rows.filter(isActivityTrade) } } : source;
   const link = (position: string) => `/coin/${launchId}?activity=${position}`;
   const columns: DataTableColumn<ActivityRow>[] = [
-    { header: compact ? "Trade" : "Event", cell: eventLabel },
+    { header: labels.column, cell: eventLabel },
     {
       header: "Date",
-      cell: (row) => <DateStamp at={row.timestampMs} href={link(row.position)} className={styles.link} label={compact ? "Link to trade" : "Link to event"} />,
+      cell: (row) => <DateStamp at={row.timestampMs} href={link(row.position)} className={styles.link} label={labels.link} />,
     },
     { header: "Where", cell: sourceLabel },
     { header: "Address", cell: (row) => row.actor ? <WalletAddress address={row.actor} row={row} label="address"><code className={styles.mono}>{shortId(row.actor)}</code></WalletAddress> : <Address address={null} /> },
@@ -368,7 +375,7 @@ function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
   ];
   return (
     <section className={styles.section} aria-labelledby={`${launchId}-launch-activity`}>
-      <h3 className={styles.heading} id={`${launchId}-launch-activity`}>{compact ? "Trades" : "Launch activity"}</h3>
+      <h3 className={styles.heading} id={`${launchId}-launch-activity`}>{labels.heading}</h3>
       {anchor && compact ? <p className={styles.note} id={`${launchId}-activity-link`}>
         {activity.view && !activity.view.rows.some(row => row.position === anchor) && "Linked trade unavailable. "}
         <Link className={styles.link} href={`/coin/${launchId}`} prefetch={false}>Latest trades</Link>
@@ -381,26 +388,23 @@ function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
           unavailable={listDisplay(activity).kind === "unavailable"}
         />
       ) : null}
-      {activity.newer ? <Newer subject={compact ? "trades" : "activity"} onShow={props.onShowNewerActivity} /> : null}
+      {activity.newer ? <Newer subject={labels.subject} onShow={props.onShowNewerActivity} /> : null}
       <DataState
         state={sectionOf(listDisplay(activity))}
-        subject={compact ? "trades" : "launch activity"}
-        loading={compact ? "Loading trades…" : "Loading launch activity…"}
-        empty={compact ? "No trades here." : "No completed launch activity yet."}
-        recovery={compact ? "Retry to load trades." : "Use Refresh activity to try again."}
+        {...labels.state}
       >
         {(view) => (
           <div className={styles.body}>
             {view.rows.length ? (
               <DataTable
-                caption={compact ? "Trades" : "Launch activity, newest first"}
+                caption={labels.caption}
                 columns={columns}
                 rows={view.rows}
                 rowKey={(row) => row.position}
                 rowAnchor={(row) => ({ id: `activity-${row.position}`, current: row.position === anchor })}
               />
             ) : !anchor && <EmptyState compact icon={<SwapIcon />} title="No completed launch activity yet." />}
-            <More view={view} failed={activity.moreFailed} pending={pending === "more-activity"} subject={compact ? "trades" : "activity"} onMore={props.onMoreActivity} />
+            <More view={view} failed={activity.moreFailed} pending={pending === "more-activity"} subject={labels.subject} onMore={props.onMoreActivity} />
           </div>
         )}
       </DataState>
