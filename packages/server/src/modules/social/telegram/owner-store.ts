@@ -21,7 +21,7 @@ const intentSchema = z.strictObject({
   walletId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).refine((value) => !value.startsWith("ai-")),
   walletAddress: address,
   mainAddress: address,
-  amount: z.enum(["0.001", "0.1"]),
+  amount: z.enum(["0.001", "0.01"]),
   slippageBps: z.literal(50),
   output: amount,
   minimum: amount,
@@ -63,16 +63,16 @@ export function createOwnerBuyStore(
   pool: Pool,
   botId: string,
   config: TelegramConfig,
-  autoAmount?: "0.001" | "0.1",
+  autoAmount?: "0.001" | "0.01",
 ) {
   const target = config.ownerBuy;
   const isAuto = autoAmount !== undefined;
   const expectedAmount = autoAmount ?? "0.001";
   // Keep the original web review hash. Auto enrollments use a separate
   // scope per amount, also checked by migration 0203 on the prepared intent.
-  function scopeHash(amount?: "0.001" | "0.1") {
+  function scopeHash(amount?: "0.001" | "0.01") {
     if (!target) return null;
-    if (amount !== undefined && amount !== "0.001" && amount !== "0.1") return null;
+    if (amount !== undefined && amount !== "0.001" && amount !== "0.01") return null;
     if (amount !== undefined && !target.coinType.endsWith("::BLASTY")) return null;
     const scope = amount !== undefined
       ? `sui:mainnet:owner-auto:${amount}:${target.launchId}:${target.coinType}`
@@ -80,7 +80,7 @@ export function createOwnerBuyStore(
     return createHash("sha256").update(scope).digest();
   }
   const targetHash = scopeHash(autoAmount);
-  const receiptHashes = [scopeHash(), scopeHash("0.001"), scopeHash("0.1")];
+  const receiptHashes = [scopeHash(), scopeHash("0.001"), scopeHash("0.01")];
 
   function ownerKeys(link: TelegramLink) {
     if (!targetHash || !config.ownerDid || config.clientId !== botId || config.ownerAccountId !== link.accountId)
@@ -193,7 +193,7 @@ export function createOwnerBuyStore(
       `SELECT b.intent, b.digest ${preparedHistory}
        AND b.intent->>'id' = r.id::text AND b.intent->>'walletAddress' = p.address
        AND ((b.intent->>'amount' = '0.001' AND r.target_hash IN ($7, $8))
-         OR (b.intent->>'amount' = '0.1' AND r.target_hash = $9))
+         OR (b.intent->>'amount' = '0.01' AND r.target_hash = $9))
        AND EXISTS (SELECT 1 FROM ${table} s WHERE s.phase = 'submitted'
          AND s.account_id = r.account_id AND s.id = r.id AND s.digest = b.digest
          AND s.grant_id = r.grant_id AND s.bot_id = r.bot_id AND s.owner_hash = r.owner_hash

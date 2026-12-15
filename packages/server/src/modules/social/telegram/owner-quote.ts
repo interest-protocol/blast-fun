@@ -25,7 +25,7 @@ export function quoteButtons(scope: string, amount: OwnerAmount) {
 
 export function quoteAction(data: string, scope: string) {
   const [action, token, amount, ...rest] = data.split(":");
-  if (rest.length || token !== scope || (amount !== "0.001" && amount !== "0.1")) return;
+  if (rest.length || token !== scope || (amount !== "0.001" && amount !== "0.01")) return;
   if (action !== "wallet" && action !== "quote" && action !== "explain") return;
   return { action, amount } as const;
 }

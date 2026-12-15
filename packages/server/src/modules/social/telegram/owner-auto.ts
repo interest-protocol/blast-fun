@@ -12,7 +12,7 @@ export function matchesAutoBuy(quote: Quote, grant: AutoConfig) {
   const amount = grant.amount ?? "0.001";
   return quote.launchId === grant.launchId && quote.coinType === grant.coinType &&
     quote.amount === amount && quote.slippageBps === 50 &&
-    quote.gasBudgetMist === "50000000" && quote.fee === (amount === "0.1" ? "0.0015 SUI" : "0.000015 SUI");
+    quote.gasBudgetMist === "50000000" && quote.fee === (amount === "0.01" ? "0.00015 SUI" : "0.000015 SUI");
 }
 
 const direct = incoming.options[0].extend({

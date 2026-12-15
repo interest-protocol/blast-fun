@@ -68,7 +68,7 @@ export async function pollTelegramOwner(
   const ownerAccountId = config.ownerAccountId;
   const ownerDid = config.ownerDid;
   const { preview, quote, symbol } = createOwnerBuy(baseUrl, config.ownerBuy);
-  const reviewOnly = `I can quote 0.001 or 0.1 SUI of ${symbol}. No swap sent.`;
+  const reviewOnly = `I can quote 0.001 or 0.01 SUI of ${symbol}. No swap sent.`;
   const bot = telegramTransport(token, signal);
   await bot.check(config);
   const store = createTelegramStore(pool, botId);
@@ -253,7 +253,7 @@ export async function pollTelegramOwner(
     if (intent.kind !== "buy") {
       return { text: help };
     }
-    if ((intent.amount !== "0.001" && intent.amount !== "0.1") ||
+    if ((intent.amount !== "0.001" && intent.amount !== "0.01") ||
         intent.query.toUpperCase() !== symbol.toUpperCase()) return { text: reviewOnly };
 
     // No model, preview, callback or old approval can authorize a different order.

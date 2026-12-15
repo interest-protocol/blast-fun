@@ -30,7 +30,7 @@ ALTER TABLE social_telegram_owner_buy
         AND target_hash = sha256(convert_to(
           '["' || (intent->>'launchId') || '","' || (intent->>'coinType') || '"]', 'UTF8')))
       OR
-      (intent->'amount' IN ('"0.001"'::jsonb, '"0.1"'::jsonb)
+      (intent->'amount' IN ('"0.001"'::jsonb, '"0.01"'::jsonb)
         AND (intent->>'coinType') LIKE '%::BLASTY'
         AND target_hash = sha256(convert_to('sui:mainnet:owner-auto:' || (intent->>'amount') ||
           ':' || (intent->>'launchId') || ':' || (intent->>'coinType'), 'UTF8')))

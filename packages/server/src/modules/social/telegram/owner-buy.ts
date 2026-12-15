@@ -20,7 +20,7 @@ import {
 } from "./execution-review.ts";
 import { createBlastMarket, type Market } from "./market.ts";
 
-export type OwnerAmount = "0.001" | "0.1";
+export type OwnerAmount = "0.001" | "0.01";
 const slippageBps = 50;
 const gasBudgetMist = gasBudget.toString();
 const mainnet = launchpadDeployment(getBlastDeployment("mainnet"));
