@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
 
 import type { DehydratedState } from "@tanstack/react-query";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -78,10 +78,7 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: 
         {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
       </div>
       <div className={styles.wideTree}>
-        {/* Keep the wide layout server-rendered, but let React hydrate a tapped phone row independently. */}
-        <Suspense fallback={null}>
-          {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
-        </Suspense>
+        {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
       </div>
     </div>
   </HomeQuickBuy>;
