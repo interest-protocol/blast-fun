@@ -345,8 +345,7 @@
     --kline-grow: var(--coin-chart-dock-grow, calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px));
   }
 }
-@media (760px < width < 1220px) {
-  /* A sale keeps its dock up to 1220px. Other coins switch to the side ticket earlier. */
+@media (760px < width < 80rem) {
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
     --kline-grow: calc(clamp(180px, 100svh - var(--coin-chart-dock-chrome, 26rem) - .5rem, 428px) - 428px);
   }

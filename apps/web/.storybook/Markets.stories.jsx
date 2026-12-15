@@ -1,3 +1,4 @@
+import { ChartPriceStatus } from "#web/components/launchpad/chart/ChartPriceStatus.tsx";
 import { FeeSummary } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { CoinActivity } from "./CoinActivity.jsx";
@@ -99,6 +100,15 @@ export const Coin = {
         </div>
       </div>
     </div>,
+};
+
+export const CoinPriceRecovery = {
+  args: { state: 'refreshing' },
+  argTypes: { state: { control: 'radio', options: ['refreshing', 'delayed', 'ready'] } },
+  render: ({ state }) => <>
+    <MarketPriceRow coinHeader showCurrency={false} price={state === 'ready' ? <CoinPriceFigure price="0.0000263" tradeId={null} /> : '—'} />
+    <ChartPriceStatus state={state} />
+  </>,
 };
 
 export const CoinActivityTabs = {
