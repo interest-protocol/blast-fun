@@ -382,7 +382,10 @@ export function drawnTag(coord: number, height: number): number {
   return Math.round(Math.max(height * 0.05, Math.min(coord, height * 0.98)));
 }
 
-export function priceMarks(visible: readonly Bar[], close: number | null, y: (value: number) => number | null, height: number): Readonly<{ high: boolean; low: boolean }> {
+export function priceMarks(
+  visible: readonly Bar[], close: number | null, y: (value: number) => number | null, height: number,
+  marked: readonly Pick<Bar, "high" | "low">[] = [],
+): Readonly<{ high: boolean; low: boolean }> {
   if (!visible.length) return { high: false, low: false };
   let high = -Infinity, low = Infinity;
   for (const bar of visible) {
@@ -396,7 +399,12 @@ export function priceMarks(visible: readonly Bar[], close: number | null, y: (va
     const at = y(value);
     return tag !== null && at !== null && Math.abs(at - tag) < PRICE_TAG_PX;
   };
-  return { high: !near(high), low: !near(low) };
+  // A trader marker floats just above or below its candle. On the overview
+  // the readout already reports both extremes, so omit the duplicate at that wick.
+  return {
+    high: !near(high) && !marked.some(bar => bar.high === high),
+    low: !near(low) && !marked.some(bar => bar.low === low),
+  };
 }
 
 /** The axis ticks the current-price tag at `value` covers, by index: placed between the first and last tick, then where it is drawn. */
@@ -407,10 +415,10 @@ export function ticksUnderTag(ticks: readonly Readonly<{ coord: number; value: n
   return ticks.flatMap((tick, index) => Math.abs(tick.coord - coord) < PRICE_TAG_PX ? [index] : []);
 }
 
-/** The ticks with the covered ones' labels blank: their grid lines stay. */
-export function blankTicks<T extends Readonly<{ text: string }>>(ticks: readonly T[], covered: readonly number[]): T[] {
+/** Keep the grid in the space reserved for volume and overlays. Prices cannot be negative. */
+export function blankTicks<T extends Readonly<{ text: string; value: number | string }>>(ticks: readonly T[], covered: readonly number[]): T[] {
   const blank = new Set(covered);
-  return ticks.map((tick, index) => blank.has(index) ? { ...tick, text: "" } : tick);
+  return ticks.map((tick, index) => blank.has(index) || Number(tick.value) < 0 ? { ...tick, text: "" } : tick);
 }
 
 /**
