@@ -923,6 +923,19 @@ The market cap stays in USD.
 | `coin-currency` | Price in USD or SUI | both |
 | `coin-no-rate` | USD unavailable | both |
 
+### RobinhoodPreview
+
+[blocks/coin/RobinhoodPreview.tsx](blocks/coin/RobinhoodPreview.tsx) · examples [blocks/coin/RobinhoodPreview.example.tsx](blocks/coin/RobinhoodPreview.example.tsx) · `/dev/ui#blocks/coin/RobinhoodPreview`
+
+Rehearse a community campaign without connecting a wallet or moving funds.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `robinhood-pending` | Awaiting verified liquidity | both |
+| `robinhood-empty` | Simulate donations | both |
+| `robinhood-final` | Last fraction of a USDC | both |
+| `robinhood-funded` | Simulation funded | both |
+
 ### TradeLevelSettings
 
 [blocks/coin/TradeLevelSettings.tsx](blocks/coin/TradeLevelSettings.tsx) · examples [blocks/coin/TradeLevelSettings.example.tsx](blocks/coin/TradeLevelSettings.example.tsx) · `/dev/ui#blocks/coin/TradeLevelSettings`

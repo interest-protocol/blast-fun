@@ -39,7 +39,7 @@ import { traderProfileKey } from "@blast/core/modules/social/contracts/trader-pr
 import { loadTraderProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { PostFollow } from "#web/components/social/post/PostFollow.tsx";
 import { IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -1371,7 +1371,8 @@ function TradingActivity({ page, coinType, slots, slot, anchored }: Readonly<{
     reserve />;
 }
 
-export function BondingCoinScreen({ page, details, creator = null, verified = false, slots, expected = null, activityAnchored = false }: Readonly<{
+export function BondingCoinScreen({ robinhoodPreview = false, page, details, creator = null, verified = false, slots, expected = null, activityAnchored = false }: Readonly<{
+  robinhoodPreview?: boolean;
   page: CoinPage; details: LaunchPageDetails | null; verified?: boolean; slots: TerminalSlots; expected?: ExpectedDeployment | null;
   creator?: PoolFeeSetup | null;
   /** `?activity=<position>` names a trade: the reader followed a link to it, so open where it is. */
@@ -1403,6 +1404,11 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
             {showMarket && fees}
           </>} />
         <div className={styles.details} id="coin-details" tabIndex={-1}>
+          {robinhoodPreview && (
+            <KitButtonLink href={"/coin/" + page.launchId + "?robinhood=1"} prefetch={false} block size="lg">
+              Expand to Robinhood · Preview
+            </KitButtonLink>
+          )}
           <CoinDetails key={page.launchId} launchId={page.launchId} poolFees={graduated ? creator : null} view={view} graduated={graduated} details={details} />
           {showTheses && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
           {!showMarket && fees}
