@@ -22,7 +22,7 @@ import { createPool, createRuntimePool } from "@blast/core/modules/database/pool
 import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { CREATE_QUOTES, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { CREATOR_CAPS_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
+import { CREATOR_CAPS_PATH, CREATOR_COMMITMENT_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
 import { LAUNCH_CATALOG_QUOTES_CAPABILITY, launchDraftResponseSchema, LAUNCH_COIN_PUBLISHED_CAPABILITY, LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -1776,6 +1776,27 @@ test("a published X assignment recovers after a closed tab and only the assigned
     assert.deepEqual(built, []);
     assert.deepEqual(sponsored, []);
 
+    await admin.query("UPDATE social_accounts SET x_subject=$1 WHERE account_id=$2", [subject, MIRA.id]);
+    await admin.query(`INSERT INTO coins(coin_type,decimals,launcher,pool_key,created_checkpoint,created_at_ms)
+      VALUES ($1,6,$2,$3,1,1000)`, [COIN, KAI.wallet, "blast_curve:" + launchId]);
+    const inbox = (did: string, before = "") => claims.eligibility(
+      request(did, `${ORIGIN}${CREATOR_CAPS_PATH}?inbox=1${before}`), testClient()).then(response =>
+        ok<{ assigned: { launchId: string; coin: string }[] }>(response));
+    assert.deepEqual((await inbox(KAI.did)).assigned, []);
+    const pending = await inbox(MIRA.did);
+    assert.deepEqual(pending.assigned.map(row => [row.launchId, row.coin]), [[launchId, COIN]]);
+    assert.doesNotMatch(JSON.stringify(pending), new RegExp(subject + "|" + toHex(pinned.creator_x_commitment)));
+    assert.deepEqual((await inbox(MIRA.did, "&before=" + launchId)).assigned, []);
+    const peek = () => claims.commitment(request(MIRA.did, `${ORIGIN}${CREATOR_COMMITMENT_PATH}?peek=1`), testClient())
+      .then(response => ok<{ check_assignments: boolean }>(response));
+    assert.equal((await peek()).check_assignments, true);
+    // Graduation changes the coin's current pool. Only the original curve's creation proof can match.
+    await admin.query("UPDATE coins SET pool_key=$2 WHERE coin_type=$1", [COIN, "cetus:" + unrelatedId]);
+    assert.deepEqual((await inbox(MIRA.did)).assigned.map(row => row.launchId), [launchId]);
+    assert.equal((await admin.query("SELECT published_launch_id FROM social_launch_drafts WHERE draft_id=$1", [id])).rows[0].published_launch_id, null);
+    assert.deepEqual(built, []);
+    assert.deepEqual(sponsored, []);
+
     const claim = (did: string, objectId = launchId) => claims.caps(request(did, `${ORIGIN}${CREATOR_CAPS_PATH}`, {
       method: "POST", json: { launch_id: objectId },
     }), testClient());
@@ -1790,6 +1811,10 @@ test("a published X assignment recovers after a closed tab and only the assigned
     const publicDetails = await readLaunchDetails(launchId, database());
     assert.deepEqual(publicDetails?.creatorFeeAssignment, { provider: "x", handleAtAssignment: "Mira" });
     assert.deepEqual(publicDetails?.links, [{ label: "X", url: "https://x.com/PipCoin" }]);
+    assert.equal((await inbox(MIRA.did)).assigned.length, 1);
+    await admin.query("UPDATE coins SET creator=$2 WHERE coin_type=$1", [COIN, MIRA.wallet]);
+    assert.equal((await peek()).check_assignments, false);
+    assert.deepEqual((await inbox(MIRA.did)).assigned, []);
     assert.doesNotMatch(JSON.stringify(publicDetails), new RegExp(subject));
     await refusal(await claim(KAI.did), 403, "not_creator_recipient");
     assert.deepEqual(built, [MIRA.wallet]);

@@ -99,6 +99,10 @@ function harness(options: Options = {}) {
   const signed: Uint8Array[] = [];
   const query = async (text: string, values: readonly unknown[] = []) => {
     const assignment = options.xAssignment;
+    if (text.includes("d.creator_x_subject") && assignment) return rows([{
+      launch_id: assignment.launchId, creator_x_subject: assignment.subject, creator_x_commitment: Buffer.from(assignment.commitment),
+      coin_type: MEME, symbol: "MEME", logo_url: null,
+    }]);
     if (text.includes("AS recipients") && assignment && assignment.launchId === values[0]) {
       return rows([{
         published_launch_id: assignment.launchId,
@@ -169,6 +173,10 @@ function harness(options: Options = {}) {
     signed,
     commitment: (as: "embedded" | "session" | "none" = "embedded") =>
       routes.commitment(new Request(`${ORIGIN}${CREATOR_COMMITMENT_PATH}`, { headers: { origin: ORIGIN, ...auth(as) } }), testClient()),
+    peek: (as: "embedded" | "session" = "embedded") =>
+      routes.commitment(new Request(`${ORIGIN}${CREATOR_COMMITMENT_PATH}?peek=1`, { headers: { origin: ORIGIN, ...auth(as) } }), testClient()),
+    inbox: (query = "inbox=1", as: "embedded" | "session" | "none" = "embedded") =>
+      routes.eligibility(new Request(`${ORIGIN}${CREATOR_CAPS_PATH}?${query}`, { headers: { origin: ORIGIN, ...auth(as) } }), testClient()),
     eligibility: () => routes.eligibility(new Request(`${ORIGIN}${CREATOR_CAPS_PATH}?launch_id=${LAUNCH_ID}`, {
       headers: { origin: ORIGIN, ...auth("embedded") },
     }), testClient()),
@@ -387,4 +395,25 @@ test("the signer reads a Sui Ed25519 private key, stays off while unset, and ref
       /^Error: CREATOR_CLAIM_SIGNER_KEY must be a Sui Ed25519 private key\.$/,
     );
   }
+});
+
+test("the private inbox checks the live X link, assignment and current recipient without minting, signing or sponsoring", async () => {
+  const assigned = { launchId: LAUNCH_ID, commitment: OWN, subject: X_RECIPIENT };
+  const options = { xAssignment: assigned, stored: null, linkedXSubject: async () => X_RECIPIENT };
+  const h = harness(options);
+  const empty = { assigned: [], next: null };
+  assert.deepEqual(await (await h.peek()).json(), { account_commitment: null, check_assignments: true });
+  assert.deepEqual(await (await h.peek("session")).json(), { account_commitment: null, check_assignments: false });
+  const res = await h.inbox();
+  assert.match(res.headers.get("cache-control") ?? "", /no-store/);
+  assert.deepEqual(await res.json(), { ...empty, assigned: [{ launchId: LAUNCH_ID, symbol: "MEME", coin: MEME, iconUrl: null }] });
+  assert.deepEqual(await (await h.inbox("inbox=1", "session")).json(), empty);
+  await assertError(await h.inbox("inbox=1", "none"), "unauthorized");
+  for (const query of ["inbox=1&before=x", "inbox=1&inbox=1", "inbox=1&launch_id=" + LAUNCH_ID]) {
+    await assertError(await h.inbox(query), "invalid_request");
+  }
+  for (const override of [{ linkedXSubject: async () => "another" }, { recipient: null }, { xAssignment: { ...assigned, commitment: OTHER } }]) {
+    assert.deepEqual(await (await harness({ ...options, ...override }).inbox()).json(), empty);
+  }
+  assert.deepEqual([h.minted, h.built, h.signed, h.sponsored], [[], [], [], []]);
 });
