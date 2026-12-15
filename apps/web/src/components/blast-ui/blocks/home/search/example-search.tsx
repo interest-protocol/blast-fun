@@ -41,7 +41,7 @@ const [, TRENDING, PEOPLE, POSTS] = BOARD_GROUPS;
 
 /** The board's panel after typing "sto" (All). */
 export const BOARD_TYPED: readonly SearchPanelGroup[] = [
-  { id: "coins", title: "Coins", rows: [TRENDING!.rows[1]!] },
+  { id: "coins", title: "Coins", rows: [{ ...TRENDING!.rows[1]!, verifiedCommunity: true }] },
   { id: "people", title: "People", rows: [PEOPLE!.rows[0]!] },
   { id: "posts", title: "Posts", rows: POSTS!.rows.slice(0, 2) },
 ];

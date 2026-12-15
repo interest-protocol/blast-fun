@@ -1,6 +1,7 @@
 "use client";
 
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { CoinVerifiedMark } from "../../../CoinVerifiedMark.tsx";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -36,6 +37,7 @@ export type SearchPanelRow = Readonly<{
   face: SearchRowFace;
   name: string;
   sub: string;
+  verifiedCommunity?: boolean;
   /** The whole row read out ("Snowball, SNOW, market cap $52.1K, +8.1%"). */
   label: string;
   /** A coin's right column: its market cap (or price) and 24 h move, either may be missing. */
@@ -124,12 +126,12 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
             {group.rows.map((row) => {
               const index = n++;
               return (
-                <Link aria-label={row.label} aria-selected={index === active} className="sr-r" href={row.href} id={searchOptionId(listId, index)}
+                <Link aria-label={row.verifiedCommunity ? `${row.label}, Verified community` : row.label} aria-selected={index === active} className="sr-r" href={row.href} id={searchOptionId(listId, index)}
                   key={`${group.id}:${row.key}`} ref={index === active ? scrollToOption : undefined} role="option" tabIndex={-1}
                   onClick={(event) => onOpen(row, event)}
                   onPointerMove={() => { if (index !== active) onActive(index); }}>
                   <Face face={row.face} />
-                  <span className="sr-m"><b className="sr-n">{row.name}</b><span className="sr-s">{row.sub}</span></span>
+                  <span className="sr-m"><b className="sr-n">{row.name}{row.verifiedCommunity && <> <CoinVerifiedMark community size="sm" /></>}</b><span className="sr-s">{row.sub}</span></span>
                   {row.figures ? (
                     <span className="sr-v num">
                       <span>{row.figures.value}</span>

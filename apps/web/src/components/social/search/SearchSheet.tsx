@@ -30,7 +30,6 @@ import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import { PHASE_LABEL } from "@blast/core/modules/presale/presentation.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { normalizeSearchQuery, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
@@ -53,6 +52,7 @@ import {
   searchEmptyTitle,
   searchGroups,
   searchHref,
+  isVerifiedCommunity,
   type SearchCoin,
   type SearchGroup,
   type SearchRow,
@@ -138,16 +138,11 @@ function coinSearchDetails(coin: SearchCoin) {
   return coin.price === null ? coin.symbol : `${coin.symbol} · ${px(coin.price)}`;
 }
 
-function coinVerifiedCommunity(coin: SearchCoin) {
-  const poolCoin = coin.coinType ? indexedPoolCoin(coin.coinType) : undefined;
-  return poolCoin && "verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity;
-}
-
 function postQuantumCoinOptionLabel(coin: SearchCoin) {
   return [
     coin.name,
     coinSearchDetails(coin),
-    coinVerifiedCommunity(coin) ? "Verified community" : coin.verifiedTeam ? COIN_VERIFIED_LABEL : null,
+    isVerifiedCommunity(coin.coinType) ? "Verified community" : coin.verifiedTeam ? COIN_VERIFIED_LABEL : null,
     COIN_POST_QUANTUM_LABEL,
     coin.changePct === null ? null : signPct(coin.changePct),
   ].filter(Boolean).join(", ");
@@ -164,7 +159,7 @@ function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
       <span className={styles.t}>
         <b>
           <span className="nm">{coin.name}</span>
-          <CoinIdentityMarks coinName={coin.name} verified={coin.verifiedTeam} community={coinVerifiedCommunity(coin)} postQuantum={coin.postQuantum} />
+          <CoinIdentityMarks coinName={coin.name} verified={coin.verifiedTeam} community={isVerifiedCommunity(coin.coinType)} postQuantum={coin.postQuantum} />
         </b>
         <span>{coinSearchDetails(coin)}</span>
       </span>

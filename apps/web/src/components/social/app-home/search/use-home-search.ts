@@ -114,7 +114,7 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
     () => (wantCoins ? listedCoins(coinQuery, read.coins).filter((coin) => !onHome.has(coin.coinType)) : []),
     [wantCoins, coinQuery, read.coins, onHome],
   );
-  const prices = useQueries({ queries: listed.map((coin) => ({ ...priceQuery({ ...coinPriceAsk(coin), window: "24h" }), enabled: open })) }, queries);
+  const prices = useQueries({ queries: listed.map((coin) => ({ ...priceQuery({ ...coinPriceAsk(coin), window: "24h" }), enabled: open && settled })) }, queries);
   const priced = pricedCoins(listed, prices.map((price) => price.data));
   const foundRows = searchGroups("x", null, [], null, priced).flatMap((group) => group.rows)
     .flatMap((row) => (row.kind === "coin" && row.href ? [listedCoinRow(row.coin, row.href)] : []));
