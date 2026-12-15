@@ -382,8 +382,10 @@ export function drawnTag(coord: number, height: number): number {
   return Math.round(Math.max(height * 0.05, Math.min(coord, height * 0.98)));
 }
 
-export function priceMarks(visible: readonly Bar[], close: number | null, y: (value: number) => number | null, height: number): Readonly<{ high: boolean; low: boolean }> {
-  if (!visible.length) return { high: false, low: false };
+export function priceMarks(visible: readonly Bar[], close: number | null, y: (value: number) => number | null, height: number, summaryWithMarkers = false): Readonly<{ high: boolean; low: boolean }> {
+  // Trader stacks can cover a neighbouring candle's annotation too. Keep
+  // both values in the summary and leave the plot to the markers in that case.
+  if (summaryWithMarkers || !visible.length) return { high: false, low: false };
   let high = -Infinity, low = Infinity;
   for (const bar of visible) {
     high = Math.max(high, bar.high);
@@ -407,10 +409,10 @@ export function ticksUnderTag(ticks: readonly Readonly<{ coord: number; value: n
   return ticks.flatMap((tick, index) => Math.abs(tick.coord - coord) < PRICE_TAG_PX ? [index] : []);
 }
 
-/** The ticks with the covered ones' labels blank: their grid lines stay. */
-export function blankTicks<T extends Readonly<{ text: string }>>(ticks: readonly T[], covered: readonly number[]): T[] {
+/** Keep the grid in the space reserved for volume and overlays. Prices cannot be negative. */
+export function blankTicks<T extends Readonly<{ text: string; value: number | string }>>(ticks: readonly T[], covered: readonly number[]): T[] {
   const blank = new Set(covered);
-  return ticks.map((tick, index) => blank.has(index) ? { ...tick, text: "" } : tick);
+  return ticks.map((tick, index) => blank.has(index) || Number(tick.value) < 0 ? { ...tick, text: "" } : tick);
 }
 
 /**

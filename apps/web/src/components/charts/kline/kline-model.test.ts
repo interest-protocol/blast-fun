@@ -177,6 +177,20 @@ test("a quiet coin's price axis spans 2% of its level, never ten-dollar steps on
   assert.deepEqual(steadyAxisRange(wide), wide, "a range that moved is kept");
 });
 
+test("price padding keeps its grid without negative market caps", () => {
+  const ticks = ["-8000", 0, 8000, 16000].map(value => ({ value, text: String(value) }));
+  assert.deepEqual(blankTicks(ticks, [2]).map(tick => tick.text), ["", "0", "", "16000"]);
+});
+
+test("an overview keeps trader markers clear of duplicate high and low labels", () => {
+  const peak = bar(T0, 3100, 31151, 3000, 4100);
+  const trough = bar(T0 + MINUTE, 4100, 4200, 2096, 3400);
+  const bars = [peak, trough];
+  const y = (value: number) => 400 - value / 100;
+  assert.deepEqual(priceMarks(bars, null, y, 400, true), { high: false, low: false }, "a stack may overlap a neighbouring candle too");
+  assert.deepEqual(priceMarks(bars, null, y, 400, false), { high: true, low: true }, "inspection restores labels");
+});
+
 test("the current-price tag covers no axis label and no high or low mark", () => {
   const ticks = [25_100, 25_200, 25_300, 25_400].map((value, index) => ({ coord: 300 - index * 40, value, text: String(value) }));
   const covered = ticksUnderTag(ticks, 25_210, 320);
