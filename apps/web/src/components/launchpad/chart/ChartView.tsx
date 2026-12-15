@@ -26,7 +26,8 @@ import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useLaunchWallet, useWalletTrades } from "../activity/wallet-trades";
 import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
-import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference } from "./chart-preferences";
@@ -784,16 +785,22 @@ function CompactChartFrame({ head, notices, timing, footer, children }: Readonly
   </div>;
 }
 
-/** Fit the plot and its controls above the phone's trade bar, whose height varies by page. */
+const stackedTicket = mediaStore("(width < 61.25rem)");
+const stackedSale = mediaStore("(width < 1220px)");
+
+/** Measure the trade bar on phones and on tablets that stack the ticket. */
 function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: RefObject<HTMLDivElement | null>, plot: RefObject<HTMLDivElement | null>) {
   const phone = usePhoneLayout();
+  const stacked = useSyncExternalStore(stackedTicket.subscribe, stackedTicket.snapshot, () => false);
+  const saleStacked = useSyncExternalStore(stackedSale.subscribe, stackedSale.snapshot, () => false);
   // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- Both observers disconnect and the resize listener is removed below; nested dock attachment uses the same owned observer.
   useLayoutEffect(() => {
     const frame = chart.current;
     const toolbar = controls.current;
     const stage = plot.current;
     const page = frame?.closest("[data-coin-page]");
-    if (!phone || !frame || !toolbar || !stage || !page) return;
+    if (!frame || !toolbar || !stage || !page) return;
+    if (!phone && !(page.hasAttribute("data-sale-page") ? saleStacked : stacked)) return;
     let dock: HTMLElement | null = null;
 
     const property = "--coin-chart-dock-chrome";
@@ -850,7 +857,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
       window.removeEventListener("resize", measure);
       frame.style.removeProperty(property);
     };
-  }, [chart, controls, phone, plot]);
+  }, [chart, controls, phone, plot, saleStacked, stacked]);
 }
 
 /** Hold the compact plot's space before its pool is known. */

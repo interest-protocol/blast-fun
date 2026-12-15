@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderLead } from "#web/components/blast-ui/header-extras.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
@@ -139,10 +140,11 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
   const origin = useListOrigin(`${route}?${search?.toString() ?? ""}`);
   const url = useSyncExternalStore(subscribeNavigationUrl, navigationUrl, serverNavigationUrl);
   const back = contextualBack(url, origin, listed ? GRADUATED_BACK : PRESALES_BACK);
-  return (
+  const bar = (
     <div className={cx("backbar")} data-page-head="">
       <Link
         href={back.href}
+        aria-label={back.label}
         onClick={(event) => {
           if (!back.history || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
           event.preventDefault();
@@ -151,10 +153,11 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
 
       >
         <PreviousIcon />
-        {back.label}
+        <span>{back.label}</span>
       </Link>
     </div>
   );
+  return listed ? <><HeaderLead>{bar}</HeaderLead>{bar}</> : bar;
 }
 
 function FollowSale({ detail, compact }: Readonly<{ detail: SocialPresaleDetail; compact: boolean }>) {
@@ -1169,15 +1172,15 @@ function tradeCoinOf(sale: SocialPresaleDetail["presale"]) {
   };
 }
 
-/** The narrow-screen trade bar (the Mobile board): Sell beside Buy, each opening the shared trading sheet on its side. */
+/** The narrow-screen trade bar (the Mobile board): Buy beside Sell, each opening the shared trading sheet on its side. */
 function TradingBar({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const run = useShellActions();
   const sale = detail.presale;
   if (!tradesInApp(sale.venue)) return null;
   const open = (side: "buy" | "sell") => run("openTrade", encodeTradeAction({ side, coin: tradeCoinOf(sale) }));
   return <div className={cx("m-commitbar onSale trading-entry")} data-coin-trade-dock="">
+    <Button onClick={() => open("buy")} size="lg" variant="primary">Buy</Button>
     <Button onClick={() => open("sell")} size="lg">Sell</Button>
-    <Button onClick={() => open("buy")} size="lg" variant="primary">Buy {sale.symbol.replace(/^\$/, "")}</Button>
   </div>;
 }
 

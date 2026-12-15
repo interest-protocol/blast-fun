@@ -57,8 +57,12 @@ test("boards: the flush rail takes 64px, the right column 300px (Home's 220px) a
   has(find(shell, ".shell[data-home]"), "--aside: 220px;");
   // Proportional scale: the column keeps the board's width at every desktop size, so no wide-screen override is left.
   assert.ok(!base.some((rule) => rule.media === "(min-width: 1680px)" && /--aside/.test(rule.body)));
-  // Nothing in the shell still carries an old column (344/368/396/420) or a width derived from it.
-  for (const file of ["./blast-ui.css", "./AppShell.module.css"]) assert.doesNotMatch(read(file), /\b(344|368|396|420|375\.6)px\b/, file);
+  // The graduated sale uses the coin ticket. Keep that width out of the ordinary board columns.
+  const ticket = "grid-template-columns: var(--rail) minmax(0, 1fr) 344px var(--home-gutter-right);";
+  has(find(shell, ".shell.shell:has(:global([data-sale-page][data-coin-page]))", "(min-width: 1220px)"), ticket);
+  const oldColumns = /\b(344|368|396|420|375\.6)px\b/;
+  assert.doesNotMatch(read("./blast-ui.css"), oldColumns);
+  assert.doesNotMatch(read("./AppShell.module.css").replace(ticket, ""), oldColumns);
   // The column itself and its content take the token.
   has(find(shell, ".asideFull"), "width: var(--aside);");
   // The shell spaces the column's cards 16px apart (the Portfolio and Profile boards); pages pass their cards without a wrapper.

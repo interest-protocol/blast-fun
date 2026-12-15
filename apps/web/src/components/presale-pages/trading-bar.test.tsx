@@ -31,18 +31,18 @@ test("traded presales show a shortened address beside the creator", () => {
 });
 
 for (const signedIn of [true, false]) {
-  test(`a ${signedIn ? "signed-in reader" : "visitor"} has one trade bar (Sell beside Buy, the Mobile board) even without a market price`, () => {
+  test(`a ${signedIn ? "signed-in reader" : "visitor"} has one trade bar (Buy beside Sell, the Mobile board) even without a market price`, () => {
     const html = page(signedIn, { ...KSTL, presale: { ...KSTL.presale, price_usd: null, multiple: null } });
     const bar = html.match(/<div class="m-commitbar onSale trading-entry" data-coin-trade-dock="">(.*?)<\/div>/)?.[1] ?? "";
-    assert.deepEqual([...bar.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((match) => match[1]), ["Sell", "Buy KSTL"]);
+    assert.deepEqual([...bar.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((match) => match[1]), ["Buy", "Sell"]);
     assert.equal((html.match(/class="m-commitbar onSale trading-entry"/g) ?? []).length, 1);
     assert.doesNotMatch(html, /data-side="buy"|data-side="sell"/);
   });
 }
 
 test("the trade bar follows the app's supported venues", () => {
-  for (const venue of ["cetus", "bluefin", "aftermath"]) assert.match(page(false, { ...KSTL, presale: { ...KSTL.presale, venue } }), />Buy KSTL<\/button>/);
-  assert.doesNotMatch(page(false, { ...KSTL, presale: { ...KSTL.presale, venue: "unknown" } }), />Buy KSTL<\/button>|trading-entry/);
+  for (const venue of ["cetus", "bluefin", "aftermath"]) assert.match(page(false, { ...KSTL, presale: { ...KSTL.presale, venue } }), />Buy<\/button>/);
+  assert.doesNotMatch(page(false, { ...KSTL, presale: { ...KSTL.presale, venue: "unknown" } }), />Buy<\/button>|trading-entry/);
 });
 
 test("R3-34-AC-6: the open bar names its target and commitment action; pending and ended bars retain their actions", () => {

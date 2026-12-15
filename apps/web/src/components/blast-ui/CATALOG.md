@@ -276,6 +276,7 @@ Home's Wallets menu with sample rows (catalog only): the same rows and controls 
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `header-extras-coin` | Coin back link in the header | desktop |
 | `header-extras-home` | Home keyboard shortcuts in the rail | desktop |
 
 ### AvatarBall

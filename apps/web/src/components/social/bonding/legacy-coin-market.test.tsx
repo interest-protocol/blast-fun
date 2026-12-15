@@ -51,8 +51,11 @@ test("a V1 coin opens its shared chart on market cap while circulating supply lo
     price_usd: "2", price_as_of_ms: now, price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
   }));
   const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
   const root = createRoot(container);
   t.after(async () => {
+    container.remove();
     market.resolve();
     await act(async () => root.unmount());
     window.localStorage.removeItem("blast.coin-chart.unit");
@@ -65,9 +68,13 @@ test("a V1 coin opens its shared chart on market cap while circulating supply lo
   assert.equal(heading(), "Market cap");
   assert.equal(container.querySelector("[data-kline-plot]"), null);
   await act(async () => market.resolve());
-  const unit = () => container.querySelector('[aria-label="Chart unit"]');
+  const unit = () => document.querySelector('[aria-label="Chart unit"]');
   // 750 circulating coins at $2 each. Total supply would yield $2,000.
   await waitFor(() => container.querySelector('[class*="marketPrice"] strong')?.textContent === "$1.5K", "the circulating market cap");
+  const filters = container.querySelector<HTMLButtonElement>('[aria-label^="Chart range and interval"]');
+  assert.ok(filters);
+  await act(async () => filters.click());
+  await waitFor(unit, "chart unit picker", 2000);
   assert.equal(unit()?.querySelector('[role="radio"][aria-checked="true"]')?.textContent, "MCap");
   assert.match(container.querySelector("[data-kline-plot]")?.getAttribute("aria-label") ?? "", /market cap in USD/);
   const price = [...unit()?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []].find((button) => button.textContent === "Price");
@@ -930,6 +937,8 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   const change = () => container.querySelector<HTMLElement>('[class*="priceChange"]:not([data-held])');
   await waitFor(() => change()?.textContent?.includes("24h"), "the 24h move");
   assert.equal(change()?.getAttribute("data-direction"), "up");
+  const daily = container.querySelector('[data-return-window="24h"]');
+  assert.equal(daily?.textContent, "1D" + change()?.textContent?.split(" ")[0]);
   // What the data has: the launch date and the type. The creator is not in any read: nothing drawn for it.
   // A pool coin's date is its package's publish time: when the coin was created.
   assert.match(container.querySelector('[class*="createdDate"]')?.textContent ?? "", /^Created .*Mar.*24/);

@@ -65,7 +65,7 @@ test("closing mobile V1 Trade discards the pending quote and retains the draft",
   )));
   const dialog = () => document.querySelector('[role="dialog"]');
   const open = async () => {
-    const button = [...container.querySelectorAll("button")].find((each) => each.textContent === "Trade");
+    const button = [...container.querySelectorAll("button")].find((each) => each.textContent === "Buy");
     assert.ok(button);
     await act(async () => button.click());
     await act(async () => animations.finishAll());

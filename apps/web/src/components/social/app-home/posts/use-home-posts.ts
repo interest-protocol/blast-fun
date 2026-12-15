@@ -19,7 +19,6 @@ import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 import { quickBuyLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { CurveSignal, PostHandlers } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { newPostsWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
-import type { PostsSort } from "#web/components/blast-ui/blocks/home/posts/PostsPanel.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -191,7 +190,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
   const store = useViewerStateStore();
   useSyncExternalStore(store?.subscribe ?? subscribeNothing, () => store?.version() ?? 0, () => 0);
 
-  const [sort, setSort] = useState<PostsSort>("signals");
+  const { postsSort: sort, setPostsSort: setSort } = home;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const [shared, setShared] = useState<string | null>(null);

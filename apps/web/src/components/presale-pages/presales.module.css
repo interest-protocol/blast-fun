@@ -195,7 +195,7 @@
 :global([data-blast-ui]) .terms dt { color: var(--muted); }
 :global([data-blast-ui]) .terms dd { min-width: 0; margin: 0px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .m-commitbar { display: none; }
-@media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar { position: sticky; bottom: 0.8125rem; z-index: 35; margin-top: 0.8125rem; display: flex; align-items: center; gap: 0.8125rem; padding: 0.625rem 0.625rem 0.625rem 1.125rem; border-radius: var(--r-md); background: var(--glass-card); backdrop-filter: saturate(180%) blur(1.5rem); box-shadow: var(--sh-pop); } }
+@media (width < 1220px) { :global([data-blast-ui]) .m-commitbar { position: sticky; bottom: 0.8125rem; z-index: 35; margin-top: 0.8125rem; display: flex; align-items: center; gap: 0.8125rem; padding: 0.625rem 0.625rem 0.625rem 1.125rem; border-radius: var(--r-md); background: var(--glass-card); backdrop-filter: saturate(180%) blur(1.5rem); box-shadow: var(--sh-pop); } }
 @media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar .t { flex: 1 1 0%; display: flex; flex-direction: column; line-height: 1.3; } }
 @media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar .t b { font-size: 0.9375rem; font-weight: 700; } }
 @media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar .t span { font-size: 0.75rem; color: var(--muted); } }
@@ -569,6 +569,8 @@
 :global([data-blast-ui]) .coin-page .sale-head { gap: 0; margin-bottom: 0; padding-top: 0.75rem; }
 /* On wide screens the Sale board's head spans the page and the right column, which starts beside the main card. */
 @media (min-width: 1220px) { :global([data-blast-ui]) .sale-page:not(.coin-page) .sale-head { margin-right: calc(-1 * (var(--gap) + var(--aside))); } }
+@media (width > 760px) { :global([data-blast-ui]) .coin-page .sale-head .backbar { display: none; } }
+:global([data-blast-ui]) header .backbar { margin: 0; }
 :global([data-blast-ui]) .sale-head .backbar { height: auto; margin: 0; }
 :global([data-blast-ui]) .sale-head .backbar a { height: 2rem; padding: 0; gap: 0.25rem; border-radius: var(--r-inner); color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
 :global([data-blast-ui]) .sale-head .backbar a svg { width: 1rem; height: 1rem; }
@@ -715,13 +717,22 @@
 }
 /* The Coin board's column cards are 18px inside. */
 :global(#aside) .sale-card { padding: 1.125rem; }
-/* The phone and tablet trade bar: Sell beside Buy, 1:2. */
-@media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar.trading-entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 0.625rem; padding: 0.625rem; } }
+/* Graduated sales keep the same two equal actions as listed coins. */
+@media (width < 1220px) { :global([data-blast-ui]) .m-commitbar.trading-entry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding: 0; } }
 
 @media (max-width: 760px) {
   :global([data-blast-ui]) .sale-head { padding-top: 0.375rem; }
-  /* Keep the 24h move below the chart controls clear of Sell and Buy as it loads. */
-  :global([data-blast-ui]) .coin-page [data-sale-market] { --coin-chart-dock-gap: 2rem; }
+  /* Keep the contextual link and identity on one row above the chart. */
+  :global([data-blast-ui]) .coin-page .sale-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    margin-inline: -.75rem;
+  }
+  :global([data-blast-ui]) .coin-page .sale-head .backbar a { width: 2.75rem; height: 2.75rem; justify-content: center; }
+  :global([data-blast-ui]) .coin-page .sale-head .backbar a span { display: none; }
+  :global([data-blast-ui]) .coin-page .sale-head .backbar a svg { width: 1.25rem; height: 1.25rem; }
+  :global([data-blast-ui]) .coin-page .sale-actions-compact { flex-wrap: nowrap; }
   :global([data-blast-ui]) .sale-cover-art { aspect-ratio: 4 / 1; border-radius: var(--r-md); }
   :global([data-blast-ui]) .sale-cover > :global([data-artwork-size]) { left: 1rem; bottom: -1.75rem; width: 3.5rem; height: 3.5rem; border-radius: 1.0625rem; box-shadow: 0 0 0 0.25rem var(--bg); }
   :global([data-blast-ui]) .sale-id { padding-left: 0; padding-top: 1.5rem; align-items: flex-start; }
@@ -769,8 +780,8 @@
     --control-action-inset: var(--control-shadow);
   }
 }
-@media (max-width: 360px) {
-  :global([data-blast-ui]) .coin-page .sale-head { padding-top: .375rem; }
+@media (max-width: 430px) {
+  :global([data-blast-ui]) .coin-page .sale-head { padding-top: 0; }
   :global([data-blast-ui]) .sale-actions-compact { flex-wrap: nowrap; gap: .25rem; }
   :global([data-blast-ui]) .sale-actions-compact .follow-compact {
     --control-height: max(44px, 2.75rem);

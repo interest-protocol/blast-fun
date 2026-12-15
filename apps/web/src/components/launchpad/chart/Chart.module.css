@@ -345,12 +345,18 @@
     --kline-grow: var(--coin-chart-dock-grow, calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px));
   }
 }
+@media (760px < width < 1220px) {
+  /* A sale keeps its dock up to 1220px. Other coins switch to the side ticket earlier. */
+  :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
+    --kline-grow: calc(clamp(180px, 100svh - var(--coin-chart-dock-chrome, 26rem) - .5rem, 428px) - 428px);
+  }
+}
 @media (max-width: 760px) {
   /* On short phones keep the two-line return tiles above the fixed Trade dock. */
   .chart[data-compact-chart]:has([data-coin-returns]) { --coin-plot-min: 128px; }
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
     /* Show the first row of market figures above Trade when height permits. */
-    --coin-chart-dock-gap: clamp(.5rem, 100svh - 850px, 4.5rem);
+    --coin-chart-dock-gap: clamp(.5rem, 100svh - 720px, 4.5rem);
     /* Reserve an initial height before the trade bar and preceding rows are measured. */
     --coin-chart-dock-chrome: calc(24.5rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
   }
@@ -401,13 +407,13 @@
    full plot width so candle density is based on the actual drawing area. */
 @media (min-width: 761px) {
   @container (width >= 46rem) {
-    :global([data-bonding-coin]) .chartHost:has([data-range-tools]) { margin-block-start: -4rem; }
+    :global([data-coin-page]) .chartHost:has([data-range-tools]) { margin-block-start: -4rem; }
   }
-  :global([data-bonding-coin]) .compactHead:has([data-range-tools]) {
+  :global([data-coin-page]) .compactHead:has([data-range-tools]) {
     justify-content: flex-end;
     min-block-size: 3.5rem;
   }
-  :global([data-bonding-coin]) .compactTools[data-range-tools] {
+  :global([data-coin-page]) .compactTools[data-range-tools] {
     flex: 0 1 auto;
     gap: .25rem;
     align-items: center;

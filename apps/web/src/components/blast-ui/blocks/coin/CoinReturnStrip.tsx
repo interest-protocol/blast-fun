@@ -33,7 +33,7 @@ export function CoinReturnStrip({ active, onRange }: Readonly<{
         title={`${name} · ${label}`} onClick={() => {
           if (!selected) onRange(range);
         }}>
-        <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>
+        {(amountsHidden || bps !== undefined) && <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>}
       </MetricButton>;
     })}
   </div>;

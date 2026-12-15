@@ -52,6 +52,7 @@ import { ChartCard, CoinCapFigure, CoinPriceFigure, MarketOverview, MarketPriceR
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
+import { CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { statsAfterRead, useLiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
@@ -520,10 +521,9 @@ function PooledSaleChart({ sale, market, pool, extras, activity }: Readonly<{
   const read = usePresalePoolRead(pool);
   const uncharted = <EmptyState icon={<ChartLineIcon />} title="No price history for this pool yet">The chart starts with the first recorded swap.</EmptyState>;
   const frame = (chart: ReactNode) => (
-    <div className={coinStyles.market} data-sale-market="">
-      <ChartCard head={<PresaleMarketPrice market={market} move={extras.move} activity={activity} />}
-        foot={<PresaleMarketMove market={market} move={extras.move} />}>{chart}</ChartCard>
-    </div>
+    <SaleChartCard market={market} move={extras.move} activity={activity} showCurrency={!poolKey || chart === uncharted}>
+      {chart}
+    </SaleChartCard>
   );
   return <CoinPriceCurrencyProvider quoteType={market.quote.type} quoteSymbol={market.quote.symbol}>
     <ChartMarketCapSupply value={market.supply && { atoms: market.supply.circulating, decimals: market.decimals }}>
@@ -580,7 +580,7 @@ function usePresaleHeadline(market: HomeCoinMarket, move: PriceMove | null | und
   const cap = caps != null || leads;
   const waiting = (last == null && (prices.usd || cap)) || (caps == null && currency?.reading === true);
   const change = presaleChange(market, dayMove, last, prices.usd, cap, waiting);
-  return { currency, live, last, prices, caps, leads, priceEmpty: read?.price === null, change };
+  return { currency, live, last, prices, caps, leads, priceEmpty: read?.price === null, change, dayMove };
 }
 
 /** Hold the slot only if this pool's chart can deliver a move. A known move can sit beside a dashed cap. */
@@ -592,8 +592,28 @@ function presaleChange(market: HomeCoinMarket, move: PriceMove | null | undefine
   return waiting && movable && chartedPoolKey(market.pool) !== null ? undefined : null;
 }
 
-function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null; activity: ReactNode }>) {
-  const { currency, live, last, prices, caps, leads, priceEmpty, change } = usePresaleHeadline(market, move);
+type SaleHeadline = ReturnType<typeof usePresaleHeadline>;
+
+function SaleChartCard({ market, move, activity, showCurrency, children }: Readonly<{
+  market: HomeCoinMarket; move?: PriceMove | null; activity: ReactNode; showCurrency: boolean; children: ReactNode;
+}>) {
+  const headline = usePresaleHeadline(market, move);
+  const returns = {
+    "1h": market.windows["1h"]?.change_bps, "6h": market.change_6h_bps,
+    "24h": headline.dayMove?.bps, "7d": market.change_7d_bps, all: market.change_launch_bps,
+  };
+  return <div className={coinStyles.market} data-sale-market="">
+    <ChartCard head={<PresaleMarketPrice market={market} headline={headline} activity={activity} showCurrency={showCurrency} />}
+      foot={<PresaleMarketMove market={market} headline={headline} />}>
+      <CoinPageRanges value={returns}>{children}</CoinPageRanges>
+    </ChartCard>
+  </div>;
+}
+
+function PresaleMarketPrice({ market, headline, activity, showCurrency }: Readonly<{
+  market: HomeCoinMarket; headline: SaleHeadline; activity: ReactNode; showCurrency: boolean;
+}>) {
+  const { currency, live, last, prices, caps, leads, priceEmpty, change } = headline;
   const quoteSymbol = prices.usd ? undefined : market.quote.symbol;
   const shown = currency?.pending ? null : live;
   const held = !shown && !currency?.pending && last != null;
@@ -605,7 +625,7 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
   // While the rate is read on a page with a supply, the market cap leads as a dash.
   const tradeId = shown?.quiet ? null : shown?.cursor ?? null;
   const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId);
-  return <MarketPriceRow showCurrency={currency != null} priceNamesUnit={shown != null}
+  return <MarketPriceRow showCurrency={showCurrency} priceNamesUnit={shown != null}
     activity={activity}
     timing={timing}
     price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={tradeId} /> : NO_VALUE}
@@ -624,8 +644,8 @@ function presaleCap(caps: ReturnType<typeof usePresaleHeadline>["caps"], leads: 
 }
 
 /** The 24h move and the holder's line under a phone's chart, so the figure line above it stays one line. */
-function PresaleMarketMove({ market, move }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null }>) {
-  const { live, caps, change } = usePresaleHeadline(market, move);
+function PresaleMarketMove({ market, headline }: Readonly<{ market: HomeCoinMarket; headline: SaleHeadline }>) {
+  const { live, caps, change } = headline;
   // While an older price holds, or the move is still on its way (undefined), the line keeps its space unseen, so the content below does not move.
   return <>
     {change !== null && <PriceChange change={change} held={change && !live ? true : undefined} />}
