@@ -5,6 +5,8 @@ import { holder } from "./HoldersTape.example.tsx";
 const page = { holders: [holder], as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } };
 
 const examples: KitExample[] = [
+  { id: "coin-holders-wallets", title: "Individual wallets and grouped accounts", frame: "both", render: () => <HolderResultsExample wallets data={page} isPending={false} isError={false} /> },
+  { id: "coin-holders-changed", title: "Wallet balances moved between pages", frame: "both", render: () => <HolderResultsExample wallets data={page} isPending={false} isError={false} changed canRetry /> },
   { id: "coin-holders-more-pending", title: "Loading another page", frame: "both", render: () => <HolderResultsExample data={page} isPending={false} isError={false} loadingMore /> },
   { id: "coin-holders-more-retry", title: "Retry the next page", frame: "both", render: () => <HolderResultsExample data={page} isPending={false} isError moreFailed canRetry /> },
   { id: "coin-holders-limited", title: "End of the available ranking", frame: "both", render: () => <HolderResultsExample data={page} isPending={false} isError={false} rankLimit={100} /> },

@@ -123,21 +123,16 @@ function CoinActivityWithSeed({ seed, ...props }: ActivityProps & { seed: CoinSl
   return <CoinActivity {...props} initialActivity={seed ? use(seed) : undefined} />;
 }
 
-/** Where the browser reads the launch's fees, or why it cannot. */
-/**
- * The Holders destination: who holds the coin, what each stake is worth, what
- * it cost them and why they bought, read from this app's own social holders
- * route (`/api/social/home/holders`). That route answers share, value, average
- * buy, profit and thesis in one page, which the native blast-infra snapshot
- * cannot, so the Holders tab no longer waits on blast-infra — only on a known
- * coin type. Unavailable without one, never zero.
- */
-function CoinHoldersSlot({ page }: Readonly<{ page: CoinPage }>) {
+/** Accounts include a holder’s cost and thesis. The native snapshot pages individual wallets. */
+function CoinHoldersSlot({ page, market }: Readonly<{ page: CoinPage; market: BrowserMarket | null }>) {
   const coinType = coinIdentity(page).coinType;
   // Still gated on a confirmed launch, as the native snapshot was: an empty read of a coin nobody
   // has confirmed exists would draw "Nobody holds it yet", which is a claim about a coin rather
   // than an answer about its holders.
-  if (page.confirmed && coinType) return <CoinHoldersTape key={coinType} coinType={coinType} />;
+  if (page.confirmed && coinType) {
+    const supply = sectionData(page.coin)?.supply.toString() ?? sectionData(page.curve)?.launch.economics.inputs.currencySupply?.toString() ?? null;
+    return <CoinHoldersTape key={coinType} coinType={coinType} source={market && { launchId: page.launchId, expected: market.expected, supply }} />;
+  }
   const reason = page.confirmed ? describeReason("coin type unknown") : "neither blast-infra nor the node confirms this launch";
   return (
     <DataState state={{ status: "unavailable", reason }} subject="holders" recovery="">
@@ -240,7 +235,7 @@ export function coinScreenSlots(
     chart: <CoinChartSlot page={page} market={market} controls={chartControls} compact={options.compact} initialSnapshot={options.initialChart} />,
     theses: thesesSlot(page, options.theses),
     activity: activitySlot(page, market, activity, options.quoteLabel, options.compact, options.initialActivity),
-    holders: <CoinHoldersSlot page={page} />,
+    holders: <CoinHoldersSlot page={page} market={market} />,
     execution: <CoinExecution page={page} actions={actions} market={market} />,
   };
 }

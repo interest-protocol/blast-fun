@@ -1004,6 +1004,8 @@ Page through already-loaded rows too.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `coin-holders-wallets` | Individual wallets and grouped accounts | both |
+| `coin-holders-changed` | Wallet balances moved between pages | both |
 | `coin-holders-more-pending` | Loading another page | both |
 | `coin-holders-more-retry` | Retry the next page | both |
 | `coin-holders-limited` | End of the available ranking | both |
