@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   evaluateProtocolAccess,
   getBlastDeployment,
@@ -64,7 +65,17 @@ async function coins(client: SuiGrpcClient, owner: string, coinType: string, req
   throw new TradeRefusal("Insufficient spendable coin objects for the trade and gas.");
 }
 
-export async function prepareTrade(client: SuiGrpcClient, trade: Trade, mode: "review" | "auto" = "review", approvedGas?: bigint) {
+// Keep Auto distinct from web reviews. Binding a hash of the server-generated
+// UUID also separates identical orders without publishing internal row IDs.
+function autoRecipient(tx: Transaction, address: string, requestId?: string) {
+  if (requestId) {
+    const nonce = createHash("sha256").update("blast:telegram:auto:v1:").update(requestId).digest();
+    tx.pure.vector("u8", [...nonce]);
+  }
+  return tx.pure.address(address);
+}
+
+export async function prepareTrade(client: SuiGrpcClient, trade: Trade, mode: "review" | "auto" = "review", approvedGas?: bigint, requestId?: string) {
   const budget = mode === "auto" && approvedGas !== undefined ? approvedGas : gasBudget;
   const {
     side,
@@ -110,9 +121,7 @@ export async function prepareTrade(client: SuiGrpcClient, trade: Trade, mode: "r
   // SDK buy/sell shorthand resolves tx.coin() against address funds first.
   // Use the same native calls with explicit object inputs and a single recipient.
   if (side === "buy") {
-    // Give Auto its own canonical input order. Even at an unchanged price
-    // it must never reuse the digest of a previously prepared web review.
-    const recipient = mode === "auto" ? tx.pure.address(address) : address;
+    const recipient = mode === "auto" ? autoRecipient(tx, address, requestId) : address;
     const [quoteCoin] = tx.splitCoins(tx.gas, [amount]);
     const bought = tx.add(sdk.call.buy({ ...args, quoteCoin, minMemeOut: minimum }));
     tx.transferObjects([bought[0], bought[1]], recipient);

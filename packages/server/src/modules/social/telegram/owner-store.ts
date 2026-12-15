@@ -46,7 +46,8 @@ function fingerprint(grant: AutoConfig) {
 
 function policyScope(target: Target, terms: z.infer<typeof autoTerms>, policyHash: string) {
   return hash([
-    "sui:mainnet:owner-auto:v2", policyHash, target.launchId, target.coinType,
+    terms.repeat === true ? "sui:mainnet:owner-auto:v3:repeat=true" : "sui:mainnet:owner-auto:v2",
+    policyHash, target.launchId, target.coinType,
     terms.maxAmount, terms.maxFeeBps, terms.slippageBps, terms.gasBudgetMist,
   ].join(":"));
 }
@@ -65,16 +66,13 @@ const latest = `r.phase = 'requested' AND r.created_at <= clock_timestamp()
   AND r.created_at > clock_timestamp() - interval '10 minutes'
   AND NOT EXISTS (SELECT 1 FROM ${table} n WHERE n.grant_id = r.grant_id
     AND n.phase = 'requested' AND n.update_id > r.update_id AND n.created_at > clock_timestamp() - interval '10 minutes')
-  AND ${unused}`;
-const requested = `FROM ${proof} JOIN ${table} r ON ${match}
-  WHERE ${authorized} AND ${latest}
-    AND NOT EXISTS (SELECT 1 FROM ${table} b WHERE b.id = r.id AND b.phase = 'prepared')`;
+  AND NOT EXISTS (SELECT 1 FROM ${table} s WHERE s.id = r.id AND s.phase = 'submitted')`;
 const preparedHistory = `FROM ${proof} JOIN ${table} r ON ${sameOwner}
   JOIN ${table} b ON b.id = r.id AND b.phase = 'prepared' AND b.account_id = r.account_id
     AND b.grant_id = r.grant_id AND b.bot_id = r.bot_id AND b.wallet_address = r.wallet_address
-    AND b.owner_hash = r.owner_hash AND b.target_hash = r.target_hash
-  WHERE ${authorized} AND r.phase = 'requested' AND b.intent->>'mainAddress' = l.address`;
-const preparedRows = `${preparedHistory} AND r.target_hash = $7`;
+    AND b.owner_hash = r.owner_hash AND b.target_hash = r.target_hash`;
+const preparedOwner = `${authorized} AND r.phase = 'requested' AND b.intent->>'mainAddress' = l.address`;
+const preparedRows = `${preparedHistory} WHERE ${preparedOwner} AND r.target_hash = $7`;
 const live = `${latest} AND r.id = $8 AND b.created_at <= clock_timestamp()
   AND b.created_at > clock_timestamp() - interval '60 seconds'
   AND (b.intent->>'expiresAtMs')::bigint > extract(epoch FROM clock_timestamp()) * 1000
@@ -95,6 +93,12 @@ export function createOwnerBuyStore(
   const isAuto = auto !== undefined;
   const grant = isAuto ? enrollment.safeParse(auto).data : undefined;
   const terms = grant?.terms;
+  // Only an explicitly recurring grant can bypass the account-wide limit.
+  // Every request, including a recurring one, is still single-use.
+  const available = terms?.repeat === true ? "TRUE" : unused;
+  const requested = `FROM ${proof} JOIN ${table} r ON ${match}
+    WHERE ${authorized} AND ${latest} AND ${available}
+      AND NOT EXISTS (SELECT 1 FROM ${table} b WHERE b.id = r.id AND b.phase = 'prepared')`;
   const policyHash = grant && terms ? fingerprint(grant) : undefined;
   const webHash = target && hash(JSON.stringify([target.launchId, target.coinType]));
   const legacyHash = target?.coinType.endsWith("::BLASTY")
@@ -116,7 +120,7 @@ export function createOwnerBuyStore(
   function keys(link: TelegramLink) {
     if (!target || !targetHash) return null;
     if (isAuto && (!grant || grant.launchId !== target.launchId || grant.coinType !== target.coinType ||
-        grant.expiresAtMs <= Date.now() || grant.grantHash !== hash(link.grantId).toString("hex"))) return null;
+        (grant.expiresAtMs !== null && grant.expiresAtMs <= Date.now()) || grant.grantHash !== hash(link.grantId).toString("hex"))) return null;
     const params = ownerKeys(link);
     return params && [...params, targetHash];
   }
@@ -149,7 +153,7 @@ export function createOwnerBuyStore(
     return appendReturningId(link, `INSERT INTO ${table}
         (account_id, id, phase, bot_id, grant_id, owner_hash, target_hash, wallet_address, update_id)
       SELECT l.account_id, gen_random_uuid(), 'requested', l.bot_id, l.grant_id, p.owner_hash, $7, p.address, $8
-      FROM ${proof} WHERE ${authorized} AND ${unused}
+      FROM ${proof} WHERE ${authorized} AND ${available}
         AND ($9::text IS NULL OR p.address = $9)
         AND NOT EXISTS (SELECT 1 FROM ${table} n WHERE n.grant_id = l.grant_id
           AND n.phase = 'requested' AND n.update_id >= $8 AND n.created_at > clock_timestamp() - interval '10 minutes')`,
@@ -180,7 +184,7 @@ export function createOwnerBuyStore(
     const parsed = intentSchema.safeParse(intent);
     if (!parsed.success || !target || !isValidTransactionDigest(digest)) return false;
     const order = parsed.data;
-    if (grant && (order.walletAddress !== grant.address || order.expiresAtMs > grant.expiresAtMs)) return false;
+    if (grant && (order.walletAddress !== grant.address || (grant.expiresAtMs !== null && order.expiresAtMs > grant.expiresAtMs))) return false;
     if (!sameTerms(order.terms, terms) || order.mainAddress !== link.address ||
         order.launchId !== target.launchId || order.coinType !== target.coinType)
       return false;
@@ -197,7 +201,7 @@ export function createOwnerBuyStore(
     const params = keys(link);
     if (!params || !target || !socialRequestIdSchema.safeParse(id).success) return null;
     const result = await autocommitRead<Prepared>(pool, "social",
-      `SELECT b.intent - 'policyHash' AS intent, b.digest ${preparedRows} AND ${live}`,
+      `SELECT b.intent - 'policyHash' AS intent, b.digest ${preparedRows} AND ${live} AND ${available}`,
       [...params, id, target.launchId, target.coinType, requirements]);
     return result.rows[0] ?? null;
   }
@@ -205,28 +209,29 @@ export function createOwnerBuyStore(
   async function claim(link: TelegramLink, id: string, digest: string, sessionDeadline: number) {
     if (!Number.isSafeInteger(sessionDeadline) || Date.now() >= sessionDeadline) return false;
     if (!target || !socialRequestIdSchema.safeParse(id).success || !isValidTransactionDigest(digest)) return false;
-    const deadline = grant ? Math.min(grant.expiresAtMs, sessionDeadline) : sessionDeadline;
+    const deadline = grant?.expiresAtMs ? Math.min(grant.expiresAtMs, sessionDeadline) : sessionDeadline;
     return append(link, `INSERT INTO ${table}
         (account_id, id, phase, bot_id, grant_id, owner_hash, target_hash, wallet_address, digest)
       SELECT r.account_id, r.id, 'submitted', r.bot_id, r.grant_id, r.owner_hash, r.target_hash, r.wallet_address, b.digest
-      ${preparedRows} AND ${live} AND b.digest = $12
+      ${preparedRows} AND ${live} AND ${available} AND b.digest = $12
         AND $13::bigint > extract(epoch FROM clock_timestamp()) * 1000`,
       [id, target.launchId, target.coinType, requirements, digest, deadline]);
   }
 
-  // The account has at most one submitted buy. Only its read-only recovery
-  // can span enrollments, even when the Auto signer is no longer enabled.
-  async function submitted(link: TelegramLink) {
+  // Recovery may span old enrollments, but only on the same live grant.
+  // A named receipt must never fall back to the latest submission.
+  async function submitted(link: TelegramLink, digest?: string) {
     const params = ownerKeys(link);
     if (!params || !target) return null;
     const result = await autocommitRead<Prepared & { scope: Buffer; policy: unknown }>(pool, "social",
       `SELECT b.intent - 'policyHash' AS intent, b.digest, b.target_hash AS scope, b.intent->'policyHash' AS policy
        ${preparedHistory}
-       AND b.intent->>'id' = r.id::text AND b.intent->>'walletAddress' = p.address
-       AND EXISTS (SELECT 1 FROM ${table} s WHERE s.phase = 'submitted'
-         AND s.account_id = r.account_id AND s.id = r.id AND s.digest = b.digest
-         AND s.grant_id = r.grant_id AND s.bot_id = r.bot_id AND s.owner_hash = r.owner_hash
-         AND s.wallet_address = r.wallet_address AND s.target_hash = r.target_hash)`, params);
+       JOIN ${table} s ON s.phase = 'submitted' AND s.account_id = r.account_id
+         AND s.id = r.id AND s.digest = b.digest AND s.grant_id = r.grant_id AND s.bot_id = r.bot_id
+         AND s.owner_hash = r.owner_hash AND s.wallet_address = r.wallet_address AND s.target_hash = r.target_hash
+       WHERE ${preparedOwner} AND b.intent->>'id' = r.id::text AND b.intent->>'walletAddress' = p.address
+         ${digest === undefined ? "" : "AND s.digest = $7"}
+       ORDER BY s.created_at DESC, s.id DESC LIMIT 1`, digest === undefined ? params : [...params, digest]);
     const entry = result.rows[0];
     if (!entry || !isValidTransactionDigest(entry.digest)) return null;
     const intent = intentSchema.safeParse(entry.intent).data;
@@ -242,15 +247,15 @@ export function createOwnerBuyStore(
 
   async function receipt(link: TelegramLink, digest: string) {
     if (!isValidTransactionDigest(digest)) return null;
-    const entry = await submitted(link);
+    const entry = await submitted(link, digest);
     return entry?.digest === digest ? entry : null;
   }
 
-  // The one-use pilot is account-wide, even when a wallet projection ages out.
+  // This eligibility probe may run before the worker refreshes the projection.
   async function canRequestAuto(link: TelegramLink) {
     if (!grant || !keys(link)) return false;
     const result = await autocommitRead(pool, "social",
-      `SELECT 1 FROM social_telegram_links l WHERE ${GRANT} AND ${unused}`,
+      `SELECT 1 FROM social_telegram_links l WHERE ${GRANT} AND ${available}`,
       projectionKeys(botId, link),
     );
     return result.rowCount === 1;
