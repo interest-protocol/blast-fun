@@ -1,34 +1,37 @@
-import * as Effect from "effect/Effect";
-import * as Schedule from "effect/Schedule";
-
+import { pollUntilAborted } from "../worker-runtime/poll.ts";
 import { currentQuote } from "./quotes.ts";
 import { inspectMarket, type Watch } from "./monitor.ts";
 
 export type Observation = Awaited<ReturnType<typeof inspectMarket>> | { step: "unavailable" };
 
-/** A single interruptible poller per coin. No wallet access and no overlapping polls.
- * A degraded read replaces the previous opportunity instead of retaining a stale price.
+/** No wallet access or overlapping passes. Adapters must honor the per-pass abort signal.
+ * Replace degraded reads with an unavailable observation rather than retaining stale prices.
  */
 export function watchMarket(
   watch: Watch,
   intervalMs: number,
-  publish: (result: Observation) => Effect.Effect<void>,
+  signal: AbortSignal,
+  publish: (result: Observation) => Promise<void>,
 ) {
   if (!Number.isSafeInteger(intervalMs) || intervalMs < 1_000 || intervalMs > 300_000) {
     throw new RangeError("Invalid polling interval");
   }
-  return Effect.tryPromise((signal) => inspectMarket(watch, signal)).pipe(
-    Effect.timeout(intervalMs),
-    Effect.catch(() => Effect.succeed({ step: "unavailable" } as const)),
-    Effect.flatMap((result) => {
-      if (!("buyOnSui" in result) || !result.buyOnSui || !result.buyOnRobinhood) return publish(result);
+  return pollUntilAborted(signal, async () => {
+    const pass = AbortSignal.any([signal, AbortSignal.timeout(intervalMs)]);
+    const result = await inspectMarket(watch, pass).catch(() => null);
+    if (signal.aborted) return intervalMs;
+    if (!result || pass.aborted) {
+      await publish({ step: "unavailable" });
+    } else if (result.buyOnSui && result.buyOnRobinhood) {
       const now = Date.now();
-      return publish({
+      await publish({
         ...result,
         buyOnSui: currentQuote(result.buyOnSui, now),
         buyOnRobinhood: currentQuote(result.buyOnRobinhood, now),
       });
-    }),
-    Effect.repeat(Schedule.spaced(intervalMs)),
-  );
+    } else {
+      await publish(result);
+    }
+    return intervalMs;
+  });
 }

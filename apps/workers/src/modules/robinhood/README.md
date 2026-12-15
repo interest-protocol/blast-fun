@@ -3,7 +3,7 @@
 The API reads only explicitly released campaign bindings. That list is empty.
 There is no signing route. The dev UI preview is local and can run independently.
 
-The worker module exposes an interruptible Effect for the existing worker scope.
+The worker module uses the shared interruptible Effect poll loop.
 It has no process registration, deployment credentials, database or production adapters.
 Its inputs must come from independently verified reads before any operational use.
 

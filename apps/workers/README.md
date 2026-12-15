@@ -6,3 +6,6 @@ Use the shared Effect [process scope](src/lib/worker-process.ts) for startup
 and cleanup and the shared [poll loop](src/modules/worker-runtime/poll.ts)
 for scheduled passes. Shutdown interrupts the wait and lets any active pass
 finish. Keep retry state with the job.
+
+The [Robinhood campaign rehearsal](src/modules/robinhood/README.md) runs only
+in tests. It has no production process or signer.
