@@ -1009,7 +1009,7 @@
   .page[data-coin-page] .terminalHeader .mobileCoinSymbol { display: none; }
   .page[data-coin-page] .terminalHeader .coinName {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-columns: minmax(0, max-content) max-content;
     align-items: center;
     column-gap: .5rem;
   }
@@ -1348,3 +1348,12 @@
 }
 
 .reconnecting { margin: 0; padding-inline: .5rem; color: var(--ink-2); font-size: .8125rem; line-height: 1.25rem; }
+
+/* Only the settled all-history state owns this layout. A second pool can
+   still supply real rows, and its own loading and retry states stay visible. */
+.emptyVenue { display: none; }
+.marketChart:has([data-empty-history]) .emptyVenue { display: inline-flex; }
+.page[data-coin-page] .marketChart:has([data-empty-history]) [data-no-price="true"],
+.marketChart:has([data-empty-history]):has(.emptyVenue) [data-market-fact="DEX"],
+.marketChart:has([data-empty-history]):has(.emptyVenue) .marketStats:has([data-market-fact="DEX"]:only-child),
+.market:has([data-empty-history]) > .card:has([data-empty-trades]) { display: none; }
