@@ -118,12 +118,7 @@ const BPS = 10_000;
  * unsold curve tokens burned at graduation play their part.
  */
 export const LAUNCH_CURVE_SHAPE = Object.freeze({ virtual: 6, raise: 17 });
-/**
- * The default raise target in dollars. Each quote coin gets it at the middle
- * of its price over the last day (`priceMedian`), never the price now: these
- * two amounts are fixed for the coin's whole life, so a spike at the moment
- * the creator opened the page would size the launch for good.
- */
+/** The target before rounding and the 500-SUI minimum. */
 export const LAUNCH_DEFAULT_RAISE_USD = 3_000;
 
 /**

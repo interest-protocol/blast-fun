@@ -22,7 +22,7 @@ import { useActiveWallet } from "../use-active-wallet";
 import { cx } from "../create/cx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { useQuoteUsdMedian } from "../prices/use-quote-usd";
+import { useLaunchQuote } from "../prices/use-quote-usd";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { LaunchCard } from "./LaunchCard";
@@ -54,52 +54,27 @@ export function StepBody({ state, onLogo }: Readonly<{ state: LaunchState; onLog
   return <LaunchCard form={{ state, issues, rules: state.rules }} onLogo={onLogo} />;
 }
 
-/** The live minimum for non-SUI raise targets. */
-function useRaiseMinimum({ draft, phase, publishing, rules }: Pick<LaunchState, "draft" | "phase" | "publishing" | "rules">): void {
-  const quoteType = draft.quote_type;
-  const needsPrices = phase === "ready" && !publishing && rules?.quotes.includes(quoteType) && quotePriceType(quoteType) !== SUI_COIN_TYPE;
-  const minimumQuoteType = needsPrices ? quoteType : null;
-  // The floor is a 500-SUI figure in the raise coin, so it converts through two prices, and both are the
-  // middle of the day — the same answers `DefaultAmounts` fills from, shared through one query. A floor on
-  // the price now against a target on the middle of the day disagree exactly when the coin moves, and the
-  // creator then sees an error on a number the page typed for them.
-  const suiUsd = useQuoteUsdMedian(needsPrices ? SUI_COIN_TYPE : null).rate;
-  const quoteUsd = useQuoteUsdMedian(minimumQuoteType).rate;
+/** Install the minimum before filling the pair, even when SUI and the pool answer separately. */
+function useLaunchAmounts(state: LaunchState) {
+  const { draft, phase, publishing, rules, saveConflict } = state;
+  const type = draft.quote_type;
+  const active = phase === "ready" && !publishing && rules?.quotes.includes(type);
+  const waiting = active && !saveConflict && amountsOpen(state);
+  const convert = active && quotePriceType(type) !== SUI_COIN_TYPE;
+  const sui = useLaunchQuote(convert ? SUI_COIN_TYPE : null);
+  const quote = useLaunchQuote(convert || waiting ? type : null);
+  const minimum = convert ? minimumQuoteTarget(sui.floorRate, quote.floorRate, launchAmountDecimals(type)) : null;
   useLayoutEffect(() => {
-    const amount = minimumQuoteType ? minimumQuoteTarget(suiUsd, quoteUsd, launchAmountDecimals(minimumQuoteType)) : null;
-    launchStore.set({ raiseMinimum: minimumQuoteType && amount !== null ? { quoteType: minimumQuoteType, amount } : null });
-  }, [minimumQuoteType, suiUsd, quoteUsd]);
-}
+    launchStore.set({ raiseMinimum: minimum === null ? null : { quoteType: type, amount: minimum } });
+  }, [type, minimum]);
 
-/** The raise coin whose default amounts this page is still open to, while the form can take them. */
-function defaultsWait(state: Pick<LaunchState, "amountsFor" | "unpricedQuote" | "draft" | "phase" | "publishing" | "rules">): string | null {
-  return state.phase === "ready" && !state.publishing && amountsOpen(state) ? state.draft.quote_type : null;
-}
-
-/**
- * A new draft's or a switched coin's starting liquidity and raise target, from
- * one price snapshot. The wait ends, and the read stops, once they fill, once
- * the creator types an amount, or when the read settles with no price. The
- * page mounts this once per wait, so each wait's read starts pending, even for
- * a price this page had before.
- */
-function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState, "amountsFor" | "unpricedQuote" | "draft" | "rules">; quoteType: string }>) {
-  const empty = amountsOpen(state);
-  const quote = useQuoteUsdMedian(empty ? quoteType : null);
+  const pending = sui.pending || quote.pending;
   useEffect(() => {
-    // No middle price is an answer: the wait ends, the fields stay empty and the card says they are the
-    // creator's to set. It never reaches for the price now, which is the number these amounts came from.
-    if (empty && quote.rate === null && !quote.pending) launchStore.set({ amountsFor: null, unpricedQuote: quoteType });
-    else fillLaunchAmounts(quoteType, quote.rate);
-  }, [quoteType, empty, quote.rate, quote.pending]);
-  return null;
+    if (!waiting || pending) return;
+    if (quote.rate !== null) fillLaunchAmounts(type, quote.rate);
+    else if (launchStore.get().amountsFor === type) launchStore.set({ amountsFor: null, unpricedQuote: type });
+  }, [type, waiting, pending, quote.rate]);
 }
-
-/**
- * The notice above a publishing draft's fields: what is fixed, and what the
- * creator can still do about it. A launch that finished is the last word:
- * nothing here can be launched again, so it never invites another try.
- */
 
 /** The undo belongs to the page that made it, so it is replaced, not stacked. */
 const START_AGAIN_TOAST = "launch-start-again";
@@ -327,8 +302,7 @@ function usePublishingWallet({ status, account }: LaunchEditorProps["accountStat
 function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps) {
   const { status, account } = accountState;
   const state = useLaunchState();
-  useRaiseMinimum(state);
-  const waiting = state.saveConflict ? null : defaultsWait(state);
+  useLaunchAmounts(state);
   const privyMounted = usePrivySessionMounted();
   const privy = useRef<PrivyCoinSigner | null>(null);
   const onSigner = useCallback((signer: PrivyCoinSigner | null) => {
@@ -355,8 +329,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps)
 
   const identity = usePublishingWallet(accountState, context, viewer);
 
-  // Neither draws anything: one reads the wallet, the other the price the page waits for.
-  const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
+  const bridges = privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (
     <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetFresh} state={state} />} before={bridges} edit={edit} resetFresh={resetFresh} save={save} state={state}>

@@ -58,12 +58,7 @@ export type LaunchState = Readonly<{
    * a stored draft with amounts loads.
    */
   amountsFor: string | null;
-  /**
-   * The quote coin whose day of prices was too thin to suggest amounts from
-   * (`priceMedian`): set when that read settles with no middle price, cleared
-   * on a coin switch and once amounts fill. The card says so where the empty
-   * fields are; the page never fills them from the price now.
-   */
+  /** A price read settled without usable defaults. Both amounts remain editable. */
   unpricedQuote: string | null;
   /**
    * The quote coin whose two amounts **this page filled, in this session**
@@ -145,7 +140,7 @@ const MIN_POOL_BPS = 7_000;
  * A coin as the page offers it before the creator types: empty name, symbol
  * and description, the standard curve and fees, and a pool the venue admits.
  * The raise target and starting liquidity are not here, because they come from
- * the raise coin's price (`DefaultAmounts` fills them once `amountsFor` is set).
+ * the raise coin's price (`useLaunchAmounts` fills them once `amountsFor` is set).
  */
 export function defaultLaunchDraft(rules: LaunchRules | null): LaunchDraft {
   const quote = rules?.quotes[0] ?? DEFAULT_QUOTE;
@@ -313,7 +308,7 @@ export function useLaunchState(): LaunchState {
 /**
  * The raise floor in the coin on screen, or null where no price gives one.
  * In SUI it is the 500 itself; in any other coin it is the converted figure
- * the page last worked out from one median snapshot.
+ * the page last worked out from the launch price snapshot.
  */
 export function raiseFloorOf(current: Pick<LaunchState, "draft" | "raiseMinimum">): number | null {
   const { draft, raiseMinimum } = current;
@@ -364,7 +359,7 @@ export function typeLaunchField(path: string, change: (draft: LaunchDraft) => La
  */
 export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): void {
   const { amountsFor, unpricedQuote, draft, phase, publishing } = state;
-  // A coin holding the "no price" line is still open to one: a read that failed, or a day that has since
+  // A coin holding the "no price" line is still open to one: a read that failed, or a history that has since
   // filled out, fills the fields and retires the line.
   if ((amountsFor !== quoteType && unpricedQuote !== quoteType) || draft.quote_type !== quoteType || phase !== "ready" || publishing) return;
   if (draft.virtual_quote !== 0 || draft.graduation_target !== 0) {
@@ -534,7 +529,7 @@ export function amountsPending(current: Pick<LaunchState, "amountsFor" | "draft"
 }
 
 /**
- * Whether this coin's day of prices was too thin to suggest the two amounts
+ * Whether this coin lacked a price to suggest the two amounts
  * from (`unpricedQuote`). Only while both are still empty: once either holds
  * a number the line has nothing left to say, because that number is the
  * creator's own and it launches exactly as a suggested one would.

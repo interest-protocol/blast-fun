@@ -1,56 +1,10 @@
 import { addExact, compareExact, exactDecimal, exactText, shiftExact, type Exact } from "@blast/core/lib/exact-amount.ts";
 
-/**
- * The middle of a coin's prices over a window, for the figures that are set
- * once and then live for a coin's whole life — a launch's starting liquidity
- * and raise target (`launchDefaultAmounts`), and the raise floor they are
- * checked against. A quote coin can move 40% in an hour, and the price now is
- * whatever the last trade said: setting a launch's size from it hands the
- * creator a target that was wrong the moment they typed it, and they cannot
- * tell, because the dollar figure looked right.
- *
- * **Weighted by time, not by how often a price printed.** Each price counts
- * for as long as it stood — until the next point — and the middle is the price
- * the window spent half its time at or below. Counting prices instead would
- * hand the window to whoever traded most: a coin quiet for 21 hours at $1 and
- * then pumped for 3 prints every bucket, so a count puts 36 prices at $2
- * against one at $1 and calls $2 the day's middle. By time, $1 stood for 21 of
- * 24 hours and is the answer. That is the whole point — a creator raising in a
- * quiet coin must not be able to pump it for an afternoon and have the day's
- * middle follow.
- *
- * **The middle, never the mean.** One print at ten times the price moves a
- * mean and leaves the middle where it was. Where the weight falls exactly on
- * half, the two prices either side are averaged — the standard definition —
- * and that average is exact, never a float: halving a decimal is `x5` with one
- * more place.
- *
- * The points come from `GET /api/social/prices` (`contracts/prices.ts`): a
- * bucket holding the last price in it, oldest first, and a bucket with no
- * trade has no row. The server also opens a 24 h line on the price at the
- * window's start and closes it on the price now (`prices/history.ts`), so a
- * real answer normally spans the whole window; carrying each price forward to
- * the next point is what those two end points are for.
- */
-
-/** A price's own time in ms and its decimal price, as the prices read returns them. */
+/** Each observation carries its price until the next timestamp. Trade count has no weight. */
 export type MedianPoint = readonly [number, string];
 
-/**
- * The fewest prices worth a middle. Twelve is an hour of five-minute buckets:
- * a low bar, there to reject the coin that printed three times all day, whose
- * "middle price" is the middle of three arbitrary trades and describes
- * nothing. It is not tuned to live data, which sits far above it.
- */
+/** Reject thin series. Callers with a fixed cutoff must also validate the endpoints. */
 export const PRICE_MEDIAN_MIN_POINTS = 12;
-
-/**
- * How much of the window the prices must span. Half, so a middle is never
- * called from a corner of the window. The server's two end points normally
- * carry a 24 h answer to the full span; this bar bites when one of them is
- * missing, which is when the coin has no price at the window's start or no
- * price now.
- */
 export const PRICE_MEDIAN_MIN_COVERAGE = 0.5;
 
 /** A window's middle price: the price, how many prices it came from, and the share of the window they span. */
