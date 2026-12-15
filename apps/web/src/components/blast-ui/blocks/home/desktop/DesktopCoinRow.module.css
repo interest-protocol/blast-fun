@@ -22,10 +22,11 @@
    The chart yields space first, down to 40px or 32px in a narrow lane. */
 [data-blast-ui] .row:global(.lr2) { block-size: 4.5rem; padding-block: .25rem; }
 [data-blast-ui] .row:global(.lr2) > .main:global(.k-row-main) {
-  container: coin-details / inline-size;
-  flex: 1 1 10rem;
+  flex: 1 1 max-content;
   block-size: 2.5rem;
 }
+
+[data-blast-ui] .row:global(.lr2) > :global(.lr-spark) { flex-shrink: 1000; }
 
 @container (width < 24.5rem) {
   [data-blast-ui] .row:global(.lr2) { gap: .5rem; }
@@ -48,6 +49,10 @@
   display: flex;
   align-items: center;
   flex: 1 0 1.375rem;
+  min-inline-size: 0;
+  /* Prefer room for all four links plus focus clearance before spending
+     the remaining width on a wider chart. */
+  contain-intrinsic-inline-size: 5.75rem;
 }
 
 .links {
@@ -74,33 +79,47 @@
 /* Each link needs a 22px hit box. The focus guards around an open trigger
    are siblings too, so the trigger need not immediately follow the links. */
 @container row-links (width < 5.5rem) {
-  .links[data-count="4"] { display: none; }
-  [data-blast-ui] .links[data-count="4"] ~ .more { display: inline-flex; }
+  .options[data-count="4"] .links { display: none; }
+  [data-blast-ui] .options[data-count="4"] .links ~ .more { display: inline-flex; }
 }
 @container row-links (width < 4.125rem) {
-  .links[data-count="3"] { display: none; }
-  [data-blast-ui] .links[data-count="3"] ~ .more { display: inline-flex; }
+  .options[data-count="3"] .links { display: none; }
+  [data-blast-ui] .options[data-count="3"] .links ~ .more { display: inline-flex; }
 }
 @container row-links (width < 2.75rem) {
-  .links[data-count="2"] { display: none; }
-  [data-blast-ui] .links[data-count="2"] ~ .more { display: inline-flex; }
+  .options[data-count="2"] .links { display: none; }
+  [data-blast-ui] .options[data-count="2"] .links ~ .more { display: inline-flex; }
 }
 
 @media (pointer: coarse) {
   [data-blast-ui] .row:global(.lr2) > .main:global(.k-row-main) { block-size: 4rem; }
   [data-blast-ui] .row .line { block-size: 44px; }
   .options { flex-basis: 44px; }
+  [data-blast-ui] .line .inlineCopy { display: none; }
   .links { display: none; }
+  [data-blast-ui] .line > button,
   [data-blast-ui] .line .more {
     display: inline-flex;
     width: 44px;
     height: 44px;
     margin: 0;
+    padding-block-end: 1rem;
   }
-  [data-blast-ui] .line .more::after { content: none; }
+  [data-blast-ui] .line button::after { content: none; }
+
+  /* Reserve the right side for one touch control. First buy occupies the
+     lower left, below the ticker. Its age stays in the row link’s label. */
+  [data-blast-ui] .row[data-first-buy] .line { justify-content: space-between; }
+  [data-blast-ui] .row[data-first-buy] .options { justify-content: flex-end; }
+  [data-blast-ui] .row .line > b,
+  [data-blast-ui] .row .line :global(.lr2-hot) { align-self: flex-start; margin-block-start: .25rem; }
+  [data-blast-ui] .row[data-first-buy] .line :global(.lr2-hot),
+  [data-blast-ui] .row [data-press] [data-part]:not([data-part="first"]),
+  [data-blast-ui] .row [data-press] [data-part="first"]::before { display: none; }
+  [data-blast-ui] .row [data-press] button::after { inset: auto 0 -.375rem; height: 44px; }
 }
 
-@container coin-details (width < 12rem) {
+@container (width < 29rem) {
   [data-blast-ui] .line :global(.lr2-hot) {
     inline-size: 1.25rem;
     overflow: hidden;
@@ -109,7 +128,11 @@
 }
 
 .actions { display: flex; justify-content: space-evenly; }
-[data-blast-ui] .actions > a {
+[data-blast-ui] .actions > button { display: none; }
+@media (pointer: coarse) {
+  [data-blast-ui] .actions > button { display: inline-flex; }
+}
+[data-blast-ui] .actions > :is(a, button) {
   margin: 0;
   inline-size: 2.75rem;
   block-size: 2.75rem;

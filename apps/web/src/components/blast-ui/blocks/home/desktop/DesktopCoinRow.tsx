@@ -84,7 +84,8 @@ type RowProps = Readonly<{ coin: DesktopCoin; before: Before; tick: number; arri
 function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
   const { x, web, telegram } = coin.links;
   const count = [x, web, telegram, coin.postQuantum].filter(Boolean).length;
-  if (!count) return null;
+  const copyLabel = `Copy ${coin.name} address`;
+  if (!count) return <CopyControl aria-label={copyLabel} value={coin.address} />;
   const label = `Links for ${coin.symbol}`;
   const links = (
     <>
@@ -93,15 +94,18 @@ function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
     </>
   );
   return (
-    <span className={styles.options}>
-      <span className={styles.links} data-count={count}>{links}</span>
-      <KitPopover>
-        <KitPopoverTrigger aria-label={label} className={clsx(kitSlots.rowControl, styles.more)}><DotsIcon /></KitPopoverTrigger>
-        <KitPopoverPanel title={label}>
-          <div className={styles.actions}>{links}</div>
-        </KitPopoverPanel>
-      </KitPopover>
-    </span>
+    <>
+      <CopyControl className={styles.inlineCopy} aria-label={copyLabel} value={coin.address} />
+      <span className={styles.options} data-count={count}>
+        <span className={styles.links}>{links}</span>
+        <KitPopover>
+          <KitPopoverTrigger aria-label={label} className={clsx(kitSlots.rowControl, styles.more)}><DotsIcon /></KitPopoverTrigger>
+          <KitPopoverPanel title={label}>
+            <div className={styles.actions}><CopyControl aria-label={copyLabel} value={coin.address} />{links}</div>
+          </KitPopoverPanel>
+        </KitPopover>
+      </span>
+    </>
   );
 }
 
@@ -126,7 +130,6 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
         <span className={clsx("lr2-l1", styles.line)}>
           <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
           {coin.hot ? <HotTag form="desktop" /> : null}
-          <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
           <RowLinks coin={coin} />
         </span>
         <CoinMeta lead={progressLead(lane === "graduating", coin.progress, coin.activity?.firstBuy)}

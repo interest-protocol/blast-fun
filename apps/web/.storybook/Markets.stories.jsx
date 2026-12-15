@@ -77,7 +77,7 @@ export const HomeSnapshot = {
 const linkedRows = [
   ['NOGAS', 686, '$561', '$49.2K', '−5.7%', { x: '#x', web: '#web' }],
   ['JOEY', 278, '$743', '$14.2K', '−14.0%', { x: '#x', telegram: '#telegram' }],
-  ['MANIFEST', 3236, '$951', '$157K', '−8.4%', {}],
+  ['MANIFEST', 3236, '$951', '$157K', '−8.4%', { x: '#x', web: '#web', telegram: '#telegram' }],
   ['Wheels', 481, '$112', '$4.7K', '−7.6%', { x: '#x', web: '#web', telegram: '#telegram' }],
 ].map(([symbol, holders, text, marketCap, change, links]) => ({
   ...GRADUATED_LANE[0], symbol, key: symbol, name: symbol, href: '#' + symbol, address: 'preview::' + symbol,

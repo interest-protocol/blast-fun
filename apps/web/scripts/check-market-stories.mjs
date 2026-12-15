@@ -160,6 +160,12 @@ async function checkGraduatedRows(page) {
       assert.ok(await more.evaluate(el => el === document.activeElement));
     }
   }
+  // MANIFEST and its three links fit only if the chart yields its spare width.
+  await lane.evaluate(node => { node.parentElement.style.width = '442px'; });
+  const linked = lane.locator('[data-t="MANIFEST"]');
+  await linked.getByRole('link', {name:'MANIFEST on Telegram'}).waitFor();
+  assert.ok((await linked.locator('.lr-spark').boundingBox()).width < 64);
+  assert.ok(await linked.locator('.lr2-l1 > b').evaluate(el => el.scrollWidth <= el.clientWidth));
 }
 
 async function checkLongRows(page) {
