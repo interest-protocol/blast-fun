@@ -47,7 +47,7 @@ function view(props: Partial<SettingsViewProps> = {}): string {
       onPublicPortfolio={noop}
       onRetry={noop}
       onSignIn={noop}
-      onWithdrawalUndo={noop}
+      onTransactionDelay={noop}
       onBlastConfirmation={noop}
       settings={SETTINGS}
       wallets={WALLETS}
@@ -74,7 +74,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
     ["People you follow", "true"],
     ["Graduations", "true"],
     ["Celebrations", "true"],
-    ["Undo withdrawals", "false"],
+    ["Transaction delay", "false"],
     ["Confirm Blast mode trades", "false"],
     ["Public portfolio", "false"],
     ["Private account", "false"],
@@ -237,11 +237,11 @@ test("OA-24: the link sheet's monogram is the gate's `.wmono`: 24px, radius 7, c
   assert.doesNotMatch(css, /\.mark\b/, "no coin-mark box is left");
 });
 
-test("withdrawal Undo is off without an explicit account opt-in, independent of trade confirmation", () => {
-  assert.match(view({ settings: { ...SETTINGS, blast_mode_confirm_actions: true } }), /aria-checked="false" aria-label="Undo withdrawals"/);
-  assert.match(view({ settings: { ...SETTINGS, withdrawal_undo: true } }), /aria-checked="true" aria-label="Undo withdrawals"/);
+test("the transaction delay is off without an explicit account opt-in, independent of trade confirmation", () => {
+  assert.match(view({ settings: { ...SETTINGS, blast_mode_confirm_actions: true } }), /aria-checked="false" aria-label="Transaction delay"/);
+  assert.match(view({ settings: { ...SETTINGS, withdrawal_undo: true } }), /aria-checked="true" aria-label="Transaction delay"/);
   for (const mode of ["visitor", "loading", "error", "no-account"] as const) {
-    assert.doesNotMatch(view({ mode, settings: null }), /aria-label="Undo withdrawals"/);
+    assert.doesNotMatch(view({ mode, settings: null }), /aria-label="Transaction delay"/);
   }
 });
 

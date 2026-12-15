@@ -60,7 +60,7 @@ function trade(overrides: Partial<SocialTrade> = {}): SocialTrade {
     reservation_id: "00000000-0000-4000-8000-0000000000aa",
     transaction_bytes: toBase64(BYTES),
     digest: DIGEST,
-    expires_at_ms: 1,
+    expires_at_ms: Date.now() + 60_000,
     failure_code: null,
     created_at_ms: 1,
     settled_at_ms: null,

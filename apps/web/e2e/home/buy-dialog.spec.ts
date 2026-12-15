@@ -3,7 +3,7 @@
  * from Shift+click or Shift+Enter on a lane row's ⚡ quick-buy pill. A coin on its bonding curve trades on its
  * curve (the controller quick buy drives); a graduated coin, or a presale coin with a pool, trades on the swap.
  *
- * Each case walks the same flow: open, the get line shows a quote, Buy counts three seconds with Undo, the
+ * Each case walks the same flow: open, the get line shows a quote, Buy skips the optional delay, the
  * wallet gets one signing request, approve shows Bought.
  */
 import assert from "node:assert/strict";
@@ -14,8 +14,8 @@ import { amtExact } from "@blast/core/web/exact-amount.ts";
 import { CURVE_COIN, openHome, PRESALE_COIN, stub } from "../lib/home.ts";
 
 /** Opens the buy dialog for `symbol` from its ⚡ (Shift+click) and waits for a quote and an enabled Buy. */
-async function openBuyDialog(t: TestContext, symbol: string, setup?: () => Promise<unknown>) {
-  const home = await openHome(t, { frame: "desktop", signedIn: true });
+async function openBuyDialog(t: TestContext, symbol: string, setup?: () => Promise<unknown>, transactionDelay = false) {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, transactionDelay });
   if (setup) {
     await setup();
     await home.page.reload({ waitUntil: "domcontentloaded" });
@@ -51,7 +51,7 @@ async function buyThroughDialog(t: TestContext, symbol: string, setup?: () => Pr
   const { home, dialog, buy, aggregator } = await openBuyDialog(t, symbol, setup);
   const before = home.wallet.requests().length;
   await buy.click();
-  await dialog.getByRole("button", { name: /Undo/ }).waitFor({ timeout: 2_000 });
+  assert.equal(await home.page.getByRole("dialog", { name: / in [123]s/ }).count(), 0);
   const request = await home.wallet.next(15_000);
   assert.equal(request.kind, "signTransaction");
   await home.wallet.approve();
@@ -72,7 +72,7 @@ test("desktop: a bonding coin buys on its curve with the minimum payout shown at
   const build = home.page.waitForRequest((request) =>
     new URL(request.url()).pathname === "/api/social/trades/curve-buy" && request.method() === "POST");
   await buy.click();
-  await dialog.getByRole("button", { name: "Undo" }).waitFor();
+  assert.equal(await home.page.getByRole("dialog", { name: / in [123]s/ }).count(), 0);
   const { min_out } = (await build).postDataJSON() as { min_out: string };
   assert.equal(amtExact({ n: BigInt(min_out), scale: 9 }, "floor"), displayed);
   assert.equal((await home.wallet.next(15_000)).kind, "signTransaction");
@@ -85,13 +85,13 @@ test("desktop: a bonding coin buys on its curve with the minimum payout shown at
 });
 
 test("desktop: a worse curve move during the countdown stops before signing", async (t) => {
-  const { home, dialog, buy } = await openBuyDialog(t, CURVE_COIN);
+  const { home, dialog, buy } = await openBuyDialog(t, CURVE_COIN, undefined, true);
   await dialog.getByRole("textbox", { name: "Max slippage" }).fill("0.5");
   const minimum = new RegExp(`at least ([\\d.,]+) ${CURVE_COIN}`);
   const quotedMinimum = async () => (await dialog.getByText(minimum).innerText()).match(minimum)![1]!;
   const original = await quotedMinimum();
   await buy.click();
-  await dialog.getByRole("button", { name: "Undo" }).waitFor();
+  await home.page.getByRole("dialog", { name: / in [123]s/ }).waitFor();
   await stub.advanceCurve(CURVE_COIN, 250_000_000_000n);
   await dialog.getByText(/^Quote updated\. Buy at least/).waitFor({ timeout: 15_000 });
   const updated = await quotedMinimum();
@@ -108,13 +108,13 @@ test("desktop: a worse curve move during the countdown stops before signing", as
   await home.wallet.reject();
 });
 
-test("desktop: closing the dialog during the countdown buys nothing", async (t) => {
-  const { home, dialog, buy } = await openBuyDialog(t, CURVE_COIN);
+test("desktop: dismissing the countdown buys nothing", async (t) => {
+  const { home, dialog, buy } = await openBuyDialog(t, CURVE_COIN, undefined, true);
   const before = home.wallet.requests().length;
   await buy.click();
-  await dialog.getByRole("button", { name: /Undo/ }).waitFor({ timeout: 2_000 });
+  await home.page.getByRole("dialog", { name: / in [123]s/ }).waitFor();
   await home.page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+  await dialog.getByRole("button", { name: /^Buy MOON/ }).waitFor();
   await new Promise((resolve) => setTimeout(resolve, 4_500));
   assert.equal(home.wallet.requests().length, before, "no signing request after the dialog closed");
   assert.ok(!(await stub.trades()).some((each) => each.symbol === CURVE_COIN), "no trade built");
@@ -125,7 +125,7 @@ test("desktop: a graduated coin buys on the swap", async (t) => {
 });
 
 test("desktop: Shift+Enter on the ⚡ opens the buy dialog", async (t) => {
-  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const home = await openHome(t, { frame: "desktop", signedIn: true, transactionDelay });
   await home.page.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }));
   await home.row("AUG").waitFor();
   await home.row("AUG").hover();

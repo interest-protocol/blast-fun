@@ -1,5 +1,6 @@
 "use client";
 
+import { TRANSACTION_DELAY_SECONDS } from "#web/components/social/transaction-delay.ts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
@@ -11,8 +12,6 @@ import { cleanAmount, kfmt, nameToLookUp, presetText, rowAria, shortUsd, withdra
 
 /** How long a typed name.sui rests before it is looked up: one lookup per name, not per key. */
 const NAME_LOOKUP_DELAY_MS = 400;
-/** Only for accounts that opted in. */
-const UNDO_SECONDS = 3;
 
 export type WithdrawSendResult =
   | Readonly<{ status: "sent"; digest: string }>
@@ -200,7 +199,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
       void fire(ready);
       return;
     }
-    let left = UNDO_SECONDS;
+    let left = TRANSACTION_DELAY_SECONDS;
     setCount(left);
     timer.current = window.setInterval(() => {
       left -= 1;

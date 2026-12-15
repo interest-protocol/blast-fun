@@ -123,6 +123,7 @@ export type ActionEvent<Input> =
   | Readonly<{ type: "preflight-resolved"; attempt: number; outcome: PreflightOutcome }>
   | Readonly<{ type: "cancel" }>
   | Readonly<{ type: "approve"; reviewId: string }>
+  | Readonly<{ type: "delay-cancelled"; attempt: number }>
   | Readonly<{ type: "signature-rejected"; attempt: number }>
   | Readonly<{ type: "signature-failed"; attempt: number; message: string }>
   | Readonly<{ type: "submitted"; attempt: number; digest: string }>
@@ -242,6 +243,10 @@ export function reduceAction<Input>(state: ActionState<Input>, event: ActionEven
     case "signer-connected":
     case "signer-unavailable":
       return signerConnectionEvent(state, event);
+    case "delay-cancelled":
+      return isCurrent(state, event) && state.phase === "preflighting"
+        ? { phase: "rejected", input, attempt, message: "Transaction cancelled. Nothing was signed." }
+        : state;
     case "preflight-resolved":
       return isCurrent(state, event) ? preflightResolved(state, event.outcome) : state;
     case "cancel":

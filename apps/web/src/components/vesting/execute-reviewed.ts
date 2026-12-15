@@ -1,3 +1,4 @@
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { fromBase64 } from "@mysten/sui/utils";
 import { createMainnetClient, executeSponsored } from "#web/components/social/sponsored-transaction.ts";
@@ -34,6 +35,7 @@ export async function executeReviewedVesting(
     api,
     chain = client,
   } = dependencies;
+  if (!await beforeTransaction("Vesting transaction", api.signal)) throw new WalletRejectedError();
   let submissionStarted = false;
   try {
     const current = await refresh(attempt);
