@@ -94,6 +94,7 @@ test("holders scroll to the last rank automatically, keep position and copy the 
   assert.equal(await holders.getByRole("button", { name: "Show more", exact: true }).count(), 0);
   assert.equal(await rows.count(), count);
   assert.equal(await rows.evaluateAll(items => new Set(items.map(item => item.getAttribute("data-stat"))).size), count);
+  assert.equal(await holders.getByText("Showing the top 100 holders", { exact: true }).count(), 0);
   const scroll = await holders.evaluate(e => e.scrollTop);
   await page.getByRole("tab", { name: /^Trades/ }).click();
   await page.getByRole("tab", { name: /^Holders/ }).click();
@@ -118,6 +119,7 @@ test("older holder responses expand once on scroll using the existing top 100 re
   await rows.nth(99).waitFor({ state: "attached" });
   assert.equal(await rows.count(), 100);
   assert.deepEqual([...new Set(limits)], [50, 100]);
+  assert.equal(await holders.getByText("Showing the top 100 holders", { exact: true }).count(), 1);
   assert.equal(await holders.getByText("Show more", { exact: true }).count(), 0);
 });
 

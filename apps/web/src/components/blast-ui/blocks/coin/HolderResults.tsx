@@ -7,7 +7,7 @@ import { HoldersSkeleton } from "./HoldersSkeleton.tsx";
 import type { MarketCapSupply } from "./holders-tape.ts";
 import { HoldersTape } from "./HoldersTape.tsx";
 
-export function HolderResults({ data, supply, suiNames, isPending, isError, observe, next, more, retry, loadingMore, moreFailed }: Readonly<{
+export function HolderResults({ data, supply, suiNames, isPending, isError, observe, next, more, retry, rankLimit, loadingMore, moreFailed }: Readonly<{
   data: (Pick<HomeHoldersPage, "holders" | "as_of"> & { decimals?: number }) | undefined;
   suiNames?: ReadonlyMap<string, string>;
   isPending: boolean;
@@ -16,6 +16,7 @@ export function HolderResults({ data, supply, suiNames, isPending, isError, obse
   next?: number | null;
   more?: () => void;
   retry?: () => void;
+  rankLimit?: number;
   loadingMore?: boolean;
   moreFailed?: boolean;
   supply?: MarketCapSupply | null;
@@ -28,6 +29,7 @@ export function HolderResults({ data, supply, suiNames, isPending, isError, obse
   return <>
     <HoldersTape decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} nowMs={data.as_of.timestamp_ms} stale={isError}
     emptyNote="No holders reported." />
+    {rankLimit && !isError && <p className={styles.tapeEmpty}>Showing the top {rankLimit} holders</p>}
     {more && <div ref={end} className={styles.holdersEnd} aria-hidden="true" />}
     {(loadingMore || isError) && <div className={styles.historyEnd}>
       {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">{moreFailed ? "More holders couldn’t load." : "Holders delayed. Showing the last update."} {recovery}</p>}

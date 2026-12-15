@@ -22,6 +22,17 @@ test("fee totals count each fee once and keep SUI and the launch token separate"
   for (const asset of [quote, meme]) assert.equal(asset.parts.reduce((sum, p) => sum + p.width, 0), 10000);
 });
 
+test("pool splits use collected fees even when the protocol also received vault residuals", () => {
+  const body = launchRewardsBody("migrated", 0);
+  const vault = body.vault as { protocol_fees: { accrued: { quote: string }; held: { quote: string } } };
+  vault.protocol_fees.accrued.quote = "50287419";
+  vault.protocol_fees.held.quote = "287419";
+  const withResidual = parseLaunchRewards(COIN_FIXTURE.launchId, body);
+  assert.equal(withResidual.vault?.protocol.quote.accrued, 50_287_419n);
+  assert.deepEqual(feeDestinations(withResidual, "quote"), feeDestinations(fees, "quote"));
+  assert.deepEqual(feeDestinations(withResidual, "meme"), feeDestinations(fees, "meme"));
+});
+
 test("incomplete and empty allocations never show an invented percentage", () => {
   const incomplete = { ...fees, vault: { ...fees.vault!, collected: { quote: 1n, meme: 0n } } };
   assert.equal(feeDestinations(incomplete, "quote"), null);

@@ -7,6 +7,7 @@ const page = { holders: [holder], as_of: { checkpoint: 1, timestamp_ms: 0, lag_m
 const examples: KitExample[] = [
   { id: "coin-holders-more-pending", title: "Loading another page", frame: "both", render: () => <HolderResultsExample data={page} isPending={false} isError={false} loadingMore /> },
   { id: "coin-holders-more-retry", title: "Retry the next page", frame: "both", render: () => <HolderResultsExample data={page} isPending={false} isError moreFailed canRetry /> },
+  { id: "coin-holders-limited", title: "End of the available ranking", frame: "both", render: () => <HolderResultsExample data={page} isPending={false} isError={false} rankLimit={100} /> },
   { id: "coin-holders-recovery", title: "Waiting for the next read", frame: "both", render: () => <HolderResultsExample data={undefined} isPending={false} isError /> },
 ];
 
