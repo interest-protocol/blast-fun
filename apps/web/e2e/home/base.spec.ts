@@ -229,6 +229,25 @@ test("phone: one navigation opens a read-only Home snapshot until the coin arriv
   assert.equal(wallet.requests().length, 0);
 });
 
+test("desktop: opening a coin clears the sticky header and Back restores the Home row", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop" });
+  await page.setViewportSize({ width: 1024, height: 560 });
+  const link = row("HALO").locator('a[href^="/coin/"]').first();
+  await link.waitFor();
+  await page.evaluate(() => window.scrollTo({ top: 48, behavior: "instant" }));
+  assert.equal(await page.evaluate(() => window.scrollY), 48);
+  await link.click();
+  await page.locator("[data-kline-plot][data-timing-state=settled] canvas").first().waitFor();
+  const identity = page.locator("[data-coin-identity] h1:visible");
+  await identity.waitFor();
+  const header = await page.locator("header.bar:visible").boundingBox();
+  const coin = await identity.boundingBox();
+  assert.ok(header && coin && coin.y >= header.y + header.height, `coin at ${coin?.y} clears the ${header?.height}px desktop header`);
+  await page.goBack({ waitUntil: "commit" });
+  await link.waitFor();
+  await eventually(() => page.evaluate(() => window.scrollY === 48), "Back restores the desktop row");
+});
+
 test("phone: opening a coin clears the sticky header and Back restores the Home row", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone" });
   // A small scroll leaves the route's top inside the header. A long feed can also
