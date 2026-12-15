@@ -259,6 +259,8 @@ A four-module quiet zone keeps the public URL or wallet scannable over artwork.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `opening-coin` | Opening a coin from Home | both |
+| `opening-unpriced-coin` | Opening a new coin without prices | both |
+| `opening-symbol` | Opening a coin by ticker | both |
 
 ### Sheet
 

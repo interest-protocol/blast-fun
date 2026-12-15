@@ -87,7 +87,7 @@ test("route feedback survives the initiating control and clears on commit or bro
           <PathnameContext value={pathname}>
             <RouteFeedback onBegin={(path) => starts.push(path)}>
               <Menu />
-              <RouteLink href="/coin/moon" destinationSymbol="MOON" prefetch={false}>Coin</RouteLink>
+              <RouteLink href="/coin/moon" destinationSymbol="MOON" destinationCoin={{ name: "Moonshot", marketCap: "$12.8K", priceUsd: "0.12" }} prefetch={false}>Coin</RouteLink>
               <RouteLink href="/invites" prefetch={false}>Invites</RouteLink>
               <RouteLink href={pathname + "#top"} prefetch={false}>This page</RouteLink>
             </RouteFeedback>
@@ -134,6 +134,16 @@ test("route feedback survives the initiating control and clears on commit or bro
     await act(async () => link("/coin/moon").click());
     assert.equal(status()?.textContent, "Opening MOON…");
     assert.deepEqual(starts, ["/settings", "/invites", "/invites", "/coin/moon"]);
+    await act(async () => {
+      dom.window.history.replaceState(null, "", "/");
+      root.render(<View pathname="/" />);
+    });
+    await act(async () => link("/coin/moon").click());
+    const preview = status()?.querySelector("[data-coin-preview]");
+    assert.match(preview?.textContent ?? "", /Moonshot.*\$0\.12.*\$12\.8K/);
+    assert.equal(preview?.querySelector("button, a"), null);
+    await act(async () => link("/invites").click());
+    assert.equal(status()?.querySelector("[data-coin-preview]"), null);
     await act(async () => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")));
     assert.equal(status(), null);
   } finally {

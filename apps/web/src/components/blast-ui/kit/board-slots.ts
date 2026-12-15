@@ -35,6 +35,7 @@ export const kitSlots = {
   press: "press",
   primaryAction: "k-btn pri xl",
   resultAvatar: "sr-av",
+  rowControl: "lr2-cp",
   rowLink: "lr2-lnk",
   rowSocial: "lr2-so",
   searchTabs: "sr-tabs",
