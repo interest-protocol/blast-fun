@@ -365,10 +365,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const current = chart.current;
     const element = host.current;
     if (!current || !element || !levels?.length) return;
-    const extendData = { levels, floor, colors: palette(element) };
+    const extendData = { levels, interval, floor, colors: palette(element) };
     current.createIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData }, true);
     return () => { current.removeIndicator({ id: BLAST_LEVELS }); };
-  }, [levels, floor, theme, onInspect]);
+  }, [levels, interval, floor, theme, onInspect]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.find((bar) => bar.timestamp === candleBucketStart(interval, migrationAt))?.timestamp;
   useEffect(() => {
