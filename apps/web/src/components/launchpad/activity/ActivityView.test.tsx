@@ -327,7 +327,7 @@ test("compact trades preserve delayed-data warnings and keep lifecycle records i
   const preview = html.match(/<ol[^>]*aria-label="Recent trades"[^>]*>(.*?)<\/ol>/s)?.[1] ?? "";
   assert.equal((preview.match(/<li\b/g) ?? []).length, activity("migrated").view!.rows.filter(isActivityTrade).length);
   assert.doesNotMatch(text(html), /Launch activity/);
-  assert.doesNotMatch(text(html), /Events Flow|Show more|Refresh activity/);
+  assert.doesNotMatch(text(html), /Events Flow|Show more events|Refresh activity/);
   assert.match(text(html), /Side Age Trader Value/);
   assert.doesNotMatch(text(html), /Lifecycle:|Migration allocation|Net SUI flow/);
 });

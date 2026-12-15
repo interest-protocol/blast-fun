@@ -461,7 +461,7 @@ function useTradePaging(props: ActivityViewProps, cursor: string | null | undefi
     holdTape?.(active);
   }, [holdTape]);
   const end = useEndReached(cursor && !reading && !failed && !props.pending ? load : null, cursor ?? "", 160, "[data-activity-panel]");
-  return { hold, end, load };
+  return { hold, end, load, reading };
 }
 
 function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
@@ -473,7 +473,7 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
   const tape = props.tape;
   const cursor = page?.view.next;
   const failed = !!props.activity.moreFailed;
-  const { hold, end, load } = useTradePaging(props, cursor, failed);
+  const { hold, end, load, reading } = useTradePaging(props, cursor, failed);
   if (!tape?.recent.rows.length) {
     if (display.kind === "loading") return <SkeletonText>Reading trades</SkeletonText>;
     if (display.kind === "unavailable") return <EmptyState title="Trades couldn’t load" role="alert" action={<KitButton size="sm" onClick={props.onRefresh}>Try again</KitButton>} />;
@@ -482,14 +482,16 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
   const profileSource = props.confirmedActivity ? { launchId: props.launchId, activity: props.confirmedActivity } : undefined;
   return <>
     <TradeStatus props={props} stale={!!page?.stale} />
-    <TradeList launchId={props.launchId} rows={rows}
+    <TradeList launchId={props.launchId} rows={rows} pageMarker={cursor ? end : undefined} activityCount={page?.view.rows.length}
       units={props.units} explorer={props.explorer} profileSource={profileSource} next={cursor ?? null}
       entering={tape?.recent.entering} slide={tape?.recent.slide} hold={hold} filter={props.smallTradeFilter ?? filter} />
-    {cursor && <div ref={end} className={styles.historyEnd}>
-      {failed ? <KitButton variant="text" onClick={load} disabled={!!props.pending}>Retry older trades</KitButton>
-        : props.pending === "more-activity" && <LoadingIndicator label="Loading trades" />}
+    {cursor && !reading && <div className={styles.historyEnd}>
+      <KitButton variant="text" size="lg" onClick={load} disabled={!!props.pending}
+        loading={props.pending === "more-activity"} loadingLabel="Loading trades">
+        {failed ? "Retry older trades" : "Show more"}
+      </KitButton>
     </div>}
-    {hydrated && target && createPortal(<Disclosure title="Protocol events & rewards">
+    {hydrated && target && createPortal(<Disclosure title="Rewards & history">
       <LaunchActivity props={props} eventsOnly />
     </Disclosure>, target)}
   </>;
@@ -518,9 +520,11 @@ function tradeUnits(units: ActivityUnits, quote?: TradeQuoteUnits): ActivityUnit
   return { ...units, ...quote, quoteUsd: null };
 }
 
-export const TradeList = memo(function TradeList({ launchId, rows, availableRows, units, explorer, profileSource, next, entering, leaving, slide, hold, filter, quotes }: TradeListProps & Readonly<{
+export const TradeList = memo(function TradeList({ launchId, rows, availableRows, units, explorer, profileSource, next, entering, leaving, slide, hold, filter, quotes, pageMarker, activityCount = 0 }: TradeListProps & Readonly<{
   rows: readonly ActivityRow[];
   availableRows?: readonly ActivityRow[];
+  pageMarker?: (node: HTMLElement | null) => void;
+  activityCount?: number;
   entering?: string | null;
   leaving?: ActivityRow | null;
   slide?: boolean;
@@ -540,13 +544,23 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   );
   const { profiles, sellReturns } = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, visibility.rows.slice(0, RECENT_TRADES_LIMIT), leaving);
   usePublishWalletSellReturns(sellReturns);
-  if (!rows.length) return <EmptyState icon={<SwapIcon />} title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} />;
-  return <CompactTradeList visibility={visibility} marketSide={tradeSide} entering={entering} leaving={leaving} slide={slide} hold={hold}>
+  // A page can include protocol records and filtered trades. Fill a useful first screen
+  // before moving the observer below the last trade for normal scroll pagination.
+  // Bound automatic reads when almost the whole history is under the selected floor.
+  const short = visibility.rows.length < 25;
+  const fill = short && activityCount < 200;
+  const marker = pageMarker && <div aria-hidden="true" ref={pageMarker} className={styles.pageMarker} />;
+  return <>
+    {fill && marker}
+    {!rows.length ? <EmptyState icon={<SwapIcon />} title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} /> :
+    <CompactTradeList visibility={visibility} marketSide={tradeSide} entering={entering} leaving={leaving} slide={slide} hold={hold}>
     {(row, state) => <LaunchTradeRow launchId={launchId} key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
       sellReturn={row.kind === "curve_sell" ? sellReturns[row.position] : undefined}
       profile={row.actor ? profiles[traderProfileKey({ address: row.actor, timestampMs: row.timestampMs })] ?? null : null}
     />}
-  </CompactTradeList>;
+    </CompactTradeList>}
+    {!short && marker}
+  </>;
 });
 
 function tradeSide(row: ActivityRow) {

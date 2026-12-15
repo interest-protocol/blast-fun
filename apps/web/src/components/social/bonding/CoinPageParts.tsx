@@ -465,7 +465,7 @@ export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; 
 }
 
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
-  return <section className={clsx(styles.card, styles.marketChart)} data-coin-surface="" aria-label="Price chart">
+  return <section className={styles.marketChart} aria-label="Price chart">
     {head}{children}
     {foot ? <div className={styles.chartFoot} data-chart-foot="">{foot}</div> : null}
   </section>;

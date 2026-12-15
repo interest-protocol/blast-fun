@@ -268,7 +268,8 @@
   .tradeViewport[data-market-table] .tradeRow:has(.tradeSummary[aria-expanded="false"]:hover) { background: var(--control-hover); }
 }
 .tradeCounts { display: none; }
-.historyEnd { min-block-size: .25rem; text-align: center; }
+.pageMarker { block-size: 1px; }
+.historyEnd { position: sticky; bottom: 0; z-index: 1; background: var(--bg); text-align: center; }
 .newTrades { position: absolute; inset-block-start: 100%; justify-self: center; z-index: 1; }
 .tradeColumns {
   position: sticky;

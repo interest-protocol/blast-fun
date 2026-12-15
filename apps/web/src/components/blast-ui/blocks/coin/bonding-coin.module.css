@@ -79,6 +79,8 @@
 /* The spoken sentence rides with each row for a screen reader; the eye reads the short figure. */
 .said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+.pageMarker { block-size: 1px; }
+.holderMore { position: sticky; bottom: 0; z-index: 1; background: var(--bg); text-align: center; }
 .activityPanel {
   container-type: inline-size;
   margin-top: .5rem;
@@ -87,6 +89,7 @@
   overflow-anchor: none;
   scrollbar-width: thin;
   scroll-padding-block-start: 3rem;
+  scroll-padding-block-end: 3rem;
 }
 /* Only an overflowing feed fades, and its final disclosure is fully visible at the end. */
 @supports (animation-timeline: scroll(self)) {
@@ -138,6 +141,7 @@
 .stats .amount { max-inline-size: 100%; overflow-wrap: anywhere; }
 .migrationState { display: grid; gap: .5rem; }
 .migrationState > strong { font-size: 1.0625rem; font-weight: 650; }
+.marketChart { min-width: 0; position: relative; isolation: isolate; }
 .card { composes: surface from "../../FadeCard.module.css"; padding: 1rem; background: var(--card); border-radius: var(--rd-f); min-width: 0; overflow: hidden; }
 .card h2 { font-size: 1.0625rem; font-weight: 650; margin: 0 0 1rem; }
 .amount { display: inline-flex; align-items: center; gap: .25rem; font-variant-numeric: tabular-nums; }
@@ -869,7 +873,7 @@
 @media (min-width: 761px) {
   .page[data-coin-page] { --coin-banner: 5.5rem; }
   .page[data-coin-page] .card { border-radius: var(--rd-f); }
-  .page[data-coin-page] .marketChart[data-coin-surface] {
+  .page[data-coin-page] .marketChart {
     border-radius: 0;
     background: transparent;
     --coin-chart-heading-inset: .5rem;
@@ -1087,8 +1091,8 @@
 .positionCard dd { margin: .125rem 0 0; font-size: .875rem; font-weight: 600; }
 .page[data-coin-page] .headerPrice .holderLine[aria-hidden] { display: none; }
 .page[data-coin-page] .detailPanel > .card { box-shadow: none; background: transparent; }
- .detailPanel[data-kind="supply"] .facts { margin-block: 0 1rem; }
-.detailPanel[data-kind="supply"] .facts dd { text-align: end; max-inline-size: 58%; font-size: .9375rem; }
+.detailPanel[data-kind="supply"] .facts { margin-block: 0 1rem; }
+.detailPanel[data-kind="supply"] .facts dd { text-align: end; max-inline-size: 100%; font-size: 1rem; }
 
 .addresses, .coinActions {
   display: flex;
@@ -1294,15 +1298,37 @@
 .holderName > span:not(:first-child) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .walletMark { flex: none; color: var(--muted); inline-size: 1.25rem; block-size: 1.25rem; }
 .tradeDock > button:only-child { grid-column: 1 / -1; }
-.allocation { display: block; inline-size: 100%; block-size: .5rem; border-radius: var(--rd-f); overflow: hidden; fill: var(--muted); }
-.allocation rect:first-child { fill: var(--up); }
-.allocation rect:nth-child(2) { fill: var(--ink); }
-.allocation rect:nth-child(3) { fill: var(--pink-text); }
+.aboutCover + [role="tablist"], .aboutCover + div { margin-block-start: 1rem; }
+.detailPanel { container-type: inline-size; }
+.coinAge { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; color: var(--ink-2); font-size: .875rem; margin-block-end: .75rem; }
+.breakdown { display: grid; align-items: center; grid-template-columns: minmax(5rem, 26%) 1fr; gap: 1.5rem; margin: 1rem 0 1.5rem; }
+.allocation { display: grid; place-items: center; max-width: 9rem; }
+.allocation svg, .allocation strong { grid-area: 1/1; }
+.allocation svg { width: 100%; display: block; stroke: var(--muted); }
+.allocation circle:first-child { stroke: var(--up); }
+.allocation circle:nth-child(2) { stroke: var(--ink); }
+.allocation circle:nth-child(3) { stroke: var(--pink-text); }
+.allocation strong { font-size: 1rem; font-weight: 650; }
+@container (max-width: 21rem) {
+  .breakdown { gap: .75rem; grid-template-columns: 4.5rem minmax(0, 1fr); }
+  .allocation strong { font-size: .8125rem; }
+}
+@container (max-width: 17rem) {
+  .breakdown { grid-template-columns: 1fr; }
+  .allocation { width: 6rem; justify-self: center; }
+}
 .splitTitle, .projectDescription { margin: var(--blast-space-6) 0 0; }
-.splitTitle { font-size: .875rem; font-weight: 600; }
+.splitTitle { font-size: 1rem; line-height: 1.375rem; font-weight: 650; }
 .projectDescription { display: grid; gap: .75rem; font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
 .projectDescription p { margin: 0; font-size: inherit; }
-.detailPanel .facts dd { font-variant-numeric: tabular-nums; }
+.detailPanel .facts { gap: .875rem; }
+.detailPanel .facts > div { flex-wrap: wrap; gap: .25rem .75rem; }
+.detailPanel .facts dt, .detailPanel .facts dd { font-size: .9375rem; line-height: 1.375rem; }
+.detailPanel .facts dt { color: var(--ink-2); }
+.detailPanel .facts dd { font-variant-numeric: tabular-nums; margin-inline-start: auto; overflow-wrap: normal; font-weight: 600; }
+.detailPanel .note { font-size: .875rem; line-height: 1.375rem; }
+.detailPanel[data-kind="fees"] .facts dd { text-wrap: balance; }
+.detailPanel .facts:empty { display: none; }
 
 
 /* A trading sale keeps its identity and follow actions above the market card. */
@@ -1360,9 +1386,12 @@
 
 .supplyAmount { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .detailPanel .facts dd > button { max-inline-size: 100%; }
-.detailPanel .allocation { margin-block: .75rem; }
-.legend { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin: 0 0 1rem; }
-.legend > div { display: flex; align-items: center; gap: .5rem; font-size: .875rem; }
+.legend { display: grid; gap: .75rem; margin: 0; min-width: 0; }
+.legend > div { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .9375rem; }
+@container (max-width: 22rem) {
+  .legend > div { font-size: .875rem; gap: .25rem; flex-wrap: wrap; }
+  .legend dd { margin-inline-start: auto; }
+}
 .legend dd { font-weight: 600; margin: 0; font-variant-numeric: tabular-nums; }
 .legend dt { color: var(--ink-2); }
 .legend dt::before { content: ""; display: inline-block; inline-size: .5rem; block-size: .5rem; border-radius: 50%; margin-inline-end: .5rem; background: var(--muted); }

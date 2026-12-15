@@ -259,6 +259,33 @@ test("coin fee splits show only funded shares, with exact percentages", () => {
   assert.equal(value("Buyback & burn"), "1%");
 });
 
+test("live fees separate the curve share from the projected pool share and its remainder", () => {
+  const page = coinScreenFixture("live");
+  assert.ok(page.coin.state === "available" && page.curve.state === "available");
+  const observation = { cursor: "100:1:2:0", timestamp_ms: 1000 };
+  const doc = render({
+    ...page,
+    coin: { ...page.coin, data: { ...page.coin.data, feePolicy: {
+      curve: { ...observation, protocol_bps: "5000" },
+      lp: { ...observation, policy_id: `0x${"a".repeat(64)}`, source: "default", meme_bps: "1500", quote_bps: "1500",
+        override_cursor: null, override_timestamp_ms: null },
+    } } },
+    curve: { ...page.curve, data: { ...page.curve.data, split: { routes: [
+      { destination: { kind: "Owner" }, bps: 5000n },
+      { destination: { kind: "HolderRewards" }, bps: 5000n },
+    ] } } },
+  });
+  const fees = doc.querySelector('[data-kind="fees"]')!.textContent!;
+  assert.match(fees, /Curve feesCreator 50% · Blast 50%/);
+  assert.match(fees, /Projected pool fees after graduationBlast’s share of pool fees15%/);
+  assert.match(fees, /Split of the remaining 85%Creator50%Holder rewards50%/);
+  const chart = doc.querySelector('[aria-label="Price chart"]')!;
+  assert.equal(chart.hasAttribute("data-coin-surface"), false);
+  const supply = doc.querySelector('[data-kind="supply"]')!;
+  assert.equal(supply.querySelectorAll("circle[pathLength]").length, 3 + page.curve.data.plan.recipients.length);
+  assert.match(supply.textContent!, /Initial allocation100%/);
+});
+
 test("venue facts remain visible when curve history cannot be read", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" } });

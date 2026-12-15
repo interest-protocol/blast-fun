@@ -1,11 +1,12 @@
 import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
-import { useId, useState } from "react";
+import { CloseIcon, PlusIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
+import { useId, useRef, useState } from "react";
 
 import type { PostKind, ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import { SOCIAL_LIMITS } from "@blast/core/modules/launchpad-social/limits.ts";
@@ -79,29 +80,40 @@ function EvidenceFields({ draft, update }: Readonly<{ draft: ComposerDraft; upda
   const id = useId();
   const limits = SOCIAL_LIMITS;
   const [slots, setSlots] = useState(() => draft.links ? draft.links.split("\n").map((_, i) => i) : []);
+  const focusSlot = useRef<number | null>(null);
   const links = slots.map((_, i) => draft.links.split("\n")[i] ?? "");
   const changeLinks = (rows: string[]) => update({ links: rows.join("\n") });
-  return <>
+  return <div className={styles.sources}>
       {slots.map((slot, index) => {
         const link = links[index]!;
         const error = invalid(link);
         return <div key={slot} className={styles.field}>
+          <span className={styles.label}>Source {index + 1}{link.trim() && !error ? " · " + evidenceLink(link.trim())?.host : null}</span>
           <div className={styles.linkInput}>
-            <input type="url" aria-label={"Evidence link " + (index + 1)} placeholder="https://" className={styles.input}
+            <input type="url" ref={input => {
+              if (input && slot === focusSlot.current) {
+                focusSlot.current = null;
+                input.focus();
+              }
+            }} aria-label={"Evidence link " + (index + 1)} placeholder="https://" className={styles.input}
               spellCheck={false} aria-invalid={error} aria-describedby={error ? id + slot : undefined} value={link}
               onChange={event => changeLinks(links.map((url, i) => i === index ? event.target.value : url))} />
-            <KitButton aria-label={"Remove link " + (index + 1)} onClick={() => {
+            <KitButton variant="text" size="lg" aria-label={"Remove link " + (index + 1)} onClick={() => {
               setSlots(slots.filter(key => key !== slot));
               changeLinks(links.filter((_, i) => index !== i));
-            }}>Remove</KitButton>
+            }}><CloseIcon /></KitButton>
           </div>
           {error && <span id={id + slot} className={styles.problem}>Enter one HTTPS link without login details.</span>}
         </div>;
       })}
-      {slots.length < limits.evidenceLinks && <KitButton onClick={() => setSlots([...slots, (slots.at(-1) ?? -1) + 1])}>
-        Add evidence link ({slots.length}/{limits.evidenceLinks})
+      {slots.length < limits.evidenceLinks && <KitButton variant="text" size="lg" onClick={() => {
+        const next = (slots.at(-1) ?? -1) + 1;
+        focusSlot.current = next;
+        setSlots([...slots, next]);
+      }}>
+        <PlusIcon /> Add evidence link <span className={styles.counter}>({slots.length}/{limits.evidenceLinks})</span>
       </KitButton>}
-  </>;
+  </div>;
 }
 
 function StanceSelector({ draft, update }: Readonly<{ draft: ComposerDraft; update: (change: Partial<ComposerDraft>) => void }>) {
@@ -151,9 +163,12 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
         />
       </div>
 
+      <div className={styles.extrasGroup}>
       <EvidenceFields draft={draft} update={update} />
       <details className={styles.extras}>
-        <summary>Disclosure {draft.discloseWallet && "· Public wallet"}</summary>
+        <DisclosureSummary><WalletIcon /> Disclosure
+          <span>{draft.discloseWallet ? "Wallet public" : draft.disclosureText.trim() ? "Note added" : "Optional"}</span>
+        </DisclosureSummary>
       <div className={styles.field}>
         <div className={styles.labelRow}>
           <label className={styles.label} htmlFor={`${id}-disclosure`}>Disclosure (optional)</label>
@@ -165,6 +180,7 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
           className={styles.input}
           id={`${id}-disclosure`}
           type="text"
+          placeholder="e.g. I work on this project"
           value={draft.disclosureText}
           aria-describedby={`${id}-disclosure-count`}
           onChange={(event) => update({ disclosureText: event.target.value })}
@@ -176,6 +192,7 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
       </div>
 
       </details>
+      </div>
       {draft.discloseWallet && <p className={styles.note}>Your wallet and holding status will be public.</p>}
       {problems.length > 0 ? (
         <div className={styles.problems} role="alert">

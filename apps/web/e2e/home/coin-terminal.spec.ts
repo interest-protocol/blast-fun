@@ -16,11 +16,19 @@ test("phone thesis sheet validates evidence and keeps the unsent draft when canc
   await page.getByText("Bullish", { exact: true }).click();
   await button(/Add evidence link/).click();
   const link = page.getByLabel("Evidence link 1", { exact: true });
+  assert.equal(await link.evaluate(input => input === document.activeElement), true);
   await link.fill("invalid");
   assert.equal(await link.getAttribute("aria-invalid"), "true");
   await link.fill("https://example.org/research");
   assert.notEqual(await link.getAttribute("aria-invalid"), "true");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  await page.getByText("Source 1 · example.org", { exact: true }).waitFor();
+  await page.locator("summary:visible").filter({ hasText: "Disclosure" }).click();
+  const consent = page.getByRole("checkbox", { name: /Share the wallet/ });
+  assert.equal(await consent.isChecked(), false);
+  await consent.click();
+  await page.getByText("Wallet public", { exact: true }).waitFor();
+  await consent.click();
   await button(/Remove link 1/).click();
   assert.equal(await link.count(), 0);
   await button(/^Cancel$/).click();
@@ -36,13 +44,16 @@ for (const frame of ["phone", "desktop"] as const) {
     await trades.click();
     const panel = activity.locator('[data-activity-panel="trades"]');
     const rows = panel.locator('[aria-label="Recent trades"] > li');
-    await rows.nth(10).waitFor({ state: "attached" });
+    await rows.nth(24).waitFor({ state: "attached" });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     const chart = page.locator('[class*="marketChart"]').first();
     assert.equal(await chart.evaluate(e => getComputedStyle(e, "::before").backgroundImage), "none");
     const box = await panel.boundingBox();
     assert.ok(box && box.height <= 480);
     await activity.evaluate(e => e.scrollIntoView({ block: "center" }));
+    const loaded = await rows.count();
+    await panel.getByRole("button", { name: "Show more", exact: true }).click();
+    await rows.nth(loaded).waitFor({ state: "attached" });
     const before = await rows.count();
     await panel.evaluate(e => { e.scrollTop = e.scrollHeight; });
     await rows.nth(before).waitFor({ state: "attached" });
@@ -74,7 +85,8 @@ test("holders page to the last rank, keep scroll and copy the full address", asy
   const count = (await stub.state()).coins.find(coin => coin.symbol === "AUG")!.holders;
   for (let loaded = 50; loaded < count; loaded += 50) {
     const rank = Math.min(loaded + 50, count);
-    await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
+    if (loaded === 50) await holders.getByRole("button", { name: "Show more", exact: true }).click();
+    else await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
     await rows.nth(rank - 1).waitFor({ state: "attached" });
   }
   assert.equal(await rows.count(), count);
@@ -92,6 +104,7 @@ test("an open receipt pauses history loading and the timestamp links back to the
   await panel.waitFor({ state: "visible" });
   const row = panel.locator('[aria-label="Recent trades"] > li').first();
   const receipt = row.locator("button[aria-controls][aria-expanded]").first();
+  await panel.locator('[aria-label="Recent trades"] > li').nth(24).waitFor({ state: "attached" });
   const cursors: string[] = [];
   page.on("request", request => {
     const url = new URL(request.url());

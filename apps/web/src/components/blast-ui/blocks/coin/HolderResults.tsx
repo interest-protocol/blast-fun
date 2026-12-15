@@ -1,6 +1,6 @@
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { LoadingIndicator } from "../../LoadingIndicator.tsx";
+import styles from "./bonding-coin.module.css";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HoldersSkeleton } from "./HoldersSkeleton.tsx";
 import type { MarketCapSupply } from "./holders-tape.ts";
@@ -27,7 +27,9 @@ export function HolderResults({ data, supply, suiNames, isPending, isError, obse
     {isError && <p role="status">Holders delayed. Showing the last update. {recovery}</p>}
     <HoldersTape decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} nowMs={data.as_of.timestamp_ms} stale={isError}
     emptyNote="No holders reported." />
-    {more && <div ref={end} aria-hidden="true" />}
-    {loadingMore && <LoadingIndicator label="Loading holders" />}
+    {more && <div className={styles.pageMarker} ref={end} aria-hidden="true" />}
+    {(more || loadingMore) && <div className={styles.holderMore}>
+      <KitButton variant="text" size="lg" onClick={more} loading={!!loadingMore} loadingLabel="Loading holders">Show more</KitButton>
+    </div>}
   </>;
 }

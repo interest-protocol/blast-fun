@@ -6,6 +6,7 @@ import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSke
 import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 
 import { claimCue, detailCoins, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
+import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { HistoryTarget } from "#web/components/launchpad/activity/history-target.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -429,7 +430,9 @@ function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<
   const id = useId();
   const [selected, select] = useState<(typeof DETAIL_TABS)[number][0]>("supply");
   const [feesOpened, setFeesOpened] = useState(false);
-  if (!view.curve && !poolFees) return <AboutCard details={details} view={view} />;
+  const cover = details?.cover && <CoinCover cover={details.cover} />;
+  const about = <AboutCard details={details} view={view} />;
+  if (!view.curve && (!graduated || !poolFees)) return <>{cover}{about}</>;
   const tabs = DETAIL_TABS.filter(([key]) => key === "fees" || (!!view.curve && (!graduated || key !== "curve")));
   const tab = tabs.some(([key]) => key === selected) ? selected : tabs[0]![0];
   const liveSplit = poolFees && view.lifecycle === "migrated" && (feesOpened || tab === "fees")
@@ -437,12 +440,12 @@ function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<
       <PoolFeeSplit {...poolFees} launchId={launchId} open={tab === "fees"} memeSymbol={view.identity.symbol} quoteSymbol={view.identity.quoteSymbol} />
     </Suspense> : null;
   const panels = {
-    supply: <AllocationCard view={view} />,
+    supply: <><AllocationCard view={view} />{about}</>,
     curve: <TermsCard view={view} />,
-    fees: <FeesCard view={view} liveSplit={liveSplit} />,
-
+    fees: <FeesCard view={view} liveSplit={liveSplit} open={tab === "fees"} config={poolFees?.config} />,
   };
   return <section className={styles.card} data-coin-surface="" aria-label="Coin details">
+    {cover}
     <SegTabs aria-label="Coin details" size="lg" items={tabs.map(([value, label]) => ({
       value, label, id: id + value, "aria-controls": id + value + "-panel",
     }))} value={tab} onValueChange={(next) => {
@@ -451,8 +454,23 @@ function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<
       }} />
     {tabs.map(([key]) => <div key={key} className={styles.detailPanel} data-kind={key} role="tabpanel" hidden={key !== tab}
       id={id + key + "-panel"} aria-labelledby={id + key}>{panels[key]}</div>)}
-    <AboutCard details={details} view={view} />
+    {!view.curve && about}
   </section>;
+}
+
+function CoinAge({ at }: Readonly<{ at: number | bigint | string }>) {
+  const now = useChartClock(60_000, true);
+  const age = now === null ? null : Math.max(0, now - Number(at));
+  const unit = age === null ? undefined : [
+    [365 * 86_400_000, "year"], [30 * 86_400_000, "month"], [86_400_000, "day"], [3_600_000, "hour"], [60_000, "minute"],
+  ] as const;
+  const scale = unit?.find(([ms]) => age !== null && age >= ms);
+  const count = scale && age !== null ? Math.floor(age / scale[0]) : 0;
+  const since = scale ? count + " " + scale[1] + (count === 1 ? "" : "s") + " ago" : "just now";
+  return <div className={styles.coinAge}>
+    <span>Launched{age === null ? "" : " " + since}</span>
+    <DateStamp at={at} label="creation date" />
+  </div>;
 }
 
 function AllocationCard({ view }: Readonly<{ view: View }>) {
@@ -472,11 +490,13 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
     { key: "protocol", label: "Blast", bps: curve.plan.protocolMemeBps },
     ...recipients.map(row => ({ key: row.key, label: shortId(row.recipient.destination), bps: row.memeBps })),
   ];
+  const allocated = portions.reduce((total, part) => total + part.bps, ZERO);
   const sold = economics && migration ? economics.curveMeme - migration.disposedMeme : null;
   const amount = (n: bigint) => <InspectValue value={atomsGrouped(n, memeDecimals) + " " + symbol} label="full token amount">
     <span className={styles.supplyAmount}>{compactTradeValue({ n, scale: memeDecimals }, symbol)}</span>
   </InspectValue>;
   return <Card title="Tokenomics">
+    <CoinAge at={launch.createdAtMs} />
     <dl className={styles.facts}>
       <Fact label="Initial supply">{amount(initialSupply)}</Fact>
       {migration && migration.disposedMeme > ZERO && <Fact label={migration.totalSupplyAfter < initialSupply ? "Burned at graduation" : "Sent to the burn address at graduation"}>
@@ -485,60 +505,95 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
       {migration && <Fact label="After graduation">{amount(migration.totalSupplyAfter)}</Fact>}
     </dl>
     <p className={styles.splitTitle}>Initial allocation</p>
-    <svg className={styles.allocation} viewBox="0 0 10000 8" preserveAspectRatio="none" aria-hidden="true">
-      {portions.map(({ bps, key }, i) => <rect key={key} x={Number(portions.slice(0, i).reduce((a, b) => a + b.bps, ZERO))}
-        width={Number(bps)} height="8" />)}
-    </svg>
-    <dl className={styles.legend}>
-      {portions.map(({ key, label, bps }) => <Fact key={key} label={label}>{bpsPercent(bps)}</Fact>)}
-    </dl>
+    <div className={styles.breakdown}>
+      <div className={styles.allocation} aria-hidden="true">
+        <svg viewBox="0 0 120 120" fill="none" strokeWidth="14">
+          {portions.map(({ bps, key }, i) => <circle key={key} cx="60" cy="60" r="52" pathLength="10000"
+            strokeDasharray={String(bps) + " 10000"} transform="rotate(-90 60 60)"
+            strokeDashoffset={-Number(portions.slice(0, i).reduce((sum, part) => sum + part.bps, ZERO))} />)}
+        </svg>
+        <strong>{bpsPercent(allocated)}</strong>
+      </div>
+      <dl className={styles.legend}>
+        {portions.map(({ key, label, bps }) => <Fact key={key} label={label}>{bpsPercent(bps)}</Fact>)}
+      </dl>
+    </div>
     {sold !== null && <Disclosure title="Curve sales"><dl className={styles.facts}>
       <Fact label="Sold on the curve">{amount(sold)}</Fact>
     </dl></Disclosure>}
     {!graduated && economics && <dl className={styles.facts}>
-      <Fact label="Projected curve sales">{amount(economics.curveMemeReleased)}</Fact>
+      <Fact label="Projected sales at graduation">{amount(economics.curveMemeReleased)}</Fact>
     </dl>}
   </Card>;
 }
 
-function poolFeeShares({ coin, identity }: View) {
-  const policy = coin?.feePolicy;
-  return policy?.lp ? [
-    { unit: "quote", symbol: identity.quoteSymbol, bps: BigInt(policy.lp.quote_bps) },
-    { unit: "meme", symbol: identity.symbol, bps: BigInt(policy.lp.meme_bps) },
-  ] : [];
+type FeeProjection = Awaited<ReturnType<typeof import("./read-launch-policy.ts").readLaunchPolicy>>;
+
+function FeesCard({ view, liveSplit, config, open }: Readonly<{
+  view: View; liveSplit: ReactNode; config?: PoolFeeSetup["config"]; open: boolean;
+}>) {
+  const policy = view.coin?.feePolicy;
+  if (open && config && view.curve && view.lifecycle !== "migrated" && (!policy?.curve || !policy.lp)) {
+    return <ProjectedFees view={view} config={config} />;
+  }
+  return <FeeBreakdown view={view} liveSplit={liveSplit} />;
 }
 
-function FeesCard({ view, liveSplit }: Readonly<{ view: View; liveSplit: ReactNode }>) {
-  const { curve, coin } = view;
+function ProjectedFees({ view, config }: Readonly<{ view: View; config: PoolFeeSetup["config"] }>) {
+  const defaults = useQuery({
+    queryKey: ["coin-launch-policy", config.network, config.baseUrl, config.manifest.packages.launchpad.packageId],
+    queryFn: async () => {
+      const { readLaunchPolicy } = await import("./read-launch-policy.ts");
+      return readLaunchPolicy(config);
+    },
+    staleTime: 60_000,
+    retry: false,
+  }, useAppQueryClient());
+  return <FeeBreakdown view={view} liveSplit={null} projection={defaults.data} status={
+    defaults.isFetching ? <span role="status">Checking fee policy…</span> :
+      defaults.isError && <p role="status">Fee policy check failed. <KitButton variant="text" onClick={() => void defaults.refetch()}>Retry</KitButton></p>
+  } />;
+}
+
+function FeeBreakdown({ view, liveSplit, projection, status }: Readonly<{
+  view: View; liveSplit: ReactNode; projection?: FeeProjection; status?: ReactNode;
+}>) {
+  const { curve, coin, identity } = view;
+  if (!curve && !liveSplit) return null;
   const policy = coin?.feePolicy;
   const graduated = view.lifecycle === "migrated";
-  const curvePolicy = graduated ? null : policy?.curve;
-  if (!curve && !liveSplit) return null;
+  const curvePolicy = graduated ? null : policy?.curve ?? projection?.curve;
+  const lp = policy?.lp ?? projection?.lp;
+  const equalShare = lp && lp.quote_bps === lp.meme_bps ? BigInt(lp.quote_bps) : null;
   const poolFeeRate = curve?.launch.launch.poolFeeRate ?? null;
-  const poolShares = liveSplit ? [] : poolFeeShares(view);
   return (
     <Card title={graduated ? "Pool fees" : "Fee breakdown"}>
       <dl className={styles.facts}>
         {graduated && poolFeeRate !== null ? <Fact label="Pool trading fee">{Number(poolFeeRate) / 10_000}%</Fact> : null}
-        {!graduated && curve ? <Fact label="At graduation">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact> : null}
         {curvePolicy ? <Fact label="Curve fees">{curveFeeSplit(curvePolicy.protocol_bps)}</Fact> : null}
-        {poolShares.filter(({ bps }) => bps > ZERO).map(({ unit, symbol, bps }) => (
-          <Fact key={unit} label={`Blast’s share of pool fees (${symbol})`}>{bpsPercent(bps)}</Fact>
-        ))}
+        {!graduated && curve ? <Fact label="At graduation">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact> : null}
       </dl>
-      {!liveSplit && !policy?.lp && <p className={styles.note}>Blast’s share of pool fees is unavailable.</p>}
-      {liveSplit ?? <LaunchFeeRoutes view={view} />}
+      {!graduated && <p className={styles.splitTitle}>Projected pool fees after graduation</p>}
+      {status}
+      {!graduated && !lp && !status && <p className={styles.note}>Blast’s pool share is set at graduation.</p>}
+      {!liveSplit && lp && <dl className={styles.facts}>
+        {equalShare !== null ? <Fact label="Blast’s share of pool fees">{bpsPercent(equalShare)}</Fact> : <>
+          {BigInt(lp.quote_bps) > ZERO && <Fact label={`Blast’s share of pool fees (${identity.quoteSymbol})`}>{bpsPercent(BigInt(lp.quote_bps))}</Fact>}
+          {BigInt(lp.meme_bps) > ZERO && <Fact label={`Blast’s share of pool fees (${identity.symbol})`}>{bpsPercent(BigInt(lp.meme_bps))}</Fact>}
+        </>}
+      </dl>}
+      {liveSplit ?? <LaunchFeeRoutes view={view} share={equalShare} />}
     </Card>
   );
 }
 
-function LaunchFeeRoutes({ view }: Readonly<{ view: View }>) {
+function LaunchFeeRoutes({ view, share }: Readonly<{ view: View; share: bigint | null }>) {
   const graduated = view.lifecycle === "migrated";
+  const heading = share === null ? "Pool fees after Blast’s share" : "Split of the remaining " + bpsPercent(ALL_BPS - share);
   const routes = view.curve?.split.routes.filter(({ bps }) => bps > ZERO);
-  if (!routes?.length) return null;
+  if (!routes?.length || share === ALL_BPS) return null;
   return <>
-    <p className={styles.splitTitle}>{graduated ? "Pool fees after Blast’s share at launch" : "Pool fees after Blast’s share"}</p>
+    <p className={styles.splitTitle}>{graduated ? "Pool fees after Blast’s share at launch" : heading}</p>
     <dl className={styles.facts}>
       {routes.map(({ destination, bps }) => (
         destination.kind === "Address" ? <div key={destination.address}>
@@ -584,11 +639,9 @@ function AboutCard({ details, view }: Readonly<{ details: LaunchPageDetails | nu
   if (!details?.tagline && !curve && !details?.cover) return null;
   return (
     <div className={styles.projectDescription}>
-      {details?.cover && <CoinCover cover={details.cover} />}
       {details?.tagline && <p className={styles.tagline}>{details.tagline}</p>}
       {curve?.launch.metadata?.description && curve.launch.metadata.description.trim() !== details?.tagline.trim() &&
         <p className={styles.note}>{curve.launch.metadata.description}</p>}
-      {curve && <span className={styles.createdDate}>Created <DateStamp at={curve.launch.createdAtMs} label="creation date" /></span>}
       {view.lifecycle === "migrated" && <LaunchHistory view={view} />}
     </div>
   );
@@ -1424,7 +1477,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
             {showMarket && fees}
           </>} />
         <div className={styles.details} id="coin-details" tabIndex={-1}>
-          <CoinDetails key={page.launchId} launchId={page.launchId} poolFees={graduated ? creator : null} view={view} graduated={graduated} details={details} />
+          <CoinDetails key={page.launchId} launchId={page.launchId} poolFees={creator} view={view} graduated={graduated} details={details} />
           <div className={styles.claimHistory} ref={setHistory} />
           {showTheses && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
           {!showMarket && fees}

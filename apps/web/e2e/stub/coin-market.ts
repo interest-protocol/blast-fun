@@ -93,6 +93,7 @@ function launchActivity(request: RouteRequest): Response {
       limit: Number(request.url.searchParams.get("limit") ?? 50),
       walletLabels: request.url.searchParams.get("wallet_labels") === "true",
       tradeFees: request.url.searchParams.get("trade_fees") === "true",
+      busy: coin.symbol === "AUG",
     },
     Date.now(),
     1_000,
