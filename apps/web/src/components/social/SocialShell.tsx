@@ -88,21 +88,11 @@ function warmCoinChart() {
   void import("#web/components/charts/kline/KLineCoinChart.tsx").catch(() => undefined);
 }
 
-function warmCoinScreen() {
-  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
-  warmCoinChart();
-  // Begin loading the coin screen during the canonical server read. Only an
-  // accepted navigation pays for these modules, never a swipe across the list.
-  void import("./bonding/BondingCoinScreen").catch(() => undefined);
-  void import("#web/components/launchpad/chart/CoinChart.tsx").catch(() => undefined);
-  void import("#web/components/launchpad/activity/LaunchpadActivity.tsx").catch(() => undefined);
-}
-
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
   return <RouteFeedback onBegin={pathname => {
     if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
-    warmCoinScreen();
+    warmCoinChart();
   }}>{children}</RouteFeedback>;
 }
 
