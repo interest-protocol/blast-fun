@@ -356,12 +356,9 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     if (!moved && lane === firstLane && Math.abs(index - laneIndex) > (prepareNeighbors ? 1 : 0)) {
       return { key: column, label: LANE_WORD[column], rows: null };
     }
-    const all = shown[column];
-    const figures = all?.map((row) => figuresOf(row)) ?? [];
-    const standout = all ? laneStandouts(all, figures) : [];
-    // Keep rankings and highlights for the full lane. Only materialize the
-    // first screen of list rows until the phone tree owns the viewport.
-    const rows = streaming || home.view === "grid" ? all : all?.slice(0, 12);
+    const rows = shown[column];
+    const figures = rows?.map((row) => figuresOf(row)) ?? [];
+    const standout = rows ? laneStandouts(rows, figures) : [];
     return {
       key: column,
       label: LANE_WORD[column],
@@ -375,6 +372,11 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
       >
         {rows.map((row, index) => {
           const key = homeCoinKey(row);
+          // Keep the full swipe height before hydration without mounting
+          // offscreen links, figures or buy controls in the first HTML.
+          if (!streaming && home.view !== "grid" && index >= 12) {
+            return <div key={key} className={styles.deferredRow} aria-hidden="true" />;
+          }
           const stat = statKey(row.coin_type);
           const inactive = ranks[column].inactive.has(key);
           // An inert slot still needs its action line so the next Buy stays under the same finger.
