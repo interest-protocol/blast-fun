@@ -49,7 +49,7 @@
 
 .preview {
   position: fixed;
-  inset-block-start: calc(env(safe-area-inset-top, 0px) + .25rem);
+  inset-block-start: calc(env(safe-area-inset-top, 0px) + 4.5rem);
   inset-inline: .5rem;
   margin-inline: auto;
   max-inline-size: 26rem;

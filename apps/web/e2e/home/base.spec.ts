@@ -208,6 +208,9 @@ test("phone: one navigation opens a read-only Home snapshot until the coin arriv
   try {
     await link.tap({ position: { x: 12, y: 20 } });
     await preview.waitFor();
+    const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
+    const bounds = await preview.boundingBox();
+    assert.ok(header && bounds && bounds.y >= header.y + header.height, "the preview clears the wallet controls");
     assert.match(await preview.innerText(), /MOON[\s\S]*\$[0-9]/);
     assert.equal(await preview.locator("a, button").count(), 0);
   } finally {
