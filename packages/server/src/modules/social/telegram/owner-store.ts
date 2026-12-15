@@ -73,30 +73,48 @@ export function createOwnerBuyStore(pool: Pool, botId: string, config: TelegramC
 
   // Acquire the same link lock as revocation and wallet refresh. Recheck
   // ownership and deadlines in the write statement after any lock wait.
-  async function append(link: TelegramLink, sql: string, values: readonly unknown[]) {
+  async function appendReturningId(link: TelegramLink, sql: string, values: readonly unknown[]) {
     const params = keys(link);
-    if (!params) return false;
+    if (!params) return null;
     return withTransaction(pool, async (tx) => {
       const db = tx.forModule("social");
       const grant = await db.read(
         `SELECT 1 FROM social_telegram_links l WHERE ${GRANT} FOR UPDATE OF l`,
         projectionKeys(botId, link),
       );
-      if (!grant.rowCount) return false;
-      const result = await db.write(table, `${sql} ON CONFLICT DO NOTHING`, [...params, ...values]);
-      return result.rowCount === 1;
+      if (!grant.rowCount) return null;
+      const result = await db.write<{ id: string }>(
+        table, `${sql} ON CONFLICT DO NOTHING RETURNING id`, [...params, ...values],
+      );
+      return result.rows[0] ?? null;
     });
   }
 
-  async function request(link: TelegramLink, updateId: number) {
-    if (!Number.isSafeInteger(updateId) || updateId < 0) return false;
-    return append(link, `INSERT INTO ${table}
+  async function append(link: TelegramLink, sql: string, values: readonly unknown[]) {
+    return (await appendReturningId(link, sql, values)) !== null;
+  }
+
+  async function insertRequest(link: TelegramLink, updateId: number, walletAddress: string | null) {
+    if (!Number.isSafeInteger(updateId) || updateId < 0) return null;
+    return appendReturningId(link, `INSERT INTO ${table}
         (account_id, id, phase, bot_id, grant_id, owner_hash, target_hash, wallet_address, update_id)
       SELECT l.account_id, gen_random_uuid(), 'requested', l.bot_id, l.grant_id, p.owner_hash, $7, p.address, $8
       FROM ${proof} WHERE ${authorized} AND ${unused}
+        AND ($9::text IS NULL OR p.address = $9)
         AND NOT EXISTS (SELECT 1 FROM ${table} n WHERE n.grant_id = l.grant_id
           AND n.phase = 'requested' AND n.update_id >= $8 AND n.created_at > clock_timestamp() - interval '10 minutes')`,
-      [updateId]);
+      [updateId, walletAddress]);
+  }
+
+  async function request(link: TelegramLink, updateId: number) {
+    return (await insertRequest(link, updateId, null)) !== null;
+  }
+
+  async function requestForAuto(link: TelegramLink, updateId: number, walletAddress: string) {
+    if (!address.safeParse(walletAddress).success) return null;
+    // A newer Telegram message can arrive immediately after the insert.
+    // Only the ID returned by this write belongs to this authorization.
+    return insertRequest(link, updateId, walletAddress);
   }
 
   async function pending(link: TelegramLink) {
@@ -161,5 +179,5 @@ export function createOwnerBuyStore(pool: Pool, botId: string, config: TelegramC
     return result.rows[0]?.digest ?? null;
   }
 
-  return { request, pending, prepare, prepared, claim, receipt, submittedDigest };
+  return { request, requestForAuto, pending, prepare, prepared, claim, receipt, submittedDigest };
 }
