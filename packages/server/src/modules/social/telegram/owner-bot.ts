@@ -29,14 +29,7 @@ import { createBotWalletReader } from "./wallet/index.ts";
 import { createWalletProjectionReader } from "./wallet/projection.ts";
 
 const page = "https://dev.blast.fun/telegram";
-const help = [
-  "/briefing · Balances and live BLASTY quote",
-  "/status · AI trial",
-  "Try “Buy 0.001 SUI of BLASTY”. Review and sign on Blast.",
-  "/disconnect · Remove access",
-].join("\n");
 const reconnect = { text: "Connect Telegram on Blast.\n" + page };
-const reviewOnly = "Only 0.001 SUI of BLASTY at 0.5% max slippage is available for review.";
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const sui = (mist: string) => exactText({ n: BigInt(mist), scale: SUI_DECIMALS }) + " SUI";
 
@@ -58,7 +51,7 @@ export async function pollTelegramOwner(
   if (
     !config?.ownerAccountId ||
     !config.ownerDid ||
-    !config.ownerBuy?.coinType.endsWith("::BLASTY") ||
+    !config.ownerBuy ||
     !token ||
     !baseUrl ||
     !sender ||
@@ -72,7 +65,9 @@ export async function pollTelegramOwner(
   const botId = config.clientId;
   const ownerAccountId = config.ownerAccountId;
   const ownerDid = config.ownerDid;
-  const { quote } = createOwnerBuy(baseUrl, config.ownerBuy);
+  const { quote, symbol } = createOwnerBuy(baseUrl, config.ownerBuy);
+  const help = ownerHelp(symbol);
+  const reviewOnly = `Only 0.001 SUI of ${symbol} at 0.5% max slippage is available for review.`;
   const bot = telegramTransport(token, signal);
   await bot.check(config);
   const store = createTelegramStore(pool, botId);
@@ -160,10 +155,10 @@ export async function pollTelegramOwner(
       if (text !== consent) {
         return { text: "Use /status for a fresh invitation." };
       }
-      return plan(await access.activate(link), consent);
+      return plan(await access.activate(link), consent, help);
     }
     if (text === "/start" || text === "/status" || text === "/trial") {
-      return plan(await access.status(link), consent);
+      return plan(await access.status(link), consent, help);
     }
     if (text.startsWith("/")) {
       return { text: help };
@@ -189,12 +184,12 @@ export async function pollTelegramOwner(
       },
     });
     if (intent.kind === "status") {
-      return plan(await access.status(link), consent);
+      return plan(await access.status(link), consent, help);
     }
     if (intent.kind === "balance") {
       return briefing(link, false);
     }
-    if (intent.kind === "coin" && intent.query.toUpperCase() === "BLASTY") {
+    if (intent.kind === "coin" && intent.query.toUpperCase() === symbol.toUpperCase()) {
       return briefing(link, true);
     }
     if (intent.kind === "clarify") {
@@ -203,7 +198,7 @@ export async function pollTelegramOwner(
     if (intent.kind !== "buy") {
       return { text: help };
     }
-    if (intent.amount !== "0.001" || intent.query.toUpperCase() !== "BLASTY") {
+    if (intent.amount !== "0.001" || intent.query.toUpperCase() !== symbol.toUpperCase()) {
       return { text: reviewOnly };
     }
     if (/\bpreview\b/i.test(prompt)) {
@@ -211,7 +206,7 @@ export async function pollTelegramOwner(
     }
 
     const estimate = await quote();
-    const details = quoteText(estimate);
+    const details = quoteText(estimate, symbol);
     if (!(await verified(link)) || !(await request(link, updateId))) {
       return {
         text: "Review unavailable. Check your AI wallet on Blast.\n" + page,
@@ -238,25 +233,34 @@ export async function pollTelegramOwner(
       "AI wallet · " + funds,
     ];
     if (withQuote) {
-      lines.push(estimate ? quoteText(estimate) : "BLASTY quote unavailable.");
+      lines.push(estimate ? quoteText(estimate, symbol) : symbol + " quote unavailable.");
     }
     return { text: lines.join("\n\n") };
   }
 }
 
-function quoteText(value: Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["quote"]>>) {
-  if (value.symbol !== "BLASTY" || value.amount !== "0.001" || value.slippageBps !== 50) {
+function quoteText(value: Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["quote"]>>, symbol: string) {
+  if (value.symbol !== symbol || value.amount !== "0.001" || value.slippageBps !== 50) {
     throw new OwnerBotError("telegram_owner_target_mismatch");
   }
   return [
-    "0.001 SUI → about " + value.output + " BLASTY",
-    "Minimum " + value.minimum + " BLASTY · Max slippage 0.5%",
+    "0.001 SUI → about " + value.output + " " + symbol,
+    "Minimum " + value.minimum + " " + symbol + " · Max slippage 0.5%",
     "Fee " + value.fee + " · Gas budget " + sui(value.gasBudgetMist),
     "Checkpoint " + value.checkpoint + " · " + value.asOf,
   ].join("\n");
 }
 
-function plan(state: Access, consent: string): BotReply {
+function ownerHelp(symbol: string) {
+  return [
+    `/briefing · Balances and live ${symbol} quote`,
+    "/status · AI trial",
+    `Try “Buy 0.001 SUI of ${symbol}”. Review and sign on Blast.`,
+    "/disconnect · Remove access",
+  ].join("\n");
+}
+
+function plan(state: Access, consent: string, help: string): BotReply {
   if (state.plan === "eligible") {
     return {
       text: help + "\n\n" + membership(state, true).text,

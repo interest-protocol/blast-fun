@@ -188,5 +188,5 @@ export function createOwnerBuy(baseUrl: string, target: Target) {
     return reconcileExecution(client, { ...order, status: "submitted", digest }, market.decimals);
   }
 
-  return { quote, prepare, submit, reconcile: receipt };
+  return { symbol, quote, prepare, submit, reconcile: receipt };
 }
