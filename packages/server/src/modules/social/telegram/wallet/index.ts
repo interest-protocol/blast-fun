@@ -129,6 +129,7 @@ export function createAiWallet(options: Options) {
         return {
           aiWallet,
           offlineAuto: {
+            ...(auto.config.supervised && { supervised: true as const }),
             walletId, address, signerId, policyId, expiresAtMs, enabled, coinType: auto.config.coinType,
             ...(auto.config.terms ? { terms: auto.config.terms } : {}),
             revokeOnly: !matched || (!!auto.config.terms && !supportsDirectSwap(auto.config.coinType.split("::")[2])) ||
