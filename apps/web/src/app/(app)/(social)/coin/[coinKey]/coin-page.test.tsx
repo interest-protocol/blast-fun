@@ -20,7 +20,6 @@ import type { ComponentProps } from "react";
 import { chartKey, chartRequest, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import type { ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import type { CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
-import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigrationSlot.tsx";
 import { isRedirectError } from "next/dist/client/components/redirect-error.js";
 import { getURLFromRedirectError } from "next/dist/client/components/redirect.js";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -462,6 +461,19 @@ test("in a total outage an unconfirmed ID renders noindex, never an indexable co
   }
 });
 
+test("the deferred migration slot shows the recorded venue and stays disabled without signing configuration", async () => {
+  const { CoinMigration } = await import("#web/components/launchpad/migration/CoinMigrationEntry.tsx");
+  const router = { refresh: () => assert.fail("no migration completed") } as unknown as AppRouterInstance;
+  const dom = JSDOM.fragment(await settledHtml(
+    <AppRouterContext value={router}>
+      <CoinMigration launchId={COIN_FIXTURE.launchId} venue="bluefin" config={null} privyAppId={null} nonce="" />
+    </AppRouterContext>,
+  ));
+  const section = dom.querySelector('[aria-label="Complete migration"]');
+  assert.match(section?.textContent ?? "", /Bluefin.*cannot sign a migration/i);
+  assert.ok(section?.querySelector("button:disabled"));
+});
+
 test("a MigrationReady launch on a supported route renders the public Complete migration action for its recorded venue", async () => {
   Object.assign(fixture.state, { indexed: "migration_ready", fresh: "migration_ready", infra: "ok", venue: "ok" });
   try {
@@ -476,6 +488,7 @@ test("a MigrationReady launch on a supported route renders the public Complete m
       launchId: COIN_FIXTURE.launchId,
       route: { venue: "bluefin", tickSpacing: 60, feeRate: 3000n, supported: true, reason: null },
     }) as ReactElement<{ launchId: string; venue: string }>;
+    const { CoinMigrationSlot } = await import("#web/components/launchpad/migration/CoinMigrationSlot.tsx");
     assert.equal(slot.type, CoinMigrationSlot);
     assert.deepEqual(slot.props, { launchId: COIN_FIXTURE.launchId, venue: "bluefin" });
   } finally {

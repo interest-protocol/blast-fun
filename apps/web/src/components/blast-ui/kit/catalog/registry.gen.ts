@@ -87,6 +87,7 @@ import blocksCoinHoldersTape from "#web/components/blast-ui/blocks/coin/HoldersT
 import blocksCoinPoolFeeSkeleton from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.example.tsx";
 import blocksCoinPriceCurrencySelect from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.example.tsx";
 import blocksCoinTradeLevelSettings from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.example.tsx";
+import blocksCoinTradeUnavailableNotice from "#web/components/blast-ui/blocks/coin/TradeUnavailableNotice.example.tsx";
 import blocksCoinTraderResults from "#web/components/blast-ui/blocks/coin/TraderResults.example.tsx";
 import blocksHomeBuyLifetime from "#web/components/blast-ui/blocks/home/BuyLifetime.example.tsx";
 import blocksHomeBridgeBridgeView from "#web/components/blast-ui/blocks/home/bridge/BridgeView.example.tsx";
@@ -256,6 +257,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinPoolFeeSkeleton, { component: "PoolFeeSkeleton", path: "src/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx", layer: 3 }),
   ...withSource(blocksCoinPriceCurrencySelect, { component: "PriceCurrencySelect", path: "src/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx", layer: 3 }),
   ...withSource(blocksCoinTradeLevelSettings, { component: "TradeLevelSettings", path: "src/components/blast-ui/blocks/coin/TradeLevelSettings.tsx", layer: 3 }),
+  ...withSource(blocksCoinTradeUnavailableNotice, { component: "TradeUnavailableNotice", path: "src/components/blast-ui/blocks/coin/TradeUnavailableNotice.tsx", layer: 3 }),
   ...withSource(blocksCoinTraderResults, { component: "TraderResults", path: "src/components/blast-ui/blocks/coin/TraderResults.tsx", layer: 3 }),
   ...withSource(blocksHomeBuyLifetime, { component: "BuyLifetime", path: "src/components/blast-ui/blocks/home/BuyLifetime.tsx", layer: 3 }),
   ...withSource(blocksHomeBridgeBridgeView, { component: "BridgeView", path: "src/components/blast-ui/blocks/home/bridge/BridgeView.tsx", layer: 3 }),

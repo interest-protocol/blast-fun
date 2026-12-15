@@ -4,10 +4,35 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { readableUsdPrice } from "../../lib/market-format.ts";
+import { idleCode } from "./idle-code.ts";
 import { isHomePath } from "./nav.ts";
 import styles from "./RouteFeedback.module.css";
 
 export type CoinPreview = Readonly<{ name: string; marketCap: string | null; priceUsd: string | null }>;
+
+const NavigationPending = createContext(false);
+
+// Give a quick tap on a coin priority over downloading the Launch form.
+// Keep the full Next.js prefetch once the phone is idle.
+export function useIdleLaunchPrefetch() {
+  const pending = useContext(NavigationPending);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (pending || ready) return;
+    let cancel: (() => void) | undefined;
+    const schedule = () => {
+      cancel?.();
+      if (document.visibilityState === "visible") cancel = idleCode(() => setReady(true));
+    };
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      document.removeEventListener("visibilitychange", schedule);
+      cancel?.();
+    };
+  }, [pending, ready]);
+  return ready;
+}
 
 const CoinIntentContext = createContext<(() => void) | undefined>(undefined);
 const RouteFeedbackContext = createContext<((href: string, symbol?: string, coin?: CoinPreview) => void) | null>(null);
@@ -61,7 +86,9 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
 
   return (
     <RouteFeedbackContext value={begin}>
-      <CoinIntentContext value={onCoinIntent}>{children}</CoinIntentContext>
+      <NavigationPending value={pending !== null}>
+        <CoinIntentContext value={onCoinIntent}>{children}</CoinIntentContext>
+      </NavigationPending>
       {pending && pending.from === pathname && <OpeningPage symbol={pending.symbol} coin={pending.coin} />}
     </RouteFeedbackContext>
   );
