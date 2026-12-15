@@ -5,7 +5,7 @@ import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 import { AI_WALLET_PREFIX, isAiWalletId } from "@blast/core/lib/privy-adapter/wallet-role.ts";
-import { maxAutoLifetimeMs } from "../auto-config.ts";
+import { enrollment, maxAutoLifetimeMs, policyName } from "../auto-config.ts";
 import { linkedWallet, publicKey } from "./identity.ts";
 
 type Config = Readonly<{
@@ -46,14 +46,6 @@ const primaryWallet = walletSchema.extend({
   delegated: z.literal(false).optional(),
   policy_ids: z.array(id),
 });
-const expectedAuto = z.object({
-  address: linkedWallet.shape.address,
-  signerId: id,
-  policyId: id,
-  signerKeyHash: z.string().regex(/^[0-9a-f]{64}$/),
-  expiresAtMs: z.int().positive().multipleOf(1000),
-});
-
 function invalid(): never {
   throw new PrivyAdapterError("PROVIDER_RESPONSE_INVALID");
 }
@@ -198,11 +190,12 @@ export function createProvider({
     return { address: wallet.address, walletId: wallet.id };
   }
 
-  async function verifyAutoGrant(target: z.infer<typeof expectedAuto>, ownerId: string) {
+  async function verifyAutoGrant(target: z.infer<typeof enrollment>, ownerId: string) {
     const remaining = target.expiresAtMs - Date.now();
     if (remaining <= 0 || remaining > maxAutoLifetimeMs) return invalid();
     const policy = z.object({
       id: z.literal(target.policyId),
+      name: z.literal(policyName(target)),
       owner_id: z.literal(ownerId),
       version: z.literal("1.0"),
       chain_type: z.literal("sui"),
@@ -255,9 +248,9 @@ export function createProvider({
     externalId: string,
     did: string,
     main: string,
-    expected: Readonly<z.infer<typeof expectedAuto>>,
+    expected: Readonly<z.infer<typeof enrollment>>,
   ) {
-    const target = expectedAuto.safeParse(expected).data;
+    const target = enrollment.safeParse(expected).data;
     if (
       !target || target.address === main || !linkedWallet.shape.address.safeParse(main).success ||
       !/^did:privy:[A-Za-z0-9_-]{1,128}$/.test(did) ||

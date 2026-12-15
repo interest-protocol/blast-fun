@@ -111,13 +111,13 @@ export async function pollTelegramOwner(
   };
 
   const configured = !!(env.BLAST_TELEGRAM_AUTO_KEY || env.BLAST_TELEGRAM_AUTO_CONFIG);
-  async function arm() {
+  const arm = async () => {
     if (!configured) return null;
     return armOwnerAuto(
       pool, env, config, baseUrl, await ownerStore.bySender(sender),
       async (link) => !signal.aborted && await verified(link) && await access.canUse(link),
     );
-  }
+  };
   // An expired or revoked signer must never take down /disconnect.
   const auto = await arm().catch(() => null);
   const inactive = "Auto unavailable. No trade. /disconnect stops the bot. Remove the signer separately on Blast.";

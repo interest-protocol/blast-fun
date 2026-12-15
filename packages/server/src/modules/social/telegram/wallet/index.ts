@@ -103,8 +103,8 @@ export function createAiWallet(options: Options) {
     const auto = options.auto;
     if (!auto || auto.did !== did || auto.accountId !== accountId || auto.config.address === main)
       return;
-    const { address, signerId, policyId, expiresAtMs, signerKeyHash, grantHash } = auto.config;
-    const expected = { address, signerId, policyId, expiresAtMs, signerKeyHash };
+    const { address, signerId, policyId, expiresAtMs, grantHash } = auto.config;
+    const expected = auto.config;
     async function candidate() {
       // A stale policy can prevent enrollment. A fresh, strict zero-signer
       // lookup may still confirm removal, but can never offer enrollment.
