@@ -12,18 +12,35 @@ import { searchPage } from "../../../vesting/search.ts";
 import { label } from "./card.ts";
 import type { ScannerMarket } from "./market.ts";
 
-type Page = Awaited<ReturnType<typeof searchPage>> & { extraEscrow?: string };
+type Page = Awaited<ReturnType<typeof searchPage>> & {
+  extraEscrow?: string;
+  unavailable?: boolean;
+};
 
 // A presale can appear in both contract views. Never count the same schedule twice.
 export async function scannerVesting(
   db: ReadableDatabase,
   coin: ScannerMarket,
 ): Promise<Page> {
+  const fallback: Page = {
+    schedules: [],
+    next: null,
+    unavailable: true,
+    extraEscrow: coin.presaleEscrow ?? "0",
+  };
+  const coverage = await db.read<{
+    at: string;
+  }>(`SELECT timestamp_ms::text AS at
+    FROM chain_read_v1.projection_coverage WHERE pipeline='vesting' AND network='mainnet'
+    AND fault_checkpoint IS NULL AND checkpoint IS NOT NULL`);
+  if (!coverage.rows[0] || Number(coverage.rows[0].at) < Date.now() - 60_000)
+    return fallback;
   const page = await searchPage(db, {
     by: "type",
     value: coin.type,
     after: "",
-  });
+  }).catch(() => null);
+  if (!page) return fallback;
   const presale = coin.market.presale_id;
   if (!presale || !BigInt(coin.presaleEscrow ?? "0")) return page;
   const result = await db.read<{ remaining: string }>(
@@ -55,7 +72,13 @@ function nextStep(s: Schedule, now: bigint, vested: bigint) {
     const step = ((vested + 1n) * BigInt(t.periods) + total - 1n) / total;
     const boundary = BigInt(t.start_ms) + step * BigInt(t.period_ms);
     const cliff = BigInt(t.start_ms) + BigInt(t.cliff_ms);
-    if (isContinuousLinear(t) && now >= cliff) return null;
+    if (
+      isContinuousLinear(t) &&
+      now >= cliff &&
+      boundary - now < 60_000n &&
+      step < BigInt(t.periods)
+    )
+      return null;
     time = boundary > cliff ? boundary : cliff;
   }
   if (!time || time <= now || time > 8640000000000000n) return null;
@@ -138,7 +161,9 @@ export function vestingCard(coin: ScannerMarket, page: Page, now: bigint) {
       "<b>Other schedules</b>",
     );
   const buttons = [];
-  if (page.next) {
+  if (page.unavailable) {
+    lines.push("Schedule data temporarily unavailable.");
+  } else if (page.next) {
     lines.push("Over 50 schedules · totals across active schedules");
     if (page.aggregate)
       lines.push("Unclaimed " + amount(BigInt(page.aggregate.remaining)));

@@ -33,7 +33,9 @@ export async function scannerMarket(
   if (!COIN_TYPE.test(type)) return null;
   // Home accepts public Blast curves, launch vaults and shown presales. A generic
   // Sui coin and a tracked external pool alone are insufficient.
+  const bounds = await readHomeBounds(db, nowMs);
   const market = await readHomeMarket(db, type, {
+    bounds,
     nowMs,
     terms: null,
     hiddenKinds: [],
@@ -66,13 +68,10 @@ export async function scannerMarket(
   const dex = isFillingCurve(facts)
     ? undefined
     : (
-        await readDexVolumes(
-          db,
-          [facts],
-          "24h",
-          await readHomeBounds(db, nowMs),
-          ["trade_buy", "trade_sell"],
-        )
+        await readDexVolumes(db, [facts], "24h", bounds, [
+          "trade_buy",
+          "trade_sell",
+        ])
       ).get(type);
   return {
     type,

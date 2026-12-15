@@ -3,7 +3,7 @@ import { replicaPool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { concurrencyFromEnvironment } from "@blast/server/lib/concurrency.ts";
-import { telegramTransport } from "../bot-transport.ts";
+import { telegramTransport, telegramRetryDelay } from "../bot-transport.ts";
 import { telegramBotToken, telegramConfig } from "../config.ts";
 import { scannerHandler } from "./handler.ts";
 import { scannerVesting } from "./vesting.ts";
@@ -90,10 +90,12 @@ async function runScanner(signal: AbortSignal, env: Environment) {
         await bot.check(config.bot);
         console.info("telegram_scanner_polling");
         await bot.poll(handle, undefined, concurrency);
-      } catch {
+      } catch (error) {
         if (signal.aborted) return;
         console.warn("telegram_scanner_unavailable");
-        await delay(60_000, undefined, { signal }).catch(() => undefined);
+        await delay(telegramRetryDelay(error), undefined, { signal }).catch(
+          () => undefined,
+        );
       }
     }
   } finally {

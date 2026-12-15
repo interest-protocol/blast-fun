@@ -25,6 +25,10 @@ class PollUnavailable extends BotError {
   }
 }
 
+export function telegramRetryDelay(error: unknown): number {
+  return error instanceof PollUnavailable ? Math.max(60_000, error.retryAfterMs) : 60_000;
+}
+
 function handleFailedResponse(status: number, body: string | null): never {
   if (status === 429) {
     const details = z

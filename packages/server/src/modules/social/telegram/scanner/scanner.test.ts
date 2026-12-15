@@ -321,3 +321,34 @@ test("a slow Telegram send reserves the duplicate cooldown immediately", async (
   await Promise.all([first, second]);
   assert.equal(sent, 1);
 });
+
+test("stale schedule data only shows independently available presale escrow", async () => {
+  const { scannerVesting } = await import("./vesting.ts");
+  const c = { ...coin, presaleEscrow: "75000000000000000" };
+  const stale = await scannerVesting(
+    { read: async () => ({ rows: [{ at: "1" }] }) } as unknown as Parameters<
+      typeof scannerVesting
+    >[0],
+    c,
+  );
+  const card = vestingCard(c, stale, BigInt(now));
+  assert.match(card.text, /75,000,000 unclaimed/);
+  assert.match(card.text, /temporarily unavailable/);
+  assert.doesNotMatch(card.text, /Claimable|Next unlock/);
+});
+test("a one atom continuous schedule shows its only unlock", () => {
+  const schedule = page.schedules[0]!;
+  const terms = {
+    kind: "linear" as const,
+    start_ms: String(now),
+    period_ms: "1",
+    cliff_ms: "0",
+    periods: "2592000000",
+  };
+  const card = vestingCard(
+    coin,
+    { schedules: [{ ...schedule, total: "1", terms }], next: null },
+    BigInt(now),
+  );
+  assert.match(card.text, /14 Jan 2027/);
+});
