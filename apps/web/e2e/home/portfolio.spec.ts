@@ -837,8 +837,8 @@ test("phone: the wallet sheet shows balances and 24-hour performance without a p
         && bounds.bottom <= box.bottom && part.scrollWidth <= Math.ceil(bounds.width);
     };
     const move = button.querySelector(".mp-d")!;
-    return fits(button.querySelector(".mp-v")!) && (fits(move) || move.getBoundingClientRect().top >= box.bottom);
-  }), "the balance fits and the move is either fully visible or entirely outside the first line");
+    return fits(button.querySelector(".mp-v")!) && fits(move);
+  }), "the portfolio value and 24h change both fit the button");
   await pill.click();
   const wallet = home.page.locator("#wl-sheet");
   await wallet.locator(".wl-tot").waitFor();

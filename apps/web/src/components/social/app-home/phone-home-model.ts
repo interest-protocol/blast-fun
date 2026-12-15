@@ -11,7 +11,7 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
 import { HIDDEN_AMOUNT, short, shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
+import { portfolioValue, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneWallet } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
@@ -41,6 +41,7 @@ import type { HomeTickerTrade } from "./use-home-board";
  * those are the sizes people hold. The exact figure stays in the pill's name and the wallet sheet.
  */
 function dollars(usd: number): string {
+  if (usd > 0 && usd < 0.005) return "<$0.01";
   const size = Math.abs(usd);
   // `short` takes a magnitude, and both callers pass one, so the sign is carried here rather
   // than left to it: a negative total printed as a positive one is a wrong money figure.
@@ -57,11 +58,12 @@ function dollars(usd: number): string {
 export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): PhoneWallet {
   const summary = portfolio.status === "ready" ? portfolio.summary : null;
   if (hidden) return { value: HIDDEN_AMOUNT, today: null };
-  const total = summary?.unpriced_assets ? null : summary?.total_usd ?? null;
+  const total = summary ? portfolioValue(summary) : null;
   const move = portfolioMove(summary?.today?.pct ?? null);
   const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
   return {
     value: total === null ? null : dollars(total),
+    ...(total !== null && summary?.unpriced_assets ? { hasUnpricedAssets: true } : {}),
     today: total === null || move === null ? null : { text: `${sign}${move.amount}`, dir: move.dir },
   };
 }

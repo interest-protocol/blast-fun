@@ -2,7 +2,7 @@ import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import { CopyAddress } from "../../../CopyAddress.tsx";
-import type { HomeWallet } from "../../../portfolio.ts";
+import { UNPRICED_NOTE, type HomeWallet } from "../../../portfolio.ts";
 import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
@@ -30,6 +30,7 @@ export type PortfolioWalletBalance = Readonly<{
 export type PortfolioWalletProps = Readonly<{
   /** Everything you hold in dollars ("$14,251.38"), or null when no value is known. */
   total: string | null;
+  hasUnpricedAssets?: boolean;
   activeWallet?: HomeWallet;
   /** Today's move ("+$96"), null while unknown. */
   today: Readonly<{ text: string; dir: DeltaDir }> | null;
@@ -43,17 +44,18 @@ export type PortfolioWalletProps = Readonly<{
 /**
  * The phone wallet sheet's total, 24-hour move, and balances.
  */
-export function PortfolioWallet({ total, activeWallet, today, presaleFunds, balances, children }: PortfolioWalletProps) {
+export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today, presaleFunds, balances, children }: PortfolioWalletProps) {
   const [whole, cents] = total === null ? ["", ""] : splitCents(total);
   return (
     <>
       <div className="wl-tot">
         <h2 className="vh" id="wl-t">Wallet</h2>
         {total !== null ? <span className="wl-v num">
-          {whole}{cents ? <span className="rf-c">{cents}</span> : null}
+          {whole}{cents ? <span className="rf-c">{cents}</span> : null}{hasUnpricedAssets ? "*" : null}
         </span> : null}
         {today ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null}
       </div>
+      {hasUnpricedAssets ? <p className={clsx("k-row-sub", styles.note)}>* {UNPRICED_NOTE}</p> : null}
       {activeWallet ? (
         <div className={styles.walletScope}>
           {activeWallet ? <CopyAddress copyLabel="Copy active wallet address" name={activeWallet.label} value={activeWallet.address} /> : null}

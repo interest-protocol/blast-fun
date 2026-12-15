@@ -1212,6 +1212,7 @@ The shared mobile 60 px header (`header.bar`): the helmet home and the wallet pi
 | Example | Title | Frame |
 | --- | --- | --- |
 | `phone-header` | Header, signed in | phone |
+| `phone-header-portfolio` | Portfolio value and 24h change, partial prices, missing change, unavailable and hidden | phone |
 | `phone-header-down` | Header, a red day | phone |
 | `phone-header-worst` | Worst case: a nine-figure wallet, a nine-figure day, no day read yet | phone |
 | `phone-header-switcher` | Header with the wallet switcher: loading, a short total, a long total, a nine-figure total | phone |

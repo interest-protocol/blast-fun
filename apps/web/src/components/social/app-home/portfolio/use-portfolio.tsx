@@ -398,7 +398,8 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
   const wallet = phoneWallet(state, hidden);
   return {
     // The sheet shows cents, as the desktop drawer does.
-    total: figures?.hasUnpricedAssets ? wallet.value : figures?.total ?? wallet.value,
+    total: figures?.total ?? wallet.value,
+    hasUnpricedAssets: wallet.hasUnpricedAssets,
     activeWallet,
     today: wallet.today,
     presaleFunds: presaleFundsNote(state, hidden),

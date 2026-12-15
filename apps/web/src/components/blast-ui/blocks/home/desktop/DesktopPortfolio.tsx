@@ -24,6 +24,7 @@ import { QuickBuy, type QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import { T3 } from "../../../motion-tokens.ts";
+import { UNPRICED_NOTE } from "../../../portfolio.ts";
 import { blastUiRoot } from "../../../use-shell-prefs.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
@@ -116,7 +117,6 @@ export type DesktopPortfolioProps = Readonly<{
   onOpenChangeComplete?: (open: boolean) => void;
 }>;
 
-const UNPRICED_NOTE = "Some assets are unpriced.";
 const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "" };
 const ARROW: Readonly<Record<DeltaDir, string>> = { up: "▲", down: "▼", flat: "" };
 

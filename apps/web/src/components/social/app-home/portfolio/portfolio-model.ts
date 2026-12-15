@@ -14,7 +14,7 @@ import type { DeltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PortfolioSellPct } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PortfolioWalletBalance } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
-import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
+import { portfolioValue, type PortfolioSummary, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
 import { homeBuyRoute } from "../../coin-home/home-model.ts";
 import { valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
@@ -104,7 +104,7 @@ export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortf
   const summary = full || marked !== source ? shellPortfolioSummary(marked, new Map()) : state.summary;
   const moved = movedSinceRead(marked, prices, key, suiPrice);
   const today = portfolio.coin_summary?.move_24h ?? null;
-  const total = summary.total_usd ?? summary.known_value_usd ?? null;
+  const total = portfolioValue(summary);
   const base = today === null || total === null ? null : total - today.usd;
   const move = full || today === null || moved === 0 || base === null || base <= 0
     ? today : { usd: today.usd + moved, pct: (today.usd + moved) / base * 100 };

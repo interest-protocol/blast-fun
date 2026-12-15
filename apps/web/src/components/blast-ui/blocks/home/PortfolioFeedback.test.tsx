@@ -183,10 +183,13 @@ test("every holding row is the same two lines, whether or not it has a move or a
           { key: "flat", symbol: "FLAT", amount: "900", usd: "$3.10" },
           { key: "ghost", symbol: "GHOST", amount: "12,004,991", usd: null },
         ]}
+        hasUnpricedAssets
         today={null}
         total="$47.10"
       />,
     ));
+    assert.equal(container.querySelector(".wl-v")?.textContent, "$47.10*");
+    assert.ok(container.textContent?.includes("* Some assets are unpriced."));
     const rows = [...container.querySelectorAll(".wl-bal")];
     assert.equal(rows.length, 3);
     for (const row of rows) {

@@ -23,6 +23,12 @@ export type PortfolioSummary = Readonly<{
 /** One pay coin in the wallet: its amount in whole coins and its dollar value (null without a price). */
 export type WalletCoin = Readonly<{ units: number; usd: number | null }>;
 
+export const UNPRICED_NOTE = "Some assets are unpriced.";
+
+export function portfolioValue(summary: PortfolioSummary): number | null {
+  return summary.total_usd ?? summary.known_value_usd ?? null;
+}
+
 export type PortfolioSummaryState =
   /** Reading: the header shows a loading label. */
   | Readonly<{ status: "loading" }>

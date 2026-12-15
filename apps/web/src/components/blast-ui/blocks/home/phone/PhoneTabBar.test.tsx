@@ -17,6 +17,16 @@ test("the phone Home tab bar is thick glass with the thin blur over the scrollin
   assert.ok(nav.classList.contains("glass-bar"), "the thin 1.5rem blur");
 });
 
+test("the phone header identifies a partial portfolio and its 24h change", () => {
+  const html = renderToString(
+    <PhoneHeader accountState="signed-in" homeHref="/" wallet={{ value: "$227", hasUnpricedAssets: true, today: { text: "−1%", dir: "down" } }} />,
+  );
+  const button = new JSDOM(html).window.document.querySelector('button[aria-haspopup="dialog"]')!;
+  assert.equal(button.querySelector(".mp-v")?.textContent, "$227*");
+  assert.equal(button.querySelector(".mp-d")?.textContent, "−1%");
+  assert.equal(button.getAttribute("aria-label"), "Portfolio $227, down 1% over 24 hours. Some assets are unpriced.");
+});
+
 test("an account failure exposes retry without opening a stale wallet or sign-in", () => {
   for (const switching of [false, true]) {
     const html = renderToString(
@@ -24,6 +34,6 @@ test("an account failure exposes retry without opening a stale wallet or sign-in
     );
     const phone = new JSDOM(html).window.document.querySelector("[data-shell-topbar]")!;
     assert.equal(!!phone.querySelector('[aria-label="Retry loading account"]'), !switching);
-    assert.equal(phone.querySelector('[data-header-sign-in], [aria-label^="Wallet "]'), null);
+    assert.equal(phone.querySelector('[data-header-sign-in], [aria-haspopup="dialog"]'), null);
   }
 });

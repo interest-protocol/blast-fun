@@ -22,7 +22,7 @@ import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { tickerAmount } from "#web/lib/market-format.ts";
 import { PAY_COIN_ICON, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
-import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
+import { portfolioValue, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
 import type { Board } from "../app-home-live";
 import type { LaneChoice, LiveFigures, TabFilter } from "../app-home-model";
@@ -235,7 +235,7 @@ export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): R
   if (state.status !== "ready") return null;
   const { summary } = state;
   if (hidden) return { total: HIDDEN_AMOUNT, today: null, todayUsd: null, empty: false };
-  const total = summary.total_usd ?? summary.known_value_usd ?? null;
+  const total = portfolioValue(summary);
   if (total === null && !summary.unpriced_assets) return null;
   const usd = summary.today?.usd ?? null;
   const move = portfolioMove(summary.today?.pct ?? null);
