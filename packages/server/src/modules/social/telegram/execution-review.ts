@@ -22,6 +22,7 @@ export type ExpectedTrade = {
   side: Order["side"];
   amount: bigint;
   minimum: bigint;
+  maxQuoteFeeBps?: 150n;
   address: string;
 };
 

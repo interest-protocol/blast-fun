@@ -145,6 +145,7 @@ export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" |
     const order = review(intent);
     checkOrder(order, { walletId: intent.walletId, address: intent.walletAddress });
     const trade = await refresh(markets, order);
+    if (mode === "auto") trade.maxQuoteFeeBps = 150n;
     const { bytes, digest } = await prepareTrade(client, trade, mode);
     ensureFresh(order, trade.market);
     return { bytes, digest, order, trade };
@@ -193,7 +194,7 @@ export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" |
     const order = review(intent);
     const market = await markets.read(id);
     if (market.coinType !== coinType) throw new TradeRefusal("Launch changed.");
-    return reconcileExecution(client, { ...order, status: "submitted", digest }, market.decimals);
+    return reconcileExecution(client, { ...order, status: "submitted", digest }, market.decimals, mode === "auto" ? 150n : undefined);
   }
 
   return { symbol, preview, quote, prepare, submit, reconcile: receipt };
