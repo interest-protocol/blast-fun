@@ -128,7 +128,7 @@ function PrivySessionBridge({ start, emit }: Pick<PrivySessionRuntimeProps, "sta
       const action = snapshot.offlineAuto?.enabled ? "remove" : "enable";
       const button = click.target instanceof Element && click.target.closest("button");
       if (!button || button.disabled || button.dataset.telegramSigner !== action) throw Error("Approval required");
-      const { changeSigner } = await import("#web/components/telegram/offline-auto.ts");
+      const { changeSigner } = await loadTelegramSigner();
       return changeSigner(snapshot, signal, {
         user: () => active().privy.user,
         refreshUser: () => active().refreshUser(),
@@ -188,4 +188,8 @@ function matchesDiscoveredWallets(connectors: ReturnType<typeof toSolanaWalletCo
   }
   const detected = connectors.get().filter((connector) => connector.walletBranding.id !== "walletconnect_solana");
   return detected.length === eligible.size && detected.every(({ wallet }) => eligible.get(wallet.name) === wallet);
+}
+
+function loadTelegramSigner() {
+  return import("#web/components/telegram/offline-auto.ts");
 }
