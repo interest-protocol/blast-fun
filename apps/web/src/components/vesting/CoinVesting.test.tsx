@@ -45,3 +45,16 @@ test("coin rows keep the Home artwork and missing artwork uses the same initial 
   assert.equal(card.querySelector("g[clip-path] text")?.textContent, "N");
   assert.ok(Array.from(card.querySelectorAll("image")).every(image => image.getAttribute("href")?.startsWith("data:image/")));
 });
+
+test("Explore identifies a developer self-lock once and preserves the named wallet behind Copy", () => {
+  const self = { ...row, beneficiary: row.creator! };
+  const doc = JSDOM.fragment(renderToStaticMarkup(
+    <VestingList rows={[self]} now={now} wallet={null} explore name={() => "@nova"} />,
+  ));
+  const controls = doc.querySelectorAll('button[aria-label*="address"]');
+  assert.equal(controls.length, 1);
+  assert.match(controls[0]!.textContent!, /@nova/);
+  assert.ok(controls[0]!.getAttribute("aria-label")!.includes(self.beneficiary));
+  assert.equal(doc.textContent!.match(/DEV/g)?.length, 1);
+  assert.equal(doc.querySelector("article a")?.getAttribute("href"), "/vesting/" + self.schedule_id);
+});
