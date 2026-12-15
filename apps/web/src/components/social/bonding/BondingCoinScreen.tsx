@@ -110,7 +110,7 @@ function coinView(page: CoinPage, tick: ReturnType<typeof useCoinTrade>["tick"] 
   const quoteType = curve?.launch.quoteType ?? fresh?.quoteType ?? "";
   const quote = createQuoteOf(quoteType);
   const quoteKey = quote?.symbol === "SUI" ? "sui" : quote?.symbol === "USDC" ? "usdc" : quoteType;
-  const quoteMark = <QuoteMark coinType={quoteType} coinKey={quoteKey} symbol={identity.quoteSymbol} markSymbol={quote?.symbol === "TEST_SUI" ? "TSUI" : quote?.symbol} />;
+  const quoteMark = <QuoteMark coinType={quoteType} coinKey={quoteKey} symbol={identity.quoteSymbol} />;
   const venue = venueRoute(page)?.venue ?? (curve ? witnessVenue(curve.launch.launch.migrationWitness) : null);
   const inputs = tick?.economics?.inputs ?? curve?.launch.economics.inputs;
   const economics = lifecycle === "migrated" || page.source.kind === "venue" ? pool?.economics : tick?.economics ?? curve?.launch.economics;
@@ -163,8 +163,8 @@ function Identity({ page, view, fallbackLogo, verified, postQuantum, compact }: 
   </CoinIdentityHeader>;
 }
 
-function QuoteMark({ coinType, coinKey, symbol, markSymbol = symbol }: Readonly<{ coinType: string; coinKey: string; symbol: string; markSymbol?: string }>) {
-  return <><CoinMark coin={{ key: coinKey, coinType, round: true, iconUrl: null, symbol: markSymbol }} size={18} /><span>{symbol}</span></>;
+function QuoteMark({ coinType, coinKey, symbol }: Readonly<{ coinType: string; coinKey: string; symbol: string }>) {
+  return <><CoinMark coin={{ key: coinKey, coinType, round: true, iconUrl: null, symbol }} size={18} /><span>{symbol}</span></>;
 }
 
 type PriceUnits = Readonly<{ memeDecimals: number; quoteDecimals: number; quoteSymbol: string; quoteMark: ReactNode }>;
