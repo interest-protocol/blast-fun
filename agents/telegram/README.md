@@ -2,6 +2,8 @@
 
 One official bot serves private chats. Blast checks the account and active Telegram grant before a request. Each grant maps to an isolated Cloudflare Agent using an opaque identifier. The Telegram process owns the database connection. Only the worker needs the OpenRouter key. The worker has no signing credentials.
 
+For the private owner pilot, [connect your own AI provider](../../docs/social/telegram-providers.md) and check billing before sending prompts.
+
 | Try in a linked chat | What should happen |
 | --- | --- |
 | Explain slippage | The bot streams checked sentences as transient drafts, then sends one final reply. |
