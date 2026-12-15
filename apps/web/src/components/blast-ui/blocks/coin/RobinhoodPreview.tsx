@@ -49,10 +49,9 @@ export function RobinhoodPreview({ symbol, initial = EMPTY }: Readonly<{ symbol:
       </div>
       <dl>
         <div><dt>Locked liquidity</dt><dd>{amount(budget.liquidity)} USDC</dd></div>
-        <div><dt>Arbitrage capital</dt><dd>{amount(budget.trading)} USDC</dd></div>
         <div><dt>Service fee on launch</dt><dd>{amount(budget.serviceFee)} USDC</dd></div>
       </dl>
-      <p>Donations are final, even if the pool never launches. Donors receive no shares or trading profits.</p>
+      <p>Donations are final, even if the pool never launches. Donors receive no shares.</p>
       {funded ? (
         <strong role="status">Target reached in preview. Deployment is disabled.</strong>
       ) : (

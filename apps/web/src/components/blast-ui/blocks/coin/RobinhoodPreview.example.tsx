@@ -43,14 +43,14 @@ const examples: KitExample[] = [
     title: "Verified pool",
     frame: "both",
     height: 640,
-    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released terms={exampleTerms} result={{ state: "settled", raised: 325_000_000n, token: "0x" + "2".repeat(40), pool: "0x" + "3".repeat(40) }} />,
+    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released terms={exampleTerms} result={{ state: "settled", raised: 225_000_000n, token: "0x" + "2".repeat(40), pool: "0x" + "3".repeat(40) }} />,
   },
   {
     id: "robinhood-pending",
     title: "Awaiting verified liquidity",
     frame: "both",
     height: 480,
-    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released terms={exampleTerms} result={{ state: "funded", raised: 325_000_000n }} />,
+    render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released terms={exampleTerms} result={{ state: "funded", raised: 225_000_000n }} />,
   },
   {
     id: "robinhood-dispatched",
@@ -58,7 +58,7 @@ const examples: KitExample[] = [
     frame: "both",
     height: 480,
     render: () => <RobinhoodPanel symbol="MEME" launchId={"0x" + "1".repeat(64)} released
-      terms={{ payment: { symbol: "WETH", decimals: 8 }, budget: { minimum: 1n, liquidity: 2_000_000_000n, trading: 0n, serviceFee: 100n } }}
+      terms={{ payment: { symbol: "WETH", decimals: 8 }, budget: { minimum: 1n, liquidity: 2_000_000_000n, serviceFee: 100n } }}
       result={{ state: "dispatched", raised: 2_000_000_100n }} />,
   },
   {
@@ -73,14 +73,14 @@ const examples: KitExample[] = [
     title: "Last fraction of a USDC",
     frame: "both",
     height: 600,
-    render: () => <RobinhoodPreview symbol="MEME" initial={324_750_000n} />,
+    render: () => <RobinhoodPreview symbol="MEME" initial={224_750_000n} />,
   },
   {
     id: "robinhood-funded",
     title: "Simulation funded",
     frame: "both",
     height: 600,
-    render: () => <RobinhoodPreview symbol="MEME" initial={325_000_000n} />,
+    render: () => <RobinhoodPreview symbol="MEME" initial={225_000_000n} />,
   },
 ];
 

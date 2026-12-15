@@ -2,14 +2,13 @@
 export type Budget = Readonly<{
   minimum: bigint;
   liquidity: bigint;
-  trading: bigint;
   serviceFee: bigint;
 }>;
 
 export function funding(budget: Budget, raised: bigint) {
-  const { minimum, liquidity, trading, serviceFee } = budget;
-  const target = liquidity + trading + serviceFee;
-  if (liquidity <= 0n || trading < 0n || serviceFee < 0n || minimum <= 0n || minimum > target ||
+  const { minimum, liquidity, serviceFee } = budget;
+  const target = liquidity + serviceFee;
+  if (liquidity <= 0n || serviceFee < 0n || minimum <= 0n || minimum > target ||
       target >= 1n << 64n || raised < 0n || raised > target) throw new RangeError("Invalid campaign balance");
   const remaining = target - raised;
   return {
@@ -53,6 +52,6 @@ export type CampaignStatus =
 export function campaignTermsKey({ payment, budget, quoteToken, worker, verifier, treasury }: CampaignBinding) {
   return JSON.stringify([
     payment.type, payment.symbol, payment.decimals, String(budget.minimum), String(budget.liquidity),
-    String(budget.trading), String(budget.serviceFee), quoteToken, worker, verifier, treasury,
+    String(budget.serviceFee), quoteToken, worker, verifier, treasury,
   ]);
 }

@@ -17,7 +17,6 @@ const Campaign = bcs.struct("Campaign", {
     quoteToken: bcs.Address,
     minimum: bcs.u64(),
     liquidity: bcs.u64(),
-    trading: bcs.u64(),
     serviceFee: bcs.u64(),
     worker: bcs.Address,
     verifier: bcs.Address,
@@ -52,7 +51,7 @@ export function decodeCampaign(binding: CampaignBinding, type: string, content: 
       terms.worker !== binding.worker || terms.verifier !== binding.verifier || terms.treasury !== binding.treasury ||
       new Set(recipients).size !== 3 || recipients.some((recipient) => BigInt(recipient) === 0n) ||
       BigInt(terms.minimum) !== budget.minimum || BigInt(terms.liquidity) !== budget.liquidity ||
-      BigInt(terms.trading) !== budget.trading || BigInt(terms.serviceFee) !== budget.serviceFee) {
+      BigInt(terms.serviceFee) !== budget.serviceFee) {
     throw new Error("Campaign terms differ from release");
   }
   const progress = funding(budget, BigInt(funds));
