@@ -13,6 +13,7 @@ import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
 import hoverTipStyles from "#web/components/blast-ui/kit/HoverTip.module.css";
 import { VERIFIED_CHECK_PATH } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import { EyeIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { PenIcon, ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
@@ -116,8 +117,9 @@ function Identity({ preview, onPreview, tool, loading, onEdit, onShare, own, pro
         name={loading ? name || "…" : name}
         stats={<>
           <ProfileConnectionCounts inline own={own} profile={profile} />
+          {loading && own ? <span><SkeletonText>Portfolio hidden</SkeletonText></span> : null}
           {loading || preview ? null : <ActivityStatus own={own} profile={profile} />}
-          {own && onPreview ? <KitButton size="sm" variant="text" icon={<EyeIcon />} onClick={onPreview}>View as public</KitButton> : null}
+          {own && (loading || onPreview) ? <KitButton size="sm" variant="text" icon={<EyeIcon />} onClick={onPreview}>View as public</KitButton> : null}
         </>}
         tag={!loading && squatting ? <Tag>Unverified</Tag> : null}
         x={profile.x_handle ? <XLink handle={profile.x_handle} /> : null}

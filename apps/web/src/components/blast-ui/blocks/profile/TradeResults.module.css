@@ -21,8 +21,8 @@
 .stats { font-variant-numeric: tabular-nums; font-size: .875rem; margin-block-end: .5rem; }
 .stats [data-tone="up"] { margin-inline-start: auto; }
 .results { margin-block-end: 1.5rem; }
-.sales h2 { font-family: var(--display); font-size: 1.125rem; font-weight: 700; margin: 0 0 .75rem; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem,100%),1fr)); gap: .75rem; }
+.sales h2 { font-size: 1.125rem; font-weight: 700; margin: 0 0 .75rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem,100%),1fr)); gap: .75rem; }
 .cards details { min-width: 0; max-width: 22rem; }
 .cards img { display: block; width: 100%; height: auto; border-radius: var(--rd-l); }
 @media (hover: hover) and (pointer: fine) {

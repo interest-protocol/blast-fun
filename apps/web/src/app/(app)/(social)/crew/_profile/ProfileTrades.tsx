@@ -33,11 +33,12 @@ function Sales({ query, nowMs }: Readonly<{ query: ReturnType<typeof useSales>; 
   if (query.isError && !query.data) return <ProfileListEnd>Sales unavailable.
     <KitButton size="sm" onClick={() => void query.refetch()}>Retry</KitButton>
   </ProfileListEnd>;
+  const asOf = Math.max(now, query.data.pages[0]?.asOfMs ?? now);
   const rows = query.data.pages.flatMap(page => page.trades);
   if (!rows.length && !query.hasNextPage) return <EmptyState icon={<HelmetMark />} title="No public sales yet">Sales appear here when the purchase cost is known.</EmptyState>;
   return <section className={styles.sales}>
     <h2>Sales</h2>
-    {rows.map(sale => <SaleRow key={sale.position} sale={sale} nowMs={now} />)}
+    {rows.map(sale => <SaleRow key={sale.position} sale={sale} nowMs={asOf} />)}
     {query.hasNextPage ? <ProfileListEnd>
       <KitButton size="sm" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>{query.isFetchNextPageError ? "Retry" : "Show more"}</KitButton>
     </ProfileListEnd> : null}

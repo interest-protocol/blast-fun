@@ -27,7 +27,7 @@ test("public sales follow the profile cursor and reject wallet, foreign and unpr
   });
   const read = () => profileSales("kai", "one+two", controller.signal);
   assert.deepEqual((await read()).trades, [row]);
-  for (const fields of [{ callsign: "ava" }, { wallet: "0x1" }, { profitUsd: null }, { side: "buy" }]) {
+  for (const fields of [{ callsign: "ava" }, { wallet: "0x1" }, { profitUsd: null }, { profitUsd: "unknown" }, { timestampMs: Number.MAX_SAFE_INTEGER }, { side: "buy" }]) {
     trade = { ...row, ...fields };
     await assert.rejects(read(), /Unexpected sales/);
   }

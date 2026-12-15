@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { SmartMoneyFill, SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { venueName } from "@blast/core/lib/format.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
@@ -15,7 +16,9 @@ import styles from "./TradeResults.module.css";
 
 function usd(value: string | null) {
   const amount = exactDecimal(value);
-  return amount ? "$" + groupDigits(fixedExact(amount, 2)) : null;
+  if (!amount) return null;
+  const dollars = fixedExact(amount, 2);
+  return dollars === "0.00" && amount.n > 0n ? "<$0.01" : "$" + groupDigits(dollars);
 }
 
 function percent(value: string | null) {
@@ -32,16 +35,18 @@ export function SaleRow({ sale, nowMs }: Readonly<{ sale: SmartMoneyFill; nowMs:
   const url = explorerTransactionUrl(explorer, sale.digest);
   const at = new Date(sale.timestampMs);
   const gain = pnlFigure(sale.profitUsd);
+  const magnitude = usd(sale.profitUsd?.replace(/^-/, "") ?? null);
+  const sign = gain.tone === "up" ? "+" : gain.tone === "down" ? "−" : "";
   const cost = usd(sale.costUsd);
   const proceeds = usd(sale.usd);
   const exact = at.toISOString().slice(0, 16).replace("T", " ") + " UTC";
   return <details className={styles.sale}>
     <summary>
       <Tile decorative toneKey={sale.coin} symbol={sale.symbol} src={sale.icon} />
-      <span><b>{sale.symbol}</b><small>{sale.venue}</small></span>
+      <span><b>{sale.symbol}</b><small>{venueName(sale.venue)}</small></span>
       <time dateTime={at.toISOString()} title={exact}>{activityTime(at, nowMs)}</time>
       <span className={styles.amount} data-tone={gain.tone ?? undefined}>
-        <b>{gain.text}</b><small>{percent(sale.returnPct)}</small>
+        <b>{sign}{magnitude}</b><small>{percent(sale.returnPct)}</small>
       </span>
     </summary>
     <div className={styles.detail}>
