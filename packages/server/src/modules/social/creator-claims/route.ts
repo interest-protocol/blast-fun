@@ -12,6 +12,8 @@ import {
   CREATOR_COMMITMENT_ROUTE,
   type CreatorCapsClaim,
   type CreatorCapsEligibility,
+  type CreatorInbox,
+  type CreatorPeek,
   type CreatorCommitment,
 } from "@blast/core/modules/social/contracts/creator-claims.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -22,6 +24,7 @@ import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/re
 import { readLaunchCreatorXRecipient, recordLaunchPublished } from "@blast/server/modules/social/launch/store.ts";
 import { scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "@blast/server/modules/social/launch/media.ts";
 import type { LaunchAssetRemover } from "@blast/server/modules/launch-assets/store.ts";
+import { assignedCreatorCaps, hasCreatorAssignment } from "./inbox.ts";
 import { creatorCommitmentOf, readCreatorCommitment } from "./commitment.ts";
 import type { CreatorClaimSigner } from "./signer.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
@@ -149,6 +152,16 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
     { name: CREATOR_COMMITMENT_ROUTE, auth: "account", account: "required", bucket: "social_read", cache: "private" },
     async (context) => {
       const accountId = context.account!.account_id;
+      const params = new URL(context.request.url).searchParams;
+      if (params.has("peek")) {
+        if (params.get("peek") !== "1" || params.size !== 1) throw new SocialRouteError("invalid_request");
+        const db = database();
+        const own = await readCreatorCommitment(db, accountId);
+        return context.json({
+          account_commitment: own ? toHex(own) : null,
+          check_assignments: context.caller!.kind === "privy" && await hasCreatorAssignment(db, accountId),
+        } satisfies CreatorPeek);
+      }
       const own =
         (await readCreatorCommitment(database(), accountId)) ??
         (await context.transaction((social) => creatorCommitmentOf(social, accountId), { label: "social.creator_commitment" }));
@@ -159,7 +172,23 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
   const eligibility = kit.route(
     { name: CREATOR_CAPS_ELIGIBILITY_ROUTE, auth: "account", account: "required", bucket: "social_read", cache: "private" },
     async (context) => {
-      const launchId = new URL(context.request.url).searchParams.get("launch_id");
+      const params = new URL(context.request.url).searchParams;
+      if (params.has("inbox")) {
+        const before = params.get("before");
+        if (params.get("inbox") !== "1" || (before !== null && !SUI_OBJECT_ID_PATTERN.test(before))
+          || params.size !== (before === null ? 1 : 2)) throw new SocialRouteError("invalid_request");
+        const accountId = context.account!.account_id;
+        const db = database();
+        const caller = context.caller!;
+        const result = caller.kind === "privy" ? await assignedCreatorCaps(db, accountId, before, async () => {
+          const reads = await chain();
+          if (!reads) throw new SocialRouteError("claim_unavailable");
+          await admittedSigner(reads, context.request.signal);
+          return { chain: reads, subject: await linkedXSubject(caller.did) };
+        }, context.request.signal) : { assigned: [], next: null };
+        return context.json(result satisfies CreatorInbox);
+      }
+      const launchId = params.get("launch_id");
       const { launch, claimant } = await eligibleClaim(context, launchId);
       return context.json({ launch_id: launch.objectId, claimant } satisfies CreatorCapsEligibility);
     },

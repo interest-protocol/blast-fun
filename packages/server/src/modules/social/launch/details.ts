@@ -20,13 +20,13 @@ function launchFeeAssignment(verified: boolean, draft: Pick<LaunchDraft, "creato
   return recipient.kind === "x" ? { creatorFeeAssignment: { provider: "x", handleAtAssignment: recipient.handle } } : {};
 }
 
-type IndexedCreation = Readonly<{
+export type IndexedCreation = Readonly<{
   package_id: string;
   coin_type: string;
   events: readonly Readonly<{ eventType: string; bcs: string }>[];
 }>;
 
-function confirmsLaunch(creation: IndexedCreation, launchId: string): boolean {
+export function confirmsLaunch(creation: IndexedCreation, launchId: string): boolean {
   return creation.events.some((event) => {
     try {
       const type = parseStructTag(event.eventType);
