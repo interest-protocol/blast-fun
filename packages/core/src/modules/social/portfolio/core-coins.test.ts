@@ -50,3 +50,11 @@ test("Hashi BTC opens its tracked Bluefin coin page with a USDC quote", () => {
   assert.ok(hashi.poolKey.startsWith("bluefin:"));
   assert.ok(isStandalonePool(hashi.poolKey));
 });
+
+test("FAITH tracks from its own registration checkpoint without a Blast deployer", () => {
+  const coin = INDEXED_POOL_COINS.find((entry) => entry.coinType === "0x965c6cb391f2e240cea5f43a10de3495004c78c057d4c233159205c40c7e03e3::faith::FAITH")!;
+  assert.equal(coin.trackingStartedAtMs, Date.parse("2026-12-15T05:04:06.958Z"));
+  assert.equal(coin.category, "Sui ecosystem");
+  assert.equal(coin.verifiedCommunity, true);
+  assert.equal("verifiedTeam" in coin, false);
+});
