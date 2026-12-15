@@ -369,6 +369,33 @@ test("draft reset saves detached images and Undo reattaches only that draft's im
     assert.ok(covers.has(replaced.cover.url));
   }));
 
+test("motion logos keep both files through reuse and retire both when the loop changes", { skip }, () =>
+  withDatabase(async ({ routes: make, logos, png }) => {
+    const routes = make({});
+    const id = uuid(0x10fc);
+    const original = await finishedDraft(routes, png, id);
+    const { default: sharp } = await import("sharp");
+    const loop = (last: number) => sharp(Buffer.concat([Buffer.alloc(64 * 64 * 3), Buffer.alloc(64 * 64 * 3, last)]),
+      { raw: { width: 64, height: 128, channels: 3, pageHeight: 64 } }).webp({ delay: [50, 90] }).toBuffer();
+    const upload = async (version: number, image: Buffer) => ok<LaunchDraftResponse>(await routes.logo.PUT(
+      request(KAI.did, `${path(id, "/logo")}&version=${version}`, {
+        method: "PUT", body: Uint8Array.from(image), headers: { "content-type": "image/webp" },
+      }), testClient()));
+    const first = await upload(original.version, await loop(255));
+    const key = new URL(first.logo_url!).pathname.slice(1);
+    assert.ok(key.startsWith(`create-logos/${id}/`));
+    assert.match(key, /[a-f0-9]{64}\.poster\.webp$/);
+    const motion = key.replace(".poster.", ".motion.");
+    assert.equal((await sharp(logos.get(motion), { animated: true }).metadata()).pages, 2);
+    assert.equal(logos.size, 2);
+    const same = await upload(first.version, await loop(255));
+    assert.equal(same.logo_url, first.logo_url);
+    const different = await upload(same.version, await loop(120));
+    assert.notEqual(different.logo_url, first.logo_url);
+    assert.equal(logos.has(key) || logos.has(motion), false);
+    assert.equal(logos.size, 2);
+  }));
+
 test("replaced attached logos survive a cleanup outage in the retirement queue until Blob confirms deletion", { skip }, () =>
   withDatabase(async ({ admin, routes: make, png }) => {
     const assets = new Set<string>();

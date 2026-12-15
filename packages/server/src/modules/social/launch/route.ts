@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import {
@@ -91,7 +91,7 @@ import {
 } from "@blast/server/modules/social/launch/store.ts";
 import { SALE_COVER_IMAGE, readCoverUpload, storeCover, type SaleCoverStore } from "@blast/server/modules/social/sales/cover.ts";
 import { publicCover } from "@blast/server/modules/social/sales/store.ts";
-import { sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/social/square-image.ts";
+import { imageFingerprint, sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/social/square-image.ts";
 import { draftLogoFolder, launchDraftCoverFolder, retireRefusedLaunchMedia, scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "./media.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
@@ -188,8 +188,8 @@ const versionOf = (value: unknown): number => socialInput(z.number().int().min(0
  * existing hex key format. Compare the fingerprint only with the object the
  * draft already references. Reusing an unattached key would race deletion.
  */
-function draftImageKeyPrefix(folder: string, bytes: Buffer): string {
-  return `${folder}/${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}`;
+function draftImageKeyPrefix(folder: string, bytes: Buffer, motion?: Buffer): string {
+  return `${folder}/${imageFingerprint(bytes, motion).slice(0, 32)}`;
 }
 
 function newDraftImageKey(prefix: string): string {
@@ -1080,10 +1080,12 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           const sanitized = await sanitizeSquareImage(bytes, declared, CREATE_LOGO_IMAGE);
           if (!sanitized.ok) throw new SocialRouteError("invalid_logo", { extra: { reason: sanitized.reason } });
           const folder = draftLogoFolder(draftId);
-          const prefix = draftImageKeyPrefix(folder, sanitized.bytes);
+          const prefix = draftImageKeyPrefix(folder, sanitized.bytes, sanitized.motion);
           const current = existing.logoUrl ?? existing.detachedLogoUrl;
           const reused = current?.split("/").at(-1)?.startsWith(prefix.slice(folder.length + 1)) === true;
-          const url = reused ? current : await storeSquareImage(store, folder, sanitized, newDraftImageKey(prefix));
+          const url = reused ? current : await storeSquareImage(store, folder, sanitized, newDraftImageKey(prefix),
+            (poster) => context.transaction((social) => retireRefusedLaunchMedia(social, draftId, "logo", poster),
+              { label: "social.launch_partial_logo" }));
           if (!url) throw new SocialRouteError("logo_upload_unavailable");
           return context.transaction(async (social) => {
             const changed = await setLaunchLogo(social, {
