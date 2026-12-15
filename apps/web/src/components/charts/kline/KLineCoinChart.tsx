@@ -481,7 +481,7 @@ function Readout({ whole, latestAvailable, bars, hovered, interval, precision, m
   const bar = at === null && !latestAvailable ? undefined : bars[index];
   const dateTime = useMemo(() => readoutDate(interval), [interval]);
   const context = at === null ? earlierCandles(bars, contextFrom) : null;
-  const summary = whole && at === null && interval !== "1s" && bars.length > 1 && (bar?.volume ?? 0) > 0;
+  const summary = whole && at === null && interval !== "1s" && bar && bar.volume > 0;
   // The live region stays while the card comes and goes, so a screen reader hears each step.
   return <div className={styles.readoutRegion} aria-live={spoken ? "polite" : "off"}>
     {context}
@@ -504,10 +504,12 @@ function Readout({ whole, latestAvailable, bars, hovered, interval, precision, m
 function HistoryReadout({ bars, precision, marketCap, dollar, quoteSymbol }: Readonly<{
   bars: readonly Bar[]; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
 }>) {
-  const values = [Math.min(...bars.map(bar => bar.low)), Math.max(...bars.map(bar => bar.high)), bars.at(-1)!.close];
+  const last = bars.at(-1)!;
+  const values = [Math.min(...bars.map(bar => bar.low)), Math.max(...bars.map(bar => bar.high)), last.close];
   const caps = marketCap ? capLabels(values, 3) : null;
   return <p className={styles.readout} data-latest-bar="" data-history-range="">
-    {["Low", "High", "Last"].map((label, index) => <span key={label}>
+    {bars.length === 1 && last.high === last.low && <span className={styles.rangeLabel}>1 candle</span>}
+    {["Low", "High", "Last"].map((label, index) => values[0] === values[1] && index < 2 ? null : <span key={label}>
       <span className={styles.rangeLabel}>{label}</span>{" "}
       {caps ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={values[index]!} precision={precision} prefix={dollar ? "$" : ""} />}
     </span>)}
