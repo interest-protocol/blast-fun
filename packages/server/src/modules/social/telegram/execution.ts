@@ -124,7 +124,7 @@ export async function prepareTrade(client: SuiGrpcClient, trade: Trade) {
   const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
   const simulation = await client.core.simulateTransaction({
     transaction: bytes.slice(),
-    include: { effects: true, events: true },
+    include: { effects: true, events: true, bcs: true },
     checksEnabled: true,
     doGasSelection: false,
   });
@@ -133,7 +133,10 @@ export async function prepareTrade(client: SuiGrpcClient, trade: Trade) {
     !result?.effects.status.success ||
     simulation.gasPaymentMocked !== false ||
     result.sender !== address ||
-    result.digest !== digest ||
+    // Sui can omit the top-level digest on unsigned preflights. Require the
+    // exact transaction bytes in its place and always verify the effects digest.
+    (result.digest !== undefined && result.digest !== digest) ||
+    (result.bcs === undefined ? result.digest === undefined : !Buffer.from(bytes).equals(result.bcs)) ||
     result.effects.transactionDigest !== digest ||
     !matchFill(result.events, trade)
   ) {
