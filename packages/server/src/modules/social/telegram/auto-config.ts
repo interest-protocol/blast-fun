@@ -49,11 +49,14 @@ export const enrollment = z.strictObject({
   launchId: z.string().regex(/^0x[0-9a-f]{64}$/),
   address: z.string().regex(/^0x[0-9a-f]{64}$/),
   signerId: id,
-  policyId: id,
-  expiresAtMs: z.int().positive().multipleOf(1000),
+  supervised: z.literal(true).optional(),
+  policyId: id.nullable(),
+  expiresAtMs: z.int().positive().multipleOf(1000).nullable(),
   signerKeyHash: z.string().regex(/^[0-9a-f]{64}$/),
   grantHash: z.string().regex(/^[0-9a-f]{64}$/),
-});
+}).refine((grant) => grant.supervised
+  ? grant.policyId === null && grant.expiresAtMs === null && grant.terms?.repeat === true
+  : grant.policyId !== null && grant.expiresAtMs !== null);
 
 export type AutoConfig = Readonly<z.infer<typeof enrollment>>;
 
@@ -79,7 +82,7 @@ export function swapAmount(text: string, symbol: string, maximum: string) {
 export function policyName(grant: Omit<AutoConfig, "policyId">) {
   const { terms } = grant;
   const scope = JSON.stringify([
-    "sui:mainnet", terms?.repeat ? "explicit-swap-v3" : terms ? "explicit-swap-v2" : "swap",
+    "sui:mainnet", grant.supervised ? "supervised-swap" : terms?.repeat ? "explicit-swap-v3" : terms ? "explicit-swap-v2" : "swap",
     grant.grantHash, grant.address, grant.signerId, grant.signerKeyHash,
     grant.expiresAtMs, grant.launchId, grant.coinType,
     ...(terms

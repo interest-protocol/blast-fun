@@ -128,7 +128,7 @@ export async function pollTelegramOwner(
   const preview = auto?.terms
     ? createOwnerBuy(baseUrl, config.ownerBuy, "auto", auto.terms.maxAmount, auto.terms).preview
     : basePreview;
-  const inactive = "Auto unavailable. No trade. /disconnect stops the bot. Remove the signer separately on Blast.";
+  const inactive = "Auto unavailable. No trade. /disconnect stops the bot. Turn off Auto on Blast to revoke wallet access.";
   async function available(link: TelegramLink) {
     return auto && await auto.ready(link).catch(() => false) ? auto : null;
   }
@@ -145,7 +145,7 @@ export async function pollTelegramOwner(
       balance,
       send: bot.send,
       sendMessageDraft: bot.sendMessageDraft,
-      disconnectedText: configured ? "Bot disconnected. Remove the Privy signer separately on Blast.\n" + page : undefined,
+      disconnectedText: configured ? "Bot disconnected. Turn off Auto on Blast to revoke wallet access.\n" + page : undefined,
       answerCallbackQuery: bot.answerCallbackQuery,
       manual: (turn) => respond(turn, updateId, raw),
       onDeliveryError: () => console.error("telegram_owner_delivery_failed"),
@@ -337,9 +337,11 @@ function quoteText(value: Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["
 
 function ownerHelp(symbol: string, auto: Awaited<ReturnType<typeof armOwnerAuto>>) {
   const limits = auto?.terms ?? legacyTerms;
+  const until = auto && Number.isFinite(auto.expiresAtMs)
+    ? " until " + new Date(auto.expiresAtMs).toISOString().slice(11, 16) + " UTC" : "";
   const command = auto?.terms
     ? (auto.terms.repeat
-      ? "Auto · Up to " + limits.maxAmount + " SUI per order until " + new Date(auto.expiresAtMs).toISOString().slice(11, 16) + " UTC."
+      ? "Auto · Up to " + limits.maxAmount + " SUI per order" + until + "."
       : "Auto · One order up to " + limits.maxAmount + " SUI.") + " Type swap <amount> SUI to " + symbol
     : "“swap” executes one " + symbol + " buy for " + legacyAmount + " SUI.";
   return [
@@ -348,7 +350,7 @@ function ownerHelp(symbol: string, auto: Awaited<ReturnType<typeof armOwnerAuto>
     auto
       ? command + "\nMax slippage " + limits.slippageBps / 100 + "% · Gas up to " + sui(limits.gasBudgetMist)
       : `Try “Buy ${legacyAmount} SUI of ${symbol}”. Review and sign on Blast.`,
-    auto ? "/disconnect stops the bot. Remove the Privy signer separately on Blast." : "/disconnect · Remove access",
+    auto ? "/disconnect stops the bot. Turn off Auto on Blast to revoke wallet access." : "/disconnect · Remove access",
   ].join("\n");
 }
 
