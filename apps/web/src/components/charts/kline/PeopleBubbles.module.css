@@ -171,4 +171,4 @@
 .bubble[data-side="buy"] .creatorMark { color: var(--coin-chart-up); }
 .bubble[data-side="sell"] .creatorMark { color: var(--coin-chart-down); }
 
-.groupDev { font-size: .5625rem; letter-spacing: -.025em; color: var(--ink); }
+.groupDev { font-size: .5625rem; letter-spacing: -.025em; }
