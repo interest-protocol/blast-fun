@@ -1,14 +1,13 @@
 "use client";
 
-/*
- * The Profile V2 board's page, as parts a page fills in (the 2026-12-11 board). Three cards in one
- * 920 px column: who you are, your record, and your positions. Nothing here reads anything -- the
- * wiring in `components/social/profile` hands each part its figures -- and every control inside is
- * the shipped kit's, so the page is Home's own material, type and pink.
- */
 import clsx from "clsx";
-import type { FocusEvent, ReactNode } from "react";
+import type { FocusEvent, MouseEventHandler, ReactNode } from "react";
 
+import { BoltIcon, UserIcon } from "../../Icons.tsx";
+import { HistoryIcon } from "../../kit/icons-overlay.tsx";
+import { KitButtonLink } from "../../kit/KitButton.tsx";
+import { profilePath, type currentProfileTool } from "../../nav.ts";
+import { GearIcon, MailIcon } from "./identity-actions.tsx";
 import { RouteLink as Link } from "../../NavigationLink.tsx";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
@@ -28,16 +27,55 @@ function revealFocus({ currentTarget, target }: FocusEvent<HTMLElement>) {
   }
 }
 
-/** The board's column: the page's cards, up to 920 px wide, inside the kit's own reset. */
-export function ProfileBoard({ children, label, busy = false }: Readonly<{
+const destinations = [
+  ["Profile", null, UserIcon],
+  ["History", "#history", HistoryIcon],
+  ["Claims", "#claims", BoltIcon],
+  ["Invites", "#invites", MailIcon],
+  ["Settings", "#settings", GearIcon],
+] as const;
+
+export function ProfileMenu({ callsign, current, onOpen, warm }: Readonly<{
+  callsign: string;
+  current: ReturnType<typeof currentProfileTool>;
+  onOpen?: MouseEventHandler<HTMLAnchorElement>;
+  warm?: () => void;
+}>) {
+  return (
+    <nav aria-label="Account" className={clsx(styles.doors, "k-glass-thick")}>
+      {destinations.map(([label, hash, Icon]) => (
+        <KitButtonLink
+          key={label}
+          id={"profile-link-" + label.toLowerCase()}
+          aria-current={current === hash ? "page" : undefined}
+          href={hash ?? profilePath(callsign)}
+          onClick={onOpen}
+          onPointerEnter={hash === "#settings" ? warm : undefined}
+          onFocus={hash === "#settings" ? warm : undefined}
+          icon={<Icon />}
+          size="sm"
+          variant="text"
+        >{label}</KitButtonLink>
+      ))}
+    </nav>
+  );
+}
+
+/** The shared Profile cover, identity, account menu and active section. */
+export function ProfileBoard({ identity, children, label, busy = false }: Readonly<{
   children: ReactNode;
+  identity: ReactNode;
   label: string;
   /** The page is still resolving who is reading: its shapes are in place, its figures are not. */
   busy?: boolean;
 }>) {
   return (
     <div className={styles.kit} data-kit="" data-profile-board="">
-      <article inert={busy || undefined} aria-busy={busy || undefined} aria-label={label} className={styles.wrap} onFocusCapture={revealFocus}>{children}</article>
+      <article inert={busy || undefined} aria-busy={busy || undefined} aria-label={label} className={styles.wrap} onFocusCapture={revealFocus}>
+        <div className={styles.cover} aria-hidden="true" />
+        {identity}
+        <div className={styles.content}>{children}</div>
+      </article>
     </div>
   );
 }
@@ -67,22 +105,16 @@ export function ProfileIdentity({
   doors?: ReactNode;
 }>) {
   return (
-    <section className="k-card k-glass-thick" aria-labelledby="profile-name">
-      <div className={styles.id}>
-        {avatar}
-        <div className={styles.who}>
-          <h1 className={styles.name} id="profile-name"><span>{name}</span>{mark}</h1>
-          <div className={styles.handle}><span>@{handle}</span>{x}{tag}</div>
-        </div>
+    <section className={styles.identity} aria-labelledby="profile-name">
+      <div className={styles.portrait}>{avatar}</div>
+      <div className={styles.who}>
+        <h1 className={styles.name} id="profile-name"><span>{name}</span>{mark}</h1>
+        <div className={styles.handle}><span>@{handle}</span>{x}{tag}</div>
       </div>
       {bio ? <p className={styles.bio} dir="auto">{bio}</p> : null}
       {stats ? <div className={styles.stats}>{stats}</div> : null}
-      {actions || doors ? (
-        <div className={styles.acts}>
-          {actions}
-          {doors ? <div className={styles.doors}>{doors}</div> : null}
-        </div>
-      ) : null}
+      {actions ? <div className={styles.acts}>{actions}</div> : null}
+      {doors}
     </section>
   );
 }
@@ -113,7 +145,7 @@ export function ProfileRecord({
   action?: ReactNode;
 }>) {
   return (
-    <section className="k-card" aria-label="Trading record">
+    <section className={styles.record} aria-label="Trading record">
       <div className={styles.recTop}>
         <div>
           <div className={styles.lab}>{label}</div>

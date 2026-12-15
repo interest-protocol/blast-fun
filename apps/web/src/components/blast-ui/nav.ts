@@ -141,7 +141,7 @@ export function shortcutFor(
 
 export function currentProfileTool() {
   const section = window.location.hash;
-  return section === "#settings" || section === "#invites" || section === "#claims" ? section : null;
+  return section === "#history" || section === "#settings" || section === "#invites" || section === "#claims" ? section : null;
 }
 
 // Keep one history entry when switching tools, including from the phone menu.

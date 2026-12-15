@@ -82,8 +82,8 @@ function cardAction({ value, slice }: ReturnType<typeof recordState>, ownerCalls
 
 function recordLabel(own: boolean, period?: Period) {
   if (!own) return LABEL;
-  if (!period || period.range === "all") return LABEL + " · All wallets";
-  return "PnL · Blast launches · " + (period.range === "1w" ? "7 days" : "30 days") + " · All wallets";
+  if (!period || period.range === "all") return LABEL + " · All linked wallets";
+  return "PnL · Blast launches · " + (period.range === "1w" ? "7 days" : "30 days") + " · All linked wallets";
 }
 
 function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void) {

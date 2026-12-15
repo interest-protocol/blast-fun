@@ -22,7 +22,7 @@ export function ProfileConnectionCounts({ profile, own, inline, loading = false,
     {(["followers", "following"] as const).map((tab, index) => <Fragment key={tab}>
       {index > 0 ? <span aria-hidden="true">·</span> : null}
       <IntentLink href={connectionsPagePath(profile.callsign, tab)} onMouseEnter={() => prefetch(tab)} onFocus={() => prefetch(tab)}>
-        <b>{counts.data ? counts.data[tab].toLocaleString("en-US") : counts.isPending ? <SkeletonText>000</SkeletonText> : "—"}</b> {tab}
+        <b>{counts.data ? counts.data[tab].toLocaleString("en-US") : counts.isPending ? <SkeletonText>000</SkeletonText> : "—"}</b> {tab === "followers" && counts.data?.followers === 1 ? "follower" : tab}
       </IntentLink>
     </Fragment>)}
     {counts.isError ? <>

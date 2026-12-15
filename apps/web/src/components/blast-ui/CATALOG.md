@@ -1784,7 +1784,7 @@ The list itself: the rows this page shows, then its own end.
 
 [blocks/profile/ProfileBoard.tsx](blocks/profile/ProfileBoard.tsx) · examples [blocks/profile/ProfileBoard.example.tsx](blocks/profile/ProfileBoard.example.tsx) · `/dev/ui#blocks/profile/ProfileBoard`
 
-The board's column: the page's cards, up to 920 px wide, inside the kit's own reset.
+The shared Profile cover, identity, account menu and active section.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1842,6 +1842,14 @@ Open an existing public detail without connecting a wallet.
 | --- | --- | --- |
 | `record-presales` | Presales in progress | both |
 | `record-presale-result` | Trading return | both |
+
+### TradeResults
+
+[blocks/profile/TradeResults.tsx](blocks/profile/TradeResults.tsx) · examples [blocks/profile/TradeResults.example.tsx](blocks/profile/TradeResults.example.tsx) · `/dev/ui#blocks/profile/TradeResults`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `profile-trade-results` | Public results and sale | both |
 
 ### identity-actions
 

@@ -43,8 +43,7 @@
 
 /* ---------- holdings (Coins, Vestings, Presales) ---------- */
 .pfList { padding: 0 0.5rem; }
-.posRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 0.75rem; padding: 0.75rem; border-bottom: 1px solid var(--hair); }
-.posRow:last-child { border-bottom: 0; }
+.posRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 0.75rem; padding: 0.75rem; }
 .posTop { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 a.posTop:active { opacity: .6; } /* OA-31: a link inside a row, not the row, dips */
 .posV { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
@@ -211,7 +210,7 @@ label.epAv { cursor: pointer; }
   grid-template-columns: minmax(0, 1fr) fit-content(48%);
   gap: .25rem .75rem;
   padding: 0.75rem;
-  border-top: 1px solid var(--hair);
+
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -250,7 +249,6 @@ label.epAv { cursor: pointer; }
 .profilePair > * { min-width: 0; max-width: 100%; }
 
 .balancePlot { height: 9rem; min-width: 0; margin: 0.75rem 1rem; }
-.breakdown { border-bottom: 1px solid var(--hair); }
 :is(.breakdown, .results) > summary {
   display: flex;
   align-items: center;
@@ -270,7 +268,7 @@ label.epAv { cursor: pointer; }
 :is(.breakdown, .results) > summary:focus-visible { outline: 0.125rem solid currentColor; outline-offset: -0.25rem; }
 :is(.breakdown, .results) > summary::-webkit-details-marker { display: none; }
 
-.results { margin-top: 0.75rem; border-top: 1px solid var(--hair); }
+.results { margin-top: 0.75rem; }
 .results > summary, .results .profilePair { padding: 0.75rem 0 0; }
 .assetRow {
   display: grid;

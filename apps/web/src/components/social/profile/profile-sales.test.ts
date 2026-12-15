@@ -1,0 +1,34 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { activityTime } from "../../blast-ui/blocks/profile/activity-time.ts";
+import { profileSales } from "./profile-sales.ts";
+
+test("Recent sales age from minutes to days and older UTC dates disambiguate calendar years", () => {
+  const sold = new Date("2026-11-21T11:10:00Z");
+  const after = (minutes: number) => activityTime(sold, sold.getTime() + minutes * 60000);
+  assert.equal(after(0), "Just now");
+  assert.equal(after(1), "1 minute ago");
+  assert.equal(after(45), "45 minutes ago");
+  assert.equal(after(60), "1 hour ago");
+  assert.equal(after(1440), "1 day ago");
+  assert.equal(after(2880), "2 days ago");
+  assert.equal(after(10080), "Nov 21");
+  assert.equal(activityTime(sold, Date.parse("2027-01-01T00:00:00Z")), "Nov 21, 2026");
+});
+
+test("public sales follow the profile cursor and reject wallet, foreign and unpriced rows", async t => {
+  const row = { callsign: "kai", wallet: null, profitUsd: "0", timestampMs: 1789448400000, side: "sell" };
+  let trade: unknown = row;
+  const controller = new AbortController();
+  t.mock.method(globalThis, "fetch", async (path: string, init: RequestInit) => {
+    assert.equal(path, "/api/social/home/smart-money?callsign=kai&outcome=all&before=one%2Btwo");
+    assert.equal(init.signal, controller.signal);
+    return Response.json({ wallets: [], trades: [trade], next: null });
+  });
+  const read = () => profileSales("kai", "one+two", controller.signal);
+  assert.deepEqual((await read()).trades, [row]);
+  for (const fields of [{ callsign: "ava" }, { wallet: "0x1" }, { profitUsd: null }, { side: "buy" }]) {
+    trade = { ...row, ...fields };
+    await assert.rejects(read(), /Unexpected sales/);
+  }
+});
