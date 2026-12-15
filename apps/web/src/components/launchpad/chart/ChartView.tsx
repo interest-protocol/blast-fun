@@ -21,6 +21,7 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { CheckboxInput } from "#web/components/blast-ui/kit/Checkbox.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import { CoinHistoryEmpty } from "#web/components/blast-ui/blocks/coin/CoinHistoryEmpty.tsx";
 import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import { ChartCandlesIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
@@ -748,6 +749,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   const { retained, choose } = useIntervalTransition(view);
+  const empty = emptyHistory(view, { pageRanges, retained });
   return <><PortalHost value={expanded}><ChartStudies view={view}>
     <CompactChartFrame head={<>
       <CompactChartTitle view={view} />
@@ -758,9 +760,9 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         {/* Held while the bars load, so the row never shifts when they arrive. */}
         <ChartTradersToggle view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues} />
       </div>
-    </>} footer={<CoinReturnStrip active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
+    </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <ShowDevTrades value={creator?.on ?? true}>
-      <LaunchMarks><CompactChartBody view={retained ? { ...retained, latestAvailable: false } : view} traders={traders.on} /></LaunchMarks>
+      <LaunchMarks><CompactChartBody view={retained ? { ...retained, latestAvailable: false } : view} traders={traders.on} empty={empty} /></LaunchMarks>
     </ShowDevTrades>
     {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}
       state="refreshing" switching={{ from: retained.controls.interval, to: view.controls.interval }} /> : <CompactStatus view={view} />}
@@ -959,9 +961,23 @@ function chartHint(view: ChartViewControls) {
   return <KitButton size="sm" variant="text" onClick={() => view.onControls(fitControls({ ...controls, range: "all" }))}>Show all trades</KitButton>;
 }
 
-function CompactChartBody({ view, traders }: Readonly<{ view: ChartViewControls; traders: boolean }>) {
+// Only a complete, successful read can retire the range strip. A quiet window,
+// hidden series, stale read or migration with a missing source still needs its controls.
+function emptyHistory(view: ChartViewControls, { pageRanges, retained }: { pageRanges: boolean; retained: ChartViewControls | null }) {
+  return pageRanges && !retained && view.controls.range === "all" && !view.geometry && !view.emptyMessage && !view.olderTrades
+    && view.sources.length > 0 && view.sources.every(({ name, section }) => view.shown(name) && section?.state === "empty");
+}
+
+function EmptyHistory({ view }: Readonly<{ view: ChartViewControls }>) {
+  const { amountsHidden } = useShellPrefs();
+  const opening = compactOpeningPrice(view);
+  return <CoinHistoryEmpty opening={opening ? openingTitle(view, opening, amountsHidden) : undefined} />;
+}
+
+function CompactChartBody({ view, traders, empty }: Readonly<{ view: ChartViewControls; traders: boolean; empty: boolean }>) {
   const { source, quoteUsd, tradeUsd, marketCap, controls, migration, venuePoolKey, drawn, geometry, latest, latestAvailable } = view;
   const candleTrade = useCandleTrade();
+  if (empty) return <EmptyHistory view={view} />;
   if (!geometry) return <CompactEmptyChart view={view} />;
   return <ChartFigure compact contextFrom={view.contextFrom} candleTrade={candleTrade} traders={traders} quoteUsd={quoteUsd} tradeUsd={tradeUsd} marketCap={marketCap} drawn={drawn} migrationAt={migration?.timestampMs} venuePoolKey={venuePoolKey} geometry={geometry} latest={latest} latestAvailable={latestAvailable} source={source} controls={controls} />;
 }
@@ -993,7 +1009,12 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
       <KitButton className={styles.chartRetry} onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>View launch history</KitButton>
     } />
   );
-  return <EmptyState className={state} title="Waiting for the first trade" />;
+  if (view.controls.range !== "all") return (
+    <EmptyState className={state} title="No trades in this range" action={
+      <KitButton className={styles.chartRetry} onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>Show all trades</KitButton>
+    } />
+  );
+  return <EmptyState className={state} title="No chart history yet" />;
 }
 
 function openingTitle(view: ChartViewControls, opening: string, amountsHidden: boolean): string {

@@ -1,0 +1,17 @@
+.plot {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-block-size: clamp(13rem, 32svh, 19rem);
+}
+
+.plot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(circle, var(--hair-2) 1px, transparent 1px) center / 1rem 1rem;
+  mask-image: radial-gradient(ellipse at center, transparent 20%, var(--ink) 56%, transparent 76%);
+  pointer-events: none;
+}

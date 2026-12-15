@@ -270,9 +270,9 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
     <LegacyCoinScreen {...coin} chart={<ChartTrades />} trade={null} legacy={false} />,
   )));
   assert.match(container.textContent ?? "", /Reading trades/);
-  assert.doesNotMatch(container.textContent ?? "", /No swaps indexed yet|Holders|Launch activity/);
+  assert.doesNotMatch(container.textContent ?? "", /No recent trades|Holders|Launch activity/);
   await act(async () => { pending.resolve(); await settleQueries(client); });
-  assert.match(container.textContent ?? "", /No swaps indexed yet/);
+  assert.match(container.textContent ?? "", /No recent trades/);
 
   const refresh = () => act(async () => { await client.invalidateQueries(); await settleQueries(client); });
   reply = Response.json({ trades: [{ ...swap, pool_key: BLAST_V1_COINS[0].poolKey }], provenance });
@@ -316,7 +316,7 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   await act(async () => link.blur());
   assert.equal(summary.getAttribute("aria-expanded"), "true", "the open receipt holds its trade");
   await act(async () => summary.click());
-  assert.match(container.textContent ?? "", /No swaps indexed yet/);
+  assert.match(container.textContent ?? "", /No recent trades/);
 });
 
 test("the SUI page renders its chart, trades from both pools priced in USDC, and the swap", async (t) => {

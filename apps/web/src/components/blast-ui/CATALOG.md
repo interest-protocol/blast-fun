@@ -824,6 +824,17 @@ Keep an opening refresh out of the plot layout.
 | `coin-edit-check` | Previous transaction | both |
 | `coin-edit-failed` | Retry changes | both |
 
+### CoinHistoryEmpty
+
+[blocks/coin/CoinHistoryEmpty.tsx](blocks/coin/CoinHistoryEmpty.tsx) · examples [blocks/coin/CoinHistoryEmpty.example.tsx](blocks/coin/CoinHistoryEmpty.example.tsx) · `/dev/ui#blocks/coin/CoinHistoryEmpty`
+
+An empty history read says nothing about trading before this market was tracked.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-empty-history` | No chart history | both |
+| `coin-opening-history` | Before the first trade | both |
+
 ### CoinLoading
 
 [blocks/coin/CoinLoading.tsx](blocks/coin/CoinLoading.tsx) · examples [blocks/coin/CoinLoading.example.tsx](blocks/coin/CoinLoading.example.tsx) · `/dev/ui#blocks/coin/CoinLoading`
