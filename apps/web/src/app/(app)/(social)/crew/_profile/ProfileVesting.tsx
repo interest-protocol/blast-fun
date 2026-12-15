@@ -6,6 +6,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
+import styles from "#web/components/blast-ui/blocks/profile/VestingRecord.module.css";
 import { VestingRecord } from "#web/components/blast-ui/blocks/profile/VestingRecord.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -44,7 +45,7 @@ function MyVestings({ wallet }: Readonly<{ wallet: string }>) {
       <KitButtonLink href="/vesting?view=explore" size="sm" variant="text">Explore</KitButtonLink>
       <KitButtonLink href="/vesting/new" size="sm" variant="primary" icon={<PlusIcon />}>Create</KitButtonLink>
     </>} />
-    <CopyAddress label="Active wallet" copyLabel="Copy active wallet address" value={wallet} />
+    <div className={styles.wallet}><CopyAddress label="Active wallet" copyLabel="Copy active wallet address" value={wallet} /></div>
     <Seg aria-label="My schedules" items={filters} value={filter} onValueChange={setFilter} />
     {read.isError ? <ClaimsLoadError title="Schedules unavailable" retry={() => void read.refetch()} /> :
       !body ? <PendingPanel label="Loading vestings" /> :

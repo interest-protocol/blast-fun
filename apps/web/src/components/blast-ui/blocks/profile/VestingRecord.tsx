@@ -33,7 +33,7 @@ function NextReleases({ rows, now }: Readonly<{ rows: readonly DirectoryRow[]; n
   return <section>
     <h2>Next releases</h2>
     <div className={styles.releases}>
-      {entries.map(({ row, next, when }) => <IntentLink key={row.schedule_id} href={vestingPath(row.schedule_id)} className={styles.release}>
+      {entries.map(({ row, next, when }) => <IntentLink key={row.schedule_id} href={vestingPath(row.schedule_id)} className={"k-glass-thick " + styles.release}>
         <Asset row={row} />
         {when === "Streaming" ? <strong>{when}</strong> : <>
           <strong>+{compactVestingAmount(next.amount, row.coin_decimals)}</strong>
