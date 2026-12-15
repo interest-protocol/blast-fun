@@ -282,6 +282,8 @@ test("creator history respects event parts and public identity and execution dol
   const mixed = [trade(B, 1, "buy"), ...trades, buy];
   assert.deepEqual(visibleTrades(mixed, false), [...trades, buy]);
   assert.equal(visibleTrades(mixed, true), mixed);
+  assert.deepEqual(visibleTrades(mixed, true, false), [mixed[0]]);
+  assert.deepEqual(visibleTrades(mixed, false, false), []);
   assert.equal(trades.length, 2);
   assert.equal(trades[0]?.id, first.id);
   assert.equal(tradeUsd(trades[0]!.usd), "<$0.01");

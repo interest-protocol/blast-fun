@@ -1,6 +1,6 @@
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
-import { TradeLevelSettings } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
+import { TradersMenu } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
 import { useTradeLevels, LevelControls } from "./use-trade-levels.ts";
 import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
@@ -48,7 +48,7 @@ import type { ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { ChartCoin, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, ShowDevTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -455,7 +455,6 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
             value={unitChoice.value} onValueChange={unitChoice.onChange} />
         </fieldset>}
         <ChartLegend view={view} inFilters />
-        <ChartLevelControls />
       </div>
       <KitButton block size="lg" variant="primary" onClick={close}>Done</KitButton>
       </KitSheetPopup>
@@ -488,7 +487,6 @@ function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; rang
           items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]}
           value={view.unitChoice.value} onValueChange={view.unitChoice.onChange} />}
         <ChartLegend view={view} inFilters />
-        <ChartLevelControls />
         <Popover.Close render={<KitButton size="sm" variant="text" className={styles.filterClose}>Close</KitButton>} />
       </PopoverSurface>
     </Popover.Root>
@@ -655,14 +653,17 @@ function LaunchMarks({ children }: Readonly<{ children: ReactNode }>) {
   return <CreatorMarks value={kept.trades}>{children}</CreatorMarks>;
 }
 
-/** The Traders switch: each trader's bubble on their bar, saved for the next chart. */
-function useTradersShown() {
-  const saved = useChartPreference("wallet-tags");
+/** Existing charts start with Dev visible and the wider trader layer off. */
+function useTradersShown(key: "wallet-tags" | "dev-trades") {
+  const saved = useChartPreference(key);
   const [chosen, setChosen] = useState<boolean>();
-  return [chosen ?? saved === "shown", (shown: boolean) => {
-    setChosen(shown);
-    saveChartPreference("wallet-tags", shown ? "shown" : "hidden");
-  }] as const;
+  return {
+    on: chosen ?? (key === "dev-trades" ? saved !== "hidden" : saved === "shown"),
+    toggle(shown: boolean) {
+      setChosen(shown);
+      saveChartPreference(key, shown ? "shown" : "hidden");
+    },
+  };
 }
 
 function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
@@ -687,11 +688,6 @@ function CompactChartTitle({ view }: Readonly<{ view: ChartViewControls }>) {
   return <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>;
 }
 
-function ChartLevelControls() {
-  const settings = useContext(LevelControls);
-  return settings && <TradeLevelSettings {...settings} />;
-}
-
 function ChartStudies({ view, children }: Readonly<{ view: ChartViewControls; children: ReactNode }>) {
   // PoolChart captures Coin-page context before sale embeds install their own marker provider.
   const { source } = view;
@@ -708,13 +704,23 @@ function ChartStudies({ view, children }: Readonly<{ view: ChartViewControls; ch
   return <LevelControls value={levels}><ChartLevels value={plotted.length ? plotted : null}>{children}</ChartLevels></LevelControls>;
 }
 
+function useChartTraders(keepContext: boolean) {
+  const coin = useContext(ChartCoin);
+  const traders = useTradersShown("wallet-tags");
+  const dev = useTradersShown("dev-trades");
+  const launcher = useLaunchWallet();
+  const allVenues = useContext(ChartPeopleTrades) !== null;
+  const creator = keepContext && coin && launcher && !allVenues ? dev : undefined;
+  return { traders, creator, allVenues };
+}
+
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const coin = useContext(ChartCoin);
   const phone = usePhoneLayout();
   const pageRanges = useContext(CoinPageRanges) !== null;
   const ranges = pageRanges || (phone && coin !== null);
-  const [traders, setTraders] = useTradersShown();
-  const { source, geometry } = view;
+  const { traders, creator, allVenues } = useChartTraders(view.keepContext);
+  const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   return <><PortalHost value={expanded}><ChartStudies view={view}>
     <CompactChartFrame head={<>
@@ -724,10 +730,12 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         {pageRanges && <PriceCurrencySelect />}
         {pageRanges && <ExpandChartButton expanded={!!expanded} trigger={trigger} toggle={toggle} phone={phone} />}
         {/* Held while the bars load, so the row never shifts when they arrive. */}
-        {(geometry || loadingBars(view)) && <ChartTradersToggle iconOnly={ranges} traders={traders} setTraders={setTraders} />}
+        <ChartTradersToggle view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues} />
       </div>
     </>} footer={<CoinReturnStrip active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
-    <LaunchMarks><CompactChartBody view={view} traders={traders} /></LaunchMarks>
+    <ShowDevTrades value={creator?.on ?? true}>
+      <LaunchMarks><CompactChartBody view={view} traders={traders.on} /></LaunchMarks>
+    </ShowDevTrades>
     <CompactStatus view={view} />
   </CompactChartFrame></ChartStudies></PortalHost>
     {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
@@ -754,16 +762,20 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
   </>;
 }
 
-function ChartTradersToggle({ iconOnly, traders, setTraders }: Readonly<{
-  iconOnly: boolean; traders: boolean; setTraders: (shown: boolean) => void;
+function ChartTradersToggle({ view, phone, iconOnly, traders, dev, allVenues }: Readonly<{
+  view: ChartViewControls;
+  phone: boolean; iconOnly: boolean; allVenues: boolean;
+  traders: ReturnType<typeof useTradersShown>; dev?: ReturnType<typeof useTradersShown>;
 }>) {
-  const allVenues = useContext(ChartPeopleTrades) !== null;
+  const settings = useContext(LevelControls);
+  if (settings || dev) return <TradersMenu phone={phone} className={styles.phoneTraders} wallets={traders} allVenues={allVenues} dev={dev} levels={settings} />;
+  if (!view.geometry && !loadingBars(view)) return null;
   if (iconOnly) return <IconButton size="lg" className={styles.phoneTraders}
-    aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders} onClick={() => setTraders(!traders)}><PeopleIcon /></IconButton>;
+    aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders.on} onClick={() => traders.toggle(!traders.on)}><PeopleIcon /></IconButton>;
   return <label className={styles.tradersToggle} data-all-venues={allVenues || undefined}>
     <span className={styles.tradersIcon} aria-hidden="true"><PeopleIcon /></span>
     <span className={styles.tradersLabel}>Traders{allVenues ? <small>{" "}All venues</small> : null}</span>
-    <Switch size="sm" aria-label={allVenues ? "Traders All venues" : "Traders"} checked={traders} onCheckedChange={setTraders} />
+    <Switch size="sm" aria-label={allVenues ? "Traders All venues" : "Traders"} checked={traders.on} onCheckedChange={traders.toggle} />
   </label>;
 }
 

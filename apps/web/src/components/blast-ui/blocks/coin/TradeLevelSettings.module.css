@@ -5,11 +5,25 @@
   font-variant-numeric: tabular-nums;
 }
 .choice, .summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.choice { min-block-size: 44px; padding-block: .5rem; }
-.choice > div { display: grid; gap: .125rem; }
-.choice strong { font-size: .875rem; }
+.choice { min-block-size: 3rem; }
+.choice strong, .definition strong { font-size: .875rem; font-weight: 600; }
+.definition { white-space: pre-line; display: grid; gap: .125rem; padding-block: .5rem; }
+.info { justify-self: end; }
+.info svg { width: 1.125rem; height: 1.125rem; }
 .tally { font-size: .75rem; font-weight: 500; white-space: nowrap; }
 .tradeLevels span { color: var(--ink-2); }
 .summary { flex-wrap: wrap; padding-block-end: .5rem; min-block-size: 2rem; }
 .summary strong { color: var(--ink); }
 .levelLoading { block-size: 1rem; inline-size: 100%; }
+
+.controls {
+  margin: -.25rem;
+  padding: .25rem;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.controls + button { flex-shrink: 0; }
+.controls .definition span { color: var(--ink-2); }

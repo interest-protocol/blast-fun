@@ -9,9 +9,21 @@ import {
   SettingsIcon,
 } from "./icons-overlay.tsx";
 import styles from "./KitPopover.example.module.css";
-import { KitMenu, KitMenuItem, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger, KitPopover, KitPopoverNote, KitPopoverTrigger } from "./KitPopover.tsx";
+import { KitMenu, KitMenuItem, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger, KitPopover, KitPopoverNote, KitPopoverPanel, KitPopoverTrigger } from "./KitPopover.tsx";
 
 const examples: KitExample[] = [
+  {
+    id: "popover-panel",
+    title: "Anchored controls",
+    frame: "desktop",
+    height: 320,
+    render: () => (
+      <KitPopover defaultOpen>
+        <KitPopoverTrigger>Notifications</KitPopoverTrigger>
+        <KitPopoverPanel title="Notifications"><span>No notifications yet</span></KitPopoverPanel>
+      </KitPopover>
+    ),
+  },
   {
     id: "popover-note",
     title: "Value explanation",

@@ -524,6 +524,7 @@ A popover (Wallet, Sound, Filters): non-modal, closes on outside press and Escap
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `popover-panel` | Anchored controls | desktop |
 | `popover-note` | Value explanation | both |
 | `menu-account` | Account menu | desktop |
 
@@ -896,12 +897,12 @@ The market cap stays in USD.
 
 [blocks/coin/TradeLevelSettings.tsx](blocks/coin/TradeLevelSettings.tsx) · examples [blocks/coin/TradeLevelSettings.example.tsx](blocks/coin/TradeLevelSettings.example.tsx) · `/dev/ui#blocks/coin/TradeLevelSettings`
 
-Same controls in the desktop chart menu and phone sheet.
+Trade averages and markers in the Traders popover and phone sheet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-levels` | Smart Money and Top Traders | both |
-| `coin-levels-sparse` | Buy average only | both |
+| `coin-levels` | Traders and info guide | both |
+| `coin-levels-sparse` | Trader guide with buys only | both |
 
 ### TraderResults
 
