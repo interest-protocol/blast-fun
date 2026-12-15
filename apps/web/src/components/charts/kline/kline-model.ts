@@ -384,14 +384,16 @@ export function drawnTag(coord: number, height: number): number {
 
 export function priceMarks(
   visible: readonly Bar[], close: number | null, y: (value: number) => number | null, height: number,
-  marked: readonly Pick<Bar, "high" | "low">[] = [],
+  marked: readonly Readonly<{ bar: number }>[] = [],
 ): Readonly<{ high: boolean; low: boolean }> {
   if (!visible.length) return { high: false, low: false };
-  let high = -Infinity, low = Infinity;
+  // KLineCharts annotates the first visible occurrence when prices tie.
+  let peak = visible[0]!, trough = visible[0]!;
   for (const bar of visible) {
-    high = Math.max(high, bar.high);
-    low = Math.min(low, bar.low);
+    if (bar.high > peak.high) peak = bar;
+    if (bar.low < trough.low) trough = bar;
   }
+  const high = peak.high, low = trough.low;
   if (high - low < Math.abs(high + low) / 2 * MIN_AXIS_SHARE) return { high: false, low: false };
   const at = close === null ? null : y(close);
   const tag = at === null ? null : drawnTag(at, height);
@@ -402,8 +404,8 @@ export function priceMarks(
   // A trader marker floats just above or below its candle. On the overview
   // the readout already reports both extremes, so omit the duplicate at that wick.
   return {
-    high: !near(high) && !marked.some(bar => bar.high === high),
-    low: !near(low) && !marked.some(bar => bar.low === low),
+    high: !near(high) && !marked.some(person => person.bar === peak.timestamp),
+    low: !near(low) && !marked.some(person => person.bar === trough.timestamp),
   };
 }
 
