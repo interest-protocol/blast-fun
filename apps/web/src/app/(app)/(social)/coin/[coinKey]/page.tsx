@@ -16,20 +16,20 @@ import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 
 import { BondingCoinScreen, LegacyCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
-import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
+import { CompactChartLoading } from "#web/components/launchpad/chart/CoinChart.tsx";
+import { PoolChart } from "#web/components/social/coins/PoolChartEntry.tsx";
 import { type ChartControls, allChartInterval, CHART_CONTROLS_COOKIE, linkedInterval, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { coinIdentity, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
-import { coinChartOptions, coinTerminalSlots, type CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
+import { coinChartOptions, coinScreenSlots, type CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
 import { canWidenPool, readChartSnapshot, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { initialMarketDependencies, initialQuoteRate, wantsInitialMarket, withinMarketTimeout } from "#web/modules/launchpad-coin/initial-market.ts";
 import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigrationSlot.tsx";
 import { openingBidActions } from "#web/components/launchpad/opening/opening-slot.tsx";
-import { CoinTradeExecution } from "#web/components/launchpad/trade/CoinTradeEntry.tsx";
-import { GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
+import { CoinTradeExecution, GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTradeEntry.tsx";
 import { coinTradeActions } from "#web/components/launchpad/trade/coin-trade-slot.tsx";
 import { CoinThesesSlot } from "#web/components/launchpad/theses/CoinThesesSlot.tsx";
 import { hasReleasedSigningDeployment, serverTradeAvailability, serverOpeningAvailability } from "#web/components/launchpad/trade/server-availability.ts";
@@ -250,8 +250,8 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   return (
     <LiveScreen enabled={liveScreen}><LegacyCoinScreen
       coinType={coinType} name={name} symbol={symbol} logoUrl={logoUrl} decimals={decimals} poolKey={poolKey} poolKeys={poolKeys} quote={quote} major={major}
-      chart={<PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} />}
-      trade={trading ? <GraduatedCoinTrade coinType={coinType} name={name} symbol={symbol} decimals={decimals} iconUrl={logoUrl} /> : null}
+      chart={<Suspense fallback={<CompactChartLoading controls={controls} />}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></Suspense>}
+      trade={trading ? <Suspense fallback={<SkeletonLine label="Loading trading" />}><GraduatedCoinTrade coinType={coinType} name={name} symbol={symbol} decimals={decimals} iconUrl={logoUrl} /></Suspense> : null}
       legacy={poolCoin.category === "Legacy"}
       verified={poolCoin.category === "Legacy" && poolCoin.verifiedTeam}
       verifiedCommunity={"verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity}
@@ -336,7 +336,7 @@ async function renderLaunchCoin(
       quoteSeeded: quoteRate !== null,
     }, chart, chartRead);
   }
-  const slots = coinTerminalSlots(page, actions, browserMarket, {
+  const slots = coinScreenSlots(page, actions, browserMarket, {
     chartControls: typeof chart === "string" ? requestedControls : chart.initialControls, initialChart, initialActivity, activity: { explorer, anchor }, theses: THESES, quoteLabel: "", compact: true,
   });
   // Only an unverified launch is guaranteed to have a wholly inert execution slot.

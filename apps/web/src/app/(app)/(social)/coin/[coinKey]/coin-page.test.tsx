@@ -4,7 +4,8 @@ import { after, before, test } from "node:test";
 import { JSDOM } from "jsdom";
 import sharp from "sharp";
 import { cloneElement, isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
-import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
+import { prerender } from "react-dom/static";
+import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 
@@ -281,13 +282,27 @@ test("a short coin type opens an ordinary coin and an unknown type returns 404",
   assert.equal(await pageStatus("0x2::sui::UNKNOWN"), 404);
 });
 
+// Read complete SSR output, including lazy chart and ticket boundaries, without
+// depending on the order in which the modules happened to load in earlier tests.
+async function settledHtml(element: ReactNode) {
+  const { prelude } = await prerender(element);
+  // A completed stream can still contain placement scripts that a static JSDOM
+  // fragment cannot run. Resolve the imports, then inspect the settled tree.
+  await new Response(prelude).text();
+  return renderToStaticMarkup(element);
+}
+
+async function settledMarkup(element: ReactNode) {
+  return JSDOM.fragment(await settledHtml(element));
+}
+
 test("OurBlastBot renders the inline swap with no open sheet before market data arrives", async () => {
   const coinType = "0x577a8addf60a34d4c705914ad066a3b28c3fc40d365ed0d9dfc408f29b4725d3::blast::BLAST";
   const previous = process.env.BLAST_TRADING_ENABLED;
   process.env.BLAST_TRADING_ENABLED = "true";
   try {
     const input = params(encodeURIComponent(coinType));
-    const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(input)));
+    const dom = await settledMarkup(await CoinPage(input));
     assert.equal(dom.querySelector("h1 button")?.getAttribute("aria-label"), "$BLAST. OurBlastBot. Show the full name");
     assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$BLAST");
     // How Blast built the coin is not something a trader decides on: no version badge.
@@ -344,7 +359,7 @@ function marketDexName(dom: DocumentFragment) {
 test("all four legacy coin pages show the known deployer helmet, shared chart and their DEX", async () => {
   const expected = ["MANIFEST/Bluefin", "Blast Wheels/Bluefin", "OurBlastBot/Bluefin", "Trench Helmet/Cetus"];
   const actual = await Promise.all(BLAST_V1_COINS.map(async ({ coinType, name, symbol }) => {
-    const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));
+    const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
     const chart = dom.querySelector('section[aria-label="Price chart"]');
     const interval = chart?.querySelector('button[aria-label^="Chart range and interval"]');
     assert.equal(interval?.textContent, "15m");
@@ -368,7 +383,7 @@ test("all four legacy coin pages show the known deployer helmet, shared chart an
 
 test("FAITH shows the community mark and a Cetus chart without a deployer badge", async () => {
   const coinType = "0x965c6cb391f2e240cea5f43a10de3495004c78c057d4c233159205c40c7e03e3::faith::FAITH";
-  const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));
+  const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
   const heading = dom.querySelector("h1");
   assert.equal(heading?.querySelector(".ticker")?.textContent, "$FAITH");
   assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
@@ -379,7 +394,7 @@ test("FAITH shows the community mark and a Cetus chart without a deployer badge"
 
 test("JustOneSui has a Cetus chart and is marked as a verified community", async () => {
   const coinType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
-  const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));
+  const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
   const heading = dom.querySelector("h1");
   assert.match(heading?.textContent ?? "", /Just One Sui\$ONE/);
   assert.ok(dom.querySelector('button[aria-label="Coin ONE · 0xaaff…2cb5. Copy full coin address"]'));
@@ -457,9 +472,7 @@ test("indexed lifecycle data never enables execution before the launch can be re
     const execution = terminalOf<{execution: ReactElement}>(element).props.execution;
     // Check both the non-interactive first frame and the fully streamed execution slot.
     assert.match(renderToStaticMarkup(execution), /data-availability="unverified"/);
-    const stream = await renderToReadableStream(execution);
-    await stream.allReady;
-    const html = await new Response(stream).text();
+    const html = await settledHtml(execution);
     assert.match(html, /data-availability="unverified"/);
     assert.match(html, /Nothing can be signed until the launch object can be read/);
     assert.doesNotMatch(html, /<button(?![^>]*disabled)[^>]*>(Buy|Sell|Review|Join)/);

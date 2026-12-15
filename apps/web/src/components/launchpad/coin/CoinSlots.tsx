@@ -10,8 +10,6 @@ import { CoinHoldersTape } from "#web/components/social/bonding/CoinHoldersTape.
 
 import type { TerminalSlots } from "../LaunchpadTerminal";
 import { CoinExecution, type CoinActionSlots } from "./CoinExecution";
-import { CoinHeader } from "./CoinHeader";
-import { CoinOverview } from "./CoinOverview";
 import { coinIdentity, describeReason, pageLifecycle, sectionData, venueRoute } from "./coin-view";
 import { CoinActivity, TradeListSkeleton, type ActivitySource } from "../activity/LaunchpadActivity";
 import type { PageOutcome } from "../activity/activity-model";
@@ -19,12 +17,7 @@ import type { TransactionExplorer } from "../activity/ActivityView";
 import { CoinChart, CompactChartLoading } from "../chart/CoinChart";
 import type { ChartSnapshot, ChartSource } from "../chart/chart-client";
 import { DEFAULT_CHART_CONTROLS, type ChartControls } from "../chart/chart-model";
-import { CoinFees } from "../fees/CoinFees";
-import type { FeesSource } from "../fees/fees-client";
-import { FeesSection } from "../fees/FeesView";
 import { DataState } from "../primitives/DataState";
-import { placeholderTerminalSlots } from "../terminal-placeholders";
-import { CoinTheses } from "../theses/CoinTheses";
 
 export type { BidSlotContext, CoinActionSlots, MigrationSlotContext, TradeSlotContext } from "./CoinExecution";
 
@@ -48,16 +41,12 @@ export type CoinSlotOptions = Readonly<{
   compact?: boolean;
   quoteLabel?: string;
   activity?: ActivityOptions;
-  /** Renders a confirmed launch's Theses; the page's renders them with posting. Default: read only. */
+  /** Renders a confirmed launch's Theses; the page supplies its posting policy. */
   theses?: ThesesSlot;
 }>;
 
 /** A confirmed launch's Theses destination, from its launch ID and ticker (null when unknown). */
 export type ThesesSlot = (launch: Readonly<{ launchId: string; symbol: string | null }>) => ReactNode;
-
-const READ_ONLY_THESES: ThesesSlot = ({ launchId, symbol }) => (
-  <CoinTheses launchId={launchId} symbol={symbol} posting={{ unavailable: "Posting is not configured here." }} />
-);
 
 /**
  * The Theses destination: the launch's public posts, which the browser reads
@@ -135,42 +124,6 @@ function CoinActivityWithSeed({ seed, ...props }: ActivityProps & { seed: CoinSl
 }
 
 /** Where the browser reads the launch's fees, or why it cannot. */
-function feesSource(page: CoinPage, market: BrowserMarket | null, quoteLabel?: string): FeesSource | string {
-  if (!market) return "this app's blast-infra connection is not configured";
-  if (!page.confirmed) return "neither blast-infra nor the node confirms this launch";
-  const identity = coinIdentity(page);
-  return {
-    launchId: page.launchId,
-    expected: market.expected,
-    units: {
-      symbol: identity.symbol,
-      memeDecimals: identity.memeDecimals,
-      coinType: identity.coinType,
-      iconUrl: identity.iconUrl,
-      quoteSymbol: quoteLabel ?? identity.quoteSymbol,
-      quoteDecimals: identity.quoteDecimals,
-      quoteType: identity.quoteType,
-    },
-  };
-}
-
-/**
- * The launch's fees under its overview: the curve's ledger and, after migration, the vault's,
- * which the browser reads through this app's market routes. Without blast-infra or a confirmed
- * launch they are Unavailable, never zero.
- */
-function CoinFeesSlot({ page, market, quoteLabel }: Readonly<{ page: CoinPage; market: BrowserMarket | null; quoteLabel?: string }>) {
-  const source = feesSource(page, market, quoteLabel);
-  if (typeof source !== "string") return <CoinFees source={source} />;
-  return (
-    <FeesSection launchId={page.launchId}>
-      <DataState state={{ status: "unavailable", reason: source }} subject="fees" recovery="">
-        {() => null}
-      </DataState>
-    </FeesSection>
-  );
-}
-
 /**
  * The Holders destination: who holds the coin, what each stake is worth, what
  * it cost them and why they bought, read from this app's own social holders
@@ -270,31 +223,22 @@ function CoinChartWithSeed({ seed, ...props }: Omit<ComponentProps<typeof CoinCh
   return <CoinChart key={props.coinType} {...props} initialControls={entry?.controls ?? props.initialControls} initialSnapshot={entry?.snapshot} />;
 }
 
-/**
- * The permanent coin page's terminal slots for one launch: the selected-coin
- * header, the price chart, the native holder snapshot and the launch activity
- * (all three through `market`, this app's market routes), the overview, and
- * the execution slot with its action slots. `options` carries the request's
- * own choices: the chart's controls (`chartControls`, from the URL) and the
- * Activity destination's explorer and durable link (`activity`), and the
- * Theses with posting (`theses`). Every lifecycle uses this same page.
- */
-export function coinTerminalSlots(
+/** The social coin screen owns its header, overview and navigation. Passing those
+ * terminal slots here would serialize their unused trees and load their client code. */
+export function coinScreenSlots(
   page: CoinPage,
-  actions?: CoinActionSlots,
-  market: BrowserMarket | null = null,
-  options: CoinSlotOptions = {},
+  actions: CoinActionSlots | undefined,
+  market: BrowserMarket | null,
+  options: CoinSlotOptions & { theses: ThesesSlot },
 ): TerminalSlots {
   const chartControls = options.chartControls ?? DEFAULT_CHART_CONTROLS;
   const activity = options.activity ?? { explorer: null, anchor: null };
   return {
-    // The compact screen owns its header and summary. Unused slots otherwise still
-    // render on the server and send their markup and client modules in Flight.
-    discovery: options.compact ? null : placeholderTerminalSlots(page.launchId).discovery,
-    market: options.compact ? null : <CoinHeader page={page} expected={market ? market.expected : undefined} />,
+    discovery: null,
+    market: null,
+    overview: null,
     chart: <CoinChartSlot page={page} market={market} controls={chartControls} compact={options.compact} initialSnapshot={options.initialChart} />,
-    overview: options.compact ? null : <CoinOverview page={page} fees={<CoinFeesSlot page={page} market={market} quoteLabel={options.quoteLabel} />} />,
-    theses: thesesSlot(page, options.theses ?? READ_ONLY_THESES),
+    theses: thesesSlot(page, options.theses),
     activity: activitySlot(page, market, activity, options.quoteLabel, options.compact, options.initialActivity),
     holders: <CoinHoldersSlot page={page} />,
     execution: <CoinExecution page={page} actions={actions} market={market} />,

@@ -7,3 +7,4 @@ import { lazy } from "react";
 const loadTrade = () => import("./CoinTrade.tsx");
 export const CoinTradeExecution = lazy(() => loadTrade().then(module => ({ default: module.CoinTradeExecution })));
 export const CoinTrade = lazy(() => loadTrade().then(module => ({ default: module.CoinTrade })));
+export const GraduatedCoinTrade = lazy(() => loadTrade().then(module => ({ default: module.GraduatedCoinTrade })));
