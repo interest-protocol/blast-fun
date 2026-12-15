@@ -37,6 +37,48 @@
     },
     "as_of": {
       "$ref": "https://blast-v2.invalid/social/contracts/as-of.schema.json"
+    },
+    "signals": {
+      "maxItems": 200,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "vest",
+              "transfer"
+            ]
+          },
+          "timestamp_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,64}$"
+          },
+          "schedule_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^0x[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "timestamp_ms",
+          "digest",
+          "schedule_id"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "additionalProperties": false,
