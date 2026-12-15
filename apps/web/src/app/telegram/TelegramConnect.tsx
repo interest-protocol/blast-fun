@@ -6,7 +6,7 @@ import { startPrivy, usePrivyLoginEvents, usePrivySession } from "#web/component
 import { useTransactionDelay } from "#web/components/social/use-transaction-delay.tsx";
 import { TelegramPanel, type TelegramStep, type WalletAction, type RecoveryState } from "#web/components/blast-ui/TelegramPanel.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { autoOffer } from "#web/components/telegram/offline-auto.ts";
+import { autoOffer, signerApproval } from "#web/components/telegram/offline-auto.ts";
 import { approveBuy, buyView, readBuyReceipt, reviewBuy, type OwnerBuy } from "./owner-buy.ts";
 import { linkedAIAccount, telegramClient, type LinkStatus } from "#web/components/telegram/client.ts";
 
@@ -391,7 +391,7 @@ function Pairing({ depositsEnabled, offlineAutoAllowed }: Readonly<{ depositsEna
         signer={state.signer}
         offlineAuto={offer ? {
           address: offer.address, coinType: offer.coinType, expiresAtMs: offer.expiresAtMs, enabled: offer.enabled,
-          maxAmount: offer.maxAmount, revokeOnly: offer.revokeOnly, onChange: updateSigner, onRefresh: checkSigner,
+          approval: signerApproval(status), terms: offer.terms, revokeOnly: offer.revokeOnly, onChange: updateSigner, onRefresh: checkSigner,
         } : undefined}
         ownerBuy={canBuy ? {
           view: buy ? buyView(buy) : { phase: "idle" },

@@ -1,4 +1,5 @@
 import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
+import { exactDecimal, exactText, unitsAt } from "@blast/core/web/exact-amount.ts";
 import { socialDigestSchema, socialRequestIdSchema } from "@blast/core/web/contracts/primitives.ts";
 import { z } from "zod";
 
@@ -10,24 +11,36 @@ const recoveryTarget = z.strictObject({
   address: aiAddress,
   walletId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
 });
-const BLASTY = "0xe7a1a9ee8778d93fbbb968fa0cd82e4925c12dc972b631cc7dff82e1e103b235::blasty::BLASTY";
-// An absent cap is the original 0.001 SUI grant. Reject the retired fixed amount field, even alongside a cap.
+const maxU64 = (1n << 64n) - 1n;
+const mist = z.string().regex(/^(0|[1-9][0-9]{0,19})$/).refine(
+  (value) => value.length < 20 || value <= maxU64.toString(),
+);
+const autoTerms = z.strictObject({
+  maxAmount: z.string().refine((text) => {
+    if (text.length > 21) return false;
+    const value = exactDecimal(text);
+    return !!value && value.n > 0n && value.scale <= 9 && exactText(value) === text &&
+      unitsAt(value, 9, "floor") <= maxU64;
+  }),
+  maxFeeBps: z.int().positive().max(10_000),
+  slippageBps: z.int().positive().max(1_000),
+  gasBudgetMist: mist.refine((value) => value !== "0"),
+});
+// Only an absent terms object selects the legacy grant. Never accept retired flat amount fields.
 const offlineAuto = z.strictObject({
   ...recoveryTarget.shape,
-  maxAmount: z.literal("1").optional(),
+  terms: autoTerms.optional(),
   coinType: z.string().max(512).regex(COIN_TYPE),
   signerId: recoveryTarget.shape.walletId,
   policyId: recoveryTarget.shape.walletId,
   expiresAtMs: z.int().positive().max(8_640_000_000_000_000),
   enabled: z.boolean(),
   revokeOnly: z.literal(true).optional(),
-}).refine((offer) => offer.maxAmount === undefined || offer.coinType === BLASTY);
+});
 const aiWallet = z.object({
   address: aiAddress,
   network: z.literal("sui:mainnet"),
-  balanceMist: z.string().regex(/^(0|[1-9][0-9]{0,19})$/).refine(
-    (amount) => amount.length < 20 || amount <= "18446744073709551615",
-  ).nullable(),
+  balanceMist: mist.nullable(),
   depositEnabled: z.boolean(),
   tradingEnabled: z.literal(false),
 });
