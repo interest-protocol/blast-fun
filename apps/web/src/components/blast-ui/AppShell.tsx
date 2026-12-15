@@ -53,6 +53,7 @@ import { ShellAvatarRenderer, type RenderAvatar } from "./shell-avatar-renderer.
 import { ToastProvider, useToast } from "./Toasts";
 import { useToastAfterReload } from "./reload-toast";
 import { TooltipGroup } from "./TooltipGroup";
+import { useListRestoration } from "./list-restoration.ts";
 import { useHeaderExtras } from "./header-extras.tsx";
 import { useRailOpen } from "./use-rail-open.ts";
 import { applyTheme, setShellPref, useIsDark, useShellPrefs } from "./use-shell-prefs";
@@ -525,6 +526,10 @@ function ShellFrame({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
+  // Home and the presale catalog already own richer snapshots, including filters.
+  const pageRef = useListRestoration("page:" + pathname, null, () => undefined, {
+    enabled: !!pathname && !isHomePath(pathname) && pathname !== "/presale",
+  });
   const railOpen = useRailOpen();
   const topbar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -650,7 +655,7 @@ function ShellFrame({
 
         <main className={styles.main} data-shell-column="" id="main">
           {banner}
-          <div className={styles.view} id="view" key={pathname}>
+          <div className={styles.view} id="view" key={pathname} ref={pageRef}>
             <CoinPageWalletContext value={phoneChrome === undefined ? <ShellWallet {...wallet} available={Boolean(account)} pending={viewerLoading} size="sm" /> : null}>
               <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
             </CoinPageWalletContext>

@@ -40,8 +40,7 @@ test("the detail back link retains the discovery sort and scope after a client-s
   assert.equal(returns, 1);
 });
 
-// Fails if a listed coin opened directly points back to Presales, another sale points to Graduated, or either beats the list the reader came from.
-test("a sale opened directly goes back to its own list: Graduated once listed, Presales otherwise", async (t) => {
+test("only unlisted sales have a Presales fallback on direct visits", async (t) => {
   Reflect.deleteProperty(window, "navigation");
   window.sessionStorage.clear();
   const container = document.createElement("div"); document.body.append(container);
@@ -52,9 +51,9 @@ test("a sale opened directly goes back to its own list: Graduated once listed, P
     window.history.replaceState(null, "", `http://127.0.0.1/presale/${detail.presale.presale_id}`);
     await act(async () => root.render(<SaleView key={key} detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />));
     const link = container.querySelector<HTMLAnchorElement>(".backbar a")!;
-    return [detail.presale.phase, link.textContent, link.getAttribute("href")];
+    return [detail.presale.phase, link?.textContent, link?.getAttribute("href")];
   };
-  assert.deepEqual(await open("kstl"), ["trading", "Graduated", "/?stage=graduated"]);
+  assert.deepEqual(await open("kstl"), ["trading", undefined, undefined]);
   for (const [key, phase] of [["mrdn", "open"], ["sabl", "pending"], ["cblt", "funded"], ["hlcn", "cancelled"]]) {
     assert.deepEqual(await open(key!), [phase, "Presales", "/presale"]);
   }
@@ -66,8 +65,9 @@ test("contextual Back works without the Navigation API and retains the originati
   const from = "http://127.0.0.1/?src=watchlist&w=7d&sort=volume";
   const destination = `http://127.0.0.1/presale/${detail.presale.presale_id}`;
   window.history.replaceState(null, "", from);
+  const fromLength = window.history.length;
   window.history.pushState({ __NA: true }, "", destination);
-  window.sessionStorage.setItem("blast:list-origin", JSON.stringify({ from, to: destination, at: Date.now() }));
+  window.sessionStorage.setItem("blast:list-origin", JSON.stringify({ from, fromLength, to: destination, at: Date.now() }));
   const originalBack = window.history.back;
   let returns = 0;
   window.history.back = () => { returns++; };

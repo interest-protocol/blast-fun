@@ -783,7 +783,7 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.equal(retained.getAttribute("data-timing-as-of"), String(home.as_of.timestamp_ms));
 });
 
-test("a V1 coin page reads Graduated and goes back to Home's Graduated tab; an ecosystem coin page has no Graduated status and goes back Home", async (t) => {
+test("a direct V1 or ecosystem link has no return destination and only V1 reads Graduated", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -800,23 +800,15 @@ test("a V1 coin page reads Graduated and goes back to Home's Graduated tab; an e
     const container = document.createElement("div");
     const root = createRoot(container);
     await act(async () => root.render(withQueryClient(client, screen)));
-    const back = container.querySelector("a")!;
-    back.remove();
-    seen.push([kind, /Graduated/.test(container.textContent ?? ""), back.textContent, back.getAttribute("href")]);
+    assert.equal(container.querySelector("[data-page-return]"), null);
+    seen.push([kind, /Graduated/.test(container.textContent ?? "")]);
     await act(async () => root.unmount());
     client.clear();
   }
   assert.deepEqual(seen, [
-    ["V1", true, "Graduated", "/?stage=graduated"],
-    ["ecosystem", false, "Home", "/"],
+    ["V1", true],
+    ["ecosystem", false],
   ]);
-});
-
-test("only a V1 coin goes back to Home's Graduated tab; an ecosystem coin and SUI or USDC go back Home", async () => {
-  const { poolCoinBackPlace } = await import("./coin-back-place.ts");
-  assert.equal(poolCoinBackPlace(true, false), "graduated");
-  assert.equal(poolCoinBackPlace(false, false), "home");
-  assert.equal(poolCoinBackPlace(false, true), "home");
 });
 
 for (const symbol of ["DEEP", "WAL"]) {

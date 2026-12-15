@@ -1,5 +1,6 @@
 "use client";
 
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useMemo, useState, type ReactNode } from "react";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -29,6 +30,10 @@ export function PositionList({ coins, action, empty, hideSmallBalances, onHideSm
 }>) {
   const [shown, setShown] = useState(PAGE);
   const [query, setQuery] = useState("");
+  useListContent("profile:positions", { shown, query }, saved => {
+    setShown(saved.shown);
+    setQuery(saved.query);
+  }, { restoreOnMount: true });
   const { big, small } = useMemo(() => split(coins.filter((coin) =>
     (coin.symbol + " " + coin.name).toLowerCase().includes(query.toLowerCase().trim()))), [coins, query]);
   if (coins.length === 0) return <>{empty}</>;
