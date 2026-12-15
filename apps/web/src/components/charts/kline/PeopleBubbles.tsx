@@ -8,7 +8,7 @@ import { ChartCoin, CreatorMarks } from "./chart-coin.ts";
 import Link from "next/link";
 import type { Chart } from "klinecharts";
 import type { BaseUIEvent } from "@base-ui/react/types";
-import { memo, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { memo, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import type { CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -174,7 +174,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
   const [layout, setLayout] = useState<Readonly<{ bubbles: readonly Bubble[]; size: number }>>({ bubbles: [], size: 20 });
   const latest = useRef({ people, topInset });
   const schedule = useRef<() => void>(() => {});
-  useEffect(() => {
+  useLayoutEffect(() => {
     let frame = 0;
     let current: Chart | null = null;
     const place = () => {

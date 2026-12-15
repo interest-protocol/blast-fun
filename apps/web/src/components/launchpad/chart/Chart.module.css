@@ -449,7 +449,18 @@
 }
 .timeframe [data-ui-label] { display: flex; flex-wrap: wrap; gap: 0 .375rem; align-items: baseline; }
 .reconnecting { margin: 0; padding-inline: .5rem; color: var(--ink-2); font-size: .8125rem; line-height: 1.5; }
-.chartSettings { display: grid; gap: 1rem; margin-block-start: .5rem; }
+/* Let the settings scroll between the sheet header and the full-size Done action. */
+.chartSettings {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 1rem;
+  margin: .5rem -.25rem -.25rem;
+  padding: .25rem;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chartSettings + button { flex-shrink: 0; }
 .chartSettings fieldset { margin: 0; border: 0; padding: 0; min-inline-size: 0; }
 .chartSettings legend { padding: 0; margin-block-end: .625rem; font-size: .875rem; font-weight: 600; }
 .chartSettings .legend { gap: .75rem; }
