@@ -168,31 +168,7 @@ export async function pollTelegramOwner(
     if (!assistant) return { text: "AI is offline. Use /briefing for live market data." };
     const scope = hash(link.grantId).slice(0, 24);
     const consent = "trial:" + scope;
-    if (callback) {
-      const button = quoteAction(text, scope);
-      if (button) {
-        const { amount, action } = button;
-        if (action === "quote") return liveQuote(amount, scope, turn.draft);
-        const buttons = quoteButtons(scope, amount);
-        if (action === "wallet") {
-          const ai = await aiBalance(link);
-          const funds = ai?.balanceMist != null ? sui(ai.balanceMist) : "Balance unavailable";
-          return { text: "AI wallet  ·  Sui mainnet\n" + funds, buttons };
-        }
-        const reply = await assistant("What does minimum received mean in a swap quote?", {
-          lastCoin: null,
-          meter: meter(link),
-          draft: turn.draft,
-          explain: async () => "Minimum received is the output floor after slippage. A lower output causes the swap to fail. Network gas may still apply.",
-        });
-        if (reply.kind === "status") return plan(await access.status(link), consent, help);
-        return { text: reply.kind === "answer" ? reply.text : "Explanation unavailable.", buttons };
-      }
-      if (text !== consent) {
-        return { text: "Use /status for a fresh invitation." };
-      }
-      return plan(await access.activate(link), consent, help);
-    }
+    if (callback) return respondToButton(link, scope, turn);
     if (text === "/start" || text === "/status" || text === "/trial") {
       return plan(await access.status(link), consent, help);
     }
@@ -205,6 +181,29 @@ export async function pollTelegramOwner(
     }
     void turn.draft?.("Blast AI  ·  Reading your request…");
     return natural(link, text, updateId, scope, raw, turn.draft);
+  }
+
+  async function respondToButton(link: TelegramLink, scope: string, turn: ManualRequest): Promise<BotReply> {
+    const consent = "trial:" + scope;
+    if (turn.text === consent) return plan(await access.activate(link), consent, help);
+    const button = quoteAction(turn.text, scope);
+    if (!button || !assistant) return { text: "Use /status for a fresh menu." };
+    const { amount, action } = button;
+    if (action === "quote") return liveQuote(amount, scope, turn.draft);
+    const buttons = quoteButtons(scope, amount);
+    if (action === "wallet") {
+      const ai = await aiBalance(link);
+      const funds = ai?.balanceMist != null ? sui(ai.balanceMist) : "Balance unavailable";
+      return { text: "AI wallet  ·  Sui mainnet\n" + funds, buttons };
+    }
+    const reply = await assistant("What does minimum received mean in a swap quote?", {
+      lastCoin: null,
+      meter: meter(link),
+      draft: turn.draft,
+      explain: async () => "Minimum received is the output floor after slippage. A lower output causes the swap to fail. Network gas may still apply.",
+    });
+    if (reply.kind === "status") return plan(await access.status(link), consent, help);
+    return { text: reply.kind === "answer" ? reply.text : "Explanation unavailable.", buttons };
   }
 
   function meter(link: TelegramLink) {
