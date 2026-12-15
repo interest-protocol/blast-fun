@@ -627,6 +627,8 @@ test("prior launches use the Launch New sender, exclude later coins and reuse hi
     "@blast/core/modules/social/contracts/create.ts"
   );
   let histories = 0;
+  let publications = 4;
+  let supply = "100";
   const db = {
     read: async (sql: string, values: unknown[]) => {
       assert.deepEqual(values.at(-1), TEST_SUI_COIN_TYPES);
@@ -640,6 +642,8 @@ test("prior launches use the Launch New sender, exclude later coins and reuse hi
               previous: 2,
               graduated: 1,
               balance: "25",
+              supply,
+              publications,
               bought: true,
               sold: false,
             },
@@ -660,6 +664,16 @@ test("prior launches use the Launch New sender, exclude later coins and reuse hi
             created: "20",
             graduated: true,
           },
+          ...(publications > 4
+            ? [
+                {
+                  signer: "owner",
+                  coin_type: "another",
+                  created: "21",
+                  graduated: false,
+                },
+              ]
+            : []),
           { signer: "owner", coin_type: type, created: "20", graduated: true },
           {
             signer: "owner",
@@ -673,7 +687,6 @@ test("prior launches use the Launch New sender, exclude later coins and reuse hi
   } as unknown as Parameters<typeof scannerSignals>[0];
   const active = {
     ...coin,
-    liveSupply: "100",
     market: {
       ...coin.market,
       supply: { ...coin.market.supply!, total: "200" },
@@ -688,4 +701,10 @@ test("prior launches use the Launch New sender, exclude later coins and reuse hi
     null,
   );
   assert.equal(histories, 1);
+  publications++;
+  supply = "50";
+  const updated = await scannerSignals(db, active);
+  assert.equal(updated?.holding, "50%");
+  assert.equal(updated?.previous, 4);
+  assert.equal(histories, 2);
 });

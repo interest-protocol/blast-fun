@@ -17,7 +17,8 @@ const sql = `SELECT * FROM (WITH quantum AS (
  WHERE pq.coin_type=$1 AND pq.published_launch_id=$4
  GROUP BY pq.coin_type,pq.published_launch_id
 ), identity AS MATERIALIZED (
- SELECT CASE WHEN q.coin_type IS NOT NULL THEN true
+ SELECT coalesce(c.supply,c.total_supply,ps.total_supply)::text AS supply,
+        CASE WHEN q.coin_type IS NOT NULL THEN true
              WHEN sale.creator IS NOT NULL OR l.published_launch_id IS NOT NULL THEN false END AS quantum,
         CASE WHEN q.coin_type IS NOT NULL THEN q.signer
              WHEN sale.creator IS NOT NULL THEN sale.creator
@@ -25,6 +26,7 @@ const sql = `SELECT * FROM (WITH quantum AS (
  FROM (SELECT $1::text AS coin_type) s
  LEFT JOIN chain_read_v1.coins c USING (coin_type)
  LEFT JOIN chain_read_v1.presales sale ON sale.presale_id=$2 AND sale.sale_token=s.coin_type
+ LEFT JOIN chain_read_v1.presale_coin_supply ps ON sale.presale_id IS NOT NULL AND ps.coin_type=s.coin_type
  LEFT JOIN social_launch_draft_links l ON l.published_launch_id=$4
  LEFT JOIN quantum q ON q.coin_type=s.coin_type AND q.published_launch_id=$4
 ), history AS (
@@ -36,7 +38,8 @@ const sql = `SELECT * FROM (WITH quantum AS (
    AND p.quote_type <> ALL($6::text[])
    AND NOT EXISTS (SELECT FROM social_post_quantum_launches q WHERE q.coin_type=c.coin_type)
 )
-SELECT quantum,dev,
+SELECT quantum,dev,supply,
+  (SELECT count(*)::int FROM social_post_quantum_launches) AS publications,
   CASE WHEN dev IS NOT NULL AND $5::bigint IS NOT NULL THEN (SELECT count(*)::int FROM history) END AS previous,
   CASE WHEN dev IS NOT NULL AND $5::bigint IS NOT NULL THEN (SELECT count(*)::int FROM history WHERE graduated) END AS graduated,
   CASE WHEN dev IS NOT NULL THEN EXISTS (
@@ -63,11 +66,15 @@ type Prior = {
   created: string;
   graduated: boolean;
 };
-const priorQuantum = new LRUCache<ReadableDatabase, Prior[]>({
+type PriorIndex = {
+  publications: number;
+  bySigner: Map<string | null, Prior[]>;
+};
+const priorQuantum = new LRUCache<ReadableDatabase, PriorIndex, number>({
   max: 1,
   ttl: 30_000,
-  fetchMethod: async (db) =>
-    (
+  fetchMethod: async (db, _, { context: publications }) => {
+    const rows = (
       await db.read<Prior>(
         `SELECT CASE WHEN count(*)=1 THEN max(tx.sender) END AS signer,
       q.coin_type,p.created_at_ms::text AS created,p.lifecycle='migrated' AS graduated
@@ -79,8 +86,22 @@ const priorQuantum = new LRUCache<ReadableDatabase, Prior[]>({
      GROUP BY q.coin_type,p.created_at_ms,p.lifecycle`,
         [TEST_SUI_COIN_TYPES],
       )
-    ).rows,
+    ).rows;
+    return { publications, bySigner: Map.groupBy(rows, (p) => p.signer) };
+  },
 });
+
+// Published launches are append-only. A new publication invalidates a warm
+// index immediately, even when two coins launch within one cache interval.
+async function previousFor(db: ReadableDatabase, publications: number) {
+  const cached = priorQuantum.get(db);
+  if (cached?.publications === publications) return cached.bySigner;
+  const index = await priorQuantum.fetch(db, {
+    context: publications,
+    forceRefresh: true,
+  });
+  return index?.publications === publications ? index.bySigner : undefined;
+}
 
 export async function scannerSignals(
   db: ReadableDatabase,
@@ -91,6 +112,8 @@ export async function scannerSignals(
     await db.read<
       Omit<Signals, "holding"> & {
         dev: string | null;
+        publications: number;
+        supply: string | null;
         balance: string | null;
         unresolved: boolean;
       }
@@ -108,7 +131,7 @@ export async function scannerSignals(
   const bps =
     balance === null || coin.holders === null
       ? null
-      : shareBps(balance, coin.liveSupply);
+      : shareBps(balance, row.supply);
   const holding =
     bps === null
       ? null
@@ -117,15 +140,15 @@ export async function scannerSignals(
         : bps / 100 + "%";
   let { previous, graduated } = row;
   if (row.dev && coin.launched && previous != null && graduated != null) {
-    const history = await priorQuantum.fetch(db).catch(() => undefined);
-    const earlier = history?.filter(
-      (p) =>
-        p.coin_type !== coin.type && Number(p.created) < Number(coin.launched),
+    const history = await previousFor(db, row.publications).catch(
+      () => undefined,
     );
-    if (!earlier || earlier.some((p) => !p.signer)) {
+    const earlier = (p: Prior) =>
+      p.coin_type !== coin.type && Number(p.created) < Number(coin.launched);
+    if (!history || history.get(null)?.some(earlier)) {
       previous = graduated = null;
     } else {
-      const byDev = earlier.filter((p) => p.signer === row.dev);
+      const byDev = history.get(row.dev)?.filter(earlier) ?? [];
       previous += byDev.length;
       graduated += byDev.filter((p) => p.graduated).length;
     }

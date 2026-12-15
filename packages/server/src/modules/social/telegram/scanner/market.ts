@@ -84,7 +84,6 @@ export async function scannerMarket(
     symbol: facts.symbol,
     name: facts.name,
     holders: facts.holders,
-    liveSupply: facts.supply ?? facts.total_supply,
     launched: facts.launched_ms,
     curve: curveOf(facts),
     market,
