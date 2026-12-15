@@ -223,9 +223,13 @@
   transition: none;
 }
 
-/* Keep AUTOBOTS and its publication link together on 320px screens. */
-@media (width < 22.5rem) {
+/* Leave room for the ticker and publication link beside the exact Buy amount. */
+@media (width < 23.5rem) {
   [data-blast-ui] .wrap > .row:global(.k-row) { padding-inline: .25rem; }
+}
+
+@media (width < 22.5rem) {
+  [data-blast-ui] .wrap > .row:global(.k-row) { padding-inline: 0 .125rem; column-gap: .375rem; }
   [data-blast-ui] .row .tile { zoom: .8; }
   [data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title)),
   [data-blast-ui] .row .figures > :global(.lr-mc) { font-size: .75rem; }
