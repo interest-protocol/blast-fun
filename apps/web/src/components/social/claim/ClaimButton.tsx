@@ -53,6 +53,11 @@ export function ClaimButton({ claims, target, keepVisible = false, ...props }: C
   return <ClaimAction {...props} claims={claims} disabled={props.disabled || !supported} target={target} view={view} />;
 }
 
+function rewardButtonClass(small: boolean, quiet: boolean) {
+  if (small) return actionClasses.smallPrimary;
+  return quiet ? actionClasses.wideQuiet : actionClasses.widePrimary;
+}
+
 function ClaimAction({
   claims,
   target,
@@ -91,7 +96,7 @@ function ClaimAction({
           {...action}
           aria-busy={busy || undefined}
           aria-disabled={inactive || undefined}
-          className={small ? actionClasses.smallPrimary : quiet ? actionClasses.wideQuiet : actionClasses.widePrimary}
+          className={rewardButtonClass(small, quiet)}
         >
           <LoadingIndicator label={progressLabel} loading={busy}>{done ? progress : <>{leadingIcon}{label}</>}</LoadingIndicator>
         </ButtonBase>
