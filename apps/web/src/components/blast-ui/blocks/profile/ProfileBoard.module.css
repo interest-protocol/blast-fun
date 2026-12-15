@@ -57,7 +57,7 @@
   .identity .doors { display: grid; margin-block-start: 1.5rem; }
   .identity .doors a { flex-direction: row; justify-content: flex-start; gap: .75rem; padding-inline: .75rem; font-size: .875rem; }
 }
-.wrap :is(a, button, summary, input, select, [tabindex]) { scroll-margin-block: 4rem 5rem; }
+.wrap :is(a, button, summary, input, select, [tabindex]) { scroll-margin-block: 4rem calc(5rem + env(safe-area-inset-bottom, 0px)); }
 
 @media (max-width: 47.5rem) {
   /* Next accounts for the sticky header when opening Profile from a scrolled page. */

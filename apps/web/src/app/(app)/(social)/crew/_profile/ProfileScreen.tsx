@@ -100,6 +100,17 @@ function ActivityStatus({ own, profile }: Readonly<{ own: boolean; profile: Prof
   return profile.private ? null : <Mutuals callsign={profile.callsign} />;
 }
 
+function ProfileStats({ own, loading, preview, profile, onPreview }: Readonly<{
+  own: boolean; loading: boolean; preview?: boolean; profile: ProfileScreenProfile; onPreview?: () => void;
+}>) {
+  return <>
+    <ProfileConnectionCounts inline own={own} profile={profile} />
+    {loading && own ? <span><SkeletonText>Portfolio hidden</SkeletonText></span> : null}
+    {loading || preview ? null : <ActivityStatus own={own} profile={profile} />}
+    {own && (loading || onPreview) ? <KitButton size="sm" variant="text" icon={<EyeIcon />} onClick={onPreview}>View as public</KitButton> : null}
+  </>;
+}
+
 function Identity({ preview, onPreview, tool, loading, onEdit, onShare, own, profile }: Readonly<{
   preview?: boolean; onPreview?: () => void; tool: ReturnType<typeof useProfileTool>; loading: boolean; onEdit: () => void; onShare: () => void; own: boolean; profile: ProfileScreenProfile;
 }>) {
@@ -115,12 +126,7 @@ function Identity({ preview, onPreview, tool, loading, onEdit, onShare, own, pro
         handle={profile.callsign}
         mark={profile.verified && !squatting ? <AccountCheck /> : null}
         name={loading ? name || "…" : name}
-        stats={<>
-          <ProfileConnectionCounts inline own={own} profile={profile} />
-          {loading && own ? <span><SkeletonText>Portfolio hidden</SkeletonText></span> : null}
-          {loading || preview ? null : <ActivityStatus own={own} profile={profile} />}
-          {own && (loading || onPreview) ? <KitButton size="sm" variant="text" icon={<EyeIcon />} onClick={onPreview}>View as public</KitButton> : null}
-        </>}
+        stats={<ProfileStats own={own} loading={loading} preview={preview} profile={profile} onPreview={onPreview} />}
         tag={!loading && squatting ? <Tag>Unverified</Tag> : null}
         x={profile.x_handle ? <XLink handle={profile.x_handle} /> : null}
       />

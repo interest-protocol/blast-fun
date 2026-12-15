@@ -18,7 +18,7 @@ import styles from "./ProfileBoard.module.css";
 
 /** The shell can cover a focused control that the browser still considers in view. */
 function revealFocus({ currentTarget, target }: FocusEvent<HTMLElement>) {
-  if (!currentTarget.contains(target) || !target.matches(":focus-visible")) return;
+  if (!currentTarget.contains(target) || !(target.matches(":focus-visible") || target.classList.contains(styles.explain))) return;
   const { top, bottom } = target.getBoundingClientRect();
   const margin = getComputedStyle(target);
   const above = top < parseFloat(margin.scrollMarginBlockStart);
