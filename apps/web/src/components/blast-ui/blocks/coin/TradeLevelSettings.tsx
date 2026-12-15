@@ -1,12 +1,10 @@
 "use client";
 
-import { useRef } from "react";
 import { PeopleIcon } from "../../Icons.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { KitPopover, KitPopoverTrigger, KitPopoverClose } from "../../kit/KitPopover.tsx";
+import { KitPopover, KitPopoverTrigger, KitPopoverPanel } from "../../kit/KitPopover.tsx";
 import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader, KitSheetClose } from "../../kit/KitSheet.tsx";
-import { Popover, PopoverSurface } from "../../Popover.tsx";
 import { Switch } from "../../kit/Switch.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
 import styles from "./TradeLevelSettings.module.css";
@@ -62,7 +60,6 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups }: Leve
 export function TradersMenu({ phone, className, dev, wallets, levels, allVenues }: Readonly<{
   phone: boolean; allVenues?: boolean; className?: string; dev?: Toggle; wallets: Toggle; levels: Levels | null;
 }>) {
-  const panel = useRef<HTMLDivElement>(null);
   const active = wallets.on || levels?.on || levels?.groups?.smart.on || levels?.groups?.top.on;
   const trigger = <IconButton size="lg" className={className} aria-label={allVenues ? "Traders, all venues" : "Traders"} title="Traders" data-active={active || undefined}>
     <PeopleIcon />
@@ -82,10 +79,6 @@ export function TradersMenu({ phone, className, dev, wallets, levels, allVenues 
   </KitSheet>;
   return <KitPopover>
     <KitPopoverTrigger render={trigger} />
-    <PopoverSurface positioner={{ align: "end", sideOffset: 8, collisionPadding: 12, className: styles.layer }}
-      popup={{ className: styles.panel, ref: panel, initialFocus: panel }}>
-      <div className={styles.head}><Popover.Title>Traders</Popover.Title><KitPopoverClose /></div>
-      {controls}
-    </PopoverSurface>
+    <KitPopoverPanel title="Traders">{controls}</KitPopoverPanel>
   </KitPopover>;
 }
