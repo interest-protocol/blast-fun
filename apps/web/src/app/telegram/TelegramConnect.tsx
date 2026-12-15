@@ -81,12 +81,12 @@ function pairingControls(state: PairingState, hasWallet: boolean, offlineAutoAll
   };
 }
 
-function Pairing({ depositsEnabled, offlineAutoAllowed }: Readonly<{ depositsEnabled: boolean; offlineAutoAllowed: boolean }>) {
+function usePairingSession() {
   const { runtime } = usePrivySession();
   const [state, setState] = useState<PairingState>({ step: "loading" });
   const [busy, setBusy] = useState(false);
   const current = useRef<AbortController | null>(null);
-  const { step, status, challenge, expires, buy } = state;
+  const { expires } = state;
   const latest = useRef(runtime);
   useLayoutEffect(() => {
     latest.current = runtime;
@@ -163,6 +163,13 @@ function Pairing({ depositsEnabled, offlineAutoAllowed }: Readonly<{ depositsEna
     const timer = setTimeout(() => expire(), Math.max(0, expires - Date.now()));
     return () => clearTimeout(timer);
   }, [expires, busy]);
+
+  return { runtime, latest, state, setState, busy, setBusy, current, run, refresh };
+}
+
+function Pairing({ depositsEnabled, offlineAutoAllowed }: Readonly<{ depositsEnabled: boolean; offlineAutoAllowed: boolean }>) {
+  const { runtime, latest, state, setState, busy, setBusy, current, run, refresh } = usePairingSession();
+  const { step, status, challenge, expires, buy } = state;
 
   function begin() {
     if (!status) return;
