@@ -207,6 +207,7 @@ export const socialSettingsRequestSchema = z.strictObject({
   explorer: socialExplorerSchema.optional(),
   sound: z.boolean().optional(),
   blast_mode_confirm_actions: z.boolean().optional(),
+  withdrawal_undo: z.boolean().optional(),
   shell: shellChoicesSchema.optional(),
   trade_presets: tradePresetsSchema.optional(),
   notifications: notificationChangesSchema.optional(),
@@ -228,6 +229,8 @@ export const socialSettingsResponseSchema = z.strictObject({
   explorer: socialExplorerSchema,
   sound: z.xor([z.null(), z.boolean()]),
   blast_mode_confirm_actions: z.boolean(),
+  /** Only true enables the three-second withdrawal Undo window. Older servers omit it. */
+  withdrawal_undo: z.boolean().optional(),
   /**
    * Absent from a server that does not keep the shell preferences yet (before
    * 0175): the device then keeps its own, exactly as it does for a field the

@@ -26,6 +26,7 @@ type SettingsRow = {
   /** Null while the account has never chosen (0099). */
   sound: boolean | null;
   blast_mode_confirm_actions: boolean;
+  withdrawal_undo: boolean;
   /** Null in each: the account has never chosen this one, and the device keeps its own (0175). */
   shell_theme: ShellTheme | null;
   shell_rail_mini: boolean | null;
@@ -45,6 +46,7 @@ const SETTINGS_COLUMNS = `
     a.explorer,
     a.sound,
     a.blast_mode_confirm_actions,
+    a.withdrawal_undo,
     a.shell_theme,
     a.shell_rail_mini,
     a.shell_aside_collapsed,
@@ -64,6 +66,7 @@ const SETTINGS_COLUMNS = `
  * `$10` and `$11` the preset amounts to buy and to sell with (each null:
  * unchanged); a shell change carries only the preferences that moved, and the
  * rest keep their value, chosen or still unchosen.
+ * `$12` is the withdrawal Undo choice (null keeps the existing value).
  * Going public
  * starts sharing at the server's time when private or not yet sharing; on a
  * public account `sharing_since` never moves, so earlier public actions stay
@@ -84,6 +87,7 @@ const UPDATE_SETTINGS = `
     explorer = COALESCE($4::text, a.explorer),
     sound = COALESCE($5::boolean, a.sound),
     blast_mode_confirm_actions = COALESCE($6::boolean, a.blast_mode_confirm_actions),
+    withdrawal_undo = COALESCE($12::boolean, a.withdrawal_undo),
     commit_too_coin_type = CASE WHEN $7::boolean THEN $8::text ELSE a.commit_too_coin_type END,
     shell_theme = COALESCE($9::jsonb ->> 'theme', a.shell_theme),
     shell_rail_mini = COALESCE(($9::jsonb -> 'rail_mini')::boolean, a.shell_rail_mini),
@@ -119,6 +123,7 @@ function settingsOf(row: SettingsRow, notifications: NotificationPreferences): S
     explorer: row.explorer,
     sound: row.sound === null ? null : row.sound === true,
     blast_mode_confirm_actions: row.blast_mode_confirm_actions === true,
+    withdrawal_undo: row.withdrawal_undo === true,
     shell: shellChoicesOf(row),
     // Both rows are written together, so one of them alone means the account has none.
     trade_presets: row.trade_presets_buy && row.trade_presets_sell
@@ -190,6 +195,7 @@ export function createSocialSettingsRoute(dependencies: SocialSettingsRouteDepen
           body.explorer !== undefined ||
           body.sound !== undefined ||
           body.blast_mode_confirm_actions !== undefined ||
+          body.withdrawal_undo !== undefined ||
           shell !== null ||
           body.trade_presets !== undefined;
 
@@ -210,6 +216,7 @@ export function createSocialSettingsRoute(dependencies: SocialSettingsRouteDepen
                   shell ? JSON.stringify(shell) : null,
                   body.trade_presets ? [...body.trade_presets.buy] : null,
                   body.trade_presets ? [...body.trade_presets.sell] : null,
+                  body.withdrawal_undo ?? null,
                 ]);
                 row = result.rows[0];
               } else {
@@ -231,6 +238,7 @@ export function createSocialSettingsRoute(dependencies: SocialSettingsRouteDepen
           body.explorer !== undefined && "explorer",
           body.sound !== undefined && "sound",
           body.blast_mode_confirm_actions !== undefined && "blast_mode_confirm_actions",
+          body.withdrawal_undo !== undefined && "withdrawal_undo",
           shell && "shell",
           body.trade_presets !== undefined && "trade_presets",
           notifications && "notifications",
