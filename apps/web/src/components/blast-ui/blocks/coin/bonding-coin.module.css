@@ -277,6 +277,8 @@
   .progressCard .stats dd { margin: 0; }
 }
 @media (max-width: 760px) {
+  /* Match Profile's sticky header clearance when Next measures the skeleton or the loaded coin. */
+  :global(html):has(.page) { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 4rem); }
   .aside { display: none; }
   .aboutCover { aspect-ratio: 2 / 1; }
   .byline { gap: .5rem; }
