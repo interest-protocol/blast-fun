@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { InfoIcon, PeopleIcon } from "../../Icons.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
@@ -13,7 +13,8 @@ import styles from "./TradeLevelSettings.module.css";
 type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string }>;
 type Summary = Readonly<{ sample: number; levels: readonly Average[] }>;
 type Toggle = Readonly<{ on: boolean; toggle: (value: boolean) => void }>;
-type Group = Toggle & Readonly<{ wallets?: number; levels: readonly Average[] }>;
+type Filter = Toggle & Readonly<{ paused?: boolean; pause?: () => void }>;
+type Group = Filter & Readonly<{ wallets?: number; levels: readonly Average[] }>;
 type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boolean; profitable?: number }>;
 
 function Choice({ title, hint, setting, count, info, highlight }: { highlight?: (group: string | null) => void; title: string; hint: string; setting: Toggle; count?: number; info: boolean }) {
@@ -50,7 +51,7 @@ function Traders({ groups, info, highlight }: { highlight?: Levels["setFocus"]; 
   </>;
 }
 
-type Levels = Toggle & Readonly<{ averages?: Toggle; setFocus?: (group: string | null) => void; result: Summary | null; pending: boolean; groups?: Groups | null }>;
+type Levels = Filter & Readonly<{ averages?: Toggle; setFocus?: (group: string | null) => void; result: Summary | null; pending: boolean; groups?: Groups | null }>;
 
 /** Trade averages and markers in the Traders popover and phone sheet. */
 export function TradeLevelSettings({ on, toggle, result, pending, groups, setFocus, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
@@ -64,27 +65,25 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, setFoc
 }
 
 // A selected group always needs an output. Wallet bubbles and developer trades are independent.
-function useLinkedDisplays(levels: Levels | null): Levels | null {
-  const paused = useRef<boolean[]>([]);
+function linkedDisplays(levels: Levels | null): Levels | null {
   if (!levels) return null;
   const { groups, averages } = levels;
   const marks = groups?.marks;
+  const filters = [groups?.smart, groups?.top, levels];
   function select(group: Toggle) {
     return (enabled: boolean) => {
-      paused.current = [];
+      for (const filter of filters) if (filter?.paused && filter !== group) filter.toggle(false);
       group.toggle(enabled);
       if (enabled && !marks?.on && !averages?.on) (marks ?? averages)?.toggle(true);
     };
   }
   function display(mode: Toggle, other?: Toggle) {
     return { on: mode.on, toggle(enabled: boolean) {
-      const filters = [groups?.smart, groups?.top, levels];
-      if (!other?.on && !enabled) {
-        paused.current = filters.map(filter => !!filter?.on);
-        for (const filter of filters) if (filter?.on) filter.toggle(false);
-      } else if (!other?.on && enabled) {
-        filters.forEach((filter, index) => { if (paused.current[index]) filter?.toggle(true); });
-        paused.current = [];
+      if (!other?.on) {
+        for (const filter of filters) {
+          if (enabled && filter?.paused) filter.toggle(true);
+          if (!enabled && filter?.on) filter.pause?.();
+        }
       }
       mode.toggle(enabled);
     } };
@@ -105,7 +104,7 @@ export function TradersMenu({ phone, className, dev, wallets, levels, allVenues 
   phone: boolean; allVenues?: boolean; className?: string; dev?: Toggle; wallets: Toggle; levels: Levels | null;
 }>) {
   const [info, setInfo] = useState(false);
-  const linked = useLinkedDisplays(levels);
+  const linked = linkedDisplays(levels);
   const title = info ? "Trader guide" : "Traders";
   const action = <KitButton variant="text" size="lg" className={styles.info}
     aria-label={info ? "Back to switches" : "Trader info"} onClick={() => { levels?.setFocus?.(null); setInfo(!info); }}>

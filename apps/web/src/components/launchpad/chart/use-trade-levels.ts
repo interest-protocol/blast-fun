@@ -6,7 +6,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { indexedPoolPolling, readIndexedPool } from "#web/components/social/coins/indexed-pool-query.ts";
 import { LEVEL_WINDOW, withLevelHistory, tradeLevels } from "#web/components/charts/kline/trade-levels.ts";
-import { useTraderGroups } from "./use-trader-groups.ts";
+import { useTraderGroups, useTraderSwitch } from "./use-trader-groups.ts";
 import type { TraderMarket } from "./trader-groups.ts";
 import { levelStream } from "./level-stream.ts";
 import { atCheckpoint, BEHIND_RETRY_MS } from "../blast-infra-browser.ts";
@@ -38,7 +38,7 @@ export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket
   const legacyTop = useChartPreference("top-traders");
   const migrated = savedAverages === "" && [saved, legacySmart, legacyTop].includes("on");
   // Older charts could save selected filters with both outputs off. Recover their markers.
-  const selected = saved === "on" || legacySmart !== "off" || legacyTop !== "off";
+  const selected = saved === "on" || [legacySmart, legacyTop].some(choice => !choice || choice === "on");
   const restore = selected && !migrated && savedAverages !== "on";
   const groups = useTraderGroups(pool && coin ? coin : null, market, restore);
   const averages = {
@@ -49,18 +49,14 @@ export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket
       saveChartPreference("average-levels", value ? "on" : "off");
     },
   };
-  const [picked, setPicked] = useState<boolean>();
-  const on = picked ?? saved === "on";
+  const large = useTraderSwitch("large-trades");
+  const { on } = large;
   const showMarks = groups?.marks.on;
   const { history, live, pending } = useLevelHistory(on ? pool : null, expected);
   const result = useMemo(() => {
     if (!on || !pool || !history) return null;
     return tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), { quoteUsd, quoteDecimals, memeDecimals, marketCap, showMarks });
   }, [on, showMarks, live, history, pool, quoteUsd, quoteDecimals, memeDecimals, marketCap]);
-  function toggle(value: boolean) {
-    setPicked(value);
-    saveChartPreference("large-trades", value ? "on" : "off");
-  }
   function rememberDisplay(action: (enabled: boolean) => void) {
     return (enabled: boolean) => {
       if (!savedAverages && show === undefined) averages.toggle(averages.on);
@@ -71,7 +67,7 @@ export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket
     smart: { ...groups.smart, toggle: rememberDisplay(groups.smart.toggle) },
     top: { ...groups.top, toggle: rememberDisplay(groups.top.toggle) },
   };
-  return pool ? { on, toggle: rememberDisplay(toggle), result, pending, groups: settings, averages, focus, setFocus } : null;
+  return pool ? { ...large, toggle: rememberDisplay(large.toggle), result, pending, groups: settings, averages, focus, setFocus } : null;
 }
 
 function useLevelHistory(pool: string | null, expected: ExpectedDeployment | null) {

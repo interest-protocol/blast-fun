@@ -530,7 +530,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     const dev = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Developer"]'), "Dev switch");
     await render(false);
     assert.ok(traders.isConnected && dev.isConnected, "empty history keeps the Traders panel open");
-    const panel = dev.closest('[role="dialog"]')!;
+    let panel = dev.closest('[role="dialog"]')!;
     assert.equal(traders.getAttribute("aria-expanded"), "true");
     assert.equal(dev.getAttribute("aria-checked"), "true");
     await act(async () => dev.click());
@@ -570,12 +570,20 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     assert.ok(enabled("Top Traders") && !enabled(marks), "honor averages only");
     await toggle(lines);
     assert.ok(!enabled("Top Traders") && !enabled("Large trades"));
+    assert.equal(window.localStorage.getItem("blast.coin-chart.top-traders"), "paused");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.large-trades"), "paused");
+    await act(async () => root.render(null));
+    await render(false);
+    const reopened = container.querySelector<HTMLButtonElement>('[aria-label="Traders"]')!;
+    await act(async () => reopened.click());
+    panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Developer"]')?.closest<HTMLElement>('[role="dialog"]'), "reopened filters");
+    assert.ok(!enabled(marks) && !enabled(lines), "a deliberate pause survives reload");
     await toggle(marks);
     assert.ok(enabled("Top Traders") && enabled("Large trades") && !enabled("Smart Money"), "restore just the paused filters");
     assert.equal(enabled("Developer"), false);
     const done = [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
     await act(async () => done.click());
-    assert.equal(traders.getAttribute("aria-expanded"), "false");
+    assert.equal(reopened.getAttribute("aria-expanded"), "false");
   } finally {
     await act(async () => root.unmount());
     container.remove();

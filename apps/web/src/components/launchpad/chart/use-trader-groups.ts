@@ -5,15 +5,20 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { saveChartPreference, useChartPreference } from "./chart-preferences.ts";
 import { traderLevels, type TraderMarket } from "./trader-groups.ts";
 
-function useSwitch(key: "smart-money" | "top-traders" | "trader-marks", restore = false) {
+// A paused group comes back with the next display, even after a reload.
+export function useTraderSwitch(key: "smart-money" | "top-traders" | "large-trades" | "trader-marks", restore = false) {
   const saved = useChartPreference(key);
-  const [picked, set] = useState<boolean>();
+  const [picked, set] = useState<"on" | "off" | "paused">();
+  const choice = picked ?? (restore ? "on" : saved);
+  function save(value: "on" | "off" | "paused") {
+    set(value);
+    saveChartPreference(key, value);
+  }
   return {
-    on: picked ?? (restore || saved !== "off"),
-    toggle(value: boolean) {
-      set(value);
-      saveChartPreference(key, value ? "on" : "off");
-    },
+    on: choice === "on" || (!choice && key !== "large-trades"),
+    paused: choice === "paused",
+    pause: () => save("paused"),
+    toggle: (value: boolean) => save(value ? "on" : "off"),
   };
 }
 
@@ -29,9 +34,9 @@ async function readGroups(coin: string, signal: AbortSignal) {
 
 /** One cached read across both switches. Ranking depends on the ledger, not the current zoom. */
 export function useTraderGroups(coin: string | null, market: TraderMarket, restoreMarkers: boolean) {
-  const smart = useSwitch("smart-money");
-  const top = useSwitch("top-traders");
-  const marks = useSwitch("trader-marks", restoreMarkers);
+  const smart = useTraderSwitch("smart-money");
+  const top = useTraderSwitch("top-traders");
+  const marks = useTraderSwitch("trader-marks", restoreMarkers);
   const enabled = !!coin && (smart.on || top.on);
   const query = useQuery({
     queryKey: ["coin-trader-groups", coin],
