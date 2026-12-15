@@ -7,6 +7,7 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 
+import { Spinner } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
@@ -261,7 +262,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
               variant="text"
             >
               {logo ? <CoinMark draft={draft} logo={logo} size="s112" /> : <span className={styles.uploadLabel}><UploadIcon />Upload logo<span>Required</span></span>}
-              {state.logoPreview && <span className={styles.uploading}>Uploading…</span>}
+              {state.logoPreview && <span className={styles.uploading}><Spinner /></span>}
               {logo && !state.logoPreview && <span aria-hidden="true" className={clsx(cx("cr-logo-badge"), styles.upload)}>
                 <UploadIcon />
               </span>}

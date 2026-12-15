@@ -122,6 +122,8 @@ export type LaunchState = Readonly<{
   publishCancelled: boolean;
   deposit: LaunchFundingError["deposit"] | null;
   publishedLaunchId: string | null;
+  /** The completed coin shown above a new, independent draft until the sheet closes. */
+  completedLaunch?: Readonly<{ publishedLaunchId: string; draft: LaunchDraft; logoUrl: string | null }>;
   receiptError?: string | null;
   /** Undefined while restoring progress, null if no paid step was found. */
   receipt?: Readonly<{ launchId: string | null; coinPublished?: boolean; unconfirmed?: boolean }> | null;

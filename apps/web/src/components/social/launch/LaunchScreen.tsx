@@ -30,7 +30,7 @@ import { LaunchLoading, LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchSheet } from "./LaunchReview";
 import { amountsOpen, canRequestLaunchEdit, canRestartLaunchDraft, canStartAnotherLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchCannotProceed, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
 import { lcx, launchSlots } from "./lcx";
-import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchReceipt, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
+import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, showCompletedLaunch, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchReceipt, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -341,6 +341,9 @@ function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps)
   const images = useLaunchImages(api, save);
   useLaunchReceipt(state);
   const launch = useLaunchPublish(api, save, privy);
+  useLayoutEffect(() => {
+    if (state.publishedLaunchId) showCompletedLaunch(state);
+  }, [state]);
   const edit = useLaunchDraftEdit(api);
   const resetFresh = useFreshLaunchReset(api);
   useEffect(() => {

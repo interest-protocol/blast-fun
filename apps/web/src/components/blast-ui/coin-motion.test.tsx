@@ -99,3 +99,44 @@ test("a remounted shell reads the choice made in another tab while away", () => 
   off();
   setMotionMode("Full");
 });
+
+test("all visible Home logos loop without a pointer and return to posters offscreen", async t => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const root = createRoot(parent);
+  const previous = motionMode();
+  const old = globalThis.IntersectionObserver;
+  const visibility = new Map<Element, (visible: boolean) => void>();
+  Object.assign(globalThis, { IntersectionObserver: class {
+    callback: IntersectionObserverCallback;
+    constructor(callback: IntersectionObserverCallback) { this.callback = callback; }
+    observe(node: Element) {
+      visibility.set(node, visible => this.callback([{ isIntersecting: visible } as IntersectionObserverEntry], this as unknown as IntersectionObserver));
+    }
+    disconnect() {}
+  } });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    setMotionMode(previous);
+    parent.remove();
+    globalThis.IntersectionObserver = old;
+  });
+  const poster = "/dev/ui/frame/coin-art?asset=" + "2".repeat(64) + ".poster.webp";
+  await act(async () => {
+    setMotionMode("Full");
+    root.render(<>
+      <div data-list-row="a" data-list-lane="new"><CoinMedia alt="" src={poster} /></div>
+      <div data-desktop-home=""><CoinMedia alt="" src={poster} /></div>
+      <div data-phone-home=""><CoinMedia alt="" src={poster} /></div>
+      <aside><CoinMedia alt="" src={poster} /></aside>
+    </>);
+  });
+  const count = () => parent.querySelectorAll('img[src$="motion.webp"]').length;
+  assert.equal(count(), 0);
+  await act(async () => visibility.forEach(show => show(true)));
+  assert.equal(count(), 3);
+  await act(async () => visibility.get(parent.querySelector("img")!)!(false));
+  assert.equal(count(), 2);
+  await act(async () => setMotionMode("Subtle"));
+  assert.equal(count(), 0);
+});
