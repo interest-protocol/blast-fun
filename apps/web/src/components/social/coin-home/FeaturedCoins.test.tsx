@@ -7,12 +7,19 @@ import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, type HomeCoin, type HomeCoinsByIds, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, liveTicket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
-import { FeaturedCoins } from "./FeaturedCoins";
-import { featuredPages, HOME_FEATURED_COINS, shuffledFeaturedIds } from "./featured-coins";
 import { newestHomeCoin, newestHomeRows } from "./home-market-rows";
 import { homeVolume } from "./home-model";
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { coinsByIdsQuery, discoverQuery } from "./home-client";
+
+// Load the production lineup in this isolated test process before the component reads its build-time setting.
+const qsuiCoinType = "0xb5d52b6fc4cfcd15ec65ebfb10437709057b0d0aa6d69f1d0f885dea9eeaceb8::qsui::QSUI";
+const previous = process.env.NEXT_PUBLIC_BLAST_HOME_FEATURED_COIN;
+process.env.NEXT_PUBLIC_BLAST_HOME_FEATURED_COIN = qsuiCoinType;
+const { featuredPages, HOME_FEATURED_COINS, shuffledFeaturedIds } = await import("./featured-coins");
+const { FeaturedCoins } = await import("./FeaturedCoins");
+if (previous === undefined) delete process.env.NEXT_PUBLIC_BLAST_HOME_FEATURED_COIN;
+else process.env.NEXT_PUBLIC_BLAST_HOME_FEATURED_COIN = previous;
 
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
 
@@ -30,6 +37,7 @@ function featured(symbol: string, coinType: string, presaleId: string | null, ma
 }
 
 test("all six carousel orders are possible without shuffling the request", (t) => {
+  assert.equal(HOME_FEATURED_COINS[2], qsuiCoinType);
   const original = [...HOME_FEATURED_COINS];
   const orders = new Set<string>();
   for (const last of [0.1, 0.5, 0.9]) {
