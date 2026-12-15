@@ -1,6 +1,6 @@
 import { CoinMark } from "../../CoinMark.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
-import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
+import type { VestingCoin } from "./CreationReview.tsx";
 import {
   formatVestingAmount,
   type CreateVesting,
@@ -10,17 +10,17 @@ import {
   createSchedule,
   linearReleaseSummary,
   type CreationInput,
-} from "#web/components/vesting/creation-model.ts";
-import { compactVestingAmount, summaryDate } from "#web/components/vesting/creation-display.ts";
+} from "#web/lib/vesting/creation-model.ts";
+import { compactVestingAmount, summaryDate } from "#web/lib/vesting/creation-display.ts";
 import { VestingChart } from "#web/components/blast-ui/blocks/vesting/VestingChart.tsx";
-import styles from "#web/components/vesting/Vesting.module.css";
-import createStyles from "#web/components/vesting/Creation.module.css";
+import styles from "#web/components/blast-ui/blocks/vesting/Vesting.module.css";
+import createStyles from "#web/components/blast-ui/blocks/vesting/Creation.module.css";
 
 const ZERO_ATOMS = 0n;
 
 function summaryOf(
   draft: CreationInput,
-  coin: WalletCoinView | null,
+  coin: VestingCoin | null,
 ) {
   let total: bigint | null = null;
   let schedule: CreateVesting["schedule"] | null = null;
@@ -63,12 +63,19 @@ function summaryOf(
     amount,
   };
 }
+function schedulePattern(draft: CreationInput, { linear }: ReturnType<typeof summaryOf>) {
+  if (draft.kind === "linear") {
+    return linear && linear.first === linear.final ? "Single release" : "Linear · continuous";
+  }
+  return `${draft.releases.length} release date${draft.releases.length === 1 ? "" : "s"}`;
+}
+
 export function LiveSummary({
   draft,
   coin,
 }: Readonly<{
   draft: CreationInput;
-  coin: WalletCoinView | null;
+  coin: VestingCoin | null;
 }>) {
   const summary = summaryOf(draft, coin);
   const recipient =
@@ -78,10 +85,6 @@ export function LiveSummary({
       : "Add recipient";
   const single =
     summary.first === summary.final && summary.first !== "Complete schedule";
-  const pattern =
-    draft.kind === "linear"
-      ? "Linear · continuous"
-      : `${draft.releases.length} release date${draft.releases.length === 1 ? "" : "s"}`;
   return (
     <>
       <div className={createStyles.summaryHeading}>
@@ -100,7 +103,7 @@ export function LiveSummary({
         </div>
         <div>
           <dt>Schedule</dt>
-          <dd>{pattern}</dd>
+          <dd>{schedulePattern(draft, summary)}</dd>
         </div>
         <div>
           <dt>

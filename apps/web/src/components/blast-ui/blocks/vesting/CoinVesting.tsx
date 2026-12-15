@@ -1,6 +1,6 @@
 "use client";
-import { compactVestingAmount } from "#web/components/vesting/amount-display.ts";
-import { coinSummary, type DirectoryRow } from "#web/components/vesting/directory.ts";
+import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
+import { coinSummary, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
@@ -24,6 +24,14 @@ export function AllocationBar({ locked, ready, paid = 0n }: Readonly<{ locked: b
   </svg>;
 }
 
+function DevRole({ made, receives }: Readonly<{ made: boolean; receives: boolean }>) {
+  if (!made && !receives) return null;
+  return <span className={styles.dev}>
+    DEV {made && receives ? "⇄" : made ? "→" : "←"}
+    <span className="sr">{made && receives ? "creates and receives" : made ? "creates" : "receives"}</span>
+  </span>;
+}
+
 export function CoinVestingSummary({ rows, now, partial, aggregate, open }: Figures & { open?: () => void }) {
   const first = rows[0];
   const summary = partial ? null : coinSummary(rows, now);
@@ -36,10 +44,7 @@ export function CoinVestingSummary({ rows, now, partial, aggregate, open }: Figu
     <span className={styles.stats}>
       <span className={styles.title}>
         <strong>Vested</strong>
-        {roles && (roles.made || roles.receives) && <span className={styles.dev}>
-          DEV {roles.made && roles.receives ? "⇄" : roles.made ? "→" : "←"}
-          <span className="sr">{roles.made && roles.receives ? "creates and receives" : roles.made ? "creates" : "receives"}</span>
-        </span>}
+        {roles && <DevRole {...roles} />}
         {partial && <span className={styles.coverage}>{open ? "Tags cover " : ""}{rows.length} loaded schedules</span>}
       </span>
       <span className={styles.figures}>

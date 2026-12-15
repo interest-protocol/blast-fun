@@ -6,20 +6,30 @@ import { KitDialog, KitDialogHeader, KitDialogPopup } from "#web/components/blas
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { isContinuousLinear, formatVestingAmount, type CreateVesting, type VestingAttempt } from "@blast/core/modules/vesting/model.ts";
-import { linearReleaseSummary } from "#web/components/vesting/creation-model.ts";
-import { reviewVestingAmount } from "#web/components/vesting/creation-display.ts";
-import { releaseInterval, vestingDate } from "#web/components/vesting/schedule-display.ts";
+import { linearReleaseSummary } from "#web/lib/vesting/creation-model.ts";
+import { reviewVestingAmount } from "#web/lib/vesting/creation-display.ts";
+import { releaseInterval, vestingDate } from "#web/lib/vesting/schedule-display.ts";
 import { ReviewIdentifier } from "#web/components/blast-ui/blocks/vesting/ReviewIdentifier.tsx";
 import { ReviewDisclosure } from "#web/components/blast-ui/blocks/vesting/ReviewDisclosure.tsx";
 import { VestingChart } from "#web/components/blast-ui/blocks/vesting/VestingChart.tsx";
-import styles from "#web/components/vesting/CreationReview.module.css";
+import styles from "#web/components/blast-ui/blocks/vesting/CreationReview.module.css";
+
+export type VestingCoin = Readonly<{
+  key: string;
+  coinType: string;
+  name: string;
+  symbol: string;
+  decimals: number;
+  iconUrl: string | null;
+  round: boolean;
+  metadataAvailable?: boolean;
+}>;
 
 export type CreationReviewState = Readonly<{
   intent: CreateVesting;
   attempt: VestingAttempt;
-  coin: WalletCoinView;
+  coin: VestingCoin;
   sender: string | null;
 }>;
 
@@ -139,8 +149,8 @@ function LinearSchedule({ schedule, total }: Readonly<{
   total: string;
 }>) {
   const summary = linearReleaseSummary(schedule, BigInt(total));
-  const continuous = isContinuousLinear(schedule);
   const single = summary.first === summary.final;
+  const continuous = !single && isContinuousLinear(schedule);
   const dates: (readonly [string, string | bigint])[] = [["Start", schedule.start_ms], [continuous ? "First claimable" : single ? "Release date" : "First release", summary.first]];
   if (BigInt(schedule.cliff_ms) > BigInt(0)) dates.push(["Cliff ends", summary.cliffEnd]);
   return <div className={styles.scheduleGroup}>
@@ -164,7 +174,7 @@ function steppedReleaseCount(schedule: Extract<CreateVesting["schedule"], { kind
 
 function CustomSchedule({ schedule, coin }: Readonly<{
   schedule: Extract<CreateVesting["schedule"], { kind: "checkpoints" }>;
-  coin: WalletCoinView;
+  coin: VestingCoin;
 }>) {
   const dates = schedule.checkpoints.map((point, index) => [`Release ${index + 1}`, point.timestamp_ms] as const);
   return <div className={styles.scheduleGroup}>

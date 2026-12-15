@@ -1,5 +1,4 @@
-import { DetailChart } from "#web/components/vesting/DetailChart.tsx";
-import { VestingChart } from "./VestingChart.tsx";
+import { ChartSlot, VestingChart } from "./VestingChart.tsx";
 import { row } from "./example-data.ts";
 import type { KitExample } from "../../kit/catalog/example.ts";
 
@@ -9,7 +8,7 @@ const examples: KitExample[] = [
     id: "vesting-weekly-releases",
     title: "Weekly releases",
     frame: "both",
-    render: () => <DetailChart
+    render: () => <ChartSlot
       schedule={{ ...row, terms: { kind: "linear", start_ms: "1795996800000", period_ms: "604800000", cliff_ms: "0", periods: "9" } }}
       now={1797292800000n}
     />,

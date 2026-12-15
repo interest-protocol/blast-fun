@@ -11,8 +11,8 @@ import {
   readableAmount,
   readableDate,
 } from "./detail-format";
-import { compactVestingAmount } from "./amount-display.ts";
-import { MAX_DATE_MS } from "./schedule-display";
+import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
+import { MAX_DATE_MS } from "#web/lib/vesting/schedule-display.ts";
 import styles from "./VestingDetail.module.css";
 
 export function TokenAmount({

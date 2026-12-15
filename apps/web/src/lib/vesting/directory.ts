@@ -43,14 +43,19 @@ const units = [
   [DAY, "d", "day"], [3_600_000n, "h", "hour"], [60_000n, "m", "minute"],
 ] as const;
 
+// Allow small clock drift around a whole week or month.
+function matchesDurationUnit(ms: bigint, size: bigint, compact: boolean) {
+  if (size < 7n * DAY) return ms >= size;
+  const tolerance = compact ? 60_000n : size >= 30n * DAY ? 4n * DAY : DAY / 2n;
+  const remainder = ms % size;
+  return size - remainder <= tolerance || (ms >= size && remainder <= tolerance);
+}
+
 /** Approximate the nearest unit for scanning. Keep short spans and precise dates distinct. */
 export function duration(ms: bigint, compact = true) {
   if (ms <= 0n) return compact ? "0m" : "now";
   for (const [size, short, word] of units) {
-    // Relative labels absorb a few hours of drift around weekly and monthly boundaries.
-    const tolerance = compact ? 60_000n : size >= 30n * DAY ? 4n * DAY : DAY / 2n;
-    if (ms < size && (size < 7n * DAY || size - ms > tolerance)) continue;
-    if (size >= 7n * DAY && ms % size > tolerance && size - ms % size > tolerance) continue;
+    if (!matchesDurationUnit(ms, size, compact)) continue;
     const count = (ms + size / 2n) / size;
     return compact ? count + short : `in ${count} ${word}${count === 1n ? "" : "s"}`;
   }

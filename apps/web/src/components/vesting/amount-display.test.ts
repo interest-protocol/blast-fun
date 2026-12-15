@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compactVestingAmount, displayVestingAmount } from "./amount-display";
+import { compactVestingAmount, displayVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import {
   formatVestingAmount,
   parseVestingAmount,

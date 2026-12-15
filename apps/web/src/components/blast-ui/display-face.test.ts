@@ -77,10 +77,16 @@ const ROLES = [
   ["components/social/blast-mode/workspace/WorkspaceHost.module.css", ".brand strong", BOARD_WORDMARK],
   ["components/social/blast-mode/workspace/WorkspaceHost.module.css", ".dataViewPicker select", { weight: "550", spacing: null, tabular: false }],
   ["components/social/blast-mode/workspace/panels/PresalePanel.module.css", ".header h2", { weight: null, spacing: null, tabular: false }],
-  ["components/vesting/Vesting.module.css", ".page .heading h1", { weight: "650", spacing: "-1px", tabular: false }],
-  ["components/vesting/Vesting.module.css", ".figures dd", { weight: "600", spacing: null, tabular: false }],
-  ["components/vesting/Vesting.module.css", ".amount", { weight: "650", spacing: null, tabular: false }],
-  ["components/vesting/VestingDetail.module.css", ".claimAmount", { weight: "650", spacing: "-1px", tabular: false }],
+  ["components/blast-ui/blocks/vesting/Vesting.module.css", ".page .heading h1", { weight: "650", spacing: "-1px", tabular: false }],
+  ["components/blast-ui/blocks/vesting/Vesting.module.css", ".figures dd", { weight: "600", spacing: null, tabular: false }],
+  ["components/blast-ui/blocks/vesting/Vesting.module.css", ".amount", { weight: "650", spacing: null, tabular: false }],
+  // Vesting uses the display face for the amount entered, the review total and the next payout.
+  ["components/blast-ui/blocks/vesting/Creation.module.css", ".section .amountField input", { weight: "550", spacing: null, tabular: false }],
+  ["components/blast-ui/blocks/vesting/Creation.module.css", ".summaryAmount", { weight: "600", spacing: "-1px", tabular: false }],
+  ["components/vesting/VestingDetail.module.css", ".claimAmount", { weight: "750", spacing: "-.045em", tabular: false }],
+  ["components/vesting/VestingDetail.module.css", ".timeline strong, .timeline > .date", { weight: "700", spacing: "-.035em", tabular: false }],
+  ["components/vesting/VestingDetail.module.css", ".nextAmount", { weight: "650", spacing: "-.025em", tabular: false }],
+  ["components/vesting/VestingDetail.module.css", ".payout strong", { weight: "700", spacing: "-.035em", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".balances dd", { weight: "600", spacing: null, tabular: false }],
 ] as const;
 

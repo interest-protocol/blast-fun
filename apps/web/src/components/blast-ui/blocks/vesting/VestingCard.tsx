@@ -2,8 +2,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { vestingPath, type PublicVesting } from "@blast/core/modules/vesting/model.ts";
-import { compactVestingAmount } from "#web/components/vesting/amount-display.ts";
-import { directoryAmounts, lockState, timeline, duration, upcoming, timing } from "#web/components/vesting/directory.ts";
+import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
+import { directoryAmounts, lockState, timeline, duration, upcoming, timing } from "#web/lib/vesting/directory.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { artworkColors as c, pnlPaint as ink } from "../../artwork-colors.ts";
 import { CopyIcon } from "../../Icons.tsx";
@@ -23,7 +23,7 @@ import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { saveCard } from "../../save-card.ts";
 import { CARD_DEFS, FIELD, LOCKUP } from "../profile/pnl-art.ts";
 import { fontCss, loadFonts } from "../../social-card-fonts.ts";
-import { vestingChartData } from "#web/components/vesting/vesting-plot.ts";
+import { vestingChartData } from "#web/lib/vesting/vesting-plot.ts";
 import styles from "./VestingCard.module.css";
 
 type Props = Readonly<{ schedule: PublicVesting; now: bigint; symbol: string }>;

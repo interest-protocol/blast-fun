@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PUBLIC_PREFERRED_COINS } from "#web/components/social/coins/coin-model.ts";
 import { ReviewContent, type CreationReviewState } from "#web/components/blast-ui/blocks/vesting/CreationReview.tsx";
-import { reviewVestingAmount } from "./creation-display";
+import { reviewVestingAmount } from "#web/lib/vesting/creation-display.ts";
 
 const A = `0x${"a".repeat(64)}`;
 const coin = PUBLIC_PREFERRED_COINS.find((item) => item.symbol === "SUI")!;
@@ -61,9 +61,14 @@ test("custom review shows incremental exact amounts and irrevocable roles accura
 test("continuous linear review preserves first-claimable, cliff and fully-vested instants", () => {
   const start = BigInt(Date.parse("2026-10-17T22:30:00Z"));
   const duration = 31_104_000_000n;
-  const continuous = { ...review, intent: { ...review.intent, total: "1", schedule: {
+  const continuous = { ...review, intent: { ...review.intent, total: String(duration), schedule: {
     kind: "linear" as const, start_ms: String(start), period_ms: "1", periods: String(duration), cliff_ms: "2592000000",
   } } };
+  const single = render({ ...continuous, intent: { ...continuous.intent, total: "1" } });
+  assert.match(single, /1 release/);
+  assert.match(single, /Release date/);
+  assert.match(single, /2027-10-12 22:30 UTC/);
+  assert.doesNotMatch(single, /continuous/);
   const html = render(continuous);
   assert.match(html, /First claimable/);
   assert.match(html, /Fully vested/);

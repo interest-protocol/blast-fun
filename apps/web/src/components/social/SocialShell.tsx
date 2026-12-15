@@ -77,7 +77,7 @@ const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} /
  */
 type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialPreset?: PresetPrefs; initialSession?: HeaderSession | null; initialProfile?: HeaderProfileSeed | null; rail?: ReactNode; presaleDeployed?: boolean; trading?: boolean; children: ReactNode }>;
 
-const VestingAlerts = dynamic(() => import("#web/app/(app)/vesting/VestingAlerts.tsx").then(module => module.VestingAlerts), { ssr: false });
+const VestingAlerts = dynamic(() => import("#web/components/vesting/use-unlocks.ts").then(module => module.VestingAlerts), { ssr: false });
 
 export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_PREFS, ...props }: SocialShellProps) {
   // Above `SocialShellContent`, so every hook it runs -- the header's included -- is inside the provider.

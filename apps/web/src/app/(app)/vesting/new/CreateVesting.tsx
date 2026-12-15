@@ -16,7 +16,8 @@ import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.ts
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { CoinRowsLoading } from "#web/components/social/coins/CoinRowsLoading.tsx";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import clsx from "clsx";
+import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SignInLink } from "#web/components/social/SignInGate.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
@@ -61,8 +62,8 @@ import { WalletAddressField } from "#web/components/blast-ui/blocks/vesting/Wall
 import { LiveSummary } from "#web/components/blast-ui/blocks/vesting/CreationSummary.tsx";
 import { CreationReview, type CreationReviewState } from "#web/components/blast-ui/blocks/vesting/CreationReview.tsx";
 import { reportVestingAction } from "#web/components/vesting/feedback.ts";
-import styles from "#web/components/vesting/Vesting.module.css";
-import createStyles from "#web/components/vesting/Creation.module.css";
+import styles from "#web/components/blast-ui/blocks/vesting/Vesting.module.css";
+import createStyles from "#web/components/blast-ui/blocks/vesting/Creation.module.css";
 import { atomsValue } from "@blast/core/web/format.ts";
 import { useWalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 
@@ -152,6 +153,32 @@ function useCreationForm() {
     }
     previousWallet.current = wallet.wallet;
   }, [wallet.wallet, setReview]);
+  function finish(result: CreationReviewState["attempt"]) {
+    if (result.state === "submitted" || (result.state === "confirmed" && !result.schedule_id)) {
+      if (review) setPendingReview({ ...review, attempt: result });
+      return;
+    }
+    if (wallet.wallet) forgetCreation(wallet.wallet, result);
+    setReceipt(null);
+    setPendingReview(null);
+    setReview(null);
+    if (result.state === "failed") throw new Error("Creation failed. No vesting was created. Network gas may still have been charged.");
+    if (currentOwner.current !== owner) return;
+    const path = vestingPath(result.schedule_id!);
+    toast("Vesting created", {
+      sub: "Your public schedule link is ready.",
+      href: path,
+      link: "View vesting",
+    });
+    router.push(path);
+  }
+  const restoreCreation = useEffectEvent((saved: CreationReceipt, active: () => boolean) => {
+    void wallet.refresh(saved).then(result => {
+      if (active()) finish(result);
+    }).catch(error => {
+      if (active()) setError(error instanceof Error ? error.message : "Check the previous creation.");
+    }).finally(() => { if (active()) setChecking(false); });
+  });
   useEffect(() => {
     if (!wallet.wallet) return;
     const saved = pendingCreation(wallet.wallet);
@@ -159,13 +186,9 @@ function useCreationForm() {
     if (!saved) return;
     let active = true;
     setChecking(true);
-    void wallet.refresh(saved).then(result => {
-      if (active) finish(result);
-    }).catch(error => {
-      if (active) setError(error instanceof Error ? error.message : "Check the previous creation.");
-    }).finally(() => { if (active) setChecking(false); });
+    restoreCreation(saved, () => active);
     return () => { active = false; };
-  }, [wallet.wallet, owner]);
+  }, [wallet.wallet, owner, setChecking, setReceipt]);
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   function touch(field: string) {
     setTouched((previous) => new Set([...previous, field]));
@@ -290,25 +313,6 @@ function useCreationForm() {
       finish(result);
     }, setError, undefined, setCancelled);
   }
-  function finish(result: CreationReviewState["attempt"]) {
-    if (result.state === "submitted" || (result.state === "confirmed" && !result.schedule_id)) {
-      if (review) setPendingReview({ ...review, attempt: result });
-      return;
-    }
-    if (wallet.wallet) forgetCreation(wallet.wallet, result);
-    setReceipt(null);
-    setPendingReview(null);
-    setReview(null);
-    if (result.state === "failed") throw new Error("Creation failed. No vesting was created. Network gas may still have been charged.");
-    if (currentOwner.current !== owner) return;
-    const path = vestingPath(result.schedule_id!);
-    toast("Vesting created", {
-      sub: "Your public schedule link is ready.",
-      href: path,
-      link: "View vesting",
-    });
-    router.push(path);
-  }
   return {
     wallet,
     draft,
@@ -339,7 +343,7 @@ type CreationForm = ReturnType<typeof useCreationForm>;
 export function CreateVesting() {
   const form = useCreationForm();
   return (
-    <div className={`${styles.page} ${createStyles.page}`}>
+    <div className={clsx(styles.page, createStyles.page)}>
       <PageHeader title="Create vesting" />
       <form
         className={createStyles.layout}
@@ -356,7 +360,7 @@ export function CreateVesting() {
           <ScheduleFields form={form} />
           <CancellationFields form={form} />
         </fieldset>
-        <aside className={`card ${createStyles.summary}`}>
+        <aside className={clsx("card", createStyles.summary)}>
           <div className={createStyles.summaryContent}>
             <LiveSummary
               draft={form.draft}
@@ -492,7 +496,7 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
       </FieldGroup>
       <div className={createStyles.amountFooter}>
         <AvailableBalance form={form} />{" "}
-        <div className={createStyles.portions} aria-label="Amount shortcuts">
+        <div className={createStyles.portions} role="group" aria-label="Amount shortcuts">
           {([25, 50, 75] as const).map((percent) => {
             const atoms =
               coin && balance
@@ -593,7 +597,7 @@ function AvailableCoinBalance({ form }: Readonly<{ form: CreationForm }>) {
   if (!coin) return null;
   if (form.hidden) return <span>Available <b className="num">{HIDDEN_AMOUNT}</b></span>;
   const exact = formatVestingAmount(balance ? balance.atoms : ZERO_ATOMS, coin.metadataAvailable === false ? null : coin.decimals);
-  return <span aria-label={`Available: ${exact} ${coin.symbol}`}>
+  return <span role="group" aria-label={`Available: ${exact} ${coin.symbol}`}>
     Available <b className="num">{balance ? compactBalance(balance) : "0"} {coin.metadataAvailable === false ? "atoms" : coin.symbol}</b>
   </span>;
 }
@@ -612,7 +616,7 @@ function CoinDetails({ form }: Readonly<{ form: CreationForm }>) {
       {coin ? (
         <details className={createStyles.disclosure}>
           <summary>Coin details</summary>
-          <dl className={`${styles.details} ${createStyles.coinDetails}`}>
+          <dl className={clsx(styles.details, createStyles.coinDetails)}>
             <div>
               <dt>Full type</dt>
               <dd>

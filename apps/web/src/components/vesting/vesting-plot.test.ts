@@ -3,8 +3,8 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DetailChart } from "./DetailChart";
-import { vestingChartData, vestingPlot } from "./vesting-plot";
-import { scheduleCadence, vestingScheduleLabel } from "./schedule-display";
+import { vestingChartData, vestingPlot } from "#web/lib/vesting/vesting-plot.ts";
+import { scheduleCadence, vestingScheduleLabel } from "#web/lib/vesting/schedule-display.ts";
 import type {
   PublicVesting,
   VestingTerms,

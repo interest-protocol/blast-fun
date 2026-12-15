@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import type { Scope } from "#web/components/vesting/directory.ts";
+import type { Scope } from "#web/lib/vesting/directory.ts";
 import { VestingFilters } from "./VestingFilters.tsx";
 
 export function FilterExample({ active }: { active: boolean }) {

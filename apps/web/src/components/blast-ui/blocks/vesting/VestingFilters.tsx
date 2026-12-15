@@ -1,4 +1,4 @@
-import { scopes, type Scope } from "#web/components/vesting/directory.ts";
+import { scopes, type Scope } from "#web/lib/vesting/directory.ts";
 import { Chip, ChipGroup } from "../../kit/Chip.tsx";
 import { ScheduleIcon } from "../../kit/icons.tsx";
 import styles from "./VestingList.module.css";

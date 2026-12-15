@@ -97,7 +97,7 @@ import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/pan
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { VestedWallets } from "../../blast-ui/blocks/coin/HoldersTape.tsx";
-import { lockedRecipients } from "../../vesting/directory.ts";
+import { lockedRecipients } from "#web/lib/vesting/directory.ts";
 import { useDirectory, useReleaseClock } from "../../vesting/use-directory.ts";
 import { useActiveWallet } from "../use-active-wallet.ts";
 import { PendingPanel } from "../../blast-ui/PendingPanel.tsx";

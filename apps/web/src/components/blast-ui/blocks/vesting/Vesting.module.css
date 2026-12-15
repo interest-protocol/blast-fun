@@ -115,14 +115,14 @@
   padding: 0.8125rem;
   background: var(--down-soft);
   color: var(--down);
-  border-radius: var(--r-button);
+  border-radius: var(--rd-m);
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 .notice {
   padding: 0.8125rem;
   background: var(--raised);
-  border-radius: var(--r-sm);
+  border-radius: var(--rd-l);
   font-size: 0.75rem;
   color: var(--muted);
   line-height: 1.6;
@@ -142,7 +142,7 @@
   width: 100%;
   min-width: 0;
   border: 1px solid var(--hair-2);
-  border-radius: var(--r-button);
+  border-radius: var(--rd-m);
   padding: 0.8125rem;
   background: var(--field);
   color: var(--ink);
@@ -241,13 +241,3 @@
     font-size: 1rem;
   }
 }
-
-
-
-
-
-
-
-
-
-.coinMark { display: inline-flex; flex: none; padding: 0.1875rem; border-radius: var(--r-sm); background: #fff; box-shadow: inset 0 0 0 1px var(--hair); }

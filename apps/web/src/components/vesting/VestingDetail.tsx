@@ -48,18 +48,18 @@ import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CloseIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { duration, timeline } from "./directory.ts";
-import { scheduleBounds, scheduleCadence, singleLinearRelease } from "./schedule-display";
+import { duration, timeline } from "#web/lib/vesting/directory.ts";
+import { scheduleBounds, scheduleCadence, singleLinearRelease } from "#web/lib/vesting/schedule-display.ts";
 import { Identifier, TokenAmount, ExactDate } from "./DetailValues";
 import {
   releaseAfter,
   isContinuousSchedule,
   scheduleState,
-} from "./detail-schedule";
+} from "#web/lib/vesting/detail-schedule.ts";
 import detailStyles from "./VestingDetail.module.css";
 import { DetailChart } from "./DetailChart";
 import { reportVestingAction } from "./feedback";
-import styles from "./Vesting.module.css";
+import styles from "#web/components/blast-ui/blocks/vesting/Vesting.module.css";
 
 /** The chart's "now" dot moves on at least this often. */
 const VIEW_STEP_MS = 60_000;
@@ -676,12 +676,13 @@ function ScheduleDetails({ view }: Readonly<{ view: DetailView }>) {
           </div>
           <div>
             <dt>Recipient</dt>
-            <dd><Identifier value={schedule.beneficiary} label="beneficiary address" href={`https://suiscan.xyz/mainnet/account/${schedule.beneficiary}`} /></dd>
+            <dd><Identifier compact value={schedule.beneficiary} label="beneficiary address" href={`https://suiscan.xyz/mainnet/account/${schedule.beneficiary}`} /></dd>
           </div>
           <div>
             <dt>Schedule ID</dt>
             <dd>
               <Identifier
+                compact
                 value={schedule.schedule_id}
                 label="schedule ID"
                 href={`https://suiscan.xyz/mainnet/object/${schedule.schedule_id}`}

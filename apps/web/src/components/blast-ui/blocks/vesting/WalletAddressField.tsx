@@ -6,8 +6,8 @@ import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } from "#web/lib/sui-address-input.ts";
-import type { CreationInput } from "#web/components/vesting/creation-model.ts";
-import styles from "#web/components/vesting/Creation.module.css";
+import type { CreationInput } from "#web/lib/vesting/creation-model.ts";
+import styles from "#web/components/blast-ui/blocks/vesting/Creation.module.css";
 
 type AddressField = "beneficiary" | "refund" | "capRecipient";
 export function WalletAddressField({

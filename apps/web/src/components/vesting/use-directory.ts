@@ -6,7 +6,7 @@ import { isContinuousLinear } from "@blast/core/modules/vesting/model.ts";
 import { publicVestingSchema } from "@blast/core/modules/vesting/responses.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
-import { directoryAmounts, nextRelease, type DirectoryRow } from "./directory.ts";
+import { directoryAmounts, nextRelease, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 
 const page = z.object({
   schedules: z.array(publicVestingSchema.extend({ developer: z.string().nullable() })),

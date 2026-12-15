@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lockedRecipients, coinSummary, developerRole, duration, matchesScope, timeline, nextRelease, payable, timing, type DirectoryRow } from "./directory.ts";
+import { lockedRecipients, coinSummary, developerRole, duration, matchesScope, timeline, nextRelease, payable, timing, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 
 const row: DirectoryRow = {
   schedule_id: "id", coin_type: "0x2::sui::SUI", coin_symbol: "SUI", coin_name: "Sui", coin_icon_url: null,

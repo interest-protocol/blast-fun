@@ -8,7 +8,7 @@
 .strip > svg.lock.lock { flex: none; color: var(--pink-text); width: 2rem; height: auto; }
 .stats { flex: 1; min-width: 0; display: grid; align-items: center; grid-template-columns: auto 1fr; gap: .5rem 1.25rem; }
 .title, .figures, .figures > span, .dev { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem; }
-.title strong { font: 700 1rem/1.2 var(--display); }
+.title strong { font: 700 1rem/1.2 var(--font); }
 .dev { color: var(--pink-text); font-size: .75rem; font-weight: 750; }
 .figures { justify-content: flex-end; color: var(--ink-2); gap: .25rem 1.25rem; overflow-wrap: anywhere; }
 .figures b { font-size: 1rem; color: var(--ink); }

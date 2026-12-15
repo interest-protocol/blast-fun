@@ -1,5 +1,5 @@
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
-import type { DirectoryRow } from "#web/components/vesting/directory.ts";
+import type { DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 

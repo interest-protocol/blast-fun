@@ -5,7 +5,7 @@ import { isContinuousLinear, vestingAmounts, vestingPath } from "@blast/core/mod
 import { useToast } from "../blast-ui/Toasts.tsx";
 import { useActiveWallet } from "../social/use-active-wallet.ts";
 import { useWalletSchedules } from "../social/portfolio/ReceivedSchedules.tsx";
-import { payable, type DirectoryRow } from "./directory.ts";
+import { payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { useReleaseClock } from "./use-directory.ts";
 
 export function useUnlocks() {
@@ -45,5 +45,10 @@ export function useVestingAlerts() {
       link: "View vesting",
     });
   }, [rows, now, toast]);
+  return null;
+}
+
+export function VestingAlerts() {
+  useVestingAlerts();
   return null;
 }

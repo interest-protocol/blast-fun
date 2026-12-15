@@ -5,17 +5,17 @@ import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { useState } from "react";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
-import { MAX_DATE_MS, scheduleBounds, scheduleCadence } from "./schedule-display";
+import { MAX_DATE_MS, scheduleBounds, scheduleCadence } from "#web/lib/vesting/schedule-display.ts";
 import {
   isContinuousSchedule,
   releaseAfter,
   releasePage,
-} from "./detail-schedule";
+} from "#web/lib/vesting/detail-schedule.ts";
 import { compactAmount, readableDate } from "./detail-format";
 import { ExactDate, TokenAmount } from "./DetailValues";
 import styles from "./VestingDetail.module.css";
 
-import { duration } from "./directory.ts";
+import { duration } from "#web/lib/vesting/directory.ts";
 import SchedulePlot from "./SchedulePlot";
 
 const timeOptions = {

@@ -1,9 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  type PublicVesting,
-} from "@blast/core/modules/vesting/model.ts";
+import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 import {
   TradingViewChart,
   type ChartSeries,
@@ -14,8 +12,8 @@ import {
   chartTimestamp,
 } from "#web/components/charts/tradingview-model.ts";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
-import { vestingChartData } from "./vesting-plot";
-import { isContinuousSchedule } from "./detail-schedule";
+import { vestingChartData } from "#web/lib/vesting/vesting-plot.ts";
+import { isContinuousSchedule } from "#web/lib/vesting/detail-schedule.ts";
 import { scheduleLines } from "./schedule-series";
 import styles from "./SchedulePlot.module.css";
 

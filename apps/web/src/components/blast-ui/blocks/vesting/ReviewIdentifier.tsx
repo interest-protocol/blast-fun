@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { ReviewDisclosure } from "#web/components/blast-ui/blocks/vesting/ReviewDisclosure.tsx";
-import styles from "#web/components/vesting/CreationReview.module.css";
+import styles from "#web/components/blast-ui/blocks/vesting/CreationReview.module.css";
 
 export function ReviewIdentifier({ label, value, coinType = false }: Readonly<{
   label: string;

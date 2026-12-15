@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compactVestingAmount, summaryDate } from "./creation-display";
+import { compactVestingAmount, summaryDate } from "#web/lib/vesting/creation-display.ts";
 import { releaseTimestamp, CreationFieldError } from "./creation-model";
 
 test("large financial displays preserve exact atoms and never round into the next unit", () => {

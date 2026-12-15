@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
-import styles from "#web/components/vesting/CreationReview.module.css";
+import styles from "#web/components/blast-ui/blocks/vesting/CreationReview.module.css";
 
 export function ReviewDisclosure({ label, ariaLabel, className = styles.disclosure, children }: Readonly<{
   label: ReactNode;

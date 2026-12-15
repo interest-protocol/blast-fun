@@ -9,7 +9,7 @@ import {
   releaseAfter,
   releasePage,
   scheduleState,
-} from "./detail-schedule";
+} from "#web/lib/vesting/detail-schedule.ts";
 import {
   compactAmount,
   exactAmount,
