@@ -42,9 +42,10 @@ test(
     const admin = new Pool({ connectionString: database });
     t.after(() => admin.end());
     await migrateDatabase(admin);
+    const ownerAccountId = randomUUID();
     await admin.query(
       "INSERT INTO social_accounts(account_id, privy_did, callsign) VALUES($1,$2,'test_owner'), ($3,$4,'test_other')",
-      [randomUUID(), did, randomUUID(), otherDid],
+      [ownerAccountId, did, randomUUID(), otherDid],
     );
     await admin.query(
       "INSERT INTO presale_embedded_wallets(privy_did,address) VALUES($1,$2),($3,$4)",
@@ -121,6 +122,8 @@ test(
       PRIVY_JWT_VERIFICATION_KEY: privy.verificationKey,
       BLAST_DEPLOYMENT_TARGET: "preview",
       BLAST_DEPLOYMENT_BRANCH: "private-local-fixture",
+      BLAST_TELEGRAM_OWNER_ACCOUNT_ID: ownerAccountId,
+      BLAST_TELEGRAM_OWNER_DID: did,
       BLAST_TELEGRAM_BOT_USERNAME: botUsername,
       BLAST_TELEGRAM_CLIENT_ID: clientId,
     };
@@ -197,7 +200,7 @@ test(
     await api(await accessToken("did:privy:unregistered"), 409);
     const initial = { address, clientId, botUsername, grantId: null, linked: false };
     assert.deepEqual(await api(owner, 200), initial);
-    await api(other, 400, { action: "start", address });
+    await api(other, 404, { action: "start", address });
     const webPool = new Pool({ connectionString: env.DATABASE_URL });
     t.after(() => webPool.end());
     const store = createTelegramStore(webPool, clientId);
@@ -256,7 +259,7 @@ test(
     await command(5, "/balance");
     assert.deepEqual(reads, []);
     assert.deepEqual(await api(owner, 200), initial);
-    await api(other, 400, confirm);
+    await api(other, 404, confirm);
     await api(owner, 400, { ...confirm, approved: false });
     await api(owner, 400, { ...confirm, code: "fake" });
     const wrongCode = (code.startsWith("0") ? "1" : "0") + code.slice(1);
@@ -273,7 +276,7 @@ test(
       linked: true,
       telegramId: String(sender),
     });
-    assert.deepEqual(await api(other, 200), { ...initial, address: otherAddress });
+    await api(other, 404);
     const revoke = { action: "disconnect", grantId: link.grantId };
     await api(other, 400, revoke);
     await command(6, "/balance");

@@ -227,6 +227,26 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
     });
   }
 
+  type BuyInput = Parameters<NonNullable<RouteDependencies["ownerBuy"]>["run"]>[1];
+
+  function isOwnerAction(input: z.infer<typeof actionSchema>): input is BuyInput {
+    return input.action === "review_owner_buy" || input.action === "check_owner_buy" ||
+      input.action === "submit_owner_buy" || input.action === "owner_buy_receipt";
+  }
+
+  async function runOwnerAction(ctx: SocialRequestContext, current: Owner, input: BuyInput) {
+    if (!deps.aiWallet || !deps.ownerBuy) throw new SocialRouteError("not_found");
+    const link = await current.store.byAccount(current.accountId);
+    if (!link || link.accountId !== current.accountId) throw new SocialRouteError("invalid_request");
+    const result = await deps.ownerBuy.run({
+      did: current.did,
+      tokenExpiresAtMs: ctx.privyTokenExpiresAtMs ?? 0,
+      link,
+      recover: () => recover(current, link.address),
+    }, input);
+    return ctx.json(result);
+  }
+
   return {
     GET: deps.kit.route(
       { ...spec, name: "GET /api/social/telegram", bucket: "social_me_read" },
@@ -283,23 +303,7 @@ export function createSocialTelegramRoute(deps: RouteDependencies) {
           await ctx.consume("social_account_update");
         }
         if (input.action === "recover_ai_wallet") return ctx.json(await recover(current));
-        if (
-          input.action === "review_owner_buy" ||
-          input.action === "check_owner_buy" ||
-          input.action === "submit_owner_buy" ||
-          input.action === "owner_buy_receipt"
-        ) {
-          if (!deps.aiWallet || !deps.ownerBuy) throw new SocialRouteError("not_found");
-          const link = await store.byAccount(accountId);
-          if (!link || link.accountId !== accountId) throw new SocialRouteError("invalid_request");
-          const result = await deps.ownerBuy.run({
-            did: current.did,
-            tokenExpiresAtMs: ctx.privyTokenExpiresAtMs ?? 0,
-            link,
-            recover: () => recover(current, link.address),
-          }, input);
-          return ctx.json(result);
-        }
+        if (isOwnerAction(input)) return runOwnerAction(ctx, current, input);
         if (input.action === "create_ai_wallet") {
           await provision(current, input);
           return ctx.json({ ok: true });
