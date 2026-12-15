@@ -79,6 +79,15 @@ export type KLineCoinChartProps = Readonly<{
   migrationAt?: number;
 }>;
 
+/** Presales only show the readout on inspection. Coin charts reserve one row
+ * or two, plus room for the high marker above the wick. */
+function readoutLayout(bars: readonly Bar[], interval: CandleInterval, showReadout: boolean) {
+  if (!showReadout) return { recent: null, readoutSpace: 12, bubbleInset: 0 };
+  const recent = interval === "1s" ? null : compressedCloses(bars);
+  const bubbleInset = recent ? 56 : 32;
+  return { recent, bubbleInset, readoutSpace: bubbleInset + 16 };
+}
+
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
 export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
   const onInspect = useContext(ChartTouchInspection);
@@ -310,11 +319,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
   const floor = layout.pane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
-  // The presale chart shows the readout only on inspection and keeps its original margins.
-  // Clear the 8 px inset, 24 px OHLC line and the high marker above the wick.
   const showReadout = coinTrades === null;
-  const recent = useMemo(() => interval === "1s" || !showReadout ? null : compressedCloses(bars), [bars, interval, showReadout]);
-  const readoutSpace = showReadout ? 48 + (recent ? 24 : 0) : 12;
+  const { recent, readoutSpace, bubbleInset } = useMemo(
+    () => readoutLayout(bars, interval, showReadout), [bars, interval, showReadout],
+  );
   const traderRoom = people.length > 0 ? bubbleHeadroom(BUBBLE_SIZE) : 0;
   const axisGap = useEffectEvent(() => {
     // Manual bounds already include the margins from the axis the gesture began on.
@@ -413,7 +421,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
-        {people.length > 0 && <PeopleBubbles chart={chart} people={people} allVenues={coinTrades !== null} topInset={showReadout ? readoutSpace - 16 : 0} subscribePriceRange={view.priceRange.subscribe} />}
+        {people.length > 0 && <PeopleBubbles chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
     </div>
