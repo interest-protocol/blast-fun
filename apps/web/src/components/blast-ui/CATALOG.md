@@ -1553,12 +1553,18 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-withdraw-ready` | Wallet, Withdraw: 2 SUI to a 0x address, ready | desktop |
 | `wallet-withdraw-name` | Wallet, Withdraw: to a name.sui, resolved | desktop |
 | `wallet-withdraw-over` | Wallet, Withdraw: more than you hold | desktop |
-| `wallet-withdraw-counting` | Wallet, Withdraw: Sending in 3, with Undo | desktop |
+| `wallet-withdraw-checking` | Wallet, Withdraw: checking the account preference | desktop |
+| `wallet-withdraw-retry` | Wallet, Withdraw: retry the account preference | desktop |
+| `wallet-withdraw-counting` | Wallet, Withdraw: Undo enabled, sending in 3 | desktop |
 | `wallet-withdraw-sending` | Wallet, Withdraw: with the wallet | desktop |
 | `wallet-withdraw-failed` | Wallet, Withdraw: signing refused | desktop |
 | `wallet-withdraw-done` | Wallet, Withdraw: Sent | desktop |
 | `wallet-phone-withdraw` | Phone wallet, Withdraw flow sheet: your coins | phone |
 | `wallet-phone-withdraw-ready` | Phone wallet, Withdraw flow sheet: ready | phone |
+| `wallet-phone-withdraw-sending` | Phone wallet, Withdraw flow sheet: sending immediately by default | phone |
+| `wallet-phone-withdraw-checking` | Wallet, Withdraw: checking the account preference | phone |
+| `wallet-phone-withdraw-retry` | Wallet, Withdraw: retry the account preference | phone |
+| `wallet-phone-withdraw-counting` | Phone wallet, Withdraw flow sheet: Undo enabled | phone |
 
 ### LaunchBalance
 

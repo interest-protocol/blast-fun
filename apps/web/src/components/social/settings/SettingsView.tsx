@@ -69,6 +69,7 @@ export type SettingsViewProps = Readonly<{
   onNotification(key: NotificationPreferenceKey, on: boolean): void;
   onCelebrate(on: boolean): void;
   onBuyAlerts(on: boolean): void;
+  onWithdrawalUndo(on: boolean): void;
   onBlastConfirmation(on: boolean): void;
   onPrivate(on: boolean): void;
   onPublicPortfolio(on: boolean): void;
@@ -376,6 +377,14 @@ function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProp
           <span aria-hidden="true" className={clsx(styles.skeleton, styles.fieldSize)} />
         ) : (
           <ExplorerControl onChange={props.onExplorer} value={props.explorer} />
+        )}
+      </div>
+      <div className={clsx(styles.row, styles.tall)}>
+        <Text sub={COPY.withdrawalUndo.sub} title={COPY.withdrawalUndo.title} />
+        {busy ? <span aria-hidden="true" className={clsx(styles.skeleton, styles.switchSize)} /> : (
+          <AccountOnly props={props}>
+            {(settings) => <Switch label={COPY.withdrawalUndo.title} on={settings.withdrawal_undo === true} onChange={props.onWithdrawalUndo} busy={false} />}
+          </AccountOnly>
         )}
       </div>
       <div className={clsx(styles.row, styles.tall)}>

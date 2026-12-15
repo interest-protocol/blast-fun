@@ -51,6 +51,7 @@ export const COPY = {
   privacyNote: "Onchain data is public. A private account can still appear by wallet address in big-move posts, without your name.",
   holdCoin: { title: "Hold-to-commit coin", label: "Hold-to-commit coin", sale: "Each sale’s coin" },
   explorer: { title: "Explorer" },
+  withdrawalUndo: { title: "Undo withdrawals", sub: "Wait 3 seconds before sending" },
   confirmTrades: { title: "Confirm Blast mode trades", sub: "Review before every buy and sell" },
   theme: { title: "Theme" },
   link: { title: "Link a Sui wallet" },
@@ -117,6 +118,7 @@ export type SettingsPatch = Readonly<{
   explorer?: SocialSettingsResponse["explorer"];
   sound?: boolean;
   blast_mode_confirm_actions?: boolean;
+  withdrawal_undo?: boolean;
   notifications?: Partial<Record<NotificationPreferenceKey, boolean>>;
 }>;
 
@@ -135,6 +137,7 @@ export function applyPatch(settings: SocialSettingsResponse, patch: SettingsPatc
     ...(patch.commit_too_coin_type === undefined ? {} : { commit_too_coin_type: patch.commit_too_coin_type }),
     ...(patch.explorer === undefined ? {} : { explorer: patch.explorer }),
     ...(patch.sound === undefined ? {} : { sound: patch.sound }),
+    ...(patch.withdrawal_undo === undefined ? {} : { withdrawal_undo: patch.withdrawal_undo }),
     ...(patch.blast_mode_confirm_actions === undefined ? {} : { blast_mode_confirm_actions: patch.blast_mode_confirm_actions }),
     notifications: { ...settings.notifications, ...patch.notifications },
   };
