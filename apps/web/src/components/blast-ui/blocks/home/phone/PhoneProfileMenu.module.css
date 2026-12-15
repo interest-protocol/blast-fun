@@ -22,8 +22,8 @@
 }
 
 [data-blast-ui] .ball[aria-expanded="true"] .face {
-  outline: 2px solid var(--pink-accent);
-  outline-offset: 2px;
+  outline: 0.125rem solid var(--pink-accent);
+  outline-offset: 0.125rem;
 }
 
 /* Match the size of the other navigation icons. */
