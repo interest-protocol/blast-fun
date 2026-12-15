@@ -1006,6 +1006,7 @@ Page through already-loaded rows too.
 | --- | --- | --- |
 | `coin-holders-more-pending` | Loading another page | both |
 | `coin-holders-more-retry` | Retry the next page | both |
+| `coin-holders-limited` | End of the available ranking | both |
 | `coin-holders-recovery` | Waiting for the next read | both |
 
 ### HoldersSkeleton

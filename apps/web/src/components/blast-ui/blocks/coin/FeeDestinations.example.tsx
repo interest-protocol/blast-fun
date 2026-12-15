@@ -13,6 +13,7 @@ const curve = { ...empty, creator: party(0n, 2500000000n), protocol: party(0n, 2
 const pool: LaunchRewards = {
   ...curve, vault: {
     vaultId: "pool", partner: null, collected: { meme: 100000000n, quote: 5000000000n },
+    protocolCollected: { meme: 15000000n, quote: 750000000n },
     creator: party(30000000n, 1500000000n), protocol: party(15000000n, 750000000n),
     returned: { rewards: { meme: 40000000n, quote: 2000000000n }, burn: { meme: 15000000n, quote: 750000000n }, autoLp: zero, recipients: zero },
     deployed: { rewardsPublished: zero, autoLpAdded: zero, buyback: { memeBurned: 10000000n, quoteSpent: 360000000n } },

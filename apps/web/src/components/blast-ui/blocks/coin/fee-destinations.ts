@@ -14,7 +14,7 @@ export function feeDestinations(rewards: LaunchRewards, asset: keyof Pair) {
     { key: "liquidity", label: "Auto liquidity", amount: pool?.autoLp[asset] ?? 0n },
     { key: "recipients", label: "Other recipients", amount: pool?.recipients[asset] ?? 0n },
     { key: "blast", label: partner ? "Blast & partner" : "Blast",
-      amount: protocol[asset].accrued },
+      amount: vault ? vault.protocolCollected[asset] : protocol[asset].accrued },
   ].filter(row => row.amount > 0n);
   const total = vault?.collected[asset] ?? (creator[asset].accrued + protocol[asset].accrued);
   // A partial ledger must not turn a smaller sum into an apparently complete 100% split.
