@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CoinVestingSummary } from "#web/components/blast-ui/blocks/vesting/CoinVesting.tsx";
+import { VestingCard } from "#web/components/blast-ui/blocks/vesting/VestingCard.tsx";
+import { row, now } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
+import { JSDOM } from "jsdom";
+
+test("the holder shortcut discloses partial tags and never treats unclaimed funds as locked", () => {
+  const panel = renderToStaticMarkup(<CoinVestingSummary rows={[row, row]} now={now} partial
+    aggregate={{ made: true, receives: false, remaining: "200000000000" }} open={() => undefined} />);
+  const text = JSDOM.fragment(panel).textContent!;
+  assert.match(text, /Tags cover 2 loaded schedules/);
+  assert.match(text, /200K unclaimed/);
+  assert.doesNotMatch(text, /locked|ready/);
+});
+
+test("the public snapshot shows the schedule ID and changes refund and unlock cues on cancellation", () => {
+  const draw = (schedule: typeof row) => JSDOM.fragment(renderToStaticMarkup(
+    <VestingCard schedule={schedule} now={now} symbol="NOVA" />,
+  ));
+  const active = draw(row);
+  assert.match(active.textContent!, /Irrevocable/);
+  assert.match(active.textContent!, /Next.*in 1 day/);
+  assert.ok(active.textContent!.includes(row.schedule_id));
+  assert.ok(active.querySelector('svg[aria-label="Public vesting link"] path'));
+  const canceled = draw({ ...row, status: "canceled", refunded: "95000000000" });
+  assert.match(canceled.textContent!, /Refund95K/);
+  assert.doesNotMatch(canceled.textContent!, /Next|Ready/);
+});

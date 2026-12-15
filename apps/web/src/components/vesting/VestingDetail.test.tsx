@@ -403,7 +403,7 @@ test("the primary balance and irrevocable policy are visible without opening met
   assert.doesNotMatch(amount.textContent!, /10\.41M/);
   assert.match(
     host.textContent!,
-    /Irrevocable · this schedule cannot be canceled/,
+    /Irrevocable/,
   );
   assert.equal(
     [...host.querySelectorAll("button")]

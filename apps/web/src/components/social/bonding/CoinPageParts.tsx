@@ -457,7 +457,7 @@ export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode;
   </section>;
 }
 
-type ActivityTab = "holders" | "trades" | "posts" | "top";
+type ActivityTab = "holders" | "trades" | "posts" | "top" | "vestings";
 /*
  * Holders leads and is the default at both widths (Jose, 2026-12-11, from a Fomo coin page): "who
  * else is in this, and why" is what a trader opens a coin to find out, and a tape that opens on
@@ -465,7 +465,7 @@ type ActivityTab = "holders" | "trades" | "posts" | "top";
  *
  * The optional ranking comes from the full coin ledger, including complete exits.
  */
-const ACTIVITY_NAMES: Record<ActivityTab, string> = { holders: "Holders", trades: "Trades", top: "Top traders", posts: "Theses" };
+const ACTIVITY_NAMES: Record<ActivityTab, string> = { holders: "Holders", trades: "Trades", top: "Top traders", posts: "Theses", vestings: "Vestings" };
 const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => [key, ACTIVITY_NAMES[key]] as const);
 
 /**
@@ -489,16 +489,22 @@ const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => 
  * on Holders. The sale page still opens on Trades; the presale board says Holders there too, and
  * that move lands with the presale screen and its own tests rather than silently here.
  */
-export function CoinTradingActivity({ trades, holders, posts, top, defaultTab, coin = false, lazy = false, reserve = false }: Readonly<{
+export function CoinTradingActivity({ trades, holders, posts, top, vestings, holderSummary, defaultTab, coin = false, lazy = false, reserve = false }: Readonly<{
+  vestings?: ReactNode;
+  holderSummary?: (open: () => void, holders: ReactNode) => ReactNode;
   trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean; reserve?: boolean;
 }>) {
   const phone = usePhoneLayout();
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
   const id = useId();
-  const panels = { holders, trades, posts, top };
-  const tabs = ACTIVITY_TABS.filter(([key]) => (key !== "posts" && key !== "top") || panels[key] != null);
+  function showVestings() {
+    setTab("vestings");
+    document.getElementById(id + "-vestings")?.focus({ preventScroll: true });
+  }
+  const panels = { holders, trades, posts, top, vestings };
+  const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" || panels[key] != null);
   return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
-    {coin ? <UnderlineTabs<ActivityTab> label="Trading activity" instant panelGroup={id}
+    {coin ? <UnderlineTabs<ActivityTab> label="Trading activity" className={vestings ? styles.vestingTabs : undefined} instant panelGroup={id}
       tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
       shortNames={phone ? { top: "Top" } : undefined} tab={tab} onTab={setTab} />
       : <Segmented label="Trading activity" size="md" options={tabs} value={tab} onChange={setTab}
@@ -509,7 +515,10 @@ export function CoinTradingActivity({ trades, holders, posts, top, defaultTab, c
       * is written against the panel, not a tab count, so it keeps holding when the fourth returns.
       */}
     {tabs.map(([key]) => <div className={styles.activityPanel} data-reserve={reserve || undefined} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
-      {(tab === key || !(lazy || key === "posts" || key === "top" || (coin && key === "holders"))) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
+      {tab === "trades" && key === "trades" && !holders && holderSummary?.(showVestings, null)}
+      {(tab === key || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"))) && <SectionBoundary subject={key}>
+        {key === "holders" && holderSummary ? holderSummary(showVestings, holders) : panels[key]}
+      </SectionBoundary>}
     </div>)}
   </section>;
 }

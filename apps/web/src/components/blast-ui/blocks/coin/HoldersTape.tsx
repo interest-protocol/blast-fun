@@ -1,7 +1,8 @@
 "use client";
 
 import type { MarketCapSupply } from "./holders-tape.ts";
-import { useState } from "react";
+import { LockIcon } from "../../kit/icons.tsx";
+import { createContext, useContext, useState } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
@@ -88,10 +89,15 @@ function columnsAttribute({ entry, profit, thesis }: TapeColumns): string {
   return values + (thesis ? "-thesis" : "-quiet");
 }
 
+export const VestedWallets = createContext<ReadonlySet<string>>(new Set());
+
 function HolderRowView({ row, columns, hidden }: Readonly<{ hidden: boolean; row: HolderRow; columns: TapeColumns }>) {
+  const vested = useContext(VestedWallets);
   return <tr className={clsx(styles.holderGrid, styles.tapeRow)}>
     <td className={clsx(styles.cRank, styles.rank)}>{row.rank}</td>
-    <td className={clsx(styles.cWho, styles.who)}><HolderName row={row} /></td>
+    <td className={clsx(styles.cWho, styles.who)}><HolderName row={row} />
+      {row.address && vested.has(row.address) && <span className={styles.vested} title="Receives locked tokens"><LockIcon /><span>Vested</span></span>}
+    </td>
     <td className={clsx(styles.cShare, styles.num, styles.toEnd)}>{row.share ?? dash}</td>
     {/* A figure the read did not answer is a dash, never a zero: a holder whose value is unknown
         has not been measured at nothing. */}

@@ -219,6 +219,16 @@ The optional sale key gives the Blast Feel animation its landing target.
 | `progress-99` | 99 percent | both |
 | `progress-100` | 100 percent | both |
 
+### QrCode
+
+[QrCode.tsx](QrCode.tsx) · examples [QrCode.example.tsx](QrCode.example.tsx) · `/dev/ui#QrCode`
+
+A four-module quiet zone keeps the public URL or wallet scannable over artwork.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `qr-public-url` | Public URL | both |
+
 ### Sheet
 
 [Sheet.tsx](Sheet.tsx) · examples [Sheet.example.tsx](Sheet.example.tsx) · `/dev/ui#Sheet`
@@ -903,6 +913,7 @@ The board's Holders tape: who is in this coin, how much of it they hold, what th
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-holders` | Accounted position | both |
+| `coin-holders-vested` | Locked recipient | both |
 | `coin-holders-stale` | Previous snapshot | both |
 | `coin-holders-empty` | No holders | both |
 
@@ -1809,7 +1820,10 @@ Open an existing public detail without connecting a wallet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `vesting-allocation-bar` | Paid, ready and locked | both |
 | `vesting-coin-vesting` | Coin supply | both |
+| `vesting-coin-partial` | Outstanding across pages | both |
+| `vesting-coin-tape` | Coin vestings | both |
 
 ### CreationReview
 
@@ -1827,6 +1841,16 @@ Open an existing public detail without connecting a wallet.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `vesting-creation-summary` | Scheduled releases | both |
+
+### LockArt
+
+[blocks/vesting/LockArt.tsx](blocks/vesting/LockArt.tsx) · examples [blocks/vesting/LockArt.example.tsx](blocks/vesting/LockArt.example.tsx) · `/dev/ui#blocks/vesting/LockArt`
+
+Pixel padlock, drawn in the same units for tiny rows and the exported card.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-padlock` | Pixel padlock | both |
 
 ### ReviewDisclosure
 
@@ -1860,6 +1884,20 @@ Open an existing public detail without connecting a wallet.
 | --- | --- | --- |
 | `vesting-unlock-links` | Claim reminders | both |
 
+### VestingCard
+
+[blocks/vesting/VestingCard.tsx](blocks/vesting/VestingCard.tsx) · examples [blocks/vesting/VestingCard.example.tsx](blocks/vesting/VestingCard.example.tsx) · `/dev/ui#blocks/vesting/VestingCard`
+
+Export only public facts.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-card` | Public schedule | both |
+| `vesting-card-share` | Open share preview | both |
+| `vesting-card-risk` | Cancelable lock | both |
+| `vesting-card-refund` | Refunded | both |
+| `vesting-card-paid` | Paid out | both |
+
 ### VestingChart
 
 [blocks/vesting/VestingChart.tsx](blocks/vesting/VestingChart.tsx) · examples [blocks/vesting/VestingChart.example.tsx](blocks/vesting/VestingChart.example.tsx) · `/dev/ui#blocks/vesting/VestingChart`
@@ -1883,6 +1921,7 @@ Open an existing public detail without connecting a wallet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `vesting-shield` | Irrevocable | both |
 | `vesting-receiving` | Available to claim | both |
 | `vesting-public` | Public schedules | both |
 | `vesting-hidden` | Hidden balances | both |

@@ -120,3 +120,9 @@ export function coinSummary(rows: readonly DirectoryRow[], now: bigint) {
   }
   return { locked, ready, made, receives };
 }
+
+/** Only unvested coins count here. A sender's transferable balance is unrelated. */
+export function lockedRecipients(rows: readonly DirectoryRow[], now: bigint) {
+  return new Set(rows.filter(row => row.status === "active" && directoryAmounts(row, now)?.unvested)
+    .map(row => row.beneficiary));
+}

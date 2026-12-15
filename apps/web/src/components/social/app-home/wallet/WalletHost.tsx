@@ -31,7 +31,7 @@ import { useWalletSuiName } from "../../account-wallets.ts";
 import { BridgePanel } from "../bridge/index.ts";
 import { useBalancesContext } from "../../coins/balances.tsx";
 import { walletCoinViews, type WalletCoinView } from "../../coins/coin-model.ts";
-import { qrMatrix } from "../../coins/qr.ts";
+import { qrMatrix } from "#web/lib/qr.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
 import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";

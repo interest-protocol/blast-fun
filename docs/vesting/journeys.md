@@ -4,7 +4,7 @@
 
 | Person | Entry | Decision | Finish |
 | --- | --- | --- | --- |
-| Trader | Coin → Holders → Vested, or Vesting → Explore | How much remains locked? Who created each schedule, who receives it and can it be canceled? | Open the public schedule, inspect the curve and share the link. |
+| Trader | Coin → Holders → Vested, Coin → Vestings or Vesting → Explore | How much remains locked? Who created each schedule, who receives it and can it be canceled? | Open the public schedule, inspect the curve, verify the Sui object and share the link or card. |
 | Recipient | Profile → Vesting or Notifications → unlock | Check the active wallet, available amount and next release. | Open schedule → Claim → review → sign → confirmed payout. Recover a pending digest before another attempt. |
 | Creator | Left rail or phone Profile → Vesting → Create | Choose coin, exact amount, recipient, linear release or dated amounts and cancellation rights. | Review total, dates, addresses and gas → sign → copy public link. Track in Created. |
 | Visitor | Phone Profile → Vesting → Explore | Search a ticker, full Sui coin type, wallet or schedule ID. | Inspect publicly. Sign in only for personal schedules and transactions. |
@@ -38,7 +38,8 @@
 - The next unlock uses the first increase in vested units, including cliffs and rounding. The list shows approximate time and compact token amounts. Open the schedule to check exact values before signing.
 
 - A single list stacks its figures on phones. A coin can have several schedules and several recipients. Never sum different tokens. Selecting a coin pins the full type in the URL.
-- Coin activity links directly to the filtered result. Show locked and unlocked but unclaimed separately. Creator attribution uses the indexed launch wallet. Dev created and Dev receives are independent. Unknown attribution stays unknown. Historical or cancelable schedules never imply a permanent lock.
+- The pixel lock in Holders opens the coin’s Vestings tab. Pools with only Trades also get Vestings. Both tabs use the same paginated query. A lock beside a holder marks a recipient with tokens still locked. Until all pages load, the strip reports how many schedules the marks cover. The allocation bar divides the outstanding amount into locked and ready. Creator attribution uses the indexed launch wallet. Dev created and Dev receives are independent. Unknown attribution stays unknown. Historical or cancelable schedules never imply a permanent lock.
+- Each schedule opens at `/vesting/[scheduleId]`. The verified recipient sees Claim when funds are ready. Verify opens the schedule object on Suiscan. Share copies the public URL or saves a timestamped PNG with the schedule ID and a QR code for the same URL. Open the link to check current amounts.
 - Profile shows an owner-only shortcut and ready claims. Keep allocations out of liquid balance and PnL. In-app unlock alerts lead to the schedule. Continuous unlocks need one initial reminder and one final reminder, not one per atom.
 - Current scope is indexed Blast schedules. Other lockers, arbitrary team wallets, automatic claims and off-site delivery are outside this version.
 - Distinguish loading, unavailable, no matches and incomplete results. An unavailable index cannot prove zero supply. Signing requires an explicit reviewed wallet action.
@@ -52,7 +53,8 @@
 | Creator, recipient and developer in separate fields | A wallet arrow and a DEV marker on the matching side | Traders can see who funded the lock and who gets paid. |
 | Dev has an ID lookup inside Claims | Direct navigation and an Explore search | Traders often know the coin but lack a schedule ID. |
 | Claims links to a schedule | Amount available and next release next to the action | A recipient can decide when to open it. |
-| Coin activity lists wallets and trades | Adjacent vesting summary links to evidence | Locked allocations have different liquidity from wallet holdings. |
+| A line of text beside trading activity | A pixel lock, holder marks and a dedicated Vestings tab | Traders can see outstanding amounts without adding them to liquid balances. |
+| Schedule looked like a receipt | Live claim amount, next release, wallet arrow, public link and share card | A recipient can review a claim and anyone can check the same schedule. |
 
 Compared the signed-out entry points of Streamflow and Sablier in Chromium at 1414 and 390 px. Streamflow exposes Vesting in navigation. Sablier separates viewing owned streams from starting a stream. Authenticated balances and signature flows were unavailable for comparison. Blast dev and production returned 403 to the automated baseline browser.
 
@@ -60,6 +62,7 @@ Compared the signed-out entry points of Streamflow and Sablier in Chromium at 14
 
 - DP-17 and DP-51 keep token amounts, recipient and next release visible beside the action. DP-08 and DP-36 reserve action space as rows stack. DP-29 and DP-30 keep amounts prominent and exact identifiers available to copy.
 - Check dark and light, 390 and 1414 px. Use distinct creator and recipient wallets. Check unlock links, no claim on outgoing schedules, canceled and fully claimed states, the active wallet after switching, and recovery after refresh. A pending creation stores only its request ID and digest under its wallet. An expired unused sponsor reservation can be closed only if submission has not won the transition.
+- Check the QR code against the copied link. Open it signed out, check Verify against the full schedule ID and confirm that a different wallet cannot claim. Test holder tags before and after loading a second page.
 - The personal list and in-app reminders cover the latest 200 schedules. A tab checks on focus and every two minutes while visible. Continuous releases notify at first accrual and completion. Browser storage deduplicates reminders. The app does not send push notifications.
 - Exact coin search includes a full developer-role summary for coins spanning pages. In this case the coin page displays the total unclaimed, which includes locked units. Explore shows locked and claimable separately after all pages load. A last claim or cancellation can take time to reach the index.
 - One shared wallet read per signed-in visible tab every 120 seconds gives about 83 requests per second at 10,000 tabs, plus initial visits and stale refocuses. Public lookup runs on submit or coin-view entry, loads 50 per page and caches matching reads for ten seconds. Cache misses use a coverage check and a page query, plus a total query for multi-page coin types. These are estimates. Origin capacity and production index performance remain unmeasured.

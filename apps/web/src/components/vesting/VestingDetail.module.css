@@ -24,9 +24,11 @@
   margin-bottom: var(--s5);
 }
 .header > div:first-child {
-  flex: 1 1 20rem;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  flex: 1 1 16rem;
   min-width: 0;
-  align-items: flex-start;
 }
 .headerActions {
   display: flex;
@@ -43,12 +45,8 @@
   gap: var(--s5);
 }
 .overview,
-.sidebar,
 .activity {
   min-width: 0;
-}
-.sidebar {
-  order: 3;
 }
 .overview {
   display: grid;
@@ -58,7 +56,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(17.5rem, 1fr);
   gap: var(--s5);
-  align-items: stretch;
+  align-items: start;
 }
 .claimPane,
 .context {
@@ -78,7 +76,21 @@
 .claimPane {
   display: flex;
   flex-direction: column;
+  position: relative;
+  background: radial-gradient(ellipse at 98% 0%, var(--pink-soft-2), transparent 49%), var(--card);
 }
+.claimPane > svg { margin-top: 1.25rem; }
+.lockArt { position: absolute; right: 4%; top: 1.25rem; width: clamp(4rem, 8vw, 7rem); height: auto; }
+.headerActions svg { width: 1.125rem; height: 1.125rem; }
+.claimAmount[data-ready] { color: var(--up); }
+.timeline strong { font: 700 1.625rem/1.1 var(--display); color: var(--ink); }
+.timeline > span:first-child, .nextAmount, .balances dt { display: flex; align-items: center; gap: .25rem; }
+.nextAmount { color: var(--up); font-size: 1rem; }
+.elapsed { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; color: var(--ink-2); font-size: .875rem; }
+.elapsed b { color: var(--pink-text); }
+.balances svg { width: 1rem; height: 1rem; flex: none; }
+.balances dt { flex-wrap: wrap; }
+.balances > div:last-child dt svg { color: var(--pink-text); }
 .context .timeline {
   margin-top: 0;
   gap: 0.375rem;
@@ -100,19 +112,12 @@
 }
 .currentState {
   display: flex;
+  flex-wrap: wrap;
+  padding-right: 20%;
   gap: var(--s3);
   align-items: center;
 }
-.currentState h2 {
-  font-size: 1.0625rem;
-}
-.statusDot {
-  flex: none;
-  width: 0.4375rem;
-  height: 0.4375rem;
-  background: var(--ink-2);
-  border-radius: 50%;
-}
+.page .currentState h2 { font-size: .875rem; color: var(--ink-2); }
 .timeline {
   display: flex;
   align-items: baseline;
@@ -134,6 +139,7 @@
   font: 650 clamp(1.875rem, 3.1vw, 2.625rem) / 1.15 var(--display);
   letter-spacing: -1px;
   color: var(--ink);
+  max-width: 79%;
   margin-top: var(--s3);
 }
 .claim > button {
@@ -163,14 +169,11 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--s4);
-  margin: auto 0 0;
-  padding-top: var(--s6);
+  margin: .875rem 0 0;
 }
 .balances > div {
   min-width: 0;
-  padding: var(--s4);
-  background: var(--raised);
-  border-radius: var(--r-sm);
+  overflow-wrap: anywhere;
 }
 .balances dt,
 .scheduleFacts dt,
@@ -240,7 +243,7 @@
 }
 .identifier small {
   color: var(--muted);
-  font: 400 0.6875rem var(--font);
+  font: 400 .75rem var(--font);
 }
 .technical {
   padding-block: 0.5rem;
@@ -315,11 +318,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
-  font-size: 0.625rem;
+  font-size: .75rem;
   color: var(--muted);
 }
 .legend span:first-child {
-  color: var(--pink-ink);
+  color: var(--pink-text);
 }
 .chartGrid {
   display: grid;
@@ -333,7 +336,7 @@
   flex-direction: column;
   text-align: right;
   padding-block: 0.1875rem;
-  font-size: 0.625rem;
+  font-size: .75rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -347,12 +350,12 @@
   justify-content: space-between;
   gap: 0.625rem;
   margin: 0.5rem 0 0 4.25rem;
-  font-size: 0.625rem;
+  font-size: .75rem;
   color: var(--muted);
 }
 .chartContext {
   overflow-wrap: anywhere;
-  font-size: 0.6875rem !important;
+  font-size: .75rem !important;
 }
 .tableScroll {
   overflow: auto;
@@ -430,6 +433,8 @@
   .chartCard {
     padding: var(--s5);
   }
+  .lockArt { top: 1rem; width: 18%; }
+  .timeline strong { font-size: 1.125rem; }
   .claim {
     margin-top: var(--s5);
   }
@@ -440,14 +445,12 @@
     max-width: none;
   }
   .beneficiary {
-    gap: 0;
-    flex-direction: column;
-    align-items: flex-start;
+    gap: .125rem .375rem;
   }
   .balances {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s3);
-    padding-top: var(--s5);
+    padding-top: 0;
   }
   .balances > div {
     display: flex;
@@ -459,13 +462,13 @@
     margin: 0;
   }
   .balances dt {
-    font-size: 0.6875rem;
+    font-size: .75rem;
   }
   .balances dd {
     font-size: 1.125rem;
   }
   .balances .symbol {
-    font-size: 0.625rem;
+    font-size: .75rem;
   }
   .event {
     align-items: flex-start;
@@ -482,7 +485,7 @@
   }
   .axis {
     margin-left: 3.625rem;
-    font-size: 0.625rem;
+    font-size: .75rem;
   }
 }
 @media (max-width: 360px) {

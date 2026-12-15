@@ -96,8 +96,12 @@ import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
+import { VestedWallets } from "../../blast-ui/blocks/coin/HoldersTape.tsx";
+import { lockedRecipients } from "../../vesting/directory.ts";
 import { useDirectory, useReleaseClock } from "../../vesting/use-directory.ts";
-import { CoinVestingSummary } from "../../blast-ui/blocks/vesting/CoinVesting.tsx";
+import { useActiveWallet } from "../use-active-wallet.ts";
+import { PendingPanel } from "../../blast-ui/PendingPanel.tsx";
+import { CoinVestingSummary, CoinSchedules } from "../../blast-ui/blocks/vesting/CoinVesting.tsx";
 import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
 import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
@@ -1300,12 +1304,11 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 </SectionBoundary>}
                 overview={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
                   volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
-                activity={<Card title="Trades">
-                  <CoinVesting coinType={coinType} />
-                  <SectionBoundary subject="trades" key={poolKeys.join()}>
-                    <IndexedPoolTrades trades={trades} units={units} />
-                  </SectionBoundary>
-                </Card>}
+                activity={<CoinTradingActivity coin holders={null} defaultTab="trades"
+                  trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} />}
+                  holderSummary={open => <CoinVesting coinType={coinType} open={open} />}
+                  vestings={<CoinVesting coinType={coinType} />}
+                />}
               />
             </ChartMarketCapSupply>
           </div>
@@ -1355,7 +1358,9 @@ function TradingActivity({ page, coinType, slots, slot, anchored }: Readonly<{
   anchored: boolean;
 }>) {
   return <CoinTradingActivity coin key={page.launchId}
-    holders={<>{coinType && <CoinVesting coinType={coinType} />}{slot("holders")}</>}
+    holders={slot("holders")}
+    holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} open={open}>{holders}</CoinVesting> : undefined}
+    vestings={coinType ? <CoinVesting coinType={coinType} /> : null}
     top={coinType ? <CoinTopTraders coinType={coinType} /> : null}
     trades={slots.activity}
     /*
@@ -1426,9 +1431,23 @@ function BondPreview({ children }: Readonly<{ children: ReactNode }>) {
   </Confirm></Publish>;
 }
 
-function CoinVesting({ coinType }: Readonly<{ coinType: string }>) {
+function CoinVesting({ coinType, open, children }: Readonly<{ coinType: string; open?: () => void; children?: ReactNode }>) {
   const read = useDirectory(coinType);
-  const rows = read.data?.pages[0]?.schedules ?? [];
-  const now = useReleaseClock(rows, read.dataUpdatedAt);
-  return read.isError ? null : <CoinVestingSummary rows={rows} now={now} partial={!!read.data?.pages[0]?.next} aggregate={read.data?.pages[0]?.aggregate} />;
+  const rows = read.data?.pages.flatMap(page => page.schedules) ?? [];
+  const now = useReleaseClock(rows, read.dataUpdatedAt, open ? "amounts" : "list");
+  const active = useActiveWallet(!open);
+  const figures = { rows, now, partial: !!read.hasNextPage, aggregate: read.data?.pages[0]?.aggregate };
+  if (open) return <VestedWallets.Provider value={lockedRecipients(read.isError ? [] : rows, now)}>
+    {!read.isError && <CoinVestingSummary {...figures} open={open} />}
+    {children}
+  </VestedWallets.Provider>;
+  if (read.isError && !read.isFetchNextPageError) return <EmptyState title="Vestings unavailable" action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
+  if (read.isPending) return <PendingPanel label="Loading vestings" />;
+  if (!rows.length) return <EmptyState title="No Blast vestings" />;
+  return <>
+    <CoinSchedules {...figures} wallet={active.isError ? null : active.wallet?.address ?? null} />
+    {read.hasNextPage && <KitButton size="lg" loading={read.isFetchingNextPage} loadingLabel="Loading schedules" onClick={() => void read.fetchNextPage()}>
+      {read.isFetchNextPageError ? "Retry loading more" : "Load more"}
+    </KitButton>}
+  </>;
 }

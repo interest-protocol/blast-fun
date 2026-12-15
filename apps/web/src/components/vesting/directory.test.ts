@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coinSummary, developerRole, duration, matchesScope, timeline, nextRelease, payable, timing, type DirectoryRow } from "./directory.ts";
+import { lockedRecipients, coinSummary, developerRole, duration, matchesScope, timeline, nextRelease, payable, timing, type DirectoryRow } from "./directory.ts";
 
 const row: DirectoryRow = {
   schedule_id: "id", coin_type: "0x2::sui::SUI", coin_symbol: "SUI", coin_name: "Sui", coin_icon_url: null,
@@ -82,4 +82,11 @@ test("a claimable continuous stream with a sparse next atom is not an upcoming w
   assert.equal(timing(stream, 31n * day), "in 1 month");
   assert.equal(duration(90n * day - 1n, false), "in 3 months");
   assert.equal(duration(7n * day - 30_000n, false), "in 1 week");
+});
+
+test("holder locks belong to current recipients with positive unvested funds", () => {
+  const canceled = { ...row, beneficiary: "dave", status: "canceled" as const, refunded: "85" };
+  assert.deepEqual([...lockedRecipients([row, row, canceled], 3000n)], ["bob"]);
+  assert.equal(lockedRecipients([row], 10000n).size, 0, "claim-ready alone is not locked");
+  assert.equal(lockedRecipients([row], 2000n).size, 0, "timing conflict is not proof");
 });

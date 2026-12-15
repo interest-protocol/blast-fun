@@ -16,6 +16,12 @@ import styles from "./VestingList.module.css";
 
 const badges = { Irrevocable: "firm", Cancelable: "risk", Canceled: "canceled", "Paid out": "paid" } as const;
 
+export function RiskBadge({ row }: Readonly<{ row: DirectoryRow }>) {
+  const state = lockState(row);
+  const badge = badges[state];
+  return <span className={styles.badge} data-state={badge}><ScheduleIcon name={badge} />{state}</span>;
+}
+
 function Wallet({ address, developer, wallet, creator }: Readonly<{
   address: string | null; developer?: string | null; wallet: string | null; creator?: boolean;
 }>) {
@@ -45,8 +51,8 @@ function ScheduleTime({ row, now }: Readonly<{ row: DirectoryRow; now: bigint }>
   </div>;
 }
 
-export function VestingList({ rows, now, wallet, hidden = false }: Readonly<{
-  rows: readonly DirectoryRow[]; now: bigint; wallet: string | null; hidden?: boolean;
+export function VestingList({ rows, now, wallet, hidden = false, onCoin = false }: Readonly<{
+  rows: readonly DirectoryRow[]; now: bigint; wallet: string | null; hidden?: boolean; onCoin?: boolean;
 }>) {
   const assets = new Set(rows.map(row => row.coin_type));
   return <div className={styles.list}>{rows.map(row => {
@@ -61,7 +67,7 @@ export function VestingList({ rows, now, wallet, hidden = false }: Readonly<{
       return <span title={formatVestingAmount(n, scale)}>{compactVestingAmount(n, scale)}</span>;
     };
     const state = lockState(row);
-    const badge = badges[state];
+
     const canceled = row.status === "canceled";
     const next = upcoming(row, now);
     const when = timing(row, now, next);
@@ -70,12 +76,14 @@ export function VestingList({ rows, now, wallet, hidden = false }: Readonly<{
     const href = vestingPath(row.schedule_id);
     return <article aria-label={`${symbol} · ${state}`} className={styles.row} data-mixed={assets.size > 1} key={row.schedule_id}>
       <div className={styles.asset}>
-        <IntentLink className={styles.symbol} href={"/vesting?coin=" + encodeURIComponent(row.coin_type)}>
+        {onCoin ? <IntentLink className={styles.symbol} href={href}>
+          <LockIcon />{shortAddress(row.schedule_id, 5, 3)}
+        </IntentLink> : <IntentLink className={styles.symbol} href={"/vesting?coin=" + encodeURIComponent(row.coin_type)}>
           <CoinMark coin={{ key: row.coin_type, coinType: row.coin_type, iconUrl: row.coin_icon_url }} size={34} />
           {symbol}
-        </IntentLink>
-        {assets.size === 1 && <CopyControl size="avatar" value={row.coin_type} aria-label={`Copy ${symbol} coin type`} done="Coin type copied" />}
-        <span className={styles.badge} data-state={badge}><ScheduleIcon name={badge} />{state}</span>
+        </IntentLink>}
+        {!onCoin && assets.size === 1 && <CopyControl size="avatar" value={row.coin_type} aria-label={`Copy ${symbol} coin type`} done="Coin type copied" />}
+        <RiskBadge row={row} />
       </div>
       <div className={styles.route}>
         <Wallet address={row.creator} developer={row.developer} wallet={wallet} creator />
