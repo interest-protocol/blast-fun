@@ -466,17 +466,25 @@ function ScheduleProgress({ view }: Readonly<{ view: DetailView }>) {
   </div>;
 }
 
+function scheduleLabels(schedule: DetailView["schedule"], upcoming: boolean) {
+  if (schedule.status === "canceled") return { start: "Planned start", end: "Planned end" };
+  return {
+    start: upcoming ? "Starts" : "Started",
+    end: isContinuousSchedule(schedule) ? "Fully vested" : "Final release",
+  };
+}
+
 function ScheduleFacts({ view }: Readonly<{ view: DetailView }>) {
   const { schedule, bounds, amounts } = view;
-  const continuous = isContinuousSchedule(schedule);
   const completionShown =
     schedule.status === "active" && amounts?.unvested === BigInt(0);
   if (!bounds) return null;
+  const labels = scheduleLabels(schedule, view.now < bounds[0]);
   return (
     <dl className={detailStyles.scheduleFacts}>
       {schedule.terms.kind === "linear" ? (
         <div>
-          <dt>{schedule.status === "canceled" ? "Planned start" : view.now < bounds[0] ? "Starts" : "Started"}</dt>
+          <dt>{labels.start}</dt>
           <dd>
             <ExactDate value={bounds[0]} />
           </dd>
@@ -484,7 +492,7 @@ function ScheduleFacts({ view }: Readonly<{ view: DetailView }>) {
       ) : null}
       {!completionShown ? (
         <div>
-          <dt>{schedule.status === "canceled" ? "Planned end" : continuous ? "Fully vested" : "Final release"}</dt>
+          <dt>{labels.end}</dt>
           <dd>
             <ExactDate value={bounds[1]} />
           </dd>

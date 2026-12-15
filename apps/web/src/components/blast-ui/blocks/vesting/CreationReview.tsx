@@ -1,8 +1,10 @@
 "use client";
+import { shortAddress } from "@blast/core/web/format.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
+import { KitDialog, KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
+import { KitSheet, KitSheetHeader, KitSheetPopup } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -49,16 +51,26 @@ export function CreationReview({ review, setReview, wallet, confirm, error, canc
     confirming.current = true;
     await confirm().finally(() => { confirming.current = false; });
   }
-  function close() {
-    if (!wallet.busy) setReview(null);
-  }
-  return <Sheet open={review !== null} className={styles.modal} hasCta
-    labelledBy="vesting-review-title" describedBy="vesting-review-description"
-    onRequestClose={close} onClosed={() => document.getElementById("vesting-review")?.focus({ preventScroll: true })}>
-    <SheetClose onClick={close} disabled={wallet.busy} />
-    <SheetHeading id="vesting-review-title" leadId="vesting-review-description" title="Review vesting" lead="Recipient and schedule cannot be changed." />
-    {review && <ReviewContent review={review} wallet={wallet} pending={pending} error={error} cancelled={cancelled} create={create} />}
-  </Sheet>;
+  const phone = usePhoneLayout();
+  const open = review !== null;
+  const onOpenChange = (next: boolean) => { if (!next && !wallet.busy) setReview(null); };
+  const finalFocus = () => document.getElementById("vesting-review");
+  const title = "Review vesting";
+  const sub = "Recipient and schedule cannot be changed.";
+  const content = review && <ReviewContent review={review} wallet={wallet} pending={pending} error={error} cancelled={cancelled} create={create} />;
+  if (phone) return <KitSheet open={open} onOpenChange={onOpenChange}>
+    <KitSheetPopup className={styles.modal} finalFocus={finalFocus}>
+      <KitSheetHeader title={title} />
+      <p className={styles.muted}>{sub}</p>
+      {content}
+    </KitSheetPopup>
+  </KitSheet>;
+  return <KitDialog open={open} onOpenChange={onOpenChange}>
+    <KitDialogPopup wide className={styles.modal} finalFocus={finalFocus}>
+      <KitDialogHeader title={title} sub={sub} />
+      {content}
+    </KitDialogPopup>
+  </KitDialog>;
 }
 
 export function ReviewContent({ review, wallet, pending, error, cancelled, create }: Readonly<{
@@ -68,7 +80,7 @@ export function ReviewContent({ review, wallet, pending, error, cancelled, creat
   return (
     <>
       {review ? <ReviewBody review={review} /> : null}
-      <SheetCta className={styles.footer}>
+      <div className={styles.footer}>
         {review ? <div className={styles.gas}>
           <span>Maximum network gas</span>
           <span>{formatVestingAmount(review.attempt.gas_budget, 9)} SUI
@@ -77,12 +89,22 @@ export function ReviewContent({ review, wallet, pending, error, cancelled, creat
         </div> : null}
         {pending && review ? <p role="status">Submitted. Awaiting confirmation. <a href={`https://suiscan.xyz/mainnet/tx/${review.attempt.digest}`} target="_blank" rel="noreferrer">View original transaction</a></p> : null}
         {error ? <p className={styles.error} key="error" role="alert">{error}</p> : cancelled ? <p className={styles.muted} key="cancelled" role="status">{cancelled}</p> : null}
+        {!pending && <LockSummary review={review} />}
         <KitButton variant="primary" block size="lg" disabled={wallet.busy} onClick={() => void create()} type="button">
           <LoadingIndicator label={wallet.phase} loading={wallet.busy}>{pending ? "Check transaction status" : "Create vesting in wallet"}</LoadingIndicator>
         </KitButton>
-      </SheetCta>
+      </div>
     </>
   );
+}
+
+function LockSummary({ review }: Readonly<{ review: CreationReviewState }>) {
+  const { coin, intent } = review;
+  const amount = reviewVestingAmount(intent.total, coin.metadataAvailable === false ? null : coin.decimals);
+  return <p className={styles.lockSummary}>
+    Lock <strong>{amount} <bdi>{coin.symbol}</bdi></strong> for <bdi>{shortAddress(intent.beneficiary)}</bdi>
+    {intent.refundRecipient ? ", with unvested funds refunded if canceled." : ", with no option to cancel."}
+  </p>;
 }
 
 function ReviewBody({ review }: Readonly<{ review: CreationReviewState }>) {
