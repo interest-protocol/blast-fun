@@ -13,7 +13,7 @@ const recoveryTarget = z.strictObject({
 const BLASTY = "0xe7a1a9ee8778d93fbbb968fa0cd82e4925c12dc972b631cc7dff82e1e103b235::blasty::BLASTY";
 // Only the legacy grant omits amount. Never coerce, round or default an unknown size.
 const offlineAuto = recoveryTarget.extend({
-  amount: z.literal("0.1").optional(),
+  amount: z.literal("0.01").optional(),
   coinType: z.string().max(512).regex(COIN_TYPE),
   signerId: recoveryTarget.shape.walletId,
   policyId: recoveryTarget.shape.walletId,

@@ -62,7 +62,7 @@ type OwnerBuyControls = Readonly<{
 }>;
 
 type AutoControls = Readonly<{
-  amount?: "0.1";
+  amount?: "0.01";
   coinType: string;
   address: string;
   expiresAtMs: number;
@@ -260,12 +260,12 @@ function AIWallet({ account, ...controls }: WalletControls & { account: LinkedAc
 }
 
 function SwapTerms({ amount, coinType }: Pick<AutoControls, "amount" | "coinType">) {
-  if (amount === "0.1") {
+  if (amount === "0.01") {
     return (
       <>
         <p>After setup, send this exact command once in your private chat. No website approval.</p>
-        <div className={styles.deposit}><code>swap 0.1 SUI to BLASTY</code></div>
-        <div className={styles.row}><span>Fee included in 0.1 SUI</span><strong>0.0015 SUI</strong></div>
+        <div className={styles.deposit}><code>swap 0.01 SUI to BLASTY</code></div>
+        <div className={styles.row}><span>Fee included in 0.01 SUI</span><strong>0.00015 SUI</strong></div>
       </>
     );
   }
@@ -310,7 +310,7 @@ function AutoSwap({ amount, coinType, address, expiresAtMs, enabled, revokeOnly,
           loadingLabel="Checking signer" disabled={busy || !onChange || (!enabled && unavailable)}
           data-telegram-signer={enabled ? "remove" : "enable"} data-telegram-amount={amount}
           onClick={(event) => onChange?.(event.nativeEvent)}
-        >{enabled ? "Remove signer" : amount === "0.1" ? "Enable one 0.1 SUI swap" : "Enable one swap"}</KitButton>
+        >{enabled ? "Remove signer" : amount === "0.01" ? "Enable one 0.01 SUI swap" : "Enable one swap"}</KitButton>
       )}
     </section>
   );
