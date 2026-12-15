@@ -1842,16 +1842,6 @@ Open an existing public detail without connecting a wallet.
 | --- | --- | --- |
 | `vesting-creation-summary` | Scheduled releases | both |
 
-### LockArt
-
-[blocks/vesting/LockArt.tsx](blocks/vesting/LockArt.tsx) · examples [blocks/vesting/LockArt.example.tsx](blocks/vesting/LockArt.example.tsx) · `/dev/ui#blocks/vesting/LockArt`
-
-Pixel padlock, drawn in the same units for tiny rows and the exported card.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `vesting-padlock` | Pixel padlock | both |
-
 ### ReviewDisclosure
 
 [blocks/vesting/ReviewDisclosure.tsx](blocks/vesting/ReviewDisclosure.tsx) · examples [blocks/vesting/ReviewDisclosure.example.tsx](blocks/vesting/ReviewDisclosure.example.tsx) · `/dev/ui#blocks/vesting/ReviewDisclosure`

@@ -5,7 +5,7 @@
   color: var(--ink); border-radius: var(--rd-f); text-align: left;
   font: 500 .875rem/1.35 var(--font); font-variant-numeric: tabular-nums;
 }
-.strip > svg.lock.lock { flex: none; width: 3.25rem; height: auto; }
+.strip > svg.lock.lock { flex: none; color: var(--pink-text); width: 2.5rem; height: auto; }
 .stats { flex: 1; min-width: 0; display: grid; align-items: center; grid-template-columns: auto 1fr; gap: .5rem 1.25rem; }
 .title, .figures, .figures > span, .dev { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem; }
 .title strong { font: 700 1rem/1.2 var(--display); }
@@ -21,7 +21,6 @@ svg.bar, .stats > svg.bar.bar {
 }
 @container (max-width: 37rem) {
   .strip { padding: .75rem .5rem; gap: .5rem; }
-  .strip > svg.lock.lock { width: 2.5rem; }
   .stats { grid-template-columns: minmax(0,1fr); gap: .375rem; }
   .figures { justify-content: start; font-size: .75rem; gap: .25rem .75rem; }
   .figures > span { gap: .25rem; }

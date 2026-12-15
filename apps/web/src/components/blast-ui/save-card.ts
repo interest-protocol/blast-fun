@@ -1,4 +1,4 @@
-/** Render a 400 × 280 Blast card at three times its display resolution. */
+/** Render the vector artwork at social sharing width, preserving its aspect ratio. */
 export async function saveCard(node: SVGSVGElement, name: string, signal?: AbortSignal, share = false) {
   const image = new Image();
   image.src =
@@ -8,8 +8,8 @@ export async function saveCard(node: SVGSVGElement, name: string, signal?: Abort
   if (signal?.aborted) return;
   const canvas = document.createElement("canvas");
   canvas.width = 1200;
-  canvas.height = 840;
-  canvas.getContext("2d")!.drawImage(image, 0, 0, 1200, 840);
+  canvas.height = Math.round(canvas.width * image.naturalHeight / image.naturalWidth);
+  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
   if (share) {
     const png = await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((b) => (b ? resolve(b) : reject(Error("PNG unavailable")))),

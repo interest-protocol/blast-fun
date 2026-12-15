@@ -6,23 +6,51 @@ import { compactVestingAmount } from "#web/components/vesting/amount-display.ts"
 import { directoryAmounts, lockState, timeline, duration, upcoming, timing } from "#web/components/vesting/directory.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { artworkColors as c, pnlPaint as ink } from "../../artwork-colors.ts";
-import { HelmetMark, CopyIcon } from "../../Icons.tsx";
+import { CopyIcon } from "../../Icons.tsx";
 import { QrCode } from "../../QrCode.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { ScheduleIcon } from "../../kit/icons.tsx";
+import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
 import { ShareIcon } from "../profile/identity-actions.tsx";
 import { KitSheet, KitSheetPopup, KitSheetHeader } from "../../kit/KitSheet.tsx";
 import { KitDialogPopup, KitDialogHeader } from "../../kit/KitDialog.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { saveCard } from "../../save-card.ts";
-import { LockArt } from "./LockArt.tsx";
+import { CARD_DEFS, FIELD, LOCKUP } from "../profile/pnl-art.ts";
+import { fontCss, loadFonts } from "../../social-card-fonts.ts";
+import { vestingChartData } from "#web/components/vesting/vesting-plot.ts";
 import styles from "./VestingCard.module.css";
 
 type Props = Readonly<{ schedule: PublicVesting; now: bigint; symbol: string }>;
 
+// Isolate the original social artwork’s gradient IDs from other cards on the page.
+const field = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675"><defs>${CARD_DEFS}</defs>${FIELD}${LOCKUP}</svg>`,
+);
+
+function ReleaseCurve({ schedule, now }: Pick<Props, "schedule" | "now">) {
+  const gradient = useId();
+  if (schedule.status === "canceled") return null;
+  const chart = vestingChartData(schedule, now);
+  if (!chart) return null;
+  const x = (n: number) => 660 + Math.round(486 * n);
+  const y = (n: number) => 364 - Math.round(210 * n);
+  const points = chart.projection.map(p => x(p.x) + "," + y(p.y)).join(" ");
+  const current = chart.current;
+  return <g>
+    <defs>
+      <linearGradient id={gradient} x2="0" y2="1">
+        <stop stopColor={ink.pink} stopOpacity=".32" />
+        <stop offset="1" stopColor={ink.pink} stopOpacity="0" />
+      </linearGradient>
+    </defs>
+    <path d={"M" + points + " V388 H660 Z"} fill={"url(#" + gradient + ")"} />
+    <polyline points={points} fill="none" stroke={ink.pink} strokeWidth="7" strokeLinejoin="round" strokeLinecap="round" />
+    {current && <circle cx={x(current.x)} cy={y(current.y)} r="12" fill={ink.white} stroke={ink.pink} strokeWidth="6" />}
+  </g>;
+}
+
 /** Export only public facts. The image is a dated snapshot, the link opens the live object. */
 export function VestingCard({ schedule: s, now, symbol, art }: Props & { art?: React.Ref<SVGSVGElement> }) {
-  const glow = useId();
   const url = SITE_ORIGIN + vestingPath(s.schedule_id);
   const amount = (n: string | bigint | undefined) => n === undefined ? "—" : compactVestingAmount(n, s.coin_decimals);
   const a = directoryAmounts(s, now);
@@ -37,38 +65,45 @@ export function VestingCard({ schedule: s, now, symbol, art }: Props & { art?: R
   const when = timing(s, now, next);
   const total = amount(s.total);
   const ticker = symbol.length <= 16 ? "$" + symbol : "Sui token";
-  const route = (s.creator ? shortAddress(s.creator, 6, 4) : "Unknown") + "  →  " + shortAddress(s.beneficiary, 6, 4);
-  return <svg ref={art} className={styles.art} xmlns="http://www.w3.org/2000/svg" width="400" height="280" viewBox="0 0 400 280"
-    role="img" aria-label={["Blast vesting", total, ticker, state, route, ...stats.map(([k,v])=>k+" "+v), stamp+" UTC", s.schedule_id].join(", ")}>
-    <defs><radialGradient id={glow} cx=".85" cy=".29" r=".65">
-      <stop stopColor={ink.pink} stopOpacity=".33"/><stop offset="1" stopColor={ink.pink} stopOpacity="0"/>
-    </radialGradient></defs>
-    <rect width="400" height="280" fill={ink.canvas} />
-    <rect width="400" height="280" fill={`url(#${glow})`} />
-    <svg x="17" y="12" width="28" height="22"><HelmetMark /></svg>
-    <g fontFamily="Arial,sans-serif" fill={ink.ink} fontWeight="bold">
-      <text x="50" y="30" fontSize="16">Blast <tspan fill={ink.subtle}>/ Vesting</tspan></text>
-      <text x="380" y="30" textAnchor="end" fill={tint} fontSize="15">{state}</text>
-      <g transform="translate(270 42) scale(1.95)"><LockArt /></g>
-      <text x="19" y="69" fontSize="15" fill={ink.pink}>{ticker}{term && ticker.length <= 10 ? "  ·  " + duration(term.total) + " term" : ""}</text>
-      <text x="18" y="112" fontSize={Math.min(43, 360 / total.length)}>{total}</text>
-      <text x="20" y="137" fontFamily="monospace" fontSize="13" fill={ink.label}>{route}</text>
-      {stats.map(([label, value, color],i) => <g key={label} transform={`translate(${20+92*i} 165)`}>
-        <text fontSize="13" fill={ink.subtle}>{label}</text>
-        <text y="25" fontSize={Math.min(22, 133/value.length)} fill={color}>{value}</text>
-      </g>)}
-      <text x="20" y="211" fontSize="12" fill={next ? c.gain : ink.subtle}>
-        {next && when !== "Streaming" ? "Next  +" + amount(next.amount) + "  " + when : when}
-      </text>
-      <text x="20" y="233" fontSize="12" fill={ink.subtle}>{stamp} UTC</text>
-      <text x="20" y="252" fontFamily="monospace" fontSize="12">{s.schedule_id.slice(0,34)}</text>
-      <text x="20" y="267" fontFamily="monospace" fontSize="12">{s.schedule_id.slice(34)}</text>
-      {url.length <= 213 && <g transform="translate(288 153)">
-        <QrCode value={url} label="Public vesting link" size={92} />
-        <text x="46" y="110" textAnchor="middle" fill={ink.label} fontSize="12">Verify on Blast</text>
-      </g>}
-    </g>
+  const sender = s.creator ? shortAddress(s.creator, 6, 4) : "Unknown";
+  const recipient = shortAddress(s.beneficiary, 6, 4);
+  return <svg ref={art} className={styles.art} xmlns="http://www.w3.org/2000/svg" width="1200" height="675"
+    viewBox="0 0 1200 675" fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={ink.ink} fontWeight="700"
+    role="img" aria-label={["Blast vesting", total, ticker, state, sender, recipient, ...stats.map(([k,v])=>k+" "+v), stamp+" UTC", s.schedule_id].join(", ")}>
+    <image href={field} width="1200" height="675" />
+    <text x="1156" y="82" textAnchor="end" fill={tint} fontSize="36" fontWeight="800">{state}</text>
+    <ReleaseCurve schedule={s} now={now} />
+    <g transform="translate(40 145) scale(2.85)" color={ink.pink}><LockIcon /></g>
+    <text x="114" y="189" fontSize={Math.min(36, 475 / ticker.length)} fontWeight="800">
+      {ticker}<tspan dx="18" fill={ink.subtle} fontSize="29">Vesting{term && ticker.length <= 10 ? " · " + duration(term.total) : ""}</tspan>
+    </text>
+    <text x="36" y="373" fontSize={Math.min(186, 775 / total.length)} letterSpacing="-.04em"
+      fontWeight="900" fontStyle="italic" fill={ink.pink}>{total}</text>
+    {stats.map(([label, value, color],i) => <g key={label} transform={`translate(${44+274*i} 442)`}>
+      <text fontSize="31" fill={ink.subtle}>{label}</text>
+      <text y="60" fontWeight="800" fontSize={Math.min(52, 330/value.length)} fill={color}>{value}</text>
+    </g>)}
+    <text x="44" y="564" fontSize="33" fill={next ? c.gain : ink.label}>
+      {next && when !== "Streaming" ? "Next +" + amount(next.amount) + " " + when : when}
+    </text>
+    <text x="44" y="634" fontSize="32" fontWeight="800">
+      {sender}<tspan dx="22" fill={ink.pink}>→</tspan><tspan dx="22">{recipient}</tspan>
+    </text>
+    <text x="922" y="633" textAnchor="end" fontSize="23" fill={ink.subtle}>{stamp} UTC</text>
+    {url.length <= 213 && <g transform="translate(961 418)">
+      <QrCode value={url} label="Public vesting link" size={195} />
+      <text x="97.5" y="228" textAnchor="middle" fill={ink.label} fontSize="23">Verify on Blast</text>
+    </g>}
   </svg>;
+}
+
+async function saveVestingCard(node: SVGSVGElement) {
+  // Freeze the displayed amounts before waiting for the same Inter faces as the PnL cards.
+  const snapshot = node.cloneNode(true) as SVGSVGElement;
+  const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
+  style.textContent = fontCss(await loadFonts());
+  snapshot.prepend(style);
+  await saveCard(snapshot, "blast-vesting.png");
 }
 
 export function VestingShare(props: Props) {
@@ -84,7 +119,7 @@ export function VestingShare(props: Props) {
     try {
       if (save) {
         if (!ref.current) return;
-        await saveCard(ref.current, "blast-vesting.png");
+        await saveVestingCard(ref.current);
         setFeedback("Download started");
       } else {
         await navigator.clipboard.writeText(url);

@@ -388,6 +388,9 @@ test("claim balances shorten decimals while inspection and review retain the exa
   await act(async () => claim.click());
   const review = document.querySelector('[role="dialog"]')!;
   assert.match(review.textContent!, /123,456\.123456789/);
+  assert.match(review.textContent!, /You receive/);
+  assert.ok(review.querySelector('[aria-label="Close"]'));
+  assert.ok(review.querySelector(`[aria-label="Inspect full beneficiary address: ${beneficiary}"]`));
   assert.doesNotMatch(review.textContent!, /≈/);
 });
 

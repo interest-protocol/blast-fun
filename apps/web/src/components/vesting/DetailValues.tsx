@@ -11,6 +11,7 @@ import {
   readableAmount,
   readableDate,
 } from "./detail-format";
+import { compactVestingAmount } from "./amount-display.ts";
 import { MAX_DATE_MS } from "./schedule-display";
 import styles from "./VestingDetail.module.css";
 
@@ -25,11 +26,12 @@ export function TokenAmount({
   decimals: number | null;
   symbol: string;
   label: string;
-  compact?: boolean | "readable";
+  compact?: boolean | "readable" | "gain";
 }>) {
   const exact = exactAmount(value, decimals);
   const short =
-    compact === "readable"
+    compact === "gain" ? "+" + compactVestingAmount(value, decimals)
+    : compact === "readable"
       ? readableAmount(value, decimals)
       : compact
         ? compactAmount(value, decimals)

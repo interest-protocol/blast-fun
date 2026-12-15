@@ -20,11 +20,15 @@ test("the public snapshot shows the schedule ID and changes refund and unlock cu
     <VestingCard schedule={schedule} now={now} symbol="NOVA" />,
   ));
   const active = draw(row);
+  assert.equal(active.querySelector("svg")?.getAttribute("viewBox"), "0 0 1200 675");
+  assert.ok(active.querySelector("polyline"));
   assert.match(active.textContent!, /Irrevocable/);
   assert.match(active.textContent!, /Next.*in 1 day/);
-  assert.ok(active.textContent!.includes(row.schedule_id));
+  assert.ok(active.querySelector("svg")?.getAttribute("aria-label")?.includes(row.schedule_id));
+  assert.ok(!active.textContent!.includes(row.schedule_id));
   assert.ok(active.querySelector('svg[aria-label="Public vesting link"] path'));
   const canceled = draw({ ...row, status: "canceled", refunded: "95000000000" });
+  assert.equal(canceled.querySelector("polyline"), null);
   assert.match(canceled.textContent!, /Refund95K/);
   assert.doesNotMatch(canceled.textContent!, /Next|Ready/);
 });

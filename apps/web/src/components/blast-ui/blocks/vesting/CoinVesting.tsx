@@ -5,7 +5,6 @@ import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
 import { VestingList } from "./VestingList.tsx";
-import { LockArt } from "./LockArt.tsx";
 import styles from "./CoinVesting.module.css";
 
 type Figures = Readonly<{
@@ -33,7 +32,7 @@ export function CoinVestingSummary({ rows, now, partial, aggregate, open }: Figu
   const format = (atoms: bigint | string) => compactVestingAmount(atoms, first.coin_decimals);
   const amount = summary ? format(summary.locked) : aggregate ? format(aggregate.remaining) : null;
   const content = <span className={styles.strip}>
-    <LockArt className={styles.lock} />
+    <LockIcon className={styles.lock} />
     <span className={styles.stats}>
       <span className={styles.title}>
         <strong>Vested</strong>
@@ -44,7 +43,7 @@ export function CoinVestingSummary({ rows, now, partial, aggregate, open }: Figu
         {partial && <span className={styles.coverage}>{open ? "Tags cover " : ""}{rows.length} loaded schedules</span>}
       </span>
       <span className={styles.figures}>
-        {amount && <span>{summary ? <LockIcon /> : <ScheduleIcon name="total" />}<b>{amount}</b> {summary ? "locked" : "unclaimed"}</span>}
+        {amount && <span>{!summary && <ScheduleIcon name="total" />}<b>{amount}</b> {summary ? "locked" : "unclaimed"}</span>}
         {summary && <span className={styles.ready}><ScheduleIcon name="ready" />
           <LiveFigureCue tradeId={String(summary.ready)} value={format(summary.ready)}><b>{format(summary.ready)}</b></LiveFigureCue> ready
         </span>}

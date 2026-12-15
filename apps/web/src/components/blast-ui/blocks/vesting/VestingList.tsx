@@ -100,11 +100,11 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false 
           </div>}
       </dl>
       <ScheduleTime row={row} now={now} />
-      <div className={styles.next} title={next && !streaming ? vestingDate(next.time) : undefined}>
+      <IntentLink href={href} className={styles.next} title={next && !streaming ? vestingDate(next.time) : undefined}>
         <span><ScheduleIcon name="next" />{payout ? "Next unlock" : "Unlocks"}</span>
         <strong>{next ? when : row.status !== "active" ? "—" : when}</strong>
         {payout && <span>{hidden ? HIDDEN_AMOUNT : <>+{amount(payout.amount)}</>}</span>}
-      </div>
+      </IntentLink>
       <div className={styles.action}>
         {claim ? <KitButtonLink size="lg" variant="primary" href={href}>Claim</KitButtonLink> :
           <IconButtonLink size="lg" square tone="raised" prefetch={false} aria-label={`View ${symbol} schedule`} href={href}>

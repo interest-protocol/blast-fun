@@ -20,7 +20,8 @@
 .badge[data-state="firm"] { color: var(--up); background: var(--up-soft); }
 .badge[data-state="risk"] { color: var(--warn); background: var(--warn-soft); }
 .badge[data-state="canceled"] { color: var(--down); background: var(--down-soft); }
-.route { grid-area: route; color: var(--ink-2); gap: .5rem; flex-wrap: wrap; font-size: .8125rem; }
+.route { grid-area: route; color: var(--ink-2); gap: .5rem; flex-wrap: wrap; font: 600 1rem/1.3 var(--font); }
+.route > svg { color: var(--pink-text); height: 1.5rem; width: 1.5rem; }
 .wallet { min-width: 0; gap: .25rem; }
 .coin { grid-area: coin; color: var(--muted); font-size: .75rem; }
 .values { grid-area: values; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin: 0; gap: .5rem; }
@@ -38,8 +39,9 @@
 .time progress::-webkit-progress-bar { background: transparent; }
 .time progress::-webkit-progress-value { background: var(--pink-accent); border-radius: var(--rd-s); }
 .time progress::-moz-progress-bar { background: var(--pink-accent); border-radius: var(--rd-s); }
-.next { grid-area: next; display: grid; gap: .125rem; }
-.next strong { font-size: 1rem; }
+.next { grid-area: next; display: grid; gap: .125rem; min-height: 2.75rem; align-content: center; border-radius: var(--rd-s); }
+.next strong, .next > span:last-child { font: 700 1.125rem/1.3 var(--display); }
+.next > span:first-child { color: var(--ink-2); font-weight: 600; }
 .action { grid-area: action; justify-self: end; }
 @media (hover: hover) { .symbol:hover { text-decoration: underline; } }
 @container (max-width: 58rem) {
@@ -56,9 +58,10 @@
   .values { gap: .25rem; }
   .values dd { font-size: 1rem; }
   .values dt { font-size: .75rem; }
-  .next { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .5rem; }
-  .next strong { margin: 0; font-size: .9375rem; }
-  .next > span:last-child { margin-inline-start: auto; font-weight: 600; font-size: .9375rem; }
+  .next { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .5rem; padding-block: .375rem; }
+  .next:has(> span:last-child) { background: var(--up-soft); padding-inline: .75rem; }
+  .next strong { margin: 0; font-size: 1.0625rem; }
+  .next > span:last-child { margin-inline-start: auto; font-size: 1.1875rem; }
   .time { gap: .5rem; }
 }
 @container (max-width: 19rem) {

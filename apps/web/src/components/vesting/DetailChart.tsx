@@ -15,6 +15,7 @@ import { compactAmount, readableDate } from "./detail-format";
 import { ExactDate, TokenAmount } from "./DetailValues";
 import styles from "./VestingDetail.module.css";
 
+import { duration } from "./directory.ts";
 import SchedulePlot from "./SchedulePlot";
 
 const timeOptions = {
@@ -114,8 +115,8 @@ function UpcomingReleases({
       {rows.map((row, index) => (
         <div key={String(row.time)}>
           <dt>
-            {index === 0 ? <strong>Next release · </strong> : null}
-            <ExactDate value={row.time} clock />
+            <strong>{index === 0 ? "Next release " : ""}{duration(row.time - now, false)}</strong>
+            <ExactDate value={row.time} clock={row.time - now < DAY_MS} />
           </dt>
           <dd>
             <TokenAmount
@@ -123,6 +124,7 @@ function UpcomingReleases({
               decimals={schedule.coin_decimals}
               symbol={schedule.coin_symbol ?? "tokens"}
               label="release amount"
+              compact="gain"
             />
           </dd>
         </div>
