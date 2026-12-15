@@ -19,7 +19,7 @@ function invalid(): never {
   throw new PrivyAdapterError("PROVIDER_RESPONSE_INVALID");
 }
 
-function authorizationKey(secret?: string) {
+export function authorizationKey(secret?: string) {
   try {
     const encoded = secret?.match(/^wallet-auth:([a-zA-Z0-9+/]{1,512}={0,2})$/)?.[1];
     if (encoded) {
@@ -84,10 +84,9 @@ export function createPrivyTransport(
   function transactionSigner(
     walletId: string,
     key: Ed25519PublicKey,
-    secret: string | undefined,
+    signingKey: ReturnType<typeof authorizationKey>,
     authorized: () => Promise<boolean>,
   ): Signer {
-    const signingKey = authorizationKey(secret);
     const address = key.toSuiAddress();
     const url = walletUrl(walletId);
     const endpoint = url + "/raw_sign";

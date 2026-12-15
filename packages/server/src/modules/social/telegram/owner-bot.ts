@@ -275,7 +275,7 @@ function ownerHelp(symbol: string, auto: boolean) {
     `/briefing · Balances and live ${symbol} quote`,
     "/status · AI trial",
     auto
-      ? "“swap” executes one BLASTY buy. Blast limits it to 0.001 SUI, 0.5% slippage and up to 0.05 SUI gas."
+      ? `“swap” executes one ${symbol} buy. Blast limits it to 0.001 SUI, 0.5% slippage and up to 0.05 SUI gas.`
       : `Try “Buy 0.001 SUI of ${symbol}”. Review and sign on Blast.`,
     auto ? "/disconnect stops the bot. Remove the Privy signer separately on Blast." : "/disconnect · Remove access",
   ].join("\n");

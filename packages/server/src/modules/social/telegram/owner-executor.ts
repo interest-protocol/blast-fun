@@ -8,7 +8,7 @@ import { TradeRefusal } from "./execution-review.ts";
 import { autoBuyCommand, matchesAutoBuy } from "./owner-auto.ts";
 import { createOwnerBuy, type OwnerBuyIntent } from "./owner-buy.ts";
 import { createOwnerBuyStore } from "./owner-store.ts";
-import { createPrivyTransport } from "./privy-sui.ts";
+import { authorizationKey, createPrivyTransport } from "./privy-sui.ts";
 import type { TelegramLink } from "./store.ts";
 import { createWalletProjection } from "./wallet/projection.ts";
 import { createProvider, externalId } from "./wallet/provider.ts";
@@ -37,7 +37,8 @@ export async function armOwnerAuto(
   const appId = env.PRIVY_APP_ID;
   const appSecret = env.PRIVY_APP_SECRET;
   if (!initial || !grant || !client || !appId || !appSecret || !secret || !did ||
-      !config.ownerBuy || config.ownerAccountId !== initial.accountId ||
+      !config.ownerBuy || grant.coinType !== config.ownerBuy.coinType ||
+      grant.launchId !== config.ownerBuy.launchId || config.ownerAccountId !== initial.accountId ||
       initial.telegramId !== env.BLAST_TELEGRAM_TRIAL_IDS?.trim() ||
       grant.address === initial.address || grant.expiresAtMs <= Date.now() ||
       grant.expiresAtMs - Date.now() > maxAutoLifetimeMs ||
@@ -45,10 +46,12 @@ export async function armOwnerAuto(
 
   const ownerDid = did;
   const { transactionSigner } = client;
+  const signingKey = authorizationKey(secret);
   const provider = createProvider({ appId, appSecret });
   const projection = createWalletProjection(pool, config.clientId);
   const store = createOwnerBuyStore(pool, config.clientId, config);
   const buy = createOwnerBuy(baseUrl, config.ownerBuy, "auto");
+  const mandate = grant;
   const owner = initial;
   const { address, expiresAtMs } = grant;
   const identity = () => provider.resolveAutoIdentity(externalId(owner.accountId), did, owner.address, grant);
@@ -69,7 +72,7 @@ export async function armOwnerAuto(
     const order = autoBuyCommand(update, link, startedAtMs);
     if (!order || link.accountId !== owner.accountId || link.address !== owner.address ||
         link.telegramId !== owner.telegramId || link.grantId !== owner.grantId) {
-      return { text: "No trade. Auto accepts only a fresh direct message for the configured BLASTY buy." };
+      return { text: "No trade. Auto accepts only a fresh direct message for the configured buy." };
     }
     if (attempted) return { text: "Auto stopped after one attempt. Check your last receipt." };
     if (Date.now() >= expiresAtMs) return { text: "Auto expired. No trade." };
@@ -83,7 +86,7 @@ export async function armOwnerAuto(
       const publish = await projection.begin(owner);
       if (!publish || !await publish(ownerDid, address)) refuse();
       const quote = await buy.quote();
-      if (!matchesAutoBuy(quote)) refuse();
+      if (!matchesAutoBuy(quote, mandate)) refuse();
       const request = await store.requestForAuto(owner, order.updateId, address);
       if (!request) refuse();
       const intent: OwnerBuyIntent = {
@@ -94,7 +97,7 @@ export async function armOwnerAuto(
       const prepared = await buy.prepare(intent);
       digest = prepared.digest;
       if (!await store.prepare(owner, intent, digest)) refuse();
-      const signer = transactionSigner(walletId, key, secret, async () => {
+      const signer = transactionSigner(walletId, key, signingKey, async () => {
         if (!await verify(deadline)) return false;
         const saved = await store.prepared(owner, request.id);
         return saved?.digest === prepared.digest && saved.intent.walletAddress === address &&
@@ -107,7 +110,7 @@ export async function armOwnerAuto(
         return store.claim(owner, request.id, rebuilt, deadline);
       }, deadline);
       if (result.status === "confirmed") {
-        return { text: "Bought BLASTY with 0.001 SUI from your AI wallet.\n" + digest };
+        return { text: `Bought ${buy.symbol} with 0.001 SUI from your AI wallet.\n${digest}` };
       }
       if (result.status === "submitted") return { text: "Submitted. Confirmation pending. Do not retry.\n" + digest };
       return { text: "Buy failed. Auto stopped.\n" + digest };

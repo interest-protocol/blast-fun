@@ -1,9 +1,12 @@
+import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
 import { z } from "zod";
 
 export const maxAutoLifetimeMs = 2 * 60 * 60 * 1000;
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const auto = z.strictObject({
+  coinType: z.string().max(512).regex(COIN_TYPE),
+  launchId: z.string().regex(/^0x[0-9a-f]{64}$/),
   address: z.string().regex(/^0x[0-9a-f]{64}$/),
   signerId: id,
   policyId: id,

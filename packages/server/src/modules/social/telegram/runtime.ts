@@ -39,7 +39,9 @@ function offlineAuto({ telegram, telegramAiWallet }: RuntimeConfig) {
   if (!telegram?.ownerAccountId || !telegram.ownerDid || !telegramAiWallet?.enabled ||
       !telegramAiWallet.auto) return;
   const [invite] = telegramAiWallet.invites;
-  const single = telegramAiWallet.invites.size === 1 && Number.isSafeInteger(Number(invite));
+  const single = telegramAiWallet.invites.size === 1 && Number.isSafeInteger(Number(invite)) &&
+    telegram.ownerBuy?.launchId === telegramAiWallet.auto.launchId &&
+    telegram.ownerBuy.coinType === telegramAiWallet.auto.coinType;
   return {
     config: telegramAiWallet.auto,
     accountId: telegram.ownerAccountId,

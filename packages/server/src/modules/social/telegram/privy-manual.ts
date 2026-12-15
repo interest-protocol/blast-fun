@@ -5,7 +5,7 @@ import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import { isAiWalletId } from "@blast/core/lib/privy-adapter/wallet-role.ts";
 import { linkedWallet, publicKey } from "./wallet/identity.ts";
 import type { BotWallet } from "./manual-store.ts";
-import { createPrivyTransport } from "./privy-sui.ts";
+import { authorizationKey, createPrivyTransport } from "./privy-sui.ts";
 
 const API = "https://api.privy.io/v1";
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
@@ -62,10 +62,11 @@ export function createManualPrivy(
   }
 
   async function signer({ walletId, address }: BotWallet): Promise<Signer> {
+    const signingKey = authorizationKey(env.BLAST_TELEGRAM_SIGNER_KEY);
     const wallet = { walletId, address };
     const { key, delegated } = await inspect(wallet);
     if (!delegated) throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
-    return transactionSigner(walletId, key, env.BLAST_TELEGRAM_SIGNER_KEY,
+    return transactionSigner(walletId, key, signingKey,
       async () => (await inspect(wallet)).delegated);
   }
 

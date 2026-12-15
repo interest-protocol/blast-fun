@@ -1,26 +1,17 @@
 import { z } from "zod";
+import type { AutoConfig } from "./auto-config.ts";
 import { incoming } from "./bot-wire.ts";
 import type { createOwnerBuy } from "./owner-buy.ts";
 import type { TelegramLink } from "./store.ts";
 
 // This pilot has a single preselected trade. Never infer a different order
 // from a bare "swap", a reply to another message, or an AI suggestion.
-const autoBuy = {
-  amount: "0.001",
-  coinType: "0xe7a1a9ee8778d93fbbb968fa0cd82e4925c12dc972b631cc7dff82e1e103b235::blasty::BLASTY",
-  launchId: "0xc35f52bea027edd3c31355d4b2cecbc306de35d871030a4ebd5b28b265a4def9",
-  slippageBps: 50,
-  gasBudgetMist: "50000000",
-  fee: "0.000015 SUI",
-} as const;
-
 type Quote = Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["quote"]>>;
 
-export function matchesAutoBuy(quote: Quote) {
-  return quote.launchId === autoBuy.launchId && quote.coinType === autoBuy.coinType &&
-    quote.symbol === "BLASTY" && quote.amount === autoBuy.amount &&
-    quote.slippageBps === autoBuy.slippageBps && quote.gasBudgetMist === autoBuy.gasBudgetMist &&
-    quote.fee === autoBuy.fee;
+export function matchesAutoBuy(quote: Quote, grant: AutoConfig) {
+  return quote.launchId === grant.launchId && quote.coinType === grant.coinType &&
+    quote.amount === "0.001" && quote.slippageBps === 50 &&
+    quote.gasBudgetMist === "50000000" && quote.fee === "0.000015 SUI";
 }
 
 const direct = incoming.options[0].extend({
