@@ -84,7 +84,7 @@ test("a syncing or stale public wallet cannot show empty or outdated holdings", 
   assert.match(stale.textContent!, /could not load/);
 });
 
-test("only the owner can make a lifetime coin card, and uncertain balances stay out of Closed", async (t) => {
+test("only the owner can make a lifetime coin card and a verified exit survives missing account history", async (t) => {
   const { AssetResults } = await import("#web/components/blast-ui/blocks/profile/AssetResults.tsx");
   const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
   async function results(complete: boolean, owner?: string) {
@@ -102,17 +102,25 @@ test("only the owner can make a lifetime coin card, and uncertain balances stay 
   assert.match(other.textContent!, /LUMN/);
   assert.doesNotMatch(other.textContent!, /Coin card/);
   const partial = await results(false, "kai");
-  assert.match(partial.textContent!, /No matching trades/);
-  assert.doesNotMatch(partial.textContent!, /LUMN|Coin card/);
+  assert.match(partial.textContent!, /LUMNClosed/);
+  assert.doesNotMatch(partial.textContent!, /KSTL/);
+  assert.equal(partial.querySelector('[aria-label="Coin card for LUMN"]'), null);
 });
 
 test("coin results keep verified zeroes and omit unknown amounts", async (t) => {
   const { AssetResults } = await import("#web/components/blast-ui/blocks/profile/AssetResults.tsx");
   const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
   const asset = { ...PROFILE_PNL.assets[0]!, realized_usd: "0.00", unrealized_usd: null, total_usd: null, basis_usd: null };
-  const panel = await mount(<AssetResults assets={[asset]} complete={false} owner="kai" />, t);
+  const uncertain = { ...PROFILE_PNL.assets[1]!, basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null };
+  const panel = await mount(<AssetResults assets={[asset, uncertain]} complete={false} owner="kai" />, t);
   await act(async () => { panel.querySelector("details")!.open = true; });
   await waitFor(() => button(panel, /^All$/), "PnL filters");
-  assert.match(panel.textContent!, /KSTLRealized \$0\.00/);
+  assert.match(panel.textContent!, /LUMN/);
+  await act(async () => button(panel, /^Open$/)!.click());
+  assert.doesNotMatch(panel.textContent!, /LUMN/);
+  assert.match(panel.textContent!, /KSTLOpenRealized \$0\.00/);
   assert.doesNotMatch(panel.textContent!, /Unrealized|Total|Unknown|—|Coin card/);
+  await act(async () => button(panel, /^Closed$/)!.click());
+  assert.match(panel.textContent!, /No matching trades/);
+  assert.doesNotMatch(panel.textContent!, /LUMN|KSTL/);
 });
