@@ -10,14 +10,17 @@ const recoveryTarget = z.strictObject({
   address: aiAddress,
   walletId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
 });
+const BLASTY = "0xe7a1a9ee8778d93fbbb968fa0cd82e4925c12dc972b631cc7dff82e1e103b235::blasty::BLASTY";
+// Only the legacy grant omits amount. Never coerce, round or default an unknown size.
 const offlineAuto = recoveryTarget.extend({
+  amount: z.literal("0.1").optional(),
   coinType: z.string().max(512).regex(COIN_TYPE),
   signerId: recoveryTarget.shape.walletId,
   policyId: recoveryTarget.shape.walletId,
   expiresAtMs: z.int().positive().max(8_640_000_000_000_000),
   enabled: z.boolean(),
   revokeOnly: z.literal(true).optional(),
-});
+}).refine((offer) => offer.amount === undefined || offer.coinType === BLASTY);
 const aiWallet = z.object({
   address: aiAddress,
   network: z.literal("sui:mainnet"),

@@ -127,7 +127,8 @@ function PrivySessionBridge({ start, emit }: Pick<PrivySessionRuntimeProps, "sta
       const snapshot = structuredClone(displayed);
       const action = snapshot.offlineAuto?.enabled ? "remove" : "enable";
       const button = click.target instanceof Element && click.target.closest("button");
-      if (!button || button.disabled || button.dataset.telegramSigner !== action) throw Error("Approval required");
+      if (!button || button.disabled || button.dataset.telegramSigner !== action ||
+          button.dataset.telegramAmount !== snapshot.offlineAuto?.amount) throw Error("Approval required");
       const { changeSigner } = await loadTelegramSigner();
       return changeSigner(snapshot, signal, {
         user: () => active().privy.user,

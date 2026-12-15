@@ -269,7 +269,7 @@ function Pairing({ depositsEnabled, offlineAutoAllowed }: Readonly<{ depositsEna
         const next = await active.setTelegramSigner(click, status, signal);
         return { step, status: next, buy: receipt, signer: offer.enabled ? "removed" : undefined };
       } catch {
-        return { step, status, buy: receipt, signer: "uncertain", error: "Signer status unconfirmed. Refresh before sending swap." };
+        return { step, status, buy: receipt, signer: "uncertain", error: "Signer status unconfirmed. Check status before trading." };
       }
     });
   }
@@ -391,7 +391,7 @@ function Pairing({ depositsEnabled, offlineAutoAllowed }: Readonly<{ depositsEna
         signer={state.signer}
         offlineAuto={offer ? {
           address: offer.address, coinType: offer.coinType, expiresAtMs: offer.expiresAtMs, enabled: offer.enabled,
-          revokeOnly: offer.revokeOnly, onChange: updateSigner, onRefresh: checkSigner,
+          amount: offer.amount, revokeOnly: offer.revokeOnly, onChange: updateSigner, onRefresh: checkSigner,
         } : undefined}
         ownerBuy={canBuy ? {
           view: buy ? buyView(buy) : { phase: "idle" },

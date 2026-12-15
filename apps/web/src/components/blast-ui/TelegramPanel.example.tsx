@@ -11,6 +11,10 @@ const recover = () => {};
 const recovering = { ...connected, account: { ...account, wallet: { ...account.wallet, depositEnabled: false } }, onRecover: recover };
 // Presentation only. No Privy provider, session or action handlers in the catalog.
 const swap = { coinType: "Example token", address: account.wallet.address, enabled: false, expiresAtMs: Date.UTC(2030, 0, 1, 12) };
+const blasty = {
+  ...swap, amount: "0.1" as const,
+  coinType: "0xe7a1a9ee8778d93fbbb968fa0cd82e4925c12dc972b631cc7dff82e1e103b235::blasty::BLASTY",
+};
 const attached = { ...swap, enabled: true };
 const swapPanel = { ...connected, account: recovering.account };
 const examples: KitExample[] = [
@@ -36,9 +40,10 @@ const examples: KitExample[] = [
   { id: "telegram-ai-closed", title: "Privy closed", frame: "both", height: 960, render: () => <TelegramPanel {...recovering} recovery="closed" /> },
   { id: "telegram-ai-recovery-failed", title: "Recovery unavailable", frame: "both", height: 960, render: () => <TelegramPanel {...recovering} recovery="failed" /> },
   { id: "telegram-swap-setup", title: "One Telegram swap · consent", frame: "both", height: 1310, render: () => <TelegramPanel {...swapPanel} offlineAuto={swap} /> },
+  { id: "telegram-swap-blasty", title: "0.1 SUI BLASTY · separate consent", frame: "both", height: 1470, render: () => <TelegramPanel {...swapPanel} offlineAuto={blasty} /> },
   { id: "telegram-swap-pending", title: "Verifying signer · disconnect available", frame: "both", height: 1380, render: () => <TelegramPanel {...swapPanel} offlineAuto={swap} busy signer="pending" /> },
   { id: "telegram-swap-active", title: "AI wallet signer attached", frame: "both", height: 1380, render: () => <TelegramPanel {...swapPanel} offlineAuto={attached} /> },
-  { id: "telegram-swap-uncertain", title: "Unconfirmed signer · check status", frame: "both", height: 1450, render: () => <TelegramPanel {...swapPanel} offlineAuto={swap} signer="uncertain" error="Signer status unconfirmed. Refresh before sending swap." /> },
+  { id: "telegram-swap-uncertain", title: "Unconfirmed signer · check status", frame: "both", height: 1450, render: () => <TelegramPanel {...swapPanel} offlineAuto={swap} signer="uncertain" error="Signer status unconfirmed. Check status before trading." /> },
   { id: "telegram-swap-expired", title: "Expired signer · removal available", frame: "both", height: 1310, render: () => <TelegramPanel {...swapPanel} offlineAuto={{ ...attached, revokeOnly: true, expiresAtMs: Date.UTC(2025, 0, 1) }} /> },
   { id: "telegram-swap-unlinked", title: "Disconnect · remove signer separately", frame: "both", height: 1050, render: () => <TelegramPanel step="consent" {...wallet} disconnected offlineAuto={{ ...attached, revokeOnly: true }} /> },
   { id: "telegram-swap-removed", title: "Signer removed", frame: "both", height: 920, render: () => <TelegramPanel step="consent" {...wallet} disconnected signer="removed" /> },
