@@ -1,6 +1,6 @@
 import type { LaunchRewards } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { FeeDestinations } from "./FeeDestinations.tsx";
+import { FeeExample } from "./FeeDestinations.example.client.tsx";
 
 const units = { symbol: "AUG", memeDecimals: 6, quoteSymbol: "SUI", quoteDecimals: 9 };
 const share = (accrued: bigint) => ({ accrued, outstanding: accrued, claimed: 0n });
@@ -19,12 +19,12 @@ const pool: LaunchRewards = {
   },
 };
 const examples: KitExample[] = [
-  { id: "coin-fees-fetching", title: "Loading totals", frame: "both", render: () => <FeeDestinations units={units} graduated /> },
-  { id: "coin-fees-retry", title: "Retry totals", frame: "both", render: () => <FeeDestinations units={units} graduated retry={() => {}} /> },
-  { id: "coin-fees-allocated", title: "Where fees went", frame: "both", render: () => <FeeDestinations rewards={pool} units={units} graduated /> },
-  { id: "coin-fees-before-pool", title: "Curve only", frame: "both", render: () => <FeeDestinations rewards={curve} units={units} graduated={false} /> },
-  { id: "coin-fees-waiting", title: "No trades yet", frame: "both", render: () => <FeeDestinations rewards={empty} units={units} graduated={false} /> },
-  { id: "coin-fees-partial", title: "Pool read pending", frame: "both", render: () => <FeeDestinations rewards={curve} units={units} graduated /> },
-  { id: "coin-fees-missing-unit", title: "Missing token precision", frame: "both", render: () => <FeeDestinations rewards={pool} units={{ ...units, memeDecimals: null }} graduated /> },
+  { id: "coin-fees-fetching", title: "Loading totals", frame: "both", render: () => <FeeExample units={units} graduated /> },
+  { id: "coin-fees-retry", title: "Retry totals", frame: "both", render: () => <FeeExample units={units} graduated canRetry /> },
+  { id: "coin-fees-allocated", title: "Where fees went", frame: "both", render: () => <FeeExample rewards={pool} units={units} graduated /> },
+  { id: "coin-fees-before-pool", title: "Curve only", frame: "both", render: () => <FeeExample rewards={curve} units={units} graduated={false} /> },
+  { id: "coin-fees-waiting", title: "No trades yet", frame: "both", render: () => <FeeExample rewards={empty} units={units} graduated={false} /> },
+  { id: "coin-fees-partial", title: "Pool read pending", frame: "both", render: () => <FeeExample rewards={curve} units={units} graduated /> },
+  { id: "coin-fees-missing-unit", title: "Missing token precision", frame: "both", render: () => <FeeExample rewards={pool} units={{ ...units, memeDecimals: null }} graduated /> },
 ];
 export default examples;
