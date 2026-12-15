@@ -38,8 +38,33 @@ function caption(post: Post, name: Scene) {
   return cap ? `MC  ${cap}` : "";
 }
 
-export function overlay(post: Post, name: Scene, logo?: Buffer) {
-  const [action, color] = art[name];
+// The stepped edge and blue tiles echo the Quantum Sui launch icon.
+function quantumPanel(accent: string) {
+  return `<defs>
+    <linearGradient id="ocean" x2="1" y2=".5">
+      <stop stop-color="#062973"/><stop offset=".68" stop-color="#031335"/><stop offset="1" stop-color="#031335" stop-opacity=".3"/>
+    </linearGradient>
+    <pattern id="tiles" width="18" height="18" patternUnits="userSpaceOnUse">
+      <rect width="16" height="16" fill="#009cff" opacity=".11"/>
+    </pattern>
+    <path id="panel" d="M0 0H468V90H450V180H432V270H414V360H396V432H0Z"/>
+  </defs>
+  <use xlink:href="#panel" fill="url(#ocean)"/>
+  <use xlink:href="#panel" fill="url(#tiles)"/>
+  <path fill="${accent}" d="M450 72h16v16h-16zM432 90h16v16h-16zM414 108h16v16h-16zM396 342h16v16h-16zM378 360h16v16h-16z"/>
+  <path fill="#008cff" d="M432 72h16v16h-16zM414 90h16v16h-16zM378 342h16v16h-16zM360 360h16v16h-16z"/>`;
+}
+
+function header(color: string, qsui: boolean, rare: boolean, meter: boolean) {
+  return `<path d="M37 27h8l-8 18h-8zm14 0h8l-8 18h-8zm14 0h8l-8 18h-8z" fill="${color}"/>
+      <text x="88" y="46" font-size="24" letter-spacing="2" fill="#ffffff" transform="skewX(-11)">${qsui ? "QUANTUM SUI" : "BLAST.FUN"}</text>
+      ${qsui && !meter ? `<text x="36" y="406" fill="#b9ddff" font-size="18" letter-spacing="2">POWERED BY BLAST.FUN</text>` : ""}
+      ${rare ? `<g transform="translate(${qsui ? 49 : 0} 0)"><path fill="${color}" d="M266 23l4 9 9 4-9 4-4 9-4-9-9-4 9-4z"/><text x="286" y="45" font-size="22" letter-spacing="2" fill="${color}">RARE</text></g>` : ""}`;
+}
+
+export function overlay(post: Post, name: Scene, logo?: Buffer, qsui = false) {
+  const [action, accent] = art[name];
+  const color = qsui && name === "buy" ? "#52caff" : accent;
   const symbol = /^\$[A-Za-z0-9_]{1,16}$/.test(post.symbol) ? post.symbol : post.launch.slice(0, 8);
   if (!/^(?:\$[A-Za-z0-9_]{1,16}|0x[0-9a-f]{6})$/.test(symbol)) throw new Error("telegram.invalid_symbol");
   const rare = name === "gold" || name === "dance";
@@ -50,10 +75,9 @@ export function overlay(post: Post, name: Scene, logo?: Buffer) {
   const label = action;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="864" height="432">
     <defs><clipPath id="disc"><circle cx="71" cy="111" r="36"/></clipPath></defs>
+    ${qsui ? quantumPanel(color) : ""}
     <g font-family="Inter" font-weight="900">
-      <path d="M37 27h8l-8 18h-8zm14 0h8l-8 18h-8zm14 0h8l-8 18h-8z" fill="${color}"/>
-      <text x="88" y="46" font-size="24" letter-spacing="2" fill="#ffffff" transform="skewX(-11)">BLAST.FUN</text>
-      ${rare ? `<path fill="${color}" d="M266 23l4 9 9 4-9 4-4 9-4-9-9-4 9-4z"/><text x="286" y="45" font-size="22" letter-spacing="2" fill="${color}">RARE</text>` : ""}
+      ${header(color, qsui, rare, pct !== undefined && post.kind !== "trade")}
       ${logo ? `<circle cx="71" cy="111" r="40" fill="${color}"/>
         <image x="35" y="75" width="72" height="72" clip-path="url(#disc)" xlink:href="data:image/png;base64,${logo.toString("base64")}"/>` : ""}
       <text x="${start}" y="138" font-size="${fit(symbol, 441 - start, 84)}" letter-spacing="-1" fill="#fff">${symbol}</text>
