@@ -226,6 +226,8 @@ The optional sale key gives the Blast Feel animation its landing target.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `opening-coin` | Opening a coin from Home | both |
+| `opening-unpriced-coin` | Opening a new coin without prices | both |
+| `opening-symbol` | Opening a coin by ticker | both |
 
 ### Sheet
 

@@ -60,7 +60,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, pinned = 
   return (
     <div className={clsx("lg-cw", styles.card)} ref={wrap}>
       <TradeFlash pop={pop} />
-      <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} className={clsx(kitSlots.phoneCard, enter === undefined ? "" : clsx(kitSlots.enter, styles.enter))} data-enter={enter} href={coin.href}>
+      <Link destinationSymbol={coin.symbol} destinationCoin={coin} aria-description={tradeDescription(pop)} className={clsx(kitSlots.phoneCard, enter === undefined ? "" : clsx(kitSlots.enter, styles.enter))} data-enter={enter} href={coin.href}>
         <CardPicture coin={coin} pop={pop} />
         {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
         <span className={clsx("lg-nm k-name", styles.identity)}>

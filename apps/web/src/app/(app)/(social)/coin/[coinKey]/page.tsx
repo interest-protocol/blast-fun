@@ -27,7 +27,8 @@ import { canWidenPool, readChartSnapshot, type ChartSnapshot } from "#web/compon
 import { initialMarketDependencies, initialQuoteRate, wantsInitialMarket, withinMarketTimeout } from "#web/modules/launchpad-coin/initial-market.ts";
 import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigrationSlot.tsx";
 import { openingBidActions } from "#web/components/launchpad/opening/opening-slot.tsx";
-import { CoinTradeExecution, GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
+import { CoinTradeExecution } from "#web/components/launchpad/trade/CoinTradeEntry.tsx";
+import { GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
 import { coinTradeActions } from "#web/components/launchpad/trade/coin-trade-slot.tsx";
 import { CoinThesesSlot } from "#web/components/launchpad/theses/CoinThesesSlot.tsx";
 import { hasReleasedSigningDeployment, serverTradeAvailability, serverOpeningAvailability } from "#web/components/launchpad/trade/server-availability.ts";

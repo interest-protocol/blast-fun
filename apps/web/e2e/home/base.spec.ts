@@ -192,6 +192,33 @@ test("tablet: opening the side ticket preserves the price plot and a single trad
   }
 });
 
+test("phone: one navigation opens a read-only Home snapshot until the coin arrives", async t => {
+  const { page, row, wallet } = await openHome(t, { frame: "phone", signedIn: true });
+  const link = row("MOON").locator('a[href^="/coin/"]').first();
+  await link.waitFor();
+  const flights: string[] = [];
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route(url => url.pathname.startsWith("/coin/"), async route => {
+    const headers = route.request().headers();
+    if (headers.rsc) flights.push(headers["next-router-prefetch"] ?? "navigation");
+    await promise;
+    await route.continue();
+  });
+  const preview = page.locator("[data-coin-preview]");
+  try {
+    await link.tap({ position: { x: 12, y: 20 } });
+    await preview.waitFor();
+    assert.match(await preview.innerText(), /MOON[\s\S]*\$[0-9]/);
+    assert.equal(await preview.locator("a, button").count(), 0);
+  } finally {
+    resolve();
+  }
+  await page.locator("[data-kline-plot][data-timing-state=settled] canvas").first().waitFor();
+  assert.equal(await preview.count(), 0);
+  assert.deepEqual(flights, ["navigation"]);
+  assert.equal(wallet.requests().length, 0);
+});
+
 test("phone: opening a coin clears the sticky header and Back restores the Home row", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone" });
   // A small scroll leaves the route's top inside the header. A long feed can also

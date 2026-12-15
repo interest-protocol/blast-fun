@@ -46,3 +46,32 @@
 @media (max-width: 760px) {
   .destination { inset-block-start: calc(env(safe-area-inset-top, 0px) + 4rem); }
 }
+
+.preview {
+  position: fixed;
+  inset-block-start: calc(env(safe-area-inset-top, 0px) + .25rem);
+  inset-inline: .5rem;
+  margin-inline: auto;
+  max-inline-size: 26rem;
+  display: flex;
+  gap: 1rem;
+  padding: .5rem 1rem;
+  border-radius: var(--rd-m);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--hair-2);
+  font-size: .875rem;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+
+.preview > span { min-inline-size: 0; text-align: end; }
+.preview > span:first-child { flex: 1; text-align: start; }
+.preview strong, .preview small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preview small { color: var(--muted); font-size: .75rem; }

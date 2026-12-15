@@ -288,10 +288,12 @@ export function coinTerminalSlots(
   const chartControls = options.chartControls ?? DEFAULT_CHART_CONTROLS;
   const activity = options.activity ?? { explorer: null, anchor: null };
   return {
-    ...placeholderTerminalSlots(page.launchId),
-    market: <CoinHeader page={page} expected={market ? market.expected : undefined} />,
+    // The compact screen owns its header and summary. Unused slots otherwise still
+    // render on the server and send their markup and client modules in Flight.
+    discovery: options.compact ? null : placeholderTerminalSlots(page.launchId).discovery,
+    market: options.compact ? null : <CoinHeader page={page} expected={market ? market.expected : undefined} />,
     chart: <CoinChartSlot page={page} market={market} controls={chartControls} compact={options.compact} initialSnapshot={options.initialChart} />,
-    overview: <CoinOverview page={page} fees={<CoinFeesSlot page={page} market={market} quoteLabel={options.quoteLabel} />} />,
+    overview: options.compact ? null : <CoinOverview page={page} fees={<CoinFeesSlot page={page} market={market} quoteLabel={options.quoteLabel} />} />,
     theses: thesesSlot(page, options.theses ?? READ_ONLY_THESES),
     activity: activitySlot(page, market, activity, options.quoteLabel, options.compact, options.initialActivity),
     holders: <CoinHoldersSlot page={page} />,

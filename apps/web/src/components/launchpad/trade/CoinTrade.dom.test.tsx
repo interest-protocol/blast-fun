@@ -17,7 +17,7 @@ registerHooks({ resolve(specifier, context, next) {
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { CoinTradeExecution, CoinTrade } = await import("./CoinTrade");
+const { CoinTradeExecution, CoinTrade } = await import("./CoinTradeEntry");
 const { CoinExecution } = await import("../coin/CoinExecution");
 
 const config = { network: "mainnet" as const, mode: "production" as const, baseUrl: "http://127.0.0.1:1", manifest: BLAST_DEPLOYMENTS.mainnet! };

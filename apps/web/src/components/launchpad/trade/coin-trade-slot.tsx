@@ -1,6 +1,6 @@
 import type { CoinActionSlots } from "../coin/CoinExecution";
 import { CurveTradeUnavailable } from "./CurveTradeRail";
-import { CoinTrade } from "./CoinTrade";
+import { CoinTrade } from "./CoinTradeEntry";
 import type { TradeAvailability, TradeUnavailable } from "./server-availability";
 import { VenueTradeUnavailable } from "./VenueTradeRail";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";

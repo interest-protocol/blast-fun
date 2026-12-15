@@ -202,7 +202,8 @@ test("the same launch URL renders every lifecycle as one page", async () => {
     assert.ok(terminal && live);
     assert.equal(live.props.launchId, COIN_FIXTURE.launchId);
     assert.equal(live.props.tradable, false, `${lifecycle}: indexed data cannot enable signing without a released deployment`);
-    assert.ok(terminal.props.market && terminal.props.overview && terminal.props.execution);
+    assert.ok(terminal.props.chart && terminal.props.activity && terminal.props.execution);
+    for (const key of ["market", "overview", "discovery"]) assert.equal(terminal.props[key], null);
   }
   const meta = await generateMetadata(params(COIN_FIXTURE.launchId));
   const canonical = `/coin/${encodeURIComponent(COIN_FIXTURE.coinType)}`;
@@ -393,7 +394,8 @@ test("WP2: the server reads keyed blast-infra; the browser's market slots are ha
   const element = (await CoinPage(params(COIN_FIXTURE.launchId))) as ReactElement<{ children: ReactElement[] }>;
   const terminal = terminalOf<Record<string, ReactElement<Record<string, unknown>>>>(element);
   // The header's indexed facts came from the keyed fixture (it refuses a request without the key).
-  const header = renderToStaticMarkup(terminal.props.market).replace(/<[^>]+>/g, " ");
+  const { CoinHeader } = await import("#web/components/launchpad/coin/CoinHeader.tsx");
+  const header = renderToStaticMarkup(<CoinHeader page={screenOf(element).props.page} />).replace(/<[^>]+>/g, " ");
   assert.match(header, /Indexed holders\s+\d/, header.slice(0, 400));
   for (const slot of ["chart", "holders", "activity"] as const) {
     const props = JSON.stringify(terminal.props[slot].props, (_, value) => (typeof value === "bigint" ? String(value) : value));
