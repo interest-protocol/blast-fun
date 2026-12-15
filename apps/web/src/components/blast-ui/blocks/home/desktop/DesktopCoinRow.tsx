@@ -8,6 +8,8 @@ import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useState } from "react";
 
+import { DotsIcon } from "../../../Icons.tsx";
+import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
@@ -79,6 +81,29 @@ type Before = Readonly<{ marketCap?: string; change?: string }>;
 
 type RowProps = Readonly<{ coin: DesktopCoin; before: Before; tick: number; arrived?: string; lane: DesktopLaneKey }>;
 
+function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
+  const { x, web, telegram } = coin.links;
+  if (!x && !web && !telegram && !coin.postQuantum) return null;
+  const label = `Links for ${coin.symbol}`;
+  const links = (
+    <>
+      {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
+      <CoinLinks className={kitSlots.rowSocial} coin={coin} />
+    </>
+  );
+  return (
+    <>
+      <span className={styles.links}>{links}</span>
+      <KitPopover>
+        <KitPopoverTrigger aria-label={label} className={clsx("lr2-cp", styles.more)}><DotsIcon /></KitPopoverTrigger>
+        <KitPopoverPanel title={label}>
+          <div className={styles.actions}>{links}</div>
+        </KitPopoverPanel>
+      </KitPopover>
+    </>
+  );
+}
+
 /**
  * One row for every lane: one stretched link to the coin, the ringed tile with the verified check
  * on its corner, the ticker once with copy and the coin's own links beside it, one gray meta line,
@@ -91,17 +116,16 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
   return (
     <div className={clsx("k-row lr2", styles.row, arrived)}>
       <TradeFlash pop={pop} />
-      <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
+      <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} title={coin.symbol} />
       <span className={styles.tile}>
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified ? <span className={styles.verified}><VerifiedMark href={coin.href} size="s" tip /></span> : null}
       </span>
-      <span className="k-row-main">
+      <span className={clsx("k-row-main", styles.main)}>
         <span className={clsx("lr2-l1", styles.line)}>
           <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
-          {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
-          <span className={styles.links}><CoinLinks className={kitSlots.rowSocial} coin={coin} /></span>
+          <RowLinks coin={coin} />
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
         <CoinMeta lead={progressLead(lane === "graduating", coin.progress, coin.activity?.firstBuy)}

@@ -72,6 +72,30 @@ export const HomeSnapshot = {
   </>,
 };
 
+// The same mix of chart, links and quotes that pushed JOEY onto three lines.
+// Preview links and charts only. Keep the captured snapshot unchanged.
+const linkedRows = [
+  ['NOGAS', 686, '$561', '$49.2K', '−5.7%', { x: '#x', web: '#web' }],
+  ['JOEY', 278, '$743', '$14.2K', '−14.0%', { x: '#x', telegram: '#telegram' }],
+  ['MANIFEST', 3236, '$951', '$157K', '−8.4%', {}],
+  ['Wheels', 481, '$112', '$4.7K', '−7.6%', { x: '#x', web: '#web', telegram: '#telegram' }],
+].map(([symbol, holders, text, marketCap, change, links]) => ({
+  ...GRADUATED_LANE[0], symbol, key: symbol, name: symbol, href: '#' + symbol, address: 'preview::' + symbol,
+  holders, marketCap, change: { text: change, dir: 'down' }, links,
+  activity: { volume: { text, window: '24h', label: '24h volume: ' + text } },
+}));
+
+export const GraduatedRows = {
+  args: { width: 401 },
+  argTypes: { width: { control: { type: 'range', min: 340, max: 540 } } },
+  render: ({ width }) => (
+    <div style={{width}}>
+      <KitDefs />
+      <Lane group={['graduated', 'Graduated', linkedRows]} amount="2" held onIntent={() => {}} />
+    </div>
+  ),
+};
+
 export const HomePhone = {
   tags: ['blast-phone'],
   parameters: { blastFrame: 'phone' },

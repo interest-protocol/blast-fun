@@ -110,14 +110,49 @@ async function checkSnapshot(page) {
   }
 }
 
+async function checkGraduatedRows(page) {
+  await page.evaluate(() => document.fonts.ready);
+  const lane = page.locator('.lane-col');
+  const joey = lane.locator('[data-t="JOEY"]');
+  for (const width of [401, 349, 372, 512]) {
+    await lane.evaluate((node, size) => { node.parentElement.style.width = size + 'px'; }, width);
+    const rows = await lane.locator('.lr2').evaluateAll(nodes => nodes.map(row => {
+      const top = row.getBoundingClientRect().top;
+      const offset = selector => Math.round(row.querySelector(selector).getBoundingClientRect().top - top);
+      return [row.offsetHeight, offset('.lr2-l1 > b'), offset('[data-part="holders"]'), offset('[data-part="volume"]')];
+    }));
+    assert.equal(rows.length, 4);
+    for (const geometry of rows) {
+      assert.deepEqual(geometry, [72, 17, 38, 38], width + 'px: ticker, holders and volume must align');
+    }
+    assert.ok(await joey.locator('.lr-spark').isVisible(), 'Keep the chart at ' + width);
+    if (width === 401) {
+      await joey.getByRole('link', {name:'JOEY on Telegram'}).waitFor();
+      await joey.hover();
+      await checkDock(joey, 72);
+    }
+    if (width === 349) {
+      const more = lane.getByRole('button', {name:'Links for Wheels'});
+      await more.press('Enter');
+      const popup = page.getByRole('dialog', {name:'Links for Wheels'});
+      await popup.waitFor();
+      assert.deepEqual(await popup.getByRole('link').evaluateAll(links => links.map(a => a.getAttribute('href'))),
+        ['#x', '#web', '#telegram']);
+      await page.keyboard.press('Escape');
+      await popup.waitFor({state:'hidden'});
+      assert.ok(await more.evaluate(el => el === document.activeElement));
+    }
+  }
+}
+
 async function checkLongRows(page) {
   await page.evaluate(() => document.fonts.ready);
   const rows = await page.locator('.k-qb').all();
   assert.ok(rows.length > 1);
   for (const row of rows) {
-    const { height } = await row.boundingBox();
+    assert.equal((await row.boundingBox()).height, 72);
     await row.hover();
-    await checkDock(row, height);
+    await checkDock(row, 72);
   }
 }
 
@@ -147,7 +182,8 @@ export async function checkMarketStory(page, id) {
     await page.locator('.story-root tbody tr').nth(8).waitFor();
   }
   if (id === 'markets--home-snapshot') return checkSnapshot(page);
-  if (id === 'blocks-home-desktop-desktopcoinrow--story-desktop-coin-row-worst') return checkLongRows(page);
+  if (id === 'markets--graduated-rows') return checkGraduatedRows(page);
+  if (id.startsWith('blocks-home-desktop-desktopcoinrow--story-desktop-coin-row-worst')) return checkLongRows(page);
   if (id !== 'markets--home' && id !== 'markets--home-phone') return;
   const url = new URL(page.url());
   for (const theme of ['dark', 'light']) {
