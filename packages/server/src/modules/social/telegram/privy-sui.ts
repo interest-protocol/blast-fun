@@ -15,6 +15,26 @@ const signed = z.object({
   data: z.object({ encoding: z.literal("hex"), signature: z.string().regex(/^0x[0-9a-fA-F]{128}$/) }),
 });
 
+// Allowlist stable reasons. Raw provider text can contain sensitive data.
+const rejection = z.object({
+  code: z.enum([
+    "policy_violation", "zero_correct_authorization_signatures",
+    "insufficient_correct_authorization_signatures", "incorrect_quantity_of_authorization_signatures",
+    "missing_or_empty_authorization_header", "request_expired", "insufficient_app_secret_permissions",
+    "invalid_request", "invalid_input", "unsupported_chain_type",
+  ]),
+});
+
+export class SigningRequestError extends PrivyAdapterError {
+  readonly reason: string;
+
+  constructor(status: number, body: unknown) {
+    super("PROVIDER_UNAVAILABLE");
+    const code = rejection.safeParse(body).data?.code;
+    this.reason = code ? code + ", HTTP " + status : "HTTP " + status;
+  }
+}
+
 function invalid(): never {
   throw new PrivyAdapterError("PROVIDER_RESPONSE_INVALID");
 }
@@ -64,12 +84,18 @@ export function createPrivyTransport(
         headers: { authorization, ...appHeader, ...post?.headers }, body: post?.body,
       });
       if (!response.ok || response.redirected) {
+        if (post) {
+          const body = await readBoundedText(response, 4096, { signal, fatal: true })
+            .then((text) => text && JSON.parse(text)).catch(() => null);
+          throw new SigningRequestError(response.status, body);
+        }
         await response.body?.cancel().catch(() => undefined);
         throw new PrivyAdapterError("PROVIDER_UNAVAILABLE");
       }
       const text = await readBoundedText(response, 256 * 1024, { signal, fatal: true });
       return text ? JSON.parse(text) : invalid();
-    } catch {
+    } catch (error) {
+      if (error instanceof SigningRequestError) throw error;
       throw new PrivyAdapterError(signal.aborted ? "PROVIDER_TIMEOUT" : "PROVIDER_UNAVAILABLE");
     } finally {
       release();
