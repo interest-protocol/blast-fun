@@ -39,7 +39,7 @@ import { MissingPageProvider } from "./shell-missing-page";
 import { LeaderboardIcon, LockIcon } from "./kit/icons.tsx";
 import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
-import { useRoutePush } from "./RouteFeedback.tsx";
+import { useIdleLaunchPrefetch, useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
 import { AccountBalance, type WalletActions } from "./AccountBalance";
 import type { PortfolioSummaryState } from "./portfolio";
@@ -343,6 +343,7 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
   run: ReturnType<typeof useShellActions>;
   signedIn: boolean;
 }) {
+  const prefetchLaunch = useIdleLaunchPrefetch();
   const profileTab = (event: MouseEvent<HTMLAnchorElement>) => {
     // A signed-in trader whose account is still loading stays put instead of landing on sign-in.
     if ((signedIn && loading) || (headerActions && (loading || headerActions.switchingWallet))) event.preventDefault();
@@ -355,7 +356,7 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
       <button aria-haspopup="dialog" aria-label="Swap" className={styles.tabSwap} onClick={() => run("openTrade")} type="button">
         <TabGlyph kind="swap" />
       </button>
-      <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" data-header-launch={headerActions ? "" : undefined} className={clsx(kitSlots.launchTab, styles.tabLaunch)} href={LAUNCH_PATH} prefetch>
+      <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" data-header-launch={headerActions ? "" : undefined} className={clsx(kitSlots.launchTab, styles.tabLaunch)} href={LAUNCH_PATH} prefetch={prefetchLaunch}>
         <span aria-hidden="true" className="tab-ln-c"><LaunchPlus /></span>
       </Link>
       <button aria-haspopup="dialog" aria-label="Search" className={styles.tabSwap} onClick={() => run("openSearch")} type="button">

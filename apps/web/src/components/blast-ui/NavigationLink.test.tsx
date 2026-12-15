@@ -12,7 +12,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { RouterContext } = await import("next/dist/shared/lib/router-context.shared-runtime");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 const { PrimaryLink, RouteLink } = await import("./NavigationLink");
-const { RouteFeedback, useRoutePush } = await import("./RouteFeedback.tsx");
+const { RouteFeedback, useIdleLaunchPrefetch, useRoutePush } = await import("./RouteFeedback.tsx");
 
 // Node resolves Link's Pages entry; the navigation handler is shared.
 const linkRouter = {
@@ -58,6 +58,46 @@ test("primary navigation marks a pending link without a loading overlay; prevent
   } finally {
     await act(async () => root.unmount());
     dom.document.body.removeChild(host);
+  }
+});
+
+test("phone Launch prefetch waits out a pending coin navigation and resumes after Back", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  function Tabs() {
+    const ready = useIdleLaunchPrefetch();
+    return <RouteLink href="/coin/moon" prefetch={false} data-ready={ready}>Coin</RouteLink>;
+  }
+
+  const host = dom.document.createElement("div");
+  dom.document.body.appendChild(host);
+  const root = createRoot(host);
+  const tab = () => host.querySelector("a")!;
+  try {
+    await act(async () => root.render(
+      <RouterContext value={linkRouter}>
+        <PathnameContext value={dom.window.location.pathname}>
+          <RouteFeedback><Tabs /></RouteFeedback>
+        </PathnameContext>
+      </RouterContext>,
+    ));
+    assert.equal(tab().dataset.ready, "false");
+    await act(async () => tab().click());
+    assert.ok(host.querySelector("[data-route-feedback]"));
+    await act(async () => t.mock.timers.tick(1000));
+    assert.equal(tab().dataset.ready, "false");
+    await act(async () => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")));
+    assert.equal(tab().dataset.ready, "false");
+    const visibility = t.mock.getter(dom.document, "visibilityState", () => "hidden" as const);
+    dom.document.dispatchEvent(new dom.window.Event("visibilitychange"));
+    await act(async () => t.mock.timers.tick(1000));
+    assert.equal(tab().dataset.ready, "false");
+    visibility.mock.restore();
+    dom.document.dispatchEvent(new dom.window.Event("visibilitychange"));
+    await act(async () => t.mock.timers.tick(1000));
+    assert.equal(tab().dataset.ready, "true");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
   }
 });
 

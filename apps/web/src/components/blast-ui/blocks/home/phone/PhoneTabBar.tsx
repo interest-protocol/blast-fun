@@ -3,6 +3,7 @@
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
+import { useIdleLaunchPrefetch } from "../../../RouteFeedback.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import type { ReactNode } from "react";
 
@@ -27,6 +28,7 @@ export type PhoneTabBarProps = Readonly<{
 
 /** The floating five-icon navigation bar. Each icon has a 48 px tall touch target. */
 export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHref, onSwap, swapOpen = false, profile }: PhoneTabBarProps) {
+  const prefetchLaunch = useIdleLaunchPrefetch();
   return (
     <Glass data-shell-tabbar="" aria-label="Main" className={clsx(kitSlots.tabBar, styles.bar)} render={<nav />} weight="thick">
       <Link aria-current={current === "home" ? "page" : undefined} aria-label="Home" className={clsx(kitSlots.tab, styles.tab)} href={homeHref}>
@@ -35,7 +37,7 @@ export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHre
       <BoardAction surface="tab" aria-expanded={swapOpen} aria-haspopup="dialog" aria-label="Swap" className={styles.tab} onClick={onSwap}>
         <TabGlyph kind="swap" />
       </BoardAction>
-      <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch a coin" className={kitSlots.launchTab} data-header-launch="" href={launchHref} prefetch>
+      <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch a coin" className={kitSlots.launchTab} data-header-launch="" href={launchHref} prefetch={prefetchLaunch}>
         <span aria-hidden="true" className="tab-ln-c"><LaunchPlus /></span>
       </Link>
       {onSearch ? (

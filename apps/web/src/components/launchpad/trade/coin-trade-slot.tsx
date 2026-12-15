@@ -1,8 +1,7 @@
 import type { CoinActionSlots } from "../coin/CoinExecution";
-import { CurveTradeUnavailable } from "./CurveTradeRail";
+import { TradeUnavailableNotice } from "#web/components/blast-ui/blocks/coin/TradeUnavailableNotice.tsx";
 import { CoinTrade } from "./CoinTradeEntry";
 import type { TradeAvailability, TradeUnavailable } from "./server-availability";
-import { VenueTradeUnavailable } from "./VenueTradeRail";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 
 /** Why the venue rail cannot sign for `venue` here: the venue dispatch first, then the app's deployment. */
@@ -27,7 +26,8 @@ export function coinTradeActions(availability: TradeAvailability): CoinActionSlo
         return <CoinTrade />;
       }
       const unavailable = availability.status === "unavailable" ? availability : { status: "unavailable" as const, reason: "This venue is not supported." };
-      return context.venue === "blast_curve" ? <CurveTradeUnavailable reason={unavailable.reason} /> : <VenueTradeUnavailable reason={venueTradeReason(context.venue, unavailable)} />;
+      const reason = context.venue === "blast_curve" ? unavailable.reason : venueTradeReason(context.venue, unavailable);
+      return <TradeUnavailableNotice reason={reason} />;
     },
   };
 }

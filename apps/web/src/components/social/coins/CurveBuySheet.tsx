@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { StandaloneCurveTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
-import { CurveTradeUnavailable } from "#web/components/launchpad/trade/CurveTradeRail.tsx";
+import { TradeUnavailableNotice } from "#web/components/blast-ui/blocks/coin/TradeUnavailableNotice.tsx";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
@@ -81,7 +81,7 @@ export function CurveBuySheet({ request, setup, onGraduated }: Readonly<{
   const title = shown && coins[shown] ? `Trade $${coins[shown].symbol}` : "Trade";
   return <>
     <TradeSheet open={open} title={title} onClose={() => setOpen(false)} onClosed={closed}>
-      {availability.status === "available" ? <div ref={setPlacement} /> : <CurveTradeUnavailable reason={availability.reason} />}
+      {availability.status === "available" ? <div ref={setPlacement} /> : <TradeUnavailableNotice reason={availability.reason} />}
     </TradeSheet>
     {available ? mounted.map(([launchId, coin]) => (
       <CurveRail key={launchId} placement={launchId === shown ? placement : null}>
@@ -95,7 +95,7 @@ export function CurveBuySheet({ request, setup, onGraduated }: Readonly<{
           onInvalidate={keepHomeLive}
           onMigrated={() => graduated(launchId)}
           onHeldChange={value => heldChange(launchId, value)}
-          fallback={<CurveTradeUnavailable reason={MISMATCHED} />}
+          fallback={<TradeUnavailableNotice reason={MISMATCHED} />}
         />
       </CurveRail>
     )) : null}
