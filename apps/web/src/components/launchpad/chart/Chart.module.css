@@ -400,8 +400,9 @@
   min-inline-size: 44px;
   min-block-size: 44px;
 }
+.compactTools .phoneTraders:focus-visible { outline-offset: -3px; }
 .phoneTraders svg { width: 1.25rem; height: 1.25rem; }
-.phoneTraders[aria-pressed="true"] { color: var(--ink); background: var(--raised); }
+.phoneTraders[aria-pressed="true"], .phoneTraders[aria-expanded="true"], .phoneTraders[data-active] { color: var(--ink); background: var(--raised); }
 
 /* Pair the range control with the quote at wide widths. Keep the host at the
    full plot width so candle density is based on the actual drawing area. */

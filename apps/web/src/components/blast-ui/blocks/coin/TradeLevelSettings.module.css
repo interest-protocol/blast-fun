@@ -13,3 +13,26 @@
 .summary { flex-wrap: wrap; padding-block-end: .5rem; min-block-size: 2rem; }
 .summary strong { color: var(--ink); }
 .levelLoading { block-size: 1rem; inline-size: 100%; }
+
+.layer { z-index: 1100; }
+.panel {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(20rem, calc(100vw - 1.5rem));
+  max-block-size: min(var(--available-height, 90dvh), 90dvh);
+  padding: .75rem 1rem;
+  border-radius: var(--r-sm);
+}
+.head { display: flex; align-items: center; justify-content: space-between; margin-block-end: .5rem; }
+.head h2 { margin: 0; font-size: 1rem; font-weight: 650; }
+.controls {
+  margin: -.25rem;
+  padding: .25rem;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.controls + button { flex-shrink: 0; }
+.controls .choice span { color: var(--ink-2); }

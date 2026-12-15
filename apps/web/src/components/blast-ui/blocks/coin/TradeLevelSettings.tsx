@@ -1,5 +1,12 @@
 "use client";
 
+import { useRef } from "react";
+import { PeopleIcon } from "../../Icons.tsx";
+import { IconButton } from "../../kit/IconButton.tsx";
+import { KitButton } from "../../kit/KitButton.tsx";
+import { KitPopover, KitPopoverTrigger, KitPopoverClose } from "../../kit/KitPopover.tsx";
+import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader, KitSheetClose } from "../../kit/KitSheet.tsx";
+import { Popover, PopoverSurface } from "../../Popover.tsx";
 import { Switch } from "../../kit/Switch.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
 import styles from "./TradeLevelSettings.module.css";
@@ -39,14 +46,46 @@ function Traders({ groups }: { groups: Groups }) {
   </>;
 }
 
-/** Same controls in the desktop chart menu and phone sheet. */
-export function TradeLevelSettings({ on, toggle, result, pending, groups }: Toggle & Readonly<{
-  result: Summary | null; pending: boolean; groups?: Groups | null;
-}>) {
+type Levels = Toggle & Readonly<{ result: Summary | null; pending: boolean; groups?: Groups | null }>;
+
+/** Trade averages and markers in the Traders popover and phone sheet. */
+export function TradeLevelSettings({ on, toggle, result, pending, groups }: Levels) {
   return <div className={styles.tradeLevels}>
     {groups && <Traders groups={groups} />}
     <Choice title="Large trades" setting={{ on, toggle }} hint="Top 10% per side · Min. 2" />
     {on && <SummaryRow levels={result?.levels ?? []} loading={pending} ready={!!result} />}
     {on && result && <span>Last {result.sample} trades</span>}
   </div>;
+}
+
+/** One panel for wallet bubbles, execution levels and fills. Opening it never changes the chart. */
+export function TradersMenu({ phone, className, dev, wallets, levels, allVenues }: Readonly<{
+  phone: boolean; allVenues?: boolean; className?: string; dev?: Toggle; wallets: Toggle; levels: Levels | null;
+}>) {
+  const panel = useRef<HTMLDivElement>(null);
+  const active = wallets.on || levels?.on || levels?.groups?.smart.on || levels?.groups?.top.on;
+  const trigger = <IconButton size="lg" className={className} aria-label={allVenues ? "Traders, all venues" : "Traders"} title="Traders" data-active={active || undefined}>
+    <PeopleIcon />
+  </IconButton>;
+  const controls = <div className={styles.controls}>
+    {dev && <Choice title="Dev" hint="Creator buys and sells" setting={dev} />}
+    <Choice title="Trader bubbles" hint={allVenues ? "Wallets across all venues" : "Wallets on each candle"} setting={wallets} />
+    {levels && <TradeLevelSettings {...levels} />}
+  </div>;
+  if (phone) return <KitSheet>
+    <KitSheetTrigger render={trigger} />
+    <KitSheetPopup>
+      <KitSheetHeader title="Traders" />
+      {controls}
+      <KitSheetClose render={<KitButton block size="lg" variant="primary">Done</KitButton>} />
+    </KitSheetPopup>
+  </KitSheet>;
+  return <KitPopover>
+    <KitPopoverTrigger render={trigger} />
+    <PopoverSurface positioner={{ align: "end", sideOffset: 8, collisionPadding: 12, className: styles.layer }}
+      popup={{ className: styles.panel, ref: panel, initialFocus: panel }}>
+      <div className={styles.head}><Popover.Title>Traders</Popover.Title><KitPopoverClose /></div>
+      {controls}
+    </PopoverSurface>
+  </KitPopover>;
 }

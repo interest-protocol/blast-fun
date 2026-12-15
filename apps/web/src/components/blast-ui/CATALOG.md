@@ -896,7 +896,7 @@ The market cap stays in USD.
 
 [blocks/coin/TradeLevelSettings.tsx](blocks/coin/TradeLevelSettings.tsx) · examples [blocks/coin/TradeLevelSettings.example.tsx](blocks/coin/TradeLevelSettings.example.tsx) · `/dev/ui#blocks/coin/TradeLevelSettings`
 
-Same controls in the desktop chart menu and phone sheet.
+Trade averages and markers in the Traders popover and phone sheet.
 
 | Example | Title | Frame |
 | --- | --- | --- |

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { ChartCoin, CreatorMarks } from "./chart-coin.ts";
+import { ChartCoin, CreatorMarks, ShowDevTrades } from "./chart-coin.ts";
 import Link from "next/link";
 import type { Chart } from "klinecharts";
 import type { BaseUIEvent } from "@base-ui/react/types";
@@ -100,19 +100,20 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const deployer = useLaunchWallet();
   const coin = useContext(ChartCoin);
   const launch = coinTrades === null && deployer ? coin : null;
-  const history = useCreatorHistory(launch);
+  const showDev = useContext(ShowDevTrades);
+  const history = useCreatorHistory(showDev ? launch : null);
   const account = useContext(SocialAccountContext)?.account ?? null;
   const walletKey = account?.wallets.map((wallet) => wallet.address.toLowerCase()).join(",") ?? "";
   const own = useMemo(() => new Set(walletKey ? walletKey.split(",") : []), [walletKey]);
   const callsign = account?.callsign;
-  const recent = useMemo(() => (enabled || launch) && coinTrades === null
-    ? personTrades(activity, deployer, quoteDecimals, quoteUsd) : [], [activity, deployer, quoteDecimals, quoteUsd, enabled, launch, coinTrades]);
+  const recent = useMemo(() => (enabled || (showDev && launch)) && coinTrades === null
+    ? personTrades(activity, deployer, quoteDecimals, quoteUsd) : [], [activity, deployer, quoteDecimals, quoteUsd, enabled, showDev, launch, coinTrades]);
   const kept = useContext(CreatorMarks);
   const trades = useMemo(() => {
-    if (!enabled && !launch) return null;
+    if (!enabled && !(showDev && launch)) return null;
     const merged = coinTrades ?? includeCreatorTrades(recent, history?.trades, deployer, kept);
-    return visibleTrades(merged, enabled);
-  }, [enabled, launch, coinTrades, recent, deployer, history, kept]);
+    return visibleTrades(merged, enabled, showDev);
+  }, [enabled, showDev, launch, coinTrades, recent, deployer, history, kept]);
   return useMemo(() => trades ? barPeople(trades, bars, own, callsign, interval) : NO_PEOPLE, [trades, bars, own, callsign, interval]);
 }
 
