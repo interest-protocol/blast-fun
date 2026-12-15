@@ -607,6 +607,7 @@ A popover (Wallet, Sound, Filters): non-modal, closes on outside press and Escap
 | Example | Title | Frame |
 | --- | --- | --- |
 | `popover-panel` | Anchored controls | desktop |
+| `popover-beside` | Controls beside the trigger | desktop |
 | `popover-note` | Value explanation | both |
 | `menu-account` | Account menu | desktop |
 
@@ -1062,6 +1063,7 @@ Trade averages and markers in the Traders popover and phone sheet.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-levels` | Traders and info guide | both |
+| `coin-levels-off` | Choose a group to show markers | both |
 | `coin-levels-sparse` | Trader guide with buys only | both |
 
 ### TradeUnavailableNotice

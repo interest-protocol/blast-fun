@@ -101,13 +101,11 @@ export function registerLevelStudy() {
         if ((bar.volume ?? 0) > 0) positions.set(bar.timestamp, x);
         visible.push({ x, high: yAxis.convertToPixel(bar.high), low: yAxis.convertToPixel(bar.low) });
       }
-      const marks = traderMarks(levels, interval, positions, price => yAxis.convertToPixel(price), bottom);
+      const marks = traderMarks(levels, interval, positions, price => yAxis.convertToPixel(price), bottom, bounding.width);
       ctx.save();
       paintLines(ctx, labels, bounding.width, colors);
       const compact = bounding.width < 460;
-      const lastX = visible.at(-1)?.x;
-      const available = marks.filter(mark => mark.x > 6 && mark.x < bounding.width - 8 && mark.x !== lastX);
-      paintMarks(ctx, spacedMarks(available, compact ? 14 : 24), colors);
+      paintMarks(ctx, spacedMarks(marks, compact ? 14 : 24), colors);
       ctx.font = "600 12px " + colors.family;
       ctx.textBaseline = "middle";
       let budget = compact ? 2 : 6;

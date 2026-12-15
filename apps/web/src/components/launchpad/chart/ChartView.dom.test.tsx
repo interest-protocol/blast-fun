@@ -503,6 +503,8 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
   const preference = "blast.coin-chart.dev-trades";
+  const switches = ["trader-marks", "average-levels", "smart-money", "top-traders", "large-trades"];
+  for (const key of ["trader-marks", "average-levels"]) window.localStorage.setItem("blast.coin-chart." + key, "off");
   try {
     const render = (loading: boolean) => act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
       <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}>
@@ -543,6 +545,34 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     assert.equal(panel.querySelector('[role="switch"]'), null);
     await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
     assert.equal(panel.querySelector('[aria-label="Developer"]')?.getAttribute("aria-checked"), "false");
+    const choice = (name: string) => panel.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
+    const enabled = (name: string) => choice(name).getAttribute("aria-checked") === "true";
+    const toggle = (name: string) => act(async () => choice(name).click());
+    const marks = "Trade markers";
+    const lines = "Average entry & exit";
+    const bubbles = enabled("Wallet bubbles");
+    assert.ok(enabled(marks), "recover selected groups saved without a display");
+    await toggle(lines);
+    assert.equal(window.localStorage.getItem("blast.coin-chart.trader-marks"), "on", "a reload preserves both displays");
+    await toggle(lines);
+    for (const group of ["Smart Money", "Top Traders", "Large trades"]) {
+      await toggle(marks);
+      assert.ok(!enabled(marks) && !enabled(group));
+      await toggle(group);
+      assert.ok(enabled(group) && enabled(marks), group);
+      assert.equal(enabled("Wallet bubbles"), bubbles);
+      assert.equal(panel.querySelector('[role="status"]'), null, "summaries stay in the guide");
+    }
+    await toggle(lines);
+    await toggle(marks);
+    assert.ok(enabled("Large trades") && enabled(lines) && !enabled(marks));
+    await toggle("Top Traders");
+    assert.ok(enabled("Top Traders") && !enabled(marks), "honor averages only");
+    await toggle(lines);
+    assert.ok(!enabled("Top Traders") && !enabled("Large trades"));
+    await toggle(marks);
+    assert.ok(enabled("Top Traders") && enabled("Large trades") && !enabled("Smart Money"), "restore just the paused filters");
+    assert.equal(enabled("Developer"), false);
     const done = [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
     await act(async () => done.click());
     assert.equal(traders.getAttribute("aria-expanded"), "false");
@@ -550,6 +580,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     await act(async () => root.unmount());
     container.remove();
     window.localStorage.removeItem(preference);
+    for (const key of switches) window.localStorage.removeItem("blast.coin-chart." + key);
   }
 });
 

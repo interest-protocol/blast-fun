@@ -5,13 +5,13 @@ type Mark = { x: number; y: number; side: TradeLevel["side"]; smart: boolean; to
 
 /** Only attach a fill to its own candle. A compressed gap must never shift a marker to the next trade. */
 export function traderMarks(levels: readonly TradeLevel[], interval: CandleInterval, positions: Map<number, number>,
-  pixel: (value: number) => number, bottom: number) {
+  pixel: (value: number) => number, bottom: number, width: number) {
   const marks = new Map<string, Mark>();
   for (const level of levels) {
     for (const fill of level.marks ?? []) {
       const x = positions.get(candleBucketStart(interval, fill.timestampMs));
       const y = pixel(fill.value);
-      if (x === undefined || y < 36 || y > bottom - 6) continue;
+      if (x === undefined || x <= 6 || x >= width - 8 || y < 36 || y > bottom - 6) continue;
       const key = [x, Math.round(y / 8), level.side].join(":");
       const mark = marks.get(key) ?? { x, y, side: level.side, smart: false, top: false };
       applyFocus(mark, level, marks.has(key));

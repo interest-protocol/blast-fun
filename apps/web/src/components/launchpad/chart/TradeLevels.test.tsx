@@ -164,8 +164,16 @@ test("profitable groups share the candle valuation and follow the selected venue
   const labels = levelLabels(merged, () => 10, 300);
   assert.equal(labels.length, 1);
   assert.equal(labels[0].both, true);
-  const marks = traderMarks(merged, "1m", new Map([[120000, 77]]), value => value * 40, 300);
+  const marks = traderMarks(merged, "1m", new Map([[120000, 77]]), value => value * 40, 300, 240);
   assert.deepEqual(marks, [{ x: 77, y: 120, side: "buy", smart: true, top: true }]);
+});
+
+test("the newest visible candle keeps its only matching trade while clipped and missing candles stay empty", () => {
+  const trade = { side: "buy" as const, label: "buy", count: 1, value: 42, marks: [{ value: 42, timestampMs: 120001 }] };
+  const draw = (x: number) => traderMarks([trade], "1m", new Map([[60000, 50], [120000, x]]), v => v, 160, 320);
+  assert.deepEqual(draw(310).map(({ x, y }) => [x, y]), [[310, 42]]);
+  assert.deepEqual(draw(319), []);
+  assert.deepEqual(traderMarks([trade], "1m", new Map([[60000, 50]]), v => v, 160, 320), []);
 });
 
 test("short plots retain all lines and distinguish opposite trades at the same price", () => {
@@ -176,7 +184,7 @@ test("short plots retain all lines and distinguish opposite trades at the same p
     assert.ok(labels.some(l => l.center > 0) && labels.every(l => l.center <= height - 11));
   }
   const trade = { ...levels[0], group: "Smart" as const, marks: [{ value: 42, timestampMs: 120001 }] };
-  const pair = traderMarks([trade, { ...trade, side: "sell" }], "1m", new Map([[60000, 18], [120000, 20], [180000, 22]]), v => v, 79);
+  const pair = traderMarks([trade, { ...trade, side: "sell" }], "1m", new Map([[60000, 18], [120000, 20], [180000, 22]]), v => v, 79, 320);
   assert.deepEqual(pair.map(m => [m.x, m.y, m.split]), [[20, 42, true], [20, 42, true]]);
 });
 

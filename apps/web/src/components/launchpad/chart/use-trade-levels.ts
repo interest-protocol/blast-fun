@@ -29,7 +29,6 @@ export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket
   expected: ExpectedDeployment | null;
 }>) {
   const { quoteUsd, quoteDecimals, memeDecimals, marketCap } = market;
-  const groups = useTraderGroups(pool && coin ? coin : null, market);
   const saved = useChartPreference("large-trades");
   const [focus, setFocus] = useState<string | null>(null);
   const savedAverages = useChartPreference("average-levels");
@@ -38,9 +37,14 @@ export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket
   const legacySmart = useChartPreference("smart-money");
   const legacyTop = useChartPreference("top-traders");
   const migrated = savedAverages === "" && [saved, legacySmart, legacyTop].includes("on");
+  // Older charts could save selected filters with both outputs off. Recover their markers.
+  const selected = saved === "on" || legacySmart !== "off" || legacyTop !== "off";
+  const restore = selected && !migrated && savedAverages !== "on";
+  const groups = useTraderGroups(pool && coin ? coin : null, market, restore);
   const averages = {
-    on: show ?? (savedAverages === "on" || migrated),
+    on: show ?? (savedAverages === "on" || migrated || (!groups && saved === "on")),
     toggle(value: boolean) {
+      if (value && restore && groups?.marks.on) saveChartPreference("trader-marks", "on");
       setShow(value);
       saveChartPreference("average-levels", value ? "on" : "off");
     },

@@ -5,11 +5,11 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { saveChartPreference, useChartPreference } from "./chart-preferences.ts";
 import { traderLevels, type TraderMarket } from "./trader-groups.ts";
 
-function useSwitch(key: "smart-money" | "top-traders" | "trader-marks") {
+function useSwitch(key: "smart-money" | "top-traders" | "trader-marks", restore = false) {
   const saved = useChartPreference(key);
   const [picked, set] = useState<boolean>();
   return {
-    on: picked ?? saved !== "off",
+    on: picked ?? (restore || saved !== "off"),
     toggle(value: boolean) {
       set(value);
       saveChartPreference(key, value ? "on" : "off");
@@ -28,10 +28,10 @@ async function readGroups(coin: string, signal: AbortSignal) {
 }
 
 /** One cached read across both switches. Ranking depends on the ledger, not the current zoom. */
-export function useTraderGroups(coin: string | null, market: TraderMarket) {
+export function useTraderGroups(coin: string | null, market: TraderMarket, restoreMarkers: boolean) {
   const smart = useSwitch("smart-money");
   const top = useSwitch("top-traders");
-  const marks = useSwitch("trader-marks");
+  const marks = useSwitch("trader-marks", restoreMarkers);
   const enabled = !!coin && (smart.on || top.on);
   const query = useQuery({
     queryKey: ["coin-trader-groups", coin],
