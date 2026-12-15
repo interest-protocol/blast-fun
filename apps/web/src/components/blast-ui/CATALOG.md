@@ -2000,8 +2000,9 @@ Export only public facts.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `vesting-coins-loading` | Loading locked coins | both |
-| `vesting-coins` | Locked by coin | both |
-| `vesting-coins-partial` | Loaded amounts only | both |
+| `vesting-coins` | Locked schedules | both |
+| `vesting-coins-partial` | First two loaded locks | both |
+| `vesting-multiple-locks` | Same coin, different schedules | both |
 | `vesting-one-coin` | One lock | both |
 
 ### VestingChart
@@ -2029,6 +2030,7 @@ Export only public facts.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `vesting-explore` | Explore schedules | both |
+| `vesting-explore-names` | Public names and self lock | both |
 | `vesting-explore-claim` | Explore as recipient | both |
 | `vesting-shield` | Irrevocable | both |
 | `vesting-receiving` | Available to claim | both |
