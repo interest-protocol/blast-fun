@@ -17,6 +17,11 @@ export async function checkModalFocus(page, id) {
     assert.ok(onTop, 'The backdrop covers the active Profile tab');
     const home = page.locator('[data-shell-tabbar] [aria-label="Home"]');
     assert.equal(await home.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+    const launch = page.locator('[data-shell-tabbar] [data-header-launch]');
+    assert.deepEqual(await launch.evaluate(el => {
+      const { filter, opacity } = getComputedStyle(el);
+      return [filter, opacity];
+    }), ['none', '1'], 'Opening Profile should keep the bar in full color');
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'detached' });
     assert.equal(await face.evaluate(el => getComputedStyle(el).outlineStyle), 'none');

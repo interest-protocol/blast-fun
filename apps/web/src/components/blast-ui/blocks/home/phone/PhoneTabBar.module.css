@@ -42,8 +42,6 @@
   pointer-events: none;
 }
 
-[data-blast-ui] .bar:has(> [data-header-profile][aria-expanded="true"]) > :is(a, button):not([data-header-profile]) {
+[data-blast-ui] .bar:has(> [data-header-profile][aria-expanded="true"]) > .tab[aria-current="page"] {
   background: transparent;
-  filter: saturate(25%);
-  opacity: 0.6;
 }
