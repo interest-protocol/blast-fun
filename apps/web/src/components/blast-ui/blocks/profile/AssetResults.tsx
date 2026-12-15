@@ -14,9 +14,11 @@ import styles from "./Profile.module.css";
 
 const FILTERS = [{ value: "all", label: "All" }, { value: "open", label: "Open" }, { value: "closed", label: "Closed" }] as const;
 
-function positionStatus(asset: SocialPnl["assets"][number], complete: boolean) {
-  if (!complete || asset.basis_usd === null) return "";
-  return asset.tracked_balance === "0" ? "Closed" : "Open";
+function positionStatus(asset: SocialPnl["assets"][number]) {
+  // A tracked amount is capped at the current holding. A zero needs a reconciled
+  // coin before it proves an exit, even if another coin has missing history.
+  if (asset.tracked_balance !== "0") return "Open";
+  return asset.unrealized_usd === "0.00" ? "Closed" : "";
 }
 
 function resultFigure(label: string, value: string | null) {
@@ -28,7 +30,7 @@ function resultFigure(label: string, value: string | null) {
 export function AssetResults({ assets, complete, owner }: Readonly<{ owner?: string; assets: SocialPnl["assets"]; complete: boolean }>) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>("all");
   const [open, setOpen] = useState(false);
-  const rows = assets.filter(asset => filter === "all" || positionStatus(asset, complete).toLowerCase() === filter);
+  const rows = assets.filter(asset => filter === "all" || positionStatus(asset).toLowerCase() === filter);
   return <details className={styles.results} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>PnL by coin</summary>
     {open ? <>
@@ -38,7 +40,7 @@ export function AssetResults({ assets, complete, owner }: Readonly<{ owner?: str
       </div>
       {!rows.length ? <div className={styles.profilePair}>No matching trades.</div> : null}
       {rows.map(asset => <div className={styles.assetRow} key={asset.coin_type}>
-        <Link className={styles.assetName} href={asset.launch_id ? coinPagePath(asset.coin_type) : presalePath(asset.presale_id!)}><b>{asset.symbol}</b><span>{positionStatus(asset, complete)}</span></Link>
+        <Link className={styles.assetName} href={asset.launch_id ? coinPagePath(asset.coin_type) : presalePath(asset.presale_id!)}><b>{asset.symbol}</b><span>{positionStatus(asset)}</span></Link>
         {resultFigure("Realized", asset.realized_usd)}
         {resultFigure("Unrealized", asset.unrealized_usd)}
         {resultFigure("Total", asset.total_usd)}
