@@ -79,6 +79,7 @@
 /* The spoken sentence rides with each row for a screen reader; the eye reads the short figure. */
 .said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+.holdersEnd { block-size: 1px; }
 .historyEnd {
   position: sticky; bottom: 0; z-index: 1; background: var(--bg); text-align: center;
   box-shadow: 0 -.5rem .75rem var(--bg);

@@ -71,7 +71,7 @@ for (const frame of ["phone", "desktop"] as const) {
   });
 }
 
-test("holders page to the last rank, keep scroll and copy the full address", async t => {
+test("holders scroll to the last rank automatically, keep position and copy the full address", async t => {
   const { page, context } = await openHome(t, { frame: "phone", path });
   const holders = page.locator('[data-activity-panel="holders"]');
   await page.getByRole("button", { name: /^Show [0-9]+ holders/ }).click();
@@ -86,19 +86,38 @@ test("holders page to the last rank, keep scroll and copy the full address", asy
   const count = (await stub.state()).coins.find(coin => coin.symbol === "AUG")!.holders;
   for (let loaded = 50; loaded < count; loaded += 50) {
     const rank = Math.min(loaded + 50, count);
-    if (loaded === 50) {
-      await holders.getByRole("button", { name: "Show more", exact: true }).click();
-      assert.ok(await holders.evaluate(e => e.scrollTop > 0));
-    }
-    else await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
+    assert.equal(await holders.getByRole("button", { name: "Show more", exact: true }).count(), 0);
+    await holders.evaluate(e => { e.scrollTop = e.scrollHeight - e.clientHeight - 80; });
     await rows.nth(rank - 1).waitFor({ state: "attached" });
   }
+  assert.equal(await holders.getByRole("button", { name: "Show more", exact: true }).count(), 0);
   assert.equal(await rows.count(), count);
   assert.equal(await rows.evaluateAll(items => new Set(items.map(item => item.getAttribute("data-stat"))).size), count);
   const scroll = await holders.evaluate(e => e.scrollTop);
   await page.getByRole("tab", { name: /^Trades/ }).click();
   await page.getByRole("tab", { name: /^Holders/ }).click();
   assert.equal(await holders.evaluate(e => e.scrollTop), scroll);
+});
+
+test("failed holder pagination offers retry at the bottom and keeps the previous ranks", async t => {
+  const { page } = await openHome(t, { frame: "desktop", path });
+  const holders = page.locator('[data-activity-panel="holders"]');
+  const rows = holders.locator("tr[data-stat]");
+  await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.get("after_rank") === "50",
+    route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await page.getByRole("tab", { name: /^Holders/ }).click();
+  await rows.nth(49).waitFor({ state: "attached" });
+  await holders.evaluate(e => { e.scrollTop = e.scrollHeight - e.clientHeight - 80; });
+  const retry = holders.getByRole("button", { name: "Retry", exact: true });
+  await retry.waitFor();
+  const panel = await holders.boundingBox();
+  const button = await retry.boundingBox();
+  assert.ok(panel && button && button.y >= panel.y && button.y + button.height <= panel.y + panel.height + 1);
+  assert.equal(await rows.count(), 50);
+  assert.equal(await holders.getByText("Show more", { exact: true }).count(), 0);
+  await retry.click();
+  await rows.nth(99).waitFor({ state: "attached" });
+  assert.equal(await retry.count(), 0);
 });
 
 test("an open receipt pauses history loading and the timestamp links back to the exact trade", async t => {

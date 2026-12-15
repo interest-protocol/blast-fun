@@ -65,6 +65,7 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
     data: first.data && { ...first.data, holders }, isPending: first.isPending, isError: !!failed, supply, suiNames, observe,
     retry: failed && (() => void failed.refetch()),
     loadingMore: ranks.length > 1 && last.isPending,
+    moreFailed: ranks.length > 1 && failed === last && !last.data,
     next, more: next && next > ranks.at(-1)! && !failed ? () => setRanks(previous => previous.includes(next) ? previous : [...previous, next]) : undefined,
   };
 });
