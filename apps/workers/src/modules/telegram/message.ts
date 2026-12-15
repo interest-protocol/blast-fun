@@ -1,3 +1,4 @@
+import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { quantumCoins } from "./qsui.ts";
 import { coinUrl, details } from "./context.ts";
 import { priority, type Post, type Trade } from "./events.ts";
@@ -73,6 +74,13 @@ function headline(post: Post, name: string, single: boolean, qsui: boolean): str
   }
 }
 
+function largerBuy(best: Trade | undefined, trade: Trade | undefined, qsui: boolean) {
+  if (qsui && trade?.side === "buy" && trade.usd) {
+    return compareDecimal(trade.usd, best?.usd ?? "0") > 0 ? trade : best;
+  }
+  return (trade?.buyUsd ?? 0) > (best?.buyUsd ?? 0) ? trade : best;
+}
+
 function recap(posts: Post[], label: (post: Post) => string, qsui: boolean): string {
   const lines: string[] = [];
   const coins = [...new Set(posts.map((post) => post.launch))];
@@ -88,8 +96,7 @@ function recap(posts: Post[], label: (post: Post) => string, qsui: boolean): str
       const noun = side === "fill" ? "opening fill" : side;
       return [`${side === "buy" ? "🟢" : "⚡"} ${trades.length} ${noun}${trades.length === 1 ? "" : "s"}${total ? " · " + total : ""}`];
     });
-    const largest = group.reduce<Trade | undefined>((best, { trade }) =>
-      (trade?.buyUsd ?? 0) > (best?.buyUsd ?? 0) ? trade : best, undefined);
+    const largest = group.reduce<Trade | undefined>((best, { trade }) => largerBuy(best, trade, qsui), undefined);
     const burst = buyBurst(largest, qsui);
     const highlight = burst && largest ? `\n${burst}${qsui ? "Largest" : "Large"} buy · <b>${amount(largest) || "confirmed"}</b>` : "";
     lines.push(`<b>${label(group[0])}</b>\n${counts.join("\n")}${highlight}`);

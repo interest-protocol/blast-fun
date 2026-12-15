@@ -527,6 +527,13 @@ test("spinning QSUI coins reflect one purchase, stay bounded and leave other fee
   const recap = message([purchase("17"), purchase("20")], now, "", true).text;
   assert.equal(count(recap), 20);
   assert.match(recap, /Largest buy/);
+  const small = purchase("1.01");
+  const bigger = purchase("1.99");
+  small.trade!.amount = "1010000000";
+  bigger.trade!.amount = "1990000000";
+  for (const posts of [[small, bigger], [bigger, small]]) {
+    assert.match(message(posts, now, "", true).text, /Largest buy · <b>1.99 SUI/);
+  }
   const level = { ...purchase("10"), kind: "level" as const, level: 6000 };
   assert.equal(count(message([level], now, "", true).text), 10);
   assert.equal(count(message([{ ...level, trade: undefined }], now, "", true).text), 0);
