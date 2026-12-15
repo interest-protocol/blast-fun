@@ -1,4 +1,5 @@
 import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
+import { exactDecimal, exactText, unitsAt } from "@blast/core/web/exact-amount.ts";
 import { socialDigestSchema, socialRequestIdSchema } from "@blast/core/web/contracts/primitives.ts";
 import { z } from "zod";
 
@@ -10,7 +11,25 @@ const recoveryTarget = z.strictObject({
   address: aiAddress,
   walletId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
 });
-const offlineAuto = recoveryTarget.extend({
+const maxU64 = (1n << 64n) - 1n;
+const mist = z.string().regex(/^(0|[1-9][0-9]{0,19})$/).refine(
+  (value) => value.length < 20 || value <= maxU64.toString(),
+);
+const autoTerms = z.strictObject({
+  maxAmount: z.string().refine((text) => {
+    if (text.length > 21) return false;
+    const value = exactDecimal(text);
+    return !!value && value.n > 0n && value.scale <= 9 && exactText(value) === text &&
+      unitsAt(value, 9, "floor") <= maxU64;
+  }),
+  maxFeeBps: z.int().positive().max(10_000),
+  slippageBps: z.int().positive().max(1_000),
+  gasBudgetMist: mist.refine((value) => value !== "0"),
+});
+// Only an absent terms object selects the legacy grant. Never accept retired flat amount fields.
+const offlineAuto = z.strictObject({
+  ...recoveryTarget.shape,
+  terms: autoTerms.optional(),
   coinType: z.string().max(512).regex(COIN_TYPE),
   signerId: recoveryTarget.shape.walletId,
   policyId: recoveryTarget.shape.walletId,
@@ -21,9 +40,7 @@ const offlineAuto = recoveryTarget.extend({
 const aiWallet = z.object({
   address: aiAddress,
   network: z.literal("sui:mainnet"),
-  balanceMist: z.string().regex(/^(0|[1-9][0-9]{0,19})$/).refine(
-    (amount) => amount.length < 20 || amount <= "18446744073709551615",
-  ).nullable(),
+  balanceMist: mist.nullable(),
   depositEnabled: z.boolean(),
   tradingEnabled: z.literal(false),
 });

@@ -62,6 +62,8 @@ type OwnerBuyControls = Readonly<{
 }>;
 
 type AutoControls = Readonly<{
+  approval?: string;
+  terms?: Readonly<{ maxAmount: string; maxFeeBps: number; slippageBps: number; gasBudgetMist: string }>;
   coinType: string;
   address: string;
   expiresAtMs: number;
@@ -258,8 +260,48 @@ function AIWallet({ account, ...controls }: WalletControls & { account: LinkedAc
   );
 }
 
-function AutoSwap({ coinType, address, expiresAtMs, enabled, revokeOnly, signer, busy, onChange, onRefresh }:
-  AutoControls & Pick<TelegramPanelProps, "busy" | "signer">) {
+function SwapTerms({ terms, coinType }: Pick<AutoControls, "terms" | "coinType">) {
+  const symbol = coinType.split("::").at(-1);
+  if (!terms) {
+    return (
+      <>
+        <p>After setup, one new <strong>swap</strong> message buys {symbol} for <strong>0.001 SUI</strong> in your private chat. No website approval.</p>
+        <div className={styles.row}><span>Slippage 0.5%</span><span>Gas up to 0.05 SUI</span></div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className={styles.row}><strong>Up to {terms.maxAmount} SUI</strong><span>One {symbol} order</span></div>
+      <p>Blast swaps exactly the amount you type in your private chat. No website approval.</p>
+      <div className={styles.deposit}>Telegram command<code>swap &lt;amount&gt; SUI to {symbol}</code></div>
+      <div className={styles.row}><span>Fee included</span><strong>Up to {bpsPercent(terms.maxFeeBps)}</strong></div>
+      <div className={styles.row}><span>Max slippage</span><strong>{bpsPercent(terms.slippageBps)}</strong></div>
+      <div className={styles.row}><span>Gas extra</span><strong>Up to {atomsGrouped(terms.gasBudgetMist, 9)} SUI</strong></div>
+    </>
+  );
+}
+
+type SignerControls = AutoControls & Pick<TelegramPanelProps, "busy" | "signer">;
+
+function SignerAction({ approval, terms, enabled, signer, busy, onChange, onRefresh, unavailable }:
+  SignerControls & { unavailable: boolean }) {
+  if (signer === "uncertain") {
+    return <KitButton block size="lg" disabled={busy || !onRefresh} onClick={onRefresh}>Check signer status</KitButton>;
+  }
+  const enableLabel = terms ? "Enable Auto · " + terms.maxAmount + " SUI max" : "Enable one swap";
+  return (
+    <KitButton
+      block wrap size="xl" variant={enabled ? "default" : "primary"} loading={signer === "pending"}
+      loadingLabel="Checking signer" disabled={busy || !onChange || (!enabled && unavailable)}
+      data-telegram-signer={enabled ? "remove" : "enable"} data-telegram-approval={approval}
+      onClick={(event) => onChange?.(event.nativeEvent)}
+    >{enabled ? "Remove signer" : enableLabel}</KitButton>
+  );
+}
+
+function AutoSwap(props: SignerControls) {
+  const { terms, coinType, address, expiresAtMs, revokeOnly } = props;
   const [expired, setExpired] = useState(() => Date.now() >= expiresAtMs);
   useEffect(() => {
     if (expired) return;
@@ -274,30 +316,20 @@ function AutoSwap({ coinType, address, expiresAtMs, enabled, revokeOnly, signer,
     return () => clearTimeout(timer);
   }, [expired, expiresAtMs]);
   const expiry = new Date(expiresAtMs).toISOString();
-  const unavailable = expired || revokeOnly;
+  const unavailable = expired || revokeOnly === true;
   return (
     <section className={styles.recovery} aria-label="Telegram signer">
       <strong>Telegram swap · Sui mainnet</strong>
       <div className={styles.deposit}>AI wallet<code>{address}</code></div>
       {unavailable ? <p>Swaps unavailable.</p> : (
         <>
-          <p>After setup, one new <strong>swap</strong> message buys {coinType.split("::").at(-1)} for <strong>0.001 SUI</strong> in your private chat. No website approval.</p>
+          <SwapTerms terms={terms} coinType={coinType} />
           <details className={styles.deposit}><summary>Coin type</summary><code>{coinType}</code></details>
-          <div className={styles.row}><span>Slippage 0.5%</span><span>Gas up to 0.05 SUI</span></div>
         </>
       )}
       <p>{expired ? "Expired" : "Expires"} <time dateTime={expiry}>{expiry.slice(0, 19).replace("T", " ")} UTC</time></p>
       <p>Blast limits the trade. Privy restricts direct transfers and expiry. <strong>A compromised signer could spend the full AI wallet.</strong></p>
-      {signer === "uncertain" ? (
-        <KitButton block size="lg" disabled={busy || !onRefresh} onClick={onRefresh}>Check signer status</KitButton>
-      ) : (
-        <KitButton
-          block size="xl" variant={enabled ? "default" : "primary"} loading={signer === "pending"}
-          loadingLabel="Checking signer" disabled={busy || !onChange || (!enabled && unavailable)}
-          data-telegram-signer={enabled ? "remove" : "enable"}
-          onClick={(event) => onChange?.(event.nativeEvent)}
-        >{enabled ? "Remove signer" : "Enable one swap"}</KitButton>
-      )}
+      <SignerAction {...props} unavailable={unavailable} />
     </section>
   );
 }

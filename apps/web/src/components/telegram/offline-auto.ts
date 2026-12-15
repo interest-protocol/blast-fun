@@ -1,10 +1,12 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import type { useUpdateWallet } from "@privy-io/react-auth";
 import type { PrivyRuntime } from "#web/components/auth/privy-session.ts";
 import { linkedAIAccount, type LinkStatus, telegramClient } from "./client.ts";
 import { linkedAiWallet } from "./sign-ai-buy.ts";
 
 export function autoOffer(status?: LinkStatus) {
-  if (!status?.offlineAuto) return;
+  if (!status?.offlineAuto || "amount" in status.offlineAuto || "maxAmount" in status.offlineAuto) return;
   const { offlineAuto: offer, offlineAutoRemoved: empty, aiWallet } = status;
   if (offer.address === status.address.toLowerCase() || empty === null) return;
   if (aiWallet && aiWallet.address !== offer.address) return;
@@ -13,6 +15,14 @@ export function autoOffer(status?: LinkStatus) {
   if (offer.revokeOnly) return offer.enabled ? offer : undefined;
   if (linkedAIAccount(status)?.wallet?.address !== offer.address) return;
   return offer;
+}
+
+// Bind the actual button to the full reviewed grant, including private IDs, without putting those IDs in the DOM.
+export function signerApproval(status?: LinkStatus) {
+  if (!status?.offlineAuto) return;
+  const { address, botUsername, grantId, telegramId, linked, aiWallet, offlineAuto } = status;
+  const reviewed = [address, botUsername, grantId, telegramId, linked, aiWallet?.address, offlineAuto];
+  return bytesToHex(sha256(utf8ToBytes(JSON.stringify(reviewed))));
 }
 
 type Offer = NonNullable<ReturnType<typeof autoOffer>>;
@@ -31,7 +41,9 @@ function sameAccount(previous: LinkStatus, next: LinkStatus) {
 function sameOffer(previous: Offer, next: Offer | undefined): next is Offer {
   return next?.walletId === previous.walletId && next.address === previous.address &&
     next.coinType === previous.coinType && next.signerId === previous.signerId && next.policyId === previous.policyId &&
-    next.expiresAtMs === previous.expiresAtMs;
+    next.expiresAtMs === previous.expiresAtMs && next.terms?.maxAmount === previous.terms?.maxAmount &&
+    next.terms?.maxFeeBps === previous.terms?.maxFeeBps && next.terms?.slippageBps === previous.terms?.slippageBps &&
+    next.terms?.gasBudgetMist === previous.terms?.gasBudgetMist;
 }
 
 function verifyWallets(user: PrivyRuntime["user"], userId: string, mainAddress: string, offer: Offer) {
@@ -60,8 +72,7 @@ export async function changeSigner(status: LinkStatus, signal: AbortSignal, sdk:
   const before = await api.status();
   const fresh = autoOffer(before);
   signal.throwIfAborted();
-  if (!sameAccount(status, before) || !sameOffer(offer, fresh) || fresh.enabled !== offer.enabled ||
-      fresh.revokeOnly !== offer.revokeOnly ||
+  if (!fresh || signerApproval(status) !== signerApproval(before) ||
       verifyWallets(sdk.user(), userId, before.address, fresh) !== primaryId ||
       (!fresh.enabled && Date.now() >= fresh.expiresAtMs)) throw Error("Approval changed");
 
