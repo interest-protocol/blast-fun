@@ -33,7 +33,7 @@ async function guarded<T>(read: () => Promise<T>): Promise<T | Readonly<{ kind: 
   }
 }
 
-export const FEE_PROBE_INTERVAL_MS = 5 * 60_000;
+const FEE_PROBE_INTERVAL_MS = 5 * 60_000;
 
 /** Only the capability is shared. Each cursor and launch still gets its own validated read. */
 export function createActivityReader(launchId: string, now = Date.now, fees = { retryAt: 0 }) {
@@ -48,7 +48,8 @@ export function createActivityReader(launchId: string, now = Date.now, fees = { 
         if (read.status !== "unavailable" && read.data.kind !== "refused") fees.retryAt = now() + FEE_PROBE_INTERVAL_MS;
       }
       const result = outcome(read, (page) => ({ rows: page.activity, next: page.nextCursor }));
-      return result.kind === "rows" && now() < fees.retryAt ? { ...result, feesUnavailable: true } : result;
+      const feeRetryMs = fees.retryAt - now();
+      return result.kind === "rows" && feeRetryMs > 0 ? { ...result, feeRetryMs } : result;
     });
 }
 

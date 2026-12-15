@@ -11,7 +11,7 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 
 /** What one page read amounts to. */
 export type PageOutcome<Row> =
-  | Readonly<{ kind: "rows"; feesUnavailable?: true; rows: readonly Row[]; next: string | null; provenance: Provenance; lagging: boolean }>
+  | Readonly<{ kind: "rows"; feeRetryMs?: number; rows: readonly Row[]; next: string | null; provenance: Provenance; lagging: boolean }>
   | Readonly<{ kind: "failed"; reason: string }>;
 
 /** The rows loaded so far, newest first, and where the next page starts. */

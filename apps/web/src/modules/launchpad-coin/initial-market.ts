@@ -150,7 +150,8 @@ async function sharedRead(path: string, ingress: Headers): Promise<{ body: strin
     }));
     if (response.status === 400 && path.includes("/activity?") && path.includes("trade_fees=true")) {
       const body = await boundedPageText(new Response(response.body), 4096, "Invalid market error");
-      if (JSON.parse(body)?.error?.code === "invalid_parameter") throw new UnsupportedActivityQuery(body);
+      const refusal = JSON.parse(body);
+      if (refusal?.error?.code === "invalid_parameter") throw new UnsupportedActivityQuery(body);
       throw new Error("Initial market read unavailable");
     }
     return boundedPageText(response, MAX_MARKET_BYTES, "Initial market read unavailable");
