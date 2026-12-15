@@ -31,6 +31,7 @@ type HandlerOptions = Readonly<{
   answerCallbackQuery?: (queryId: string, text?: string) => Promise<void>;
   sendMessageDraft?: SendMessageDraft;
   onDeliveryError?: () => void;
+  disconnectedText?: string;
 }>;
 
 export { telegramTransport } from "./bot-transport.ts";
@@ -146,7 +147,7 @@ async function current(
   );
 }
 
-async function disconnect(store: HandlerOptions["store"], sender: string, date: number) {
+async function disconnect({ store, disconnectedText }: HandlerOptions, sender: string, date: number) {
   // A stale wallet binding must stop reads without disabling revocation.
   const link = await store.bySenderForRevocation(sender);
   if (!link) {
@@ -155,7 +156,7 @@ async function disconnect(store: HandlerOptions["store"], sender: string, date: 
   if (date < Math.floor(link.linkedAtMs / 1000)) {
     return null;
   }
-  return (await store.revoke(link.grantId)) ? "Disconnected. Connect again on Blast." : reconnect;
+  return (await store.revoke(link.grantId)) ? (disconnectedText ?? "Disconnected. Connect again on Blast.") : reconnect;
 }
 
 async function manualReply(options: HandlerOptions, input: Input): Promise<BotReply | null> {
@@ -208,7 +209,7 @@ async function replyFor(options: HandlerOptions, input: Input): Promise<BotReply
     return { text: await pairingCode(options.store, sender, text.slice(7), date) };
   }
   if (text === "/disconnect") {
-    const result = await disconnect(options.store, sender, date);
+    const result = await disconnect(options, sender, date);
     return result ? { text: result } : null;
   }
   if (options.manual || text !== "/balance") {
