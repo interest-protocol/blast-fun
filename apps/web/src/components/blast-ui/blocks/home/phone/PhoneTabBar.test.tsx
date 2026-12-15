@@ -32,7 +32,7 @@ test("the unavailable portfolio has an asterisk, a real zero does not", () => {
     const html = renderToString(<PhoneHeader accountState="signed-in" homeHref="/" wallet={{ value, today: null }} />);
     const button = new JSDOM(html).window.document.querySelector('button[aria-haspopup="dialog"]')!;
     assert.equal(button.textContent, value ?? "$0.00*");
-    assert.equal(button.getAttribute("aria-label"), value === null ? "Portfolio value unavailable. Open wallet." : "Portfolio $0.00.");
+    assert.equal(button.getAttribute("aria-label"), value === null ? "Portfolio value unavailable. $0.00* is a placeholder. Open wallet." : "Portfolio $0.00.");
   }
 });
 

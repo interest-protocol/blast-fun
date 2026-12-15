@@ -24,7 +24,7 @@ import { QuickBuy, type QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import { T3 } from "../../../motion-tokens.ts";
-import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
+import { UNAVAILABLE_AMOUNT_LABEL, UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
 import { blastUiRoot } from "../../../use-shell-prefs.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
@@ -162,7 +162,7 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
     if (loading) return <span aria-hidden="true" className={clsx("k-sk k-sk-visual", styles.pillSkeleton)} data-header-balance="loading" />;
     return (
       <HoverTip say={UNAVAILABLE_NOTE}>
-        <KitButton aria-label={`${UNAVAILABLE_NOTE} Open wallet.`} data-header-balance="unavailable" onClick={onWallet} size="sm" variant="line">{UNAVAILABLE_USD}*</KitButton>
+        <KitButton aria-label={`${UNAVAILABLE_AMOUNT_LABEL} Open wallet.`} data-header-balance="unavailable" onClick={onWallet} size="sm" variant="line">{UNAVAILABLE_USD}*</KitButton>
       </HoverTip>
     );
   }
@@ -249,7 +249,7 @@ function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
   const { hotkey } = portfolio;
   return {
     "aria-keyshortcuts": hotkey ? keyShortcuts(hotkey) : undefined,
-    "aria-label": `Portfolio ${balanceSaid(portfolio)} ${shown ? "Close" : "Open"} portfolio.`,
+    "aria-label": `${portfolio.total === null ? UNAVAILABLE_AMOUNT_LABEL : `Portfolio ${balanceSaid(portfolio)}`} ${shown ? "Close" : "Open"} portfolio.`,
   };
 }
 

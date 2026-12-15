@@ -100,7 +100,7 @@ test("an unavailable valuation keeps funding accessible and explains the marked 
     await act(async () => root.render(<DesktopBalance onWallet={() => { opened = true; }} portfolio={null} />));
     const pill = container.querySelector<HTMLButtonElement>('[data-header-balance="unavailable"]')!;
     assert.equal(pill.textContent, "$0.00*");
-    assert.equal(pill.getAttribute("aria-label"), "Portfolio value unavailable. Open wallet.");
+    assert.equal(pill.getAttribute("aria-label"), "Portfolio value unavailable. $0.00* is a placeholder. Open wallet.");
     await act(async () => pill.click());
     assert.ok(opened);
     await act(async () => root.render(<PortfolioWallet total={null} today={null} balances={[]} />));
