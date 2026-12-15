@@ -62,6 +62,7 @@ type OwnerBuyControls = Readonly<{
 }>;
 
 type AutoControls = Readonly<{
+  coinType: string;
   address: string;
   expiresAtMs: number;
   enabled: boolean;
@@ -257,7 +258,7 @@ function AIWallet({ account, ...controls }: WalletControls & { account: LinkedAc
   );
 }
 
-function AutoSwap({ address, expiresAtMs, enabled, revokeOnly, signer, busy, onChange, onRefresh }:
+function AutoSwap({ coinType, address, expiresAtMs, enabled, revokeOnly, signer, busy, onChange, onRefresh }:
   AutoControls & Pick<TelegramPanelProps, "busy" | "signer">) {
   const [expired, setExpired] = useState(() => Date.now() >= expiresAtMs);
   useEffect(() => {
@@ -280,7 +281,8 @@ function AutoSwap({ address, expiresAtMs, enabled, revokeOnly, signer, busy, onC
       <div className={styles.deposit}>AI wallet<code>{address}</code></div>
       {unavailable ? <p>Swaps unavailable.</p> : (
         <>
-          <p>After setup, one new <strong>swap</strong> message buys BLASTY for <strong>0.001 SUI</strong> in your private chat. No website approval.</p>
+          <p>After setup, one new <strong>swap</strong> message buys {coinType.split("::").at(-1)} for <strong>0.001 SUI</strong> in your private chat. No website approval.</p>
+          <details className={styles.deposit}><summary>Coin type</summary><code>{coinType}</code></details>
           <div className={styles.row}><span>Slippage 0.5%</span><span>Gas up to 0.05 SUI</span></div>
         </>
       )}

@@ -11,6 +11,7 @@ const recoveryTarget = z.strictObject({
   walletId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
 });
 const offlineAuto = recoveryTarget.extend({
+  coinType: z.string().max(512).regex(COIN_TYPE),
   signerId: recoveryTarget.shape.walletId,
   policyId: recoveryTarget.shape.walletId,
   expiresAtMs: z.int().positive().max(8_640_000_000_000_000),

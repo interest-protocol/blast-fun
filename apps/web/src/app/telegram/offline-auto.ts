@@ -30,7 +30,7 @@ function sameAccount(previous: LinkStatus, next: LinkStatus) {
 
 function sameOffer(previous: Offer, next: Offer | undefined): next is Offer {
   return next?.walletId === previous.walletId && next.address === previous.address &&
-    next.signerId === previous.signerId && next.policyId === previous.policyId &&
+    next.coinType === previous.coinType && next.signerId === previous.signerId && next.policyId === previous.policyId &&
     next.expiresAtMs === previous.expiresAtMs;
 }
 

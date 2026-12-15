@@ -10,7 +10,7 @@ const connected = { ...wallet, telegramId: account.telegramId, step: "linked" as
 const recover = () => {};
 const recovering = { ...connected, account: { ...account, wallet: { ...account.wallet, depositEnabled: false } }, onRecover: recover };
 // Presentation only. No Privy provider, session or action handlers in the catalog.
-const swap = { address: account.wallet.address, enabled: false, expiresAtMs: Date.UTC(2030, 0, 1, 12) };
+const swap = { coinType: "Example token", address: account.wallet.address, enabled: false, expiresAtMs: Date.UTC(2030, 0, 1, 12) };
 const attached = { ...swap, enabled: true };
 const swapPanel = { ...connected, account: recovering.account };
 const examples: KitExample[] = [

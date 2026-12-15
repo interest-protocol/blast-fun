@@ -379,7 +379,7 @@ function Pairing({ depositsEnabled, offlineAutoAllowed }: Readonly<{ depositsEna
       telegramId={telegramId}
       signer={state.signer}
       offlineAuto={offer ? {
-        address: offer.address, expiresAtMs: offer.expiresAtMs, enabled: offer.enabled,
+        address: offer.address, coinType: offer.coinType, expiresAtMs: offer.expiresAtMs, enabled: offer.enabled,
         revokeOnly: offer.revokeOnly, onChange: updateSigner, onRefresh: checkSigner,
       } : undefined}
       ownerBuy={canBuy ? {
