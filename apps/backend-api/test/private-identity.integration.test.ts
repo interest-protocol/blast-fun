@@ -88,8 +88,16 @@ async function verifyVestingReads(
     request("GET", "/api/vesting?q=" + scheduleId + "&after=" + scheduleId),
   );
   assert.deepEqual(await after.json(), { schedules: [], next: null });
-  for (const query of ["", "q=0xabc", "q=SUI&after=no", "q=0x2::sui::SUI!",
-    "browse=0", "browse=1&q=SUI", "browse=1&after=no", "browse=1&browse=1"]) {
+  for (const query of [
+    "",
+    "q=0xabc",
+    "q=SUI&after=no",
+    "q=0x2::sui::SUI!",
+    "browse=0",
+    "browse=1&q=SUI",
+    "browse=1&after=no",
+    "browse=1&browse=1",
+  ]) {
     const bad = await relay(request("GET", "/api/vesting?" + query));
     assert.equal(bad.status, 400);
   }
@@ -97,14 +105,14 @@ async function verifyVestingReads(
     const response = await relay(request("GET", "/api/vesting?browse=1" + cursor));
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
-    return await response.json() as { schedules: { schedule_id: string }[]; next: string | null };
+    return (await response.json()) as { schedules: { schedule_id: string }[]; next: string | null };
   };
   const page = await browse();
   assert.equal(page.schedules.length, 50);
   assert.equal(page.next, page.schedules.at(-1)!.schedule_id);
   const rest = await browse("&after=" + page.next);
   assert.equal(rest.next, null);
-  const ids = [...page.schedules, ...rest.schedules].map(row => row.schedule_id);
+  const ids = [...page.schedules, ...rest.schedules].map((row) => row.schedule_id);
   assert.equal(ids.length, 52);
   assert.deepEqual(ids, [...new Set(ids)].sort());
   assert.ok(ids.includes(scheduleId));
