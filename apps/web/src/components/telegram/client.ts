@@ -16,6 +16,8 @@ const mist = z.string().regex(/^(0|[1-9][0-9]{0,19})$/).refine(
   (value) => value.length < 20 || value <= maxU64.toString(),
 );
 const autoTerms = z.strictObject({
+  // Only an explicitly recurring grant permits a second order.
+  repeat: z.literal(true).optional(),
   maxAmount: z.string().refine((text) => {
     if (text.length > 21) return false;
     const value = exactDecimal(text);
@@ -32,11 +34,14 @@ const offlineAuto = z.strictObject({
   terms: autoTerms.optional(),
   coinType: z.string().max(512).regex(COIN_TYPE),
   signerId: recoveryTarget.shape.walletId,
-  policyId: recoveryTarget.shape.walletId,
-  expiresAtMs: z.int().positive().max(8_640_000_000_000_000),
+  policyId: recoveryTarget.shape.walletId.nullable(),
+  supervised: z.literal(true).optional(),
+  expiresAtMs: z.int().positive().max(8_640_000_000_000_000).nullable(),
   enabled: z.boolean(),
   revokeOnly: z.literal(true).optional(),
-});
+}).refine((grant) => grant.supervised
+  ? grant.policyId === null && grant.expiresAtMs === null && grant.terms?.repeat === true
+  : grant.policyId !== null && grant.expiresAtMs !== null);
 const aiWallet = z.object({
   address: aiAddress,
   network: z.literal("sui:mainnet"),

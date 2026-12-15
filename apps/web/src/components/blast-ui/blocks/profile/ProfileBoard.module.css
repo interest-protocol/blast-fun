@@ -14,6 +14,7 @@
 }
 .content { min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
 .content > * { min-width: 0; }
+.content > section[tabindex="-1"]:focus { outline: none; }
 .identity { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-self: start; }
 .identity > * { grid-column: 1 / -1; }
 .portrait {
@@ -63,6 +64,7 @@
 @media (max-width: 47.5rem) {
   /* Next accounts for the sticky header when opening Profile from a scrolled page. */
   :global(html):has(.kit) { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 4rem); }
+  .content > section[tabindex="-1"] { scroll-margin-block-start: 0; }
   .wrap { gap: 0.75rem; }
 }
 

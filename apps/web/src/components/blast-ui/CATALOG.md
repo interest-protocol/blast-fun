@@ -310,6 +310,10 @@ Private Telegram pairing and optional owner controls for a separate AI wallet.
 | `telegram-ai-recovery-failed` | Recovery unavailable | both |
 | `telegram-swap-setup` | One Telegram swap · consent | both |
 | `telegram-swap-blasty` | BLASTY Auto · one order up to 1 SUI | both |
+| `telegram-swap-recurring` | Repeat swaps · per-order consent until expiry | both |
+| `telegram-swap-recurring-active` | Repeat swaps · remove signer | both |
+| `telegram-full-access` | Supervised Auto · full AI wallet access | both |
+| `telegram-full-active` | Supervised Auto · remove signer | both |
 | `telegram-swap-pending` | Verifying signer · disconnect available | both |
 | `telegram-swap-active` | AI wallet signer attached | both |
 | `telegram-swap-uncertain` | Unconfirmed signer · check status | both |
@@ -961,6 +965,7 @@ Keep the three costs in the same place while the action requests a fresh price.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `coin-fees-caps` | Assigned creator | both |
 | `coin-fees-curve` | Public history | both |
 | `coin-fees-pool` | Two reward tokens | both |
 | `coin-fees-claimed` | Fully claimed | both |
@@ -1794,6 +1799,16 @@ Keep fully sold assets discoverable even when they no longer have a balance.
 | `claims-delivery` | Automatic and failed deliveries | both |
 | `claims-folded` | Collapsed rewards | both |
 
+### CreatorCaps
+
+[blocks/profile/CreatorCaps.tsx](blocks/profile/CreatorCaps.tsx) · examples [blocks/profile/CreatorCaps.example.tsx](blocks/profile/CreatorCaps.example.tsx) · `/dev/ui#blocks/profile/CreatorCaps`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `creator-caps-ready` | Creator caps | both |
+| `creator-caps-setup` | Set up a wallet | both |
+| `creator-caps-alert` | Creator cap notification | both |
+
 ### HistoryRow
 
 [blocks/profile/HistoryRow.tsx](blocks/profile/HistoryRow.tsx) · examples [blocks/profile/HistoryRow.example.tsx](blocks/profile/HistoryRow.example.tsx) · `/dev/ui#blocks/profile/HistoryRow`
@@ -2023,8 +2038,9 @@ Export only public facts.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `vesting-coins-loading` | Loading locked coins | both |
-| `vesting-coins` | Locked by coin | both |
-| `vesting-coins-partial` | Loaded amounts only | both |
+| `vesting-coins` | Locked schedules | both |
+| `vesting-coins-partial` | First two loaded locks | both |
+| `vesting-multiple-locks` | Same coin, different schedules | both |
 | `vesting-one-coin` | One lock | both |
 
 ### VestingChart
@@ -2035,6 +2051,7 @@ Export only public facts.
 | --- | --- | --- |
 | `vesting-vesting-chart` | Unlock curve | both |
 | `vesting-weekly-releases` | Weekly releases | both |
+| `vesting-daily-cliff` | Daily releases after a 30-day cliff | both |
 
 ### VestingFilters
 
@@ -2052,7 +2069,9 @@ Export only public facts.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `vesting-explore` | Explore schedules | both |
+| `vesting-explore-names` | Public names and self lock | both |
 | `vesting-explore-claim` | Explore as recipient | both |
+| `vesting-coin-claim` | Coin panel with claim and recipient | both |
 | `vesting-shield` | Irrevocable | both |
 | `vesting-receiving` | Available to claim | both |
 | `vesting-public` | Public schedules | both |

@@ -75,6 +75,15 @@ function HolderRewards({ data, nowMs }: Readonly<{ data: ClaimsViewData; nowMs: 
     </ClaimsSection>;
 }
 
+function CreatorIncome({ data, claims }: Readonly<{ data: ClaimsViewData; claims: ReturnType<typeof useToastedClaims> }>) {
+  const earnings = data.creatorEarnings;
+  if (!earnings) return null;
+  const count = earnings.status === "ready" && !earnings.more ? earnings.earnings.length + earnings.vestings.length : undefined;
+  return <ClaimsSection fold={data.mode === "ready"} title="Creator earnings" count={count}>
+    <CreatorEarnings read={earnings} claims={claims} hidden={data.hidden} />
+  </ClaimsSection>;
+}
+
 function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims> }>) {
   const wallets = launchWalletsOf(data);
   const organize = data.mode === "ready";
@@ -82,21 +91,14 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
     return <EmptyState icon={<WalletIcon />} action={data.mode === "no-account" ? <ContinueSetup /> : null} title={data.mode === "visitor" ? "Sign in to see your claims" : "Finish setting up your account"} />;
   }
   const launches = wallets === null || wallets.length > 0;
-  const earnings = data.creatorEarnings;
   return <div className={styles.claims}>
+    {launches || data.creatorAccount ? <LaunchRewards foldFees={organize} addresses={wallets} active={data.mode === "ready"} hidden={data.hidden} claims={claims} claimWallet={data.claimWallet ?? null} creatorAccount={data.creatorAccount} creatorWallet={data.creatorWallet} /> : null}
     <ClaimsVesting claims={claims} data={data} nowMs={nowMs} organize={organize} />
     {data.retrySchedules ? (
       <ClaimsLoadError message={data.scheduleMessage} retry={data.retrySchedules} title="Couldn’t load your schedules" />
     ) : <ReceivedSchedules hasSchedule={data.vesting?.has_schedule === true} hidden={data.hidden} nowMs={nowMs} scope={data.scheduleScope} />}
     <HolderRewards data={data} nowMs={nowMs} />
-    {earnings ? <ClaimsSection fold={organize} title="Creator earnings" count={earnings.status === "ready" && !earnings.more ? earnings.earnings.length + earnings.vestings.length : undefined}>
-      <CreatorEarnings read={earnings} claims={claims} hidden={data.hidden} />
-    </ClaimsSection> : null}
-    {launches ? (
-      <ClaimsSection fold={organize} title="Launch fees and rights">
-        <LaunchRewards addresses={wallets} active={data.mode === "ready"} hidden={data.hidden} claims={claims} claimWallet={data.claimWallet ?? null} creatorAccount={data.creatorAccount} creatorWallet={data.creatorWallet} />
-      </ClaimsSection>
-    ) : null}
+    <CreatorIncome data={data} claims={claims} />
     {launches ? (
       <ClaimsSection fold={organize} title="Your launches" heading="pf-launches">
         <LaunchesBody data={data} />
@@ -125,10 +127,10 @@ function ClaimsVesting({ data, nowMs, claims, organize }: Readonly<{ data: Claim
   const listClasses = { list: styles.pfList, row: styles.posRow };
   return <>
     <section aria-labelledby="pf-claimable" className={styles.claimsPart}>
-      <h3 className={styles.claimsH} id="pf-claimable">Available to claim</h3>
+      <h3 className={styles.claimsH} id="pf-claimable">Presale claims</h3>
       {positions.length ? <PositionsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
       {ready.length ? <VestingsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} vestings={ready} /> : null}
-      {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="Nothing ready to claim yet">Check your vesting schedules for upcoming unlocks.</EmptyState> : null}
+      {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="No presale claims ready">Check your vesting schedules for upcoming unlocks.</EmptyState> : null}
       {known ? null : <PendingHoldings failed={data.holdingsFailed} message={data.holdingsErrorMessage} retry={data.retryHoldings} />}
     </section>
     {allocations === null ? null : <section aria-labelledby="pf-allocations" className={styles.claimsPart}>

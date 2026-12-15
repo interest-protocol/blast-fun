@@ -1,0 +1,8 @@
+.row, .coin { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.row { justify-content: space-between; padding-top: .75rem; }
+.row > :last-child:not(.coin) { flex-shrink: 0; }
+.coin { min-height: 2.75rem; color: var(--ink); }
+.coin > span:last-child { display: grid; min-width: 0; gap: .125rem; }
+.coin a { min-width: 0; }
+.coin b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .9375rem; }
+.coin small { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }

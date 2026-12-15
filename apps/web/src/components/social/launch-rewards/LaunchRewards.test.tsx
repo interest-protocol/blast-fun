@@ -208,7 +208,7 @@ test("LP-12: once a claim answers, the rows are read again: their figures are th
 });
 
 
-// --- LP-17: creator rights ------------------------------------------------------------------------
+// --- LP-17: creator caps ------------------------------------------------------------------------
 
 const { creatorClaimsBody, pendingCreatorClaimRow } = await import("../../../../../../packages/core/test/fixtures/modules/launchpad-coin/rewards-fixtures.ts");
 const COMMITMENT = "7c".repeat(32);
@@ -265,6 +265,7 @@ async function mountRights(
     account?: import("./LaunchRewards").CreatorAccountRead;
     wallet?: import("./LaunchRewards").CreatorWalletRead;
     seen?: string[];
+    foldFees?: boolean;
   }> = {},
 ) {
   const container = document.createElement("div");
@@ -287,6 +288,7 @@ async function mountRights(
           claimWallet={WALLET}
           creatorAccount={account}
           creatorWallet={options.wallet}
+          foldFees={options.foldFees}
         />,
       ),
     );
@@ -298,15 +300,16 @@ async function mountRights(
 
 const rightsButtons = () => [...document.querySelectorAll<HTMLButtonElement>('button[data-claim="claim_creator_caps"]')];
 
-test("LP-17: launches naming the Blast wallet and launches naming the account each offer their creator rights; another wallet is not asked", async (t) => {
+test("LP-17: launches naming the Blast wallet and launches naming the account each offer their creator caps; another wallet is not asked", async (t) => {
   const seen: string[] = [];
   const { claims, ran } = fakeClaims();
   const { container } = await mountRights(t, { wallet: [COIN_FIXTURE.launchId], account: [ACCOUNT_LAUNCH], capHeld: false }, { claims, seen });
-  assert.match(container.textContent ?? "", /Launchpad creator rights/);
-  assert.deepEqual(rightsButtons().map((button) => button.getAttribute("aria-label")), ["Claim FROGGY creator rights", "Claim FROGGY creator rights"]);
-  assert.equal(rightsButtons()[0]!.textContent, "Claim rights");
+  assert.match(container.textContent ?? "", /Creator caps/);
+  assert.deepEqual(rightsButtons().map((button) => button.getAttribute("aria-label")), ["Claim FROGGY creator caps", "Claim FROGGY creator caps"]);
+  assert.equal(rightsButtons()[0]!.textContent, "Claim caps");
   await act(async () => rightsButtons()[0]!.click());
   await act(async () => rightsButtons()[1]!.click());
+  assert.deepEqual(ran.map(target => target.expectedWallet), [WALLET, WALLET]);
   assert.deepEqual(ran.map((target) => [target.kind, target.key, "launchId" in target ? target.launchId : null]).sort(), [
     ["claim_creator_caps", `creator-caps:${ACCOUNT_LAUNCH}`, ACCOUNT_LAUNCH],
     ["claim_creator_caps", `creator-caps:${COIN_FIXTURE.launchId}`, COIN_FIXTURE.launchId],
@@ -322,23 +325,23 @@ test("LP-17: launches naming the Blast wallet and launches naming the account ea
 });
 
 test("LP-17: no section only after every read answered empty; a pending read is a pending row, a failed one a retry", async (t) => {
-  const pendingRow = () => [...document.querySelectorAll('[role="status"]')].map((status) => status.getAttribute("aria-label")).filter((label) => label?.includes("creator rights"));
+  const pendingRow = () => [...document.querySelectorAll('[role="status"]')].map((status) => status.getAttribute("aria-label")).filter((label) => label?.includes("creator caps"));
   await mountRights(t, { wallet: [], account: [], capHeld: false }, { claims: fakeClaims().claims });
-  assert.doesNotMatch(document.body.textContent ?? "", /creator rights/i);
+  assert.doesNotMatch(document.body.textContent ?? "", /creator caps/i);
   // The account's commitment, or the Blast wallet, not known yet: pending, never "none".
   for (const options of [{ account: { status: "loading" } as const }, { wallet: { status: "loading" } as const }]) {
     const { container } = await mountRights(t, { wallet: [], account: [], capHeld: false }, options);
-    assert.match(container.textContent ?? "", /Launchpad creator rights/);
-    assert.deepEqual(pendingRow(), ["Loading launchpad creator rights"]);
+    assert.match(container.textContent ?? "", /Creator caps/);
+    assert.deepEqual(pendingRow(), ["Loading creator caps"]);
     await act(async () => container.remove());
   }
   // An account without a Blast wallet has only its account's list.
   const walletless = await mountRights(t, { wallet: "down", account: [], capHeld: false }, { wallet: { status: "ready", address: null } });
-  assert.doesNotMatch(walletless.container.textContent ?? "", /creator rights/i);
+  assert.doesNotMatch(walletless.container.textContent ?? "", /creator caps/i);
   await act(async () => walletless.container.remove());
 
   const down = await mountRights(t, { wallet: [COIN_FIXTURE.launchId], account: "down", capHeld: false }, { claims: fakeClaims().claims });
-  assert.match(down.container.textContent ?? "", /Launchpad creator rights could not loadNothing changed: blast-infra could not answer \(unavailable\)\. Try again in a moment\./);
+  assert.match(down.container.textContent ?? "", /Creator caps could not loadNothing changed: blast-infra could not answer \(unavailable\)\. Try again in a moment\./);
   assert.equal(rightsButtons().length, 1, "the wallet's launch is still offered");
   await act(async () => down.container.remove());
 
@@ -346,7 +349,7 @@ test("LP-17: no section only after every read answered empty; a pending read is 
     let retried = 0;
     const retry = () => void (retried += 1);
     const failed = await mountRights(t, { wallet: [], account: [], capHeld: false }, failing === "account" ? { account: { status: "failed", retry } } : { wallet: { status: "failed", retry } });
-    assert.match(failed.container.textContent ?? "", /Launchpad creator rights could not load/, failing);
+    assert.match(failed.container.textContent ?? "", /Creator caps could not load/, failing);
     const button = [...failed.container.querySelectorAll("button")].find((candidate) => candidate.textContent === "Try again")!;
     await act(async () => button.click());
     assert.equal(retried, 1, failing);
@@ -364,7 +367,7 @@ test("LP-17: a later page keeps the order rows arrived in, and only the busy Loa
   await act(async () => more.click());
   for (let tick = 0; tick < 5; tick += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
   assert.deepEqual(shown(), [...before, claimCoinType(LATER)], "the account's second page lands after the rows already shown");
-  assert.equal(document.querySelectorAll('[role="status"][aria-label*="creator rights"]').length, 0);
+  assert.equal(document.querySelectorAll('[role="status"][aria-label*="creator caps"]').length, 0);
 });
 
 test("LP-17: after a claim answers the server is read again, and the launch moves to the fee row only once blast-infra shows the cap", async (t) => {
@@ -404,7 +407,7 @@ test("LP-17: after a claim answers the server is read again, and the launch move
   });
   for (let tick = 0; tick < 5; tick += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
   assert.equal(rightsButtons().length, 0);
-  assert.doesNotMatch(document.body.textContent ?? "", /Launchpad creator rights/);
+  assert.doesNotMatch(document.body.textContent ?? "", /Creator caps/);
   assert.equal(document.querySelectorAll('button[data-claim="claim_launch_fees"]').length, 0);
   assert.equal(signals.size, 1, "fee watch survives the earlier rights inclusion");
   state.capHeld = true;
@@ -434,7 +437,7 @@ test("LP-17: a refusal is said once, by the host's toast; a launch claimed elsew
   views.set(`creator-caps:${ACCOUNT_LAUNCH}`, claimSettled({ status: "failed", code: "creator_caps_claimed" }));
   await render({ ...first.claims });
   assert.equal(rightsButtons().length, 0, "the read after the refusal no longer lists it");
-  assert.doesNotMatch(container.textContent ?? "", /Launchpad creator rights/);
+  assert.doesNotMatch(container.textContent ?? "", /Creator caps/);
 
   const pending = fakeClaims(new Map([[`creator-caps:${COIN_FIXTURE.launchId}`, claimSettled({ status: "failed", code: "not_creator_recipient" })]]));
   const again = await mountRights(t, { wallet: [COIN_FIXTURE.launchId], account: [], capHeld: false }, { claims: pending.claims });
@@ -448,4 +451,35 @@ test("holder rewards failures stay local and offer recovery", async (t) => {
   assert.match(words, /Froggy/);
   assert.match(words, /Couldn’t load holder rewards.*Try again/);
   assert.doesNotMatch(words, /No holder rewards yet/);
+});
+
+test("verified X caps stay above collapsed fees, merge once with wallet caps and require the signing wallet", async (t) => {
+  const { claims } = fakeClaims();
+  const noop = () => {};
+  const assigned = {
+    state: {
+      status: "ready" as const, failed: null, next: null, loadingMore: false,
+      rows: [COIN_FIXTURE.launchId, ACCOUNT_LAUNCH].map(launchId => ({
+        launchId, symbol: "FROGGY", coin: "0x2::froggy::FROGGY", iconUrl: null,
+      })),
+    },
+    refresh: noop, more: noop, retry: noop,
+  };
+  const account = { status: "ready" as const, commitment: null, assigned };
+  const result = await mountRights(t, { wallet: [COIN_FIXTURE.launchId], account: "down", capHeld: false },
+    { claims, account, foldFees: true });
+  assert.equal(rightsButtons().length, 2);
+  assert.ok(rightsButtons().every(button => !button.closest("details")));
+  assert.doesNotMatch(result.container.textContent ?? "", /could not load creator caps/i);
+  for (const wallet of [{ status: "loading" }, { status: "failed", retry: noop }] as const) {
+    const { container } = await mountRights(t, { wallet: [], account: [], capHeld: false }, { claims, account, wallet });
+    assert.doesNotMatch(container.textContent ?? "", /Wallet required|Set up wallet/);
+    assert.equal(container.querySelector("[data-claim=claim_creator_caps]"), null);
+    if (wallet.status === "loading") assert.ok(container.querySelector('[aria-label="Loading creator caps"]'));
+    else assert.match(container.textContent ?? "", /Creator caps could not load/);
+  }
+  const other = await mountRights(t, { wallet: [], account: [], capHeld: false },
+    { claims, account, wallet: { status: "ready", address: null } });
+  assert.match(other.container.textContent ?? "", /Wallet required/);
+  assert.equal(other.container.querySelector("button[data-claim=claim_creator_caps]"), null);
 });

@@ -179,7 +179,7 @@ export function VestingShare(props: Props) {
     }
   }
   return <>
-    <KitButton size="lg" icon={<ShareIcon className={styles.icon} />} onClick={() => { setOpen(true); setFeedback(""); setManualCopy(false); }}>Share</KitButton>
+    <KitButton size="lg" data-compact-action aria-label="Share" icon={<ShareIcon className={styles.icon} />} onClick={() => { setOpen(true); setFeedback(""); setManualCopy(false); }}><span>Share</span></KitButton>
     <KitSheet open={open} onOpenChange={setOpen}>
       <Popup className={styles.popup}>
       <Heading title="Share vesting" />

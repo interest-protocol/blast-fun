@@ -269,7 +269,7 @@ function Pairing({ depositsEnabled, offlineAutoAllowed }: Readonly<{ depositsEna
         const next = await active.setTelegramSigner(click, status, signal);
         return { step, status: next, buy: receipt, signer: offer.enabled ? "removed" : undefined };
       } catch {
-        return { step, status, buy: receipt, signer: "uncertain", error: "Signer status unconfirmed. Check status before trading." };
+        return { step, status, buy: receipt, signer: "uncertain", error: "Wallet access unconfirmed. Check status before trading." };
       }
     });
   }

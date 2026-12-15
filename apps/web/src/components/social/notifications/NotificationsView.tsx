@@ -202,6 +202,7 @@ function NotificationGroup({ label, children }: Readonly<{ label: string; childr
 
 export type NotificationsViewProps = Readonly<{
   mode: NotificationsMode;
+  creatorCaps?: ReactNode;
   unlocks?: ReactNode;
   errorMessage?: string;
   items: readonly SocialNotification[];
@@ -237,13 +238,14 @@ export function NotificationsView(props: NotificationsViewProps) {
   return (
     <div ref={listRef} className={styles.page}>
       <PageHeader title="Notifications" />
+      {props.creatorCaps}
       {props.unlocks}
       <NotificationList items={items} mode={mode} nowMs={nowMs} />
       {mode === "loading" ? <SkeletonRows /> : null}
       {mode === "list" && (props.hasMore || requested) ? (
         <OlderNotifications loading={props.loadingMore} hasMore={props.hasMore} onMore={more} />
       ) : null}
-      {mode === "empty" && !props.unlocks ? (
+      {mode === "empty" && !props.creatorCaps && !props.unlocks ? (
         <EmptyState framed icon={<BellIcon />} title="No notifications yet"
           action={<KitButton onClick={() => run("openSearch", "people")} size="lg" variant="primary">Find traders</KitButton>}>
           Follow traders to hear about their buys.

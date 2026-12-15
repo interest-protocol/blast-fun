@@ -16,6 +16,8 @@ import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount, type UseSocialAccount } from "../use-social-account";
 import type { AccessTokenSource } from "../viewer-state-client";
 import { fetchNotifications } from "./notifications-client";
+import { CreatorCapsNotice } from "#web/components/blast-ui/blocks/profile/CreatorCaps.tsx";
+import { useCreatorCapNotices } from "./creator-cap-notices.ts";
 import { useUnlocks } from "../../vesting/use-unlocks.ts";
 import { UnlockLinks } from "../../blast-ui/blocks/vesting/UnlockLinks.tsx";
 import { NotificationsView, type NotificationsMode } from "./NotificationsView";
@@ -90,6 +92,7 @@ export function NotificationsScreen() {
   const toast = useToast();
   const account = viewer.signedIn ? liveAccount : null;
   const accountId = account?.account_id ?? null;
+  const { coins: caps, setup } = useCreatorCapNotices(accountId, true);
   const client = useAppQueryClient();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [generation, setGeneration] = useState(0);
@@ -243,6 +246,7 @@ export function NotificationsScreen() {
   return (
     <NotificationsView
       key={accountId}
+      creatorCaps={account && caps.length ? <CreatorCapsNotice callsign={account.callsign} coins={caps} setup={setup} /> : null}
       unlocks={accountId && unlocks.rows.length ? <UnlockLinks rows={unlocks.rows} /> : null}
       errorMessage={current?.message}
       hasMore={current?.cursor != null}

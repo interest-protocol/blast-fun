@@ -1,5 +1,9 @@
 .page { max-width: 70rem; margin-inline: auto; padding-bottom: 4rem; }
-.content { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem; padding: 1.25rem 1.5rem .5rem; margin-top: 1rem; }
+.page > :global([data-page-head]) h1 {
+  font-size: clamp(1.625rem, 3vw, 2rem);
+  line-height: 1.15;
+}
+.content { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem; padding: 1.25rem 1.5rem .5rem; margin-top: 0; }
 .content > * { min-width: 0; }
 .summary { display: flex; align-items: center; font-size: .875rem; flex-wrap: wrap; gap: .375rem .75rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {

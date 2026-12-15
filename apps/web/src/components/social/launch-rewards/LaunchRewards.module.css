@@ -22,3 +22,11 @@
   margin: 0;
   min-width: 0;
 }
+
+.pendingCaps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.5rem;
+  align-items: center;
+  gap: .625rem;
+  padding-top: .75rem;
+}

@@ -80,7 +80,7 @@
   .symbol { font-size: 1rem; gap: 0.5rem; }
   .badge { padding: .25rem 0.5rem; gap: .25rem; font-size: .75rem; }
   .values { gap: .25rem; }
-  .values dd { font-size: 1rem; }
+  .values dd { font-size: 1rem; margin-top: .125rem; }
   .values dt { font-size: .75rem; }
   .next { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .5rem; padding-block: 0.5rem; }
   .next:has(> span:last-child) { background: var(--up-soft); padding-inline: .75rem; }
@@ -104,16 +104,19 @@
 .search input { min-width: 0; }
 .options > button { min-height: 2.75rem; }
 .list[data-explore] .row {
-  position: relative; isolation: isolate; border: 0; padding: 1.5rem;
+  position: relative; isolation: isolate; border: 0; padding: 1rem 1.5rem;
   transition: background-color var(--t1) var(--ease-std);
 }
 .list[data-explore] .symbol::after { content: ""; position: absolute; inset: 0; }
 .list[data-explore] .symbol:focus-visible::after { box-shadow: inset 0 0 0 .125rem var(--pink-accent); border-radius: var(--rd-l); }
 .list[data-explore] :is(.asset button, .wallet, .action a) { position: relative; z-index: 1; }
 .list[data-explore] .values dt svg { display: none; }
-.list[data-explore] .route { font-size: .875rem; }
+.list[data-explore] .route { font-size: .875rem; flex-wrap: nowrap; }
+.list[data-explore] .route > svg, .list[data-explore] .wallet > span { flex: none; }
+.list[data-explore] .wallet button > span:last-child { min-width: 0; }
+.list[data-explore] .wallet button > span:last-child > span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .list[data-explore] .next { justify-items: end; text-align: end; gap: .25rem; }
-.list[data-explore] .next b { color: var(--up); font-size: 1.25rem; line-height: 1.5rem; }
+.list[data-explore] .next b { color: var(--up); font-size: 1.125rem; line-height: 1.5rem; }
 .list[data-explore] .next strong { margin: 0; font-size: 1rem; }
 .list[data-explore] .action { color: var(--muted); }
 @media (hover: hover) and (pointer: fine) {
@@ -121,22 +124,45 @@
   .list[data-explore] .symbol:hover { text-decoration: none; }
 }
 @container (min-width: 58.01rem) {
+  .list[data-explore] .values dd { font-size: 1rem; }
   .list[data-explore] .row { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.95fr) minmax(8rem, .84fr) auto; }
 }
 @container (max-width: 58rem) {
-  .list[data-explore] .row { padding: 1rem; }
+  .list[data-explore] .row { padding: .75rem 1rem; }
   .list[data-explore] .next { gap: .5rem; padding: 0; text-align: start; }
-  .list[data-explore] .next b { margin-left: auto; }
+  .list[data-explore] .next b { margin-left: auto; font-size: 1rem; }
+}
+/* The coin panel can be tablet-sized even on a desktop. Keep the two
+   readings together: who locked it on the left, balances on the right. */
+@container (35rem <= width <= 58rem) {
+  .row, .list[data-explore] .row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
+    grid-template-areas: "asset values action" "route time action" "next next next";
+    gap: .25rem 1rem;
+    padding-block: .75rem;
+  }
+  .row[data-mixed="true"] { grid-template-areas: "asset values action" "route time action" "coin coin coin" "next next next"; }
+  .values dt svg { display: none; }
+  .list[data-on-coin] .row {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto;
+    column-gap: .75rem;
+  }
+  .route { font-size: .875rem; gap: .25rem; }
+  .route > svg { width: 1.125rem; }
+  .time { font-size: .75rem; gap: .5rem; }
+  .list[data-explore] .next { min-height: 1.5rem; color: var(--ink-2); justify-content: flex-end; }
+  .list[data-explore] .next b { margin-inline-start: .5rem; }
+  .list[data-explore] .next strong { font-size: .9375rem; }
 }
 @container (max-width: 23rem) {
   .list[data-explore] .row { padding: .75rem; }
+  .row { row-gap: .25rem; }
   .list[data-explore] .values dd { font-size: .875rem; }
-  .list[data-explore] .next b { font-size: 1rem; }
-  .list[data-explore] .time { font-size: .75rem; flex-wrap: wrap; }
+  .time { font-size: .75rem; flex-wrap: wrap; }
   .list[data-explore] .route { font-size: .8125rem; gap: .25rem; }
 }
 @media (max-width: 1054px) {
-  .filters { gap: .5rem; }
+  .filters { gap: .5rem; margin-bottom: .75rem; }
   .search { width: 100%; }
   .options { margin-left: auto; }
   .filters { display: grid; grid-template-columns: minmax(0,1fr) auto; }

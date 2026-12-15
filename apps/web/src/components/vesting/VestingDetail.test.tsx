@@ -674,6 +674,19 @@ for (const indexed of [true, false]) {
   });
 }
 
+test("canceled schedules distinguish the refunded balance from planned dates", async (t) => {
+  const { host } = await mountDetail(t, {
+    schedule: { ...baseSchedule, status: "canceled", released: "2000000000", refunded: "3000000000", total: "5000000000" },
+    now: 1794868800000,
+  });
+  assert.match(host.textContent!, /Refunded3\s*TOKEN/);
+  assert.match(host.textContent!, /No more releases are due/);
+  assert.match(host.textContent!, /Planned end/);
+  assert.doesNotMatch(host.textContent!, /Final release/);
+  const claim = [...host.querySelectorAll("button")].find(button => button.textContent === "Claim vested coins");
+  assert.ok(claim?.disabled);
+});
+
 test("missing release data omits optional figures and chart while explaining the disabled claim", async (t) => {
   const { host } = await mountDetail(t, {
     schedule: { ...baseSchedule, terms: { kind: "checkpoints", checkpoints: null, checkpoint_count: "1" } },
@@ -699,4 +712,27 @@ test("real activity, cliff dates and confirmed gas information remain visible", 
   assert.match(host.textContent!, /Gas covered by Blast/);
   assert.match(host.textContent!, /Vesting created/);
   assert.ok(host.querySelector('a[href="https://suiscan.xyz/mainnet/tx/test-digest"]'));
+});
+
+test("expanded releases reuse preview rows and paginate without duplicating dates", async (t) => {
+  const schedule = { ...baseSchedule, terms: { kind: "linear" as const, start_ms: "1792276800000", period_ms: "2592000000", periods: "12", cliff_ms: "0" } };
+  const { host } = await mountDetail(t, { schedule, now: 1792276800000 });
+  const click = async (label: string) => {
+    await act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
+  };
+  const preview = host.querySelector('dl[aria-label="Upcoming releases"]')!;
+  const first = preview.querySelector("time")!.dateTime;
+  await click("View all releases");
+  const list = host.querySelector('dl[aria-label="All releases"]')!;
+  assert.equal(list.className, preview.className);
+  assert.equal(list.children.length, 8);
+  assert.equal(list.querySelector("time")!.dateTime, first);
+  assert.match(list.textContent!, /Total/);
+  assert.equal(host.contains(preview), false);
+  await click("Next page");
+  assert.equal(list.children.length, 4);
+  await click("Previous page");
+  assert.equal(list.querySelector("time")!.dateTime, first);
+  await click("Show fewer releases");
+  assert.equal(host.querySelector('dl[aria-label="Upcoming releases"]')!.children.length, 3);
 });

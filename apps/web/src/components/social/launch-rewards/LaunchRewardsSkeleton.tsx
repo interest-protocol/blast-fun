@@ -47,26 +47,14 @@ function CoinName() {
   );
 }
 
-/** A pending creator-rights row (LP-17): the coin, then its label and its claim button. */
+/** Match the single-line cap action and destination wallet while discovery is pending. */
 export function CreatorRightsSkeleton({ label, silent = false }: Readonly<{ label: string; silent?: boolean }>) {
   return (
-    <Pending label={label} silent={silent}>
-      <div aria-hidden="true">
-        <CoinName />
-        <div className={styles.rows}>
-          <div className={styles.action}>
-            <span className={styles.label}>
-              <Text>Creator rights</Text>
-            </span>
-            <div className={styles.control}>
-              <div>
-                <span className={styles.skeletonButton} />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </Pending>
+    <div className={own.pendingCaps} aria-hidden={silent || undefined} aria-busy={silent ? undefined : true}
+      role={silent ? undefined : "status"} aria-label={silent ? undefined : label}>
+      <CoinName />
+      <span className={styles.skeletonButton} aria-hidden="true" />
+    </div>
   );
 }
 

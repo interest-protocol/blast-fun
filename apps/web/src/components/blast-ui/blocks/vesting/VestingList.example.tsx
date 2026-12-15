@@ -4,7 +4,12 @@ import type { KitExample } from "../../kit/catalog/example.ts";
 
 const examples: KitExample[] = [
   { id: "vesting-explore", title: "Explore schedules", frame: "both", render: () => <VestingList rows={rows} now={now} wallet={null} explore /> },
+  { id: "vesting-explore-names", title: "Public names and self lock", frame: "both", render: () =>
+    <VestingList rows={[row, { ...rows[1]!, creator: row.beneficiary }]} now={now} wallet={null} explore
+      name={(_, address) => address === row.creator ? "@novatrader" : "long-public-name.sui"} /> },
   { id: "vesting-explore-claim", title: "Explore as recipient", frame: "both", render: () => <VestingList rows={rows} now={now} wallet={row.beneficiary} explore /> },
+  { id: "vesting-coin-claim", title: "Coin panel with claim and recipient", frame: "both", render: () =>
+    <VestingList rows={rows} now={now} wallet={row.beneficiary} onCoin /> },
   { id: "vesting-shield", title: "Irrevocable", frame: "both", render: () => <RiskBadge row={row} /> },
   { id: "vesting-receiving", title: "Available to claim", frame: "both", render: () => <VestingList rows={rows} now={now} wallet={row.beneficiary} /> },
   { id: "vesting-public", title: "Public schedules", frame: "both", render: () => <VestingList rows={rows} now={now} wallet={null} /> },

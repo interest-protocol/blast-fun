@@ -2,6 +2,10 @@ import {
   CREATOR_CAPS_PATH,
   creatorCapsClaimSchema,
   creatorCapsEligibilitySchema,
+  creatorInboxSchema,
+  creatorPeekSchema,
+  type CreatorPeek,
+  type CreatorInbox,
   creatorCommitmentSchema,
   CREATOR_COMMITMENT_PATH,
   type CreatorCapsClaim,
@@ -43,4 +47,14 @@ export function fetchCreatorCapsEligibility(options: SocialApiOptions, launchId:
 
 export function requestCreatorCaps(options: SocialApiOptions, launchId: string): Promise<ApiResult<CreatorCapsClaim>> {
   return callSocialApi(options, CREATOR_CAPS_PATH, { method: "POST", body: { launch_id: launchId } }, creatorCapsClaimSchema);
+}
+
+export function fetchCreatorInbox(options: SocialApiOptions, before: string | null): Promise<ApiResult<CreatorInbox>> {
+  const search = new URLSearchParams({ inbox: "1" });
+  if (before) search.set("before", before);
+  return callSocialApi(options, `${CREATOR_CAPS_PATH}?${search}`, { method: "GET" }, creatorInboxSchema);
+}
+
+export function peekCreatorCommitment(options: SocialApiOptions): Promise<ApiResult<CreatorPeek>> {
+  return callSocialApi(options, CREATOR_COMMITMENT_PATH + "?peek=1", { method: "GET" }, creatorPeekSchema);
 }

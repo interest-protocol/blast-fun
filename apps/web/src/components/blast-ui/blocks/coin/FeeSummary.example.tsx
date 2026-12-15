@@ -1,4 +1,5 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
+import { KitButton } from "../../kit/KitButton.tsx";
 import { FeeSummary } from "./FeeSummary.tsx";
 import styles from "./bonding-coin.module.css";
 
@@ -8,6 +9,7 @@ const curve = { quote: { accrued: 2500000000n, claimed: 2000000000n, outstanding
 const pool = { quote: zero, meme: { accrued: 123000000n, claimed: 3000000n, outstanding: 120000000n } };
 
 const examples: KitExample[] = [
+  { id: "coin-fees-caps", title: "Assigned creator", frame: "both", render: () => <section className={styles.creatorFees}><FeeSummary units={units} creator={curve} /><KitButton block size="lg">Claim creator caps</KitButton></section> },
   { id: "coin-fees-curve", title: "Public history", frame: "both", render: () => <section className={styles.creatorFees}><FeeSummary units={units} creator={curve} /></section> },
   { id: "coin-fees-pool", title: "Two reward tokens", frame: "both", render: () => <section className={styles.creatorFees}><FeeSummary units={units} creator={curve} pool={pool} /></section> },
   { id: "coin-fees-claimed", title: "Fully claimed", frame: "both", render: () => <section className={styles.creatorFees}><FeeSummary units={units} creator={{ quote: { ...zero, accrued: 2500000000n, claimed: 2500000000n }, meme: zero }} /></section> },

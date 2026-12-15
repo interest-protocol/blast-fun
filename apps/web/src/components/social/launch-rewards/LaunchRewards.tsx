@@ -1,5 +1,9 @@
 "use client";
 
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { CreatorCapRow } from "#web/components/blast-ui/blocks/profile/CreatorCaps.tsx";
+import { ClaimsSection } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
 import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
@@ -63,25 +67,19 @@ function unitsOf(row: Readonly<{ coin: string; quote: string; memeDecimals: numb
 /** The words for a share's three figures, the same on the coin page's fees. */
 const FIGURES = { accrued: "Earned", claimed: "Claimed", outstanding: "Unclaimed" } as const;
 
-/**
- * A ledger's (or a launch's creator rights') claim: the shared claim button, and under it why a
- * claim did not go through, unless the host's toast is the one place a refusal is said
- * (`inlineRefusal` false).
- */
+/** Creator fee ledger with an inline refusal when the claim fails. */
 function LedgerClaim({
   claims,
   target,
   ariaLabel,
-  label = "Claim",
-  inlineRefusal = true,
-}: Readonly<{ claims: Claims; target: ClaimTarget; ariaLabel: string; label?: string; inlineRefusal?: boolean }>) {
+}: Readonly<{ claims: Claims; target: ClaimTarget; ariaLabel: string }>) {
   const view = claims.view(target.key, undefined, target.collection?.received);
   return (
     <div className={styles.control}>
       <div aria-live="polite">
-        <ClaimButton ariaLabel={ariaLabel} claims={claims} label={label} small target={target} />
+        <ClaimButton ariaLabel={ariaLabel} claims={claims} label="Claim" small target={target} />
       </div>
-      {inlineRefusal && view.state === "failed" ? (
+      {view.state === "failed" ? (
         <p className={styles.refusal} role="alert">
           {view.message}
         </p>
@@ -250,10 +248,10 @@ const LISTS = {
     empty: { title: "No creator fees yet", hint: "Trading fees from your launches appear here." },
   },
   rights: {
-    title: "Launchpad creator rights",
-    note: "Claim a launch to move its creator fees and metadata to your Blast wallet.",
-    loading: "Loading launchpad creator rights",
-    loadingMore: "Loading more launchpad creator rights",
+    title: "Creator caps",
+    note: "Claim both caps to collect trading fees and edit coin details.",
+    loading: "Loading creator caps",
+    loadingMore: "Loading more creator caps",
   },
   payouts: {
     title: "Launchpad holder rewards",
@@ -356,7 +354,7 @@ function WalletRewards({
 /** Whether the account's creator commitment (LP-16) is known yet, for its pending creator claims. */
 export type CreatorAccountRead =
   | Readonly<{ status: "loading" }>
-  | Readonly<{ status: "ready"; commitment: string }>
+  | Readonly<{ status: "ready"; commitment: string | null; assigned?: RightsList }>
   | Readonly<{ status: "failed"; retry: () => void }>;
 
 /** Whether the Blast wallet (`/me/wallet`) is known yet; a ready null address is an account without one. */
@@ -366,29 +364,13 @@ export type CreatorWalletRead =
   | Readonly<{ status: "failed"; retry: () => void }>;
 
 /** One launch whose creator rights the reader can claim: its identity, and the claim. */
-function CreatorRight({ row, claims }: Readonly<{ row: PendingCreatorClaim; claims: Claims | null }>) {
+function CreatorRight({ row, claims, wallet }: Readonly<{ row: CreatorRow; claims: Claims | null; wallet: string | null }>) {
+  const action = useShellActions();
   const symbol = row.symbol ?? typeName(row.coin);
-  const target = creatorCapsClaimTarget({ launchId: row.launchId, name: row.name ?? symbol });
-  return (
-    <div className={styles.earning}>
-      <Link className={styles.name} href={coinPagePath(row.coin)}>
-        <CoinMark coin={{ key: row.launchId, iconUrl: row.iconUrl ?? "", round: false, symbol }} size={40} />
-        <span>
-          <b>{row.name ?? "Unnamed coin"}</b>
-          <span>
-            {symbol} · {LIFECYCLE_LABELS[row.lifecycle]}
-          </span>
-        </span>
-      </Link>
-      <div className={styles.rows}>
-        <div className={styles.action}>
-          <span className={styles.label}>Creator rights</span>
-          {/* The host's toast says a refusal, once (Portfolio toasts every claim's). */}
-          {claims ? <LedgerClaim claims={claims} target={target} label="Claim rights" ariaLabel={`Claim ${symbol} creator rights`} inlineRefusal={false} /> : null}
-        </div>
-      </div>
-    </div>
-  );
+  const target = creatorCapsClaimTarget({ launchId: row.launchId, name: symbol }, wallet ?? undefined);
+  return <CreatorCapRow row={row} wallet={wallet} action={wallet
+    ? claims && <ClaimButton small claims={claims} target={target} label="Claim caps" ariaLabel={`Claim ${symbol} creator caps`} />
+    : <KitButton size="lg" variant="primary" onClick={() => action("openFund")}>Set up wallet</KitButton>} />;
 }
 
 /** The creator-rights claims of `listed` launches that have answered, as one value that changes when another answers. */
@@ -401,7 +383,8 @@ function answeredRights(claims: Claims | null, listed: readonly string[]): strin
     .join("|");
 }
 
-type RightsList = Readonly<{ state: WalletPages<PendingCreatorClaim>; retry: () => void }>;
+type CreatorRow = Pick<PendingCreatorClaim, "launchId" | "coin" | "iconUrl" | "symbol">;
+type RightsList = Readonly<{ state: WalletPages<CreatorRow>; retry: () => void; refresh: () => void; more: () => void }>;
 
 /** Where the creator-rights reads stand together: the first failure, whether any is pending, paging, and one retry for every failed read. */
 function rightsReads(account: CreatorAccountRead, wallet: CreatorWalletRead, lists: readonly RightsList[]) {
@@ -423,7 +406,7 @@ function rightsReads(account: CreatorAccountRead, wallet: CreatorWalletRead, lis
 /**
  * The launches whose creator rights the reader can still claim (LP-17), from blast-infra's
  * `/v1/creator-claims` for the Blast wallet (`recipient=`) and for the account's commitment
- * (`account=`): the two recipients LP-16 lets this reader claim as, both into the Blast wallet.
+ * (`account=`): plus individually verified X assignments from the private inbox.
  * Another linked wallet's launches are not offered here. While any read is pending and nothing
  * is listed, the section shows a pending row; a failed read (the wallet's, the commitment's or a
  * list's) offers a retry; only when every read answered empty is there no section. Rows keep the
@@ -445,7 +428,10 @@ function useCreatorRightsReads({ wallet, account, dependencies, active, claims }
   const byWallet = useWalletPages(readWalletCreatorClaimsPage, (row) => row.launchId, address ?? "", dependencies, active && address !== null);
   const byAccount = useWalletPages(readAccountCreatorClaimsPage, (row) => row.launchId, commitment ?? "", dependencies, active && commitment !== null);
   // The lists this reader has: an account without a Blast wallet has no wallet list to read.
-  const lists = wallet.status === "ready" && address === null ? [byAccount] : [byAccount, byWallet];
+  const lists: RightsList[] = [];
+  if (commitment !== null) lists.push(byAccount);
+  if (address !== null) lists.push(byWallet);
+  if (account.status === "ready" && account.assigned) lists.push(account.assigned);
   const answeredRows = new Map(lists.flatMap((list) => list.state.rows).map((row) => [row.launchId, row] as const));
 
   // Every launch this section has listed, in the order it arrived and kept after it leaves: rows
@@ -463,10 +449,10 @@ function useCreatorRightsReads({ wallet, account, dependencies, active, claims }
   useEffect(() => settling ? watchClaimSettlement(refresh) : undefined, [settling]);
 
   const { failure, pending, moreFailure, loadingMore, more, retry } = rightsReads(account, wallet, lists);
-  return { rows, answered, completed, failure, pending, moreFailure, loadingMore, more, retry, lists };
+  return { rows: wallet.status === "ready" ? rows : [], address, answered, completed, failure, pending, moreFailure, loadingMore, more, retry, lists };
 }
 
-function useListedRights(answeredRows: ReadonlyMap<string, PendingCreatorClaim>) {
+function useListedRights(answeredRows: ReadonlyMap<string, CreatorRow>) {
   const [listed, setListed] = useState<readonly string[]>([]);
   const listedIds = new Set(listed);
   const added = [...answeredRows.keys()].filter((launchId) => !listedIds.has(launchId));
@@ -478,11 +464,11 @@ function useListedRights(answeredRows: ReadonlyMap<string, PendingCreatorClaim>)
 function CreatorRights({ reads, claims }: Readonly<{ reads: ReturnType<typeof useCreatorRightsReads>; claims: Claims | null }>) {
   const { rows, failure, pending, moreFailure, loadingMore, more, retry, lists } = reads;
   // Only every read answering empty means there is nothing to claim.
-  if (rows.length === 0 && failure === null && !pending) return null;
+  if (rows.length === 0 && failure === null && !pending && !more) return null;
   return (
     <Frame id="launch-creator-rights" list="rights" wallet={null}>
-      {rows.map((row) => <CreatorRight key={row.launchId} row={row} claims={claims} />)}
-      {rows.length === 0 && failure === null ? <CreatorRightsSkeleton label={LISTS.rights.loading} /> : null}
+      {rows.map((row) => <CreatorRight key={row.launchId} row={row} claims={claims} wallet={reads.address} />)}
+      {rows.length === 0 && failure === null && pending ? <CreatorRightsSkeleton label={LISTS.rights.loading} /> : null}
       {failure !== null ? (
         <EmptyState action={<Button onClick={retry}>Try again</Button>} role="alert" title={`${LISTS.rights.title} could not load`}>
           Nothing changed: {describeReason(failure)}. Try again in a moment.
@@ -525,7 +511,9 @@ export function LaunchRewards({
   claimWallet = null,
   creatorAccount,
   creatorWallet,
+  foldFees = false,
 }: Readonly<{
+  foldFees?: boolean;
   addresses: readonly string[] | null;
   active: boolean;
   hidden: boolean;
@@ -561,6 +549,7 @@ export function LaunchRewards({
   return (
     <>
       {rights}
+      {addresses.length > 0 ? <ClaimsSection fold={foldFees} title="Launch fees and rewards">
       {addresses.map((address) => (
         <WalletRewards
           key={address}
@@ -574,6 +563,7 @@ export function LaunchRewards({
           rightsAwaitingFees={address === claimWallet ? creatorReads.completed : []}
         />
       ))}
+      </ClaimsSection> : null}
     </>
   );
 }

@@ -139,6 +139,7 @@ import blocksLeaderboardTrades from "#web/components/blast-ui/blocks/leaderboard
 import blocksProfileAssetResults from "#web/components/blast-ui/blocks/profile/AssetResults.example.tsx";
 import blocksProfileClaimsLoadError from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.example.tsx";
 import blocksProfileClaimsSection from "#web/components/blast-ui/blocks/profile/ClaimsSection.example.tsx";
+import blocksProfileCreatorCaps from "#web/components/blast-ui/blocks/profile/CreatorCaps.example.tsx";
 import blocksProfileHistoryRow from "#web/components/blast-ui/blocks/profile/HistoryRow.example.tsx";
 import blocksProfilePnlCardButton from "#web/components/blast-ui/blocks/profile/PnlCardButton.example.tsx";
 import blocksProfilePositionCards from "#web/components/blast-ui/blocks/profile/PositionCards.example.tsx";
@@ -306,6 +307,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksProfileAssetResults, { component: "AssetResults", path: "src/components/blast-ui/blocks/profile/AssetResults.tsx", layer: 3 }),
   ...withSource(blocksProfileClaimsLoadError, { component: "ClaimsLoadError", path: "src/components/blast-ui/blocks/profile/ClaimsLoadError.tsx", layer: 3 }),
   ...withSource(blocksProfileClaimsSection, { component: "ClaimsSection", path: "src/components/blast-ui/blocks/profile/ClaimsSection.tsx", layer: 3 }),
+  ...withSource(blocksProfileCreatorCaps, { component: "CreatorCaps", path: "src/components/blast-ui/blocks/profile/CreatorCaps.tsx", layer: 3 }),
   ...withSource(blocksProfileHistoryRow, { component: "HistoryRow", path: "src/components/blast-ui/blocks/profile/HistoryRow.tsx", layer: 3 }),
   ...withSource(blocksProfilePnlCardButton, { component: "PnlCardButton", path: "src/components/blast-ui/blocks/profile/PnlCardButton.tsx", layer: 3 }),
   ...withSource(blocksProfilePositionCards, { component: "PositionCards", path: "src/components/blast-ui/blocks/profile/PositionCards.tsx", layer: 3 }),

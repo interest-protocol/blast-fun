@@ -35,7 +35,8 @@ export function ProfileTools({ tool, nowMs }: Readonly<{ tool: NonNullable<Retur
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
-    panel.current?.scrollIntoView?.({ block: "nearest" });
+    // A tall panel can straddle the viewport. Always land on its title.
+    panel.current?.scrollIntoView?.({ block: "start", inline: "nearest" });
   }, [tool]);
 
   return (

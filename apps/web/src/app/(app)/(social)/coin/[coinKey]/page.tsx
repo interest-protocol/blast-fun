@@ -10,7 +10,7 @@ import type { Metadata } from "next";
 import { HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
-import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
+import { launchFlagsFor, type LaunchFlags } from "@blast/core/lib/launch-flags.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
@@ -219,17 +219,15 @@ async function timedCoinRead(params: Params) {
   return { resolved, started, canonicalWaitMs: Math.round(performance.now() - started) };
 }
 
-// Send the client module references in the first Flight chunk, while the
-// server resolves the coin. Keep Suspense *inside* the status decision so a
-// document request can still return a real 404 or presale redirect.
-export default async function CoinPage({ params, searchParams }: { params: Params; searchParams?: SearchParams }) {
-  const flags = await requestLaunchFlags();
+// Keep this component synchronous. Even awaiting the environment flags put
+// the module reference beyond the first 8 KiB delivered on dev, delaying
+// script downloads until the coin read finished. Only the child needs I/O.
+export default function CoinPage({ params, searchParams }: { params: Params; searchParams?: SearchParams }) {
+  const flags = launchFlagsFor();
   return <LiveScreen enabled={flags.liveScreen}>{resolveScreen(params, searchParams, flags)}</LiveScreen>;
 }
 
-type Flags = Awaited<ReturnType<typeof requestLaunchFlags>>;
-
-async function resolveScreen(params: Params, searchParams: SearchParams | undefined, flags: Flags) {
+async function resolveScreen(params: Params, searchParams: SearchParams | undefined, flags: LaunchFlags) {
   const { resolved, started, canonicalWaitMs } = await timedCoinRead(params);
   if (resolved.kind === "not-found") notFound();
   if (resolved.kind === "presale") redirect(await presaleDestination(resolved.presaleId, searchParams));
@@ -241,7 +239,7 @@ async function resolveScreen(params: Params, searchParams: SearchParams | undefi
   return <Suspense fallback={<CoinLoading />}>{screen}</Suspense>;
 }
 
-async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string }>, { trading }: Flags, searchParams?: SearchParams) {
+async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string }>, { trading }: LaunchFlags, searchParams?: SearchParams) {
   const poolCoin = indexedPoolCoin(coin.coinType);
   if (!poolCoin) {
     return (
@@ -280,7 +278,7 @@ async function renderLaunchCoin(
   page: LaunchCoinPage,
   { browserMarket, explorer, details, verifiedTeam }: Omit<CoinPageTransfer, "read">,
   searchParams: SearchParams | undefined,
-  flags: Flags,
+  flags: LaunchFlags,
   timing: Readonly<{ started: number; canonicalWaitMs: number }>,
 ) {
   // The curve and venue rails mount in the execution slot's `trade` contract,
