@@ -130,7 +130,7 @@ export const myVestingsRoute = lazyRoute(
       context.request.signal,
     );
     try {
-      return context.json({ wallet, schedules: await walletVestings(wallet) });
+      return context.json({ wallet, schedules: await walletVestings(wallet, { includeDeveloper: true }) });
     } catch (error) {
       if (
         error instanceof VestingReadError &&

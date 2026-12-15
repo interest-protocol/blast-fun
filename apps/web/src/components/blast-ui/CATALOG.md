@@ -82,6 +82,29 @@ The desktop dock, Profile and Settings share the same music controls.
 | `blast-menu-docked` | Docked phone menu over the account trigger | phone |
 | `blast-menu-anchored` | Desktop menu leaves the page active | desktop |
 
+### CoinArtwork
+
+[CoinArtwork.tsx](CoinArtwork.tsx) · examples [CoinArtwork.example.tsx](CoinArtwork.example.tsx) · `/dev/ui#CoinArtwork`
+
+One image policy and deterministic fallback across every coin surface.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-artwork-logo` | Issuer artwork | both |
+| `coin-artwork-initial` | Export fallback | both |
+
+### CoinMark
+
+[CoinMark.tsx](CoinMark.tsx) · examples [CoinMark.example.tsx](CoinMark.example.tsx) · `/dev/ui#CoinMark`
+
+A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), as the design's `mark` draws them.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-mark-native` | Native SUI | both |
+| `coin-mark-symbol` | Missing artwork | both |
+| `coin-mark-logo` | Coin with artwork | both |
+
 ### CoinMedia
 
 [CoinMedia.tsx](CoinMedia.tsx) · examples [CoinMedia.example.tsx](CoinMedia.example.tsx) · `/dev/ui#CoinMedia`
@@ -219,6 +242,16 @@ The optional sale key gives the Blast Feel animation its landing target.
 | `progress-99` | 99 percent | both |
 | `progress-100` | 100 percent | both |
 
+### QrCode
+
+[QrCode.tsx](QrCode.tsx) · examples [QrCode.example.tsx](QrCode.example.tsx) · `/dev/ui#QrCode`
+
+A four-module quiet zone keeps the public URL or wallet scannable over artwork.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `qr-public-url` | Public URL | both |
+
 ### RouteFeedback
 
 [RouteFeedback.tsx](RouteFeedback.tsx) · examples [RouteFeedback.example.tsx](RouteFeedback.example.tsx) · `/dev/ui#RouteFeedback`
@@ -241,7 +274,7 @@ The optional sale key gives the Blast Feel animation its landing target.
 
 [TelegramPanel.tsx](TelegramPanel.tsx) · examples [TelegramPanel.example.tsx](TelegramPanel.example.tsx) · `/dev/ui#TelegramPanel`
 
-Private Telegram pairing, with optional read-only access to a separate AI wallet.
+Private Telegram pairing and optional owner controls for a separate AI wallet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -266,6 +299,13 @@ Private Telegram pairing, with optional read-only access to a separate AI wallet
 | `telegram-ai-opening` | Verifying owner | both |
 | `telegram-ai-closed` | Privy closed | both |
 | `telegram-ai-recovery-failed` | Recovery unavailable | both |
+| `telegram-swap-setup` | One Telegram swap · consent | both |
+| `telegram-swap-pending` | Verifying signer · disconnect available | both |
+| `telegram-swap-active` | AI wallet signer attached | both |
+| `telegram-swap-uncertain` | Unconfirmed signer · check status | both |
+| `telegram-swap-expired` | Expired signer · removal available | both |
+| `telegram-swap-unlinked` | Disconnect · remove signer separately | both |
+| `telegram-swap-removed` | Signer removed | both |
 | `telegram-disconnected` | Disconnected, recovery available | both |
 | `telegram-disconnect-retry` | Still connected | both |
 | `telegram-retry` | Unavailable | both |
@@ -806,6 +846,8 @@ The design board's line icons, path for path, so a kit piece draws what the boar
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `schedule-symbols` | Schedule states and amounts | both |
+| `vesting-lock-icon` | Closed padlock | both |
 | `leaderboard-icon` | Crowned podium | both |
 
 ## Layer 3: blocks
@@ -940,6 +982,7 @@ The board's Holders tape: who is in this coin, how much of it they hold, what th
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-holders` | Accounted position | both |
+| `coin-holders-vested` | Locked recipient | both |
 | `coin-holders-stale` | Previous snapshot | both |
 | `coin-holders-empty` | No holders | both |
 
@@ -1855,3 +1898,118 @@ Open an existing public detail without connecting a wallet.
 | `profile-icon-share` | Share action | both |
 | `profile-icon-settings` | Settings action | both |
 | `profile-icon-invites` | Invites action | both |
+
+### CoinVesting
+
+[blocks/vesting/CoinVesting.tsx](blocks/vesting/CoinVesting.tsx) · examples [blocks/vesting/CoinVesting.example.tsx](blocks/vesting/CoinVesting.example.tsx) · `/dev/ui#blocks/vesting/CoinVesting`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-allocation-bar` | Paid, ready and locked | both |
+| `vesting-coin-vesting` | Coin supply | both |
+| `vesting-coin-partial` | Outstanding across pages | both |
+| `vesting-coin-tape` | Coin vestings | both |
+
+### CreationReview
+
+[blocks/vesting/CreationReview.tsx](blocks/vesting/CreationReview.tsx) · examples [blocks/vesting/CreationReview.example.tsx](blocks/vesting/CreationReview.example.tsx) · `/dev/ui#blocks/vesting/CreationReview`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-dialog` | Confirmation dialog | both |
+| `vesting-creation-review` | Review before signing | both |
+
+### CreationSummary
+
+[blocks/vesting/CreationSummary.tsx](blocks/vesting/CreationSummary.tsx) · examples [blocks/vesting/CreationSummary.example.tsx](blocks/vesting/CreationSummary.example.tsx) · `/dev/ui#blocks/vesting/CreationSummary`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-creation-summary` | Scheduled releases | both |
+
+### ReviewDisclosure
+
+[blocks/vesting/ReviewDisclosure.tsx](blocks/vesting/ReviewDisclosure.tsx) · examples [blocks/vesting/ReviewDisclosure.example.tsx](blocks/vesting/ReviewDisclosure.example.tsx) · `/dev/ui#blocks/vesting/ReviewDisclosure`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-review-disclosure` | Release details | both |
+
+### ReviewIdentifier
+
+[blocks/vesting/ReviewIdentifier.tsx](blocks/vesting/ReviewIdentifier.tsx) · examples [blocks/vesting/ReviewIdentifier.example.tsx](blocks/vesting/ReviewIdentifier.example.tsx) · `/dev/ui#blocks/vesting/ReviewIdentifier`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-review-identifier` | Recipient wallet | both |
+
+### ScheduleField
+
+[blocks/vesting/ScheduleField.tsx](blocks/vesting/ScheduleField.tsx) · examples [blocks/vesting/ScheduleField.example.tsx](blocks/vesting/ScheduleField.example.tsx) · `/dev/ui#blocks/vesting/ScheduleField`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-schedule-field` | Release date | both |
+
+### UnlockLinks
+
+[blocks/vesting/UnlockLinks.tsx](blocks/vesting/UnlockLinks.tsx) · examples [blocks/vesting/UnlockLinks.example.tsx](blocks/vesting/UnlockLinks.example.tsx) · `/dev/ui#blocks/vesting/UnlockLinks`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-unlock-links` | Claim reminders | both |
+
+### VestingCard
+
+[blocks/vesting/VestingCard.tsx](blocks/vesting/VestingCard.tsx) · examples [blocks/vesting/VestingCard.example.tsx](blocks/vesting/VestingCard.example.tsx) · `/dev/ui#blocks/vesting/VestingCard`
+
+Export only public facts.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-card` | Public schedule | both |
+| `vesting-card-share` | Open share preview | both |
+| `vesting-card-risk` | Cancelable lock | both |
+| `vesting-card-refund` | Refunded | both |
+| `vesting-card-paid` | Paid out | both |
+
+### VestingChart
+
+[blocks/vesting/VestingChart.tsx](blocks/vesting/VestingChart.tsx) · examples [blocks/vesting/VestingChart.example.tsx](blocks/vesting/VestingChart.example.tsx) · `/dev/ui#blocks/vesting/VestingChart`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-vesting-chart` | Unlock curve | both |
+| `vesting-weekly-releases` | Weekly releases | both |
+
+### VestingFilters
+
+[blocks/vesting/VestingFilters.tsx](blocks/vesting/VestingFilters.tsx) · examples [blocks/vesting/VestingFilters.example.tsx](blocks/vesting/VestingFilters.example.tsx) · `/dev/ui#blocks/vesting/VestingFilters`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-all-filters` | All vestings | both |
+| `vesting-dev-filters` | Cancelable developer vestings | both |
+
+### VestingList
+
+[blocks/vesting/VestingList.tsx](blocks/vesting/VestingList.tsx) · examples [blocks/vesting/VestingList.example.tsx](blocks/vesting/VestingList.example.tsx) · `/dev/ui#blocks/vesting/VestingList`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-shield` | Irrevocable | both |
+| `vesting-receiving` | Available to claim | both |
+| `vesting-public` | Public schedules | both |
+| `vesting-hidden` | Hidden balances | both |
+| `vesting-history` | Canceled and closed | both |
+| `vesting-created` | Outgoing wallet and future release | both |
+| `vesting-stream` | Streaming and fully unlocked | both |
+| `vesting-unknown` | Unknown dev and decimals | both |
+
+### WalletAddressField
+
+[blocks/vesting/WalletAddressField.tsx](blocks/vesting/WalletAddressField.tsx) · examples [blocks/vesting/WalletAddressField.example.tsx](blocks/vesting/WalletAddressField.example.tsx) · `/dev/ui#blocks/vesting/WalletAddressField`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-wallet-address-field` | Beneficiary | both |

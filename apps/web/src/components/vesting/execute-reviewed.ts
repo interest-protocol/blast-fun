@@ -29,6 +29,7 @@ export async function executeReviewedVesting(
   attempt: VestingAttempt,
   dependencies: {
     refresh: (attempt: VestingAttempt) => Promise<VestingAttempt>;
+    beforeSubmit?: () => void;
     signTransaction: (bytes: Uint8Array) => Promise<string>;
     setPhase: (phase: string) => void;
     api: SocialApiOptions;
@@ -60,6 +61,7 @@ export async function executeReviewedVesting(
     // Wallet approval can take longer than the sponsor reservation's lifetime.
     requireCurrentReview(attempt);
     setPhase("Submitting transaction…");
+    dependencies.beforeSubmit?.();
     submissionStarted = true;
     await submitSponsoredVesting(api, attempt, reservationId, signature);
     setPhase("Confirming transaction…");

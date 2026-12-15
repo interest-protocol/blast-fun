@@ -310,7 +310,10 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     assert.equal(dom.querySelector('.status[data-tone="live"]')?.textContent, "Graduated");
     assert.match(dom.querySelector('aside[id="coin-trade"]')?.textContent ?? "", /Buy \$BLAST.*You pay.*You get/);
     assert.match(dom.querySelector('[aria-label="Market overview"]')?.textContent ?? "", /DEXBluefin/);
-    assert.equal(dom.querySelector('[role="dialog"], [aria-label="Trading activity"]'), null);
+    assert.equal(dom.querySelector('[role="dialog"]'), null);
+    const tabs = dom.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]');
+    assert.deepEqual([...tabs].map(tab => tab.textContent), ["Trades", "Vestings"]);
+    assert.equal(tabs[0]?.getAttribute("aria-selected"), "true");
     const tradeDetails = [...dom.querySelectorAll("#coin-trade button")].find((button) => button.textContent === "Trade details");
     assert.equal(tradeDetails?.getAttribute("aria-expanded"), "false", "details start collapsed before the first quote");
     const costs = dom.querySelector('#coin-trade [aria-label="Trade costs"]');

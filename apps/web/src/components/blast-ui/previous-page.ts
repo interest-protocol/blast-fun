@@ -22,7 +22,7 @@ function sourceLabel(url: URL, origin: string | null, parent?: Destination) {
   if (path.startsWith("/competitions/")) return "Competition";
   if (path.startsWith("/coin/")) return "Coin";
   if (path.startsWith("/p/")) return "Post";
-  if (path.startsWith("/vesting/")) return "Vesting";
+  if (path === "/vesting" || path.startsWith("/vesting/")) return "Vesting";
   if (path.startsWith("/presale/")) return "Presale";
   return pageLabel(path) ?? extraPages.get(path);
 }

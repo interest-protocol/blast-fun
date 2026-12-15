@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toBase64 } from "@mysten/sui/utils";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
+import { useActiveWalletQuery } from "#web/components/social/use-active-wallet.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import {
   PrivyCoinSignerBridge,
@@ -21,6 +21,7 @@ import type {
 import { VestingReviewRequiredError } from "./vesting-errors";
 
 /** The send path (the node client, the sponsor), loaded at the first submission, not with the page. */
+const loadTransactions = () => import("@mysten/sui/transactions");
 const loadVestingSend = () => import("./execute-reviewed");
 
 export function useVestingWallet() {
@@ -33,10 +34,11 @@ export function useVestingWallet() {
   }, []);
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState("idle");
+  const active = useActiveWalletQuery();
   const wallet = useQuery({
-    ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? (async () => null)),
+    ...active,
     enabled: viewer.signedIn && !viewer.sessionPending,
-  });
+  }, queries);
   const api = { getAccessToken: viewer.getAccessToken ?? (async () => null) };
   async function prepare(intent: VestingIntent): Promise<VestingAttempt> {
     const id = crypto.randomUUID();
@@ -58,7 +60,7 @@ export function useVestingWallet() {
     }
     return result.body;
   }
-  async function refresh(attempt: VestingAttempt): Promise<VestingAttempt> {
+  async function refresh(attempt: Pick<VestingAttempt, "request_id" | "digest">): Promise<VestingAttempt> {
     const result = await callSocialApi(
       api,
       `/api/social/me/vesting/attempts/${attempt.request_id}`,
@@ -69,11 +71,17 @@ export function useVestingWallet() {
       throw new Error(
         `Unable to check transaction status. Your transaction ID is ${attempt.digest}. Retry checking before creating another schedule.`,
       );
-    if (result.body.state !== "submitted")
-      await queries.invalidateQueries({ queryKey: ["blast", "me"] });
+    if (result.body.digest !== attempt.digest || result.body.request_id !== attempt.request_id)
+      throw new Error("Transaction status does not match your review.");
+    if (result.body.state !== "submitted") {
+      await Promise.all([
+        queries.invalidateQueries({ queryKey: ["blast", "me"] }),
+        queries.invalidateQueries({ queryKey: ["blast", "vesting", "search"] }),
+      ]);
+    }
     return result.body;
   }
-  async function execute(attempt: VestingAttempt): Promise<VestingAttempt> {
+  async function execute(attempt: VestingAttempt, beforeSubmit?: () => void): Promise<VestingAttempt> {
     if (busy) throw new Error("A transaction is already awaiting your wallet.");
     setPhase("Checking transaction status…");
     setBusy(true);
@@ -81,6 +89,7 @@ export function useVestingWallet() {
       ({ executeReviewedVesting }) => executeReviewedVesting(attempt, {
         refresh,
         signTransaction,
+        beforeSubmit,
         setPhase,
         api,
       }),
@@ -96,6 +105,12 @@ export function useVestingWallet() {
   async function signTransaction(bytes: Uint8Array): Promise<string> {
     const address = wallet.data?.address;
     if (!address) throw new Error("Your Blast wallet is not ready yet.");
+    const [current, { Transaction }] = await Promise.all([
+      queries.fetchQuery({ ...active, staleTime: 0 }),
+      loadTransactions(),
+    ]);
+    if (current.address !== address || current.signer !== wallet.data?.signer || Transaction.from(bytes).getData().sender !== address)
+      throw new VestingReviewRequiredError("Your wallet changed. Review again with the active wallet.");
     let signature: string;
     // A wallet session signs in its wallet, on Blast's gas (owner ruling
     // 2026-11-20); execute-reviewed sends only a sponsored review.

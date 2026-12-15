@@ -1,10 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  isContinuousLinear,
-  type PublicVesting,
-} from "@blast/core/modules/vesting/model.ts";
+import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 import {
   TradingViewChart,
   type ChartSeries,
@@ -15,7 +12,8 @@ import {
   chartTimestamp,
 } from "#web/components/charts/tradingview-model.ts";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
-import { vestingChartData } from "./vesting-plot";
+import { vestingChartData } from "#web/lib/vesting/vesting-plot.ts";
+import { isContinuousSchedule } from "#web/lib/vesting/detail-schedule.ts";
 import { scheduleLines } from "./schedule-series";
 import styles from "./SchedulePlot.module.css";
 
@@ -35,7 +33,8 @@ const TIMELINE = Array.from(
 export function ReleasePlot({
   data,
   stepped,
-}: Readonly<{ data: Plot; stepped: boolean }>) {
+  preview = false,
+}: Readonly<{ data: Plot; stepped: boolean; preview?: boolean }>) {
   const [overlays, setOverlays] = useState<
     readonly Readonly<{
       key: string;
@@ -48,7 +47,7 @@ export function ReleasePlot({
   const model = useMemo(() => {
     const projection = scheduleLines(data.projection, stepped);
     const unlocked = scheduleLines(data.unlocked, stepped);
-    const build = (points: readonly Point[], dashed: boolean): ChartSeries => ({
+    const build = (points: readonly Point[], projected: boolean): ChartSeries => ({
       type: "Line",
       data: chartData(
         points.map((point) => ({
@@ -57,8 +56,8 @@ export function ReleasePlot({
         })),
       ),
       options: {
-        color: "var(--pink-ink)",
-        lineStyle: dashed ? 2 : 0,
+        color: projected && !preview ? "var(--muted)" : "var(--pink-ink)",
+        lineStyle: 0,
         lineType: stepped ? 1 : 0,
         lastValueVisible: false,
         priceLineVisible: false,
@@ -75,7 +74,7 @@ export function ReleasePlot({
       projection,
       unlocked,
     };
-  }, [data, stepped]);
+  }, [data, stepped, preview]);
   const project = ({ chart, series }: ChartHandle) => {
     const toPixel = (point: Point) => ({
       x: Number(
@@ -105,7 +104,7 @@ export function ReleasePlot({
               x: top.x,
               y: Math.min(top.y, bottom.y),
               height: Math.abs(top.y - bottom.y),
-              kind,
+              kind: preview ? "preview" : kind,
             });
           }
         });
@@ -159,6 +158,6 @@ export default function SchedulePlot({
 }: Readonly<{ schedule: PublicVesting; now: bigint }>) {
   const data = useMemo(() => vestingChartData(schedule, now), [schedule, now]);
   return data ? (
-    <ReleasePlot data={data} stepped={!isContinuousLinear(schedule.terms)} />
+    <ReleasePlot data={data} stepped={!isContinuousSchedule(schedule)} />
   ) : null;
 }

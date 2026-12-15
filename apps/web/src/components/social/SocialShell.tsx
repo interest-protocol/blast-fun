@@ -3,6 +3,7 @@
 import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profilePath } from "#web/components/blast-ui/nav.ts";
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
+import dynamic from "next/dynamic";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useMemo, type ReactNode } from "react";
 
@@ -76,6 +77,8 @@ const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} /
  * column and `banner` sits above the page; both may be empty.
  */
 type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialPreset?: PresetPrefs; initialSession?: HeaderSession | null; initialProfile?: HeaderProfileSeed | null; rail?: ReactNode; presaleDeployed?: boolean; trading?: boolean; children: ReactNode }>;
+
+const VestingAlerts = dynamic(() => import("#web/components/vesting/use-unlocks.ts").then(module => module.VestingAlerts), { ssr: false });
 
 export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_PREFS, ...props }: SocialShellProps) {
   // Above `SocialShellContent`, so every hook it runs -- the header's included -- is inside the provider.
@@ -193,6 +196,7 @@ function SocialShellContent({
     <BalancesProvider value={balances}>
     <ShellPortfolioProvider value={shared}>
     <UnreadNotificationsProvider value={unread}>
+    {accountId ? <VestingAlerts /> : null}
     <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={watchlistViewerKey}>
     <FeedOverlaysProvider value={overlays}>
     <HeldBalanceProvider>

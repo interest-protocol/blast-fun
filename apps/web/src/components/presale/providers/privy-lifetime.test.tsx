@@ -56,6 +56,9 @@ registerHooks({
             const chains = config.supportedChains?.map(c => [c.id, c.name, c.rpcUrls?.default.http[0]]);
             return createElement("section", { "data-app": appId, "data-wallets": connectors?.get().map(c => c.wallet.name).join(","), "data-theme": config.appearance?.theme, "data-chains": chains && JSON.stringify(chains) }, children);
           }
+          export const useUpdateWallet = () => ({
+            updateWallet() { throw new Error("Session setup must never change wallet permissions"); }
+          });
           export const useUser = () => ({ refreshUser: async () => ({}) });
           export const usePrivy = () => ({ ready: globalThis.privyLifetimeResources.ready, authenticated: false, user: null, getAccessToken: async () => null, logout: async () => {} });
           export const useLogin = () => ({ login() {} });

@@ -45,19 +45,19 @@ test("profile loading preserves the destination's own and other-account headers 
 
   const labels = (page: DocumentFragment, selector: string) =>
     [...page.querySelectorAll(selector)].map((element) => element.textContent || element.getAttribute("aria-label"));
-  // Your own profile opens with Edit and Share, the four sections, and the three doors the board
+  // Your own profile opens with Edit and Share, the four sections, and the four links the board
   // puts on it. The sections take no press until the viewer is known.
   assert.deepEqual(labels(own, "button"), ["Edit", "Share", "Copy profile link", "Positions", "History", "Presales", "Posts"]);
   const tabs = [...own.querySelectorAll('[role="tab"]')];
   assert.equal(tabs.length, 4);
   // `:disabled` rather than the attribute: a locked control reports its own attribute as false (AGENTS.md).
   assert.ok(tabs.every((tab) => tab.matches(":disabled, [aria-disabled='true'], [data-disabled]")), own.querySelector('[role="tablist"]')?.innerHTML);
-  // The counts hold their width while their own read is in flight, then the three doors.
-  assert.deepEqual(labels(own, "a"), ["000 followers", "000 following", "Settings", "Invites", "Claims"]);
+  // The counts hold their width while their own read is in flight, then the four links.
+  assert.deepEqual(labels(own, "a"), ["000 followers", "000 following", "Settings", "Invites", "Claims", "Vesting"]);
   // Someone else's: Follow in Edit's place, Share beside it, and none of the owner's doors.
   const theirs = [...labels(other, "button"), ...labels(other, "a")];
   assert.ok(theirs.some((label) => label?.includes("Follow")), theirs.join(", "));
-  assert.ok(!theirs.includes("Edit") && !theirs.includes("Settings"));
+  assert.ok(!theirs.includes("Edit") && !theirs.includes("Settings") && !theirs.includes("Vesting"));
 });
 
 test("presales loading follows the destination's calendar and status query", () => {

@@ -174,6 +174,16 @@ export function WalletIcon({ className }: IconProps) {
   );
 }
 
+/** Closed padlock for vesting and private profiles. */
+export function LockIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className} height="20" width="20" strokeWidth="1.8">
+      <rect x="4" y="10" width="16" height="11" rx="2.5" />
+      <path d="M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10M12 14.5v2" />
+    </svg>
+  );
+}
+
 /** The three podium steps, crowned at the centre. */
 export function LeaderboardIcon({ size = 20 }: { size?: number }) {
   return (
@@ -182,4 +192,22 @@ export function LeaderboardIcon({ size = 20 }: { size?: number }) {
       <path d="m9 3 1 3h4l1-3-1.8 1.1L12 2l-1.2 2.1Z" fill="currentColor" strokeWidth="1.2" />
     </svg>
   );
+}
+
+/** Symbols shared by the schedule filters, badges, wallet direction and timeline. */
+const schedulePaths = {
+  firm: "M12 2 4 5v6c0 5 3.5 8.5 8 11 4.5-2.5 8-6 8-11V5z M8.5 11.5l2.5 2.5 4.5-5",
+  risk: "M12 2 4 5v6c0 5 3.5 8.5 8 11 4.5-2.5 8-6 8-11V5z M12 7v5m0 3v.2",
+  canceled: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M5.7 5.7l12.6 12.6",
+  paid: "M2 12l5 5L18 6 M12 16l2 2 8-9",
+  next: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2",
+  send: "M3 12h17m-6-6 6 6-6 6",
+  open: "m9 6 6 6-6 6",
+  ready: "M12 3v12m-5-5 5 5 5-5 M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4",
+  total: "M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4",
+  refund: "M8 4 3 9l5 5 M4 9h11a5.5 5.5 0 0 1 0 11H9",
+} as const;
+
+export function ScheduleIcon({ name }: { name: keyof typeof schedulePaths }) {
+  return <svg {...line} height="16" width="16" strokeWidth="1.9"><path d={schedulePaths[name]} /></svg>;
 }

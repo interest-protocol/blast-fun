@@ -1,4 +1,5 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
+import { VestedWallets } from "./vested-wallets.ts";
 import { HoldersTape } from "./HoldersTape.tsx";
 
 const holder = {    actor: { type: "address", address: `0x${"a".repeat(64)}`, short: "0xaaaa…aaaa" },
@@ -16,6 +17,7 @@ const holder = {    actor: { type: "address", address: `0x${"a".repeat(64)}`, sh
 
 const examples: KitExample[] = [
   { id: "coin-holders", title: "Accounted position", frame: "both", render: () => <HoldersTape supply={{ atoms: "1000000000", decimals: 0 }} holders={[holder]} nowMs={0} emptyNote="No holders reported." /> },
+  { id: "coin-holders-vested", title: "Locked recipient", frame: "both", render: () => <VestedWallets.Provider value={new Set([holder.actor.address])}><HoldersTape holders={[holder]} nowMs={0} emptyNote="No holders reported." /></VestedWallets.Provider> },
   { id: "coin-holders-stale", title: "Previous snapshot", frame: "both", render: () => <HoldersTape supply={{ atoms: "1000000000", decimals: 0 }} holders={[holder]} stale nowMs={0} emptyNote="No holders reported." /> },
   { id: "coin-holders-empty", title: "No holders", frame: "both", render: () => <HoldersTape holders={[]} nowMs={0} emptyNote="No holders reported." /> },
 ];

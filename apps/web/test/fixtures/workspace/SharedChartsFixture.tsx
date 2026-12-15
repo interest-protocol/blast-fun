@@ -8,7 +8,7 @@ import TrendPlot from "../../../src/components/social/profile/TrendPlot.tsx";
 import SalePricePlot from "../../../src/components/presale-pages/SalePricePlot.tsx";
 import { RaiseChart } from "../../../src/components/presale-pages/RaiseChart.tsx";
 import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
-import { vestingChartData } from "../../../src/components/vesting/vesting-plot.ts";
+import { vestingChartData } from "#web/lib/vesting/vesting-plot.ts";
 import { ReleasePlot } from "../../../src/components/vesting/SchedulePlot.tsx";
 import {
   FIXTURE_NOW,

@@ -4,14 +4,15 @@ import {
   vestingAmounts,
   type PublicVesting,
 } from "@blast/core/modules/vesting/model.ts";
-import { scheduleBounds } from "./schedule-display";
-import { releaseAfter } from "./detail-schedule";
+import { scheduleBounds, singleLinearRelease } from "./schedule-display";
+import { isContinuousSchedule, releaseAfter } from "./detail-schedule";
 
 export type VestingPlotPoint = Readonly<{ time: bigint; amount: bigint }>;
 
 /** Continuous slopes, checkpoint corners, and historical stepped terms retain their actual shape. */
 export function vestingPlot(
   schedule: Pick<PublicVesting, "terms" | "total">,
+  nextRelease?: bigint,
 ): readonly VestingPlotPoint[] | null {
   const bounds = scheduleBounds(schedule.terms);
   if (!bounds) return null;
@@ -28,6 +29,9 @@ export function vestingPlot(
       previous = amount;
     }
     return points;
+  }
+  if (singleLinearRelease(terms, schedule.total)) {
+    return [...points, { time: end, amount: 0n }, { time: end, amount: total }];
   }
   const shape = {
     startMs: start,
@@ -49,6 +53,8 @@ export function vestingPlot(
   // Bound chart work for old schedules with very large period counts.
   const samples = shape.periods < 1024n ? shape.periods : 512n;
   const times = new Set<bigint>([cliff, end]);
+  // Keep the marker on an actual chart point even when sampling skips this step.
+  if (nextRelease !== undefined) times.add(nextRelease);
   for (let i = 1n; i <= samples; i++) {
     times.add(start + shape.periodMs * ((shape.periods * i) / samples));
   }
@@ -64,7 +70,10 @@ export function vestingPlot(
 /** Only normalized chart coordinates become numbers; token arithmetic stays exact. */
 export function vestingChartData(schedule: PublicVesting, now: bigint) {
   const bounds = scheduleBounds(schedule.terms);
-  const points = vestingPlot(schedule);
+  const release = bounds && schedule.status === "active" && !isContinuousSchedule(schedule)
+    ? releaseAfter(schedule, now)
+    : null;
+  const points = vestingPlot(schedule, release?.time);
   if (!bounds || !points) return null;
 
   const [start, end] = bounds;
@@ -87,9 +96,6 @@ export function vestingChartData(schedule: PublicVesting, now: bigint) {
       .map(({ time, amount }) => coordinate(time, amount)),
     current,
   ];
-  const release = isContinuousLinear(schedule.terms)
-    ? null
-    : releaseAfter(schedule, now);
   const next = release ? coordinate(release.time, release.cumulative) : null;
   return { projection, unlocked, current, next };
 }

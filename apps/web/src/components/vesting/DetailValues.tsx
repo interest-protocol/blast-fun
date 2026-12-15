@@ -8,10 +8,10 @@ import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import {
   compactAmount,
   exactAmount,
-  readableAmount,
   readableDate,
 } from "./detail-format";
-import { MAX_DATE_MS } from "./schedule-display";
+import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
+import { MAX_DATE_MS } from "#web/lib/vesting/schedule-display.ts";
 import styles from "./VestingDetail.module.css";
 
 export function TokenAmount({
@@ -25,15 +25,12 @@ export function TokenAmount({
   decimals: number | null;
   symbol: string;
   label: string;
-  compact?: boolean | "readable";
+  compact?: boolean | "gain";
 }>) {
   const exact = exactAmount(value, decimals);
   const short =
-    compact === "readable"
-      ? readableAmount(value, decimals)
-      : compact
-        ? compactAmount(value, decimals)
-        : exact;
+    compact === "gain" ? "+" + compactVestingAmount(value, decimals)
+    : compact ? compactAmount(value, decimals) : exact;
   const text = (
     <span className={styles.token}>
       <span className={compact ? styles.numeric : styles.exactNumber}>
@@ -63,13 +60,15 @@ export function Identifier({
   label,
   href,
   isWallet = false,
+  compact = false,
 }: Readonly<{
   value: string;
   label: string;
   href?: string;
   isWallet?: boolean;
+  compact?: boolean;
 }>) {
-  const short = value.includes("::")
+  const short = compact ? (isWallet ? "You" : value.slice(0, 4) + "…" + value.slice(-3)) : value.includes("::")
     ? `${value.slice(0, 8)}…::${value.split("::").slice(-2).join("::")}`
     : `${value.slice(0, 8)}…${value.slice(-6)}`;
   return (
@@ -77,7 +76,7 @@ export function Identifier({
       <InspectValue value={value} label={label}>
         <span className={styles.shortIdentifier}>{short}</span>
       </InspectValue>
-      {isWallet ? <small>Your wallet</small> : null}
+      {isWallet && !compact ? <small>Your wallet</small> : null}
       <CopyButton
         size="md"
         label={`Copy full ${label}`}

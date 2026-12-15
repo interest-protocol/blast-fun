@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 // Outside SocialSession so pairing cannot trigger onboarding or account creation.
 export default async function TelegramPage() {
-  const { privyAppId, telegramEnabled, telegramOwner, telegramDepositsEnabled } = webConfig();
+  const { canonicalDev, privyAppId, telegramEnabled, telegramOwner, telegramDepositsEnabled } = webConfig();
   if (!telegramEnabled || !telegramOwner || !privyAppId) notFound();
   const request = await headers();
   if (!hasPrivySessionCookie(request)) notFound();
@@ -36,7 +36,7 @@ export default async function TelegramPage() {
   return (
     <BlastUiRoot nonce={nonce}>
       <PrivySessionProvider appId={privyAppId} nonce={nonce} sessionCookie>
-        <TelegramConnect existingSessionOnly depositsEnabled={telegramDepositsEnabled} />
+        <TelegramConnect existingSessionOnly offlineAutoAllowed={canonicalDev} depositsEnabled={telegramDepositsEnabled} />
       </PrivySessionProvider>
     </BlastUiRoot>
   );
