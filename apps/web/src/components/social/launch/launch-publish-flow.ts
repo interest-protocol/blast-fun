@@ -13,6 +13,7 @@ import { PublicError, publicErrorCopy } from "#web/lib/errors.ts";
 import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
 import { findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
 import { recordLaunchPublished, requestLaunchStep, requestPostQuantumPublication, type LaunchApiOptions } from "./launch-client.ts";
+import { validPublishingPayment } from "./launch-prepayment.ts";
 import { LaunchFundingError } from "./launch-funding.ts";
 import { launchSignLabel } from "./launch-publish-labels.ts";
 import { signLabelText } from "../create/create-review-model.ts";
@@ -46,6 +47,7 @@ export type LaunchPublishInput = Readonly<{
   fee: PublishSigner["fee"];
   launchSuiMist?: bigint;
   postQuantum?: LaunchPostQuantumTerms;
+  paymentState?: LaunchDraftResponse["payment_state"];
   sign: PublishSigner["sign"];
   /** The step now running, for the progress sheet. */
   progress(step: LaunchPublishStepKind): void;
@@ -166,9 +168,8 @@ async function publishFromWallet(input: LaunchPublishInput, checkpoint: Checkpoi
   };
 }
 
-async function publishWithWorker(input: LaunchPublishInput, terms: LaunchPostQuantumTerms) {
+async function workerStep(input: LaunchPublishInput, terms: LaunchPostQuantumTerms) {
   input.api.signal?.throwIfAborted();
-  input.progress("publish_coin");
   const response = await requestPostQuantumPublication(input.api, input.draftId, input.version, input.creator, terms);
   if (response.status === "refused" && response.code === "insufficient_gas") {
     const funding = launchFundingSchema.safeParse(response.error.funding);
@@ -176,7 +177,40 @@ async function publishWithWorker(input: LaunchPublishInput, terms: LaunchPostQua
   }
   if (response.status === "refused") throw new PublicError(refusalMessage(response.code, response.error), response);
   if (response.status !== "ok") throw new PublicError("Blast couldn’t confirm delivery to your wallet. Try again.", response);
-  return { launchpad: response.body.launchpad_original_package_id, coin: response.body.coin };
+  if ("refunded" in response.body) throw new PublicError("Publishing failed. Your publishing fee was refunded. Start a new draft.");
+  return response.body;
+}
+
+async function publishWithWorker(input: LaunchPublishInput, terms: LaunchPostQuantumTerms) {
+  input.progress("publish_coin");
+  let step = await workerStep(input, terms);
+  if ("payment" in step) {
+    if (step.draft_id !== input.draftId || step.version !== input.version || step.worker !== terms.worker ||
+        step.fee_mist !== terms.fee_mist || (input.paymentState && input.paymentState !== "waiting")) {
+      throw new PublicError("Publishing terms changed. Reload your draft.");
+    }
+    const tx = Transaction.from(step.payment.transaction);
+    const bytes = await tx.build();
+    const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
+    if (digest !== step.payment.digest || !validPublishingPayment(tx, input.creator, terms)) {
+      throw new PublicError("Couldn’t verify the publishing payment. Reload your draft.");
+    }
+    const existing = await findTransaction(input.client, digest);
+    if (!existing) {
+      await assertGasCovered(input.client, input.creator, tx, "create_launch", (input.launchSuiMist ?? 0n) + BigInt(terms.fee_mist));
+      // The server persists these exact bytes before returning them. Never
+      // overwrite the coin publication checkpoint with the payment digest.
+      const paid = await sendPublishTransaction(input, { bytes: toBase64(bytes), digest }, {
+        fee: "wallet", keep() {}, drop() {},
+        cancelled: "Payment cancelled. Resume to pay and publish.",
+        unconfirmed: "Payment unconfirmed. Resume to check it.",
+      });
+      if (paid.$kind !== "Transaction") throw new PublicError("Payment failed. Resume to retry.");
+    }
+    step = await workerStep(input, terms);
+    if ("payment" in step) throw new PublicError("Payment unconfirmed. Resume to check it.");
+  }
+  return { launchpad: step.launchpad_original_package_id, coin: step.coin };
 }
 
 async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<ConfirmedTransaction> {

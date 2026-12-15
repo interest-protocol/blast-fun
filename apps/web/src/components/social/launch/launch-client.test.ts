@@ -240,3 +240,41 @@ test("carried bytes this attempt signed and lost on chain are reported, not rebu
   }), /failed on-chain/);
   assert.equal(signs, 1);
 });
+
+test("a confirmed publishing payment is reconciled without a second signature or a coin checkpoint", async () => {
+  const postQuantum = { worker: `0x${"b".repeat(64)}`, fee_mist: "3000000000" };
+  const transaction = new Transaction();
+  transaction.setSender(address);
+  transaction.setGasBudget(1_000_000n);
+  transaction.setGasPrice(1_000n);
+  transaction.setGasPayment([{ objectId: address, version: "1", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
+  transaction.moveCall({ target: "0x1::hash::sha3_256", arguments: [transaction.pure.vector("u8", new Uint8Array(32))] });
+  const [coin] = transaction.splitCoins(transaction.gas, [BigInt(postQuantum.fee_mist)]);
+  transaction.moveCall({ target: "0x2::coin::send_funds", typeArguments: ["0x2::sui::SUI"],
+    arguments: [coin, transaction.pure.address(postQuantum.worker)] });
+  const digest = TransactionDataBuilder.getDigestFromBytes(await transaction.build());
+  const payment = { digest, transaction: await transaction.toJSON() };
+  const plan = { draft_id: id, version: 1, ...postQuantum, payment };
+  const altered = Transaction.from(payment.transaction);
+  altered.transferObjects([altered.gas], postQuantum.worker);
+  const tampered = { transaction: await altered.toJSON(), digest: TransactionDataBuilder.getDigestFromBytes(await altered.build()) };
+  for (const [response, expected, calls] of [
+    [{ ...plan, fee_mist: "3000000001" }, /terms changed/, 1],
+    [{ ...plan, payment: { ...payment, digest: "other" } }, /verify the publishing payment/, 1],
+    [{ ...plan, payment: tampered }, /verify the publishing payment/, 1],
+    [plan, /was refunded/, 2],
+  ] as const) {
+    let requests = 0;
+    await assert.rejects(publishLaunch({
+      api: { getAccessToken: async () => "token", fetch: async (_url, init) => {
+        assert.equal(JSON.parse(String(init?.body)).prepay, true);
+        return Response.json(++requests === 1 ? response : { refunded: true });
+      } },
+      client: { core: { getTransaction: async () => ({ $kind: "Transaction", Transaction: { digest } }) } } as unknown as ClientWithCoreApi,
+      draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {}, postQuantum,
+      storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+      sign: () => assert.fail("unexpected signing"),
+    }), expected);
+    assert.equal(requests, calls);
+  }
+});

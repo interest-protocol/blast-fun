@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
   LAUNCH_DRAFT_RECOVERY_CAPABILITY,
@@ -44,7 +45,7 @@ const draftCapabilities = { [LAUNCH_RECIPIENT_CAPABILITY]: "1", [LAUNCH_CATALOG_
 const draftPath = (path: string) => `${path}?${new URLSearchParams(draftCapabilities)}`;
 
 function generationPath(path: string, version?: number): string {
-  const query = new URLSearchParams({ ...draftCapabilities, [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1", [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1", [LAUNCH_COIN_PUBLISHED_CAPABILITY]: "1", [LAUNCH_POST_QUANTUM_CAPABILITY]: "1" });
+  const query = new URLSearchParams({ ...draftCapabilities, [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1", [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1", [LAUNCH_COIN_PUBLISHED_CAPABILITY]: "1", [LAUNCH_POST_QUANTUM_CAPABILITY]: "1", prepay: "1" });
   if (version !== undefined) query.set("version", String(version));
   return `${path}?${query}`;
 }
@@ -105,6 +106,16 @@ export function requestLaunchStep(
   return call(options, draftPath(socialLaunchDraftPublishPath(draftId)), { method: "POST", json: { version, step, creator, fee, ...(coin ? { coin } : {}) } }, launchPublishResponseSchema);
 }
 
+const workerResponse = z.union([
+  launchPostQuantumDeliverySchema,
+  z.strictObject({ refunded: z.literal(true) }),
+  z.strictObject({
+    draft_id: z.string().uuid(), version: z.number().int().positive(),
+    worker: z.string(), fee_mist: z.string(),
+    payment: z.strictObject({ transaction: z.string().min(1), digest: z.string().min(1) }),
+  }),
+]);
+
 export function requestPostQuantumPublication(
   options: LaunchApiOptions,
   draftId: string,
@@ -113,8 +124,8 @@ export function requestPostQuantumPublication(
   terms: LaunchPostQuantumTerms,
 ) {
   return call(options, generationPath(socialLaunchDraftPublishPath(draftId)), {
-    method: "POST", json: { version, creator, step: "post_quantum", post_quantum: terms },
-  }, launchPostQuantumDeliverySchema);
+    method: "POST", json: { version, creator, step: "post_quantum", post_quantum: terms, prepay: true },
+  }, workerResponse);
 }
 
 /** Records the launch the draft became, after its creation confirmed. */

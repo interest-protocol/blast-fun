@@ -325,6 +325,12 @@ function resetWords(state: LaunchState): Readonly<{ label: string; note: ReactNo
   return { label: "Reset draft", note: state.dirty ? "Reset clears unsaved edits." : "Reset starts a new draft." };
 }
 
+function workerLabel(state: LaunchState) {
+  if (!selectedPostQuantum(state)) return null;
+  const payment = state.stored?.payment_state;
+  return !payment || payment === "waiting" ? "Pay and publish" : "Publish and deliver";
+}
+
 function launchSheetProgress(state: LaunchState, done: boolean) {
   // Open and not yet on a step: the wallet is opening, so step 1 is already under way (MA-8), never an idle sheet.
   const opening = state.sheetOpen && state.publishStep === null && state.publishError === null && !done;
@@ -334,7 +340,7 @@ function launchSheetProgress(state: LaunchState, done: boolean) {
     return { current, running, note: "Verify your selected wallet to resume launching." };
   }
   const note = state.deposit || state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening, state.draft);
-  return { current, running, note: running && current === 0 && selectedPostQuantum(state) ? "Blast is publishing and sending the launch ticket to your wallet." : note };
+  return { current, running, note: running && current === 0 && selectedPostQuantum(state) ? "Blast sends the launch ticket to your wallet after publishing." : note };
 }
 
 function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readonly<{
@@ -364,7 +370,7 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
     </div>
     {!celebration && state.publishError && state.publishCancelled ? <p className={cx("cr-launch-error")} key="cancelled" role="status"><DiagnosticText message={state.publishError} /></p>
       : !celebration && state.publishError ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError} /></p> : null}
-    {!celebration ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} postQuantum={Boolean(selectedPostQuantum(state))} /> : null}
+    {!celebration ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} worker={workerLabel(state)} /> : null}
   </div>;
 }
 
@@ -383,14 +389,14 @@ function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, onR
   </SheetCta>;
 }
 
-function LaunchSheetSteps({ current, done, error, symbol, postQuantum }: Readonly<{ current: number; done: boolean; error: string | null; symbol: string; postQuantum: boolean }>) {
+function LaunchSheetSteps({ current, done, error, symbol, worker }: Readonly<{ current: number; done: boolean; error: string | null; symbol: string; worker: string | null }>) {
   return <ol aria-label="Launching steps" className={cx("cr-launch-steps")}>
     {LAUNCH_PUBLISH_STEPS.map((step, index) => {
       const complete = done || current > index;
       const active = !done && current === index;
       return <li aria-current={active ? "step" : undefined} data-active={active} data-complete={complete} key={step}>
         <span aria-hidden="true" className={cx("cr-launch-step-icon")}>{complete ? <CheckIcon /> : index + 1}</span>
-        <span>{postQuantum && step === "publish_coin" ? "Publish and deliver" : <SignLabelText label={launchSignLabel(step, symbol)} />}</span>
+        <span>{worker && step === "publish_coin" ? worker : <SignLabelText label={launchSignLabel(step, symbol)} />}</span>
         <small>{complete ? "Confirmed" : active ? (error ? "Paused" : "In progress") : index === current + 1 ? "Next" : null}</small>
       </li>;
     })}
