@@ -119,6 +119,50 @@ for (const frame of ["phone", "desktop"] as const) {
     await dialog.getByRole("button", { name: "ONE Just One Sui", pressed: true }).waitFor();
   });
 
+  test(`${frame}: a dip cannot inflate the suggested raise, and a pump respects the minimum`, async t => {
+    const { page } = await openHome(t, { frame, path: "/launch", signedIn: true, theme: frame === "phone" ? "dark" : "light" });
+    await page.route(url => url.pathname === "/api/social/prices" && url.searchParams.get("window") === "7d", route => {
+      const coin = new URL(route.request().url()).searchParams.get("coin")!;
+      const spot = coin.endsWith("::LOFI") ? "0.5" : "2";
+      const now = Date.now();
+      const points = Array.from({ length: 169 }, (_, i) => [now - (168 - i) * 3_600_000, i < 166 ? "1" : spot]);
+      return route.fulfill({ json: {
+        window: "7d", clock_ms: now, as_of: { checkpoint: 100, timestamp_ms: now, lag_ms: 0 },
+        prices: [{ presale_id: null, coin_type: coin, tier: "1h", from_ms: points[0]![0], points,
+          price_usd: spot, price_as_of_ms: now, price_24h_usd: "1", change_24h_bps: null, day_open_usd: null, day_open_ms: null }],
+      } });
+    });
+    await button(page, /^Advanced/).click();
+    const target = field(page, "graduation_target");
+    const note = page.getByText(/higher of spot and the 3-day median/);
+    await page.getByText(/Pyth price for SUI/).waitFor();
+    await choosePair(page, "LOFI");
+    await note.waitFor();
+    assert.equal((await target.inputValue()).replaceAll(",", ""), "3000");
+    await choosePair(page, "ONE");
+    await note.waitFor();
+    // At $3.20 per SUI the 500-SUI floor is 1,600 ONE, above the 1,500 spot suggestion.
+    assert.equal((await target.inputValue()).replaceAll(",", ""), "1600");
+    await target.fill("2100");
+    await note.waitFor({ state: "hidden" });
+    await target.blur();
+    assert.equal((await target.inputValue()).replaceAll(",", ""), "2100");
+    // A long pause followed by another non-SUI pair must refresh the SUI side of the floor.
+    const later = Date.now() + 180_000;
+    await page.clock.setFixedTime(later);
+    await page.route(url => url.pathname === "/api/social/prices" && url.searchParams.get("window") === "1h", route => {
+      const coin = new URL(route.request().url()).searchParams.get("coin")!;
+      return route.fulfill({ json: {
+        window: "1h", clock_ms: later, as_of: { checkpoint: 200, timestamp_ms: later, lag_ms: 0 },
+        prices: [{ presale_id: null, coin_type: coin, tier: "5m", from_ms: later - 3_600_000, points: [],
+          price_usd: "8", price_as_of_ms: later, price_24h_usd: "1", change_24h_bps: null, day_open_usd: null, day_open_ms: null }],
+      } });
+    });
+    await choosePair(page, "USDC");
+    await page.getByText(/Based on \$1 per USDC/).waitFor();
+    assert.equal((await target.inputValue()).replaceAll(",", ""), "4000");
+  });
+
   test(`${frame}: independent launch settings, validation, and no preview rail`, async t => {
     const { page, wallet } = await openHome(t, { frame, path: "/launch", signedIn: true, theme: frame === "phone" ? "dark" : "light" });
     await page.setViewportSize(frame === "phone" ? { width: 390, height: 844 } : { width: 1221, height: 656 });

@@ -328,8 +328,7 @@ export function readRoutes(): Route[] {
         const from = now - (window === "launch" ? PRICE_WINDOW_MS["30d"] : PRICE_WINDOW_MS[window]);
         const history = (coinType: string, price: number, changeBps: number) => {
           const before = price / (1 + changeBps / 10_000);
-          // Launch asks for the full day to set its defaults. Two endpoints
-          // fail the median's coverage checks, so give that read hourly samples.
+          // Give full-resolution daily chart reads hourly samples.
           const points = [[from, decimal(before)]];
           if (window === "24h" && r.url.searchParams.get("points") === String(PRICE_MAX_POINTS)) {
             for (let hour = 1; hour < 24; hour++) points.push([from + hour * 3_600_000, decimal(price)]);

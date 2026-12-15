@@ -53,9 +53,8 @@ test("a new draft fills from one price snapshot without saving, and waits while 
   assert.equal(launchStore.get().amountsFor, null, "a price with no usable amounts ends the wait");
 });
 
-test("a coin with no day of prices says so, and the line goes once a price fills the fields", () => {
-  // `DefaultAmounts` sets this when the middle-price read settles with no middle (`priceMedian`): too few
-  // prices, or prices covering too little of the day. The fields stay empty and the card names the cause.
+test("a coin with no usable price says so, and the line goes once a price fills the fields", () => {
+  // Both fields remain editable without a price.
   launchStore.reset(fresh());
   assert.equal(amountsUnpriced(launchStore.get()), false, "nothing to say while the read is still out");
   launchStore.set({ amountsFor: null, unpricedQuote: CREATE_SUI_QUOTE_TYPE });
@@ -108,6 +107,16 @@ test("defaults never fill while loading, nor over what the creator typed", () =>
   typeLaunchField("virtual_quote", (draft) => ({ ...draft, virtual_quote: 0 }));
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
   assert.deepEqual(amounts(), [0, 0], "typing 0 or clearing a field keeps the default away");
+});
+
+test("clearing an unpriced amount opts out of a later retry", () => {
+  for (const path of ["graduation_target", "virtual_quote"]) {
+    launchStore.reset(fresh({ amountsFor: null, unpricedQuote: CREATE_SUI_QUOTE_TYPE }));
+    typeLaunchField(path, draft => ({ ...draft, [path]: 0 }));
+    assert.equal(amountsOpen(launchStore.get()), false);
+    fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+    assert.deepEqual(amounts(), [0, 0]);
+  }
 });
 
 test("switching coin empties the old coin's amounts and first buy, then fills the new coin's and saves them", () => {
@@ -195,7 +204,7 @@ test("the suggestion is never below the raise floor the same page checks it agai
   assert.equal(launchStore.get().draft.graduation_target, 4_800);
 });
 
-test("a day that failed to load is tried again, not left claiming we have no price", () => {
+test("a price that failed to load is tried again, not left claiming we have no price", () => {
   // `retry: false` on the shared read means one 429 or offline mount answers with nothing. The coin stays
   // open to a later answer, so the line is not the last word for the rest of the session.
   launchStore.reset(fresh());

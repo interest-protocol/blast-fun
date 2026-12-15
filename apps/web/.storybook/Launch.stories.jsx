@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { useLayoutEffect } from 'react';
-import { CREATE_TEST_SUI_QUOTE_TYPE } from '@blast/core/web/contracts/create.ts';
+import { launchDefaultAmounts } from "@blast/core/modules/social/launch/model.ts";
+import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE } from '@blast/core/web/contracts/create.ts';
 import { launchRules } from '../e2e/stub/launch.ts';
 import { cx } from '#web/components/social/create/cx.ts';
 import { lcx } from '#web/components/social/launch/lcx.ts';
@@ -14,21 +15,24 @@ export default meta;
 
 const realPairs = { ...launchRules, quotes: launchRules.quotes.filter(type => type !== CREATE_TEST_SUI_QUOTE_TYPE) };
 
-function Example({ completed = false, payment, rules = launchRules, reviewed = false, logoUrl = null, logoPreview = null, logoFailed = false }) {
+function Example({ suggestion, completed = false, payment, rules = launchRules, reviewed = false, logoUrl = null, logoPreview = null, logoFailed = false }) {
   const state = useLaunchState();
   useLayoutEffect(() => {
     const terms = { worker: "0x" + "9".repeat(64), fee_mist: "3000000000" };
     const base = initialLaunchState({ rules, ...(payment ? { post_quantum: terms } : {}), publish: { available: true, reasons: [] } });
+    const type = CREATE_QUOTES.find(q => q.symbol === suggestion)?.quote_type;
+    const amounts = type ? launchDefaultAmounts(type, 1) : null;
     launchStore.reset({
       ...base,
       ...(completed ? { sheetOpen: true, completedLaunch: { publishedLaunchId: "0x" + "1".repeat(64), logoUrl: sample, draft: { ...base.draft, name: "Wheels", symbol: "WHEEL" } } } : {}),
       selectPostQuantum: Boolean(payment),
       ...(payment && payment !== "new" ? { publishing: true, stored: { publishing: true, post_quantum: terms, payment_state: payment } } : {}),
       phase: 'ready', reviewed, logoUrl, logoPreview, logoFailed,
-      draft: { ...base.draft, virtual_quote: 268, graduation_target: 759 },
+      draft: { ...base.draft, virtual_quote: 268, graduation_target: 759, ...(type && { quote_type: type, ...amounts }) },
+      advancedOpen: !!type, suggestedQuote: type ?? null,
       amountsFor: null,
     });
-  }, [completed, payment, rules, reviewed, logoUrl, logoPreview, logoFailed]);
+  }, [suggestion, completed, payment, rules, reviewed, logoUrl, logoPreview, logoFailed]);
   if (!state.rules) return null;
   return <div className={clsx(cx('createPage'), lcx('lc-page'))} data-create-page="" data-launch-page="">
     <LaunchCard form={{ state, rules: state.rules, issues: issuesOf(state) }}
@@ -45,6 +49,10 @@ export const Uploaded = ({ logoUrl = sample }) => <Example logoUrl={logoUrl} />;
 Uploaded.args = { logoUrl: sample };
 Uploaded.argTypes = { logoUrl: { control: 'text', description: 'Paste a saved Launch poster URL to check playback in Full motion and fallback in Subtle or Off.' } };
 export const UploadFailed = () => <Example logoFailed />;
+
+export const PoolSuggestion = () => <Example suggestion="ONE" />;
+export const OracleSuggestion = () => <Example suggestion="SUI" />;
+export const StableSuggestion = () => <Example suggestion="USDC" />;
 
 export const PairGrid = () => <Example rules={realPairs} />;
 PairGrid.play = async ({ canvas }) => {

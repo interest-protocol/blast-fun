@@ -6,8 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { CREATE_QUOTE_TYPE, createQuoteOf, quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
-import { PRICE_MAX_POINTS, PRICE_WINDOW_MS } from "@blast/core/web/contracts/prices.ts";
-import { priceMedian } from "@blast/core/modules/social/prices/median.ts";
+import { PRICE_MAX_POINTS } from "@blast/core/web/contracts/prices.ts";
+import { launchPriceSource, poolLaunchPrices } from "@blast/core/modules/social/launch/quote-price.ts";
 import type { DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 
 import { coinKey, tabMarketStream, type MarketStreamSubscription } from "#web/components/launchpad/market-stream-hub.ts";
@@ -167,61 +167,30 @@ export function useQuoteUsdState(quoteType: string | null, { live = false }: Rea
   return { rate, pending: rate === null && read.pending && ratedType !== type };
 }
 
-/** The window the middle price is taken over. A day, so a spike needs half of one to move it. */
-const MEDIAN_WINDOW = "24h";
-
-/**
- * How long one middle price is reused. A day's middle moves by the hour at
- * most, and the figures it feeds are typed once, so the 10 s a live price is
- * reused for would buy nothing and cost a 288-point read each time. One read a
- * minute per raise coin, whatever the form does in between.
+/** Launch sizes and the 500-SUI minimum share one price snapshot per coin.
+ * Only pool quotes need history. Pyth quotes reuse the normal current USD read.
  */
-const MEDIAN_REUSE_MS = 60_000;
-
-/**
- * A quote coin's middle price over the last day, with how many prices it came
- * from and how much of the day they span (`priceMedian`).
- */
-export type QuoteUsdMedianState = Readonly<{ rate: string | null; pending: boolean; points: number; coverage: number }>;
-
-/**
- * The middle of a quote coin's price over the last day, for the two figures a
- * launch fixes for its whole life — its starting liquidity and raise target —
- * and the raise floor they are checked against. The price now is what the
- * last trade said, and a meme quote coin can move 40% in an hour; a launch
- * sized off a spike is wrong for good, and the creator cannot tell.
- *
- * It asks for `PRICE_MAX_POINTS`, not the sparkline's 60: the server keeps
- * only the buckets on its step, so 60 points over a day keeps the ones landing
- * on a 25-minute boundary, and a bucket with no trade has no row — a thinly
- * traded coin would come back with a handful of prices and a middle of nothing.
- *
- * **No rate is a real answer.** Too few prices, or prices covering too little
- * of the day, give null, and the caller says so rather than reaching for the
- * price now — falling back to spot is the thing this replaces. The one
- * exception is the quote coin held at par, whose middle is par: it has no
- * volatility to resist, and that is the same `atPar` rule the rest of this
- * file prices it by, not a coin singled out by name.
- *
- * Every reader of one coin shares this query, so a launch's default amounts
- * and its raise floor are taken from one answer and cannot disagree.
- */
-export function useQuoteUsdMedian(quoteType: string | null): QuoteUsdMedianState {
+export function useLaunchQuote(quoteType: string | null) {
   const type = quoteType ? quotePriceType(quoteType) : null;
-  const { data, isFetching, isFetchedAfterMount } = useQuery({
-    ...priceQuery({ kind: "coin", id: type ?? "", window: MEDIAN_WINDOW, points: PRICE_MAX_POINTS }),
-    enabled: !!type,
-    staleTime: MEDIAN_REUSE_MS,
+  const source = type ? launchPriceSource(type) : null;
+  const enabled = !!type && source !== "par";
+  const { data, dataUpdatedAt, isFetching, isError, isStale } = useQuery({
+    ...priceQuery({ kind: "coin", id: type ?? "", ...(source === "pool"
+      ? { window: "7d", points: PRICE_MAX_POINTS }
+      : { window: "1h" }) }),
+    enabled,
+    staleTime: ({ state }) => Math.min(60_000, rateFreshness(state.data?.price_as_of_ms, state.dataUpdatedAt)),
     refetchOnWindowFocus: false,
-    // The shared read keeps nothing on a failure (`retry: false`), and this one holds a line that claims we
-    // have no price for the coin. A 429, a 5xx or a mount while offline is not that, so it is tried again,
-    // and the caller keeps this mounted while the fields are empty so reconnecting reads it once more.
     retry: 2,
-    notifyOnChangeProps: ["data", "isFetching", "isFetchedAfterMount"],
   }, useAppQueryClient());
-  const median = useMemo(() => (data ? priceMedian(data.points, PRICE_WINDOW_MS[MEDIAN_WINDOW]) : null), [data]);
-  const pending = !!type && isFetching && !isFetchedAfterMount;
-  // A read that answered with too thin a day leaves par at par; nothing else gets a stand-in.
-  if (median === null && type === CREATE_QUOTE_TYPE && !pending) return { rate: "1", pending: false, points: 0, coverage: 0 };
-  return { rate: median?.usd ?? null, pending, points: median?.points ?? 0, coverage: median?.coverage ?? 0 };
+  const prices = useMemo(() => {
+    if (source === "par") return { rate: "1", floorRate: "1" };
+    if (!enabled || isError || !data || !rateFreshness(data.price_as_of_ms, dataUpdatedAt)) return null;
+    if (source === "pool") return poolLaunchPrices(data);
+    const rate = freshRead(data.price_usd, false);
+    return { rate, floorRate: rate };
+  }, [source, enabled, data, dataUpdatedAt, isError]);
+  const pending = enabled && isFetching;
+  if (pending || (enabled && isStale)) return { rate: null, floorRate: null, pending };
+  return { rate: prices?.rate ?? null, floorRate: prices?.floorRate ?? null, pending };
 }

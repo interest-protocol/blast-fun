@@ -18,7 +18,7 @@ import {
 import { CrErr, CrField, CrSeg } from "../create/fields";
 import { splitShades } from "../create/create-colors.ts";
 import { CreatorRecipientField, Field, RecipientRows } from "./LaunchForm";
-import { edit, shown, type Form } from "./launch-form-model";
+import { edit, launchAmountsNote, shown, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
 import { advancedRowOfIssue, amountsUnpriced, isCreatorRecipientIssue, launchFieldsLocked, launchStore, visibleIssues, type LaunchAdvancedRow } from "./launch-store";
 import { revealControl } from "./launch-reveal";
@@ -175,6 +175,7 @@ function Curve({ form }: Readonly<{ form: Form }>) {
   const unit = quoteLabel(draft.quote_type);
   const figures = launchFigures(draft, form.rules);
   const pool = poolQuoteBps(form.rules);
+  const note = launchAmountsNote(form, unit);
   return <>
     <div className={styles.group}>
       <div className={styles.fact}><h3>Graduation</h3><span>{figures ? compact(figures.terminal / figures.opening) + "×" : "—"}</span></div>
@@ -186,7 +187,10 @@ function Curve({ form }: Readonly<{ form: Form }>) {
         <Field form={form} id={`${ids}-t`} label={`Raise target in ${unit}`} path="graduation_target" suf={<Unit symbol={unit} />} type="money" />
       </CrField>
       </div>
-      <span className={styles.hint}>{amountsUnpriced(form.state) ? "Set both amounts in " + unit + "." : "Starting liquidity is virtual. You don’t pay it."}</span>
+      <span className={styles.hint}>
+        {!amountsUnpriced(form.state) && "Starting liquidity is virtual. You don’t pay it."}
+        {note && <> {note}</>}
+      </span>
     </div>
     <div className={styles.group}>
       <h3>Raise allocation</h3>

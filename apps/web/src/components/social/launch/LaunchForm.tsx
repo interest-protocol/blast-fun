@@ -47,8 +47,8 @@ import type { FieldType } from "../create/create-field-model";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { QuoteMark } from "../create/QuoteMark";
 import { splitShades } from "../create/create-colors.ts";
-import { amountsUnpriced, goToLaunchStep, launchStore, reviewLaunch, switchLaunchQuote, typeLaunchField } from "./launch-store";
-import { edit, shown, type Form } from "./launch-form-model";
+import { goToLaunchStep, launchStore, reviewLaunch, switchLaunchQuote, typeLaunchField } from "./launch-store";
+import { edit, launchAmountsNote, shown, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, launchAmount, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx, launchSlots } from "./lcx";
 
@@ -303,37 +303,6 @@ function QuoteChoice({ form }: Readonly<{ form: Form }>) {
   );
 }
 
-/**
- * Where the two amounts above came from. They are set once and then fixed for
- * the coin's whole life, so they are taken from the middle of the raise coin's
- * price over a day, not the price now, which one trade moves; the rest of the
- * page ticks live, so the card says so in passing rather than leaving the
- * creator to guess.
- *
- * The other state is a coin whose day of prices is too thin to take a middle
- * from: it suggests nothing and says so, plainly and without alarm. **It is
- * not an error and not a warning** — a creator who sets these two numbers
- * themselves has done nothing wrong, and their figures launch exactly as a
- * suggested pair would. Nothing about a price can stop a launch (Jose,
- * 2026-12-13), so this line never asks them to wait or to pick another coin.
- *
- * It claims only a fill this page made this session (`suggestedQuote`), never
- * a number the creator typed: a draft read resets `amountsTyped`, so a saved
- * draft reloaded would otherwise have the card present the creator's own
- * figures back to them as its own suggestion, on a launch already in flight.
- */
-function CurveAmountsNote({ form, unit }: Readonly<{ form: Form; unit: string }>) {
-  const { draft, suggestedQuote } = form.state;
-  // Only a fill this page made, for the coin on screen. A saved draft coming back carries the creator's
-  // own figures, and claiming those as a suggestion is worse than saying nothing.
-  const line = amountsUnpriced(form.state)
-    ? <>No {unit} price to suggest these from — set them yourself.</>
-    : suggestedQuote === draft.quote_type ? <>Suggested from {unit}’s median price over the last day.</> : null;
-  // The row is always rendered, so the figures below do not move when the amounts fill or the creator
-  // types over them. Its height is reserved in CSS rather than by a blank character.
-  return <p className={clsx(cx("cr-detail"), lcx("lc-amounts-note"))}>{line}</p>;
-}
-
 function TokenSplit({ form }: Readonly<{ form: Form }>) {
   const ids = useId();
   const { draft } = form.state;
@@ -492,7 +461,7 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
             <Field form={form} id={`${ids}-t`} label="Raise target" path="graduation_target" suf={unit} type="money" />
           </CrField>
         </div>
-        <CurveAmountsNote form={form} unit={unit} />
+        <p className={clsx(cx("cr-detail"), lcx("lc-amounts-note"))}>{launchAmountsNote(form, unit)}</p>
         {/* Held in place while amounts are empty, so filling them or switching coin moves nothing. The
             note above reserves its own row for the same reason. */}
         <dl ref={figureList} className={lcx("lc-figures")}>
