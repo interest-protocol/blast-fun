@@ -255,26 +255,30 @@ function figure(raw: string | null): number | null {
   return raw === null ? null : Number(raw);
 }
 
-function moveDir(usd: number | null): DesktopMove["dir"] {
-  if (usd === null || Math.abs(usd) < 0.005) return "flat";
-  return usd > 0 ? "up" : "down";
+/** A multiple rounded to 1 can still represent a gain or loss of several cents. */
+function gainPct(multiple: number, dir: DesktopMove["dir"]): string {
+  if (dir === "flat") return "0.0%";
+  const digits = Math.abs((multiple - 1) * 100).toFixed(1);
+  return `${dir === "up" ? "+" : MINUS}${digits === "0.0" ? "<0.1" : digits}%`;
 }
 
-/** "+54.3%" from a 1.543 multiple; "0.0%" when flat. */
-function gainPct(multiple: number): string {
-  const pct = (multiple - 1) * 100;
-  const sign = pct > 0 ? "+" : pct < 0 ? "−" : "";
-  return `${sign}${Math.abs(pct).toFixed(1)}%`;
+/** The server can price a sub-cent move from the original cost. A new mark inside
+ * the same cent as the rounded cost can fall on either side of the original cost. */
+export function estimateBasis(coin: PortfolioCoin, dollars: string | null): number | null {
+  const basis = figure(coin.basis_usd);
+  return coin.basis_complete && basis !== null && basis > 0 && dollars !== coin.basis_usd ? basis : null;
 }
 
 export function coinGain(coin: PortfolioCoin, value = holdingUsd(coin)): DesktopPortfolioCoin["gain"] {
-  const basis = figure(coin.basis_usd);
-  const knownBasis = coin.basis_complete && value !== null && basis !== null && basis > 0;
-  const pnl = figure(coin.pnl_usd) ?? (knownBasis ? value - basis : null);
-  const multiple = figure(coin.pnl_multiple) ?? (knownBasis ? value / basis : null);
+  const basis = estimateBasis(coin, coin.value_usd);
+  const pnl = figure(coin.pnl_usd) ?? (value !== null && basis !== null ? value - basis : null);
+  const multiple = figure(coin.pnl_multiple) ?? (value !== null && basis !== null ? value / basis : null);
   if (pnl === null || multiple === null || !Number.isFinite(pnl) || !Number.isFinite(multiple)) return null;
-  const dir = multiple === 1 ? moveDir(pnl) : multiple > 1 ? "up" : "down";
-  return { amount: sheetDollars(Math.abs(pnl)), dir, pct: gainPct(multiple) };
+  // The API rounds dollars and multiples independently. Either can preserve the direction.
+  const change = multiple === 1 ? pnl : multiple - 1;
+  const dir = change > 0 ? "up" : change < 0 ? "down" : "flat";
+  const amount = pnl === 0 && dir !== "flat" ? "<$0.01" : sheetValue(Math.abs(pnl));
+  return { amount, dir, pct: gainPct(multiple, dir) };
 }
 
 /**

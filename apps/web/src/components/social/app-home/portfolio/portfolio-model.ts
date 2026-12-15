@@ -21,7 +21,7 @@ import { valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
-import { coinGain, coinUnits } from "../desktop/desktop-home-model.ts";
+import { coinGain, coinUnits, estimateBasis } from "../desktop/desktop-home-model.ts";
 import { buySigns, payAtoms, type RowBuy } from "../phone-home-model.ts";
 
 /** Live USD prices by normalized coin type. */
@@ -67,14 +67,15 @@ function liveValue(coin: PortfolioCoin, price: number | undefined): number | nul
  */
 export function liveCoin(coin: PortfolioCoin, price: number | undefined): PortfolioCoin {
   const value = liveValue(coin, price);
-  if (value === null) return coin;
-  const basis = coin.basis_complete && coin.basis_usd !== null && Number(coin.basis_usd) > 0 ? Number(coin.basis_usd) : null;
+  if (value === null || (coin.value_usd_exact != null && value === Number(coin.value_usd_exact))) return coin;
+  const dollars = value.toFixed(2);
+  const basis = estimateBasis(coin, dollars);
   return {
     ...coin,
-    value_usd: value.toFixed(2),
+    value_usd: dollars,
     value_usd_exact: value.toFixed(20).replace(/(?:\.0+|(\.\d*?[1-9])0+)$/, "$1"),
-    pnl_usd: basis === null ? coin.pnl_usd : (value - basis).toFixed(2),
-    pnl_multiple: basis === null || !(basis > 0) ? coin.pnl_multiple : (value / basis).toFixed(4),
+    pnl_usd: basis === null ? null : (value - basis).toFixed(2),
+    pnl_multiple: basis === null ? null : (value / basis).toFixed(4),
   };
 }
 
