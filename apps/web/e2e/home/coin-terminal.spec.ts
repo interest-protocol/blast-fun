@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { HOME_HOLDERS_DEFAULT } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { COINS, openHome, stub } from "../lib/home.ts";
 
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
@@ -101,22 +102,22 @@ test("holders scroll to the last rank automatically, keep position and copy the 
 
 test("older holder responses expand once on scroll using the existing top 100 read", async t => {
   const { page } = await openHome(t, { frame: "desktop", path });
-  await page.getByRole("tab", { name: /^Trades/ }).click();
-  const limits: string[] = [];
-  await page.route(url => url.pathname.endsWith("/holders"), async route => {
+  const limits: number[] = [];
+  await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.has("holder_wallet"), async route => {
     const url = new URL(route.request().url());
-    limits.push(url.searchParams.get("limit")!);
+    limits.push(Number(url.searchParams.get("limit") ?? HOME_HOLDERS_DEFAULT));
     url.searchParams.delete("after_rank");
-    await route.continue({ url: url.href });
+    await route.fallback({ url: url.href });
   });
-  await page.getByRole("tab", { name: /^Holders/ }).click();
+  // Holders is the initial tab, so install the legacy response before the first read.
+  await page.reload({ waitUntil: "domcontentloaded" });
   const holders = page.locator('[data-activity-panel="holders"]');
   const rows = holders.locator("tr[data-stat]");
   await rows.nth(49).waitFor({ state: "attached" });
   await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
   await rows.nth(99).waitFor({ state: "attached" });
   assert.equal(await rows.count(), 100);
-  assert.deepEqual([...new Set(limits)], ["50", "100"]);
+  assert.deepEqual([...new Set(limits)], [50, 100]);
   assert.equal(await holders.getByText("Show more", { exact: true }).count(), 0);
 });
 
