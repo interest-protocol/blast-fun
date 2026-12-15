@@ -14,7 +14,7 @@ import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle } from "../../../kit/KitPopover.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
-import { ProfileAnchor } from "./DesktopHeader.tsx";
+import { ProfileAnchor } from "./profile-anchor.ts";
 import styles from "./DesktopPreset.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
 import { useLandFocus } from "./land-focus.ts";

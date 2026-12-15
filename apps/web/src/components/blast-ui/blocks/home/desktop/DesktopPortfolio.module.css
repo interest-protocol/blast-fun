@@ -23,7 +23,7 @@
 }
 .total { font-size: 0.9375rem; font-weight: 700; letter-spacing: -0.01em; }
 .move.move { margin: 0; padding: 0; font-size: 0.8125rem; }
-.tokens, .token { display: inline-flex; align-items: center; gap: 0.3125rem; }
+.tokens, .token { display: inline-flex; align-items: center; gap: 0.25rem; }
 .tokens {
   gap: 0.75rem;
   margin-inline-start: 0.25rem;

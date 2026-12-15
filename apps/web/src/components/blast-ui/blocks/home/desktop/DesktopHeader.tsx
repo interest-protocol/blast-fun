@@ -3,7 +3,7 @@
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
-import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
 import { SkeletonRegion } from "../../../Skeleton.tsx";
@@ -14,6 +14,7 @@ import { SellReturn } from "../../../SellReturn.tsx";
 import { sellReturnLabel } from "../../../sell-return.ts";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
+import { ProfileAnchor } from "./profile-anchor.ts";
 import { BoltIcon } from "../../../Icons.tsx";
 import { LogOutIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -57,8 +58,6 @@ export type DesktopBuy = Readonly<{
 }>;
 
 export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode; href: string; prefetch?: boolean }>;
-
-export const ProfileAnchor = createContext<RefObject<HTMLButtonElement | null> | undefined>(undefined);
 
 export type DesktopHeaderProps = Readonly<{
   /** The latest buy; null before the first one arrives (the pill stays out). */
