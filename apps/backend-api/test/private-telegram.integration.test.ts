@@ -73,9 +73,16 @@ test(
       ],
     });
     const fixtures = {
-      ["https://api.privy.io/v1/users/" + encodeURIComponent(did)]: user(did, address, "test-wallet"),
+      ["https://api.privy.io/v1/users/" + encodeURIComponent(did)]: user(
+        did,
+        address,
+        "test-wallet",
+      ),
       "https://api.privy.io/v1/wallets/test-wallet": syntheticWalletRecord("test-wallet", address),
-      "https://api.privy.io/v1/wallets/other-wallet": syntheticWalletRecord("other-wallet", otherAddress),
+      "https://api.privy.io/v1/wallets/other-wallet": syntheticWalletRecord(
+        "other-wallet",
+        otherAddress,
+      ),
       ["https://api.privy.io/v1/users/" + encodeURIComponent(otherDid)]: user(
         otherDid,
         otherAddress,
