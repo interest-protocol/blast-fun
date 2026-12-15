@@ -5,7 +5,7 @@ import { normalizeSearchQuery, peopleForViewer, type SocialSearchPresale, type S
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { indexedPoolCoin, justOneSui } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
@@ -90,7 +90,7 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
 }
 
 function searchIdentity(coin: SocialTradeCoin) {
-  const { name, symbol } = justOneSui(coin.coin_type) ?? coin;
+  const { name, symbol } = coinDisplayAlias(coin.coin_type) ?? coin;
   return { name, symbol };
 }
 

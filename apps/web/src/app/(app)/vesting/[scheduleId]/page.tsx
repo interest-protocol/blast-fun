@@ -1,3 +1,4 @@
+import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { VestingReadError } from "@blast/core/modules/vesting/errors.ts";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -13,7 +14,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { scheduleId } = await params;
   try {
     const { schedule } = await load(scheduleId),
-      title = `${schedule.coin_symbol ?? "Coin"} vesting · Blast`;
+      title = `${coinDisplayAlias(schedule.coin_type)?.symbol ?? schedule.coin_symbol ?? "Coin"} vesting · Blast`;
     const description = `Public ${schedule.terms.kind === "linear" ? "regular" : "custom-date"} vesting schedule on Sui. ${schedule.refund_recipient ? "Cancelable" : "Irrevocable"}. Status: ${schedule.status}.`;
     return {
       title,
