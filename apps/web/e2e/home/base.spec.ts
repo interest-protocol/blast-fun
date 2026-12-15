@@ -195,7 +195,7 @@ test("tablet: opening the side ticket preserves the price plot and a single trad
   }
 });
 
-test("phone: one navigation opens a read-only Home snapshot until the coin arrives", async t => {
+test("phone: opening a coin keeps Home visible with only a progress line", async t => {
   const { page, row, wallet } = await openHome(t, { frame: "phone", signedIn: true });
   const link = row("MOON").locator('a[href^="/coin/"]').first();
   await link.waitFor();
@@ -207,20 +207,21 @@ test("phone: one navigation opens a read-only Home snapshot until the coin arriv
     await promise;
     await route.continue();
   });
-  const preview = page.locator("[data-coin-preview]");
+  const progress = page.locator("[data-route-feedback]");
   try {
     await link.tap({ position: { x: 12, y: 20 } });
-    await preview.waitFor();
-    const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
-    const bounds = await preview.boundingBox();
-    assert.ok(header && bounds && bounds.y >= header.y + header.height, "the preview clears the wallet controls");
-    assert.match(await preview.innerText(), /MOON[\s\S]*\$[0-9]/);
-    assert.equal(await preview.locator("a, button").count(), 0);
+    await progress.waitFor();
+    assert.equal(await progress.textContent(), "Opening MOON…");
+    assert.ok(await link.isVisible());
+    const bounds = await progress.boundingBox();
+    assert.ok(bounds && bounds.y === 0 && bounds.height > 0 && bounds.height <= 3);
+    assert.equal(await progress.evaluate(e => getComputedStyle(e).pointerEvents), "none");
+    assert.equal(await progress.locator(":scope > :not(.sr-only)").count(), 0);
   } finally {
     resolve();
   }
   await page.locator("[data-kline-plot][data-timing-state=settled] canvas").first().waitFor();
-  assert.equal(await preview.count(), 0);
+  assert.equal(await progress.count(), 0);
   assert.deepEqual(flights, ["navigation"]);
   await page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Buy" }).click();
   const ticket = page.getByRole("dialog", { name: /Trade/ });

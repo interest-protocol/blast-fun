@@ -235,7 +235,11 @@ async function resolveScreen(params: Params, searchParams: SearchParams | undefi
   // Decide HTTP status and presale redirects before streaming a successful page.
   const { read, ...transfer } = resolved.transfer;
   if (read.kind === "not-found") notFound();
-  const screen = renderLaunchCoin((await params).coinKey, resolved.launchId, read.page, transfer, searchParams, flags, { started, canonicalWaitMs });
+  const requestHeaders = await headers();
+  const screen = renderLaunchCoin((await params).coinKey, resolved.launchId, read.page, transfer, searchParams, flags, requestHeaders, { started, canonicalWaitMs });
+  // An in-app transition already has a visible screen and a progress line. Committing
+  // a new boundary here would clear that screen before the terminal is ready.
+  if (requestHeaders.get("rsc") === "1") return screen;
   return <Suspense fallback={<CoinLoading />}>{screen}</Suspense>;
 }
 
@@ -279,6 +283,7 @@ async function renderLaunchCoin(
   { browserMarket, explorer, details, verifiedTeam }: Omit<CoinPageTransfer, "read">,
   searchParams: SearchParams | undefined,
   flags: LaunchFlags,
+  requestHeaders: Awaited<ReturnType<typeof headers>>,
   timing: Readonly<{ started: number; canonicalWaitMs: number }>,
 ) {
   // The curve and venue rails mount in the execution slot's `trade` contract,
@@ -288,7 +293,7 @@ async function renderLaunchCoin(
   // Complete migration mounts in its `migration` contract while MigrationReady.
   // They need a released, connected deployment; until then each says why
   // nothing can be signed.
-  const [requestHeaders, requestCookies, query] = await Promise.all([headers(), cookies(), searchParams]);
+  const [requestCookies, query] = await Promise.all([cookies(), searchParams]);
   const config = webConfig();
   const tradeAvailability = serverTradeAvailability(config, flags.trading);
   const connection = {
