@@ -1,6 +1,4 @@
-import type { CoinPreview } from "#web/components/blast-ui/RouteFeedback.tsx";
-
-type OpenCoin = (href: string, symbol: string, preview: CoinPreview, signal: AbortSignal) => void;
+type OpenCoin = (href: string) => void;
 
 let open: OpenCoin | undefined;
 let pending: (() => void) | undefined;
@@ -71,7 +69,6 @@ export function endFirstTap() {
 // The public router may mount after the click. Keep the server-rendered board
 // in place during that transition, but release it on new input, Back or failure.
 function queueCoin(link: HTMLAnchorElement, href: string) {
-  const { earlyCoin, earlyName, earlyPrice, earlyCap } = link.dataset;
   const start = location.href;
   const controller = new AbortController();
   const { signal } = controller;
@@ -92,12 +89,15 @@ function queueCoin(link: HTMLAnchorElement, href: string) {
     window.clearTimeout(release);
     pending = undefined;
   });
+  // Start the preview at click time, even if the shell has not mounted yet.
+  // A missed chunk must never block the actual navigation.
+  void import("./first-tap-preview.ts").then(({ showPreview }) => showPreview(link, signal)).catch(() => undefined);
   pending = () => {
     if (location.href !== start) return cancel();
     if (!open) return;
     window.clearTimeout(fallback);
     pending = undefined;
-    open(href, earlyCoin!, { name: earlyName!, priceUsd: earlyPrice ?? null, marketCap: earlyCap ?? null }, signal);
+    open(href);
   };
   pending();
 }

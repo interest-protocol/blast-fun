@@ -6,11 +6,11 @@ import { connectFirstTap, endFirstTap, watchFirstTap } from "./first-tap.ts";
 
 installTestDom();
 let link: HTMLAnchorElement;
-let opened: unknown[][];
+let opened: string[];
 let disconnect: (() => void) | undefined;
 
 function connect() {
-  disconnect = connectFirstTap((href, symbol, coin) => opened.push([href, symbol, coin]));
+  disconnect = connectFirstTap(href => opened.push(href));
 }
 
 beforeEach(() => {
@@ -54,7 +54,7 @@ test("a touch on the server-rendered picture opens the selected coin once when t
   assert.deepEqual(opened, []);
   connect();
   await Promise.resolve();
-  assert.deepEqual(opened, [["/coin/abc", "ABC", { name: "Alpha", priceUsd: "0.05", marketCap: null }]]);
+  assert.deepEqual(opened, ["/coin/abc"]);
   press();
   assert.equal(click(), true);
   assert.equal(opened.length, 1);

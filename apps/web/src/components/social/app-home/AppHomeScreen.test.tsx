@@ -178,7 +178,10 @@ test("an early navigation keeps the server rows visible and Back resumes hydrati
     watchFirstTap();
     const link = target.querySelector("a")!;
     link.dispatchEvent(testEvent("pointerdown", { pointerType: "touch", isPrimary: true }));
-    assert.equal(link.dispatchEvent(testEvent("click", { detail: 1 })), false);
+    await act(async () => {
+      assert.equal(link.dispatchEvent(testEvent("click", { detail: 1 })), false);
+      await import("#web/lib/first-tap-preview.ts");
+    });
     const errors: unknown[] = [];
     await act(async () => { root = hydrateRoot(container, home, { onRecoverableError: error => errors.push(error) }); });
     assert.equal(container.querySelectorAll("[data-frame]").length, 2);
@@ -189,7 +192,7 @@ test("an early navigation keeps the server rows visible and Back resumes hydrati
     assert.equal(container.querySelector("[data-frame]"), phone);
     assert.deepEqual(errors, []);
   } finally {
-    window.dispatchEvent(new Event("pagehide"));
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); });
     disconnect();
     endFirstTap();
     await act(async () => root?.unmount());
@@ -203,11 +206,10 @@ test("early routing preserves the full Home return path without the Navigation A
   const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
   const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
   const { watchFirstTap } = await import("#web/lib/first-tap.ts");
-  const { OpeningPage } = await import("#web/components/blast-ui/RouteFeedback.tsx");
   const { useFirstCoinTap } = await import("./use-first-coin-tap");
   function FirstCoinTap() {
-    const opening = useFirstCoinTap();
-    return opening && <OpeningPage {...opening} />;
+    useFirstCoinTap();
+    return null;
   }
   const { useListOrigin, listOriginHistoryState } = await import("#web/components/blast-ui/list-restoration.ts");
   const { previousPage } = await import("#web/components/blast-ui/previous-page.ts");
@@ -238,12 +240,13 @@ test("early routing preserves the full Home return path without the Navigation A
       <FirstCoinTap />
     </PathnameContext></AppRouterContext>));
     assert.deepEqual(requests, ["/coin/test"]);
-    assert.match(host.textContent, /Opening ABC/);
+    await waitFor(() => target.querySelector("[data-coin-preview]"), "early navigation preview");
+    assert.match(target.textContent, /Opening ABC/);
     window.history.pushState(null, "", "/coin/test");
     await act(async () => root.render(<Destination />));
     assert.deepEqual(previousPage(listOriginHistoryState().blastOrigin), { href: path, label: "Home", steps: 1 });
   } finally {
-    window.dispatchEvent(new Event("pagehide"));
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); });
     await act(async () => root.unmount());
     target.remove();
     host.remove();
