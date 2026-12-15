@@ -202,6 +202,8 @@ const schedulePaths = {
   paid: "M2 12l5 5L18 6 M12 16l2 2 8-9",
   next: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2",
   send: "M3 12h17m-6-6 6 6-6 6",
+  pause: "M8 5v14M16 5v14",
+  play: "M6 4v16l13-8Z",
   open: "m9 6 6 6-6 6",
   ready: "M12 3v12m-5-5 5 5 5-5 M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4",
   total: "M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4",

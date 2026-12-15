@@ -3,6 +3,8 @@ import { rows, row, now } from "./example-data.ts";
 import type { KitExample } from "../../kit/catalog/example.ts";
 
 const examples: KitExample[] = [
+  { id: "vesting-explore", title: "Explore schedules", frame: "both", render: () => <VestingList rows={rows} now={now} wallet={null} explore /> },
+  { id: "vesting-explore-claim", title: "Explore as recipient", frame: "both", render: () => <VestingList rows={rows} now={now} wallet={row.beneficiary} explore /> },
   { id: "vesting-shield", title: "Irrevocable", frame: "both", render: () => <RiskBadge row={row} /> },
   { id: "vesting-receiving", title: "Available to claim", frame: "both", render: () => <VestingList rows={rows} now={now} wallet={row.beneficiary} /> },
   { id: "vesting-public", title: "Public schedules", frame: "both", render: () => <VestingList rows={rows} now={now} wallet={null} /> },

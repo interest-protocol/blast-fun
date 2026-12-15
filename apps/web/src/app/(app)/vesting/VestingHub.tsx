@@ -2,19 +2,16 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import clsx from "clsx";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
-import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { LockIcon, PlusIcon, ScheduleIcon, SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
-import { VestingFilters } from "#web/components/blast-ui/blocks/vesting/VestingFilters.tsx";
-import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
+import { LockIcon, PlusIcon, ScheduleIcon } from "#web/components/blast-ui/kit/icons.tsx";
+import { VestingCarousel } from "#web/components/blast-ui/blocks/vesting/VestingCarousel.tsx";
+import { VestingFilters, type LockFilter, type VestingTab } from "#web/components/blast-ui/blocks/vesting/VestingFilters.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { VestingList } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
@@ -22,30 +19,26 @@ import { SignInLink, useSocialViewer } from "#web/components/social/SignInGate.t
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useWalletSchedules } from "#web/components/social/portfolio/ReceivedSchedules.tsx";
 import { scheduleRows, type ScheduleFilter } from "#web/components/social/portfolio/received-schedules.ts";
-import { coinSummary, matchesScope, payable, scopes, type DirectoryRow, type Scope } from "#web/lib/vesting/directory.ts";
-import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
+import { matchesScope, payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { useDirectory, useReleaseClock } from "#web/components/vesting/use-directory.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import styles from "#web/components/vesting/VestingHub.module.css";
 
-const modes = ["mine", "explore"] as const;
-const modeNames = { mine: "My vestings", explore: "Explore" };
 const filters = [{ value: "receiving", label: "Receiving" }, { value: "created", label: "Created" }, { value: "history", label: "History" }] as const;
 
 export function VestingHub({ query, view }: Readonly<{ query: string; view: string }>) {
-  const router = useRouter();
   const viewer = useSocialViewer();
   const identity = useActiveWallet();
-  const wallet = identity.wallet?.address;
-  const mode = query || view === "explore" || (!view && !viewer.signedIn && !viewer.sessionPending) ? "explore" : "mine";
+  const mine = !query && ["mine", "receiving", "created", "history"].includes(view);
   const filter = view === "created" || view === "history" ? view : "receiving";
   return <div className={styles.page}>
-    <PageHeader title="Vesting" actions={<KitButtonLink href="/vesting/new" size="lg" variant="primary" icon={<PlusIcon />} aria-label="Create vesting">Create</KitButtonLink>} />
-    <UnderlineTabs label="Vesting" tabs={modes} tab={mode} names={modeNames} onTab={value => router.push("/vesting?view=" + value)} />
-    <div className={clsx("card", fade.surface, styles.content)}>
-      {mode === "explore" ? <Explore key={query} query={query} wallet={wallet ?? null} /> :
-        <MySchedules viewer={viewer} identity={identity} filter={filter} />}
-    </div>
+    <PageHeader title={mine ? "My vestings" : "Explore vestings"} actions={<>
+      <KitButtonLink href={mine ? "/vesting" : "/vesting?view=mine"} size="lg" icon={<LockIcon />}>{mine ? "Explore" : "My vestings"}</KitButtonLink>
+      <KitButtonLink href="/vesting/new" size="lg" variant="primary" icon={<PlusIcon />} aria-label="Create vesting">Create</KitButtonLink>
+    </>} />
+    {mine ? <div className={clsx("card", fade.surface, styles.content)}>
+      <MySchedules viewer={viewer} identity={identity} filter={filter} />
+    </div> : <Explore key={query} query={query} wallet={identity.wallet?.address ?? null} />}
   </div>;
 }
 
@@ -102,95 +95,97 @@ function MyResults({ read, visible, now, wallet, hidden, filter, filtered, showA
   return <EmptyState title={empty[filter]}>Schedules for your active wallet appear here.</EmptyState>;
 }
 
-function Explore({ query, wallet }: Readonly<{ query: string; wallet: string | null }>) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const router = useRouter();
+function useFilters() {
   const params = useSearchParams();
-  const scope = scopes.find(item => item === params.get("filter")) ?? "All";
+  const filter = params.get("filter");
+  const tab = filter === "Next 7d" || filter === "Canceled" ? filter : "All";
+  const risk = params.get("lock") ?? filter;
+  const lock = tab !== "Canceled" && (risk === "Irrevocable" || risk === "Cancelable") ? risk : "All";
   const dev = params.get("dev") === "1";
-  function filterBy(next: Scope, developer: boolean) {
+  function filterBy(next: VestingTab, kind: LockFilter, developer: boolean) {
     const url = new URL(window.location.href);
-    if (next === "All") url.searchParams.delete("filter");
-    else url.searchParams.set("filter", next);
-    if (developer) url.searchParams.set("dev", "1");
-    else url.searchParams.delete("dev");
+    const values = { filter: next === "All" ? "" : next, lock: next === "Canceled" || kind === "All" ? "" : kind, dev: developer ? "1" : "" };
+    for (const [key, value] of Object.entries(values)) {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
     window.history.replaceState(null, "", url);
   }
-  const read = useDirectory(query);
+  return { tab, lock, dev, filterBy } as const;
+}
+
+function Explore({ query, wallet }: Readonly<{ query: string; wallet: string | null }>) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const { tab, lock, dev, filterBy } = useFilters();
+  const read = useDirectory(query || null);
+  const rows = useMemo(() => read.data?.pages.flatMap(page => page.schedules) ?? [], [read.data]);
+  const now = useReleaseClock(rows, read.dataUpdatedAt, "list");
+  const filtered = rows.filter(row => matchesScope(row, lock, dev, now));
+  const visible = filtered.filter(row => matchesScope(row, tab, false, now));
+  const counts = {
+    All: filtered.length,
+    "Next 7d": filtered.filter(row => matchesScope(row, "Next 7d", false, now)).length,
+    Canceled: rows.filter(row => matchesScope(row, "Canceled", dev, now)).length,
+  };
+  function search(text: string) {
+    if (text === query) { void read.refetch(); return; }
+    const next = new URLSearchParams(params);
+    next.delete("coin");
+    if (text) next.set("q", text);
+    else next.delete("q");
+    router.push(next.size ? "/vesting?" + next : "/vesting", { scroll: false });
+  }
+  const failed = read.isError && !read.isFetchNextPageError;
   return <>
-    <form className={styles.search} onSubmit={event => {
-      event.preventDefault();
-      const text = (draft ?? query).trim();
-      if (!text) return;
-      if (text === query) void read.refetch();
-      else {
-        const params = new URLSearchParams({ q: text });
-        if (scope !== "All") params.set("filter", scope);
-        if (dev) params.set("dev", "1");
-        router.push("/vesting?" + params);
-      }
-    }}>
-      <TextField type="search" aria-label="Ticker, coin type, wallet or schedule ID" placeholder="Coin, wallet or schedule ID"
-        value={draft ?? query} onChange={event => setDraft(event.currentTarget.value)} maxLength={512} required />
-      <IconButton type="submit" aria-label="Search" size="lg" tone="raised" square busy={read.isFetching && !read.isFetchingNextPage}>
-        <SearchIcon className="k-ico" />
-      </IconButton>
-    </form>
-    <VestingFilters scope={scope} dev={dev} onScope={value => filterBy(value, dev)} onDev={value => filterBy(scope, value)} />
-    <SearchResults read={read} query={query} wallet={wallet} scope={scope} dev={dev} reset={() => filterBy("All", false)} />
+    {!query && !failed && <VestingCarousel rows={rows} now={now} more={read.hasNextPage} />}
+    <VestingFilters query={query} tab={tab} lock={lock} dev={dev} counts={counts} more={read.hasNextPage}
+      onSearch={search} onTab={value => filterBy(value, lock, dev)} onLock={value => filterBy(tab, value, dev)}
+      onDev={value => filterBy(tab, lock, value)} />
+    <div className={clsx("card", fade.surface, styles.results)}>
+      <Results read={read} query={query} visible={visible} now={now} wallet={wallet}
+        reset={() => filterBy("All", "All", false)} />
+      {read.hasNextPage && !failed && <More read={read} visible={visible.length} />}
+    </div>
   </>;
 }
 
-function SearchResults({ read, query, wallet, scope, dev, reset }: Readonly<{
-  read: ReturnType<typeof useDirectory>;
-  query: string;
-  wallet: string | null;
-  scope: Scope;
-  dev: boolean;
-  reset: () => void;
+function Results({ read, query, visible, now, wallet, reset }: Readonly<{
+  read: ReturnType<typeof useDirectory>; query: string; visible: readonly DirectoryRow[];
+  now: bigint; wallet: string | null; reset: () => void;
 }>) {
-  const rows = read.data?.pages.flatMap(page => page.schedules) ?? [];
-  const now = useReleaseClock(rows, read.dataUpdatedAt, "list");
-  const visible = rows.filter(row => matchesScope(row, scope, dev, now));
-  const first = visible[0] ?? rows[0];
-  if (!query) return <EmptyState title="Find public vestings">Enter a ticker, Sui coin type, wallet or schedule ID.</EmptyState>;
   if (read.isError && !read.isFetchNextPageError) {
     if (read.error.message === "Invalid search") return <EmptyState title="Check your search">Use a ticker, full coin type or complete Sui address.</EmptyState>;
-    return <ClaimsLoadError title="Vesting search unavailable" retry={() => void read.refetch()} />;
+    return <ClaimsLoadError title="Vestings unavailable" retry={() => void read.refetch()} />;
   }
-  if (read.isPending) return <PendingPanel label="Finding vestings" />;
-  if (!first) return <EmptyState title="No matching Blast schedules">Check the full coin type or wallet address.</EmptyState>;
-  return <>
-    <SearchSummary rows={rows} visible={visible} more={read.hasNextPage} now={now} />
-    {visible.length ? <VestingList rows={visible} now={now} wallet={wallet} /> :
-      <EmptyState title={read.hasNextPage ? "No matches loaded" : "No matches"} action={<KitButton onClick={reset}>Reset filters</KitButton>} />}
-    {read.hasNextPage && <KitButton onClick={() => void read.fetchNextPage()} loading={read.isFetchingNextPage} loadingLabel="Loading schedules">
-      {read.isFetchNextPageError ? "Retry loading more" : "Load more"}
-    </KitButton>}
-  </>;
+  if (read.isPending) return <PendingPanel label="Loading vestings" />;
+  if (visible.length) return <VestingList rows={visible} now={now} wallet={wallet} explore />;
+  if (!read.data?.pages[0]?.schedules.length) return <EmptyState title={query ? "No matching Blast schedules" : "No vestings yet"} />;
+  return <EmptyState title={read.hasNextPage ? "No matches loaded" : "No matches"}
+    action={<KitButton onClick={reset}>Reset filters</KitButton>} />;
 }
 
-function SearchSummary({ rows, visible, more, now }: Readonly<{
-  rows: readonly DirectoryRow[];
-  visible: readonly DirectoryRow[];
-  more: boolean;
-  now: bigint;
-}>) {
-  const first = visible[0] ?? rows[0];
-  if (!first) return null;
-  const summary = more ? null : coinSummary(visible, now);
-  const symbol = first.coin_symbol ?? first.coin_type.split("::").at(-1);
-  return (
-    <div className={styles.summary} role="status">
-      <span>{visible.length}{visible.length !== rows.length && " / " + rows.length}{more ? " loaded" : visible.length === 1 ? " schedule" : " schedules"}</span>
-      {summary && visible.length > 1 && <>
-        <span>
-          <CoinMark showInitial size={22} coin={{ key: first.coin_type, symbol, iconUrl: first.coin_icon_url }} />
-          <strong>{symbol}</strong>
-        </span>
-        <span title="Locked" aria-label="Locked" role="group"><LockIcon />{compactVestingAmount(summary.locked, first.coin_decimals)}</span>
-        <span title="Ready" aria-label="Ready" role="group"><ScheduleIcon name="ready" />{compactVestingAmount(summary.ready, first.coin_decimals)}</span>
-      </>}
-    </div>
-  );
+function More({ read, visible }: Readonly<{ read: ReturnType<typeof useDirectory>; visible: number }>) {
+  const lastTrigger = useRef<number | null>(null);
+  const marker = useRef<HTMLDivElement>(null);
+  const { fetchNextPage, isFetching, isFetchNextPageError } = read;
+  // A sparse filter must not start an unbounded run of reads while the marker stays in view.
+  useEffect(() => {
+    const node = marker.current;
+    if (!node || lastTrigger.current === visible || isFetching || isFetchNextPageError || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        lastTrigger.current = visible;
+        observer.disconnect();
+        void fetchNextPage({ cancelRefetch: false });
+      }
+    }, { rootMargin: "300px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [fetchNextPage, isFetchNextPageError, isFetching, visible]);
+  return <div ref={marker} className={styles.more}>
+    <KitButton onClick={() => void fetchNextPage({ cancelRefetch: false })} loading={isFetching} loadingLabel="Loading vestings">
+      {isFetchNextPageError ? "Retry loading more" : "Load more"}
+    </KitButton>
+  </div>;
 }

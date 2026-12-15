@@ -3,6 +3,7 @@ import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coin
 import { formatVestingAmount, vestingPath } from "@blast/core/modules/vesting/model.ts";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { directoryAmounts, duration, lockState, payable, timeline, timing, upcoming, type DirectoryRow } from "#web/lib/vesting/directory.ts";
+import { releaseDate } from "#web/lib/vesting/discovery.ts";
 import { vestingDate } from "#web/lib/vesting/schedule-display.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { CopyControl } from "../../kit/CopyControl.tsx";
@@ -51,11 +52,44 @@ function ScheduleTime({ row, now }: Readonly<{ row: DirectoryRow; now: bigint }>
   </div>;
 }
 
-export function VestingList({ rows, now, wallet, hidden = false, onCoin = false }: Readonly<{
-  rows: readonly DirectoryRow[]; now: bigint; wallet: string | null; hidden?: boolean; onCoin?: boolean;
+type RowProps = Readonly<{ row: DirectoryRow; now: bigint; hidden: boolean; explore: boolean; href: string }>;
+
+function NextUnlock({ row, now, hidden, explore, href }: RowProps) {
+  const next = upcoming(row, now);
+  const when = timing(row, now, next);
+  const payout = when === "Streaming" ? null : next;
+  const title = payout ? vestingDate(payout.time) : undefined;
+  const amount = payout && (hidden ? HIDDEN_AMOUNT :
+    <span title={formatVestingAmount(payout.amount, row.coin_decimals)}>+{compactVestingAmount(payout.amount, row.coin_decimals)}</span>);
+  if (explore) return <div className={styles.next} title={title}>
+    {payout && <>
+      <span><ScheduleIcon name="next" />{releaseDate(payout.time, now)}</span>
+      <b>{amount}</b>
+    </>}
+    <strong>{when}</strong>
+  </div>;
+  return <IntentLink href={href} className={styles.next} title={title}>
+    <span><ScheduleIcon name="next" />{payout ? "Next unlock" : "Unlocks"}</span>
+    <strong>{next || row.status === "active" ? when : "—"}</strong>
+    {payout && <span>{amount}</span>}
+  </IntentLink>;
+}
+
+function ScheduleAction({ claim, href, symbol, explore }: Readonly<{
+  claim: boolean; href: string; symbol: string | undefined; explore: boolean;
+}>) {
+  if (claim) return <KitButtonLink size="lg" variant="primary" href={href}>Claim</KitButtonLink>;
+  if (explore) return <ScheduleIcon name="open" />;
+  return <IconButtonLink size="lg" square tone="raised" prefetch={false} aria-label={`View ${symbol} schedule`} href={href}>
+    <ScheduleIcon name="open" />
+  </IconButtonLink>;
+}
+
+export function VestingList({ rows, now, wallet, hidden = false, onCoin = false, explore = false }: Readonly<{
+  rows: readonly DirectoryRow[]; now: bigint; wallet: string | null; hidden?: boolean; onCoin?: boolean; explore?: boolean;
 }>) {
   const assets = new Set(rows.map(row => row.coin_type));
-  return <div className={styles.list} data-on-coin={onCoin || undefined}>{rows.map(row => {
+  return <div className={styles.list} data-explore={explore || undefined} data-on-coin={onCoin || undefined}>{rows.map(row => {
     const amounts = directoryAmounts(row, now);
     const claim = payable(row, wallet, now);
     const symbol = coinDisplayAlias(row.coin_type)?.symbol ?? row.coin_symbol ?? row.coin_type.split("::").at(-1);
@@ -69,18 +103,14 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false 
     const state = lockState(row);
 
     const canceled = row.status === "canceled";
-    const next = upcoming(row, now);
-    const when = timing(row, now, next);
-    const streaming = when === "Streaming";
-    const payout = streaming ? null : next;
     const href = vestingPath(row.schedule_id);
-    return <article aria-label={`${symbol} · ${state}`} className={styles.row} data-mixed={assets.size > 1} key={row.schedule_id}>
+    return <article aria-label={`${symbol} · ${state}`} className={styles.row} data-mixed={!explore && assets.size > 1} key={row.schedule_id}>
       <div className={styles.asset}>
-        <IntentLink className={styles.symbol} href={onCoin ? href : "/vesting?coin=" + encodeURIComponent(row.coin_type)}>
+        <IntentLink className={styles.symbol} href={onCoin || explore ? href : "/vesting?coin=" + encodeURIComponent(row.coin_type)}>
           <CoinMark showInitial coin={{ key: row.coin_type, symbol, iconUrl: row.coin_icon_url }} size={34} />
           {onCoin ? shortAddress(row.schedule_id, 5, 3) : symbol}
         </IntentLink>
-        {!onCoin && assets.size === 1 && <CopyControl size="avatar" value={row.coin_type} aria-label={`Copy ${symbol} coin type`} done="Coin type copied" />}
+        {!onCoin && (explore || assets.size === 1) && <CopyControl size="avatar" value={row.coin_type} aria-label={`Copy ${symbol} coin type`} done="Coin type copied" />}
         <RiskBadge row={row} />
       </div>
       <div className={styles.route}>
@@ -98,18 +128,9 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false 
           </div>}
       </dl>
       <ScheduleTime row={row} now={now} />
-      <IntentLink href={href} className={styles.next} title={next && !streaming ? vestingDate(next.time) : undefined}>
-        <span><ScheduleIcon name="next" />{payout ? "Next unlock" : "Unlocks"}</span>
-        <strong>{next ? when : row.status !== "active" ? "—" : when}</strong>
-        {payout && <span>{hidden ? HIDDEN_AMOUNT : <>+{amount(payout.amount)}</>}</span>}
-      </IntentLink>
-      <div className={styles.action}>
-        {claim ? <KitButtonLink size="lg" variant="primary" href={href}>Claim</KitButtonLink> :
-          <IconButtonLink size="lg" square tone="raised" prefetch={false} aria-label={`View ${symbol} schedule`} href={href}>
-            <ScheduleIcon name="open" />
-          </IconButtonLink>}
-      </div>
-      {assets.size > 1 && <div className={styles.coin}><CopyAddress inline value={row.coin_type} copyLabel="Copy coin type" /></div>}
+      <NextUnlock row={row} now={now} hidden={hidden} explore={explore} href={href} />
+      <div className={styles.action}><ScheduleAction claim={claim} href={href} symbol={symbol} explore={explore} /></div>
+      {!explore && assets.size > 1 && <div className={styles.coin}><CopyAddress inline value={row.coin_type} copyLabel="Copy coin type" /></div>}
     </article>;
   })}</div>;
 }

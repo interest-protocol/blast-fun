@@ -14,14 +14,14 @@ const page = z.object({
   aggregate: z.object({ made: z.boolean(), receives: z.boolean(), remaining: z.string().regex(/^\d+$/) }).optional(),
 });
 
-export function useDirectory(query: string) {
+export function useDirectory(query: string | null) {
   return useInfiniteQuery({
     queryKey: ["blast", "vesting", "search", query],
-    enabled: !!query,
+    enabled: query !== "",
     initialPageParam: "",
     getNextPageParam: (last: z.infer<typeof page>) => last.next,
     queryFn: async ({ signal, pageParam }) => {
-      const params = new URLSearchParams({ q: query });
+      const params = new URLSearchParams(query === null ? { browse: "1" } : { q: query });
       if (pageParam) params.set("after", pageParam);
       const response = await fetch("/api/vesting?" + params, { signal });
       if (!response.ok) throw new Error(response.status === 400 ? "Invalid search" : "Vesting unavailable");
