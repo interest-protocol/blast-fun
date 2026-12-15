@@ -345,8 +345,7 @@
     --kline-grow: var(--coin-chart-dock-grow, calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px));
   }
 }
-@media (760px < width < 1220px) {
-  /* A sale keeps its dock up to 1220px. Other coins switch to the side ticket earlier. */
+@media (760px < width < 80rem) {
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
     --kline-grow: calc(clamp(180px, 100svh - var(--coin-chart-dock-chrome, 26rem) - .5rem, 428px) - 428px);
   }
@@ -449,7 +448,6 @@
   font-variant-numeric: tabular-nums;
 }
 .timeframe [data-ui-label] { display: flex; flex-wrap: wrap; gap: 0 .375rem; align-items: baseline; }
-.reconnecting { margin: 0; padding-inline: .5rem; color: var(--ink-2); font-size: .8125rem; line-height: 1.5; }
 /* Let the settings scroll between the sheet header and the full-size Done action. */
 .chartSettings {
   display: grid;

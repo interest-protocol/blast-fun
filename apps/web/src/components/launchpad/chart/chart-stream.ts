@@ -70,6 +70,10 @@ function chartStatus(state: Exclude<MarketStreamState, "live">): ChartStreamStat
   return state;
 }
 
+function openingRefresh(section: Pool["section"]): section is Extract<Section<PoolCandlePage>, { state: "stale" }> & { reason: "refreshing-snapshot" } {
+  return section?.state === "stale" && section.reason === "refreshing-snapshot";
+}
+
 function latestClose(page: PoolCandlePage) {
   if (page.source === "curve" && page.migration) return undefined;
   return page.candles.at(-1)?.close;
@@ -87,6 +91,7 @@ export class ChartStream {
   private hubState: MarketStreamState | null = null;
   private stopped = false;
   private generation = 0;
+  private cancelOpening: (() => void) | null = null;
   private cancelPoll: (() => void) | null = null;
   private cancelPublish: (() => void) | null = null;
   private readonly pending = new Set<string>();
@@ -103,7 +108,14 @@ export class ChartStream {
       const migration = this.options.migration();
       if (!this.pools.has(key) || answer.page?.poolKey !== key || checkpoint === null ||
           (migration && !sameChartMigration(migration, answer.page.migration))) continue;
-      this.acceptRead(key, answer.page, answer.section, checkpoint);
+      this.acceptRead(key, answer.page, answer.section, checkpoint, "opening");
+    }
+    // A cached close stays unpriced. Give only the first refresh a chance to
+    // finish before declaring an outage. This never delays the read itself.
+    if ([...this.pools.values()].some(pool => openingRefresh(pool.section))) {
+      this.cancelOpening = this.schedule(() => {
+        for (const [key, pool] of this.pools) if (openingRefresh(pool.section)) this.markStale(key);
+      }, 800);
     }
     const hub = this.options.hub === undefined ? tabMarketStream() : this.options.hub;
     // Without a socket (no WebSocket) the chart stays on its HTTP polls.
@@ -135,6 +147,7 @@ export class ChartStream {
     this.generation++;
     this.subscription?.stop();
     this.subscription = null;
+    this.cancelOpening?.();
     this.cancelPoll?.();
     this.cancelPublish?.();
     this.pendingPrices.clear();
@@ -208,6 +221,10 @@ export class ChartStream {
     const pool = this.pools.get(key);
     if (this.stopped || !pool) return;
     pool.state = state;
+    // A recovering subscription can be the first fence arriving during the HTTP read.
+    if (openingRefresh(pool.section) && (state === "reconnecting" || state === "stale" || state === "unavailable")) {
+      this.markStale(key);
+    }
     // Nobody sees a hidden tab: the screen stays as it was, and the read after its return replaces it (`read`).
     if (state === "paused") {
       this.voidReads(pool);
@@ -297,7 +314,7 @@ export class ChartStream {
   /** The shown history is no longer proven current: it stays on screen, marked delayed. */
   private markStale(key: string): void {
     const pool = this.pools.get(key)!;
-    if (pool.section?.state !== "available") return;
+    if (!pool.section || (pool.section.state !== "available" && !openingRefresh(pool.section))) return;
     pool.section = { ...pool.section, state: "stale", reason: "stream-reconnecting" };
     this.options.onSection(key, pool.section, pool.page?.migration ?? null);
   }
@@ -387,6 +404,7 @@ export class ChartStream {
   }
 
   private readFailed(key: string, pool: Pool): void {
+    if (openingRefresh(pool.section)) this.markStale(key);
     const recovering = this.retainingHistory(pool);
     pool.parked = false;
     // Shown history follows the stream, which keeps it current: a failed read changes nothing, and
@@ -412,12 +430,15 @@ export class ChartStream {
       if (newer) this.acceptRead(key, answer.page, answer.section, checkpoint);
       return;
     }
+    // Transport failures may resolve as an unavailable section. Do not mask one
+    // behind the seed's cutoff, or let a late failure downgrade a live trade.
+    if (!answer.page && openingRefresh(pool.section)) this.markStale(key);
     // Shown history already reaches the fence and follows the stream: an older or failed read changes nothing.
     if (pool.cutoff !== null) return;
     if (answer.page && newer) {
       // History behind the stream's fence is still the best known: show it and its close while
       // frames wait for a read that reaches the fence.
-      this.acceptRead(key, answer.page, answer.section, checkpoint, false);
+      this.acceptRead(key, answer.page, answer.section, checkpoint, "behind");
       // The read itself already waited once for the fence (`atCheckpoint`); wait longer before the next.
       pool.retryAttempts = Math.max(pool.retryAttempts, 2);
     } else if (!answer.page && (!this.retainingHistory(pool) ||
@@ -431,16 +452,20 @@ export class ChartStream {
     this.retry(key);
   }
 
-  private historySection(section: Section<PoolCandlePage>, close: string | undefined): Section<PoolCandlePage> {
+  private historySection(section: Section<PoolCandlePage>, close: string | undefined, opening: boolean): Section<PoolCandlePage> {
     if (section.state !== "available" || close === undefined || this.priceRemaining(section.provenance) > 0) return section;
-    return { ...section, state: "stale", reason: "expired-snapshot" };
+    const { timestampMs } = section.provenance;
+    // Only cache age gets a grace period. A lagging source was already late when sampled.
+    const refreshing = opening && timestampMs !== null && chartPriceRemaining(section.provenance, timestampMs) > 0;
+    return { ...section, state: "stale", reason: refreshing ? "refreshing-snapshot" : "expired-snapshot" };
   }
 
   /**
-   * Show a history read and its close. `follow`: the read reaches the stream's fence, so buffered
+   * Show a history read and its close. Unless behind the fence, buffered
    * and later frames apply on top of it.
    */
-  private acceptRead(key: string, page: PoolCandlePage, section: Section<PoolCandlePage>, checkpoint: number, follow = true): void {
+  private acceptRead(key: string, page: PoolCandlePage, section: Section<PoolCandlePage>, checkpoint: number, mode: "opening" | "current" | "behind" = "current"): void {
+    const follow = mode !== "behind";
     const migration = this.options.migration();
     if (migration && !sameChartMigration(migration, page.migration)) throw new Error("History does not name the committed migration");
     const pool = this.pools.get(key)!;
@@ -450,7 +475,7 @@ export class ChartStream {
     const close = latestClose(page);
     // REST cache age and the upstream lag at the time of the read are independent.
     // Keep an expired close inspectable without presenting it as the live price.
-    pool.section = this.historySection(section, close);
+    pool.section = this.historySection(section, close, mode === "opening");
     pool.untouched = checkpoint;
     this.pending.add(key);
     // Both the history tail and live tape read up to the newest trade without a lower time bound.

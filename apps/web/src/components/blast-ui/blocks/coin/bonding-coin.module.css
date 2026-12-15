@@ -194,11 +194,11 @@
 }
 
 /*
- * Two columns, never the stacked one. The layout stacks below 61.25rem (the same media query
+ * Two columns, never the stacked one. The layout stacks below 80rem (the same media query
  * as CoinTradePlacement), and a box pinned in a stacked column is pinned to nothing: all it earns is
  * an inner scroller the reader never asked for.
  */
-@media (width >= 61.25rem) {
+@media (width >= 80rem) {
   /*
    * The Buy box and the cards under it pin together, as one block.
    *
@@ -485,7 +485,13 @@
 .marketStats .stats { gap: .75rem; }
 .marketStats .stats > div { background: transparent; padding: 0; }
 .marketStats .stats dd { font-size: .9375rem; margin-top: .25rem; font-variant-numeric: tabular-nums; }
-@media (760px < width < 61.25rem) {
+@media (760px < width < 80rem) {
+  /* Keep the dock and market aligned. A stacked ticket should not let the
+     chart grow a whole ticket wider just before the side panel appears. */
+  .page[data-coin-page]:not([data-sale-page]), .tradeDock {
+    max-inline-size: 51.5rem;
+    margin-inline: auto;
+  }
   .tradeDock {
     position: fixed;
     z-index: 39;
@@ -973,11 +979,14 @@
   .page[data-coin-page] .marketChart .pressure { margin-top: .75rem; }
   .page[data-coin-page] .pinZone { gap: .75rem; }
   .page[data-coin-page] .pinZone > .card { padding: 1.5rem; }
-  @media (width >= 61.25rem) {
+  @media (width >= 80rem) {
     .page[data-coin-page] .layout:has(.terminalHeader) .aside { padding-block-start: var(--coin-banner); }
   }
   @container coin-page (width >= 72rem) {
-    .page[data-coin-page] .layout:not([data-no-trade]) { grid-template-columns: minmax(0, 1fr) 21.5rem; gap: 1.5rem; }
+    .page[data-coin-page] .layout:not([data-no-trade]) {
+      grid-template-columns: minmax(0, 1fr) clamp(20rem, 25cqi + 2rem, 21.5rem);
+      gap: clamp(.75rem, 12.5cqi - 8.5rem, 1.5rem);
+    }
   }
   @container (width >= 46rem) {
     .page[data-coin-page] .marketChart:has([data-range-tools]) .headerPrice { margin-inline-end: 17rem; }
@@ -1337,3 +1346,5 @@
     padding-block: 0;
   }
 }
+
+.reconnecting { margin: 0; padding-inline: .5rem; color: var(--ink-2); font-size: .8125rem; line-height: 1.25rem; }

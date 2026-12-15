@@ -2,6 +2,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
 import { TradersMenu } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
 import { useTradeLevels, LevelControls } from "./use-trade-levels.ts";
+import { ChartPriceStatus } from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.tsx";
 import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
 import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
@@ -27,7 +28,7 @@ import { useLaunchWallet, useWalletTrades } from "../activity/wallet-trades";
 import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
 import { useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
-import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
+import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference } from "./chart-preferences";
@@ -797,13 +798,12 @@ function CompactChartFrame({ head, notices, timing, footer, children }: Readonly
   </div>;
 }
 
-const stackedTicket = mediaStore("(width < 61.25rem)");
 const stackedSale = mediaStore("(width < 1220px)");
 
 /** Measure the trade bar on phones and on tablets that stack the ticket. */
 function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: RefObject<HTMLDivElement | null>, plot: RefObject<HTMLDivElement | null>) {
   const phone = usePhoneLayout();
-  const stacked = useSyncExternalStore(stackedTicket.subscribe, stackedTicket.snapshot, () => false);
+  const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
   const saleStacked = useSyncExternalStore(stackedSale.subscribe, stackedSale.snapshot, () => false);
   // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- Both observers disconnect and the resize listener is removed below; nested dock attachment uses the same owned observer.
   useLayoutEffect(() => {
@@ -908,12 +908,12 @@ function IntervalButtons({ controls, onControls }: Readonly<{ controls: ChartCon
 }
 
 function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
-  const delayed = view.geometry && view.sources.some(({ name, section }) => view.shown(name) && isBehind(section));
-  const hint = view.geometry && !delayed ? chartHint(view) : null;
-  return <div className={styles.alertSlot} data-plot-status="" role="status">
-    {delayed ? <p className={styles.reconnecting}>Prices delayed · Reconnecting…</p>
-      : hint ? <p className={clsx(styles.note, styles.alertCard)} data-chart-hint="">{hint}</p> : null}
-  </div>;
+  const behind = view.geometry ? view.sources.filter(({ name, section }) => view.shown(name) && isBehind(section)) : [];
+  const hint = view.geometry && !behind.length ? chartHint(view) : null;
+  const refreshing = behind.length > 0 && behind.every(({ section }) => section?.state === "stale" && section.reason === "refreshing-snapshot");
+  return <ChartPriceStatus className={styles.alertSlot} state={refreshing ? "refreshing" : behind.length ? "delayed" : "ready"}>
+    {hint ? <p className={clsx(styles.note, styles.alertCard)} data-chart-hint="">{hint}</p> : null}
+  </ChartPriceStatus>;
 }
 
 /**

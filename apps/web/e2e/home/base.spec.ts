@@ -159,6 +159,38 @@ test("phone: fenced pools need actual prices before the recovery notice", async 
   assert.equal(marketCap(await rowText(moon)), 12500, "the current price publishes with recovery");
 });
 
+test("tablet: opening the side ticket preserves the price plot and a single trade entry", async t => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const { page } = home;
+  await home.row("MOON").locator('a[href^="/coin/"]').first().click();
+  const plot = page.locator("[data-kline-plot][data-timing-state=settled]").first();
+  const dock = page.locator("[data-coin-trade-dock]");
+  const ticket = page.locator('[aria-label="Trade"][data-coin-surface]');
+  await plot.waitFor();
+  let previous = 0;
+  for (const width of [979, 980, 1024, 1279, 1280, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    const stacked = width < 1280;
+    await (stacked ? dock : ticket).waitFor();
+    assert.equal(await (stacked ? ticket : dock).count(), 0);
+    const box = await plot.boundingBox();
+    assert.ok(box && box.width > 640 && box.width >= previous * 0.9, `plot width at ${width}: ${box?.width}`);
+    previous = box.width;
+    if (stacked) {
+      const bar = await dock.boundingBox();
+      assert.ok(bar && box.y + box.height <= bar.y, "the dock clears the plot");
+      assert.ok(Math.abs(box.x + box.width / 2 - bar.x - bar.width / 2) < 2, "the dock stays centered under the plot");
+    }
+    if (width === 1024) {
+      await dock.getByRole("button", { name: "Buy" }).click();
+      const sheet = page.getByRole("dialog", { name: /Trade/ });
+      await sheet.waitFor();
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "hidden" });
+    }
+  }
+});
+
 test("phone: Back from a followed coin restores Following and focus on that coin", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   const { page } = home;

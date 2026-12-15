@@ -21,6 +21,9 @@ export function mediaStore(query: string) {
   };
 }
 
+/** Match the coin trade dock in bonding-coin.module.css, including tablet widths. */
+export const stackedCoinTicket = mediaStore("(width < 80rem)");
+
 const reducedMedia = mediaStore(REDUCED_MOTION_QUERY);
 
 /** Tracks reduced motion, including changes while the interface is open. */

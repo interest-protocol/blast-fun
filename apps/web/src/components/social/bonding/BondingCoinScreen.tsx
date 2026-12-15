@@ -30,7 +30,7 @@ import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coi
 import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
 import { CoinTradeRequest, CoinTradeVisibility, type TradeSideRequest } from "#web/components/social/coins/coin-trade-visibility.ts";
 
-import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
+import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
@@ -1164,12 +1164,9 @@ function CoinChecks({ view, page, poolKey, expected }: Readonly<{
 }
 
 
-// The 52rem two-column terminal plus the shell rail and the two chart gutters.
-const stackedTerminal = mediaStore("(width < 61.25rem)");
-
 function CoinTradePlacement({ execution, checks, symbol }: Readonly<{ execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
   const phone = usePhoneLayout();
-  const stacked = useSyncExternalStore(stackedTerminal.subscribe, stackedTerminal.snapshot, () => false);
+  const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
   const docked = phone || stacked;
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);

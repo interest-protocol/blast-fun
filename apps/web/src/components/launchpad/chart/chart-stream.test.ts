@@ -174,6 +174,68 @@ test("a chart shown stale while the relay's upstream lags streams again when it 
   s.client.stop();
 });
 
+test("the first cached close stays unpriced and becomes visibly delayed after 800ms without another read", t => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.advance(60_000);
+  s.client.start([[CURVE, answer(10)]]);
+  const seed = s.sections.at(-1)?.section;
+  assert.equal(seed?.state, "stale");
+  assert.equal(seed.reason, "refreshing-snapshot");
+  assert.equal(chartPriceRead(CURVE), null);
+  s.timers.find(timer => timer.ms === 800)!.run();
+  assert.deepEqual(s.sections.at(-1)?.section, { ...seed, reason: "stream-reconnecting" });
+  assert.equal(chartPriceRead(CURVE), null);
+  assert.equal(s.loads.length, 1);
+});
+
+test("a failed opening read reports the delay immediately and stopping cancels the grace period", async () => {
+  const s = setup();
+  s.advance(60_000);
+  s.client.start([[CURVE, answer(10)]]);
+  s.loads[0]!.reject(new Error("offline"));
+  await settle();
+  const failed = s.sections.at(-1)?.section;
+  assert.equal(failed?.state, "stale");
+  assert.equal(failed.reason, "stream-reconnecting");
+  s.client.stop();
+  assert.ok(!s.timers.some(timer => timer.ms === 800));
+});
+
+test("resolved unavailable history ends the opening refresh before the timer", async t => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.advance(60_000);
+  s.client.start([[CURVE, answer(10)]]);
+  s.loads[0]!.resolve({ page: null, section: { state: "unavailable", reason: "refused:offline" } });
+  await settle();
+  const section = s.sections.at(-1)?.section;
+  assert.equal(section?.state, "stale");
+  assert.equal(section.reason, "stream-reconnecting");
+  assert.equal(chartPriceRead(CURVE), null);
+});
+
+test("a lost socket immediately ends the opening refresh", t => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.advance(60_000);
+  s.client.start([[CURVE, answer(10)]]);
+  s.source().ready(60_000);
+  s.source().emit("error");
+  const section = s.sections.at(-1)?.section;
+  assert.equal(section?.state, "stale");
+  assert.equal(section.reason, "stream-reconnecting");
+});
+
+test("explicit upstream lag gets no opening grace", t => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  const section = { state: "stale", data: page(), provenance: provenance(10), reason: "indexer-lag" } as const;
+  s.client.start([[CURVE, { page: page(), section }]]);
+  assert.deepEqual(s.sections.at(-1)?.section, section);
+  assert.ok(!s.timers.some(timer => timer.ms === 800));
+});
+
 test("expired seed stays visible while one immediate read and a live fence catch up", async (t) => {
   const s = setup();
   t.after(() => s.client.stop());
@@ -190,7 +252,14 @@ test("expired seed stays visible while one immediate read and a live fence catch
   s.loads[0].resolve(answer(1_680_000));
   await settle();
   s.flush();
+  s.timers.find(timer => timer.ms === 800)!.run();
   assert.equal(chartPriceRead(CURVE)?.price, "2", "trade received during the refresh wins");
+  assert.equal(s.sections.at(-1)?.section.state, "available");
+  const later = s.client.refresh();
+  s.loads.at(-1)!.resolve({ page: null, section: { state: "unavailable", reason: "offline" } });
+  await later;
+  assert.equal(s.sections.at(-1)?.section.state, "available");
+  assert.equal(chartPriceRead(CURVE)?.price, "2");
 });
 
 test("a seeded pool starts from its own fence and only a behind pool reads again", async () => {
