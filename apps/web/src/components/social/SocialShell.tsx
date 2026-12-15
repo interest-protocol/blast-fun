@@ -93,6 +93,11 @@ export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode
   return <RouteFeedback onBegin={pathname => {
     if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
     warmCoinChart();
+    // Begin loading the coin screen during the canonical server read. Only an
+    // accepted navigation pays for these modules, never a swipe across the list.
+    void import("./bonding/BondingCoinScreen").catch(() => undefined);
+    void import("#web/components/launchpad/chart/CoinChart.tsx").catch(() => undefined);
+    void import("#web/components/launchpad/activity/LaunchpadActivity.tsx").catch(() => undefined);
   }}>{children}</RouteFeedback>;
 }
 

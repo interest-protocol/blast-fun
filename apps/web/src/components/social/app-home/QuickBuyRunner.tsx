@@ -116,7 +116,7 @@ function CurveRun({ direct, job, onSettled, onDone }: JobProps & Readonly<{ dire
     const submit = (balanceTypes: NonNullable<CurveTradeInput["balanceTypes"]>, routed?: Pick<CurveTradeInput, "payment" | "minimumOut">) => {
       if (!isCurrentWallet()) return fail(NOT_SENT);
       buy.edit({ ...buy.getState().input, direction: "buy", amount: job.buy.amount,
-        balanceTypes,
+        balanceTypes, quickBuy: true,
         slippageBps: BigInt(homeSlippage(job.buy.action.slippageBps)), ...routed });
       started.current = true;
       buy.submit({ confirmInWallet: true });

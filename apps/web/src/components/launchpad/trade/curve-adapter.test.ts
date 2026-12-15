@@ -101,6 +101,26 @@ test("quick trades read both balances while the fresh launch is still in flight"
   assert.equal(h.counts.signatures, 0);
 });
 
+test("Home Quick Buy reads the spend balance and never invents an output balance", async () => {
+  const fixture = createTradeFixtureChain();
+  const { core } = fixture.client;
+  const getBalance = core.getBalance.bind(core);
+  const called: string[] = [];
+  Object.assign(core, { getBalance(input: Parameters<typeof getBalance>[0]) {
+    if (input.coinType) called.push(input.coinType);
+    return getBalance(input);
+  } });
+  const balanceTypes = { quoteType: fixture.state.quoteType, memeType: TRADE_MEME_TYPE };
+  const state = await review(harness({ balanceTypes, quickBuy: true }, { fixture }));
+  assert.equal(state.phase, "review");
+  assert.ok(called.includes(balanceTypes.quoteType));
+  assert.ok(!called.includes(balanceTypes.memeType));
+  assert.equal(facts(state)["balance-meme"], undefined);
+  const sale = await review(harness({ balanceTypes, direction: "sell", quickBuy: true }, { fixture }));
+  assert.ok(called.includes(balanceTypes.memeType));
+  assert.equal(sale.phase, "blocked");
+});
+
 test("a stale direct-buy quote token stops before simulation or signing", async () => {
   const fixture = createTradeFixtureChain();
   const h = harness({ balanceTypes: { quoteType: SOCIAL_TRADE_BASE_COINS.usdc, memeType: TRADE_MEME_TYPE } }, { fixture, kind: "privy" });

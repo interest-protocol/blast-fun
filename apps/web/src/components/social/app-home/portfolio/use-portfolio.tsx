@@ -142,7 +142,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const kit = useTradeKit();
   const captureViewer = useCaptureViewerScope();
   const client = useAppQueryClient();
-  const { accountId, address, portfolio, shellState, summaryUpdatedAt, refresh, retryHoldings, holdingsMessage } = useHomeWalletPortfolio();
+  const { accountId, address, portfolio, shellState, summaryUpdatedAt, refresh, retryHoldings, holdingsMessage } = useHomeWalletPortfolio(true, input.rowTrades || input.filterPositions);
   const name = useWalletSuiName(address);
   const activeWallet = homeWallet(address, name);
   const owner = accountId && address ? saleKey(accountId, address) : null;

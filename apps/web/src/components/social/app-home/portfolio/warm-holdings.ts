@@ -11,7 +11,7 @@ export function currentWalletSync(summary: SocialPortfolio | null, full: SocialP
   return !expected.checkpoint || !received.checkpoint || BigInt(received.checkpoint) >= BigInt(expected.checkpoint);
 }
 
-/** Only pair cold reads for a verified wallet. Hold an early full response
+/** Pair cold reads for one wallet in this viewer's account. Hold an early full response
  * until its exact summary finishes so React Query publishes them in order.
  * Later summary refreshes still invalidate the full read as usual. */
 export function warmHoldings(client: QueryClient, token: AccessTokenSource, address: string) {

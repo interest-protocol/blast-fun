@@ -42,6 +42,9 @@ import type { FreshLaunch } from "@blast/core/modules/launchpad-coin/fresh-types
 import type { CoinPageTransfer } from "@blast/core/modules/launchpad-coin/transfer.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
+// This server instance always targets the same configured market relay.
+const activityFees = { retryAt: 0 };
+
 type Params = Promise<{ coinKey: string }>;
 
 /** `refreshIntervalMs` for a page whose sections all read cleanly. */
@@ -317,7 +320,7 @@ async function renderLaunchCoin(
     : undefined;
   const initialChart = chartRead?.then(({ entry }) => entry);
   const initialActivity = market
-    ? readActivityPage(launchId, listStart(launchId, anchor), market).catch(() => undefined)
+    ? readActivityPage(launchId, listStart(launchId, anchor), market, activityFees).catch(() => undefined)
     : undefined;
   // Keep the shared USD rate seeded for the price headline and chart; each market slot streams on its own.
   const quoteStarted = performance.now();

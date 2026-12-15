@@ -11,7 +11,7 @@ import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser"
 import { curveAtCheckpoint } from "../curve-checkpoint";
 import { tabMarketStream } from "../market-stream-hub";
 import { useMarketPoll } from "../use-market-poll";
-import { createActivityReader, readFlow } from "./activity-client";
+import { createActivityReader, FEE_PROBE_INTERVAL_MS, readFlow } from "./activity-client";
 import { browserAnchorPorts, keepAnchorInView } from "./anchor-keeper";
 import { chartActivityRows, createActivityFeed, linkTarget, listStart, shownActivity } from "./activity-feed";
 import { followLiveTrades } from "./activity-live";
@@ -84,7 +84,8 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const deployment = source.expected?.deployment ?? null;
   const [feed] = useState(() => {
     const dependencies = browserMarketDependencies(network && deployment ? { network, deployment } : null);
-    const readPage = createActivityReader(launchId);
+    const retryAt = initialActivity?.kind === "rows" && initialActivity.feesUnavailable ? Date.now() + FEE_PROBE_INTERVAL_MS : 0;
+    const readPage = createActivityReader(launchId, Date.now, { retryAt });
     return createActivityFeed({
       start,
       initialActivity,
