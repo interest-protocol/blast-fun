@@ -7,6 +7,16 @@ export const HOME_FEATURED_COINS = [
   "0xb5d52b6fc4cfcd15ec65ebfb10437709057b0d0aa6d69f1d0f885dea9eeaceb8::qsui::QSUI",
 ] as const;
 
+/** Fisher–Yates on a copy keeps the shared request and cache key in their original order. */
+export function shuffledFeaturedIds(): readonly string[] {
+  const ids = [...HOME_FEATURED_COINS];
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+  }
+  return ids;
+}
+
 /**
  * The tab streams at most `maxPriceCoinsPerClient` coin prices, newest subscriber first. Home's list stops short of
  * it, so a full page of graduated rows keeps live prices for the featured coins and the top rows.

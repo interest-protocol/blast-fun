@@ -18,7 +18,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { HOME_DEFAULT_WINDOW, type HomeCoin } from "@blast/core/web/contracts/home.ts";
 
 import { PresaleMark } from "../post/PostMedia";
-import { featuredPages, FEATURED_PER_VIEW, HOME_FEATURED_COINS } from "./featured-coins";
+import { featuredPages, FEATURED_PER_VIEW, HOME_FEATURED_COINS, shuffledFeaturedIds } from "./featured-coins";
 import styles from "./FeaturedCoins.module.css";
 import { coinsByIdsQuery } from "./home-client";
 import { useHomeMarketRows, type HomeMarketRow } from "./home-market-rows";
@@ -32,12 +32,6 @@ import { useHomeSolid } from "./use-home-solid.ts";
 /** The featured market read is refreshed once a minute; the price stream moves the numbers in between. */
 const FEATURED_POLL_MS = 60_000;
 
-/** Each visit opens on a coin picked at random; the order then holds for the visit. */
-function featuredOrder<T>(coins: readonly T[], seed: number): readonly T[] {
-  const start = Math.floor(seed * coins.length);
-  return start === 0 ? coins : [...coins.slice(start), ...coins.slice(0, start)];
-}
-
 function pairs(cards: readonly ReactElement[]): readonly ReactElement[] {
   return featuredPages(cards).map((page) => <div className={styles.row} key={page.map((card) => card.key).join("+")}>{page}</div>);
 }
@@ -50,7 +44,7 @@ function pairs(cards: readonly ReactElement[]): readonly ReactElement[] {
  */
 export function FeaturedCoins({ nowMs, trading }: Readonly<{ nowMs: number; trading: boolean }>) {
   const client = useAppQueryClient();
-  const [seed] = useState(() => Math.random());
+  const [order] = useState(shuffledFeaturedIds);
   const read = useQuery({
     ...coinsByIdsQuery(HOME_FEATURED_COINS, HOME_DEFAULT_WINDOW, undefined, true),
     refetchInterval: (query) => pollInterval(FEATURED_POLL_MS, query),
@@ -58,7 +52,13 @@ export function FeaturedCoins({ nowMs, trading }: Readonly<{ nowMs: number; trad
   // Each card draws its coin, and Buy, from Home's newest read of it: the list's row when that is newer, else this read.
   const newest = useHomeMarketRows();
   const checkpoint = read.data?.as_of?.checkpoint ?? 0;
-  const snapshots = useMemo(() => featuredOrder(read.data?.coins ?? [], seed).map(coin => newest.get(homeCoinKey(coin)) ?? { coin, checkpoint, at: 0 }), [read.data, seed, checkpoint, newest]);
+  const snapshots = useMemo(() => {
+    const byId = new Map(read.data?.coins.map(coin => [homeCoinKey(coin), coin]));
+    return order.flatMap(id => {
+      const coin = byId.get(id);
+      return coin ? [newest.get(id) ?? { coin, checkpoint, at: 0 }] : [];
+    });
+  }, [read.data, order, checkpoint, newest]);
   const coins = useMemo(() => snapshots.map(({ coin }) => coin), [snapshots]);
   const { cues, onTradeCue } = useHomeSolid(coins, coins.length > 0);
   const latest = useHomePrices(coins, coins.length > 0, onTradeCue);

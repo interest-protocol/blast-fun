@@ -8,7 +8,7 @@ import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, type HomeCoin, type HomeCoinsB
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, liveTicket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
 import { FeaturedCoins } from "./FeaturedCoins";
-import { featuredPages, HOME_FEATURED_COINS } from "./featured-coins";
+import { featuredPages, HOME_FEATURED_COINS, shuffledFeaturedIds } from "./featured-coins";
 import { newestHomeCoin, newestHomeRows } from "./home-market-rows";
 import { homeVolume } from "./home-model";
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
@@ -29,6 +29,23 @@ function featured(symbol: string, coinType: string, presaleId: string | null, ma
   };
 }
 
+test("all six carousel orders are possible without shuffling the request", (t) => {
+  const original = [...HOME_FEATURED_COINS];
+  const orders = new Set<string>();
+  for (const last of [0.1, 0.5, 0.9]) {
+    for (const middle of [0.1, 0.9]) {
+      const draws = [last, middle];
+      t.mock.method(Math, "random", () => draws.shift()!);
+      const order = shuffledFeaturedIds();
+      t.mock.restoreAll();
+      assert.deepEqual([...order].sort(), [...original].sort());
+      orders.add(order.join(","));
+    }
+  }
+  assert.equal(orders.size, 6);
+  assert.deepEqual(HOME_FEATURED_COINS, original);
+});
+
 test("Home features NOGAS, JOEY and QSUI, opens on a random one, and leads each with its market cap", async (t) => {
   const dom = installTestDom();
   const { act } = await import("react");
@@ -43,7 +60,7 @@ test("Home features NOGAS, JOEY and QSUI, opens on a random one, and leads each 
   ];
   const read: HomeCoinsByIds = { coins, missing: [], window: HOME_DEFAULT_WINDOW, clock_ms: 1000, as_of: { checkpoint: 1, timestamp_ms: 500, lag_ms: 0 }, pool_volumes: {} };
 
-  for (const [random, first] of [[0.1, "NOGAS"], [0.5, "JOEY"], [0.9, "QSUI"]] as const) {
+  for (const [random, first] of [[0.1, "JOEY"], [0.4, "QSUI"], [0.9, "NOGAS"]] as const) {
     const client = new QueryClient();
     client.setQueryData(coinsByIdsQuery(HOME_FEATURED_COINS, HOME_DEFAULT_WINDOW, undefined, true).queryKey, read);
     t.mock.method(Math, "random", () => random);
@@ -73,6 +90,14 @@ test("Home features NOGAS, JOEY and QSUI, opens on a random one, and leads each 
     assert.match(nogas?.textContent ?? "", /\$12K vol/, "the 24h volume follows the move");
     assert.doesNotMatch(slides.find((slide) => slide.textContent?.includes("JOEY"))?.textContent ?? "", /vol/, "no volume line without a trade");
     assert.ok(nogas?.querySelector('button[aria-label="Buy NOGAS"]'));
+    // A refresh in another response order keeps the same carousel order.
+    await act(async () => {
+      client.setQueryData(coinsByIdsQuery(HOME_FEATURED_COINS, HOME_DEFAULT_WINDOW, undefined, true).queryKey, {
+        ...read, coins: [...coins].reverse(),
+      });
+    });
+    const refreshed = host.querySelectorAll('[role="group"][aria-label="Featured coins"] > [data-slide-key]');
+    assert.deepEqual([...refreshed].map(slide => slide.querySelector("a")?.textContent), symbols);
     // Trading off: the slides keep their figures and draw no Buy.
     await act(async () => root.render(
       <AppRouterContext value={router}><QueryProvider client={client}>
