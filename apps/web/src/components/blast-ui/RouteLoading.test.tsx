@@ -45,15 +45,16 @@ test("profile loading preserves the destination's own and other-account headers 
 
   const labels = (page: DocumentFragment, selector: string) =>
     [...page.querySelectorAll(selector)].map((element) => element.textContent || element.getAttribute("aria-label"));
-  // Your own profile opens with Edit and Share, the four sections, and the four links the board
-  // puts on it. The sections take no press until the viewer is known.
-  assert.deepEqual(labels(own, "button"), ["Edit", "Share", "Copy profile link", "Positions", "History", "Presales", "Posts"]);
-  const tabs = [...own.querySelectorAll('[role="tab"]')];
-  assert.equal(tabs.length, 4);
-  // `:disabled` rather than the attribute: a locked control reports its own attribute as false (AGENTS.md).
-  assert.ok(tabs.every((tab) => tab.matches(":disabled, [aria-disabled='true'], [data-disabled]")), own.querySelector('[role="tablist"]')?.innerHTML);
-  // The counts hold their width while their own read is in flight, then the four links.
-  assert.deepEqual(labels(own, "a"), ["000 followers", "000 following", "Settings", "Invites", "Claims", "Vesting"]);
+  // Keep the real destinations in place, but prevent interaction until the session resolves.
+  assert.ok(own.querySelector('article[aria-busy="true"][inert]'));
+  assert.deepEqual(labels(own, "button:not([role=tab])"), ["View as public", "Edit", "Share", "Copy profile link"]);
+  assert.deepEqual(labels(own, '[role="tab"]'), ["Trades", "Portfolio", "Presales", "Posts"]);
+  assert.deepEqual(labels(own, '[role="tab"][aria-selected="true"]'), ["Portfolio"]);
+  const menu = 'nav[aria-label="Account"]';
+  assert.deepEqual(labels(own, menu + " a"), ["Profile", "History", "Claims", "Vesting", "Invites", "Settings"]);
+  assert.deepEqual(labels(own, menu + ' [aria-current="page"]'), ["Profile"]);
+  assert.deepEqual(labels(own, 'a[href*="follow"]'), ["000 followers", "000 following"]);
+  assert.equal(other.querySelector(menu), null);
   // Someone else's: Follow in Edit's place, Share beside it, and none of the owner's doors.
   const theirs = [...labels(other, "button"), ...labels(other, "a")];
   assert.ok(theirs.some((label) => label?.includes("Follow")), theirs.join(", "));
