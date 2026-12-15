@@ -2012,6 +2012,7 @@ Export only public facts.
 | --- | --- | --- |
 | `vesting-vesting-chart` | Unlock curve | both |
 | `vesting-weekly-releases` | Weekly releases | both |
+| `vesting-daily-cliff` | Daily releases after a 30-day cliff | both |
 
 ### VestingFilters
 
