@@ -57,6 +57,11 @@ export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: st
 /** A listed coin with its price and R3-20's 24-hour move, each null when unknown (the row omits it). */
 export type SearchCoin = Readonly<{ coinType?: string; key: string; name: string; symbol: string; iconUrl: string | null; presaleId: string | null; launchId?: string; price: number | null; changePct: number | null; verifiedTeam?: boolean; postQuantum?: string }>;
 
+export function isVerifiedCommunity(coinType: string | undefined): boolean {
+  const coin = coinType ? indexedPoolCoin(coinType) : undefined;
+  return !!coin && "verifiedCommunity" in coin && coin.verifiedCommunity;
+}
+
 /** Coins shown with nothing typed, and with a term (the gate's `slice(0, qq ? 5 : 3)`). */
 export const SEARCH_COINS_SUGGESTED = 3;
 export const SEARCH_COINS_LIMIT = 5;
