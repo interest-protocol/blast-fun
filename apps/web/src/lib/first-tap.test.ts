@@ -113,3 +113,11 @@ for (const type of ["pagehide", "popstate", "pointerdown", "keydown"]) {
     assert.deepEqual(opened, []);
   });
 }
+
+test("a scrolled board leaves its next tap and history capture to the list", () => {
+  connect();
+  document.dispatchEvent(testEvent("scroll"));
+  press();
+  assert.equal(click(), true);
+  assert.deepEqual(opened, []);
+});

@@ -31,7 +31,8 @@ export function watchFirstTap() {
     press = undefined;
     if (event.pointerType !== "touch" || !event.isPrimary) return;
     const link = coinLink(event);
-    if (!link) return;
+    // After any scroll, let the hydrated list record the exact return position.
+    if (!link || window.scrollY || window.scrollX) return;
     press = { link, href: link.getAttribute("href")! };
     event.stopPropagation();
   }, options);
@@ -54,6 +55,7 @@ export function watchFirstTap() {
     if (document.activeElement === target.link) target.link.blur();
     queueCoin(target.link, target.href);
   }, options);
+  window.addEventListener("scroll", endFirstTap, { ...options, passive: true });
   window.addEventListener("pagehide", endFirstTap, options);
   window.addEventListener("popstate", endFirstTap, options);
   const expiry = window.setTimeout(endFirstTap, 8000);

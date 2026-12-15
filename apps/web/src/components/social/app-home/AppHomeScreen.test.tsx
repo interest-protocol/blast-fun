@@ -198,3 +198,50 @@ test("an early navigation keeps the server rows visible and Back resumes hydrati
     delete document.body.dataset.width;
   }
 });
+
+test("early routing preserves the full Home return path without the Navigation API", async () => {
+  const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+  const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
+  const { watchFirstTap } = await import("#web/lib/first-tap.ts");
+  const { FirstCoinTap } = await import("./FirstCoinTap");
+  const { useListOrigin, listOriginHistoryState } = await import("#web/components/blast-ui/list-restoration.ts");
+  const { previousPage } = await import("#web/components/blast-ui/previous-page.ts");
+  const path = "/feed?tab=launches#new";
+  const original = window.location.href;
+  window.history.replaceState(null, "", path);
+  assert.equal(window.navigation, undefined);
+  const target = document.createElement("div");
+  const host = document.createElement("div");
+  target.innerHTML = '<div data-phone-home><div data-list-lane="new"><a href="/coin/test" data-early-coin="ABC" data-early-name="Alpha">ABC</a></div></div>';
+  document.body.append(target, host);
+  const root = createRoot(host);
+  const requests: string[] = [];
+  const router = {
+    bfcacheId: "test", back() {}, forward() {}, refresh() {}, prefetch() {}, replace() {},
+    push(href: string) { requests.push(href); },
+  };
+  function Destination() {
+    useListOrigin("/coin/test");
+    return null;
+  }
+  try {
+    watchFirstTap();
+    const link = target.querySelector("a")!;
+    link.dispatchEvent(testEvent("pointerdown", { pointerType: "touch", isPrimary: true }));
+    link.dispatchEvent(testEvent("click", { detail: 1 }));
+    await act(async () => root.render(<AppRouterContext value={router}><PathnameContext value="/feed">
+      <FirstCoinTap />
+    </PathnameContext></AppRouterContext>));
+    assert.deepEqual(requests, ["/coin/test"]);
+    assert.match(host.textContent, /Opening ABC/);
+    window.history.pushState(null, "", "/coin/test");
+    await act(async () => root.render(<Destination />));
+    assert.deepEqual(previousPage(listOriginHistoryState().blastOrigin), { href: path, label: "Home", steps: 1 });
+  } finally {
+    window.dispatchEvent(new Event("pagehide"));
+    await act(async () => root.unmount());
+    target.remove();
+    host.remove();
+    window.history.replaceState(null, "", original);
+  }
+});
