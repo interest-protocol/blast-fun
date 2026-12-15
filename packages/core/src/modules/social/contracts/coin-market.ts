@@ -186,6 +186,7 @@ export function socialHomeHoldersPath(
   insights = false,
   averageBuy = false,
   holderWallet = false,
+  afterRank?: number,
 ): string {
   const params = new URLSearchParams({ coin: coinType });
   if (limit !== HOME_HOLDERS_DEFAULT) params.set("limit", String(limit));
@@ -193,6 +194,7 @@ export function socialHomeHoldersPath(
   if (why) params.set(HOME_HOLDER_WHY_PARAM, "1");
   if (insights) params.set(HOME_COIN_INSIGHTS_PARAM, "1");
   if (averageBuy) params.set(HOME_HOLDER_AVERAGE_BUY_PARAM, "1");
+  if (afterRank !== undefined) params.set("after_rank", String(afterRank));
   if (holderWallet) params.set(HOME_HOLDER_WALLET_PARAM, "1");
   return `${SOCIAL_HOME_HOLDERS_PATH}?${params.toString()}`;
 }
