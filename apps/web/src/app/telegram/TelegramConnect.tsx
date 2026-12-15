@@ -55,6 +55,16 @@ type PairingState = {
   error?: string;
 };
 
+function pairingControls({ status, step, challenge }: PairingState, hasWallet: boolean) {
+  const chat = status ? "https://t.me/" + status.botUsername : undefined;
+  return {
+    chatHref: step === "pending" ? chat + "?start=" + challenge : step === "linked" ? chat : undefined,
+    telegramId: status?.linked ? status.telegramId : undefined,
+    canBuy: status?.ownerBuyEnabled && status.ownerRecoveryEnabled && hasWallet,
+    canRecover: status?.ownerRecoveryEnabled && (!status.linked || status.aiWallet !== null),
+  };
+}
+
 function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
   const { runtime } = usePrivySession();
   const [state, setState] = useState<PairingState>({ step: "loading" });
@@ -279,9 +289,10 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
   }
 
   function confirmBuy(click: MouseEvent) {
-    if (current.current || !status?.ownerBuyEnabled || !review) return;
+    if (current.current || !status?.ownerBuyEnabled || buy?.phase !== "review") return;
+    const { review } = buy;
     setBusy(true);
-    setState({ step, status, buy: { phase: "signing", review } });
+    setState({ step, status, buy: { ...buy, phase: "signing" } });
     // run calls the task synchronously so the signer can consume this exact user gesture.
     void run(async (api, signal) => {
       const outcome = await approveBuy(click, review, api, signal, () => latest.current, () => {
@@ -306,21 +317,20 @@ function Pairing({ depositsEnabled }: Readonly<{ depositsEnabled: boolean }>) {
     });
   }
 
-  const chat = status ? "https://t.me/" + status.botUsername : undefined;
-  const chatHref = step === "pending" ? chat + "?start=" + challenge : step === "linked" ? chat : undefined;
+  const { chatHref, telegramId, canBuy, canRecover } = pairingControls(state, !!account?.wallet);
   return (
     <TelegramPanel
       step={step} error={state.error} busy={busy} address={status?.address} botUsername={status?.botUsername}
       key={status?.grantId} account={account} onWalletAction={manageWallet} disconnected={state.disconnected}
-      telegramId={status?.linked ? status.telegramId : undefined}
-      ownerBuy={status?.ownerBuyEnabled && status.ownerRecoveryEnabled && account?.wallet ? {
+      telegramId={telegramId}
+      ownerBuy={canBuy ? {
         view: buy ? buyView(buy) : { phase: "idle" },
         onOpen: openBuy,
         onConfirm: confirmBuy,
         onCheckReceipt: checkReceipt,
         onDismiss: () => { if (!current.current) setState({ step, status }); },
       } : undefined}
-      recovery={state.recovery} onRecover={status?.ownerRecoveryEnabled && (!status.linked || status.aiWallet !== null) ? recover : undefined}
+      recovery={state.recovery} onRecover={canRecover ? recover : undefined}
       walletAction={state.walletAction} showDeposit={!busy && state.showDeposit}
       onAction={act} chatHref={chatHref} onCancel={cancel}
     />

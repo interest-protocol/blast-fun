@@ -50,7 +50,7 @@ type Quote = Readonly<{
 
 export type BuyView =
   | { phase: "idle" | "loading" | "unavailable" | "expired" | "refused" | "stale" }
-  | { phase: "review" | "signing"; quote: Quote; address: string; expiresAtMs: number }
+  | { phase: "review" | "signing"; quote: Quote; address: string; expiresLabel: string }
   | { phase: "submitting" | "checking" | "confirmed" | "submitted" | "failed" | "unknown"; digest: string; checkFailed?: boolean };
 
 type OwnerBuyControls = Readonly<{
@@ -235,7 +235,7 @@ const notice = {
 
 function OwnerBuy({ view, busy, onOpen, onConfirm, onCheckReceipt, onDismiss }: OwnerBuyControls & { busy?: boolean }) {
   if ("quote" in view) {
-    const { quote, address, expiresAtMs } = view;
+    const { quote, address, expiresLabel } = view;
     const signing = view.phase === "signing";
     return (
       <div className={styles.deposit}>
@@ -248,7 +248,7 @@ function OwnerBuy({ view, busy, onOpen, onConfirm, onCheckReceipt, onDismiss }: 
         <div className={styles.row}><span>Gas cap</span><span>{atomsGrouped(quote.gasBudgetMist, 9)} SUI</span></div>
         <div>Coin type<br /><code>{quote.coinType}</code></div>
         <div>Signing AI wallet<br /><code>{address}</code></div>
-        <p>Expires at {new Date(expiresAtMs).toLocaleTimeString()}. This purchase is final.</p>
+        <p>Expires at {expiresLabel}. This purchase is final.</p>
         <KitButton
           block size="xl" variant="primary" loading={signing} loadingLabel="Signing buy"
           disabled={busy} onClick={(event) => onConfirm(event.nativeEvent)}

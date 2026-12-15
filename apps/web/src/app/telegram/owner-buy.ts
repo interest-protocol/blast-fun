@@ -6,15 +6,15 @@ import { linkedSigner, signReviewedAiBuy } from "./sign-ai-buy.ts";
 
 type Client = ReturnType<typeof telegramClient>;
 export type OwnerBuy =
-  | { phase: "review" | "signing"; review: ReviewedAiBuy }
+  | { phase: "review" | "signing"; review: ReviewedAiBuy; expiresLabel: string }
   | Exclude<BuyView, { quote: unknown }>;
 
 // Only project the visible quote into the shared panel. Keep transaction bytes
 // and private wallet identifiers out of presentation props.
 export function buyView(buy: OwnerBuy): BuyView {
   if (!("review" in buy)) return buy;
-  const { quote, address, expiresAtMs } = buy.review;
-  return { phase: buy.phase, quote, address, expiresAtMs };
+  const { quote, address } = buy.review;
+  return { phase: buy.phase, quote, address, expiresLabel: buy.expiresLabel };
 }
 
 // A review or receipt requires a fresh verification of the same wallet and grant.
@@ -42,7 +42,9 @@ export async function reviewBuy(
   currentRuntime: () => PrivyRuntime | null,
 ): Promise<OwnerBuy> {
   const runtime = currentRuntime();
-  if (!status.aiWallet || !runtime?.authenticated || runtime.user?.id !== userId) return { phase: "stale" };
+  if (!status.aiWallet || !runtime?.authenticated || runtime.user?.id !== userId || !runtime.refreshUser) {
+    return { phase: "stale" };
+  }
   const target = { userId, address: status.aiWallet.address, mainAddress: status.address };
   let walletId: string;
   try {
@@ -65,7 +67,7 @@ export async function reviewBuy(
         review.grantId !== status.grantId || review.telegramId !== status.telegramId ||
         review.address !== status.aiWallet?.address) return { phase: "unavailable" };
     if (Date.now() >= review.expiresAtMs) return { phase: "expired" };
-    return { phase: "review", review };
+    return { phase: "review", review, expiresLabel: new Date(review.expiresAtMs).toLocaleTimeString() };
   } catch {
     return { phase: "unavailable" };
   }
