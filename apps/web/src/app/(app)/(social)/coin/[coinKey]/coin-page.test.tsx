@@ -247,7 +247,7 @@ test("in-app coin navigation keeps the previous screen until the terminal is rea
   };
   Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
   try {
-    tests.coinPageHeaders = { rsc: "1" };
+    tests.coinPageHeaders = { "sec-fetch-dest": "empty" };
     const terminal = await screen();
     assert.notEqual(terminal.type, Suspense);
     assert.ok(terminalOf(terminal));

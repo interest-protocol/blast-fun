@@ -207,6 +207,19 @@ test("phone: opening a coin keeps Home visible with only a progress line", async
     await promise;
     await route.continue();
   });
+  // Sample through the response. A streamed fallback can remove Home for a single
+  // paint even if Home is visible while the request is held.
+  const transition = await page.evaluateHandle(() => {
+    const frames = { blank: 0, loading: 0 };
+    const sample = () => {
+      if (document.querySelector("[data-coin-identity]")?.getClientRects().length) return;
+      if (!document.querySelector("[data-list-row]")?.getClientRects().length) frames.blank++;
+      if (document.querySelector('[aria-label="Opening coin"]')) frames.loading++;
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    return frames;
+  });
   const progress = page.locator("[data-route-feedback]");
   try {
     await link.tap({ position: { x: 12, y: 20 } });
@@ -221,6 +234,7 @@ test("phone: opening a coin keeps Home visible with only a progress line", async
     resolve();
   }
   await page.locator("[data-kline-plot][data-timing-state=settled] canvas").first().waitFor();
+  assert.deepEqual(await transition.jsonValue(), { blank: 0, loading: 0 });
   assert.equal(await progress.count(), 0);
   assert.deepEqual(flights, ["navigation"]);
   await page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Buy" }).click();
