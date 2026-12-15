@@ -27,7 +27,8 @@ const draft: CreationInput = {
 };
 test("a valid custom summary retains the exact amount and completed dates", () => {
   const html = renderToStaticMarkup(<LiveSummary draft={draft} coin={coin} />);
-  assert.match(html, />0\.000000003 SUI<\/div>/);
+  assert.match(html, /&lt;0\.01 SUI/);
+  assert.match(html, /aria-label="Inspect full vesting amount: 0\.000000003 SUI"/);
   assert.doesNotMatch(html, /title="0\.000000003 SUI"/);
   assert.match(html, /2 release dates/);
   assert.doesNotMatch(html, /Add a valid amount|Complete schedule/);

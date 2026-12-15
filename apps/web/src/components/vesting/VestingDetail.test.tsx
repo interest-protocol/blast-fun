@@ -402,8 +402,9 @@ test("the primary balance and irrevocable policy are visible without opening met
   const amount = host.querySelector(
     '[aria-label^="Inspect full claimable amount:"]',
   )!;
-  assert.match(amount.textContent!, /≈ 10,414,033\.09/);
-  assert.doesNotMatch(amount.textContent!, /10\.41M/);
+  assert.match(amount.textContent!, /≈ 10\.41M/);
+  assert.doesNotMatch(amount.textContent!, /10,414,033/);
+  assert.match(amount.getAttribute("aria-label")!, /10,414,033\.09/);
   assert.match(
     host.textContent!,
     /Irrevocable/,
