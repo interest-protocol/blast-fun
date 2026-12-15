@@ -42,6 +42,15 @@ type Props = Readonly<{
   createWalletOnConnect?: boolean;
 }>;
 
+function canCreatePrimary(
+  wallet: SocialWallet | null | undefined,
+  runtime: PrivyRuntime | null,
+  identity: string | null | undefined,
+) {
+  return wallet?.signer === "privy" && wallet.address === null &&
+    runtime?.authenticated && runtime.user?.id === identity && !hasPinnedPrimary(runtime.user);
+}
+
 export function ActiveSessionSignerProvider({ network, children, createWalletOnConnect }: Props) {
   const privy = usePrivySession();
   const viewer = useSocialViewer();
@@ -60,10 +69,7 @@ export function ActiveSessionSignerProvider({ network, children, createWalletOnC
   const [session] = useState(createSessionSignerSource);
   const kind = wallet?.signer;
   const source = useMemo(() => ({ ...session.source, kinds: kind ? [kind] : [] }), [kind, session]);
-  const canCreate = Boolean(
-    createWalletOnConnect && wallet?.signer === "privy" && wallet.address === null &&
-    runtime?.authenticated && runtime.user?.id === viewer.sessionIdentity && !hasPinnedPrimary(runtime.user),
-  );
+  const canCreate = createWalletOnConnect && canCreatePrimary(wallet, runtime, viewer.sessionIdentity);
   useLayoutEffect(() => {
     const recover = canCreate && runtime ? async () => {
       const current = embeddedSigner(runtime, network, runtime.user);
