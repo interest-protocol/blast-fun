@@ -45,6 +45,9 @@ registerHooks({
             if (connectors) globalThis.privyRegistryFixture.recordWalletConnect(connectors.get().find(c => c.wallet.name === "WalletConnect"));
             return createElement("section", { "data-wallets": connectors?.get().map(c => c.wallet.name).join(",") }, children);
           }
+          export const useUpdateWallet = () => ({
+            updateWallet() { throw new Error("Session setup must never change wallet permissions"); }
+          });
           export const useUser = () => ({ refreshUser: async () => ({}) });
           export const usePrivy = () => ({ ready: false, authenticated: false, user: null, getAccessToken: async () => null, logout: async () => {} });
           export const useLogin = () => ({ login() {} });
