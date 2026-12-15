@@ -158,7 +158,7 @@ export function createOwnerBuy(
     checkOrder(order, { walletId: intent.walletId, address: intent.walletAddress });
     const trade = await refresh(markets, order, approvedBuyCap);
     if (maxQuoteFeeBps !== undefined) trade.maxQuoteFeeBps = maxQuoteFeeBps;
-    const { bytes, digest } = await prepareTrade(client, trade, mode, BigInt(gasBudgetMist));
+    const { bytes, digest } = await prepareTrade(client, trade, mode, BigInt(gasBudgetMist), mode === "auto" ? intent.id : undefined);
     ensureFresh(order, trade.market);
     return { bytes, digest, order, trade };
   }
