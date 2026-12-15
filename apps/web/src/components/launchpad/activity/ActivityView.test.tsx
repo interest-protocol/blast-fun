@@ -341,21 +341,19 @@ test("while a cut list loads or is Unavailable its note says where it is read fr
   }
 });
 
-test("filtered trade history keeps its scroll observer after the initial fill budget", () => {
+test("trade history only auto-fills until 25 visible trades or the initial read budget", () => {
   const trades = activity("migrated").view!.rows.filter(isActivityTrade);
-  function markerPosition(count: number, records: number) {
+  function fills(count: number, records: number) {
     const html = renderToStaticMarkup(<WalletTradesProvider deployer={null}>
       <TradeList rows={trades.slice(0, count)} units={UNITS} explorer={EXPLORER}
         next="older" activityCount={records} pageMarker={() => {}} filter={[false, () => {}]} />
     </WalletTradesProvider>);
-    const marker = html.indexOf("data-trade-page");
-    const list = html.indexOf('aria-label="Recent trades"');
-    assert.ok(marker >= 0 && list >= 0);
-    return marker < list ? "before" : "after";
+    assert.match(html, /aria-label="Recent trades"/);
+    return html.includes("data-trade-page");
   }
-  assert.equal(markerPosition(24, 50), "before");
-  assert.equal(markerPosition(25, 50), "after");
-  assert.equal(markerPosition(24, 200), "after");
+  assert.ok(fills(24, 50));
+  assert.ok(!fills(25, 50));
+  assert.ok(!fills(24, 200));
 });
 
 test("compact trades preserve delayed-data warnings and keep lifecycle records in the ledger", () => {

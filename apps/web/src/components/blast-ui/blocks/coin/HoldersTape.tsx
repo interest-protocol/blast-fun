@@ -15,7 +15,7 @@ import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
-import { VerifiedBadge, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ChevronIcon, VerifiedBadge, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { RocketIcon } from "#web/components/blast-ui/blocks/home/posts/post-icons.tsx";
 import { holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
@@ -100,7 +100,9 @@ function HolderRowView({ row, columns, hidden, observe, balance, decimals }: Rea
   const [open, setOpen] = useState(false);
   return <tr ref={observe} data-stat={row.key} className={clsx(styles.holderGrid, styles.tapeRow)}>
     <td className={clsx(styles.cRank, styles.rank)}>
-      <KitButton variant="text" size="lg" aria-expanded={open} aria-label={`Holder ${row.rank} details`} onClick={() => setOpen(!open)}>{row.rank} {open ? "−" : "+"}</KitButton>
+      <KitButton variant="text" size="lg" aria-expanded={open} aria-label={`Holder ${row.rank} details`} onClick={() => setOpen(!open)}>
+        {row.rank}<ChevronIcon aria-hidden="true" />
+      </KitButton>
     </td>
     <td className={clsx(styles.cWho, styles.who)}><HolderName row={row} />
       {row.address && vested.has(row.address) && <span className={styles.vested} title="Receives locked tokens"><LockIcon /><span>Vested</span></span>}

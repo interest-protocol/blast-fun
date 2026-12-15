@@ -64,7 +64,7 @@ function useAccounts(coinType: string, visible: ReadonlySet<string> | null, list
     rankLimit: top && last.data?.holders.length === HOME_HOLDERS_MAX ? HOME_HOLDERS_MAX : undefined,
     loadingMore: ranks.length > 1 && last.isPending,
     moreFailed: ranks.length > 1 && failed === last && !last.data,
-    next: next === "top" ? BATCH : next, more: next !== null && !failed ? () => setRanks(previous => previous.includes(next) ? previous : [...previous, next]) : undefined,
+    more: next !== null && !failed ? () => setRanks(previous => previous.includes(next) ? previous : [...previous, next]) : undefined,
   };
 }
 
@@ -101,7 +101,7 @@ function walletPaging(snapshot: ReturnType<typeof useWalletHolders>, holders: re
     isPending: snapshot.isPending, isError: snapshot.isError,
     retry: snapshot.isFetchNextPageError ? load : () => void snapshot.refetch(),
     spans, changed, loadingMore: snapshot.isFetchingNextPage || (changed && snapshot.isRefetching), moreFailed: snapshot.isFetchNextPageError,
-    next: native?.length, more: snapshot.hasNextPage && !snapshot.isError && !snapshot.isFetching ? load : undefined,
+    refreshing: snapshot.isRefetching, more: snapshot.hasNextPage && !snapshot.isError ? load : undefined,
   };
 }
 

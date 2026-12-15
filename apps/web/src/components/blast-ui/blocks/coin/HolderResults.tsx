@@ -1,5 +1,6 @@
-import { useEndReached } from "#web/lib/use-end-reached.ts";
-import { ChipGroup } from "../../kit/Chip.tsx";
+import { CheckIcon } from "../../Icons.tsx";
+import { Seg } from "../../kit/Seg.tsx";
+import { HistoryMore } from "./HistoryMore.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { SpinnerRow } from "../../kit/Spinner.tsx";
 import styles from "./bonding-coin.module.css";
@@ -10,9 +11,15 @@ import { HoldersTape } from "./HoldersTape.tsx";
 
 export function HolderResults({ mode, ...props }: HolderResultsProps) {
   return <>
-    {mode && <ChipGroup aria-label="Group holders by" className={styles.holderModes}
-      options={[{ value: "wallets", label: mode.count ? `Wallets · ${mode.count}` : "Wallets" }, { value: "accounts", label: "Top accounts" }]}
-      value={mode.accounts ? "accounts" : "wallets"} onValueChange={value => mode.setAccounts(value === "accounts")} />}
+    {mode && <div className={styles.holderModes}>
+      <Seg aria-label="Group holders by" size="md" fit
+        items={[
+          { value: "wallets", label: mode.count ? `Wallets · ${mode.count}` : "Wallets", icon: <CheckIcon /> },
+          { value: "accounts", label: "Accounts", icon: <CheckIcon /> },
+        ]}
+        value={mode.accounts ? "accounts" : "wallets"} onValueChange={value => mode.setAccounts(value === "accounts")} />
+      <span>{mode.accounts ? "Wallets linked to one account are combined." : "One row per wallet."}</span>
+    </div>}
     <Ranking key={mode?.accounts ? "accounts" : "holders"} {...props} />
   </>;
 }
@@ -24,12 +31,11 @@ function holderWarning(moreFailed?: boolean, changed?: boolean) {
 
 function RankingNote({ rankLimit, spans, isError, changed }: Pick<HolderResultsProps, "rankLimit" | "spans" | "isError" | "changed">) {
   if (isError || changed) return null;
-  if (rankLimit) return <p className={styles.tapeEmpty}>Showing the top {rankLimit} holders</p>;
+  if (rankLimit) return <p className={styles.tapeEmpty}>Showing the top {rankLimit} accounts</p>;
   return spans ? <p className={styles.tapeEmpty}>Balances may have changed while you scrolled.</p> : null;
 }
 
-function Ranking({ spans, changed, data, supply, suiNames, isPending, isError, observe, next, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
-  const end = useEndReached(more ?? null, next ?? 0, 160, "[data-activity-panel]");
+function Ranking({ spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
   const recovery = retry && <KitButton variant="text" onClick={retry}>Retry</KitButton>;
   if (isPending) return <HoldersSkeleton />;
   // Only a first-read failure replaces the table. Preserve a previous snapshot across retries.
@@ -38,8 +44,9 @@ function Ranking({ spans, changed, data, supply, suiNames, isPending, isError, o
     <HoldersTape decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} nowMs={data.as_of.timestamp_ms} stale={isError}
     emptyNote="No holders reported." />
     <RankingNote rankLimit={rankLimit} spans={spans} isError={isError} changed={changed} />
-    {more && <div ref={end} className={styles.holdersEnd} aria-hidden="true" />}
-    {(loadingMore || isError || changed) && <div className={styles.historyEnd}>
+    {!isError && !changed &&
+      <HistoryMore load={more} disabled={refreshing} loading={loadingMore} label="Loading more holders" />}
+    {(isError || changed) && <div className={styles.historyEnd}>
       {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">{holderWarning(moreFailed, changed)} {recovery}</p>}
     </div>}
   </>;
@@ -54,7 +61,7 @@ type HolderResultsProps = Readonly<{
   isPending: boolean;
   isError: boolean;
   observe?: (node: HTMLElement | null) => void;
-  next?: number | null;
+  refreshing?: boolean;
   more?: () => void;
   retry?: () => void;
   rankLimit?: number;

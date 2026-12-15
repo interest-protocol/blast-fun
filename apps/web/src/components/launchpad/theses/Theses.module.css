@@ -12,6 +12,15 @@
   min-width: 0;
 }
 
+.write { justify-self: start; }
+.firstPost {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-block: .75rem 1.5rem;
+}
+.firstPost > div:last-child { order: -1; }
+
 .sheet.sheet {
   max-width: 35rem;
   margin-inline: auto;
@@ -235,17 +244,16 @@
 }
 
 .actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  background: var(--lp-surface);
-  padding-block: 8px;
+  padding-block-start: .25rem;
   align-items: center;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 8px;
 }
 .actions .hint { grid-column: 1 / -1; text-align: center; }
+@media (min-width: 761px) {
+  .actions { justify-content: end; grid-template-columns: auto auto; }
+}
 
 .button {
   justify-self: start;
@@ -302,7 +310,11 @@
 .sources { display: grid; min-width: 0; gap: .5rem; }
 .sources > .field { padding-block-start: .75rem; overflow-wrap: anywhere; }
 .sources > .field:last-child { padding-block-end: .75rem; }
-.sources > button { justify-self: start; padding-inline: 0; }
+.extrasGroup .sources > button {
+  justify-self: stretch; justify-content: start; gap: .5rem; padding-inline: 0; font-size: .875rem;
+}
+.sources > button > svg { width: 1rem; height: 1rem; }
+.sources > button .counter { margin-inline-start: auto; }
 .extras { border-block-start: 1px solid var(--hair); }
 .extras > button {
   display: flex; align-items: center; gap: .5rem; min-height: 2.75rem;
