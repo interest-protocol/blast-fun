@@ -29,7 +29,7 @@ const walletSchema = z.object({
   owner_id: id,
   imported_at: z.null(),
   archived_at: z.null(),
-  parent_wallet_id: z.null().optional(),
+  parent_wallet_id: id.nullish(),
   additional_signers: z.array(z.unknown()).length(0),
   policy_ids: z.array(z.unknown()).length(0),
 });
@@ -116,14 +116,15 @@ export function createProvider({
       const wallet = linkedWallet.safeParse(entry).data;
       return wallet ? [wallet] : [];
     });
+    const primary = wallets.find((item) => item.address === main);
     if (
-      !wallets.some((item) => item.address === main && !isAiWalletId(item.external_id)) ||
+      !primary || isAiWalletId(primary.external_id) ||
       new Set(wallets.map((w) => w.id)).size !== wallets.length ||
       new Set(addresses).size !== addresses.length
     ) {
       return invalid();
     }
-    return { wallets, addresses };
+    return { wallets, addresses, primary };
   }
 
   async function verify(value: unknown, externalId: string, did: string, main: string) {
@@ -138,7 +139,7 @@ export function createProvider({
     }
 
     // owner_id names a quorum, not a user. Reject any other key or nested authority.
-    const [{ wallets }, quorum] = await Promise.all([
+    const [{ wallets, primary }, quorum] = await Promise.all([
       linked(did, main),
       request("key_quorums/" + wallet.owner_id),
     ]);
@@ -149,6 +150,14 @@ export function createProvider({
       authorization_keys: z.array(z.unknown()).length(0),
       key_quorum_ids: z.array(z.unknown()).length(0).optional(),
     });
+    // Privy can derive a second Sui address from the user's embedded primary.
+    // Never infer that relationship from wallet order or a shared owner alone.
+    if (
+      wallet.parent_wallet_id != null &&
+      (wallet.parent_wallet_id !== primary.id || primary.delegated !== false)
+    ) {
+      return invalid();
+    }
     if (
       !soleOwner.safeParse(quorum).success ||
       !wallets.some(
