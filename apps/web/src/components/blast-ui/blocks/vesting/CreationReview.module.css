@@ -85,7 +85,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .copy { transition: none; }
-  .copy:active { transform: none; }
+  .copy:active { transform: none; opacity: .7; }
 }
 :global(html[data-blast-input="keyboard"]) .copy,
 :global(html[data-blast-input="keyboard"]) .disclosureTrigger { transition: none; }
