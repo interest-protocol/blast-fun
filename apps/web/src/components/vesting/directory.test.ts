@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coinSummary, developerRole, nextRelease, payable, timing, type DirectoryRow } from "./directory.ts";
+import { coinSummary, developerRole, duration, matchesScope, timeline, nextRelease, payable, timing, type DirectoryRow } from "./directory.ts";
 
 const row: DirectoryRow = {
   schedule_id: "id", coin_type: "0x2::sui::SUI", coin_symbol: "SUI", coin_name: "Sui", coin_icon_url: null,
@@ -42,4 +42,44 @@ test("a drained continuous schedule wakes when the next atom accrues", () => {
   assert.equal(nextRelease(continuous, 1500n), 1600n);
   assert.equal(payable(continuous, "bob", 1600n), true);
   assert.equal(nextRelease(continuous, 1600n), 10000n);
+});
+
+test("list timing distinguishes elapsed time, the next payment and the full term", () => {
+  const day = 86400000n;
+  const stepped = { ...row, released: "0", terms: { ...row.terms, kind: "linear" as const, start_ms: "0", cliff_ms: "0", period_ms: String(day * 7n), periods: "9" } };
+  const now = day * 15n;
+  assert.equal(timing(stepped, now), "in 6 days");
+  assert.equal(duration(day * 90n, false), "in 3 months");
+  assert.equal(duration(day * 48n), "48d");
+  assert.equal(duration(30_000n, false), "in <1 min");
+  assert.equal(timeline(stepped, now)?.term?.elapsed, now);
+  assert.equal(timeline(stepped, now)?.remaining, day * 48n);
+  assert.equal(timeline(stepped, now)?.term?.total, day * 63n);
+  const dated = { ...row, terms: { kind: "checkpoints" as const, checkpoints: [{ timestamp_ms: String(day * 20n), cumulative_amount: "100" }] } };
+  assert.equal(timeline(dated, now)?.term, null);
+  assert.equal(timeline({ ...dated, created_timestamp_ms: "0" }, now)?.term?.elapsed, now);
+});
+
+test("cancel rights and actual cancellation are distinct filters, combinable with DEV", () => {
+  const risk = { ...row, refund_recipient: row.creator };
+  const canceled = { ...risk, status: "canceled" as const, refunded: "85" };
+  assert.equal(matchesScope(risk, "Cancelable", true, 3000n), true);
+  assert.equal(matchesScope(canceled, "Cancelable", false, 3000n), false);
+  assert.equal(matchesScope(canceled, "Canceled", true, 3000n), true);
+  assert.equal(matchesScope(canceled, "Next 7d", false, 3000n), false);
+  assert.equal(matchesScope(row, "Next 7d", true, 3000n), true);
+  assert.equal(matchesScope({ ...row, developer: null }, "All", true, 3000n), false);
+  assert.equal(matchesScope(row, "Irrevocable", true, 3000n), true);
+  assert.equal(matchesScope({ ...row, status: "closed" }, "Irrevocable", true, 3000n), false);
+});
+
+test("a claimable continuous stream with a sparse next atom is not an upcoming weekly payout", () => {
+  const day = 86_400_000n;
+  const stream = { ...row, total: "2", released: "0", terms: { kind: "linear" as const, period_ms: "1", periods: String(60n * day), cliff_ms: "0", start_ms: "0" } };
+  assert.equal(payable(stream, "bob", 31n * day), true);
+  assert.equal(matchesScope(stream, "Next 7d", false, 31n * day), false);
+  assert.equal(matchesScope(stream, "Next 7d", false, 53n * day), true);
+  assert.equal(timing(stream, 31n * day), "in 1 month");
+  assert.equal(duration(90n * day - 1n, false), "in 3 months");
+  assert.equal(duration(7n * day - 30_000n, false), "in 1 week");
 });

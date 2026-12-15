@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { displayVestingAmount } from "./amount-display";
+import { compactVestingAmount, displayVestingAmount } from "./amount-display";
 import {
   formatVestingAmount,
   parseVestingAmount,
@@ -36,4 +36,11 @@ test("u64 values and unknown decimals retain integer precision", () => {
     displayVestingAmount("18446744073709551615", null),
     "18,446,744,073,709,551,615 atoms",
   );
+});
+
+test("compact list amounts keep small payouts visible and never round a partial amount up", () => {
+  assert.equal(compactVestingAmount("1", 9), "<0.01");
+  assert.equal(compactVestingAmount("999999999", 6), "999.99");
+  assert.equal(compactVestingAmount("999999999999", 6), "999K");
+  assert.equal(compactVestingAmount("1500", null), "1,500 atoms");
 });

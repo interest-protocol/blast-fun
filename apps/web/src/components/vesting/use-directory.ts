@@ -34,14 +34,16 @@ export function useDirectory(query: string) {
 }
 
 /** Update on a positive unlock. Continuous schedules jump to the last release after the first. */
-export function useReleaseClock(rows: readonly DirectoryRow[], timestamp: number, liveAmounts = true) {
+export function useReleaseClock(rows: readonly DirectoryRow[], timestamp: number, mode: "amounts" | "list" | "alerts" = "amounts") {
   return BigInt(useBoundaryClock(clock => {
     let earliest = Infinity;
     for (const row of rows) {
       const next = nextRelease(row, BigInt(clock));
       if (next === null) continue;
       earliest = Math.min(earliest, Number(next));
-      if (liveAmounts && isContinuousLinear(row.terms) && directoryAmounts(row, BigInt(clock))?.vested)
+      // One local clock for the list. Never poll the API just to update a countdown.
+      if (mode === "list") earliest = Math.min(earliest, clock + 60_000);
+      if (mode !== "alerts" && isContinuousLinear(row.terms) && directoryAmounts(row, BigInt(clock))?.vested)
         earliest = Math.min(earliest, clock + 30_000);
     }
     return Number.isFinite(earliest) ? earliest : null;

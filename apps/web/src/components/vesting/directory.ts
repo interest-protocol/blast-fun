@@ -1,6 +1,6 @@
 import { vestingAmounts, isContinuousLinear, type PublicVesting } from "@blast/core/modules/vesting/model.ts";
 import { releaseAfter } from "./detail-schedule.ts";
-import { scheduleBounds, vestingDate } from "./schedule-display.ts";
+import { scheduleBounds } from "./schedule-display.ts";
 
 export type DirectoryRow = PublicVesting & { developer?: string | null };
 
@@ -37,14 +37,71 @@ export function nextRelease(row: DirectoryRow, now: bigint) {
   return releaseAfter(row, now)?.time ?? null;
 }
 
-export function timing(row: DirectoryRow, now: bigint) {
+const DAY = 86_400_000n;
+const units = [
+  [365n * DAY, "y", "year"], [30n * DAY, "mo", "month"], [7n * DAY, "w", "week"],
+  [DAY, "d", "day"], [3_600_000n, "h", "hour"], [60_000n, "m", "minute"],
+] as const;
+
+/** Approximate the nearest unit for scanning. Keep short spans and precise dates distinct. */
+export function duration(ms: bigint, compact = true) {
+  if (ms <= 0n) return compact ? "0m" : "now";
+  for (const [size, short, word] of units) {
+    // Relative labels absorb a few hours of drift around weekly and monthly boundaries.
+    const tolerance = compact ? 60_000n : size >= 30n * DAY ? 4n * DAY : DAY / 2n;
+    if (ms < size && (size < 7n * DAY || size - ms > tolerance)) continue;
+    if (size >= 7n * DAY && ms % size > tolerance && size - ms % size > tolerance) continue;
+    const count = (ms + size / 2n) / size;
+    return compact ? count + short : `in ${count} ${word}${count === 1n ? "" : "s"}`;
+  }
+  return compact ? "<1m" : "in <1 min";
+}
+
+/** Unlike the reminder clock, the list must include the next positive atom even mid-stream. */
+export function upcoming(row: DirectoryRow, now: bigint) {
+  if (row.status !== "active" || !directoryAmounts(row, now)?.unvested) return null;
+  return releaseAfter(row, now);
+}
+
+export function timing(row: DirectoryRow, now: bigint, next = upcoming(row, now)) {
   if (row.status === "closed") return "Closed";
   if (row.status === "canceled") return "Canceled";
   if (row.total === row.released) return "Fully claimed";
-  const next = nextRelease(row, now);
-  if (!next) return directoryAmounts(row, now) ? "Fully unlocked" : "Dates unavailable";
-  const live = isContinuousLinear(row.terms) && (directoryAmounts(row, now)?.releasable ?? 0n) > 0n;
-  return (live ? "Ends " : "Next ") + vestingDate(next).replace(/(\d{2}:\d{2}):\d{2}(?:\.\d+)? UTC$/, "$1 UTC");
+  if (!next) return directoryAmounts(row, now) ? "Fully unlocked" : "Unavailable";
+  if (isContinuousLinear(row.terms) && next.time - now < 60_000n && (directoryAmounts(row, now)?.vested ?? 0n) > 0n)
+    return "Streaming";
+  return duration(next.time - now, false);
+}
+
+/** For dated releases the first payment is not when the coins were locked. */
+export function timeline(row: DirectoryRow, now: bigint) {
+  const bounds = scheduleBounds(row.terms);
+  if (!bounds) return null;
+  const end = bounds[1];
+  const start = row.created_timestamp_ms !== null ? BigInt(row.created_timestamp_ms) :
+    row.terms.kind === "linear" ? bounds[0] : null;
+  const remaining = end > now ? end - now : 0n;
+  if (start === null || start >= end) return { end, remaining, term: null };
+  const total = end - start;
+  const elapsed = now < start ? 0n : total - remaining;
+  return { end, remaining, term: { start, total, elapsed, percent: Number(elapsed * 1000n / total) / 10 } };
+}
+
+export function lockState(row: DirectoryRow) {
+  if (row.status === "canceled") return "Canceled";
+  if (row.status === "closed" || row.total === row.released) return "Paid out";
+  return row.refund_recipient ? "Cancelable" : "Irrevocable";
+}
+
+export const scopes = ["All", "Irrevocable", "Cancelable", "Canceled", "Next 7d"] as const;
+export type Scope = typeof scopes[number];
+
+export function matchesScope(row: DirectoryRow, scope: Scope, dev: boolean, now: bigint) {
+  if (dev && !developerRole(row)) return false;
+  if (scope === "All") return true;
+  if (scope !== "Next 7d") return lockState(row) === scope;
+  const next = upcoming(row, now);
+  return next !== null && next.time <= now + 7n * DAY;
 }
 
 export function coinSummary(rows: readonly DirectoryRow[], now: bigint) {

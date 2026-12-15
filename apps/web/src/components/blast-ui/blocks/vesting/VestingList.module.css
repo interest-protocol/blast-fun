@@ -1,22 +1,78 @@
-.list { display: grid; gap: 2rem; container-type: inline-size; }
-.row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; gap: .75rem 1rem; align-items: center; overflow-wrap: anywhere; }
-.asset, .meta { display: flex; align-items: center; gap: .75rem; min-width: 0; }
-.asset > div { min-width: 0; }
-.symbol { display: inline-flex; align-items: center; font: 650 1.0625rem/1.2 var(--display); color: var(--ink); }
-.note, .meta, .values dt { font-size: .8125rem; color: var(--muted); line-height: 1.5; }
-.values { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 0; gap: .5rem; }
-.values dd { font: 600 1rem/1.4 var(--display); font-variant-numeric: tabular-nums; margin: .125rem 0 0; }
-.meta { grid-column: 1/-1; gap: .5rem 1rem; flex-wrap: wrap; }
-.meta strong { color: var(--ink); }
-.meta > * { max-width: 100%; }
-@media (hover: hover) { .symbol:hover { text-decoration: underline; } }
-@container (max-width: 43rem) {
-  .row { grid-template-columns: minmax(0,1fr) auto; }
-  .values { grid-column: 1/-1; }
-  .action { grid-column: 2; grid-row: 1; }
-  .meta { column-gap: .75rem; }
+.list { container-type: inline-size; font-variant-numeric: tabular-nums; }
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.36fr) minmax(0, 1.85fr) minmax(0, .61fr) 5rem;
+  grid-template-areas: "asset values next action" "route time next action";
+  gap: .375rem 1rem;
+  align-items: center;
+  padding-block: 1.125rem;
+  border-top: 1px solid var(--hair);
+  overflow-wrap: anywhere;
 }
+.row[data-mixed="true"] { grid-template-areas: "asset values next action" "route time next action" "coin time next action"; }
+.row > * { min-width: 0; }
+.asset, .symbol, .badge, .wallet, .route, .time, .values dt, .next > span:first-child {
+  display: flex; align-items: center; gap: .375rem;
+}
+.asset { grid-area: asset; gap: .5rem; flex-wrap: wrap; }
+.symbol { gap: .625rem; min-width: 0; min-height: 2.75rem; font: 700 1.125rem/1.2 var(--display); color: var(--ink); }
+.badge { padding: .35rem .5rem; border-radius: var(--rd-s); font-size: .8125rem; font-weight: 650; color: var(--ink-2); background: var(--track); }
+.badge[data-state="firm"] { color: var(--up); background: var(--up-soft); }
+.badge[data-state="risk"] { color: var(--warn); background: var(--warn-soft); }
+.badge[data-state="canceled"] { color: var(--down); background: var(--down-soft); }
+.route { grid-area: route; color: var(--ink-2); gap: .5rem; flex-wrap: wrap; font-size: .8125rem; }
+.wallet { min-width: 0; gap: .25rem; }
+.coin { grid-area: coin; color: var(--muted); font-size: .75rem; }
+.values { grid-area: values; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin: 0; gap: .5rem; }
+.values dt, .next, .time { font-size: .8125rem; color: var(--muted); line-height: 1.4; }
+.values dt { gap: .25rem; }
+.values svg { width: .9375rem; height: .9375rem; }
+.values dd, .next strong { color: var(--ink); font: 650 1.125rem/1.35 var(--display); font-variant-numeric: tabular-nums; margin: .25rem 0 0; }
+.ready dd, .ready dt, .next > span:last-child { color: var(--up); }
+.time { grid-area: time; gap: .75rem; }
+.time b { color: var(--ink-2); font-weight: 600; }
+.time progress {
+  appearance: none; min-width: 1.5rem; width: 0; flex: 1; height: .375rem; border: 0;
+  border-radius: var(--rd-s); overflow: hidden; color: var(--pink-accent); background: var(--hair);
+}
+.time progress::-webkit-progress-bar { background: transparent; }
+.time progress::-webkit-progress-value { background: var(--pink-accent); border-radius: var(--rd-s); }
+.time progress::-moz-progress-bar { background: var(--pink-accent); border-radius: var(--rd-s); }
+.next { grid-area: next; display: grid; gap: .125rem; }
+.next strong { font-size: 1rem; }
+.action { grid-area: action; justify-self: end; }
+@media (hover: hover) { .symbol:hover { text-decoration: underline; } }
+@container (max-width: 58rem) {
+  .row {
+    padding-block: .875rem;
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-areas: "asset action" "route route" "values values" "time time" "next next";
+    gap: .5rem .375rem;
+  }
+  .row[data-mixed="true"] { grid-template-areas: "asset action" "route route" "values values" "time time" "next next" "coin coin"; }
+  .asset { gap: .375rem; }
+  .symbol { font-size: 1rem; gap: .375rem; }
+  .badge { padding: .25rem .375rem; gap: .25rem; font-size: .75rem; }
+  .values { gap: .25rem; }
+  .values dd { font-size: 1rem; }
+  .values dt { font-size: .75rem; }
+  .next { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .5rem; }
+  .next strong { margin: 0; font-size: .9375rem; }
+  .next > span:last-child { margin-inline-start: auto; font-weight: 600; font-size: .9375rem; }
+  .time { gap: .5rem; }
+}
+@container (max-width: 19rem) {
+  .values dt svg { display: none; }
+  .route { gap: .25rem; }
+  .time { flex-wrap: wrap; }
+}
+.filters, .scopes { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+.scopes { display: contents; }
+.filters > button, .scopes > button { min-height: 2.25rem; }
 @media (pointer: coarse) {
-  .symbol { min-height: 2.75rem; }
-  .meta { row-gap: .75rem; }
+  .filters > button, .scopes > button { min-height: 2.75rem; }
+}
+
+@media (pointer: coarse) {
+  .asset > button { min-height: 2.75rem; min-width: 2.75rem; }
 }

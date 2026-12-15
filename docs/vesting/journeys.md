@@ -11,23 +11,31 @@
 
 ## Page design
 
-    Desktop rail       Vesting                                   [Create vesting]
-    Home               [My vestings | Explore]
-    Swap
-    Leaderboard        Receiving         Created         History
-    Vesting            ---------------------------------------------------------
-                       Coin & progress    Locked      Claimable     Next release
-                       Token             80,000         12,000       12 Jan    [Claim]
-                       Token             20,000              0       24 Jan    [View]
+    Desktop rail → Vesting                      [+ Create]
+                    [ My vestings | Explore ]
+                    [ Receiving | Created | History ]
+                    [ Ready · 1 ]  2 vestings
 
-    Phone Profile →    Vesting                  [Create]
-                       [My vestings | Explore]
-                       [Coin, wallet or ID…]    [Search]
-                       Token       Dev created     [View]
-                       Locked                    80,000
-                       Claimable                 12,000
-                       Next release              12 Jan
-                       From 0x…  →  To 0x…
+    NOVA   ◆ Irrevocable    Total   Locked    Paid   Ready    Next unlock
+    DEV 0x33…333 → You       100K      75K      5K     20K    in 1 week      [Claim]
+                             15d elapsed  ━━━╸────── 45d left / 2mo
+
+    Phone Profile → Vesting                    [+ Create]
+                    [ My vestings | Explore ]
+                    [ Coin, wallet or ID ]     [Search]
+                    All · Irrevocable · Cancelable
+                    Canceled · Next 7d · DEV
+                    NOVA    ◆ Cancelable          [›]
+                    0x44…444 → DEV 0x33…333
+                    Total    Locked    Paid     Ready
+                      50K       25K     15K       10K
+                    3mo elapsed ━━━╸─── 3mo left / 6mo
+                    Next unlock in 1 month        +5K
+
+- Explore applies one schedule filter plus an independent DEV toggle to loaded matches. Each filter change updates the shareable URL. A pending page keeps Load more available even with zero visible rows. Count and coin totals refer to matching schedules. Multi-page coin amounts wait for the last page.
+- My vestings puts payable schedules first. Ready narrows Receiving to the active wallet’s current claims. Created and History keep their own views. A DEV tag sits beside each matching wallet when the index identifies the launch creator.
+- Total is the original deposit. Locked has yet to unlock, Paid has reached the beneficiary, and Ready can be claimed now. A canceled row replaces Ready with the amount refunded. A time bar tracks elapsed time since deposit when known. A missing deposit date falls back to the linear start. Dated releases without a deposit date show only the remaining time. Cancellations retain the planned term because the list has no cancellation timestamp.
+- The next unlock uses the first increase in vested units, including cliffs and rounding. The list shows approximate time and compact token amounts. Open the schedule to check exact values before signing.
 
 - A single list stacks its figures on phones. A coin can have several schedules and several recipients. Never sum different tokens. Selecting a coin pins the full type in the URL.
 - Coin activity links directly to the filtered result. Show locked and unlocked but unclaimed separately. Creator attribution uses the indexed launch wallet. Dev created and Dev receives are independent. Unknown attribution stays unknown. Historical or cancelable schedules never imply a permanent lock.
@@ -39,6 +47,9 @@
 
 | Before | After | Why |
 | --- | --- | --- |
+| UTC dates and an action word per row | Relative time, a progress bar and a chevron | Traders can compare waiting times without converting dates. |
+| Cancellation rights in small print | A shield beside the ticker or a red canceled symbol | A possible cancellation and an actual refund are different outcomes. |
+| Creator, recipient and developer in separate fields | A wallet arrow and a DEV marker on the matching side | Traders can see who funded the lock and who gets paid. |
 | Dev has an ID lookup inside Claims | Direct navigation and an Explore search | Traders often know the coin but lack a schedule ID. |
 | Claims links to a schedule | Amount available and next release next to the action | A recipient can decide when to open it. |
 | Coin activity lists wallets and trades | Adjacent vesting summary links to evidence | Locked allocations have different liquidity from wallet holdings. |

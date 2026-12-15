@@ -13,7 +13,7 @@ export function useUnlocks() {
   const wallet = identity.wallet?.address ?? undefined;
   const read = useWalletSchedules(wallet);
   const rows = wallet && !read.isError && read.data?.wallet === wallet ? read.data.schedules : [];
-  const now = useReleaseClock(rows, read.dataUpdatedAt, false);
+  const now = useReleaseClock(rows, read.dataUpdatedAt, "alerts");
   return { rows: rows.filter(row => payable(row, wallet ?? null, now)), now };
 }
 

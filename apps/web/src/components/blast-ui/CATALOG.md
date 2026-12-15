@@ -788,6 +788,7 @@ The design board's line icons, path for path, so a kit piece draws what the boar
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `schedule-symbols` | Schedule states and amounts | both |
 | `vesting-lock-icon` | Closed padlock | both |
 | `leaderboard-icon` | Crowned podium | both |
 
@@ -1867,6 +1868,15 @@ Open an existing public detail without connecting a wallet.
 | --- | --- | --- |
 | `vesting-vesting-chart` | Unlock curve | both |
 
+### VestingFilters
+
+[blocks/vesting/VestingFilters.tsx](blocks/vesting/VestingFilters.tsx) · examples [blocks/vesting/VestingFilters.example.tsx](blocks/vesting/VestingFilters.example.tsx) · `/dev/ui#blocks/vesting/VestingFilters`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-all-filters` | All vestings | both |
+| `vesting-dev-filters` | Cancelable developer vestings | both |
+
 ### VestingList
 
 [blocks/vesting/VestingList.tsx](blocks/vesting/VestingList.tsx) · examples [blocks/vesting/VestingList.example.tsx](blocks/vesting/VestingList.example.tsx) · `/dev/ui#blocks/vesting/VestingList`
@@ -1877,6 +1887,8 @@ Open an existing public detail without connecting a wallet.
 | `vesting-public` | Public schedules | both |
 | `vesting-hidden` | Hidden balances | both |
 | `vesting-history` | Canceled and closed | both |
+| `vesting-created` | Outgoing wallet and future release | both |
+| `vesting-stream` | Streaming and fully unlocked | both |
 | `vesting-unknown` | Unknown dev and decimals | both |
 
 ### WalletAddressField
