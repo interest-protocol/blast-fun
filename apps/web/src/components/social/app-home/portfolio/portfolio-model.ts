@@ -67,7 +67,10 @@ function liveValue(coin: PortfolioCoin, price: number | undefined): number | nul
  */
 export function liveCoin(coin: PortfolioCoin, price: number | undefined): PortfolioCoin {
   const value = liveValue(coin, price);
-  if (value === null || (coin.value_usd_exact != null && value === Number(coin.value_usd_exact))) return coin;
+  if (value === null) return coin;
+  // Converting both factors to doubles and multiplying can move an unchanged mark a few ulps.
+  const snapshot = coin.value_usd_exact == null ? null : Number(coin.value_usd_exact);
+  if (snapshot !== null && Math.abs(value - snapshot) <= 4 * Number.EPSILON * snapshot) return coin;
   const dollars = value.toFixed(2);
   const basis = estimateBasis(coin, dollars);
   return {

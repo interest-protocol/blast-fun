@@ -80,6 +80,9 @@ test("a live mark on either side of a rounded cost cannot prove a flat result", 
   assert.equal(coinGain(liveCoin(small, 1.001)), null);
   assert.equal(coinGain(liveCoin(small, 1.004)), null);
   assert.equal(coinGain(liveCoin({ ...small, basis_usd: "0.00" }, 1.005)), null);
+  const fraction = { ...small, balance: "100000", basis_usd: "0.02", value_usd: "0.02", value_usd_exact: "0.02" };
+  assert.equal(liveCoin(fraction, 0.2), fraction);
+  assert.equal(coinGain(liveCoin(fraction, 0.20001)), null);
 });
 
 test("live totals use one wallet snapshot and keep the compact 24-hour calculation", () => {
