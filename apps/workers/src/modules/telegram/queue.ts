@@ -1,3 +1,4 @@
+import { collectLocks } from "./vesting.ts";
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
@@ -8,22 +9,34 @@ import type { Result } from "./delivery.ts";
 
 export type Config = Identity & { feed: Feed; binding: string };
 type Cursor = {
+  vesting_checkpoint?: string | null;
   binding: string; checkpoint: string; checkpoint_ms: string;
   paused: boolean; next_send_ms: string; trade_sends: string[];
 };
 type Claim = { id: string; posts: Post[]; attempts: number };
 
-async function reserve(tx: Tx, feed: Feed, cursor: Cursor, now: number): Promise<Claim | undefined> {
+async function reserve(tx: Tx, feed: Feed, cursor: Cursor, now: number, locks: boolean): Promise<Claim | undefined> {
   if (Number(cursor.next_send_ms) > now) return;
-  const { rows } = await tx.read<State & { post: QueuedPost; attempts: number }>(
-    `SELECT q.post,q.attempts,l.graduated,l.peak,l.progress FROM telegram_posts q
-     JOIN telegram_launches l USING(feed,launch) WHERE q.feed=$1 AND q.status='queued'
-     ORDER BY q.priority,q.event_ms,q.source LIMIT 1000`, [feed]);
+  // Do not touch the restricted view if vesting is off or its collection failed.
+  const active = locks ? `EXISTS (
+    SELECT 1 FROM chain_read_v1.utility_vesting_schedules s
+    WHERE s.schedule_id=substr(q.source,9) AND s.created_digest=q.post->>'digest'
+      AND s.status='active' AND s.released=0 AND s.refunded=0
+  )` : "false";
+  const { rows } = await tx.read<State & { post: QueuedPost; attempts: number; active: boolean }>(
+    `SELECT q.post,q.attempts,l.graduated,l.peak,l.progress,
+       CASE WHEN q.post->>'kind'='vesting' THEN ${active} ELSE true END AS active
+     FROM telegram_posts q
+     LEFT JOIN telegram_launches l USING(feed,launch) WHERE q.feed=$1 AND q.status='queued'
+       AND (CASE WHEN q.post->>'kind'='vesting' THEN $2::boolean ELSE l.launch IS NOT NULL END)
+     ORDER BY q.priority,q.event_ms,q.source LIMIT 1000`, [feed, locks]);
   const ready: Post[] = [];
   const obsolete: string[] = [];
   const downgraded: string[] = [];
   for (const row of rows) {
-    const post = current(row.post, row);
+    const lock = row.post.lock;
+    const stale = row.post.kind === "vesting" && (!row.active || !lock?.finalMs || BigInt(lock.finalMs) <= BigInt(now));
+    const post = stale ? undefined : current(row.post, row);
     if (!post) obsolete.push(row.post.source);
     else if (post.kind !== row.post.kind) downgraded.push(post.source);
     else ready.push(post);
@@ -44,7 +57,7 @@ async function reserve(tx: Tx, feed: Feed, cursor: Cursor, now: number): Promise
   return { id, posts, attempts: Math.max(...updated.rows.map((row) => row.attempts)) };
 }
 
-export function prepare(pool: Pool, config: Config, now: number) {
+export function prepare(pool: Pool, config: Config, now: number, locks = false) {
   return withTransaction(pool, async (db) => {
     const tx = db.forModule("telegram");
     const { feed, binding } = config;
@@ -64,7 +77,7 @@ export function prepare(pool: Pool, config: Config, now: number) {
     if (start !== end) await tx.write("telegram_feeds",
       "UPDATE telegram_feeds SET checkpoint=$2,checkpoint_ms=$3 WHERE feed=$1",
       [feed, end, caughtUp ? cut.ms : cursor.checkpoint_ms]);
-    const claim = caughtUp && !cursor.paused ? await reserve(tx, feed, cursor, now) : undefined;
+    const claim = caughtUp && !cursor.paused ? await reserve(tx, feed, cursor, now, locks) : undefined;
     return { queued, claim, caughtUp, paused: cursor.paused, lag: now - cut.ms };
   }, { isolationLevel: "REPEATABLE READ", retry: true, label: "telegram.prepare" });
 }
@@ -100,4 +113,15 @@ export function prune(pool: Pool, feed: Feed, now: number) {
       SELECT source FROM telegram_posts WHERE feed=$1 AND event_ms < $2 AND status IN ('preview','sent','superseded')
         AND (claimed_ms IS NULL OR claimed_ms + 30000 < $2)
       ORDER BY event_ms LIMIT 5000)`, [feed, now - 7 * 86400_000]));
+}
+
+export function prepareLocks(pool: Pool, config: Config) {
+  return withTransaction(pool, async db => {
+    const tx = db.forModule("telegram");
+    const { rows: [cursor] } = await tx.read<Cursor>("SELECT * FROM telegram_feeds WHERE feed=$1 FOR UPDATE", [config.feed]);
+    if (!cursor || cursor.binding !== config.binding || cursor.vesting_checkpoint === undefined)
+      throw new Error("telegram.vesting_unavailable");
+    const cut = await market(tx, config);
+    return collectLocks(tx, config, cursor.vesting_checkpoint, cut.checkpoint);
+  }, { isolationLevel: "REPEATABLE READ", retry: true, label: "telegram.vesting" });
 }

@@ -60,10 +60,11 @@ export function fetchBigChartTrades(coinType: string, fromMs: number, toMs: numb
 export async function fetchCreatorChartTrades(coinType: string, signal: AbortSignal, now = Date.now()): Promise<HomeChartTradesPage> {
   const to = Math.ceil(now / 30_000) * 30_000;
   const from = to - HOME_CHART_TRADES_SPAN_MS;
-  const path = socialHomeChartTradesPath(coinType, from, to, "creator");
+  const path = socialHomeChartTradesPath(coinType, from, to, "creator") + "&signals=1";
   const page = await readMarketJson<HomeChartTradesPage>(path, "Creator trades", homeChartTradesPageSchema, signal);
   // Older backends ignore creator=1 and return the big trades. Never attribute those to the launcher.
   if (page.min_usd !== null || page.coin_type !== coinType || page.from_ms !== from || page.to_ms > to ||
+      page.signals?.some(event => event.timestamp_ms <= from || event.timestamp_ms > page.to_ms) ||
       page.trades.some(trade => trade.timestamp_ms <= from || trade.timestamp_ms > page.to_ms)) {
     throw new WorkspaceDataUnavailable("Creator trades are unavailable.");
   }
