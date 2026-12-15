@@ -17,7 +17,7 @@ export function HolderResults({ mode, ...props }: HolderResultsProps) {
   </>;
 }
 
-function Ranking({ changed, data, supply, suiNames, isPending, isError, observe, next, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
+function Ranking({ spans, changed, data, supply, suiNames, isPending, isError, observe, next, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
   const end = useEndReached(more ?? null, next ?? 0, 160, "[data-activity-panel]");
   const recovery = retry && <KitButton variant="text" onClick={retry}>Retry</KitButton>;
   if (isPending) return <HoldersSkeleton />;
@@ -27,6 +27,7 @@ function Ranking({ changed, data, supply, suiNames, isPending, isError, observe,
     <HoldersTape decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} nowMs={data.as_of.timestamp_ms} stale={isError}
     emptyNote="No holders reported." />
     {rankLimit && !isError && <p className={styles.tapeEmpty}>Showing the top {rankLimit} holders</p>}
+    {spans && !changed && !isError && <p className={styles.tapeEmpty}>Balances may have changed while you scrolled.</p>}
     {more && <div ref={end} className={styles.holdersEnd} aria-hidden="true" />}
     {(loadingMore || isError || changed) && <div className={styles.historyEnd}>
       {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">{moreFailed ? "More holders couldn’t load." : changed ? "Balances changed while you scrolled." : "Holders delayed. Showing the last update."} {recovery}</p>}
@@ -35,6 +36,7 @@ function Ranking({ changed, data, supply, suiNames, isPending, isError, observe,
 }
 
 type HolderResultsProps = Readonly<{
+  spans?: boolean;
   changed?: boolean;
   mode?: { accounts: boolean; setAccounts: (accounts: boolean) => void; count?: string };
   data: (Pick<HomeHoldersPage, "holders" | "as_of"> & { decimals?: number }) | undefined;

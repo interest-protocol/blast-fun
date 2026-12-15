@@ -14,7 +14,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { HolderResults } from "#web/components/blast-ui/blocks/coin/HolderResults.tsx";
 import { coinPanel } from "./coin-panel.tsx";
-import { useWalletHolders, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
+import { useWalletHolders, useWalletPriceFresh, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
 
 const BATCH = 50;
 type Page = number | "top";
@@ -50,7 +50,7 @@ function useAccounts(coinType: string, visible: ReadonlySet<string> | null, list
   })) }, client);
   const last = pages.at(-1)!;
   // The wider snapshot supersedes the first page, including its wallet permissions.
-  const active = top && last.data ? [last] : pages;
+  const active = top && (last.data || !pages[0]?.data) ? [last] : pages;
   const first = active[0]!;
   const next = nextPage(last.data, ranks.at(-1)!);
   const failed = active.find(page => page.isError);
@@ -92,11 +92,13 @@ function useHolderNames(holders: readonly HomeHolderPosition[], visible: Readonl
 function walletPaging(snapshot: ReturnType<typeof useWalletHolders>, holders: readonly HomeHolderPosition[]) {
   const native = snapshot.data?.pages;
   const changed = walletListChanged(native ?? [], holders);
+  const last = native?.at(-1);
+  const spans = last?.nextCursor === null && native?.[0]?.checkpoint !== last.checkpoint;
   const load = () => void snapshot.fetchNextPage({ cancelRefetch: false });
   return {
     isPending: snapshot.isPending, isError: snapshot.isError,
     retry: snapshot.isFetchNextPageError ? load : () => void snapshot.refetch(),
-    changed, loadingMore: snapshot.isFetchingNextPage || (changed && snapshot.isRefetching), moreFailed: snapshot.isFetchNextPageError,
+    spans, changed, loadingMore: snapshot.isFetchingNextPage || (changed && snapshot.isRefetching), moreFailed: snapshot.isFetchNextPageError,
     next: native?.length, more: snapshot.hasNextPage && !snapshot.isError && !snapshot.isFetching ? load : undefined,
   };
 }
@@ -108,12 +110,13 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const [visible, observe] = useRowsInView(true);
   const listening = useLiveListening();
   const ranking = useAccounts(coinType, visible, listening, visit);
-  const legacy = ranking.legacy ? source : null;
+  const legacy = ranking.legacy || (visit > 0 && !ranking.data) ? source : null;
   const showWallets = !!legacy && !accounts;
   const snapshot = useWalletHolders(source ?? null, coinType, showWallets, listening);
   const native = snapshot.data?.pages;
+  const fresh = useWalletPriceFresh(showWallets ? ranking.data?.price_as_of_ms : null);
   const holders = showWallets && native && ranking.data
-    ? walletPositions(native, ranking.data, legacy.supply, snapshot.dataUpdatedAt)
+    ? walletPositions(native, ranking.data, legacy.supply, fresh)
     : ranking.data?.holders ?? [];
   const supply = useContext(ChartMarketCapSupply);
   const suiNames = useHolderNames(holders, visible, ranking.isError);

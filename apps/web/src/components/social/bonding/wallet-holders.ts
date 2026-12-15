@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
@@ -23,10 +24,21 @@ async function walletPage(source: WalletSource, coin: string, cursor: string | n
   return { ...facts, checkpoint: snapshot.checkpoint };
 }
 
+// Only expiry needs a render. A ticking wall clock would redraw every loaded row each second.
+export function useWalletPriceFresh(asOf: number | null | undefined) {
+  const expiry = asOf == null ? 0 : asOf + PORTFOLIO_PRICE_MAX_AGE_MS;
+  return useSyncExternalStore(notify => {
+    const delay = expiry - Date.now();
+    if (delay <= 0) return () => {};
+    const timer = window.setTimeout(notify, delay + 1);
+    return () => window.clearTimeout(timer);
+  }, () => Date.now() < expiry, () => false);
+}
+
 // A social row can aggregate several wallets. Never attach identities by matching ranks or balances.
-export function walletPositions(pages: readonly HolderFacts[], market: HomeHoldersPage, supply: string | null, now: number) {
+export function walletPositions(pages: readonly HolderFacts[], market: HomeHoldersPage, supply: string | null, fresh: boolean) {
   const total = supply ? BigInt(supply) : null;
-  const price = market.price_as_of_ms !== null && now - market.price_as_of_ms <= PORTFOLIO_PRICE_MAX_AGE_MS
+  const price = fresh
     ? exactDecimal(market.price_usd) : null;
   const rows = new Map<string, HomeHolderPosition>();
   for (const { address, balance } of pages.flatMap(page => page.holders)) {
