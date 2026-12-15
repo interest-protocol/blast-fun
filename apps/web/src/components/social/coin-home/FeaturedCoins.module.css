@@ -45,6 +45,15 @@
   /* The volume needs the width a phone card does not have; the move stays. */
   .volume { display: none; }
 }
+/* Keep the ticker and both identity marks together on small phones. */
+@container (max-width: 22.5rem) {
+  .slide { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 0.5rem; padding: 0.5rem 0.75rem; }
+  .slide > :first-child, .buy { grid-row: 1 / 3; }
+  .buy { grid-column: 3; }
+  .identity, .figures { grid-column: 2; }
+  .figures { flex-direction: row; align-items: baseline; flex-wrap: wrap; column-gap: 0.5rem; }
+  .mcap { font-size: 1.125rem; }
+}
 /* A failed first read keeps the skeletons' height, so the lists below never move. */
 .failed.failed { min-height: 5.5rem; }
 

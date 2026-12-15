@@ -7,12 +7,19 @@ import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, type HomeCoin, type HomeCoinsByIds, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, liveTicket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
-import { FeaturedCoins } from "./FeaturedCoins";
-import { featuredPages, HOME_FEATURED_COINS } from "./featured-coins";
 import { newestHomeCoin, newestHomeRows } from "./home-market-rows";
 import { homeVolume } from "./home-model";
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { coinsByIdsQuery, discoverQuery } from "./home-client";
+
+// Load the production lineup in this isolated test process before the component reads its build-time setting.
+const qsuiCoinType = "0xb5d52b6fc4cfcd15ec65ebfb10437709057b0d0aa6d69f1d0f885dea9eeaceb8::qsui::QSUI";
+const previous = process.env.NEXT_PUBLIC_BLAST_HOME_FEATURED_COIN;
+process.env.NEXT_PUBLIC_BLAST_HOME_FEATURED_COIN = qsuiCoinType;
+const { featuredPages, HOME_FEATURED_COINS, shuffledFeaturedIds } = await import("./featured-coins");
+const { FeaturedCoins } = await import("./FeaturedCoins");
+if (previous === undefined) delete process.env.NEXT_PUBLIC_BLAST_HOME_FEATURED_COIN;
+else process.env.NEXT_PUBLIC_BLAST_HOME_FEATURED_COIN = previous;
 
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
 
@@ -29,20 +36,39 @@ function featured(symbol: string, coinType: string, presaleId: string | null, ma
   };
 }
 
-test("Home features only NOGAS and JOEY, opens on a random one, and leads each with its market cap", async (t) => {
+test("all six carousel orders are possible without shuffling the request", (t) => {
+  assert.equal(HOME_FEATURED_COINS[2], qsuiCoinType);
+  const original = [...HOME_FEATURED_COINS];
+  const orders = new Set<string>();
+  for (const last of [0.1, 0.5, 0.9]) {
+    for (const middle of [0.1, 0.9]) {
+      const draws = [last, middle];
+      t.mock.method(Math, "random", () => draws.shift()!);
+      const order = shuffledFeaturedIds();
+      t.mock.restoreAll();
+      assert.deepEqual([...order].sort(), [...original].sort());
+      orders.add(order.join(","));
+    }
+  }
+  assert.equal(orders.size, 6);
+  assert.deepEqual(HOME_FEATURED_COINS, original);
+});
+
+test("Home features NOGAS, JOEY and QSUI, opens on a random one, and leads each with its market cap", async (t) => {
   const dom = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const live = installLiveSocket();
   t.mock.method(globalThis, "fetch", async () => liveTicket());
-  const [nogasSale, joeyType] = HOME_FEATURED_COINS;
+  const [nogasSale, joeyType, qsuiType] = HOME_FEATURED_COINS;
   const coins = [
     { ...featured("NOGAS", "0x34c1749c40571ae39c8253faf89aa28cb30e18cf7b2823106f327dc6ed8edf1c::nogas::NOGAS", nogasSale, "84213", 1250), dex_volume: { usd: "12000", usd_complete: true, venues: { cetus: { usd: "12000", usd_complete: true }, bluefin: { usd: "0", usd_complete: true } } } },
     featured("JOEY", joeyType, null, "12000", -300),
+    { ...featured("QSUI", qsuiType, null, "8207", 50500), name: "Quantum Sui", verified_team: true },
   ];
   const read: HomeCoinsByIds = { coins, missing: [], window: HOME_DEFAULT_WINDOW, clock_ms: 1000, as_of: { checkpoint: 1, timestamp_ms: 500, lag_ms: 0 }, pool_volumes: {} };
 
-  for (const [random, first] of [[0.9, "NOGAS"], [0.1, "JOEY"]] as const) {
+  for (const [random, first] of [[0.1, "JOEY"], [0.4, "QSUI"], [0.9, "NOGAS"]] as const) {
     const client = new QueryClient();
     client.setQueryData(coinsByIdsQuery(HOME_FEATURED_COINS, HOME_DEFAULT_WINDOW, undefined, true).queryKey, read);
     t.mock.method(Math, "random", () => random);
@@ -54,19 +80,32 @@ test("Home features only NOGAS and JOEY, opens on a random one, and leads each w
         <FeaturedCoins nowMs={1000} trading />
       </QueryProvider></AppRouterContext>,
     ));
-    // Where two fit, the row shows both at once, in the same order as the carousel that takes over on narrow screens.
-    const row = [...host.querySelectorAll("section > div:first-child > div > .card")];
-    assert.equal(row.length, 2);
-    assert.match(row[0]?.querySelector("a")?.textContent ?? "", new RegExp(first));
-    const slides = [...host.querySelectorAll("[data-slide-key]")];
-    assert.equal(slides.length, 2);
-    assert.equal(slides[0]?.querySelector("a")?.textContent, first, `Math.random ${random} opens on ${first}`);
+    const pages = [...host.querySelectorAll('[aria-label="Featured coin pairs"] > [data-slide-key]')];
+    const slides = [...host.querySelectorAll('[role="group"][aria-label="Featured coins"] > [data-slide-key]')];
+    assert.deepEqual(pages.map(page => page.querySelectorAll(".card").length), [2, 1]);
+    const symbols = slides.map(slide => slide.querySelector("a")?.textContent);
+    const wideSymbols = pages.flatMap(page => [...page.querySelectorAll(".card")].map(card => card.querySelector("a")?.textContent));
+    assert.deepEqual(wideSymbols, symbols);
+    assert.deepEqual([...symbols].sort(), ["JOEY", "NOGAS", "QSUI"]);
+    assert.equal(symbols[0], first, `Math.random ${random} opens on ${first}`);
+    const qsui = slides.find(slide => slide.textContent?.includes("QSUI"));
+    assert.equal(qsui?.querySelector("a")?.getAttribute("href"), `/coin/${encodeURIComponent(qsuiType)}`);
+    assert.ok(qsui?.querySelector('[aria-label="Known deployer"]'));
+    assert.ok(qsui?.querySelector('button[aria-label="Buy QSUI"]'));
     const nogas = slides.find((slide) => slide.textContent?.includes("NOGAS"));
     assert.match(nogas?.textContent ?? "", /\$84\.2K/);
     assert.match(nogas?.textContent ?? "", /\+12\.5%/);
     assert.match(nogas?.textContent ?? "", /\$12K vol/, "the 24h volume follows the move");
     assert.doesNotMatch(slides.find((slide) => slide.textContent?.includes("JOEY"))?.textContent ?? "", /vol/, "no volume line without a trade");
     assert.ok(nogas?.querySelector('button[aria-label="Buy NOGAS"]'));
+    // A refresh in another response order keeps the same carousel order.
+    await act(async () => {
+      client.setQueryData(coinsByIdsQuery(HOME_FEATURED_COINS, HOME_DEFAULT_WINDOW, undefined, true).queryKey, {
+        ...read, coins: [...coins].reverse(),
+      });
+    });
+    const refreshed = host.querySelectorAll('[role="group"][aria-label="Featured coins"] > [data-slide-key]');
+    assert.deepEqual([...refreshed].map(slide => slide.querySelector("a")?.textContent), symbols);
     // Trading off: the slides keep their figures and draw no Buy.
     await act(async () => root.render(
       <AppRouterContext value={router}><QueryProvider client={client}>
@@ -84,7 +123,7 @@ test("Home features only NOGAS and JOEY, opens on a random one, and leads each w
   live.restore();
 });
 
-test("before its read lands the carousel holds two skeleton slides; a failed read says so in their space and Retry waits again", async (t) => {
+test("before its read lands the carousel holds three skeleton slides; a failed read says so in their space and Retry waits again", async (t) => {
   const dom = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -104,7 +143,7 @@ test("before its read lands the carousel holds two skeleton slides; a failed rea
   const section = host.querySelector('section[aria-label="Featured coins"]');
   assert.ok(section, "the space is held, not given back");
   assert.equal(section?.getAttribute("aria-busy"), "true");
-  assert.equal(section?.querySelectorAll("[data-slide-key] > [aria-hidden=true]").length, 2);
+  assert.equal(section?.querySelectorAll('[role="group"][aria-label="Featured coins"] > [data-slide-key] > [aria-hidden=true]').length, 3);
   await waitFor(() => client.getQueryState(key)?.status === "error", "the ids read fails");
   await waitFor(() => section?.querySelector('[role="alert"]') !== null, "the failure shows");
   assert.match(section?.querySelector('[role="alert"]')?.textContent ?? "", /Coins couldn’t load/);
@@ -118,7 +157,7 @@ test("before its read lands the carousel holds two skeleton slides; a failed rea
   await act(async () => retry?.click());
   await waitFor(() => section?.getAttribute("aria-busy") === "true", "Retry waits again");
   assert.equal(section?.querySelector('[role="alert"]'), null);
-  assert.equal(section?.querySelectorAll("[data-slide-key] > [aria-hidden=true]").length, 2);
+  assert.equal(section?.querySelectorAll('[role="group"][aria-label="Featured coins"] > [data-slide-key] > [aria-hidden=true]').length, 3);
   await act(async () => root.unmount());
   host.remove();
   client.clear();
