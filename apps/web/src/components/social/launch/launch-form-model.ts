@@ -14,9 +14,12 @@ export const edit = (change: Partial<LaunchDraft>) => launchStore.edit((draft) =
 /** Only label amounts filled in this session. A saved draft may contain the creator's own figures. */
 export function launchAmountsNote({ state }: Form, unit: string) {
   if (amountsUnpriced(state)) return `Set both amounts in ${unit}.`;
-  if (state.suggestedQuote !== state.draft.quote_type) return null;
+  const suggestion = state.suggestedQuote;
+  if (suggestion?.type !== state.draft.quote_type) return null;
   switch (launchPriceSource(state.draft.quote_type)) {
-    case "pool": return "Based on the higher of spot and the 3-day median.";
+    case "pool": return suggestion.atMinimum
+      ? "The 500 SUI minimum applies."
+      : `Higher of spot and the 3-day median, with a ${suggestion.discountPct}% buffer for price swings.`;
     case "par": return `Based on $1 per ${unit}.`;
     case "pyth": return `Based on the Pyth price for ${unit}.`;
   }

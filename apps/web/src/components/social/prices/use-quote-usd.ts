@@ -184,13 +184,13 @@ export function useLaunchQuote(quoteType: string | null) {
     retry: 2,
   }, useAppQueryClient());
   const prices = useMemo(() => {
-    if (source === "par") return { rate: "1", floorRate: "1" };
+    if (source === "par") return { rate: "1", floorRate: "1", discountPct: 0 as const };
     if (!enabled || isError || !data || !rateFreshness(data.price_as_of_ms, dataUpdatedAt)) return null;
     if (source === "pool") return poolLaunchPrices(data);
     const rate = freshRead(data.price_usd, false);
-    return { rate, floorRate: rate };
+    return { rate, floorRate: rate, discountPct: 0 as const };
   }, [source, enabled, data, dataUpdatedAt, isError]);
   const pending = enabled && isFetching;
-  if (pending || (enabled && isStale)) return { rate: null, floorRate: null, pending };
-  return { rate: prices?.rate ?? null, floorRate: prices?.floorRate ?? null, pending };
+  if (!prices || pending || (enabled && isStale)) return { rate: null, floorRate: null, discountPct: 0 as const, pending };
+  return { ...prices, pending };
 }
