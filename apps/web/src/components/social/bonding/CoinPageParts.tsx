@@ -30,7 +30,10 @@ export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; w
   return <a className={styles.aboutCover} data-coin-cover="" aria-label="Open full cover" target="_blank" rel="noopener noreferrer" href={cover.url}>
     {/* Uploaded covers are sanitized WebP files. */}
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img alt="" src={cover.url} referrerPolicy="no-referrer" width={cover.width} height={cover.height} loading="lazy" decoding="async" onError={() => setFailed(cover.url)} />
+    <img alt="" src={cover.url} referrerPolicy="no-referrer" width={cover.width} height={cover.height} loading="lazy" decoding="async" onError={() => setFailed(cover.url)} ref={(image) => {
+      // A cached failure can finish before hydration attaches the error handler.
+      if (image?.complete && image.naturalWidth === 0) setFailed(cover.url);
+    }} />
   </a>;
 }
 
