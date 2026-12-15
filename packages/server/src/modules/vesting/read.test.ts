@@ -127,7 +127,8 @@ test("developer attribution is optional and keeps the same covered wallet scope"
   assert.doesNotMatch(queries[1]!.text, /chain_read_v1.coins/);
   const query = queries[3]!;
   assert.match(query.text, /LEFT JOIN chain_read_v1.coins coin ON coin.coin_type=s.coin_type/);
-  assert.match(query.text, /coin.launcher AS developer/);
+  assert.match(query.text, /tx.digest=pq.launch_digest AND tx.success/);
+  assert.match(query.text, /THEN launch.sender ELSE coalesce\(sale.creator,coin.launcher\) END AS developer/);
   assert.match(query.text, /s.beneficiary=\$1 OR s.creator=\$1/);
   assert.match(query.text, /c.checkpoint >= s.applied_checkpoint/);
   assert.deepEqual(query.values, [id]);
