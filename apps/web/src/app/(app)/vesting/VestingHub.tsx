@@ -10,7 +10,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
 import { LockIcon, PlusIcon, ScheduleIcon } from "#web/components/blast-ui/kit/icons.tsx";
-import { VestingCarousel } from "#web/components/blast-ui/blocks/vesting/VestingCarousel.tsx";
+import { VestingCarousel, VestingCarouselPending } from "#web/components/blast-ui/blocks/vesting/VestingCarousel.tsx";
 import { VestingFilters, type LockFilter, type VestingTab } from "#web/components/blast-ui/blocks/vesting/VestingFilters.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
@@ -138,6 +138,7 @@ function Explore({ query, wallet }: Readonly<{ query: string; wallet: string | n
   }
   const failed = read.isError && !read.isFetchNextPageError;
   return <>
+    {!query && read.isPending && <VestingCarouselPending />}
     {!query && !failed && <VestingCarousel rows={rows} now={now} more={read.hasNextPage} />}
     <VestingFilters query={query} tab={tab} lock={lock} dev={dev} counts={counts} more={read.hasNextPage}
       onSearch={search} onTab={value => filterBy(value, lock, dev)} onLock={value => filterBy(tab, value, dev)}

@@ -6,6 +6,7 @@ import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { lockedCoins } from "#web/lib/vesting/discovery.ts";
 import type { DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { CoinMark } from "../../CoinMark.tsx";
+import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { useReducedMotion } from "../../use-shell-prefs.ts";
 import { IconButton } from "../../kit/IconButton.tsx";
@@ -20,6 +21,14 @@ function move(strip: HTMLDivElement, direction: number, reduced: boolean) {
   const left = direction > 0 && strip.scrollLeft >= max - 1 ? 0 :
     direction < 0 && strip.scrollLeft <= 1 ? max : strip.scrollLeft + direction * width;
   strip.scrollTo({ left, behavior: reduced ? "instant" : "smooth" });
+}
+
+export function VestingCarouselPending() {
+  return <SkeletonRegion className={styles.carousel} label="Loading locked coins">
+    <div className={styles.strip}>
+      {[1, 2, 3, 4].map(key => <SkeletonBox key={key} className={styles.placeholder} />)}
+    </div>
+  </SkeletonRegion>;
 }
 
 export function VestingCarousel({ rows, now, more }: Readonly<{

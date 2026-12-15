@@ -106,7 +106,9 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
     const href = vestingPath(row.schedule_id);
     return <article aria-label={`${symbol} · ${state}`} className={styles.row} data-mixed={!explore && assets.size > 1} key={row.schedule_id}>
       <div className={styles.asset}>
-        <IntentLink className={styles.symbol} href={onCoin || explore ? href : "/vesting?coin=" + encodeURIComponent(row.coin_type)}>
+        <IntentLink className={styles.symbol}
+          aria-label={explore ? `View ${symbol} schedule ${shortAddress(row.schedule_id, 5, 4)}` : undefined}
+          href={onCoin || explore ? href : "/vesting?coin=" + encodeURIComponent(row.coin_type)}>
           <CoinMark showInitial coin={{ key: row.coin_type, symbol, iconUrl: row.coin_icon_url }} size={34} />
           {onCoin ? shortAddress(row.schedule_id, 5, 3) : symbol}
         </IntentLink>

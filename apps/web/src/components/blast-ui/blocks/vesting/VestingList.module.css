@@ -85,7 +85,7 @@
   transition: background-color var(--t1) var(--ease-std);
 }
 .list[data-explore] .symbol::after { content: ""; position: absolute; inset: 0; }
-.list[data-explore] .symbol:focus-visible::after { box-shadow: inset 0 0 0 2px var(--pink-accent); border-radius: var(--rd-l); }
+.list[data-explore] .symbol:focus-visible::after { box-shadow: inset 0 0 0 .125rem var(--pink-accent); border-radius: var(--rd-l); }
 .list[data-explore] :is(.asset button, .wallet, .action a) { position: relative; z-index: 1; }
 .list[data-explore] .values dt svg { display: none; }
 .list[data-explore] .route { font-size: .875rem; }

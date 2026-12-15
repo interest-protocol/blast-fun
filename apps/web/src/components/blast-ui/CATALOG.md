@@ -1977,6 +1977,7 @@ Export only public facts.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `vesting-coins-loading` | Loading locked coins | both |
 | `vesting-coins` | Locked by coin | both |
 | `vesting-coins-partial` | Loaded amounts only | both |
 | `vesting-one-coin` | One lock | both |
