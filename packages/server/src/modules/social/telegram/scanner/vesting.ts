@@ -11,7 +11,7 @@ import { label } from "./card.ts";
 import type { ScannerMarket } from "./market.ts";
 
 type Page = Awaited<ReturnType<typeof searchPage>>;
-const number = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 6 });
+const number = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 10 });
 const date = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
@@ -20,6 +20,23 @@ const date = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
   timeZone: "UTC",
 });
+
+type Schedule = Page["schedules"][number];
+function nextStep(s: Schedule, now: bigint, vested: bigint) {
+  const t = s.terms;
+  let time = nextUnlock(t, now);
+  if (t.kind === "linear") {
+    const total = BigInt(s.total);
+    const step = ((vested + 1n) * BigInt(t.periods) + total - 1n) / total;
+    const boundary = BigInt(t.start_ms) + step * BigInt(t.period_ms);
+    const cliff = BigInt(t.start_ms) + BigInt(t.cliff_ms);
+    if (isContinuousLinear(t) && now >= cliff) return null;
+    time = boundary > cliff ? boundary : cliff;
+  }
+  if (!time || time <= now || time > 8640000000000000n) return null;
+  const at = vestingAmounts(s, time);
+  return at && at.vested > vested ? { time, gain: at.vested - vested } : null;
+}
 
 function balancesFor(rows: Page["schedules"], now: bigint) {
   let locked = 0n,
@@ -35,21 +52,14 @@ function balancesFor(rows: Page["schedules"], now: bigint) {
     claimable += balances.releasable;
     claimed += balances.released;
     if (!balances.unvested) continue;
-    if (isContinuousLinear(s.terms)) {
-      streaming = true;
-      continue;
-    }
-    const next = nextUnlock(s.terms, now);
-    if (!next) return null;
-    const at = vestingAmounts(s, next);
-    if (!at || at.vested <= balances.vested || next > 8640000000000000n) {
-      return null;
-    }
-    if (first === null || next < first) {
-      first = next;
+    if (isContinuousLinear(s.terms)) streaming = true;
+    const next = nextStep(s, now, balances.vested);
+    if (!next) continue;
+    if (first === null || next.time < first) {
+      first = next.time;
       gain = 0n;
     }
-    if (next === first) gain += at.vested - balances.vested;
+    if (next.time === first) gain += next.gain;
   }
   return { locked, claimable, claimed, streaming, first, gain };
 }
@@ -88,9 +98,20 @@ export function vestingCard(coin: ScannerMarket, page: Page, now: bigint) {
   const amount = (v: bigint) => {
     const decimals = coin.market.decimals;
     const value = formatVestingAmount(v, decimals);
-    return decimals === null ? value : number.format(Number(value));
+    if (decimals === null) return value;
+    const formatted = number.format(Number(value));
+    return formatted.replaceAll(",", "") === value
+      ? formatted
+      : "≈" + formatted;
   };
   const lines = ["<b>$" + ticker + " · Vesting</b>"];
+  const escrow = BigInt(coin.presaleEscrow ?? "0");
+  if (escrow > 0n)
+    lines.push(
+      "Presale escrow · " + amount(escrow) + " unclaimed",
+      "",
+      "<b>Separate vesting contracts</b>",
+    );
   const buttons = [];
   if (page.next) {
     lines.push("Over 50 schedules · totals across active schedules");
@@ -100,7 +121,7 @@ export function vestingCard(coin: ScannerMarket, page: Page, now: bigint) {
     lines.push(
       page.schedules.length
         ? "No active schedules with funds remaining."
-        : "No vesting schedules found on Blast.",
+        : "No standalone vesting schedules found.",
     );
   } else {
     lines.push(

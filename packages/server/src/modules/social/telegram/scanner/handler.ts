@@ -30,7 +30,8 @@ const updateSchema = z.object({
     date: id,
     chat: z.object({
       id: z.int().negative(),
-      type: z.enum(["group", "supergroup"]),
+      type: z.literal("supergroup"),
+      is_forum: z.literal(true),
     }),
     from: z.object({ id, is_bot: z.literal(false) }),
     sender_chat: z.never().optional(),
@@ -137,9 +138,9 @@ export function scannerHandler(
       )
         return;
       nextReply.set(chat, at + 3000);
-      await send(chat, replyTo, card);
       for (const ref of [key ?? "", canonical ?? key ?? ""])
         cooldown.set(prefix + ref, at + 15_000);
+      await send(chat, replyTo, card);
     }
     try {
       if (!key || mode === "help") return await reply(help);

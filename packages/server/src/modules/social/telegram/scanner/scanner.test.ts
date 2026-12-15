@@ -89,7 +89,7 @@ function setup() {
     post: async (text: string, extra: object = {}) => {
       await handle({
         message: {
-          chat: { id: -100, type: "supergroup" },
+          chat: { id: -100, type: "supergroup", is_forum: true },
           from: { id: 9, is_bot: false },
           message_id: 12,
           date: time / 1000,
@@ -117,7 +117,8 @@ test("only explicit scanner requests in allowlisted General reach the database",
   for (const extra of [
     { is_topic_message: true, message_thread_id: 44 },
     { chat: { type: "private", id: 9 } },
-    { chat: { type: "supergroup", id: -99 } },
+    { chat: { type: "supergroup", id: -99, is_forum: true } },
+    { chat: { type: "supergroup", id: -100 } },
     { date: 1 },
     { via_bot: {} },
     { sender_chat: {} },
@@ -135,7 +136,7 @@ test("only explicit scanner requests in allowlisted General reach the database",
   assert.deepEqual(reads, [type]);
   assert.equal(sent.length, 2);
   assert.match(sent[0]!, /14 buys.*7 sells/);
-  assert.match(sent[1]!, /8,333,330|8,333,333/);
+  assert.match(sent[1]!, /≈8,333,333/);
   assert.match(sent[1]!, /23 Dec 2026.*17:30 UTC/);
 });
 test("tagged commands, quoted links and help route independently", async () => {
@@ -181,12 +182,12 @@ test("vesting distinguishes claimable amounts, inactive and incomplete pages", (
   const at = 1795455000074n + 30n * 86400000n;
   assert.match(
     vestingCard(coin, page, at).text,
-    /Claimable 8,333,330.*Claimed 0/,
+    /Claimable ≈8,333,333.*Claimed 0/,
   );
-  assert.match(vestingCard(coin, page, at).text, /277,778/);
+  assert.match(vestingCard(coin, page, at).text, /≈277,777/);
   assert.match(
     vestingCard(coin, { schedules: [], next: null }, at).text,
-    /No vesting/,
+    /No standalone/,
   );
   assert.doesNotMatch(
     vestingCard(coin, { ...page, next: address }, at).text,
@@ -229,4 +230,82 @@ test("group transport replies to the original post, without fallback if deleted"
     link_preview_options: { is_disabled: true },
     reply_markup: { inline_keyboard: card.buttons },
   });
+});
+
+test("presale escrow stays separate from standalone contracts and covered swaps replace tracked counts", () => {
+  const graduated = {
+    ...coin,
+    presaleEscrow: "75000000000000000",
+    dex: {
+      volume: { usd: "5000", usd_complete: true },
+      swaps: { sides: { buys: 34, sells: 15 } },
+    },
+  } as unknown as ScannerMarket;
+  assert.match(
+    vestingCard(graduated, { schedules: [], next: null }, BigInt(now)).text,
+    /Presale escrow · 75,000,000 unclaimed/,
+  );
+  assert.match(
+    scannerCard(graduated).text,
+    /Volume .5K.*\n.*34 buys.*15 sells/,
+  );
+});
+test("continuous cliffs and zero-atom early periods still show meaningful next unlocks", () => {
+  const schedule = page.schedules[0]!;
+  const start = BigInt("1795455000074");
+  const terms = {
+    kind: "linear" as const,
+    start_ms: String(start),
+    period_ms: "1",
+    cliff_ms: "10000",
+    periods: "20000",
+  };
+  const render = (period_ms: string, total: string) =>
+    vestingCard(
+      coin,
+      {
+        schedules: [{ ...schedule, total, terms: { ...terms, period_ms } }],
+        next: null,
+      },
+      start,
+    ).text;
+  assert.match(render("1", "20000000000"), /Next step.*[+]10</);
+  assert.match(render("1000", "1"), /Locked.*0.000000001/);
+});
+
+test("a slow Telegram send reserves the duplicate cooldown immediately", async () => {
+  let time = now;
+  let sent = 0;
+  const sending = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const handle = scannerHandler(
+    new Set([-100]),
+    tag.slice(1),
+    async () => coin,
+    async () => page,
+    async () => {
+      sent++;
+      sending.resolve();
+      await finish.promise;
+    },
+    () => time,
+  );
+  const post = () =>
+    handle({
+      message: {
+        message_id: 12,
+        chat: { id: -100, type: "supergroup", is_forum: true },
+        from: { id: 9, is_bot: false },
+        date: time / 1000,
+        text: tag + " " + link,
+      },
+    });
+  const first = post();
+  await sending.promise;
+  time += 4000;
+  const second = post();
+  await new Promise((resolve) => setImmediate(resolve));
+  finish.resolve();
+  await Promise.all([first, second]);
+  assert.equal(sent, 1);
 });

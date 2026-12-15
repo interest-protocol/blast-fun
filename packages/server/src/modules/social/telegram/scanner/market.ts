@@ -2,9 +2,10 @@ import { COIN_TYPE, isSuiAddress } from "@blast/core/lib/sui/ids.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { PUBLIC_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { curveOf, readCoinFacts } from "../../home/coins.ts";
+import { readDexVolumes } from "../../home/dex-volume.ts";
+import { curveOf, isFillingCurve, readCoinFacts } from "../../home/coins.ts";
 import { readHomeMarket } from "../../home/market.ts";
-import { idsScope } from "../../home/sql.ts";
+import { idsScope, readHomeBounds } from "../../home/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 // A shared package can define several coins. Refuse ambiguous IDs instead of choosing a ticker.
@@ -62,8 +63,21 @@ export async function scannerMarket(
     facts.lifecycle !== "migrated"
   )
     return null;
+  const dex = isFillingCurve(facts)
+    ? undefined
+    : (
+        await readDexVolumes(
+          db,
+          [facts],
+          "24h",
+          await readHomeBounds(db, nowMs),
+          ["trade_buy", "trade_sell"],
+        )
+      ).get(type);
   return {
     type,
+    dex,
+    presaleEscrow: facts.escrowed,
     symbol: facts.symbol,
     name: facts.name,
     holders: facts.holders,

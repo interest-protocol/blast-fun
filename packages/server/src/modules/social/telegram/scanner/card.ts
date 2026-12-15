@@ -42,6 +42,43 @@ function stageOf(curve: ScannerMarket["curve"]) {
       : "Graduated";
 }
 
+function activity(market: ScannerMarket["market"], dex: ScannerMarket["dex"]) {
+  const day = market.windows["24h"];
+  const sides = dex?.swaps.sides;
+  const counts = sides ?? day;
+  const volume = dex
+    ? dex.volume.usd
+    : Number(day.bought_usd) + Number(day.sold_usd);
+  const partial = dex
+    ? !dex.volume.usd_complete
+    : day.unpriced_buys + day.unpriced_sells > 0;
+  const showVolume = volume !== null && (!partial || Number(volume) > 0);
+  const heading = dex ? "24h" : "24h tracked";
+  const dollars = showVolume
+    ? "  ·  " +
+      (partial ? "Priced volume " : "Volume ") +
+      "$" +
+      compact.format(Number(volume))
+    : "";
+  return [
+    "<b>" + heading + "</b>" + dollars,
+    (dex && !sides ? "Tracked  " : "") +
+      "🟢 " +
+      count.format(counts.buys) +
+      " buys  ·  🔴 " +
+      count.format(counts.sells) +
+      " sells",
+    ...(sides
+      ? []
+      : [
+          count.format(day.buyers) +
+            " buyers  ·  " +
+            count.format(day.sellers) +
+            " sellers",
+        ]),
+  ];
+}
+
 export function scannerCard({
   type,
   name,
@@ -49,15 +86,13 @@ export function scannerCard({
   holders,
   launched,
   curve,
+  dex,
   market,
 }: ScannerMarket) {
   const ticker = label(symbol, 18) || type.split("::")[2]!.slice(0, 18);
   const title = label(name, 32);
   const row = (...parts: (string | null)[]) =>
     parts.filter(Boolean).join("  ·  ");
-  const day = market.windows["24h"];
-  const volume = Number(day.bought_usd) + Number(day.sold_usd);
-  const partial = day.unpriced_buys + day.unpriced_sells > 0;
   const moves = (["5m", "1h", "24h"] as const).map((window) => {
     const bps = market.windows[window].change_bps;
     return bps === null ? null : window + " " + change.format(bps / 100) + "%";
@@ -91,22 +126,7 @@ export function scannerCard({
     ),
     row(...moves),
     "",
-    row(
-      "<b>24h</b>",
-      partial && volume === 0
-        ? null
-        : (partial ? "Priced volume " : "Volume ") +
-            "$" +
-            compact.format(volume),
-    ),
-    row(
-      "🟢 " + count.format(day.buys) + " buys",
-      "🔴 " + count.format(day.sells) + " sells",
-    ),
-    row(
-      count.format(day.buyers) + " buyers",
-      count.format(day.sellers) + " sellers",
-    ),
+    ...activity(market, dex),
     "",
     "<code>" +
       type.slice(0, 8) +
