@@ -8,6 +8,7 @@ export type TelegramConfig = Readonly<{
   botUsername: string;
   ownerAccountId?: string;
   ownerDid?: string;
+  providerGrantId?: string;
   ownerBuy?: Readonly<{ launchId: string; coinType: string }>;
 }>;
 
@@ -21,7 +22,11 @@ export function telegramConfig(env: Environment): TelegramConfig | null {
   const ownerDid = env.BLAST_TELEGRAM_OWNER_DID;
   if (!ownerAccountId || !ownerDid || !/^did:privy:[A-Za-z0-9_-]{1,128}$/.test(ownerDid))
     return { clientId, botUsername };
-  const config = { clientId, botUsername, ownerAccountId, ownerDid };
+  // The API needs the scoped entitlement only. The key stays with the bot.
+  const providerGrantId = env.BLAST_TELEGRAM_PROVIDER_ACCOUNT_ID === ownerAccountId
+    ? socialRequestIdSchema.safeParse(env.BLAST_TELEGRAM_PROVIDER_GRANT_ID).data
+    : undefined;
+  const config = { clientId, botUsername, ownerAccountId, ownerDid, providerGrantId };
   const coinType = env.BLAST_TELEGRAM_OWNER_COIN_TYPE;
   const launchId = env.BLAST_TELEGRAM_OWNER_LAUNCH_ID;
   const invite = env.BLAST_TELEGRAM_TRIAL_IDS?.trim();

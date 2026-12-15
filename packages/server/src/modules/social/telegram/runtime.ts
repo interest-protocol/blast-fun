@@ -21,7 +21,7 @@ import { createOwnerBuyStore } from "./owner-store.ts";
 import { createManualPrivy } from "./privy-manual.ts";
 import { telegramWalletMember } from "./membership.ts";
 import { createSocialTelegramRoute } from "./route.ts";
-import { createTelegramStore } from "./store.ts";
+import { createTelegramStore, type TelegramLink } from "./store.ts";
 import { createTrialStore } from "./trial-store.ts";
 
 /** At final approval, ask Privy again even if a historical wallet mapping exists. */
@@ -111,6 +111,19 @@ function manualAccess() {
   };
 }
 
+async function canProvision(botId: string, link: TelegramLink) {
+  const { telegram, telegramAiWallet } = runtimeConfig();
+  const invites = telegramAiWallet?.invites;
+  if (telegram?.providerGrantId) {
+    return telegramAiWallet?.enabled === true &&
+      telegram.clientId === botId &&
+      telegram.ownerAccountId === link.accountId &&
+      telegram.providerGrantId === link.grantId &&
+      invites?.size === 1 && invites.has(link.telegramId);
+  }
+  return createTrialStore(primaryPool(), botId, invites).canUse(link);
+}
+
 export function socialTelegramRoute(): ReturnType<typeof createSocialTelegramRoute> {
   return processSingleton("social.telegram-route", () =>
     createSocialTelegramRoute({
@@ -123,10 +136,7 @@ export function socialTelegramRoute(): ReturnType<typeof createSocialTelegramRou
       manual: manualAccess(),
       aiWallet: aiWallet(),
       ownerBuy: ownerActions(),
-      canProvision: (botId, link) =>
-        createTrialStore(primaryPool(), botId, runtimeConfig().telegramAiWallet?.invites).canUse(
-          link,
-        ),
+      canProvision,
     }),
   );
 }

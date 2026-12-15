@@ -77,7 +77,8 @@ export async function pollTelegramOwner(
   const { request } = createOwnerBuyStore(pool, botId, config);
   const hosted = assistant ? { assistant, access: createTrialStore(pool, botId, invites) } : null;
   const balance = createTelegramBalanceReader(baseUrl);
-  const wallet = createBotWalletReader(createWalletProjectionReader(pool, botId), balance);
+  const projection = createWalletProjectionReader(pool, botId);
+  const wallet = createBotWalletReader(projection, balance);
 
   async function verified(link: TelegramLink) {
     return (
@@ -112,14 +113,19 @@ export async function pollTelegramOwner(
     },
   };
 
-  function handler(updateId: number) {
+  // Telegram timestamps have second precision. Reject the entire switch second
+  // so a queued prompt never crosses between hosted and direct billing.
+  const billingStarted = Math.floor(Date.now() / 1000);
+  function handler(updateId: number, date = 0) {
     return createTelegramHandler({
       botId,
       store: ownerStore,
       balance,
       send: bot.send,
       answerCallbackQuery: bot.answerCallbackQuery,
-      manual: (turn) => respond(turn, updateId),
+      manual: (turn) => date <= billingStarted && !turn.callback && !turn.text.startsWith("/")
+        ? Promise.resolve({ text: "AI restarted. Check /status and resend your request." })
+        : respond(turn, updateId),
       onDeliveryError: () => console.error("telegram_owner_delivery_failed"),
     });
   }
@@ -138,7 +144,7 @@ export async function pollTelegramOwner(
           event.message.from.id !== event.message.chat.id ||
           !(await store.bySenderForRevocation(String(source.from.id)))) return;
     }
-    await handler(event.update_id)(event, overflow);
+    await handler(event.update_id, "message" in event ? event.message.date : 0)(event, overflow);
   };
   handle.inspect = handler(0).inspect;
   await bot.poll(handle, store.cleanup, 2);
@@ -154,26 +160,7 @@ export async function pollTelegramOwner(
     const prompt = text.trim().replace(/ with (?:max )?0\.5% slippage[?!.]?$/i, "");
     const status = text === "/start" || text === "/status" || text === "/trial";
 
-    if (direct) {
-      if (
-        direct.kind === "paused" ||
-        direct.accountId !== link.accountId ||
-        direct.grantId !== link.grantId
-      ) {
-        return {
-          text: "Direct AI paused for this link. Blast credits are off. Use /briefing or /balance.",
-        };
-      }
-      const billing = { text: direct.billing + "\n\n" + help };
-      // Old trial buttons cannot activate access or trigger a provider call.
-      if (callback || status) return billing;
-      if (text.startsWith("/")) return { text: help };
-      // Re-read the exact live grant, wallet membership and Privy DID before sending any text.
-      if (!(await verified(link)) || signal.aborted) return reconnect;
-      const intent = await direct.plan(prompt);
-      if (intent.kind === "status") return billing;
-      return natural(link, prompt, updateId, intent);
-    }
+    if (direct) return directReply(direct, link, turn, updateId, status, prompt);
 
     if (!hosted) return { text: "AI is offline. Use /briefing for live market data." };
     const { access } = hosted;
@@ -197,6 +184,37 @@ export async function pollTelegramOwner(
     });
     if (intent.kind === "status") return plan(await access.status(link), consent, help);
     if (intent.kind === "answer") return { text: help };
+    return natural(link, prompt, updateId, intent);
+  }
+
+  async function directReply(
+    direct: OwnerProvider,
+    link: TelegramLink,
+    { callback, text }: ManualRequest,
+    updateId: number,
+    status: boolean,
+    prompt: string,
+  ): Promise<BotReply> {
+    if (
+      direct.kind === "paused" ||
+      direct.accountId !== link.accountId ||
+      direct.grantId !== link.grantId
+    ) {
+      return {
+        text: "Direct AI paused for this link. Blast credits are off. Use /briefing or /balance.",
+      };
+    }
+    const billing = { text: direct.billing + "\n\n" + help };
+    // Old trial buttons cannot activate access or trigger a provider call.
+    if (callback || status) return billing;
+    if (text.startsWith("/")) return { text: help };
+    if (!(await projection.address(link))) {
+      return { text: "Create or refresh your AI wallet before using your key.\n" + page };
+    }
+    // Re-read the exact live grant, wallet membership and Privy DID before sending any text.
+    if (!(await verified(link)) || signal.aborted) return reconnect;
+    const intent = await direct.plan(prompt);
+    if (intent.kind === "status") return billing;
     return natural(link, prompt, updateId, intent);
   }
 

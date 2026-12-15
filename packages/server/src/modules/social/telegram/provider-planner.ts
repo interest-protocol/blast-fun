@@ -69,7 +69,7 @@ export function matchesProvider({ provider, apiKey }: PlannerKey): boolean {
   if (apiKey.startsWith("sk-or-")) {
     return provider === "openrouter";
   }
-  return provider === "openai";
+  return provider === "openai" && /^sk-proj-[A-Za-z0-9_-]{20,}$/.test(apiKey);
 }
 
 async function propose(
