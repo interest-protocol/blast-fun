@@ -144,6 +144,7 @@ export function chartActivityRows(state: ActivityFeedState): readonly ActivityRo
  */
 export function createActivityFeed(options: Readonly<{
   reads: ActivityFeedReads;
+  skipFlow?: boolean;
   start: string | null;
   initialActivity?: PageOutcome<ActivityRow>;
 }>): ActivityFeed {
@@ -189,6 +190,7 @@ export function createActivityFeed(options: Readonly<{
   };
 
   const readFlow = async (at: number | null): Promise<boolean> => {
+    if (options.skipFlow) return true;
     const mine = ++tickets.flow;
     const outcome = await reads.flow(at).catch((): FlowOutcome => ({ kind: "failed", reason: "unavailable" }));
     update((state) => mine === tickets.flow ? { ...state, flow: afterFlow(state.flow, outcome) } : state);
@@ -213,7 +215,7 @@ export function createActivityFeed(options: Readonly<{
 
   const more = async (): Promise<void> => {
     const cursor = current.activity.view?.next;
-    if (!cursor) return;
+    if (!cursor || current.pending === "more-activity") return;
     update((state) => ({ ...state, pending: "more-activity" }));
     const outcome = await reads.activity(cursor, null);
     update((state) => ({

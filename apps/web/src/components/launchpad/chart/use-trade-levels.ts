@@ -31,18 +31,43 @@ export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket
   const { quoteUsd, quoteDecimals, memeDecimals, marketCap } = market;
   const groups = useTraderGroups(pool && coin ? coin : null, market);
   const saved = useChartPreference("large-trades");
+  const [focus, setFocus] = useState<string | null>(null);
+  const savedAverages = useChartPreference("average-levels");
+  const [show, setShow] = useState<boolean>();
+  // Older switches displayed lines automatically. Keep that choice until the first display edit.
+  const legacySmart = useChartPreference("smart-money");
+  const legacyTop = useChartPreference("top-traders");
+  const migrated = savedAverages === "" && [saved, legacySmart, legacyTop].includes("on");
+  const averages = {
+    on: show ?? (savedAverages === "on" || migrated),
+    toggle(value: boolean) {
+      setShow(value);
+      saveChartPreference("average-levels", value ? "on" : "off");
+    },
+  };
   const [picked, setPicked] = useState<boolean>();
   const on = picked ?? saved === "on";
+  const showMarks = groups?.marks.on;
   const { history, live, pending } = useLevelHistory(on ? pool : null, expected);
   const result = useMemo(() => {
     if (!on || !pool || !history) return null;
-    return tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), { quoteUsd, quoteDecimals, memeDecimals, marketCap });
-  }, [on, live, history, pool, quoteUsd, quoteDecimals, memeDecimals, marketCap]);
+    return tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), { quoteUsd, quoteDecimals, memeDecimals, marketCap, showMarks });
+  }, [on, showMarks, live, history, pool, quoteUsd, quoteDecimals, memeDecimals, marketCap]);
   function toggle(value: boolean) {
     setPicked(value);
     saveChartPreference("large-trades", value ? "on" : "off");
   }
-  return pool ? { on, toggle, result, pending, groups } : null;
+  function rememberDisplay(action: (enabled: boolean) => void) {
+    return (enabled: boolean) => {
+      if (!savedAverages && show === undefined) averages.toggle(averages.on);
+      action(enabled);
+    };
+  }
+  const settings = groups && { ...groups,
+    smart: { ...groups.smart, toggle: rememberDisplay(groups.smart.toggle) },
+    top: { ...groups.top, toggle: rememberDisplay(groups.top.toggle) },
+  };
+  return pool ? { on, toggle: rememberDisplay(toggle), result, pending, groups: settings, averages, focus, setFocus } : null;
 }
 
 function useLevelHistory(pool: string | null, expected: ExpectedDeployment | null) {

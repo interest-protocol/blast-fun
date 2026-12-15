@@ -1,3 +1,4 @@
+import { spacedMarks } from "../../charts/kline/trader-marks.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -191,7 +192,7 @@ test("six nearby prices keep distinct labels inside the mobile plot", () => {
 
 function WalletStudy({ asset, info }: { asset: string; info: boolean }) {
   const settings = useTradeLevels({ ...native, quoteType: quote, curve: true, coin: asset, expected: null, pool: "pool" });
-  return settings && <TradeLevelSettings {...settings} info={info} />;
+  return settings && <><TradeLevelSettings {...settings} info={info} />{settings.groups && <TradeLevelSettings {...settings} info={info} display />}</>;
 }
 
 test("wallet groups switch independently, share one request, and clear between coins", async () => {
@@ -213,8 +214,9 @@ test("wallet groups switch independently, share one request, and clear between c
   };
   try {
     await render(coin);
-    assert.equal(paths.length, 0);
-    await toggle("Smart Money");
+    await act(async () => settleQueries(client));
+    assert.equal(host.querySelector('[aria-label="Smart Money"]')?.getAttribute("aria-checked"), "true");
+    await toggle("Top Traders");
     await toggle("Top Traders");
     assert.deepEqual(paths, ["/api/social/home/smart-money?coin=" + encodeURIComponent(coin) + "&levels=1"]);
     assert.doesNotMatch(host.textContent ?? "", /Avg buy|Profitable|wallets/);
@@ -222,6 +224,7 @@ test("wallet groups switch independently, share one request, and clear between c
     assert.equal(host.textContent?.match(/Avg buy/g)?.length, 2);
     assert.equal(host.querySelector('[role="switch"]'), null);
     await render(coin);
+    await toggle("Trade markers");
     await toggle("Trade markers");
     await toggle("Smart Money");
     await render(coin, true);
@@ -240,4 +243,19 @@ test("wallet groups switch independently, share one request, and clear between c
     host.remove();
     for (const name of ["top-traders", "smart-money", "trader-marks"]) localStorage.removeItem("blast.coin-chart." + name);
   }
+});
+
+test("screen-space collisions prefer recent fills and restore detail on zoom", () => {
+  const marks = [10, 11, 12, 40].map(x => ({ x, y: 80, top: false, smart: true, side: "buy" as const }));
+  assert.deepEqual(spacedMarks(marks, 10).map(mark => mark.x), [40, 12]);
+  assert.equal(spacedMarks(marks.map(mark => ({ ...mark, x: mark.x * 20 })), 10).length, 4);
+  assert.equal(spacedMarks(marks, 1)[0]?.x, 40);
+});
+
+test("large trade markers use individual fills and never change the weighted level", () => {
+  const tape = [{ ...buy("a", 1000n), timestampMs: 42 }, { ...buy("b", 3000n), timestampMs: 43 }];
+  const [line] = tradeLevels(tape, { ...native, showMarks: true }).levels;
+  assert.equal(line?.value, 2);
+  assert.deepEqual(line.marks, [{ timestampMs: 43, value: 3 }, { timestampMs: 42, value: 1 }]);
+  assert.equal(tradeLevels(tape, native).levels[0]?.marks, undefined);
 });

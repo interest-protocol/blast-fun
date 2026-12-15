@@ -39,7 +39,7 @@ const FEE_PROBE_INTERVAL_MS = 5 * 60_000;
 export function createActivityReader(launchId: string, now = Date.now, fees = { retryAt: 0 }) {
   return (cursor: string | null, dependencies: MarketDataDependencies): Promise<PageOutcome<ActivityRow>> =>
     guarded(async () => {
-      const request = { cursor, walletLabels: true };
+      const request = { cursor, limit: "50", walletLabels: true };
       const tradeFees = now() >= fees.retryAt;
       let read = await readClassifiedActivity(launchId, { ...request, tradeFees }, dependencies);
       if (tradeFees && read.status !== "unavailable" && read.data.kind === "refused" && read.data.error.code === "invalid_parameter") {

@@ -1,10 +1,13 @@
 "use client";
 
 import type { MarketCapSupply } from "./holders-tape.ts";
+import { LiveFigureCue } from "../../LiveFigureCue.tsx";
+import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
+import { KitButton } from "../../kit/KitButton.tsx";
 import { LockIcon } from "../../kit/icons.tsx";
 import { VestedWallets } from "./vested-wallets.ts";
 import { useContext, useState } from "react";
-import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { atomsGrouped, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
 import Link from "next/link";
@@ -30,7 +33,9 @@ import styles from "./bonding-coin.module.css";
  * Rockets and the thesis's age ride the same read, behind `?why=1`. A row whose caller did not ask
  * shows the why without them rather than a zero nobody counted.
  */
-export function HoldersTape({ holders, nowMs, supply, suiNames, emptyNote, stale = false }: Readonly<{
+export function HoldersTape({ holders, decimals, nowMs, supply, suiNames, emptyNote, observe, stale = false }: Readonly<{
+  observe?: (node: HTMLElement | null) => void;
+  decimals?: number;
   holders: readonly HomeHolderPosition[];
   supply?: MarketCapSupply | null;
   suiNames?: ReadonlyMap<string, string>;
@@ -80,7 +85,7 @@ export function HoldersTape({ holders, nowMs, supply, suiNames, emptyNote, stale
       </tr>
     </thead>
     <tbody className={styles.tapeGroup}>
-      {rows.map((row) => <HolderRowView key={row.key} hidden={amountsHidden} row={row} columns={columns} />)}
+      {rows.map((row) => <HolderRowView decimals={decimals} observe={observe} balance={holders[row.rank - 1]!.balance} key={row.key} hidden={amountsHidden} row={row} columns={columns} />)}
     </tbody>
   </table>;
 }
@@ -90,23 +95,44 @@ function columnsAttribute({ entry, profit, thesis }: TapeColumns): string {
   return values + (thesis ? "-thesis" : "-quiet");
 }
 
-function HolderRowView({ row, columns, hidden }: Readonly<{ hidden: boolean; row: HolderRow; columns: TapeColumns }>) {
+function HolderRowView({ row, columns, hidden, observe, balance, decimals }: Readonly<{ balance: string; decimals?: number; observe?: (node: HTMLElement | null) => void; hidden: boolean; row: HolderRow; columns: TapeColumns }>) {
   const vested = useContext(VestedWallets);
-  return <tr className={clsx(styles.holderGrid, styles.tapeRow)}>
-    <td className={clsx(styles.cRank, styles.rank)}>{row.rank}</td>
+  const [open, setOpen] = useState(false);
+  return <tr ref={observe} data-stat={row.key} className={clsx(styles.holderGrid, styles.tapeRow)}>
+    <td className={clsx(styles.cRank, styles.rank)}>
+      <KitButton variant="text" size="lg" aria-expanded={open} aria-label={`Holder ${row.rank} details`} onClick={() => setOpen(!open)}>{row.rank} {open ? "−" : "+"}</KitButton>
+    </td>
     <td className={clsx(styles.cWho, styles.who)}><HolderName row={row} />
       {row.address && vested.has(row.address) && <span className={styles.vested} title="Receives locked tokens"><LockIcon /><span>Vested</span></span>}
     </td>
     <td className={clsx(styles.cShare, styles.num, styles.toEnd)}>{row.share ?? dash}</td>
     {/* A figure the read did not answer is a dash, never a zero: a holder whose value is unknown
         has not been measured at nothing. */}
-    <td className={clsx(styles.cValue, styles.num, styles.toEnd)}>{hidden ? HIDDEN_AMOUNT : row.value ?? dash}</td>
+    <td className={clsx(styles.cValue, styles.num, styles.toEnd)}><LiveFigureCue tradeId={balance} value={balance}>{hidden ? HIDDEN_AMOUNT : row.value ?? dash}</LiveFigureCue></td>
+    <HolderMetrics columns={columns} row={row} hidden={hidden} />
+    {open && <HolderDetails row={row} hidden={hidden} balance={balance} decimals={decimals} />}
+  </tr>;
+}
+
+function HolderMetrics({ columns, row, hidden }: Readonly<{ columns: TapeColumns; row: HolderRow; hidden: boolean }>) {
+  return <>
     {columns.entry ? <td className={clsx(styles.cEntry, styles.num, styles.toEnd, styles.second)}>{hidden ? HIDDEN_AMOUNT : row.averageEntry ?? <span title="Private or incomplete history" aria-label="Average market cap unavailable">—</span>}</td> : null}
     {columns.profit ? <td className={clsx(styles.cProfit, styles.num, styles.toEnd)} data-dir={hidden ? undefined : row.profit?.direction}>
       {hidden ? HIDDEN_AMOUNT : row.profit?.text ?? dash}
     </td> : null}
     {columns.thesis ? <td className={styles.cThesis}><HolderThesis row={row} /></td> : null}
-  </tr>;
+  </>;
+}
+
+function HolderDetails({ row, hidden, balance, decimals }: Readonly<{ row: HolderRow; hidden: boolean; balance: string; decimals?: number }>) {
+  const explorer = useWalletExplorer(row.address);
+  return <td className={styles.holderDetails}>
+      {!hidden && <span>Balance <strong>{decimals === undefined ? balance + " base units" : atomsGrouped(BigInt(balance), decimals)}</strong></span>}
+      {!hidden && row.averageEntry && <span>Avg MC <strong>{row.averageEntry}</strong></span>}
+      {!hidden && row.profit && <span>Profit <strong>{row.profit.text}</strong></span>}
+      {row.thesis && <HolderThesis row={row} />}
+      {explorer && <a href={explorer.url} target="_blank" rel="noopener noreferrer">{explorer.label} ↗</a>}
+    </td>;
 }
 
 const dash = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;

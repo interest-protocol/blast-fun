@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { readTheses } from "./theses-client";
 import { afterMore, afterRead, INITIAL_THESES, moreFocusIndex } from "./theses-model";
 import { ThesesView } from "./ThesesView";
@@ -26,12 +27,18 @@ export function ThesesBoard({
   const [reads, setReads] = useState(0);
   // The latest first-page read; an older answer, or a page of the list it replaced, is dropped.
   const generation = useRef(0);
+  const request = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const mine = ++generation.current;
-    void readTheses(launchId, null).then((answer) => {
-      if (mine === generation.current) setState((current) => afterRead(current, answer));
+    const controller = new AbortController();
+    request.current = controller;
+    void readTheses(launchId, null, { signal: controller.signal }).then((answer) => {
+      if (!controller.signal.aborted && mine === generation.current) setState((current) => afterRead(current, answer));
     });
+    return () => {
+      controller.abort();
+    };
   }, [launchId, reads]);
 
   const reread = () => setReads((count) => count + 1);
@@ -50,23 +57,28 @@ export function ThesesBoard({
     if (index !== null) posts[index]?.focus();
   }, [state]);
 
-  const more = async () => {
-    const section = state.section;
-    const cursor = section.status === "ready" || section.status === "stale" ? section.value.nextCursor : null;
-    if (!cursor) return;
+  const section = state.section;
+  const cursor = section.status === "ready" || section.status === "stale" ? section.value.nextCursor : null;
+  const more = async (manual: boolean) => {
+    const signal = request.current?.signal;
+    if (!cursor || state.loadingMore || signal?.aborted) return;
     const mine = generation.current;
-    focusAfterMore.current = { before: section.status === "ready" || section.status === "stale" ? section.value.items.length : 0, from: document.activeElement };
+    if (manual) focusAfterMore.current = { before: section.status === "ready" || section.status === "stale" ? section.value.items.length : 0, from: document.activeElement };
     setState((current) => ({ ...current, loadingMore: true, moreError: null }));
-    const answer = await readTheses(launchId, cursor);
+    const answer = await readTheses(launchId, cursor, { signal });
+    if (signal?.aborted) return;
     setState((current) => (mine === generation.current ? afterMore(current, answer) : { ...current, loadingMore: false }));
   };
 
+  const end = useEndReached(cursor && !state.loadingMore && !state.moreError ? () => void more(false) : null,
+    cursor ?? "", 160, "[data-activity-panel]");
   return (
     <>
-      <div ref={list}>
-        <ThesesView state={state} symbol={symbol} onMore={() => void more()} onRetry={reread} />
-      </div>
       {composer(reread)}
+      <div ref={list}>
+        <ThesesView state={state} symbol={symbol} onMore={() => void more(true)} onRetry={reread} />
+        {cursor && <div ref={end} aria-hidden="true" />}
+      </div>
     </>
   );
 }

@@ -211,9 +211,7 @@ test("compact style controls keep one chart and the trade cue above it", async (
     const plot = () => container.querySelector("[data-kline-plot]")!;
     const toggle = container.querySelector<HTMLButtonElement>('button[role="switch"]')!;
     const originalPlot = plot();
-    assert.equal(toggle.getAttribute("aria-checked"), "false", "a first visit leaves the candles clear");
-    await act(async () => toggle.click());
-    assert.equal(toggle.getAttribute("aria-checked"), "true");
+    assert.equal(toggle.getAttribute("aria-checked"), "true", "a first visit shows wallet clusters");
     await act(async () => toggle.click());
     assert.equal(toggle.getAttribute("aria-checked"), "false");
     assert.equal(dom.window.localStorage.getItem("blast.coin-chart.wallet-tags"), "hidden");
@@ -527,7 +525,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     const close = [...menu.querySelectorAll("button")].find(b => b.textContent === (phone ? "Done" : "Close"))!;
     await act(async () => close.click());
     await act(async () => traders.click());
-    const dev = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]'), "Dev switch");
+    const dev = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Developer"]'), "Dev switch");
     await render(false);
     assert.ok(traders.isConnected && dev.isConnected, "empty history keeps the Traders panel open");
     const panel = dev.closest('[role="dialog"]')!;
@@ -536,7 +534,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     await act(async () => dev.click());
     assert.equal(window.localStorage.getItem(preference), "hidden");
     for (const name of ["Smart Money", "Top Traders", "Large trades"]) {
-      assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
+      assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), name === "Large trades" ? "false" : "true", name);
     }
     const info = panel.querySelector<HTMLButtonElement>('[aria-label="Trader info"]')!;
     assert.doesNotMatch(panel.textContent ?? "", /Creator buys|Profitable|Top 10%|Avg buy/);
@@ -544,7 +542,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     assert.match(panel.textContent ?? "", /Creator buys and sells/);
     assert.equal(panel.querySelector('[role="switch"]'), null);
     await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
-    assert.equal(panel.querySelector('[aria-label="Dev"]')?.getAttribute("aria-checked"), "false");
+    assert.equal(panel.querySelector('[aria-label="Developer"]')?.getAttribute("aria-checked"), "false");
     const done = [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
     await act(async () => done.click());
     assert.equal(traders.getAttribute("aria-expanded"), "false");

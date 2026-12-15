@@ -27,3 +27,11 @@
 }
 .controls + button { flex-shrink: 0; }
 .controls .definition span { color: var(--ink-2); }
+
+.controls h3 { margin: 0 0 .25rem; font-size: .8125rem; color: var(--muted); font-weight: 600; }
+.controls h3:not(:first-child) { margin-block-start: 1rem; }
+.controls .choice { min-block-size: 2.75rem; }
+.controls .definition { gap: .25rem; line-height: 1.25rem; }
+.controls .summary { gap: .5rem; font-size: .8125rem; }
+.controls { max-block-size: min(60dvh, 30rem); }
+.info { min-inline-size: 2.75rem; }

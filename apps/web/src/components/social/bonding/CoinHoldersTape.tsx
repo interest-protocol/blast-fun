@@ -1,37 +1,52 @@
 "use client";
 
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { resolveDefaultSuiName } from "#web/lib/sui-address-input.ts";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
+import { useQueries, type Query } from "@tanstack/react-query";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
-import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
+import { holderKey, mergeHolderPages } from "./holder-pages.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { HolderResults } from "#web/components/blast-ui/blocks/coin/HolderResults.tsx";
 import { coinPanel } from "./coin-panel.tsx";
 
-// Reserve and fetch eight rows. Fetching the default fifty would move the rest of the page.
-const HOLDERS_SHOWN = 8;
+const BATCH = 50;
 
 export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coinType) {
   const client = useAppQueryClient();
-  // Whether the stream is actually live, not whether the flag is on: a dead stream must not
-  // slow this read to 60 s, which is how a page ends up showing numbers nobody is updating.
   const listening = useLiveListening();
-  const { data, isPending, isError } = useQuery({
-    queryKey: [...queryKeys.home.all, "coin-holders", coinType, HOLDERS_SHOWN, "avg_buy", "holder_wallet"],
-    queryFn: ({ signal }) => fetchCoinHolders(coinType, signal, { limit: HOLDERS_SHOWN, why: true, averageBuy: true, holderWallet: true }),
-    staleTime: PUBLIC_STALE_MS,
-    refetchInterval: marketPoll(listening),
-  }, client);
+  const [ranks, setRanks] = useState([0]);
+  const [visible, observe] = useRowsInView(true);
+  const pages = useQueries({ queries: ranks.map(afterRank => ({
+    queryKey: [...queryKeys.home.all, "coin-holders", coinType, BATCH, "avg_buy", "holder_wallet", afterRank],
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const page = await fetchCoinHolders(coinType, signal, { limit: BATCH, afterRank, why: true, averageBuy: true, holderWallet: true });
+      if (page.coin_type !== coinType) throw new Error("Holders unavailable");
+      return page;
+    },
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchInterval: (query: Query<Awaited<ReturnType<typeof fetchCoinHolders>>>) => {
+      const rows = query.state.data?.holders;
+      if (visible && rows?.length && !rows.some(row => visible.has(holderKey(row)))) return false;
+      return marketPoll(listening)(query);
+    },
+  })) }, client);
+  const first = pages[0]!;
+  const last = pages.at(-1)!;
+  const next = last.data?.next_rank;
+  const failed = pages.find(page => page.isError);
+  const holders = mergeHolderPages(pages);
   const supply = useContext(ChartMarketCapSupply);
-  // Only the visible eight holders. Use the same five-minute cache as the wallet switcher.
-  const wallets = (data?.holders ?? []).flatMap(row => {
-    if (row.actor.type === "address") return [row.actor.address];
-    return !isError && row.holder_wallet ? [row.holder_wallet] : [];
+  // Resolve only the wallets in view, sharing the wallet switcher's cache.
+  const wallets = holders.flatMap(row => {
+    const address = row.actor.type === "address" ? row.actor.address : !failed && row.holder_wallet;
+    return address && visible?.has(holderKey(row)) ? [address] : [];
   });
   const names = useQueries({ queries: wallets.map(address => ({
     queryKey: queryKeys.suiName(address),
@@ -46,5 +61,10 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
     const name = names[i]?.data;
     if (name) suiNames.set(wallet, name);
   });
-  return { data, isPending, isError, supply, suiNames };
+  return {
+    data: first.data && { ...first.data, holders }, isPending: first.isPending, isError: !!failed, supply, suiNames, observe,
+    retry: failed && (() => void failed.refetch()),
+    loadingMore: ranks.length > 1 && last.isPending,
+    next, more: next && next > ranks.at(-1)! && !failed ? () => setRanks(previous => previous.includes(next) ? previous : [...previous, next]) : undefined,
+  };
 });

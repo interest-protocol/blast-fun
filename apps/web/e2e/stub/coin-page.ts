@@ -24,7 +24,7 @@ const lifecycleOf = (coin: BoardCoin) => (coin.lane === "graduated" ? "migrated"
 /** The board coin a coin type or presale id names, or null when the stub does not carry it. */
 function coinByKey(request: RouteRequest, key: string): BoardCoin | null {
   for (const coin of request.live.board.coins.values()) {
-    if (coin.coinType === key || coin.presale?.presaleId === key) return coin;
+    if (coin.coinType === key || coin.presale?.presaleId === key || launchIdOf(coin.n) === key) return coin;
   }
   return null;
 }
@@ -59,8 +59,15 @@ function homeCoins(request: RouteRequest): Response {
 
 export const MISSING_LAUNCH_ID = "0x" + "e".repeat(64);
 
+function emptyTheses(request: RouteRequest): Response {
+  const launchId = request.url.searchParams.get("launchId");
+  const now = Date.now();
+  const provenance = { source: "replica", network: "mainnet", deployment: FIXTURE_DEPLOYMENT, checkpoint: 100, timestampMs: now - 1_000, observedAt: now, lagMs: 1_000 };
+  return json({ launchId, theses: { state: "available", data: { items: [], nextCursor: null }, provenance } });
+}
+
 export function coinPageRoutes(): Route[] {
-  return [{ method: "GET", path: "/api/social/home/coins", handle: homeCoins }, {
+  return [{ method: "GET", path: "/api/launchpad/theses", handle: emptyTheses }, { method: "GET", path: "/api/social/home/coins", handle: homeCoins }, {
     method: "GET", path: "/api/launchpad/coin-page/:key", async handle(request) {
       // Give a misplaced loading boundary time to commit a premature HTTP 200.
       const id = request.params.key;
@@ -75,17 +82,16 @@ export function coinPageRoutes(): Route[] {
       if (!coin) return json({ error: { code: "not_found", message: "No such coin." } }, 404);
       const launchId = launchIdOf(coin.n);
       const page = rewrite(coinScreenFixture(lifecycleOf(coin)), coinRewrites(coin));
-      return new Response(encodeCoinWire({
-        kind: "launch", coinType: coin.coinType, launchId,
-        transfer: {
-          read: { kind: "coin", page },
-          details: { tagline: `${coin.name} on the stub`, links: [], cover: null },
-          // The blast-infra origin the browser reads the plot, the tape and the holders through.
-          // Null here is what made the page say "Launch activity couldn't load": without an origin
-          // the slot is Unavailable by design, never empty.
-          browserMarket: { expected: { network: "mainnet", deployment: FIXTURE_DEPLOYMENT } }, explorer: null,
-        },
-      }), { headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
+      const transfer = {
+        read: { kind: "coin", page },
+        details: { tagline: `${coin.name} on the stub`, links: [], cover: null },
+        // The blast-infra origin the browser reads the plot, the tape and the holders through.
+        // Null here is what made the page say "Launch activity couldn't load": without an origin
+        // the slot is Unavailable by design, never empty.
+        browserMarket: { expected: { network: "mainnet", deployment: FIXTURE_DEPLOYMENT } }, explorer: null,
+      };
+      const response = id === launchId ? transfer : { kind: "launch", coinType: coin.coinType, launchId, transfer };
+      return new Response(encodeCoinWire(response), { headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
     },
   }];
 }

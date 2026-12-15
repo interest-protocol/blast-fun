@@ -32,18 +32,18 @@ test("each post shows its kind, stance, author, text, evidence, checked facts, t
   const words = text(html);
   assert.equal(html.match(/<article/g)?.length, 3);
   assert.equal(html.match(/<article[^>]*tabindex="-1"/g)?.length, 3, "each post can take focus after Show more");
-  assert.match(words, /Creator update Author 00000000…00a1/);
+  assert.match(words, /Author 00000000…00a1 Creator update/);
   assert.match(words, /Liquidity plan published; migration target unchanged\./);
   assert.match(words, /Creator update: the creator's own claim\. Blast does not review or endorse it\./);
   assert.match(words, /Creator Posted from the launch creator’s wallet\. Checked 1 Oct ’26 ?\./);
   assert.match(words, /Holding Held ALPHA when checked on 1 Oct ’26 ?\./);
-  assert.match(words, /Community thesis Neutral Author 00000000…00c3/);
+  assert.match(words, /Author 00000000…00c3 Neutral/);
   assert.match(words, /Community thesis: the author's own claim\. Blast does not review or endorse it\./);
-  assert.match(words, /Posted 1 Oct ’26 · revised 1 Oct ’26/);
+  assert.match(words, /Revised 1 Oct ’26/);
   assert.doesNotMatch(words, /[Cc]heckpoint|5d2f2a/);
   assert.match(html, /<a href="https:\/\/example\.com\/alpha-plan" rel="nofollow noopener noreferrer ugc" target="_blank" referrerPolicy="no-referrer">example\.com\/alpha-plan<\/a>/);
   assert.match(html, /white-space|class="body"/, "the body keeps its line breaks as text");
-  assert.match(words, /Show more thesis/);
+  assert.match(words, /Show more theses/);
   assert.doesNotMatch(words, /Source Network Sui mainnet/);
 });
 
@@ -68,7 +68,7 @@ test("no score, summary, profit, copy trading or chat appears anywhere", () => {
 test("loading, empty, stale and unavailable theses say so in words; a failed page keeps the posts", () => {
   assert.match(text(render(INITIAL_THESES)), /Loading Fetching thesis…/);
   const empty = afterRead(INITIAL_THESES, { launchId: FIXTURE_LAUNCH_ALPHA, theses: { state: "empty", provenance: PROVENANCE } });
-  assert.match(text(render(empty)), /Empty No thesis on this launch yet\. Post the first one below\./);
+  assert.match(text(render(empty)), /Empty No thesis on this launch yet\./);
   const unavailable = afterRead(INITIAL_THESES, null);
   assert.match(text(render(unavailable)), /Unavailable Thesis couldn’t load\. Try again/);
   const stale = afterRead(stateOf([DUPLICATE]), { launchId: FIXTURE_LAUNCH_ALPHA, theses: { state: "unavailable", reason: "replica-unavailable" } });
@@ -83,7 +83,7 @@ test("loading, empty, stale and unavailable theses say so in words; a failed pag
 
 function form(overrides: Partial<Parameters<typeof ComposerForm>[0]> = {}) {
   return renderToStaticMarkup(
-    <ComposerForm
+    <ComposerForm embedded
       draft={EMPTY_DRAFT}
       creator signer="wallet"
       pending={null}
@@ -101,10 +101,10 @@ test("the composer labels every field with its limit and uses only the active si
   const words = text(html);
   assert.match(html, /<select[^>]*id="[^"]+"/);
   assert.match(words, /Post type Community thesis Creator thesis Creator update/);
-  assert.match(html, /<fieldset[^>]*><legend[^>]*>Stance<\/legend>/);
-  assert.equal(html.match(/type="radio"/g)?.length, 3);
+  assert.match(html, /aria-label="Stance"/);
+  assert.equal(html.match(/role="radio"/g)?.length, 3);
   assert.match(words, /Thesis 0 \/ 1,000/);
-  assert.match(words, /Evidence links https only, up to 3, separated by spaces or lines/);
+  assert.match(words, /Add evidence link \(0\/3\)/);
   assert.match(words, /Disclosure \(optional\) 0 \/ 280/);
   assert.match(words, /Share the wallet I post with and whether it held this coin when Blast checked\./);
   assert.match(words, /Post thesis/);
@@ -113,7 +113,7 @@ test("the composer labels every field with its limit and uses only the active si
 });
 
 test("a creator update needs no stance; problems, progress and the result are announced", () => {
-  assert.match(text(form({ draft: { ...EMPTY_DRAFT, kind: "creator_update" } })), /Stance \(optional for a creator update\)/);
+  assert.match(form({ draft: { ...EMPTY_DRAFT, kind: "creator_update" } }), /Stance \(optional for a creator update\)/);
   const blocked = form({ problems: ["Choose a stance: Bullish, Bearish or Neutral."] });
   assert.match(blocked, /role="alert"[^>]*>.*Choose a stance/s);
   const posting = form({ pending: "wallet" });
@@ -127,4 +127,14 @@ test("a creator update needs no stance; problems, progress and the result are an
   const declined = form({ result: { tone: "cancelled", message: "Signing in was cancelled. Nothing was posted." } });
   assert.match(declined, /role="status"[^>]*data-tone="cancelled"[^>]*>Signing in was cancelled/);
   assert.doesNotMatch(declined, /role="alert"/, "a cancel is calm");
+});
+
+test("the collapsed composer exposes no fields and validates each evidence URL in the editor", () => {
+  const html = renderToStaticMarkup(<ComposerForm draft={EMPTY_DRAFT} symbol="ALPHA" signer="wallet" creator={false} problems={[]}
+    pending={null} result={null} onChange={() => {}} onPost={() => {}} />);
+  assert.match(text(html), /thesis on \$ALPHA/);
+  assert.doesNotMatch(html, /<textarea/);
+  const links = form({ draft: { ...EMPTY_DRAFT, links: "https://example.com\nhttp://unsafe.test" } });
+  assert.equal(links.match(/type="url"/g)?.length, 2);
+  assert.equal(links.match(/aria-invalid="true"/g)?.length, 1);
 });

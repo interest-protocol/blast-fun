@@ -22,7 +22,7 @@ export const END_REACHED_MARGIN_PX = 240;
  * A new page position re-arms the observer even if the end stays in view, and each position only
  * asks once. Lists that can restart at the same row count include their refresh generation.
  */
-export function useEndReached(grow: (() => void) | null, position: number | string, marginPx: number = END_REACHED_MARGIN_PX) {
+export function useEndReached(grow: (() => void) | null, position: number | string, marginPx: number = END_REACHED_MARGIN_PX, rootSelector?: string) {
   const [end, setEnd] = useState<HTMLElement | null>(null);
   const latest = useRef(grow);
   const grewAt = useRef<number | string | null>(null);
@@ -36,12 +36,12 @@ export function useEndReached(grow: (() => void) | null, position: number | stri
       if (!active || grewAt.current === position || !entries.some((entry) => entry.isIntersecting)) return;
       grewAt.current = position;
       latest.current?.();
-    }, { rootMargin: `${marginPx}px 0px` });
+    }, { root: rootSelector ? end.closest(rootSelector) : null, rootMargin: `${marginPx}px 0px` });
     observer.observe(end);
     return () => {
       active = false;
       observer.disconnect();
     };
-  }, [end, asking, position, marginPx]);
+  }, [end, asking, position, marginPx, rootSelector]);
   return useCallback((node: HTMLElement | null) => setEnd(node), []);
 }

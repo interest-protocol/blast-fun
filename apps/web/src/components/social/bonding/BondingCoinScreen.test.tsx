@@ -552,14 +552,10 @@ test("Theses is not mounted until it is asked for, and the other two are", () =>
   assert.equal(drawn[3]!.text, "", "Theses is an empty panel until selected");
 });
 
-/*
- * Measured on the real card: the skeleton stood 448px, eight holders made it 540px and a coin with
- * four made it 269px, so it moved twice on every visit and by a different amount per coin. The
- * phone used to drop the reserve, which is where it was needed most. Jose ruled it directly:
- * reserve unconditionally, an empty band is fine.
- */
-test("every panel reserves its height, at every width", () => {
-  for (const panel of panels(render(coinScreenFixture()))) assert.equal(panel.reserved, true);
+test("activity panels are focusable and have no fixed row reserve", () => {
+  const doc = render(coinScreenFixture());
+  for (const panel of panels(doc)) assert.equal(panel.reserved, false);
+  assert.equal(doc.querySelectorAll('[data-activity-panel][tabindex="0"]').length, 5);
 });
 
 /*
@@ -578,10 +574,11 @@ test("a trade permalink opens Trades, and without one Holders still leads", () =
 });
 
 test("details offer supply, lifecycle, fees and metadata on both sides of graduation", () => {
-  for (const page of [coinScreenFixture("live"), coinScreenFixture()]) {
-    const doc = render(page);
+  for (const graduated of [false, true]) {
+    const doc = render(graduated ? coinScreenFixture() : coinScreenFixture("live"));
+    if (graduated) assert.ok(doc.querySelector('section[aria-label="Launch history"]'));
     const tabs = doc.querySelectorAll('[role="tablist"][aria-label="Coin details"] [role="tab"]');
-    assert.deepEqual(Array.from(tabs, tab => tab.textContent), ["Supply", "Curve", "Fees"]);
+    assert.deepEqual(Array.from(tabs, tab => tab.textContent), graduated ? ["Supply", "Fees"] : ["Supply", "Curve", "Fees"]);
     for (const tab of tabs) {
       const panel = doc.getElementById(tab.getAttribute("aria-controls")!);
       assert.equal(panel?.getAttribute("aria-labelledby"), tab.id);

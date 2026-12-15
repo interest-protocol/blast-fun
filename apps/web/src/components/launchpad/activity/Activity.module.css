@@ -249,10 +249,10 @@
 .tradeViewport .tradeRow .tradeSummary {
   grid-area: 1 / 1 / 2 / -2;
   grid-template-columns: subgrid;
-  min-block-size: 3.5rem;
-  font-size: .9375rem;
+  min-block-size: 3rem;
+  font-size: .875rem;
 }
-.tradeSummary .tradeValue { grid-column: 4; font-weight: 650; white-space: normal; overflow-wrap: anywhere; }
+.tradeSummary .tradeValue { grid-column: 4; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tradeSummary:focus-visible { outline-offset: -.125rem; }
 /* Let the row surface extend into the gutter without moving any column. */
 .tradeViewport[data-market-table] .tradeRow .tradeSummary::before { content: none; }
@@ -268,7 +268,13 @@
   .tradeViewport[data-market-table] .tradeRow:has(.tradeSummary[aria-expanded="false"]:hover) { background: var(--control-hover); }
 }
 .tradeCounts { display: none; }
+.historyEnd { min-block-size: .25rem; text-align: center; }
+.newTrades { position: absolute; inset-block-start: 100%; justify-self: center; z-index: 1; }
 .tradeColumns {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--card);
   color: var(--muted);
   font-size: .8125rem;
 }
@@ -309,6 +315,7 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   max-inline-size: 100%;
 }
 .tradeIdentity .traderFace { flex: none; }
+@container (min-width: 33rem) { .tradeIdentity { justify-self: stretch; } }
 .tradeWallet { display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: start; align-items: center; min-inline-size: 0; gap: .25rem; }
 .tradeWallet .traderCopy { justify-self: start; text-align: start; color: inherit; flex-direction: row-reverse; }
 .traderCopy > span:last-child { min-inline-size: 0; }
@@ -380,21 +387,15 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   .tradeCounts::after { content: ""; inline-size: .1875rem; block-size: .1875rem; border-radius: 50%; background: var(--muted); }
   .tradeColumns .tradeFilter { min-block-size: 44px; margin-inline-start: auto; gap: .5rem; }
   .tradeViewport[data-market-table] .tradeRow {
-    grid-template-columns: 44px 2.25rem minmax(0, 1fr) minmax(4rem, max-content) 1.5rem 44px;
-    grid-template-rows: minmax(2.375rem, auto) minmax(1.75rem, auto) auto;
+    grid-template-columns: 44px minmax(0, 1fr) 44px minmax(4rem, max-content) 1.25rem 44px;
+    grid-template-rows: 1.75rem 1.75rem auto;
     column-gap: 0;
     padding-inline: .25rem;
   }
-  /* Leave ::before for the incoming trade tint and absolute positioning for the outgoing row. */
-  .tradeViewport[data-market-table] .tradeRow:not([data-leaving]) { position: relative; }
-  .tradeViewport[data-market-table] .tradeRow::after {
-    content: "";
-    position: absolute;
-    inset: 0 .875rem auto;
-    block-size: 1px;
-    background: var(--hair);
-    pointer-events: none;
+  .tradeViewport[data-market-table] .tradeRow:not(:has(> a:not(.tradeAge))) {
+    grid-template-columns: 44px minmax(0, 1fr) 44px minmax(4rem, max-content) 1.25rem 0;
   }
+  .tradeViewport[data-market-table] .tradeRow:not([data-leaving]) { position: relative; }
   .tradeViewport .tradeRow .tradeSummary {
     grid-area: 1 / 1 / 3 / -2;
     grid-template-rows: subgrid;
@@ -402,18 +403,15 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
     align-self: stretch;
     gap: 0;
   }
-  .tradeRow:has(.tradeSummary[aria-expanded="true"]) + .tradeRow::after { display: none; }
-  .tradeSummary b[data-side] { grid-area: 2 / 2; align-self: start; font-size: .8125rem; line-height: 1.25rem; }
-  .tradeSummary .tradeValue { grid-area: 1 / 4 / 3 / 5; max-inline-size: 6rem; }
+  .tradeSummary b[data-side] { grid-area: 1 / 4; align-self: end; text-align: end; font-size: .8125rem; }
+  .tradeSummary .tradeValue { grid-area: 2 / 4; align-self: start; max-inline-size: 7rem; }
   .tradeSummary [data-ui-chevron] { grid-area: 1 / 5 / 3 / 6; justify-self: end; }
-  .tradeAge { grid-area: 2 / 3; align-self: start; align-items: start; min-block-size: 1.75rem; line-height: 1.25rem; }
-  .tradeRow:has(a.tradeAge) :is(.tradeAge, b[data-side]) { padding-block-start: .25rem; }
+  .tradeAge { grid-area: 1 / 3 / 3 / 4; justify-content: center; }
   span.tradeAge { pointer-events: none; }
   .tradeIdentity { display: contents; }
   .tradeIdentity .traderFace, .tradeIdentity .defaultAvatar { grid-area: 1 / 1 / 3 / 2; justify-self: center; }
-  .tradeWallet { grid-area: 1 / 2 / 2 / 4; align-self: end; padding-inline-end: .375rem; }
-  .tradeWallet .traderCopy { font-size: .875rem; }
-  .tradeWallet .traderCopy > span, .tradeWallet .tradeBadges { position: relative; top: .25rem; }
+  .tradeWallet { grid-area: 1 / 2 / 3 / 3; }
+  .tradeWallet .traderCopy { font-size: .8125rem; }
   .tradeWallet .walletIcons > :not(:first-child) { display: none; }
   .tradeViewport[data-market-table] .tradeRow > a:not(.tradeAge) { grid-row: 1 / 3; }
   .tradeViewport[data-market-table] .tradeRow .traderFace,
@@ -426,29 +424,24 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   .reveal { grid-row: 3; }
   .tradeRow .receipt { padding-inline: .5rem; }
 }
-@container (width < 22rem) {
-  .tradeWallet .traderCopy { font-size: .8125rem; }
-  /* Show just the ellipsis and last four characters when a second truncation would obscure the wallet. */
+@container (width < 23rem) {
   .tradeWallet[data-wallet-only] .traderCopy > span:last-child > span {
     direction: rtl;
     unicode-bidi: isolate;
     font-family: var(--mono, monospace);
-    max-inline-size: 5ch;
+    max-inline-size: 6ch;
     text-overflow: clip;
   }
-}
-@container (width < 18rem) {
-  .tradeViewport[data-market-table] .tradeRow {
-    grid-template-columns: 44px 2.25rem minmax(0, 1fr) 1.5rem 44px;
-    grid-template-rows: minmax(2.375rem, auto) minmax(1.75rem, auto) auto auto;
-  }
-  .tradeWallet { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .tradeViewport .tradeRow .tradeSummary { grid-row: 1 / 4; }
-  .tradeSummary [data-ui-chevron] { grid-area: 1 / 4 / 3 / 5; }
-  .tradeSummary .tradeValue { grid-area: 3 / 1 / 4 / -1; max-inline-size: none; padding-block-end: .5rem; }
-  .reveal { grid-row: 4; }
   .execution > div { flex-wrap: wrap; }
+}
+@container (width < 19rem) {
+  .tradeIdentity .traderFace, .tradeIdentity .defaultAvatar { display: none; }
+  .tradeWallet { grid-column: 1 / 3; }
+  .tradeWallet .tradeBadges { display: none; }
+  .tradeSummary .tradeValue { font-size: .8125rem; }
 }
 @container (width < 13rem) {
   .tradeCounts { display: none; }
 }
+
+.connection { display: block; color: var(--muted); font-size: .75rem; padding-block: .25rem; }

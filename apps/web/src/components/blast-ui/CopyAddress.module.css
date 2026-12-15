@@ -1,7 +1,7 @@
 .control {
   min-inline-size: 0;
   max-inline-size: 100%;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   text-align: start;
 }
 
@@ -16,20 +16,33 @@
  * at equal specificity the last sheet Next happens to order would win (the 2026-12-08 incident).
  */
 .control.inline {
-  --control-height: 1.25rem;
-  --control-pad-block: 0;
-  --control-pad-start: 0;
-  --control-pad-end: 0;
+  --control-height: 2rem;
+  --control-pad-block: .25rem;
+  --control-pad-start: .5rem;
+  --control-pad-end: .5rem;
   --control-surface: transparent;
   --control-shadow: none;
   --control-gap: 0.25rem;
   font: inherit;
-  text-align: end;
-  min-block-size: 1.25rem !important;
-  max-block-size: 1.25rem !important;
+  text-align: start;
+  border-radius: var(--rd-m) !important;
+  margin-inline: -.25rem;
+  transition: background-color 140ms ease-out;
+  min-block-size: 2rem !important;
+  max-block-size: 2rem !important;
 }
 
-@media (pointer: coarse) {
+.control.inline > span:last-of-type { min-inline-size: 0; }
+.control.inline > span:last-of-type > span { overflow: hidden; text-overflow: ellipsis; }
+.control.inline:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+@media (hover: hover) {
+  .control.inline:hover { background: var(--control-hover); }
+}
+.control.inline:active { background: var(--track); transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .control.inline { transition: none; }
+}
+@media (pointer: coarse), (max-width: 760px) {
   /* A finger gets the kit's real 44px floor. Growing a hit area out of flow was the other option and
      it does not survive a line wedged between two buttons, so the layout reserves this height. */
   .control.inline { min-block-size: 2.75rem !important; max-block-size: 2.75rem !important; }

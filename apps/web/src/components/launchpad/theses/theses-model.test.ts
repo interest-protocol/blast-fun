@@ -68,7 +68,7 @@ test("an evidence link is shown only as an https link without credentials, by it
 test("pages load newest first; a failed refresh keeps the shown theses Stale and a failed page keeps them all", () => {
   const ready = afterRead(INITIAL_THESES, served([UPDATE, DUPLICATE], "token-2"));
   assert.equal(ready.section.status, "ready");
-  const more = afterMore({ ...ready, loadingMore: true }, served([REVISED]));
+  const more = afterMore({ ...ready, loadingMore: true }, served([DUPLICATE, REVISED]));
   assert.ok(more.section.status === "ready");
   assert.deepEqual(more.section.value.items.map((post) => post.id), [UPDATE.id, DUPLICATE.id, REVISED.id]);
   assert.equal(more.section.value.nextCursor, null);

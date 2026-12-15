@@ -121,6 +121,15 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 | --- | --- | --- |
 | `coin-type-tag` | Copy a coin address | both |
 
+### CopyAddress
+
+[CopyAddress.tsx](CopyAddress.tsx) · examples [CopyAddress.example.tsx](CopyAddress.example.tsx) · `/dev/ui#CopyAddress`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `copy-wallet` | Wallet address | both |
+| `copy-token` | Coin type | both |
+
 ### Disclosure
 
 [Disclosure.tsx](Disclosure.tsx) · examples [Disclosure.example.tsx](Disclosure.example.tsx) · `/dev/ui#Disclosure`

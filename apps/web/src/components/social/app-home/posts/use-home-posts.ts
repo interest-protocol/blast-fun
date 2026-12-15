@@ -37,7 +37,7 @@ import { statKey } from "../app-home-live";
 import { LAUNCHES_WINDOW, type QuickPay } from "../app-home-model";
 import { homeCoinView, listStandouts } from "../home-coin-view";
 import { rowBuy } from "../phone-home-model";
-import { useEndReached } from "../use-end-reached";
+import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { useQuickBuyState, type HomeController } from "../use-home-controller";
 import type { HomeTradeHistory } from "../use-home-board";
 import { useRowFigures } from "../use-home-rows";

@@ -1,3 +1,6 @@
+import { useCallback } from "react";
+import { HistoryTarget } from "./history-target.ts";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import Link from "next/link";
@@ -10,8 +13,11 @@ import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx"
 import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { ActivityAmount, CompactTradeList, CompactTradeRow, Transaction, useTradeInspector, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
 import { WalletAddress } from "./WalletAddress";
-import { recentTrades } from "./recent-trades";
-import { dustQuoteUsd, isTradeUnderDollar, tradeFloor, type SmallTradeFilter } from "./small-trades";
+import { createPortal } from "react-dom";
+import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
+import { useEndReached } from "#web/lib/use-end-reached.ts";
+import { compactTradeValue } from "./trade-value.ts";
+import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
 import { recordedTradeUsd } from "../chart/last-trade-usd";
 import { usePublishWalletSellReturns } from "./wallet-trades";
 import { useTraderProfiles } from "./trader-profiles";
@@ -65,7 +71,14 @@ export type TradeQuoteUnits = Pick<ActivityUnits, "quoteType" | "quoteSymbol" | 
 
 export type ActivityPending = "refresh" | "more-activity" | null;
 
+const connection = {
+  connecting: "Connecting…", live: "Live", stale: "Updates delayed", recovering: "Catching up…",
+  reconnecting: "Reconnecting…", paused: "Updates paused", unavailable: "Stream offline · Checking periodically",
+  over_budget: "Checking periodically",
+};
+
 export type ActivityViewProps = Readonly<{
+  status?: keyof typeof connection;
   compact?: boolean;
   confirmedActivity?: ListState<ActivityRow>;
   launchId: string;
@@ -81,7 +94,6 @@ export type ActivityViewProps = Readonly<{
   onRefresh: () => void;
   onMoreActivity: () => void;
   onShowNewerActivity: () => void;
-  onHistoryOpen?: (open: boolean) => void;
   onWindow: (window: WindowName) => void;
   /** The "Hide trades under $1" switch, when the feed behind the list acts on it; else the list keeps its own. */
   smallTradeFilter?: SmallTradeFilter;
@@ -403,7 +415,15 @@ function LaunchActivity({ props, eventsOnly = false }: Readonly<{ props: Activit
  * completed activity, including exchange trades after graduation.
  */
 export function ActivityView(props: ActivityViewProps): ReactNode {
-  if (props.compact && !props.anchor) return <CompactTrades props={props} />;
+  if (props.compact) {
+    if (!props.anchor) return <CompactTrades props={props} />;
+    const display = listDisplay(props.activity);
+    return <>
+      <LaunchActivity props={props} />
+      {(display.kind === "unavailable" || (display.kind === "rows" && display.stale)) &&
+        <KitButton variant="line" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Refresh activity</KitButton>}
+    </>;
+  }
   const { flow, window, units, pending } = props;
   return (
     <div className={styles.activity}>
@@ -432,85 +452,55 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
 }
 
 /** Trades use the same paged feed; lifecycle records remain in the detailed ledger. */
+function useTradePaging(props: ActivityViewProps, cursor: string | null | undefined, failed: boolean) {
+  const holdTape = props.tape?.hold;
+  const [reading, setReading] = useState(false);
+  const load = props.onMoreActivity;
+  const hold = useCallback((active: boolean) => {
+    setReading(active);
+    holdTape?.(active);
+  }, [holdTape]);
+  const end = useEndReached(cursor && !reading && !failed && !props.pending ? load : null, cursor ?? "", 160, "[data-activity-panel]");
+  return { hold, end, load };
+}
+
 function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
-  const [expanded, setExpanded] = useState(false);
   const filter = useState(true);
+  const hydrated = useHydrated();
+  const target = useContext(HistoryTarget);
   const display = listDisplay(props.activity);
+  const page = display.kind === "rows" ? display : null;
   const tape = props.tape;
+  const cursor = page?.view.next;
+  const failed = !!props.activity.moreFailed;
+  const { hold, end, load } = useTradePaging(props, cursor, failed);
   if (!tape?.recent.rows.length) {
     if (display.kind === "loading") return <SkeletonText>Reading trades</SkeletonText>;
     if (display.kind === "unavailable") return <EmptyState title="Trades couldn’t load" role="alert" action={<KitButton size="sm" onClick={props.onRefresh}>Try again</KitButton>} />;
   }
-  return <>
-    <TradeRows props={props} expanded={expanded} expand={() => setExpanded(true)} filter={props.smallTradeFilter ?? filter} />
-  </>;
-}
-
-function TradeExtras({ props, expanded, children }: Readonly<{ props: ActivityViewProps; expanded: boolean; children: ReactNode }>) {
-  const [mode, setMode] = useState<"Events" | "Flow" | null>(null);
-  return <>
-    <div className={styles.tradeExtras}>
-      {children}
-      {(["Events", "Flow"] as const).map(item =>
-        <KitButton key={item} size="sm" variant="text" aria-expanded={mode === item} onClick={() => {
-          const next = item === mode ? null : item;
-          setMode(next);
-          props.onHistoryOpen?.(next !== null || expanded);
-        }}>{item}</KitButton>)}
-      {mode && <KitButton variant="text" size="sm" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Refresh</KitButton>}
-    </div>
-    {mode === "Events" && <LaunchActivity props={props} eventsOnly />}
-    {mode === "Flow" && <DataState state={sectionOf(flowDisplay(props.flow))} subject="flow" loading="Loading trade flow…" recovery="Refresh to try again.">
-      {view => <FlowSummary view={view} window={props.window} units={props.units} onWindow={props.onWindow} />}
-    </DataState>}
-  </>;
-}
-
-function TradeRows({ props, expanded, expand, filter }: Readonly<{
-  props: ActivityViewProps; expanded: boolean; expand: () => void; filter: SmallTradeFilter;
-}>) {
-  const [revision, resetList] = useState(0);
-  const display = listDisplay(props.activity);
-  const page = display.kind === "rows" ? display : null;
-  const tape = props.tape;
-  const available = page?.view.rows.filter(isActivityTrade);
-  const recent = tape?.recent.rows ?? recentTrades(page?.view.rows ?? []);
-  const rows = expanded && available ? available : recent;
+  const rows = page?.view.rows.filter(isActivityTrade) ?? tape?.recent.rows ?? [];
   const profileSource = props.confirmedActivity ? { launchId: props.launchId, activity: props.confirmedActivity } : undefined;
-  function showOlder() {
-    resetList(n => n + 1);
-    expand();
-    props.onHistoryOpen?.(true);
-  }
   return <>
-    {page?.stale ? <p className={styles.note} role="status">Trade updates delayed.</p> : null}
-    {props.activity.newer ? <Newer subject="trades" onShow={() => {
-      resetList(n => n + 1);
-      props.onShowNewerActivity();
-    }} /> : null}
-    <TradeList key={`${props.launchId}-${revision}`} launchId={props.launchId} rows={rows} availableRows={available}
-      units={props.units} explorer={props.explorer} profileSource={profileSource} next={page?.view.next ?? null}
-      entering={tape?.recent.entering} leaving={tape?.recent.leaving} slide={!expanded && tape?.recent.slide} hold={tape?.hold} filter={filter} />
-    <TradeExtras props={props} expanded={expanded}>
-      {page && <TradePages props={props} view={page.view} expanded={expanded} expand={showOlder} filtered={filter[0]} recent={recent.length} />}
-    </TradeExtras>
+    <TradeStatus props={props} stale={!!page?.stale} />
+    <TradeList launchId={props.launchId} rows={rows}
+      units={props.units} explorer={props.explorer} profileSource={profileSource} next={cursor ?? null}
+      entering={tape?.recent.entering} slide={tape?.recent.slide} hold={hold} filter={props.smallTradeFilter ?? filter} />
+    {cursor && <div ref={end} className={styles.historyEnd}>
+      {failed ? <KitButton variant="text" onClick={load} disabled={!!props.pending}>Retry older trades</KitButton>
+        : props.pending === "more-activity" && <LoadingIndicator label="Loading trades" />}
+    </div>}
+    {hydrated && target && createPortal(<Disclosure title="Protocol events & rewards">
+      <LaunchActivity props={props} eventsOnly />
+    </Disclosure>, target)}
   </>;
 }
 
-function TradePages({ props, view, expanded, expand, filtered, recent }: Readonly<{
-  props: ActivityViewProps; view: ListView<ActivityRow>; expanded: boolean; expand: () => void; filtered: boolean; recent: number;
-}>) {
-  const currency = useCoinPriceCurrency();
-  const floor = tradeFloor(filtered);
-  const quoteUsd = dustQuoteUsd(props.units.quoteType, currency, props.units.quoteUsd);
-  const eligible = view.rows.filter(row => isActivityTrade(row) && !isTradeUnderDollar({
-    usd: recordedTradeUsd(row.volumeUsd), quote: row.amounts.quote, decimals: props.units.quoteDecimals, quoteUsd,
-  }, floor));
-  if (!expanded && eligible.length > recent) {
-    return <KitButton variant="text" size="sm" onClick={expand}>Show more</KitButton>;
-  }
-  return <More view={view} failed={props.activity.moreFailed} pending={props.pending === "more-activity"} subject="trades"
-    onMore={() => { expand(); props.onMoreActivity(); }} />;
+function TradeStatus({ props, stale }: Readonly<{ props: ActivityViewProps; stale: boolean }>) {
+  return <>
+    {props.status && !stale && <span role="status" className={props.status === "live" ? "sr-only" : styles.connection}>{connection[props.status]}</span>}
+    {stale && <p className={styles.note} role="status">Trade updates delayed. <KitButton size="sm" onClick={props.onRefresh}>Retry</KitButton></p>}
+    {props.activity.newer && <Newer subject="trades" onShow={props.onShowNewerActivity} />}
+  </>;
 }
 
 type TradeListProps = Readonly<{
@@ -573,7 +563,7 @@ function executionFigures(row: ActivityRow, units: ActivityUnits, supply: Market
   const cap = usd && amount?.n && circulating?.n
     ? divideExact(multiplyExact(exactDecimal(usd)!, circulating), amount) : null;
   return {
-    value: usd ? readableUsd(usd) : paid ? `${exactText(paid)} ${units.quoteSymbol}` : "—",
+    value: usd ? readableUsd(usd) : paid ? compactTradeValue(paid, units.quoteSymbol) : "—",
     cap: cap ? readableUsd(exactText(cap)) : null,
   };
 }

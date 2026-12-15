@@ -58,7 +58,8 @@ export function afterMore(state: ThesesState, answer: ThesesAnswer): ThesesState
   }
   const next = page.state === "empty" ? { items: [], nextCursor: null } : page.data;
   return {
-    section: { ...section, value: { items: [...section.value.items, ...next.items], nextCursor: next.nextCursor } },
+    section: { ...section, value: { items: [...new Map([...section.value.items, ...next.items].map(post => [post.id, post])).values()],
+      nextCursor: next.nextCursor === section.value.nextCursor ? null : next.nextCursor } },
     loadingMore: false,
     moreError: null,
   };

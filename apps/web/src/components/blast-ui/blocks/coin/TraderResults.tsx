@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import type { RefObject } from "react";
 import Link from "next/link";
 import { EmptyState } from "../../EmptyState.tsx";
 import { ChartLineIcon } from "../../Icons.tsx";
@@ -52,7 +52,6 @@ export function TraderPanel({ data, pending, fetching, message, retry }: Readonl
 
 export function TraderResults({ data, hidden }: Readonly<{ data: Insights; hidden: boolean }>) {
   const traders = data.public_traders;
-  const [count, setCount] = useState(7);
   if (!traders) return null;
   if (!traders.length) return <EmptyState icon={<ChartLineIcon />} title="No ranked traders yet">
     Rankings include public traders with a complete trade history and at least $1 bought.
@@ -63,9 +62,8 @@ export function TraderResults({ data, hidden }: Readonly<{ data: Insights; hidde
         <span>#</span><span>Trader</span><span>Bought</span><span>Sold</span><span>Holding</span><span>Profit</span>
       </div>
       <ol aria-label="Ranked by total profit">
-        {traders.slice(0, count).map((trader, i) => <TraderRow key={trader.actor.callsign} trader={trader} rank={i + 1} hidden={hidden} />)}
+        {traders.map((trader, i) => <TraderRow key={trader.actor.callsign} trader={trader} rank={i + 1} hidden={hidden} />)}
       </ol>
-      {traders.length > count && <KitButton variant="text" size="lg" onClick={() => setCount(n => n + 8)}>Show more</KitButton>}
     </>
     <p className={styles.coverage}>Public traders · Fully tracked · $1+ bought</p>
   </div>;
@@ -91,7 +89,7 @@ function TraderRow({ trader, rank, hidden }: Readonly<{ trader: Trader; rank: nu
       <span className={styles.person}>
         <span className={styles.avatar}><AvatarBall name={actor.callsign} src={actor.avatar_url} tone={buyerTone(actor.callsign)} size="xs" decorative /></span>
         <span className={styles.name} title={actor.callsign}>{actor.callsign}</span>
-        <span className={styles.summary}>Put in {amount(trader.bought_usd)} · holds {amount(trader.holding_usd)}</span>
+        <span className={styles.summary}>Bought {amount(trader.bought_usd)} · Sold {amount(trader.sold_usd)} · Holds {amount(trader.holding_usd)}</span>
       </span>
       <span className={styles.amount}><span className="sr">Bought </span>{amount(trader.bought_usd)}</span>
       <span className={styles.amount}><span className="sr">Sold </span>{amount(trader.sold_usd)}</span>

@@ -14,7 +14,7 @@ import { ComposerForm } from "./ComposerForm";
 import { postThesis } from "./post-flow";
 import { EMPTY_DRAFT, type ComposerDraft, type ComposerResult } from "./theses-model";
 
-type Props = Readonly<{ launchId: string; onPublished: () => void }>;
+type Props = Readonly<{ symbol?: string | null; launchId: string; onPublished: () => void }>;
 
 export function ThesisComposer(props: Props) {
   const viewer = useSocialViewer();
@@ -37,7 +37,7 @@ export function ThesisComposer(props: Props) {
     {...props} address={wallet.address} signer={wallet.signer} creator={creator} />;
 }
 
-function ActiveComposer({ launchId, onPublished, address, signer: activeSigner, creator }: Props & Readonly<{
+function ActiveComposer({ launchId, symbol, onPublished, address, signer: activeSigner, creator }: Props & Readonly<{
   address: string; signer: SignerKind; creator: boolean;
 }>) {
   const capture = useCaptureViewerScope();
@@ -81,12 +81,15 @@ function ActiveComposer({ launchId, onPublished, address, signer: activeSigner, 
 
   const change = (next: ComposerDraft) => {
     setDraft(next);
+    setProblems([]);
+    setResult(null);
     setAttempt(null);
   };
 
   const failed = attempt?.failed ?? null;
   return (
     <ComposerForm
+      symbol={symbol}
       draft={draft}
       signer={activeSigner}
       creator={creator}

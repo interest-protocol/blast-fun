@@ -6,7 +6,7 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ListEnd } = await import("./ListEnd.tsx");
-const { END_REACHED_MARGIN_PX, useEndReached } = await import("./use-end-reached");
+const { END_REACHED_MARGIN_PX, useEndReached } = await import("#web/lib/use-end-reached.ts");
 
 type Watcher = Readonly<{ margin: string; reach: () => void; live: () => boolean }>;
 

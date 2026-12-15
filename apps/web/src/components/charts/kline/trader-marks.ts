@@ -1,7 +1,7 @@
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 
-type Mark = { x: number; y: number; side: TradeLevel["side"]; smart: boolean; top: boolean; split?: boolean };
+type Mark = { x: number; y: number; side: TradeLevel["side"]; smart: boolean; top: boolean; split?: boolean; dim?: boolean };
 
 /** Only attach a fill to its own candle. A compressed gap must never shift a marker to the next trade. */
 export function traderMarks(levels: readonly TradeLevel[], interval: CandleInterval, positions: Map<number, number>,
@@ -14,6 +14,7 @@ export function traderMarks(levels: readonly TradeLevel[], interval: CandleInter
       if (x === undefined || y < 36 || y > bottom - 6) continue;
       const key = [x, Math.round(y / 8), level.side].join(":");
       const mark = marks.get(key) ?? { x, y, side: level.side, smart: false, top: false };
+      applyFocus(mark, level, marks.has(key));
       if (level.group === "Smart") mark.smart = true;
       if (level.group === "Top 10%") mark.top = true;
       marks.set(key, mark);
@@ -35,21 +36,27 @@ function splitMarks(marks: Map<string, Mark>) {
   return [...marks.values()];
 }
 
+/** Greedy in screen space, so zooming back in restores individual fills. */
+export function spacedMarks(marks: Mark[], limit: number) {
+  const result: Mark[] = [];
+  for (const mark of marks.sort((a, b) => Number(!!a.dim) - Number(!!b.dim) || b.x - a.x)) {
+    if (result.length >= limit) break;
+    if (result.some(other => Math.abs(other.x - mark.x) < 16 && Math.abs(other.y - mark.y) < 16
+      && !(mark.split && other.split && mark.x === other.x && mark.side !== other.side))) continue;
+    result.push(mark);
+  }
+  return result;
+}
+
 export function paintMarks(ctx: CanvasRenderingContext2D, marks: Mark[], colors: { up: string; down: string; card: string }) {
-  for (const { x, y, side, top, smart, split } of marks) {
+  for (const { x, y, side, top, smart, split, dim } of marks) {
     ctx.save();
+    if (dim) ctx.globalAlpha = .25;
     if (split) clipHalf(ctx, x, y, side);
     ctx.fillStyle = side === "buy" ? colors.up : colors.down;
     ctx.strokeStyle = colors.card;
     ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    if (top) {
-      ctx.moveTo(x, y - 6);
-      ctx.lineTo(x + 6, y);
-      ctx.lineTo(x, y + 6);
-      ctx.lineTo(x - 6, y);
-      ctx.closePath();
-    } else ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+    shape(ctx, x, y, top, smart);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
@@ -72,4 +79,21 @@ function clipHalf(ctx: CanvasRenderingContext2D, x: number, y: number, side: Mar
   ctx.beginPath();
   ctx.rect(side === "buy" ? x - 10 : x, y - 10, 10, 20);
   ctx.clip();
+}
+
+function shape(ctx: CanvasRenderingContext2D, x: number, y: number, top: boolean, smart: boolean) {
+  ctx.beginPath();
+  if (top) {
+    ctx.moveTo(x, y - 6);
+    ctx.lineTo(x + 6, y);
+    ctx.lineTo(x, y + 6);
+    ctx.lineTo(x - 6, y);
+    ctx.closePath();
+  } else if (smart) ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+  else ctx.rect(x - 4.5, y - 4.5, 9, 9);
+}
+
+function applyFocus(mark: Mark, level: TradeLevel, merged: boolean) {
+  if (level.dim && !merged) mark.dim = true;
+  if (!level.dim) delete mark.dim;
 }

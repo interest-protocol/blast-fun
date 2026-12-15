@@ -915,3 +915,26 @@ private-value masks, loading skeletons and actionable errors with retries. A
 displayed partial valuation must identify itself as a priced subtotal and
 disclose excluded assets. Required transaction terms, pricing prerequisites and
 risk disclosures must remain explicit.
+
+### Coin pages
+
+Give price and candles the first read. Keep the plot on the page background,
+with no decorative panel behind it. Use 32–36px for the desktop market
+figure, 24px for identity, 16–18px for headings, 14–16px for tabular figures,
+15–16px for posts and 12–13px for secondary context. Use the existing ink,
+direction, focus and radius tokens. Keep amounts with their units and expose
+full precision through inspection.
+
+Use a 4px gap for an icon and label, 8px between related controls, 12px for
+compact padding and 16px for standard padding. Use 24px between groups and
+32px for major breaks. Establish hierarchy with space, type and alignment.
+Reserve dividers and nested surfaces for functional boundaries such as a
+sticky header over scrolling rows. A short list ends at its last row.
+Long lists scroll within the panel and keep the tab strip in place. Reserve
+32px for desktop inline copy actions and 44px for touch. Keep feedback in
+the original icon slot and respect reduced motion.
+
+Keep chart annotations subordinate to prices. Thin the labels before
+occluding a candle. A cluster represents people or coincident fills.
+Keep distinct prices at their exact levels and explain each cohort's
+sample in the guide. Never infer a live connection from a cached trade.

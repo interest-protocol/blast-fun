@@ -32,7 +32,7 @@ import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { tradeFloor } from "./small-trades";
 import { useTradeSlide } from "./use-trade-slide";
-import { useWalletExplorer } from "./TraderWallet";
+import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import styles from "./Activity.module.css";
 
 export type TransactionExplorer = Readonly<{ environment: string; explorer: Readonly<{ baseUrl: string }> }>;
@@ -135,6 +135,32 @@ function TradeCounts<Row>({ rows, side }: Readonly<{ rows: readonly Row[]; side:
   </div>;
 }
 
+function withLeavingTrade<Row extends { position: string }>(shown: readonly Row[], leaving: Row | null | undefined, allows: (row: Row) => boolean) {
+  return leaving && allows(leaving) && !shown.some(row => row.position === leaving.position) ? [...shown, leaving] : shown;
+}
+
+function useReadingPosition(list: RefObject<HTMLOListElement | null>, visibleRows: readonly { position: string }[], enabled: boolean) {
+  const [readingFrom, setReadingFrom] = useState<string | null>(null);
+  const firstPosition = visibleRows[0]?.position;
+  const scrollport = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const panel = list.current?.closest<HTMLElement>("[data-activity-panel]");
+    if (!panel || !enabled || !firstPosition) return;
+    scrollport.current = panel;
+    function remember() {
+      setReadingFrom(previous => panel!.scrollTop > 24 ? previous ?? firstPosition! : null);
+    }
+    panel.addEventListener("scroll", remember, { passive: true });
+    return () => panel.removeEventListener("scroll", remember);
+  }, [enabled, firstPosition, list]);
+  const offset = readingFrom ? Math.max(0, visibleRows.findIndex(row => row.position === readingFrom)) : 0;
+  function showLatest() {
+    if (scrollport.current) scrollport.current.scrollTop = 0;
+    setReadingFrom(null);
+  }
+  return { offset, firstPosition, showLatest };
+}
+
 /** Both launch types use the same motion, focus hold and row spacing. */
 export function CompactTradeList<Row extends { position: string }>({
   visibility, entering, leaving, slide, hold, marketSide, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
@@ -170,19 +196,19 @@ export function CompactTradeList<Row extends { position: string }>({
     openInspectors.current += open ? 1 : -1;
     updateHold(keyboardFocus.current || openInspectors.current > 0);
   }, [updateHold]);
-  const animate = !held && slide && entering === visibleRows[0]?.position;
+  const { offset, firstPosition, showLatest } = useReadingPosition(list, visibleRows, !!marketSide);
+  const animate = !held && !offset && slide && entering === firstPosition;
   useTradeSlide(list, entering, animate);
 
-  const rendered = leaving && animate && allows(leaving) &&
-    !visibleRows.some((row) => row.position === leaving.position)
-    ? [...visibleRows, leaving]
-    : visibleRows;
+  const shown = visibleRows.slice(offset);
+  const rendered = withLeavingTrade(shown, animate ? leaving : null, allows);
   const lastFailure = useHeldFailure(failure, switching);
   const empty = emptyTrades({ switching, failed: failure !== undefined, onlySmall: onlySmall || (hideSmallTrades && allSmall), hidden: hideSmallTrades && filteredRead });
   return <>
     {marketSide ? <div className={styles.tradeColumns}>
+      {offset > 0 && <KitButton className={styles.newTrades} size="sm" variant="default" onClick={showLatest}>↑ {offset} new {offset === 1 ? "trade" : "trades"}</KitButton>}
       <span>Side</span><span>Age</span><span>Trader</span><span>Value</span>
-      {visibleRows.length > 0 && <TradeCounts rows={visibleRows} side={marketSide} />}
+      {visibleRows.length > 0 && <TradeCounts rows={shown} side={marketSide} />}
       <SmallTradeSwitch compact ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
     </div> : <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />}
     {visibleRows.length ? (

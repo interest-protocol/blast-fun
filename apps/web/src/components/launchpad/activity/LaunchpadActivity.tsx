@@ -9,8 +9,9 @@ import type { Exact } from "@blast/core/web/exact-amount.ts";
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
 import { curveAtCheckpoint } from "../curve-checkpoint";
-import { tabMarketStream } from "../market-stream-hub";
+import { tabMarketStream, type MarketStreamState } from "../market-stream-hub";
 import { useMarketPoll } from "../use-market-poll";
+import { activityRequests } from "./activity-requests";
 import { createActivityReader, readFlow } from "./activity-client";
 import { browserAnchorPorts, keepAnchorInView } from "./anchor-keeper";
 import { chartActivityRows, createActivityFeed, linkTarget, listStart, shownActivity } from "./activity-feed";
@@ -25,6 +26,24 @@ import { ActivityView, type ActivityUnits, type TransactionExplorer } from "./Ac
 import { useLiveScreen } from "../coin/LiveScreen";
 
 export { TradeListSkeleton } from "./ActivityView";
+
+/** Ingest every socket frame. Paint at most once per frame even during catch-up. */
+function onFrame(subscribe: (notify: () => void) => () => void) {
+  return (notify: () => void) => {
+    if (typeof requestAnimationFrame === "undefined") return subscribe(notify);
+    let frame = 0;
+    const stop = subscribe(() => {
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        notify();
+      });
+    });
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      stop();
+    };
+  };
+}
 
 const skipSubscription = () => () => {};
 
@@ -82,21 +101,26 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const { launchId, anchor } = source;
   const network = source.expected?.network ?? null;
   const deployment = source.expected?.deployment ?? null;
+  const [requests] = useState(() => activityRequests());
+  useEffect(() => requests.cancel, [requests]);
   const [feed] = useState(() => {
-    const dependencies = browserMarketDependencies(network && deployment ? { network, deployment } : null);
+    const expected = network && deployment ? { network, deployment } : null;
     const retryAt = initialActivity?.kind === "rows" && initialActivity.feeRetryMs ? Date.now() + initialActivity.feeRetryMs : 0;
     const readPage = createActivityReader(launchId, Date.now, { retryAt });
     return createActivityFeed({
       start,
       initialActivity,
+      skipFlow: compact,
       reads: {
-        activity: (cursor, at) => readPage(cursor, atCheckpoint(dependencies, at)),
-        flow: (at) => readFlow(launchId, curveAtCheckpoint(dependencies, at, launchId, "flow")),
+        activity: (cursor, at) => requests.read(request => readPage(cursor, atCheckpoint(browserMarketDependencies(expected, request), at))),
+        flow: (at) => requests.read(request => readFlow(launchId, curveAtCheckpoint(browserMarketDependencies(expected, request), at, launchId, "flow"))),
       },
     });
   });
   const tape = useMemo(() => createTradeTape(feed), [feed]);
-  const state = useSyncExternalStore(feed.subscribe, feed.state, feed.state);
+  const subscribe = useMemo(() => onFrame(feed.subscribe), [feed]);
+  const subscribeTape = useMemo(() => onFrame(tape.subscribe), [tape]);
+  const state = useSyncExternalStore(subscribe, feed.state, feed.state);
   const activity = useMemo(() => shownActivity(state), [state]);
   // An activity permalink starts partway through the tape and cannot name its latest trade.
   // The Last-trade pill names the newest trade the chart draws: only tiny trades are skipped, whatever
@@ -109,14 +133,13 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   usePublishWalletTrades(chartRows, lastTrade ?? null);
   const scrolled = useRef(false);
   const showTape = Boolean(compact && !anchor);
-  const recent = useSyncExternalStore(showTape ? tape.subscribe : skipSubscription, tape.snapshot, tape.serverSnapshot);
+  const recent = useSyncExternalStore(showTape ? subscribeTape : skipSubscription, tape.snapshot, tape.serverSnapshot);
 
   // "Hide trades under $1": while it is on, a streamed dust trade takes no row and asks no read, so a
   // bot's burst cannot push the real trades off the list. Turning it off reads through the newest one skipped.
   // A tiny trade never takes a row, the switch on or off.
   const [hideSmallTrades, setHideSmallTrades] = useState(true);
   const following = useRef<ReturnType<typeof followLiveTrades> | null>(null);
-  const historyOpen = useRef(false);
   // Only the table filters small Dev trades. Keep the chart and its marks in sync.
   const launcher = useLaunchWallet();
   const hidesLive = useEffectEvent((row: ActivityRow) => showTape &&
@@ -129,10 +152,10 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   // Only the newest page follows the stream; a link's page stays on its reads.
   const pools = start === null ? [...new Set(source.livePools ?? [])].filter((pool) => POOL_KEY.test(pool)).slice(0, 2) : [];
   const poolsKey = pools.join(",");
-  const [stream, setStream] = useState({ key: "", live: false });
+  const [stream, setStream] = useState<{ key: string; status: MarketStreamState }>({ key: "", status: "connecting" });
   const liveScreen = useLiveScreen();
-  const recentOnly = liveScreen && showTape;
-  const live = stream.key === poolsKey && stream.live;
+  const status = !poolsKey ? undefined : stream.key === poolsKey ? stream.status : "connecting";
+  const live = status === "live";
   useEffect(() => {
     const hub = poolsKey ? tabMarketStream() : null;
     if (!hub) return;
@@ -142,11 +165,11 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
       pools: poolsKey.split(","),
       expected: network && deployment ? { network, deployment } : null,
       feed,
-      recentOnly,
-      historyOpen: historyOpen.current,
+      // The scrolling list always exposes history, including when its last page is already loaded.
+      recentOnly: false,
       publicStartMs: source.publicStartMs,
       hides: (row) => hidesLive(row),
-      onState: (state) => setStream({ key: poolsKey, live: state === "live" }),
+      onState: (state) => setStream({ key: poolsKey, status: state }),
       schedule: (run, ms) => {
         const timer = window.setTimeout(run, ms);
         return () => window.clearTimeout(timer);
@@ -159,7 +182,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
       following.current = null;
       follow();
     };
-  }, [feed, launchId, network, deployment, poolsKey, recentOnly, source.publicStartMs]);
+  }, [feed, launchId, network, deployment, poolsKey, source.publicStartMs]);
   useMarketPoll({
     live,
     stopWhileLive: liveScreen,
@@ -184,6 +207,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   return (
     <ActivityView
       compact={compact}
+      status={status}
       confirmedActivity={showTape ? state.activity : undefined}
       launchId={launchId}
       activity={activity}
@@ -197,10 +221,6 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
       onRefresh={() => void feed.refresh(true)}
       onMoreActivity={() => void feed.more()}
       onShowNewerActivity={() => feed.showNewer()}
-      onHistoryOpen={(open) => {
-        historyOpen.current = open;
-        following.current?.showHistory(open);
-      }}
       onWindow={setFlowWindow}
       smallTradeFilter={smallTradeFilter}
     />

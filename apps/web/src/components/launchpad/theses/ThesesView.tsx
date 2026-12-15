@@ -1,4 +1,8 @@
 
+import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { bxAgo } from "@blast/core/lib/format.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -20,7 +24,8 @@ function shortId(id: string): string {
  * links), its evidence is https links only, opened apart from this page,
  * and every label is a checked fact with when it was observed.
  */
-function Post({ post, symbol }: Readonly<{ post: PublicPost; symbol: string | null }>) {
+function Post({ post, symbol, observed }: Readonly<{ observed: number; post: PublicPost; symbol: string | null }>) {
+  const published = Date.parse(post.postedAt);
   const headingId = useId();
   const facts = postFacts(post, symbol);
   const links = post.evidenceLinks.map(evidenceLink).filter((link) => link !== null);
@@ -28,11 +33,13 @@ function Post({ post, symbol }: Readonly<{ post: PublicPost; symbol: string | nu
     <li>
       <article className={styles.post} aria-labelledby={headingId} data-kind={post.kind} tabIndex={-1}>
         <h3 className={styles.postHeading} id={headingId}>
-          <span className={styles.kind}>{KIND_LABELS[post.kind]}</span>
+          <AvatarBall name={post.authorIdentityId} tone={buyerTone(post.authorIdentityId)} size="sm" decorative />
+          <InspectValue value={post.authorIdentityId} label="Author identity">
+            <span className={styles.author}><span className="sr-only">Author </span>{shortId(post.authorIdentityId)}</span>
+          </InspectValue>
+          {post.kind !== "community_thesis" && <span className={styles.kind}>{KIND_LABELS[post.kind]}</span>}
           {post.stance ? <span className={styles.stance} data-stance={post.stance}>{STANCE_LABELS[post.stance]}</span> : null}
-          <span className={styles.author}>
-            Author <code>{shortId(post.authorIdentityId)}</code>
-          </span>
+          <DateStamp className={styles.meta} at={post.postedAt} displayText={observed >= published ? bxAgo(published, observed) : undefined} label="post time" />
         </h3>
         <p className={styles.body}>{post.body}</p>
         {links.length > 0 ? (
@@ -55,7 +62,7 @@ function Post({ post, symbol }: Readonly<{ post: PublicPost; symbol: string | nu
               <div key={fact.term} className={styles.fact}>
                 <dt className={styles.term}>{fact.term}</dt>
                 <dd className={styles.detail}>
-                  {fact.full ? <code>{fact.detail}</code> : fact.detail}
+                  {fact.full ? <CopyAddress value={fact.full} copyLabel="Copy disclosed wallet" inline /> : fact.detail}
                   {fact.checkedAt ? <> <DateStamp at={fact.checkedAt} label="verification time" />.</> : null}
                 </dd>
               </div>
@@ -63,15 +70,7 @@ function Post({ post, symbol }: Readonly<{ post: PublicPost; symbol: string | nu
           </dl>
         ) : null}
         <p className={styles.attribution}>{postAttribution(post)}</p>
-        <p className={styles.meta}>
-          Posted <DateStamp at={post.postedAt} label="post time" />
-          {post.createdAt !== post.postedAt ? (
-            <>
-              {" · "}
-              revised <DateStamp at={post.createdAt} label="revision time" />
-            </>
-          ) : null}
-        </p>
+        {post.createdAt !== post.postedAt && <p className={styles.meta}>Revised <DateStamp at={post.createdAt} label="revision time" /></p>}
       </article>
     </li>
   );
@@ -93,13 +92,14 @@ export function ThesesView({
   onMore: () => void;
   onRetry: () => void;
 }>) {
+  const observed = "provenance" in state.section ? Date.parse(state.section.provenance?.observedAt ?? "") : NaN;
   return (
     <div className={styles.theses}>
 
       <DataState
         state={state.section}
         subject="thesis"
-        empty="No thesis on this launch yet. Post the first one below."
+        empty="No thesis on this launch yet."
         recovery={
           <ButtonBase className={styles.textButton} onClick={onRetry}>
             Try again
@@ -109,20 +109,20 @@ export function ThesesView({
         {(page: ThesisListPage) => (
           <>
             <ol className={styles.list}>
-              {page.items.map((post) => <Post key={post.id} post={post} symbol={symbol} />)}
+              {page.items.map((post) => <Post observed={observed} key={post.id} post={post} symbol={symbol} />)}
             </ol>
             {state.moreError ? <p className={styles.problem}>{state.moreError}</p> : null}
             {page.nextCursor ? (
               // aria-disabled, not disabled: a focused button that is disabled drops focus to the page.
               <ButtonBase
-                className={styles.button}
+                className={state.moreError || state.loadingMore ? styles.button : styles.manualPage}
                 aria-disabled={state.loadingMore || undefined}
                 aria-busy={state.loadingMore || undefined}
                 onClick={() => {
                   if (!state.loadingMore) onMore();
                 }}
               >
-                {state.loadingMore ? <LoadingIndicator label="Loading more thesis">Show more thesis</LoadingIndicator> : "Show more thesis"}
+                {state.loadingMore ? <LoadingIndicator label="Loading more thesis">Show more theses</LoadingIndicator> : "Show more theses"}
               </ButtonBase>
             ) : null}
           </>

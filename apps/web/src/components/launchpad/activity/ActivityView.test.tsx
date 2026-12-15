@@ -325,9 +325,9 @@ test("compact trades preserve delayed-data warnings and keep lifecycle records i
   assert.match(text(html), /Trade updates delayed/);
   assert.match(html, /aria-label="Recent trades"/);
   const preview = html.match(/<ol[^>]*aria-label="Recent trades"[^>]*>(.*?)<\/ol>/s)?.[1] ?? "";
-  assert.equal((preview.match(/<li\b/g) ?? []).length, 4);
+  assert.equal((preview.match(/<li\b/g) ?? []).length, activity("migrated").view!.rows.filter(isActivityTrade).length);
   assert.doesNotMatch(text(html), /Launch activity/);
-  assert.match(text(html), /Events Flow/);
+  assert.doesNotMatch(text(html), /Events Flow|Show more|Refresh activity/);
   assert.match(text(html), /Side Age Trader Value/);
   assert.doesNotMatch(text(html), /Lifecycle:|Migration allocation|Net SUI flow/);
 });
@@ -342,7 +342,7 @@ test("the coin renders the recent trades from the server page before hydration",
     />
   </WalletTradesProvider>);
   const preview = html.match(/<ol[^>]*aria-label="Recent trades"[^>]*>(.*?)<\/ol>/s)?.[1] ?? "";
-  assert.equal((preview.match(/<li\b/g) ?? []).length, 4);
+  assert.equal((preview.match(/<li\b/g) ?? []).length, activity("migrated").view!.rows.filter(isActivityTrade).length);
   assert.ok(preview.includes(rows[0]!.digest));
   assert.doesNotMatch(html, /Reading trades/);
 });
@@ -422,16 +422,15 @@ test("recent trades hide sub-dollar trades until the switch is turned off", asyn
   assert.deepEqual(writes, [earlier.actor, rows[1]!.actor]);
   await act(async () => toggle.click());
   assert.equal(toggle.getAttribute("aria-checked"), "false");
-  assert.deepEqual(times(), dates.slice(0, 4));
-  checkCounts(rows.slice(0, 4));
+  assert.deepEqual(times(), dates);
+  checkCounts(rows);
   assert.equal(requests.length, 1);
   const receipt = container.querySelector<HTMLButtonElement>('ol li button[aria-expanded]')!;
   await act(async () => receipt.click());
   assert.equal(receipt.getAttribute("aria-expanded"), "true");
   assert.ok(container.querySelector(`a[href$="?activity=${rows[0]!.position}"]`));
-  const more = [...container.querySelectorAll("button")].find(button => button.textContent === "Show more");
-  assert.ok(more);
-  await act(async () => more.click());
+  assert.ok(!container.textContent?.includes("Show more"));
+  await act(async () => receipt.click());
   assert.deepEqual(times(), dates);
   checkCounts(rows);
   assert.equal(container.querySelector('ol li button[aria-expanded="true"]'), null);
@@ -593,8 +592,9 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
   assert.deepEqual(labels(), ["1d", "1d", "1d"]);
 });
 
-test("compact mode preserves the complete durable-link view", () => {
+test("durable links preserve the requested record without reviving Flow or permanent refresh", () => {
   const html = render({ compact: true, anchor: "325874009:1:3:0" });
+  assert.doesNotMatch(text(html), /Flow|Refresh activity/);
   assert.match(html, /id="activity-325874009:1:3:0"/);
   assert.match(text(html), /Showing the linked event and earlier activity/);
 });
@@ -693,7 +693,7 @@ test("trade columns use exact USDC fills and keep events separate", () => {
     activity: { ...state, view: { ...state.view!, rows } } });
   assert.match(text(renderToStaticMarkup(trades)), /Market cap —/);
   const output = text(renderToStaticMarkup(<ChartMarketCapSupply value={{ atoms: 12_500_000_000n, decimals: 6 }}>{trades}</ChartMarketCapSupply>));
-  assert.match(output, /Events Flow/);
+  assert.doesNotMatch(output, /Events Flow/);
   assert.match(output, /Side Age Trader Value/);
   assert.match(output, /1 buy 0 sells/);
   assert.match(output, /\$4(?:\.00)?.*Bought 2 FROGGY Paid 4 USDC Market cap \$25K/);

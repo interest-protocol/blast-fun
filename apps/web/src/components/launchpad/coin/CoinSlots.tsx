@@ -184,7 +184,7 @@ function CoinHoldersSlot({ page }: Readonly<{ page: CoinPage }>) {
   // Still gated on a confirmed launch, as the native snapshot was: an empty read of a coin nobody
   // has confirmed exists would draw "Nobody holds it yet", which is a claim about a coin rather
   // than an answer about its holders.
-  if (page.confirmed && coinType) return <CoinHoldersTape coinType={coinType} />;
+  if (page.confirmed && coinType) return <CoinHoldersTape key={coinType} coinType={coinType} />;
   const reason = page.confirmed ? describeReason("coin type unknown") : "neither blast-infra nor the node confirms this launch";
   return (
     <DataState state={{ status: "unavailable", reason }} subject="holders" recovery="">
