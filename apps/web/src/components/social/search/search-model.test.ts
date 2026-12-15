@@ -40,6 +40,7 @@ test("a JustOneSui search result opens the indexed coin page", () => {
     coin_type: coinType, name: "JustOneSui", symbol: "ONE", decimals: 6,
     presale_id: null, icon_url: null, usd_price: null,
   }]);
+  assert.equal(listing[0]?.name, "Just One Sui");
   const [row] = searchGroups("JustOneSui", null, [], null, pricedCoins(listing, []))[0]!.rows;
   assert.equal(row?.kind === "coin" ? row.href : null, `/coin/${encodeURIComponent(coinType)}`);
 });

@@ -1,3 +1,4 @@
+import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
@@ -69,7 +70,7 @@ function roleOf(schedule: PublicVesting, scope?: string) {
 }
 
 function ScheduleRow({ schedule, nowMs, hidden, direction }: Readonly<{ direction: string | null; hidden: boolean; schedule: PublicVesting; nowMs: number }>) {
-  const symbol = schedule.coin_symbol ?? "Coin";
+  const symbol = coinDisplayAlias(schedule.coin_type)?.symbol ?? schedule.coin_symbol ?? "Coin";
   // The same row shape the presale lists use: the mark, one identifier in bold, and
   // the facts on the sub line. The bold symbol already names the coin, so the amount
   // does not repeat it.

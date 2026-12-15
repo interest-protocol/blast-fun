@@ -4,7 +4,7 @@ import { bluefinTierSupported } from "@blast/core/modules/social/create/bluefin-
 import { cetusTiersForQuote } from "@blast/core/modules/social/create/cetus-options.ts";
 import { draftQuote, venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { normalizeTradeCoinQuery } from "@blast/core/modules/social/contracts/trades.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinNameMatches, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import type { CreateState } from "./create-store";
 
@@ -79,7 +79,7 @@ export function quoteSearchMatch(quote: CreateQuote, query: string): boolean {
   if (search === "") return true;
   const type = quote.quote_type.toLowerCase();
   return quoteDisplaySymbol(quote.symbol).toLowerCase().includes(search) ||
-    quote.name.toLowerCase().includes(search) ||
+    coinNameMatches(quote.quote_type, quote.name, search) ||
     (search.startsWith("0x") && (type.includes(search) || type.replace(/0x0+([0-9a-f])/g, "0x$1").includes(search)));
 }
 
