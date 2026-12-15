@@ -1,17 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { vestingPath } from "@blast/core/modules/vesting/model.ts";
+import { shortAddress } from "@blast/core/web/format.ts";
 import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
-import { lockedCoins } from "#web/lib/vesting/discovery.ts";
-import type { DirectoryRow } from "#web/lib/vesting/directory.ts";
+import { lockedSchedules } from "#web/lib/vesting/discovery.ts";
+import { developerRole, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { useReducedMotion } from "../../use-shell-prefs.ts";
+import { Tag } from "../../kit/Tag.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
 import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
 import styles from "./VestingCarousel.module.css";
+
+const arrows = { "Dev created and receives": "⇄", "Dev created": "→", "Dev receives": "←" } as const;
 
 function move(strip: HTMLDivElement, direction: number, reduced: boolean) {
   const max = strip.scrollWidth - strip.clientWidth;
@@ -31,10 +36,10 @@ export function VestingCarouselPending() {
   </SkeletonRegion>;
 }
 
-export function VestingCarousel({ rows, now, more }: Readonly<{
-  rows: readonly DirectoryRow[]; now: bigint; more: boolean;
+export function VestingCarousel({ rows, now }: Readonly<{
+  rows: readonly DirectoryRow[]; now: bigint;
 }>) {
-  const coins = useMemo(() => lockedCoins(rows, now), [rows, now]);
+  const coins = useMemo(() => lockedSchedules(rows, now), [rows, now]);
   const ref = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [paused, setPaused] = useState(false);
@@ -61,20 +66,25 @@ export function VestingCarousel({ rows, now, more }: Readonly<{
     setPaused(true);
     if (ref.current) move(ref.current, direction, reduced);
   }
-  return <section aria-label="Locked by coin" aria-roledescription="carousel" className={styles.carousel}>
+  return <section aria-label="Locked schedules" aria-roledescription="carousel" className={styles.carousel}>
     <div className={styles.strip} ref={ref} onPointerDown={() => setPaused(true)}
       onFocus={() => setPaused(true)} onWheel={event => { if (event.deltaX) setPaused(true); }}>
-      {coins.map(({ coin, locked, path }) => {
+      {coins.map(({ row: coin, locked, path }) => {
         const symbol = coinDisplayAlias(coin.coin_type)?.symbol ?? coin.coin_symbol ?? coin.coin_type.split("::").at(-1);
-        return <IntentLink key={coin.coin_type} className={styles.tile} title={coin.coin_type}
-          href={"/vesting?coin=" + encodeURIComponent(coin.coin_type)}>
+        const role = developerRole(coin);
+        const amount = compactVestingAmount(locked, coin.coin_decimals);
+        return <IntentLink key={coin.schedule_id} className={styles.tile} title={coin.coin_type}
+          aria-label={`${amount} ${symbol} locked · ${role ? role + " · " : ""}Schedule ${shortAddress(coin.schedule_id, 6, 4)}`}
+          href={vestingPath(coin.schedule_id)}>
           <span className={styles.name}>
             <CoinMark showInitial coin={{ key: coin.coin_type, symbol, iconUrl: coin.coin_icon_url }} size={32} />
             <b>{symbol}</b><ScheduleIcon name="open" />
           </span>
-          <span className={styles.caption}><LockIcon />{more ? "Locked · loaded" : "Locked"}</span>
+          <span className={styles.caption}><LockIcon />Locked
+            {role && <span title={role}><Tag variant="live">DEV {arrows[role]}</Tag></span>}
+          </span>
           <span className={styles.value}>
-            <strong>{compactVestingAmount(locked, coin.coin_decimals)}</strong>
+            <strong>{amount}</strong>
             {path && <svg viewBox="0 0 78 36" aria-hidden="true">
               <path d={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
               <circle cx="74" cy="2" r="2" fill="currentColor" />
@@ -84,11 +94,11 @@ export function VestingCarousel({ rows, now, more }: Readonly<{
       })}
     </div>
     {overflow && <div className={styles.controls}>
-      <IconButton square tone="plain" size="lg" aria-label="Previous coin" onClick={() => step(-1)}><ScheduleIcon name="open" /></IconButton>
+      <IconButton square tone="plain" size="lg" aria-label="Previous schedule" onClick={() => step(-1)}><ScheduleIcon name="open" /></IconButton>
       {!reduced && <IconButton square tone="plain" size="lg" aria-label={paused ? "Play carousel" : "Pause carousel"} onClick={() => setPaused(!paused)}>
         <ScheduleIcon name={paused ? "play" : "pause"} />
       </IconButton>}
-      <IconButton square tone="plain" size="lg" aria-label="Next coin" onClick={() => step(1)}><ScheduleIcon name="open" /></IconButton>
+      <IconButton square tone="plain" size="lg" aria-label="Next schedule" onClick={() => step(1)}><ScheduleIcon name="open" /></IconButton>
     </div>}
   </section>;
 }

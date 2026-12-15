@@ -130,7 +130,8 @@ registerHooks({
 });
 
 let fixture: CoinFixtureServer;
-let CoinPage: typeof import("#web/app/(app)/(social)/coin/[coinKey]/page.tsx").default;
+type CoinRoute = typeof import("./page.tsx").default;
+let CoinPage: (input: Parameters<CoinRoute>[0]) => Promise<ReactElement>;
 let shareImage: typeof import("#web/app/(app)/(social)/coin/[coinKey]/share-image/route.ts").GET;
 let generateMetadata: typeof import("#web/app/(app)/(social)/coin/[coinKey]/page.tsx").generateMetadata;
 
@@ -146,7 +147,7 @@ before(async () => {
   const route = await import("#web/app/(app)/(social)/coin/[coinKey]/page.tsx");
   generateMetadata = route.generateMetadata;
   CoinPage = async input => {
-    const frame = await route.default(input);
+    const frame = route.default(input);
     const page = await (frame.props as { children: Promise<ReactElement> }).children;
     if (page.type !== Suspense) return page;
     // Inspect the resolved terminal. Routing failures must reject before this boundary.
@@ -193,7 +194,7 @@ test("navigation can load the live screen code before the coin resolves, without
   const { default: route } = await import("./page.tsx");
   const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
   const pending = Promise.withResolvers<{ coinKey: string }>();
-  const frame = await route({ params: pending.promise });
+  const frame = route({ params: pending.promise });
   assert.equal(frame.type, LiveScreen);
   const screen = (frame.props as { children: Promise<ReactElement> }).children;
   pending.resolve({ coinKey: "not-a-launch" });
