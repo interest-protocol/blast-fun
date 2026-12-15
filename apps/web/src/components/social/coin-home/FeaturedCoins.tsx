@@ -33,8 +33,9 @@ import { useHomeSolid } from "./use-home-solid.ts";
 const FEATURED_POLL_MS = 60_000;
 
 /** Each visit opens on a coin picked at random; the order then holds for the visit. */
-function featuredOrder<T>(coins: readonly T[], flip: boolean): readonly T[] {
-  return flip ? [...coins].reverse() : coins;
+function featuredOrder<T>(coins: readonly T[], seed: number): readonly T[] {
+  const start = Math.floor(seed * coins.length);
+  return start === 0 ? coins : [...coins.slice(start), ...coins.slice(0, start)];
 }
 
 function pairs(cards: readonly ReactElement[]): readonly ReactElement[] {
@@ -49,7 +50,7 @@ function pairs(cards: readonly ReactElement[]): readonly ReactElement[] {
  */
 export function FeaturedCoins({ nowMs, trading }: Readonly<{ nowMs: number; trading: boolean }>) {
   const client = useAppQueryClient();
-  const [flip] = useState(() => Math.random() < 0.5);
+  const [seed] = useState(() => Math.random());
   const read = useQuery({
     ...coinsByIdsQuery(HOME_FEATURED_COINS, HOME_DEFAULT_WINDOW, undefined, true),
     refetchInterval: (query) => pollInterval(FEATURED_POLL_MS, query),
@@ -57,12 +58,12 @@ export function FeaturedCoins({ nowMs, trading }: Readonly<{ nowMs: number; trad
   // Each card draws its coin, and Buy, from Home's newest read of it: the list's row when that is newer, else this read.
   const newest = useHomeMarketRows();
   const checkpoint = read.data?.as_of?.checkpoint ?? 0;
-  const snapshots = useMemo(() => featuredOrder(read.data?.coins ?? [], flip).map(coin => newest.get(homeCoinKey(coin)) ?? { coin, checkpoint, at: 0 }), [read.data, flip, checkpoint, newest]);
+  const snapshots = useMemo(() => featuredOrder(read.data?.coins ?? [], seed).map(coin => newest.get(homeCoinKey(coin)) ?? { coin, checkpoint, at: 0 }), [read.data, seed, checkpoint, newest]);
   const coins = useMemo(() => snapshots.map(({ coin }) => coin), [snapshots]);
   const { cues, onTradeCue } = useHomeSolid(coins, coins.length > 0);
   const latest = useHomePrices(coins, coins.length > 0, onTradeCue);
   // Until a read lands the placeholders hold the space. A failed first read says so in the same space, with a
-  // retry, until another read starts; only a read that finds neither coin gives the space back.
+  // retry, until another read starts; only a read that finds no coins gives the space back.
   const unread = read.data === undefined;
   const failed = unread && read.isError && !read.isFetching;
   const waiting = unread && !failed;
