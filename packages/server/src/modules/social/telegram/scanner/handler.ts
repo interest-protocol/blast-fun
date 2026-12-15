@@ -33,8 +33,11 @@ const updateSchema = z.object({
       type: z.literal("supergroup"),
       is_forum: z.literal(true),
     }),
-    from: z.object({ id, is_bot: z.literal(false) }),
-    sender_chat: z.never().optional(),
+    from: z.object({ id, is_bot: z.boolean() }).optional(),
+    sender_chat: z
+      .object({ id: z.int().negative(), type: z.literal("supergroup") })
+      .optional(),
+    is_automatic_forward: z.never().optional(),
     via_bot: z.never().optional(),
     is_topic_message: z.boolean().optional(),
     message_thread_id: id.optional(),
@@ -42,6 +45,13 @@ const updateSchema = z.object({
     reply_to_message: content.optional(),
   }),
 });
+
+// Telegram supplies a placeholder bot as "from" for anonymous group admins.
+// Only the destination forum itself may speak through sender_chat.
+function allowedSender(message: z.infer<typeof updateSchema>["message"]) {
+  if (message.sender_chat) return message.sender_chat.id === message.chat.id;
+  return message.from?.is_bot === false;
+}
 
 function parseRequest(
   message: z.infer<typeof updateSchema>["message"],
@@ -70,7 +80,7 @@ function parseRequest(
 type Send = (
   chat: number,
   replyTo: number,
-  card: ReturnType<typeof scannerCard>,
+  card: ReturnType<typeof scannerCard> & { animation?: Buffer },
 ) => Promise<void>;
 
 export function scannerHandler(
@@ -80,6 +90,9 @@ export function scannerHandler(
   vesting: (coin: ScannerMarket) => Promise<Parameters<typeof vestingCard>[1]>,
   send: Send,
   now = Date.now,
+  snapshot: (coin: ScannerMarket) => Promise<Parameters<Send>[2]> = async (
+    coin,
+  ) => scannerCard(coin),
 ): TelegramHandler {
   const cache = new LRUCache<string, ScannerMarket | false>({
     max: 256,
@@ -109,12 +122,15 @@ export function scannerHandler(
   const cooldown = new LRUCache<string, number>({ max: 1024 });
   const nextRead = new Map<number, number>();
   const nextReply = new Map<number, number>();
+  const pending = new Set<number>();
 
   return async (update) => {
     const message = updateSchema.safeParse(update).data?.message;
     if (
       !message ||
       !chats.has(message.chat.id) ||
+      pending.has(message.chat.id) ||
+      !allowedSender(message) ||
       (message.is_topic_message && message.message_thread_id !== 1)
     )
       return;
@@ -134,6 +150,7 @@ export function scannerHandler(
     )
       return;
     nextRead.set(chat, time + 1000);
+    pending.add(chat);
     async function reply(card: Parameters<Send>[2], canonical?: string) {
       const at = now();
       if (
@@ -154,9 +171,11 @@ export function scannerHandler(
         const page = await schedules.fetch(coin.type, { context: coin });
         if (page)
           await reply(vestingCard(coin, page, BigInt(now())), coin.type);
-      } else await reply(scannerCard(coin), coin.type);
+      } else await reply(await snapshot(coin), coin.type);
     } catch {
       console.warn("telegram_scanner_reply_failed");
+    } finally {
+      pending.delete(chat);
     }
   };
 }

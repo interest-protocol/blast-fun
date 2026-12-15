@@ -7,6 +7,7 @@ import { telegramTransport, telegramRetryDelay } from "../bot-transport.ts";
 import { telegramBotToken, telegramConfig } from "../config.ts";
 import { scannerHandler } from "./handler.ts";
 import { scannerVesting } from "./vesting.ts";
+import { scannerSnapshot } from "./snapshot.ts";
 import { scannerMarket } from "./market.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -83,6 +84,8 @@ async function runScanner(signal: AbortSignal, env: Environment) {
     (key) => scannerMarket(db, key, Date.now()),
     (coin) => scannerVesting(db, coin),
     bot.sendGroupCard,
+    Date.now,
+    (coin) => scannerSnapshot(db, coin),
   );
   try {
     while (!signal.aborted) {

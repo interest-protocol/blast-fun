@@ -259,7 +259,7 @@ test("presale escrow stays separate from standalone contracts and covered swaps 
   );
   assert.match(
     scannerCard(graduated).text,
-    /Volume .5K.*\n.*34 buys.*15 sells/,
+    /24h volume .5K[\s\S]*34 buys.*15 sells/,
   );
 });
 test("continuous cliffs and zero-atom early periods still show meaningful next unlocks", () => {
@@ -351,4 +351,360 @@ test("a one atom continuous schedule shows its only unlock", () => {
     BigInt(now),
   );
   assert.match(card.text, /14 Jan 2027/);
+});
+
+test("General admins can tag the scanner as the forum, including on a coin reply", async () => {
+  const anonymous = {
+    from: { id: 1087968824, is_bot: true },
+    sender_chat: { id: -100, type: "supergroup" },
+    reply_to_message: { text: type },
+    message_thread_id: 17,
+  };
+  const { post, reads, sent } = setup();
+  for (const extra of [
+    { sender_chat: { id: -200, type: "supergroup" } },
+    { sender_chat: { id: -100, type: "channel" } },
+    { is_automatic_forward: true },
+    { is_topic_message: true, message_thread_id: 22 },
+    { sender_chat: undefined },
+  ])
+    await post(tag + " " + type, { ...anonymous, ...extra });
+  await post(type, anonymous);
+  assert.deepEqual(reads, []);
+  await post(tag + " " + type, anonymous);
+  await post(tag + " vesting", { ...anonymous, from: undefined });
+  assert.deepEqual(reads, [type]);
+  assert.match(sent[0]!, /14 buys/);
+  assert.match(sent[1]!, /Next unlock/);
+});
+
+test("relative launch age, verified team and developer signals stay legible without a wall clock", () => {
+  for (const [minutes, age] of [
+    [0, "just now"],
+    [15, "15 minutes ago"],
+    [60, "1 hour ago"],
+    [1440, "1 day ago"],
+    [10080, "1 week ago"],
+  ] as const) {
+    const card = scannerCard(
+      { ...coin, verified: true, launched: String(now - minutes * 60000) },
+      { quantum: true, bought: true, sold: false, holding: "0.5%" },
+    );
+    assert.ok(card.text.includes(age));
+    assert.match(card.text, /Verified[\s\S]*Post-Quantum[\s\S]*Holds 0.5%/);
+    assert.match(card.text, /Bought <b>Yes.*Sold <b>No/);
+    assert.doesNotMatch(card.text, /UTC/);
+  }
+  assert.match(scannerCard(coin).text, /Bought <b>Unknown.*Sold <b>Unknown/);
+});
+
+test("animation is one threaded reply with its caption, chart and Buy buttons", async () => {
+  const card = { ...scannerCard(coin), animation: Buffer.from("GIF89a") };
+  const calls: string[] = [];
+  let form: FormData | undefined;
+  const bot = telegramTransport(
+    "fake",
+    new AbortController().signal,
+    async (url, init) => {
+      calls.push(String(url).split("/").at(-1)!);
+      if (init?.body instanceof FormData) form = init.body;
+      return Response.json({ ok: true, result: true });
+    },
+  );
+  await bot.sendGroupCard(-100, 12, card);
+  assert.deepEqual(calls, ["sendAnimation"]);
+  assert.ok(form);
+  assert.equal(form.get("caption"), card.text);
+  assert.equal(form.get("chat_id"), "-100");
+  assert.equal(form.get("parse_mode"), "HTML");
+  assert.deepEqual(JSON.parse(String(form.get("reply_parameters"))), {
+    message_id: 12,
+    allow_sending_without_reply: false,
+  });
+  assert.deepEqual(JSON.parse(String(form.get("reply_markup"))), {
+    inline_keyboard: card.buttons,
+  });
+  const file = form.get("animation");
+  assert.ok(file instanceof Blob);
+  assert.equal(file.type, "image/gif");
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), card.animation);
+});
+
+test("fallback only after explicit media refusal, never on a possible delivery or flood limit", async () => {
+  const card = {
+    ...scannerCard(coin, undefined, undefined, true),
+    animation: Buffer.from("GIF89a"),
+    fallbackText: scannerCard(coin).text,
+  };
+  assert.doesNotMatch(card.text, /Price/);
+  for (const status of [400, 403, 429, 502, 0]) {
+    const calls: string[] = [];
+    const bot = telegramTransport(
+      "fake",
+      new AbortController().signal,
+      async (url, init) => {
+        calls.push(String(url).split("/").at(-1)!);
+        if (calls.length > 1) {
+          const message = JSON.parse(String(init?.body));
+          assert.equal(message.text, card.fallbackText);
+          assert.match(message.text, /Price.*Cap[\s\S]*holders/);
+          return Response.json({ ok: true, result: true });
+        }
+        if (!status) throw new Error("ambiguous");
+        return Response.json({ ok: false }, { status });
+      },
+    );
+    const reply = bot.sendGroupCard(-100, 12, card);
+    if (status === 400 || status === 403) {
+      await reply;
+      assert.deepEqual(calls, ["sendAnimation", "sendMessage"]);
+    } else {
+      await assert.rejects(reply);
+      assert.deepEqual(calls, ["sendAnimation"]);
+    }
+  }
+});
+
+test("real chart encodes a looping GIF, refuses fabricated or invalid histories and works without a logo", async () => {
+  const { renderChart } = await import("./chart.ts");
+  const { default: sharp } = await import("sharp");
+  assert.equal(await renderChart(coin, [[now, "1"]], null), undefined);
+  assert.equal(
+    await renderChart(
+      coin,
+      [
+        [now, "1"],
+        [now, "2"],
+      ],
+      null,
+    ),
+    undefined,
+  );
+  assert.equal(
+    await renderChart(
+      coin,
+      [
+        [now - 1, "0"],
+        [now, "1"],
+      ],
+      null,
+    ),
+    undefined,
+  );
+  const gif = await renderChart(
+    coin,
+    [
+      [now - 3600000, "1"],
+      [now - 20000, "1.5"],
+      [now, "0.95"],
+    ],
+    null,
+  );
+  assert.ok(gif && gif.length < 1024 * 1024);
+  const data = await sharp(gif).metadata();
+  assert.equal(data.format, "gif");
+  assert.equal(data.loop, 0);
+  assert.equal(data.pages, 24);
+  const first = await sharp(gif).raw().toBuffer();
+  const middle = await sharp(gif, { page: 12 }).raw().toBuffer();
+  assert.notDeepEqual(first, middle);
+});
+
+test("unresolved dev trades preserve known sides but never imply a negative", async () => {
+  const { scannerSignals } = await import("./signals.ts");
+  const db = {
+    read: async (sql: string, params: unknown[]) => {
+      assert.equal(params[2], 312);
+      assert.match(sql, /trade_unresolved/);
+      return {
+        rows: [
+          {
+            quantum: true,
+            bought: true,
+            sold: false,
+            unresolved: true,
+            balance: "1",
+          },
+        ],
+      };
+    },
+  } as unknown as Parameters<typeof scannerSignals>[0];
+  const data = await scannerSignals(db, { ...coin, marketCheckpoint: 312 });
+  assert.equal(data?.bought, true);
+  assert.equal(data?.sold, null);
+});
+
+test("a faster help request cannot displace an accepted market animation", async () => {
+  let time = now;
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const sent: number[] = [];
+  const handle = scannerHandler(
+    new Set([-100]),
+    tag.slice(1),
+    async () => coin,
+    async () => page,
+    async (_, id) => {
+      sent.push(id);
+    },
+    () => time,
+    async (c) => {
+      started.resolve();
+      await release.promise;
+      return scannerCard(c);
+    },
+  );
+  const post = (id: number, text: string) =>
+    handle({
+      message: {
+        message_id: id,
+        chat: { id: -100, type: "supergroup", is_forum: true },
+        from: { id, is_bot: false },
+        date: time / 1000,
+        text,
+      },
+    });
+  const first = post(12, tag + " " + link);
+  await started.promise;
+  time += 2000;
+  await post(13, tag + " help");
+  release.resolve();
+  await first;
+  assert.deepEqual(sent, [12]);
+  time += 4000;
+  await post(14, tag + " help");
+  assert.deepEqual(sent, [12, 14]);
+});
+
+test("graduated fee totals add only claimed curve and vault amounts, preserving both units", async () => {
+  const { claimedByCreator } = await import("./fees.ts");
+  const c = {
+    ...coin,
+    launchId: address,
+    market: {
+      ...coin.market,
+      quote: { type: "SUI", decimals: 9, symbol: "SUI" },
+    },
+    curve: { lifecycle: "migrated" },
+  } as ScannerMarket;
+  const rewards = {
+    coin: type,
+    launchId: address,
+    quote: "SUI",
+    creator: { meme: { claimed: 0n }, quote: { claimed: 163757224247n } },
+    vault: {
+      creator: {
+        meme: { claimed: 3659768149202016n },
+        quote: { claimed: 308612200907n },
+      },
+    },
+  } as unknown as Parameters<typeof claimedByCreator>[1];
+  const claims = claimedByCreator(c, rewards);
+  assert.deepEqual(claims, { meme: 3659768149202016n, quote: 472369425154n });
+  assert.equal(claimedByCreator(c, { ...rewards, vault: null }), undefined);
+  assert.equal(claimedByCreator(c, { ...rewards, coin: "other" }), undefined);
+  const card = scannerCard(
+    c,
+    {
+      quantum: false,
+      bought: true,
+      sold: true,
+      holding: "1%",
+      previous: 7,
+      graduated: 2,
+    },
+    claims,
+    true,
+  );
+  assert.match(card.text, /7 prior launches · 2 graduated/);
+  assert.match(card.text, /472 SUI \+ 3.66M NOVA/);
+  assert.ok(card.text.length < 1024);
+});
+
+test("prior launches use the Launch New sender, exclude later coins and reuse history across scans", async () => {
+  const { scannerSignals } = await import("./signals.ts");
+  const { TEST_SUI_COIN_TYPES } = await import(
+    "@blast/core/modules/social/contracts/create.ts"
+  );
+  let histories = 0;
+  let publications = 4;
+  let supply = "100";
+  const db = {
+    read: async (sql: string, values: unknown[]) => {
+      assert.deepEqual(values.at(-1), TEST_SUI_COIN_TYPES);
+      assert.match(sql, /quote_type <> ALL/);
+      if (values.length > 1)
+        return {
+          rows: [
+            {
+              dev: "owner",
+              quantum: true,
+              previous: 2,
+              graduated: 1,
+              balance: "25",
+              supply,
+              publications,
+              bought: true,
+              sold: false,
+            },
+          ],
+        };
+      histories++;
+      return {
+        rows: [
+          {
+            signer: "worker",
+            coin_type: "publisher",
+            created: "20",
+            graduated: true,
+          },
+          {
+            signer: "owner",
+            coin_type: "prior",
+            created: "20",
+            graduated: true,
+          },
+          ...(publications > 4
+            ? [
+                {
+                  signer: "owner",
+                  coin_type: "another",
+                  created: "21",
+                  graduated: false,
+                },
+              ]
+            : []),
+          { signer: "owner", coin_type: type, created: "20", graduated: true },
+          {
+            signer: "owner",
+            coin_type: "later",
+            created: String(now),
+            graduated: false,
+          },
+        ],
+      };
+    },
+  } as unknown as Parameters<typeof scannerSignals>[0];
+  const active = {
+    ...coin,
+    market: {
+      ...coin.market,
+      supply: { ...coin.market.supply!, total: "200" },
+    },
+  };
+  const data = await scannerSignals(db, active);
+  assert.equal(data?.holding, "25%");
+  assert.equal(data?.previous, 3);
+  assert.equal(data?.graduated, 2);
+  assert.equal(
+    (await scannerSignals(db, { ...active, holders: null }))?.holding,
+    null,
+  );
+  assert.equal(histories, 1);
+  publications++;
+  supply = "50";
+  const updated = await scannerSignals(db, active);
+  assert.equal(updated?.holding, "50%");
+  assert.equal(updated?.previous, 4);
+  assert.equal(histories, 2);
 });
