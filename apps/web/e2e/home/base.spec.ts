@@ -174,6 +174,7 @@ test("tablet: opening the side ticket preserves the price plot and a single trad
     const stacked = width < 1280;
     await (stacked ? dock : ticket).waitFor();
     assert.equal(await (stacked ? ticket : dock).count(), 0);
+    if (!stacked) await ticket.locator("[data-availability]").waitFor();
     const box = await plot.boundingBox();
     assert.ok(box && box.width > 640 && box.width >= previous * 0.9, `plot width at ${width}: ${box?.width}`);
     previous = box.width;
@@ -186,6 +187,8 @@ test("tablet: opening the side ticket preserves the price plot and a single trad
       await dock.getByRole("button", { name: "Buy" }).click();
       const sheet = page.getByRole("dialog", { name: /Trade/ });
       await sheet.waitFor();
+      await sheet.locator("[data-availability]").waitFor();
+      assert.doesNotMatch(await sheet.innerText(), /could not be shown/i);
       await page.keyboard.press("Escape");
       await sheet.waitFor({ state: "hidden" });
     }
@@ -219,6 +222,10 @@ test("phone: one navigation opens a read-only Home snapshot until the coin arriv
   await page.locator("[data-kline-plot][data-timing-state=settled] canvas").first().waitFor();
   assert.equal(await preview.count(), 0);
   assert.deepEqual(flights, ["navigation"]);
+  await page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Buy" }).click();
+  const ticket = page.getByRole("dialog", { name: /Trade/ });
+  await ticket.locator("[data-availability]").waitFor();
+  assert.doesNotMatch(await ticket.innerText(), /could not be shown/i);
   assert.equal(wallet.requests().length, 0);
 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy } from "react";
+import dynamic from "next/dynamic";
 
 // Only legacy and external pools use this chart on the coin route.
-export const PoolChart = lazy(() => import("./PoolChart.tsx").then(module => ({ default: module.PoolChart })));
+export const PoolChart = dynamic(() => import("./PoolChart.tsx").then(module => module.PoolChart));

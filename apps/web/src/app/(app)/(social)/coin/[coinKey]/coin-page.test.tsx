@@ -46,6 +46,8 @@ const SALE_ID = `0x${"24".repeat(32)}`;
 const UNAVAILABLE_SALE_ID = `0x${"42".repeat(32)}`;
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    // Match the App Router. Plain Node resolves next/dynamic to the Pages Router.
+    if (specifier === "next/dynamic") return { shortCircuit: true, url: import.meta.resolve("next/dist/shared/lib/app-dynamic.js") };
     if (specifier === "next/headers")
       return {
         shortCircuit: true,

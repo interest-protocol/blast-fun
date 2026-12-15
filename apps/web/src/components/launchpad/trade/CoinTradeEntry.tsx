@@ -1,10 +1,9 @@
 "use client";
 
-import { lazy } from "react";
+import dynamic from "next/dynamic";
 
-// The phone ticket can stay closed for the whole visit. Keep both references behind
-// the same import so the action slot cannot fetch a second copy of the trade code.
-const loadTrade = () => import("./CoinTrade.tsx");
-export const CoinTradeExecution = lazy(() => loadTrade().then(module => ({ default: module.CoinTradeExecution })));
-export const CoinTrade = lazy(() => loadTrade().then(module => ({ default: module.CoinTrade })));
-export const GraduatedCoinTrade = lazy(() => loadTrade().then(module => ({ default: module.GraduatedCoinTrade })));
+// Flight must resolve a component, not another lazy reference. Each slot shares
+// one module and suspends at the ticket boundary when it actually mounts.
+export const CoinTradeExecution = dynamic(() => import("./CoinTrade.tsx").then(module => module.CoinTradeExecution));
+export const CoinTrade = dynamic(() => import("./CoinTrade.tsx").then(module => module.CoinTrade));
+export const GraduatedCoinTrade = dynamic(() => import("./CoinTrade.tsx").then(module => module.GraduatedCoinTrade));
