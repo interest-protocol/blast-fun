@@ -124,7 +124,7 @@ async function metered(
   return result.reply;
 }
 
-function validate(text: string, apiKey?: string) {
+export function validate(text: string, apiKey?: string) {
   if (text.length > 384 || !text) return clarify("Can you ask one short question?");
   if (sensitive(text) || (apiKey && text.includes(apiKey)))
     return clarify(
