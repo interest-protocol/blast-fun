@@ -44,7 +44,11 @@ function overlaps(mark: Mark, other: Mark) {
 
 // Try another real fill if the newest one blocks an entire group.
 // Search at most three groups, stopping as soon as all are represented.
-function groupRepresentatives(groups: Mark[][], limit: number) {
+function groupRepresentatives(active: Mark[], limit: number) {
+  const groups = (["smart", "top", "large"] as const)
+    .map(key => ({ key, fills: active.filter(mark => mark[key]) }))
+    .filter(group => group.fills.length)
+    .sort((a, b) => a.fills.length - b.fills.length || b.fills[0].x - a.fills[0].x);
   const picked: Mark[] = [];
   let best: Mark[] = [];
   let covered = 0;
@@ -56,9 +60,9 @@ function groupRepresentatives(groups: Mark[][], limit: number) {
       covered = count;
       return count === groups.length;
     }
-    if (picked.some(mark => group.includes(mark))) return choose(index + 1, count + 1);
+    if (picked.some(mark => mark[group.key])) return choose(index + 1, count + 1);
     if (picked.length < limit) {
-      for (const mark of group) {
+      for (const mark of group.fills) {
         if (picked.some(other => overlaps(mark, other))) continue;
         picked.push(mark);
         if (choose(index + 1, count + 1)) return true;
@@ -76,12 +80,7 @@ export function spacedMarks(marks: Mark[], limit: number) {
   // Hovering a group with no visible fills dims everything. Keep the same placements.
   const focused = recent.filter(mark => !mark.dim);
   const active = focused.length ? focused : recent;
-  const groups = [
-    active.filter(mark => mark.smart),
-    active.filter(mark => mark.top),
-    active.filter(mark => mark.large),
-  ].filter(group => group.length).sort((a, b) => a.length - b.length || b[0].x - a[0].x);
-  const result = groupRepresentatives(groups, limit);
+  const result = groupRepresentatives(active, limit);
   const fits = (mark: Mark) => !result.some(other => overlaps(mark, other));
   for (const mark of recent) {
     if (result.length >= limit) break;
