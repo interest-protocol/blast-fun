@@ -18,7 +18,7 @@ import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
 import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { UserIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
-import { useHydrated } from "#web/components/ui-libraries/use-hydrated";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { WalletLabelIcon } from "#web/components/launchpad/activity/WalletLabelIcon.tsx";
 import { TraderWallet, useWalletExplorer } from "#web/components/launchpad/activity/TraderWallet.tsx";
