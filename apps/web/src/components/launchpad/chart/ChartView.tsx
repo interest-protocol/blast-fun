@@ -715,6 +715,30 @@ function useChartTraders(keepContext: boolean) {
   return { traders, creator, allVenues };
 }
 
+function canKeepInterval(view: ChartViewControls, previous: ChartViewControls) {
+  const { source } = view;
+  return !view.geometry && loadingBars(view)
+    && view.controls.range === previous.controls.range
+    && source.curvePoolKey === previous.source.curvePoolKey && view.venuePoolKey === previous.venuePoolKey
+    && source.symbol === previous.source.symbol && view.marketCap === previous.marketCap
+    && (view.quoteUsd === null) === (previous.quoteUsd === null)
+    && !view.sources.some(({ section }) => section?.state === "unavailable");
+}
+
+// A manual interval choice has two independent states until history arrives:
+// the selected controls and the last plotted interval. Automatic changes skip this.
+function useIntervalTransition(view: ChartViewControls) {
+  const [previous, setPrevious] = useState<ChartViewControls | null>(null);
+  const retained = previous && canKeepInterval(view, previous) ? previous : null;
+  if (previous && !retained) setPrevious(null);
+  const choose = (next: ChartControls) => {
+    const sameRange = next.range === view.controls.range && next.interval !== view.controls.interval;
+    setPrevious(sameRange && view.geometry && !view.sources.some(({ section }) => isBehind(section)) ? view : sameRange ? retained : null);
+    view.onControls(next);
+  };
+  return { retained, choose };
+}
+
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const coin = useContext(ChartCoin);
   const phone = usePhoneLayout();
@@ -723,22 +747,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
-  // Keep the drawn interval mounted through a manual switch only. The new stream
-  // owns all prices, controls and errors. Never feed old buckets into that stream.
-  const [previous, setPrevious] = useState<ChartViewControls | null>(null);
-  const retained = previous && !view.geometry && loadingBars(view)
-    && view.controls.range === previous.controls.range
-    && source.curvePoolKey === previous.source.curvePoolKey && view.venuePoolKey === previous.venuePoolKey
-    && source.symbol === previous.source.symbol && view.marketCap === previous.marketCap
-    && (view.quoteUsd === null) === (previous.quoteUsd === null)
-    && !view.sources.some(({ section }) => section?.state === "unavailable")
-    ? previous : null;
-  if (previous && !retained) setPrevious(null);
-  const choose = (next: ChartControls) => {
-    const sameRange = next.range === view.controls.range && next.interval !== view.controls.interval;
-    setPrevious(sameRange && view.geometry && !view.sources.some(({ section }) => isBehind(section)) ? view : sameRange ? retained : null);
-    view.onControls(next);
-  };
+  const { retained, choose } = useIntervalTransition(view);
   return <><PortalHost value={expanded}><ChartStudies view={view}>
     <CompactChartFrame head={<>
       <CompactChartTitle view={view} />

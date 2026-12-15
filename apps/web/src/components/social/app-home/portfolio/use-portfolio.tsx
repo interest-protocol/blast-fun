@@ -30,6 +30,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { useWalletSuiName } from "../../account-wallets";
 import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch";
 import { useTradeKit } from "../../feed-ui/shell-bridge";
+import { currentWalletSync, warmHoldings } from "./warm-holdings.ts";
 import { portfolioQuery } from "../../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../../SignInGate";
 import { shellPortfolioSummary } from "../../use-shell-portfolio";
@@ -206,6 +207,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const coin = held(key);
     if (!coin || !owner || !address || !trading || typeof coin.decimals !== "number") return;
     const scopedKey = saleKey(owner, key);
+    if (!holdingsReady && !pendingSale(scopedKey)) return;
     if (!reserve(scopedKey)) return;
     const sameViewer = captureViewer();
     const isCurrentViewer = () => sameViewer() && isOwner(owner);
@@ -314,7 +316,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled, signs: bolt.signs, tip: trading ? bolt.tip : undefined },
       sellBusy: owner !== null && busy.has(saleKey(owner, coin.coin_type)),
       sellOut,
-      sellDisabled: !trading || owner === null,
+      sellDisabled: !trading || owner === null || (!holdingsReady && !pendingSale(saleKey(owner, coin.coin_type))),
     };
   };
 
@@ -455,23 +457,10 @@ function useHoldings(input: Readonly<{
   const { token, demand, address, summary, summaryUpdatedAt } = input;
   const client = useAppQueryClient();
   const wanted = Boolean(address) && demand.read && summary !== null;
-  // On a cold trading board overlap the two wallet reads. Keep visibility,
-  // freshness and retries below tied to the verified summary. A cancelled
-  // switch must never warm another wallet via an unscoped key.
   useEffect(() => {
-    if (!address || !demand.read || summary !== null) return;
-    const scoped = portfolioQuery(token ?? noToken, undefined, true, address);
-    if (client.getQueryState(scoped.queryKey)?.fetchStatus !== "fetching") return;
-    const full = portfolioQuery(token ?? noToken, undefined, false, address);
-    if (client.getQueryState(full.queryKey)?.status === "pending") void client.prefetchQuery({ ...full, retry: false });
+    if (address && demand.read && summary === null) void warmHoldings(client, token ?? noToken, address);
   }, [address, client, demand.read, summary, token]);
-  const currentWalletSync = (full: SocialPortfolio | undefined) => {
-    const expected = summary?.wallet_sync;
-    const received = full?.wallet_sync;
-    if (expected?.status !== "ready" || received?.status !== "ready") return false;
-    return !expected.checkpoint || !received.checkpoint || BigInt(received.checkpoint) >= BigInt(expected.checkpoint);
-  };
-  const catchingUp = (data: SocialPortfolio | undefined) => wanted && demand.refresh && data !== undefined && !currentWalletSync(data);
+  const catchingUp = (data: SocialPortfolio | undefined) => wanted && demand.refresh && data !== undefined && !currentWalletSync(summary, data);
   const { data, dataUpdatedAt, isError, error } = useQuery({
     ...portfolioQuery(token ?? noToken, undefined, false, address),
     // A summary refresh also enables the full read if the open sheet still has an older copy.
@@ -485,7 +474,7 @@ function useHoldings(input: Readonly<{
     retry: false,
   }, client);
   const holdings = address && summary ? data ?? (isError ? summary : null) : null;
-  const holdingsReady = !isError && currentWalletSync(data) && dataUpdatedAt >= (summaryUpdatedAt ?? 0);
+  const holdingsReady = !isError && currentWalletSync(summary, data) && dataUpdatedAt >= (summaryUpdatedAt ?? 0);
   // Only the visual Positions filter can use previous coin membership.
   // Sell amounts and the portfolio drawer always require current holdings.
   const preview = useContext(HeaderWalletPreview);
