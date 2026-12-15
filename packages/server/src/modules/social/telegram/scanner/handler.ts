@@ -80,7 +80,7 @@ function parseRequest(
 type Send = (
   chat: number,
   replyTo: number,
-  card: ReturnType<typeof scannerCard>,
+  card: ReturnType<typeof scannerCard> & { animation?: Buffer },
 ) => Promise<void>;
 
 export function scannerHandler(
@@ -90,6 +90,9 @@ export function scannerHandler(
   vesting: (coin: ScannerMarket) => Promise<Parameters<typeof vestingCard>[1]>,
   send: Send,
   now = Date.now,
+  snapshot: (coin: ScannerMarket) => Promise<Parameters<Send>[2]> = async (
+    coin,
+  ) => scannerCard(coin),
 ): TelegramHandler {
   const cache = new LRUCache<string, ScannerMarket | false>({
     max: 256,
@@ -165,7 +168,7 @@ export function scannerHandler(
         const page = await schedules.fetch(coin.type, { context: coin });
         if (page)
           await reply(vestingCard(coin, page, BigInt(now())), coin.type);
-      } else await reply(scannerCard(coin), coin.type);
+      } else await reply(await snapshot(coin), coin.type);
     } catch {
       console.warn("telegram_scanner_reply_failed");
     }

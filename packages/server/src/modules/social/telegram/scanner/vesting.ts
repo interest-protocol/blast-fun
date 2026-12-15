@@ -35,11 +35,15 @@ export async function scannerVesting(
     AND fault_checkpoint IS NULL AND checkpoint IS NOT NULL`);
   if (!coverage.rows[0] || Number(coverage.rows[0].at) < Date.now() - 60_000)
     return fallback;
-  const page = await searchPage(db, {
-    by: "type",
-    value: coin.type,
-    after: "",
-  }).catch(() => null);
+  const page = await searchPage(
+    db,
+    {
+      by: "type",
+      value: coin.type,
+      after: "",
+    },
+    "balances",
+  ).catch(() => null);
   if (!page) return fallback;
   const presale = coin.market.presale_id;
   if (!presale || !BigInt(coin.presaleEscrow ?? "0")) return page;

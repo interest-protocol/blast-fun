@@ -16,6 +16,8 @@ class BotError extends Error {
   override readonly name = "BotError";
 }
 
+class MediaRejected extends BotError {}
+
 class PollUnavailable extends BotError {
   readonly retryAfterMs: number;
 
@@ -77,6 +79,16 @@ async function retryPoll<T>(
   }
 }
 
+function animationForm(fields: Record<string, unknown>, caption: string, animation: Buffer) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined) form.set(key, typeof value === "object" ? JSON.stringify(value) : String(value));
+  }
+  form.set("caption", caption);
+  form.set("animation", new Blob([new Uint8Array(animation)], { type: "image/gif" }), "blast.gif");
+  return form;
+}
+
 const commands = [
   ["start", "Open Blast"],
   ["balance", "Check your SUI balance"],
@@ -112,6 +124,7 @@ export function telegramTransport(
       | "getWebhookInfo"
       | "getUpdates"
       | "sendMessage"
+      | "sendAnimation"
       | "sendMessageDraft"
       | "answerCallbackQuery"
       | "setMyCommands",
@@ -124,14 +137,16 @@ export function telegramTransport(
     try {
       const response = await transport(`https://api.telegram.org/bot${token}/${method}`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(data),
+        headers: data instanceof FormData ? undefined : { "content-type": "application/json" },
+        body: data instanceof FormData ? data : JSON.stringify(data),
         redirect: "error",
         signal: deadline,
       });
       const bytes = method === "getUpdates" ? 4 * 1024 * 1024 : 1024 * 1024;
       const body = await readBoundedText(response, bytes, { signal: deadline, fatal: true });
       if (!response.ok) {
+        if (method === "sendAnimation" && (response.status === 400 || response.status === 403))
+          throw new MediaRejected("telegram_media_rejected");
         handleFailedResponse(response.status, body);
       }
       const result = z
@@ -191,18 +206,32 @@ export function telegramTransport(
       card: {
         text: string;
         buttons: { text: string; url: string }[][];
+        animation?: Buffer;
       },
     ) {
-      await call("sendMessage", {
+      const fields = {
         chat_id: z.int().negative().parse(chat),
         reply_parameters: {
           message_id: id.parse(replyTo),
           allow_sending_without_reply: false,
         },
-        text: card.text,
         parse_mode: "HTML",
-        link_preview_options: { is_disabled: true },
         reply_markup: card.buttons.length ? { inline_keyboard: card.buttons } : undefined,
+      };
+      if (card.animation && card.animation.length <= 1024 * 1024 && card.text.length <= 1024) {
+        const form = animationForm(fields, card.text, card.animation);
+        try {
+          await call("sendAnimation", form);
+          return;
+        } catch (error) {
+          // A timeout may already have delivered the card. Only fall back on explicit rejection.
+          if (!(error instanceof MediaRejected)) throw error;
+        }
+      }
+      await call("sendMessage", {
+        ...fields,
+        text: card.text,
+        link_preview_options: { is_disabled: true },
       });
     },
     async send(telegramId: string, text: string, keyboard?: BotReply["buttons"]) {

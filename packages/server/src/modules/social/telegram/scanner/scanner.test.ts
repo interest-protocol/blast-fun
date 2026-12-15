@@ -377,3 +377,131 @@ test("General admins can tag the scanner as the forum, including on a coin reply
   assert.match(sent[0]!, /14 buys/);
   assert.match(sent[1]!, /Next unlock/);
 });
+
+test("relative launch age, verified team and developer signals stay legible without a wall clock", () => {
+  for (const [minutes, age] of [
+    [0, "just now"],
+    [15, "15 minutes ago"],
+    [60, "1 hour ago"],
+    [1440, "1 day ago"],
+    [10080, "1 week ago"],
+  ] as const) {
+    const card = scannerCard(
+      { ...coin, verified: true, launched: String(now - minutes * 60000) },
+      { quantum: true, bought: true, sold: false, holding: "0.5%" },
+    );
+    assert.ok(card.text.includes("Launched " + age));
+    assert.match(
+      card.text,
+      /Post-Quantum <b>Yes.*Dev holds <b>0.5%.*Verified team/,
+    );
+    assert.match(card.text, /Dev bought <b>Yes.*Dev sold <b>No/);
+    assert.doesNotMatch(card.text, /UTC/);
+  }
+  assert.match(
+    scannerCard(coin).text,
+    /Dev bought <b>Unknown.*Dev sold <b>Unknown/,
+  );
+});
+
+test("animation is one threaded reply with its caption, chart and Buy buttons", async () => {
+  const card = { ...scannerCard(coin), animation: Buffer.from("GIF89a") };
+  const calls: string[] = [];
+  let form: FormData | undefined;
+  const bot = telegramTransport(
+    "fake",
+    new AbortController().signal,
+    async (url, init) => {
+      calls.push(String(url).split("/").at(-1)!);
+      if (init?.body instanceof FormData) form = init.body;
+      return Response.json({ ok: true, result: true });
+    },
+  );
+  await bot.sendGroupCard(-100, 12, card);
+  assert.deepEqual(calls, ["sendAnimation"]);
+  assert.ok(form);
+  assert.equal(form.get("caption"), card.text);
+  assert.equal(form.get("chat_id"), "-100");
+  assert.equal(form.get("parse_mode"), "HTML");
+  assert.deepEqual(JSON.parse(String(form.get("reply_parameters"))), {
+    message_id: 12,
+    allow_sending_without_reply: false,
+  });
+  assert.deepEqual(JSON.parse(String(form.get("reply_markup"))), {
+    inline_keyboard: card.buttons,
+  });
+  const file = form.get("animation");
+  assert.ok(file instanceof Blob);
+  assert.equal(file.type, "image/gif");
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), card.animation);
+});
+
+test("fallback only after explicit media refusal, never on a possible delivery or flood limit", async () => {
+  const card = { ...scannerCard(coin), animation: Buffer.from("GIF89a") };
+  for (const status of [400, 403, 429, 502, 0]) {
+    const calls: string[] = [];
+    const bot = telegramTransport(
+      "fake",
+      new AbortController().signal,
+      async (url) => {
+        calls.push(String(url).split("/").at(-1)!);
+        if (calls.length > 1) return Response.json({ ok: true, result: true });
+        if (!status) throw new Error("ambiguous");
+        return Response.json({ ok: false }, { status });
+      },
+    );
+    const reply = bot.sendGroupCard(-100, 12, card);
+    if (status === 400 || status === 403) {
+      await reply;
+      assert.deepEqual(calls, ["sendAnimation", "sendMessage"]);
+    } else {
+      await assert.rejects(reply);
+      assert.deepEqual(calls, ["sendAnimation"]);
+    }
+  }
+});
+
+test("real chart encodes a looping GIF, refuses fabricated or invalid histories and works without a logo", async () => {
+  const { renderChart } = await import("./chart.ts");
+  const { default: sharp } = await import("sharp");
+  assert.equal(await renderChart(coin, [[now, "1"]], null), undefined);
+  assert.equal(
+    await renderChart(
+      coin,
+      [
+        [now, "1"],
+        [now, "2"],
+      ],
+      null,
+    ),
+    undefined,
+  );
+  assert.equal(
+    await renderChart(
+      coin,
+      [
+        [now - 1, "0"],
+        [now, "1"],
+      ],
+      null,
+    ),
+    undefined,
+  );
+  const gif = await renderChart(
+    coin,
+    [
+      [now - 3600000, "1"],
+      [now - 20000, "1.5"],
+      [now, "0.95"],
+    ],
+    null,
+  );
+  assert.ok(gif && gif.length < 1024 * 1024);
+  const data = await sharp(gif).metadata();
+  assert.equal(data.format, "gif");
+  assert.equal(data.loop, 0);
+  assert.equal(data.pages, 24);
+  const first = await sharp(gif).raw().toBuffer();
+  const middle = await sharp(gif, { page: 12 }).raw().toBuffer();
+  assert.notDeepEqual(first, middle);
+});

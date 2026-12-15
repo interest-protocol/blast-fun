@@ -18,11 +18,35 @@ function dollars(value: string | null) {
 
 function age(ms: number) {
   const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) return "&lt;1m";
-  if (minutes < 60) return minutes + "m";
-  if (minutes < 1440)
-    return Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
-  return Math.floor(minutes / 1440) + "d";
+  if (minutes < 1) return "just now";
+  const [amount, unit] =
+    minutes < 60
+      ? ([minutes, "minute"] as const)
+      : minutes < 1440
+        ? ([Math.floor(minutes / 60), "hour"] as const)
+        : minutes < 10080
+          ? ([Math.floor(minutes / 1440), "day"] as const)
+          : ([Math.floor(minutes / 10080), "week"] as const);
+  return amount + " " + unit + (amount === 1 ? "" : "s") + " ago";
+}
+
+export type Signals = {
+  quantum: boolean | null;
+  bought: boolean | null;
+  sold: boolean | null;
+  holding: string | null;
+};
+
+function answer(value: boolean | null | undefined) {
+  return value == null ? "Unknown" : value ? "Yes" : "No";
+}
+
+export function displayPrice(usd: string) {
+  return "$" + price.format(Number(usd));
+}
+
+export function symbolOf(coin: ScannerMarket) {
+  return label(coin.symbol, 18) || coin.type.split("::")[2]!.slice(0, 18);
 }
 
 // No links, mentions, control characters or formatting from untrusted coin metadata.
@@ -79,17 +103,9 @@ function activity(market: ScannerMarket["market"], dex: ScannerMarket["dex"]) {
   ];
 }
 
-export function scannerCard({
-  type,
-  name,
-  symbol,
-  holders,
-  launched,
-  curve,
-  dex,
-  market,
-}: ScannerMarket) {
-  const ticker = label(symbol, 18) || type.split("::")[2]!.slice(0, 18);
+export function scannerCard(coin: ScannerMarket, signals?: Signals) {
+  const { type, name, verified, holders, launched, curve, dex, market } = coin;
+  const ticker = symbolOf(coin);
   const title = label(name, 32);
   const row = (...parts: (string | null)[]) =>
     parts.filter(Boolean).join("  ·  ");
@@ -111,13 +127,12 @@ export function scannerCard({
     row(
       stage,
       launched && Number(launched) <= market.clock_ms
-        ? age(market.clock_ms - Number(launched)) + " old"
+        ? "Launched " + age(market.clock_ms - Number(launched))
         : null,
     ),
     "",
     row(
-      market.price_usd &&
-        "Price <b>$" + price.format(Number(market.price_usd)) + "</b>",
+      market.price_usd && "Price <b>" + displayPrice(market.price_usd) + "</b>",
       cap && "MCap <b>" + cap + "</b>",
     ),
     row(
@@ -128,13 +143,15 @@ export function scannerCard({
     "",
     ...activity(market, dex),
     "",
-    "<code>" +
-      type.slice(0, 8) +
-      "…" +
-      type.slice(62, 66) +
-      "</code>  ·  " +
-      new Date(market.clock_ms).toISOString().slice(11, 16) +
-      " UTC",
+    row(
+      "Post-Quantum <b>" + answer(signals?.quantum) + "</b>",
+      signals?.holding ? "Dev holds <b>" + signals.holding + "</b>" : null,
+      verified ? "Verified team" : null,
+    ),
+    row(
+      "Dev bought <b>" + answer(signals?.bought) + "</b>",
+      "Dev sold <b>" + answer(signals?.sold) + "</b>",
+    ),
   ]
     .join("\n")
     .replace(/\n{3,}/g, "\n\n");
