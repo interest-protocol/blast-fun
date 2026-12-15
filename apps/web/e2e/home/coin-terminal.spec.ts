@@ -42,9 +42,11 @@ for (const frame of ["phone", "desktop"] as const) {
     const { page } = await openHome(t, { frame, path });
     const activity = page.getByRole("region", { name: "Trading activity" });
     const trades = activity.getByRole("tab", { name: /^Trades/ });
-    await trades.click();
     const panel = activity.locator('[data-activity-panel="trades"]');
     const rows = panel.locator('[aria-label="Recent trades"] > li');
+    await activity.getByRole("tab", { name: /^Holders/, selected: true }).waitFor();
+    assert.equal(await rows.count(), 0, "hidden trades wait for the first visit");
+    await trades.click();
     await rows.nth(24).waitFor({ state: "attached" });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     const chart = page.locator('[class*="marketChart"]').first();

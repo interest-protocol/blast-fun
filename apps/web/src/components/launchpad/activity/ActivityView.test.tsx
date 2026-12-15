@@ -26,7 +26,7 @@ import {
   type FlowState,
   type ListState,
 } from "./activity-model";
-import { WalletTradesProvider, useLatestActivityTrade } from "./wallet-trades";
+import { WalletTradesProvider, useLatestActivityTrade, useWalletSellReturns } from "./wallet-trades";
 import { ActivityView, TradeList, type ActivityViewProps } from "./ActivityView";
 import { CoinActivity } from "./LaunchpadActivity";
 
@@ -61,7 +61,7 @@ function flow(lifecycle: LaunchLifecycle = "live"): FlowState {
   });
 }
 
-function activityElement(overrides: Partial<ActivityViewProps>, deployer: string | null = null) {
+function activityView(overrides: Partial<ActivityViewProps>) {
   const props: ActivityViewProps = {
     launchId: COIN_FIXTURE.launchId,
     activity: activity("migrated"),
@@ -77,7 +77,11 @@ function activityElement(overrides: Partial<ActivityViewProps>, deployer: string
     onWindow: () => {},
     ...overrides,
   };
-  return <WalletTradesProvider deployer={deployer}><ActivityView {...props} /></WalletTradesProvider>;
+  return <ActivityView {...props} />;
+}
+
+function activityElement(overrides: Partial<ActivityViewProps>, deployer: string | null = null) {
+  return <WalletTradesProvider deployer={deployer}>{activityView(overrides)}</WalletTradesProvider>;
 }
 
 function render(overrides: Partial<ActivityViewProps> = {}, deployer: string | null = null) {
@@ -699,11 +703,30 @@ test("recent trades show only a matched curve sell’s return, including two fil
     client.clear();
     container.remove();
   });
-  const show = async (activity: ListState<ActivityRow>, confirmedActivity = activity) =>
-    act(async () => root.render(withQueryClient(client, activityElement({ compact: true, activity, confirmedActivity }))));
+  const { CoinTradingActivity } = await import("#web/components/social/bonding/CoinPageParts.tsx");
+  function ChartReturns() {
+    return <output>{Object.keys(useWalletSellReturns()).length}</output>;
+  }
+  const show = async (activity: ListState<ActivityRow>, confirmedActivity = activity) => {
+    const view = activityView({ compact: true, activity, confirmedActivity });
+    await act(async () => root.render(withQueryClient(client,
+      <WalletTradesProvider deployer={null}>
+        <ChartReturns />
+        <CoinTradingActivity coin defaultTab="holders" holders="Holders" trades={view} />
+      </WalletTradesProvider>)));
+  };
   await show(shown);
   await act(async () => settleQueries(client));
   assert.deepEqual(requests.map((batch) => batch.flatMap((item) => item.position ?? [])), [["15:0:4:0", "15:0:3:0"]]);
+  const tab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(button => button.textContent === name)!;
+  assert.equal(container.querySelector("output")?.textContent, "2", "sell returns reach the chart before Trades opens");
+  assert.equal(container.querySelector('[aria-label="Recent trades"]'), null);
+  await act(async () => tab("Trades").click());
+  const list = container.querySelector('[aria-label="Recent trades"]');
+  assert.ok(list);
+  await act(async () => tab("Holders").click());
+  await act(async () => tab("Trades").click());
+  assert.equal(container.querySelector('[aria-label="Recent trades"]'), list, "keep the list on subsequent visits");
   const badges = () => [...container.querySelectorAll('[aria-label="Recent trades"] [data-result]')].map((item) => item.textContent);
   assert.deepEqual(badges(), ["Return on tokens sold 3×", "Return on tokens sold −30%"]);
   const mismatched = { ...shown, view: { ...shown.view, rows: [{ ...rows[0]!, amounts: { quote: 200n, meme: 1n } }] } };

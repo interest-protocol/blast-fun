@@ -39,7 +39,7 @@ import { MissingPageProvider } from "./shell-missing-page";
 import { LeaderboardIcon, LockIcon } from "./kit/icons.tsx";
 import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
-import { useIdleLaunchPrefetch, useRoutePush } from "./RouteFeedback.tsx";
+import { useIdlePreparation, useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
 import { AccountBalance, type WalletActions } from "./AccountBalance";
 import type { PortfolioSummaryState } from "./portfolio";
@@ -343,7 +343,7 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
   run: ReturnType<typeof useShellActions>;
   signedIn: boolean;
 }) {
-  const prefetchLaunch = useIdleLaunchPrefetch();
+  const prefetchLaunch = useIdlePreparation();
   const profileTab = (event: MouseEvent<HTMLAnchorElement>) => {
     // A signed-in trader whose account is still loading stays put instead of landing on sign-in.
     if ((signedIn && loading) || (headerActions && (loading || headerActions.switchingWallet))) event.preventDefault();
