@@ -5,6 +5,7 @@ import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 const { document, window } = installTestDom();
 const { act, createRef } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { CoinMark } = await import("../social/create/fields.tsx");
 const { CoinMedia } = await import("./CoinMedia.tsx");
 const { cancelCoinMotion, playCoinCue } = await import("./coin-motion.ts");
 const { installMotionMode, motionMode, setMotionMode } = await import("../ui-libraries/motion-mode.ts");
@@ -36,6 +37,34 @@ test("a broken loop keeps its poster and releases its place for another logo", a
   await act(async () => root.render(logos(3)));
   assert.match(image.current!.src, /poster\.webp$/);
   assert.equal(parent.querySelectorAll('img[src$="motion.webp"]').length, 2);
+});
+
+test("a saved Launch logo plays in the editor and follows motion settings", async t => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const root = createRoot(parent);
+  const old = globalThis.IntersectionObserver;
+  const previous = motionMode();
+  Object.assign(globalThis, { IntersectionObserver: class {
+    callback: IntersectionObserverCallback;
+    constructor(callback: IntersectionObserverCallback) { this.callback = callback; }
+    observe() { this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver); }
+    disconnect() {}
+  } });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    setMotionMode(previous);
+    parent.remove();
+    globalThis.IntersectionObserver = old;
+  });
+  const poster = "https://p7ns5xeckaua4oov.public.blob.vercel-storage.com/create-logos/cf9acd32-0659-4bf1-9a7f-df55adcb550e/" + "a".repeat(64) + ".poster.webp";
+  await act(async () => {
+    setMotionMode("Full");
+    root.render(<CoinMark draft={{ name: "Sun Daze" }} logo={poster} size="s112" />);
+  });
+  assert.equal(parent.querySelector("img")?.src, poster.replace(".poster.", ".motion."));
+  await act(async () => setMotionMode("Off"));
+  assert.equal(parent.querySelector("img")?.src, poster);
 });
 
 test("a visible arrival still permits a chime when the visual budget is full", t => {

@@ -36,7 +36,9 @@ const sample = '/blast-ui/coins/v1-wheels.jpg';
 export const Empty = () => <Example />;
 export const MissingFields = () => <Example reviewed />;
 export const Uploading = () => <Example logoPreview={sample} />;
-export const Uploaded = () => <Example logoUrl={sample} />;
+export const Uploaded = ({ logoUrl = sample }) => <Example logoUrl={logoUrl} />;
+Uploaded.args = { logoUrl: sample };
+Uploaded.argTypes = { logoUrl: { control: 'text', description: 'Paste a saved Launch poster URL to check playback in Full motion and fallback in Subtle or Off.' } };
 export const UploadFailed = () => <Example logoFailed />;
 
 export const PairGrid = () => <Example rules={realPairs} />;
