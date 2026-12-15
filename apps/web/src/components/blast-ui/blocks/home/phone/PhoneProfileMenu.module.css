@@ -16,6 +16,16 @@
   color: var(--board-ink-soft);
 }
 
+[data-blast-ui] .ball.ball[aria-expanded="true"] {
+  background: var(--thumb);
+  pointer-events: auto;
+}
+
+[data-blast-ui] .ball[aria-expanded="true"] .face {
+  outline: 0.125rem solid var(--pink-accent);
+  outline-offset: 0.125rem;
+}
+
 /* Match the size of the other navigation icons. */
 [data-blast-ui] .face {
   --header-action-height: 1.5rem;
@@ -43,6 +53,10 @@
 
 [data-blast-ui] .place :global(.m-pm-i) {
   flex-shrink: 0;
+}
+
+[data-blast-ui] .place :global(.m-pm-i) > svg {
+  color: var(--pink-accent);
 }
 
 /* Unread notifications, with the menu shut: the board's dot, over the ball's top right. */
