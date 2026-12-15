@@ -431,15 +431,25 @@ test("animation is one threaded reply with its caption, chart and Buy buttons", 
 });
 
 test("fallback only after explicit media refusal, never on a possible delivery or flood limit", async () => {
-  const card = { ...scannerCard(coin), animation: Buffer.from("GIF89a") };
+  const card = {
+    ...scannerCard(coin, undefined, undefined, true),
+    animation: Buffer.from("GIF89a"),
+    fallbackText: scannerCard(coin).text,
+  };
+  assert.doesNotMatch(card.text, /Price/);
   for (const status of [400, 403, 429, 502, 0]) {
     const calls: string[] = [];
     const bot = telegramTransport(
       "fake",
       new AbortController().signal,
-      async (url) => {
+      async (url, init) => {
         calls.push(String(url).split("/").at(-1)!);
-        if (calls.length > 1) return Response.json({ ok: true, result: true });
+        if (calls.length > 1) {
+          const message = JSON.parse(String(init?.body));
+          assert.equal(message.text, card.fallbackText);
+          assert.match(message.text, /Price.*Cap[\s\S]*holders/);
+          return Response.json({ ok: true, result: true });
+        }
         if (!status) throw new Error("ambiguous");
         return Response.json({ ok: false }, { status });
       },
@@ -609,4 +619,73 @@ test("graduated fee totals add only claimed curve and vault amounts, preserving 
   assert.match(card.text, /7 prior launches · 2 graduated/);
   assert.match(card.text, /472 SUI \+ 3.66M NOVA/);
   assert.ok(card.text.length < 1024);
+});
+
+test("prior launches use the Launch New sender, exclude later coins and reuse history across scans", async () => {
+  const { scannerSignals } = await import("./signals.ts");
+  const { TEST_SUI_COIN_TYPES } = await import(
+    "@blast/core/modules/social/contracts/create.ts"
+  );
+  let histories = 0;
+  const db = {
+    read: async (sql: string, values: unknown[]) => {
+      assert.deepEqual(values.at(-1), TEST_SUI_COIN_TYPES);
+      assert.match(sql, /quote_type <> ALL/);
+      if (values.length > 1)
+        return {
+          rows: [
+            {
+              dev: "owner",
+              quantum: true,
+              previous: 2,
+              graduated: 1,
+              balance: "25",
+              bought: true,
+              sold: false,
+            },
+          ],
+        };
+      histories++;
+      return {
+        rows: [
+          {
+            signer: "worker",
+            coin_type: "publisher",
+            created: "20",
+            graduated: true,
+          },
+          {
+            signer: "owner",
+            coin_type: "prior",
+            created: "20",
+            graduated: true,
+          },
+          { signer: "owner", coin_type: type, created: "20", graduated: true },
+          {
+            signer: "owner",
+            coin_type: "later",
+            created: String(now),
+            graduated: false,
+          },
+        ],
+      };
+    },
+  } as unknown as Parameters<typeof scannerSignals>[0];
+  const active = {
+    ...coin,
+    liveSupply: "100",
+    market: {
+      ...coin.market,
+      supply: { ...coin.market.supply!, total: "200" },
+    },
+  };
+  const data = await scannerSignals(db, active);
+  assert.equal(data?.holding, "25%");
+  assert.equal(data?.previous, 3);
+  assert.equal(data?.graduated, 2);
+  assert.equal(
+    (await scannerSignals(db, { ...active, holders: null }))?.holding,
+    null,
+  );
+  assert.equal(histories, 1);
 });

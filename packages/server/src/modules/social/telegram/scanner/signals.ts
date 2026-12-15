@@ -1,3 +1,5 @@
+import { LRUCache } from "lru-cache";
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { shareBps } from "../../home/aggregate.ts";
 import type { Signals } from "./card.ts";
@@ -7,11 +9,12 @@ import type { ScannerMarket } from "./market.ts";
 // publication worker for a missing Post-Quantum signer.
 // A graduated coin's current pool may be Cetus. Match Launch New against
 // the original curve ID, including on every earlier launch by this wallet.
-const sql = `SELECT * FROM (WITH quantum AS MATERIALIZED (
+const sql = `SELECT * FROM (WITH quantum AS (
  SELECT pq.coin_type,pq.published_launch_id,
    CASE WHEN count(*)=1 THEN max(tx.sender) END AS signer
  FROM social_post_quantum_launches pq
  LEFT JOIN chain_read_v1.transaction_evidence tx ON tx.digest=pq.launch_digest AND tx.success
+ WHERE pq.coin_type=$1 AND pq.published_launch_id=$4
  GROUP BY pq.coin_type,pq.published_launch_id
 ), identity AS MATERIALIZED (
  SELECT CASE WHEN q.coin_type IS NOT NULL THEN true
@@ -30,14 +33,10 @@ const sql = `SELECT * FROM (WITH quantum AS MATERIALIZED (
  JOIN chain_read_v1.pools p ON p.coin_type=c.coin_type AND p.venue='blast_curve'
  JOIN social_launch_draft_links l ON l.published_launch_id=p.pool_id
  WHERE p.coin_type<>$1 AND p.created_at_ms<$5::bigint
-   AND NOT EXISTS (SELECT FROM quantum q WHERE q.coin_type=c.coin_type)
- UNION
- SELECT p.coin_type,p.lifecycle='migrated'
- FROM identity i JOIN quantum q ON q.signer=i.dev
- JOIN chain_read_v1.pools p ON p.pool_id=q.published_launch_id AND p.coin_type=q.coin_type AND p.venue='blast_curve'
- WHERE p.coin_type<>$1 AND p.created_at_ms<$5::bigint
+   AND p.quote_type <> ALL($6::text[])
+   AND NOT EXISTS (SELECT FROM social_post_quantum_launches q WHERE q.coin_type=c.coin_type)
 )
-SELECT quantum,
+SELECT quantum,dev,
   CASE WHEN dev IS NOT NULL AND $5::bigint IS NOT NULL THEN (SELECT count(*)::int FROM history) END AS previous,
   CASE WHEN dev IS NOT NULL AND $5::bigint IS NOT NULL THEN (SELECT count(*)::int FROM history WHERE graduated) END AS graduated,
   CASE WHEN dev IS NOT NULL THEN EXISTS (
@@ -56,6 +55,33 @@ SELECT quantum,
   ) END AS balance
 FROM identity) AS signals`;
 
+// Published PQ launches are indexed by digest, not by launch signer. Share
+// the receipt lookup across chats and coins. Keep current attribution live.
+type Prior = {
+  signer: string | null;
+  coin_type: string;
+  created: string;
+  graduated: boolean;
+};
+const priorQuantum = new LRUCache<ReadableDatabase, Prior[]>({
+  max: 1,
+  ttl: 30_000,
+  fetchMethod: async (db) =>
+    (
+      await db.read<Prior>(
+        `SELECT CASE WHEN count(*)=1 THEN max(tx.sender) END AS signer,
+      q.coin_type,p.created_at_ms::text AS created,p.lifecycle='migrated' AS graduated
+     FROM social_post_quantum_launches q
+     JOIN chain_read_v1.pools p ON p.pool_key='blast_curve:' || q.published_launch_id
+       AND p.coin_type=q.coin_type AND p.venue='blast_curve'
+     LEFT JOIN chain_read_v1.transaction_evidence tx ON tx.digest=q.launch_digest AND tx.success
+     WHERE p.quote_type <> ALL($1::text[])
+     GROUP BY q.coin_type,p.created_at_ms,p.lifecycle`,
+        [TEST_SUI_COIN_TYPES],
+      )
+    ).rows,
+});
+
 export async function scannerSignals(
   db: ReadableDatabase,
   coin: ScannerMarket,
@@ -63,29 +89,51 @@ export async function scannerSignals(
   const { market } = coin;
   const [row] = (
     await db.read<
-      Omit<Signals, "holding"> & { balance: string | null; unresolved: boolean }
+      Omit<Signals, "holding"> & {
+        dev: string | null;
+        balance: string | null;
+        unresolved: boolean;
+      }
     >(sql, [
       coin.type,
       market.presale_id,
       coin.marketCheckpoint,
       coin.launchId,
       coin.launched,
+      TEST_SUI_COIN_TYPES,
     ])
   ).rows;
   if (!row) return;
   const { quantum, bought, sold, balance } = row;
   const bps =
-    balance === null ? null : shareBps(balance, market.supply?.total ?? null);
+    balance === null || coin.holders === null
+      ? null
+      : shareBps(balance, coin.liveSupply);
   const holding =
     bps === null
       ? null
       : bps === 0 && balance !== "0"
         ? "&lt;0.01%"
         : bps / 100 + "%";
+  let { previous, graduated } = row;
+  if (row.dev && coin.launched && previous != null && graduated != null) {
+    const history = await priorQuantum.fetch(db).catch(() => undefined);
+    const earlier = history?.filter(
+      (p) =>
+        p.coin_type !== coin.type && Number(p.created) < Number(coin.launched),
+    );
+    if (!earlier || earlier.some((p) => !p.signer)) {
+      previous = graduated = null;
+    } else {
+      const byDev = earlier.filter((p) => p.signer === row.dev);
+      previous += byDev.length;
+      graduated += byDev.filter((p) => p.graduated).length;
+    }
+  }
   return {
     quantum,
-    previous: row.previous,
-    graduated: row.graduated,
+    previous,
+    graduated,
     bought: row.unresolved && !bought ? null : bought,
     sold: row.unresolved && !sold ? null : sold,
     holding,

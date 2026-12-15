@@ -74,6 +74,11 @@ export async function scannerSnapshot(
   const media =
     animation && animation.length <= 1024 * 1024 ? animation : undefined;
   const card = scannerCard(coin, signals, fees, !!media);
-  if (media && card.text.length <= 1024) return { ...card, animation: media };
+  if (media && card.text.length <= 1024)
+    return {
+      ...card,
+      animation: media,
+      fallbackText: scannerCard(coin, signals, fees).text,
+    };
   return media ? scannerCard(coin, signals, fees) : card;
 }

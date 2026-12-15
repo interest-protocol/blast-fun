@@ -207,6 +207,7 @@ export function telegramTransport(
         text: string;
         buttons: { text: string; url: string }[][];
         animation?: Buffer;
+        fallbackText?: string;
       },
     ) {
       const fields = {
@@ -230,7 +231,7 @@ export function telegramTransport(
       }
       await call("sendMessage", {
         ...fields,
-        text: card.text,
+        text: card.fallbackText ?? card.text,
         link_preview_options: { is_disabled: true },
       });
     },
