@@ -129,7 +129,7 @@ export function createVestingReads(dependencies: Dependencies) {
     ).rows[0]?.ready;
     if (!ready) throw new VestingReadError("index_unavailable");
     // Keep the portfolio read independent of the coin index.
-    const developer = options?.includeDeveloper ? ", coin.creator AS developer" : "";
+    const developer = options?.includeDeveloper ? ", coin.launcher AS developer" : "";
     const join = options?.includeDeveloper ? "LEFT JOIN chain_read_v1.coins coin ON coin.coin_type=s.coin_type" : "";
     return (
       await database.read<PublicVesting & { developer?: string | null }>(
