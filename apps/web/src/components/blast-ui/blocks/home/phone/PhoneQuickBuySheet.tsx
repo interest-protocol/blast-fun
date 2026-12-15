@@ -58,7 +58,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup initialFocus={() => document.querySelector<HTMLElement>(`[aria-labelledby="${CSS.escape(payLabel)}"] [aria-checked="true"]`)}>
-        <KitSheetHeader icon={<BagGlyph />} title="Quick buy" />
+        <KitSheetHeader icon={<BagGlyph />} title="Quick Buy Settings" />
         <div className={styles.body}>
           <div className="flt-g">
             <span className={clsx("k-flabel", styles.label)} id={payLabel}>Pay with</span>

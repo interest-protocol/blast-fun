@@ -246,7 +246,7 @@ export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): R
     ...(summary.unpriced_assets ? { hasUnpricedAssets: true } : {}),
     today: move?.dir === "flat" && shownUsd !== null ? { ...move, dir: shownUsd > 0 ? "up" : "down" } : move,
     todayUsd: usd === null || !Number.isFinite(usd) ? null : MONEY.format(Math.abs(usd)),
-    // Every balance is read and none is worth anything: the header offers Deposit instead.
+    // A confirmed empty portfolio still opens the drawer.
     empty: summary.total_usd === 0 && !summary.unpriced_assets,
   };
 }

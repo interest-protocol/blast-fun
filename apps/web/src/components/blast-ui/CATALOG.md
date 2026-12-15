@@ -154,9 +154,9 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `profile-account-pending` | Verifying wallet | both |
 | `profile-account-error` | Account unavailable | both |
 | `desktop-header-switching` | Switching wallets, balance pending | desktop |
-| `desktop-header-switching-cached` | Switching wallets, recent balance | desktop |
+| `desktop-header-switching-cached` | Switching wallets, cached amounts withheld | desktop |
 | `phone-header-switching` | Switching wallets, balance pending | phone |
-| `phone-header-switching-cached` | Switching wallets, recent balance | phone |
+| `phone-header-switching-cached` | Switching wallets, cached amounts withheld | phone |
 
 ### Icons
 
@@ -1116,11 +1116,11 @@ Sound, social links, documentation and service status in the desktop page's righ
 
 [blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`
 
-The desktop Home bar: the live buy pill centred on it; on the right, money (balance and ⚡ Preset), then you (the address pill and the account menu).
+The desktop Home bar: the live buy pill centred on it; on the right, money (portfolio and balances), then you (the address pill and the account menu).
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-header` | Header: balance and ⚡ Preset, then address and you | desktop |
+| `desktop-header` | Header: portfolio and token balances, address and you | desktop |
 | `desktop-header-portfolio-down` | Portfolio, small balance and a loss | desktop |
 | `desktop-header-portfolio-large` | Portfolio, large balance and gain | desktop |
 | `desktop-header-portfolio-flat` | Portfolio, no change over 24 hours | desktop |
@@ -1130,9 +1130,9 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-header-portfolio-hidden` | Portfolio, hidden balance | desktop |
 | `desktop-header-menu` | Header, account menu open | desktop |
 | `desktop-header-unavailable` | Header with no portfolio valuation | desktop |
-| `desktop-header-empty` | Header, a trader at $0: the balance is a pink Deposit | desktop |
+| `desktop-header-empty` | Header, zero portfolio and zero balances | desktop |
 | `desktop-header-loading` | Header, total still loading (the stand-in holds the pill's width) | desktop |
-| `desktop-header-preset` | Header, ⚡ Preset open | desktop |
+| `desktop-header-preset` | Header, Quick Buy Settings open | desktop |
 | `desktop-header-shortcuts` | Hotkeys (from the rail, Search or ?): press a key chip, then a key; Escape cancels | desktop |
 | `desktop-home-frame` | Home frame: rail, header and Trending at the frame's width | desktop |
 | `desktop-home-frame-empty` | Home frame, a trader at $0 | desktop |
@@ -1141,12 +1141,12 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-home-frame-portfolio-deposit` | Home frame, portfolio drawer on its Deposit page | desktop |
 | `desktop-home-frame-portfolio-withdraw` | Home frame, portfolio drawer on its Withdraw page | desktop |
 | `desktop-home-frame-portfolio-bridge` | Home frame, portfolio drawer on its Bridge page | desktop |
-| `desktop-home-frame-preset` | Home frame, ⚡ Preset open | desktop |
+| `desktop-home-frame-preset` | Home frame, Quick Buy Settings open | desktop |
 | `desktop-header-live` | Header, live buys (a new one every 3 s; over 100 SUI flashes gold) | desktop |
 | `desktop-header-presale` | Header, a presale commit | desktop |
 | `desktop-header-named` | Header, a Blast account: their callsign and picture, not a wallet address | desktop |
 | `desktop-header-named-no-picture` | Header, a Blast account with no picture, and the longest callsign | desktop |
-| `desktop-header-signed-out` | Header, signed out: the ⚡ Preset beside Sign in | desktop |
+| `desktop-header-signed-out` | Header, signed out | desktop |
 | `desktop-header-no-buy` | Header, before the first buy | desktop |
 | `desktop-header-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | desktop |
 
@@ -1192,6 +1192,16 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 | `desktop-portfolio-loading` | Portfolio sheet, coins loading (stand-in rows at the rows' height) | desktop |
 | `desktop-portfolio-unpriced` | Portfolio sheet with an unpriced holding | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
+
+### DesktopPreset
+
+[blocks/home/desktop/DesktopPreset.tsx](blocks/home/desktop/DesktopPreset.tsx) · examples [blocks/home/desktop/DesktopPreset.example.tsx](blocks/home/desktop/DesktopPreset.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopPreset`
+
+Quick Buy Settings: what one ⚡ press spends and in which coin, set once and forgotten.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-preset-empty` | Quick Buy Settings with an empty wallet | desktop |
 
 ### DesktopRail
 

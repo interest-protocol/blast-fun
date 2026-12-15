@@ -1,3 +1,4 @@
+import { accepts } from "./qsui.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { VestingTerms } from "@blast/core/modules/vesting/model.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
@@ -92,7 +93,7 @@ export async function collectLocks(tx: Tx, config: Config, start: string | null,
      LEFT JOIN chain_read_v1.presales sale ON m.presale AND sale.presale_id=m.id AND sale.sale_token=s.coin_type
      WHERE s.created_checkpoint>$1 AND s.created_checkpoint<=$2 AND s.status='active'
        AND s.released=0 AND s.refunded=0 ORDER BY s.created_checkpoint,s.schedule_id`, [from, end, TEST_SUI_COIN_TYPES])).rows;
-  const posts = rows.map(row => vestingPost(row, config.logoHost)).filter(p => p !== undefined);
+  const posts = rows.map(row => vestingPost(row, config.logoHost)).filter(p => p !== undefined).filter(post => accepts(config.feed, post));
   if (posts.length) await tx.write("telegram_posts", `INSERT INTO telegram_posts(feed,source,launch,event_ms,priority,post)
     SELECT $1,p->>'source',p->>'launch',(p->>'ms')::bigint,0,p FROM jsonb_array_elements($2::jsonb) p
     ON CONFLICT (feed,source) DO NOTHING`, [config.feed, JSON.stringify(posts)]);

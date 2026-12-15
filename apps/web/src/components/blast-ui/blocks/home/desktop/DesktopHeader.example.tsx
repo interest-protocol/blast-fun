@@ -6,7 +6,7 @@ const examples: KitExample[] = [
   {
     // The board's first frame: Mira's buy shows still; the next buy slides in.
     id: "desktop-header",
-    title: "Header: balance and ⚡ Preset, then address and you",
+    title: "Header: portfolio and token balances, address and you",
     frame: "desktop",
     height: 64,
     render: () => <HeaderExample />,
@@ -76,7 +76,7 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-header-empty",
-    title: "Header, a trader at $0: the balance is a pink Deposit",
+    title: "Header, zero portfolio and zero balances",
     frame: "desktop",
     height: 64,
     render: () => <HeaderExample who="empty" />,
@@ -90,7 +90,7 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-header-preset",
-    title: "Header, ⚡ Preset open",
+    title: "Header, Quick Buy Settings open",
     frame: "desktop",
     height: 480,
     render: () => <HeaderExample open="preset" />,
@@ -153,7 +153,7 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-home-frame-preset",
-    title: "Home frame, ⚡ Preset open",
+    title: "Home frame, Quick Buy Settings open",
     frame: "desktop",
     height: 900,
     render: () => <HomeFrameExample open="preset" />,
@@ -197,7 +197,7 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-header-signed-out",
-    title: "Header, signed out: the ⚡ Preset beside Sign in",
+    title: "Header, signed out",
     frame: "desktop",
     height: 64,
     render: () => <HeaderExample who="guest" />,

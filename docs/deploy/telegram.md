@@ -77,6 +77,39 @@ current pass can finish before the database pool closes.
    permissions. Use a distinct numeric supergroup ID. It has its own cursor
    and posts without a thread ID. Inviting the bot alone never enables a feed.
 
+## Quantum Sui
+
+Use a separate instance of the same worker. Leave Blast Live running with its
+current settings. Apply `0203_telegram_qsui` to allow two new feed keys.
+The migration leaves existing bindings and receipts intact. Rollback refuses
+to discard either QSUI feed.
+
+1. Follow the reader, mainnet, logo and worker setup above. Run with
+   `TELEGRAM_MODE=qsui-dry-run` and no bot token. Check only the
+   [Quantum Sui launch](https://blast.fun/coin/0x290be2e0c8178381b51027878b3afe73aef54820b21d044a574e4d35e79a292d)
+   appears. Collection and reservation check both its launch ID and coin type.
+   Check the $1 floor, ONE amounts, milestones and post-migration venue buys.
+   Keep vesting off unless the restricted reads below have been verified.
+2. Register the dedicated Quantum Sui bot. Verify its identity, group, optional
+   topic and animation permissions as above. Test privately on a disposable
+   database. Store `TELEGRAM_QSUI_BOT_TOKEN`, `TELEGRAM_QSUI_CHAT_ID` (numeric
+   supergroup) and optional `TELEGRAM_QSUI_THREAD_ID` on this worker only.
+   Omit the ordinary Blast group and bot settings. QSUI modes ignore them.
+   To use the project's original buy clip, forward it privately to this bot
+   and set `TELEGRAM_QSUI_BUY_VIDEO_ID` to its Telegram video file ID.
+   Verify the source and preview it privately with this bot before activation.
+   Only single buys use the video. Milestones and graduation keep Blast
+   animations. Without this setting, buys also use Blast animations.
+   The [Quantum Sui emoji pack](https://t.me/addemoji/QuantumSui_by_QSUIBlastBot)
+   adds one spinning coin per whole USD with a minimum of three and a cap of
+   40 below $100. Buys from $100 show 50 coins and whales from $5,000 show 60.
+   Recaps use the largest single buy. Verify custom emoji entities in a
+   private caption after an ownership change. The fallback is a blue circle.
+3. For the approved group set `TELEGRAM_MODE=qsui-live`. Verify the first
+   delivery, coin link and queue checkpoint. Live starts at the current
+   watermark independently of preview. Use feed `qsui-live` to pause it or
+   stop just this worker. Never rewind or replay the original QSUI lock.
+
 ## Animation and logo settings
 
 For single alerts, allow the bot to post animations. The worker combines

@@ -5,7 +5,8 @@ import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/bla
 import { current, progress, project, type Post, type Row, type State } from "./events.ts";
 import { message, choose } from "./message.ts";
 import { send } from "./delivery.ts";
-import { settings } from "./main.ts";
+import { QSUI, accepts, buyVideo } from "./qsui.ts";
+import { settings, telegramSecrets } from "./main.ts";
 
 const launch = "0x" + "1".repeat(64);
 const now = 1_800_000_000_000;
@@ -413,4 +414,127 @@ test("animation is a single silent upload with caption and buttons and no duplic
     throw new Error("timeout");
   }, media)).status, "uncertain");
   assert.equal(count, 1);
+});
+
+test("QSUI has a separate identity, topic, binding and non-sending preview", () => {
+  const env = {
+    TELEGRAM_DATABASE_URL: "postgresql://tester@127.0.0.1/test", BLAST_DEPLOYMENT_TARGET: "local", BLAST_NETWORK: "mainnet",
+    BLAST_DEPLOYMENT_FINGERPRINT: deploymentFingerprint(BLAST_DEPLOYMENTS.mainnet!),
+    TELEGRAM_MODE: "qsui-live", TELEGRAM_QSUI_BOT_TOKEN: destination.token, TELEGRAM_QSUI_CHAT_ID: destination.chat,
+    TELEGRAM_QSUI_THREAD_ID: "9", TELEGRAM_CHAT_ID: "-100999", TELEGRAM_THREAD_ID: "123",
+    TELEGRAM_GENERAL_CHAT_ID: "-100888", TELEGRAM_COMMUNITY_CHAT_ID: "-100777", TELEGRAM_PUBLIC_TOPIC_ONLY: "true",
+  };
+  const routes = settings(env)!.routes;
+  assert.deepEqual(routes.map(r => r.destination), [destination]);
+  assert.equal(routes[0].config.feed, "qsui-live");
+  assert.ok(telegramSecrets(env).includes(destination.token));
+  assert.ok(telegramSecrets(env).includes(destination.chat));
+  const preview = settings({ ...env, TELEGRAM_MODE: "qsui-dry-run" })!.routes;
+  assert.deepEqual(preview.map(r => r.destination), [undefined]);
+  assert.equal(preview[0].config.feed, "qsui-dry-run");
+  for (const change of [{ TELEGRAM_QSUI_THREAD_ID: undefined }, { TELEGRAM_QSUI_CHAT_ID: "-1006543" },
+    { TELEGRAM_QSUI_BOT_TOKEN: "9:" + "y".repeat(35) }]) {
+    const moved = settings({ ...env, ...change })!.routes[0];
+    assert.notEqual(moved.config.binding, routes[0].config.binding);
+    assert.notEqual(moved.destination?.thread, 123);
+  }
+  for (const change of [{ TELEGRAM_QSUI_CHAT_ID: undefined }, { TELEGRAM_QSUI_CHAT_ID: "123" },
+    { TELEGRAM_QSUI_THREAD_ID: "1e2" }, { TELEGRAM_QSUI_BOT_TOKEN: undefined }, { TELEGRAM_MODE: "qsui" }]) {
+    assert.throws(() => settings({ ...env, TELEGRAM_BOT_TOKEN: destination.token, ...change }));
+  }
+});
+
+test("QSUI checks both IDs on buys and locks and brands only the project feed", async () => {
+  const [post] = project([{ ...buy(1, 200), ...QSUI, symbol: "QSUI" }], new Map());
+  assert.equal(accepts("qsui-live", post), true);
+  const lifecycle = project([
+    { ...buy(1, 6200), ...QSUI, symbol: "QSUI" },
+    { ...buy(2, 10000), ...QSUI, symbol: "QSUI", event: "Migrated", side: null },
+  ], new Map());
+  assert.deepEqual(lifecycle.filter(p => accepts("qsui-live", p)).map(p => p.kind), ["level", "graduated"]);
+  assert.ok(lifecycle.every(p => !accepts("qsui-live", { ...p, launch })));
+  assert.equal(accepts("qsui-live", { ...post, kind: "vesting", trade: undefined }), true);
+  for (const change of [{ launch }, { coinType: undefined }, { coinType: "ORBIT" }, { presale: true },
+    { kind: "launch" as const }, { trade: { ...post.trade!, side: "fill" as const } }]) {
+    assert.equal(accepts("qsui-dry-run", { ...post, ...change }), false);
+  }
+  for (const posts of [[post], [post, { ...post, source: "2:1:0:0" }]]) {
+    assert.deepEqual(message(posts, now, "", true).reply_markup.inline_keyboard,
+      [[{ text: "Buy $QSUI on Blast ↗", url: "https://blast.fun/coin/" + QSUI.launch }]]);
+    assert.equal(message(posts, now).reply_markup.inline_keyboard[0][0].text, "Open $QSUI ↗");
+  }
+  for (const posts of [[post], [post, post], ...lifecycle.map(event => [event])]) {
+    const promo = '<a href="https://blast.fun/">Visit Blast ↗</a>';
+    const text = message(posts, now, "", true).text;
+    assert.ok(text.endsWith(promo));
+    assert.equal(text.split(promo).length, 2);
+    assert.doesNotMatch(message(posts, now).text, /Visit Blast/);
+  }
+  const { overlay } = await import("./overlay.ts");
+  for (const scene of ["buy", "whale", "gold"] as const) {
+    assert.notDeepEqual(overlay(post, scene, undefined, true), overlay(post, scene));
+  }
+});
+
+test("QSUI reuses its Telegram video for buys only, with the Blast caption and no duplicate on timeout", async () => {
+  const [post] = project([{ ...buy(1, 200), ...QSUI, symbol: "QSUI" }], new Map());
+  const video = "BAAC" + "x".repeat(36);
+  const media = buyVideo(post, "qsui-live", video);
+  assert.deepEqual(media, { video });
+  assert.equal(buyVideo(post, "live", video), undefined);
+  assert.equal(buyVideo(post, "qsui-dry-run", video), undefined);
+  assert.equal(buyVideo({ ...post, launch }, "qsui-live", video), undefined);
+  for (const kind of ["level", "graduated", "vesting"] as const) {
+    assert.equal(buyVideo({ ...post, kind }, "qsui-live", video), undefined);
+  }
+  assert.equal(buyVideo(post, "qsui-live", "https://example.com/remote.mp4"), undefined);
+  const body = message([post], now, "", true);
+  assert.match(body.text, /USD estimates/);
+  assert.doesNotMatch(message([post], now).text, /USD estimates/);
+  const calls: string[] = [];
+  const result = await send(destination, body, async (url, init) => {
+    calls.push(String(url).split("/").at(-1)!);
+    if (init?.body instanceof FormData) {
+      assert.equal(init.body.get("video"), video);
+      assert.equal(init.body.get("caption"), body.text);
+      assert.deepEqual(JSON.parse(String(init.body.get("reply_markup"))), body.reply_markup);
+      return Response.json({ ok: false, description: "Bad Request: wrong file identifier/HTTP URL specified" }, { status: 400 });
+    }
+    return Response.json({ ok: true, result: { chat: { id: -10012345 }, message_id: 16 } });
+  }, media);
+  assert.equal(result.status, "sent");
+  assert.deepEqual(calls, ["sendVideo", "sendMessage"]);
+  let count = 0;
+  assert.equal((await send(destination, body, async () => {
+    count++;
+    throw new Error("timeout");
+  }, media)).status, "uncertain");
+  assert.equal(count, 1);
+});
+
+test("spinning QSUI coins reflect one purchase, stay bounded and leave other feeds unchanged", () => {
+  const purchase = (usd: string) => project([{ ...buy(1, 200), ...QSUI, symbol: "QSUI", usd }], new Map())[0];
+  const count = (text: string) => text.split('<tg-emoji emoji-id="5839189247877194853">🔵</tg-emoji>').length - 1;
+  for (const [usd, expected] of [["1", 3], ["10.79", 10], ["11", 11], ["39.85", 39], ["99", 40],
+    ["100", 50], ["4999", 50], ["5000", 60], ["9999999", 60]] as const) {
+    const post = purchase(usd);
+    const { text } = message([post], now, "", true);
+    assert.equal(count(text), expected);
+    assert.ok(text.split("\n").every(row => count(row) <= 10));
+    assert.ok(text.replace(/<[^>]*>/g, "").length <= 1024);
+    assert.equal(count(message([post], now).text), 0);
+  }
+  const recap = message([purchase("17"), purchase("20")], now, "", true).text;
+  assert.equal(count(recap), 20);
+  assert.match(recap, /Largest buy/);
+  const small = purchase("1.01");
+  const bigger = purchase("1.99");
+  small.trade!.amount = "1010000000";
+  bigger.trade!.amount = "1990000000";
+  for (const posts of [[small, bigger], [bigger, small]]) {
+    assert.match(message(posts, now, "", true).text, /Largest buy · <b>1.99 SUI/);
+  }
+  const level = { ...purchase("10"), kind: "level" as const, level: 6000 };
+  assert.equal(count(message([level], now, "", true).text), 10);
+  assert.equal(count(message([{ ...level, trade: undefined }], now, "", true).text), 0);
 });

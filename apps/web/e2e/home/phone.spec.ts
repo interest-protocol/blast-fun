@@ -296,11 +296,10 @@ test("phone: Quick Buy shows when SUI is short in list and grid views", async (t
   });
   const button = row("MOON").locator('button[data-unavailable="true"]');
   await button.waitFor({ timeout: 30_000 });
-  assert.equal(await button.locator("img").getAttribute("src"), "/blast-ui/coins/sui.svg");
+  assert.equal(await button.textContent(), "Buy 200 SUI");
   await page.getByRole("button", { name: "Show as grid" }).tap();
   const gridBuy = row("MOON").getByRole("button", { name: /^You have 140\.10 SUI, this buy needs 200/ });
-  await gridBuy.getByText("Buy 200", { exact: true }).waitFor();
-  assert.equal(await gridBuy.locator("img").getAttribute("src"), "/blast-ui/coins/sui.svg");
+  await gridBuy.getByText("Buy 200 SUI", { exact: true }).waitFor();
   assert.equal(await gridBuy.getAttribute("data-unavailable"), "true");
   await gridBuy.tap();
   await page.locator(".k-toast-text").filter({ hasText: "Not enough SUI." }).waitFor();
@@ -316,8 +315,8 @@ test("phone: the Quick Buy sheet applies its currency and amount to curve and gr
   await home.row("MOON").waitFor();
 
   await home.page.getByRole("button", { name: "Your profile" }).click();
-  await home.page.getByRole("menuitem", { name: "Quick Buy settings" }).click();
-  const sheet = home.page.getByRole("dialog", { name: "Quick buy" });
+  await home.page.getByRole("menuitem", { name: "Quick Buy Settings" }).click();
+  const sheet = home.page.getByRole("dialog", { name: "Quick Buy Settings" });
   await sheet.waitFor();
   await sheet.getByRole("radio", { name: /^Pay with USDC/ }).tap();
   const field = sheet.getByRole("textbox", { name: "Amount" });
@@ -329,7 +328,7 @@ test("phone: the Quick Buy sheet applies its currency and amount to curve and gr
 
   await home.row("MOON").getByRole("button", { name: "Quick buy 7 USDC of Paper Moon" }).waitFor();
   await home.page.getByRole("button", { name: "Show as grid" }).tap();
-  await home.row("MOON").getByText("7 USDC", { exact: true }).waitFor();
+  await home.row("MOON").getByText("Buy 7 USDC", { exact: true }).waitFor();
   await home.page.getByRole("button", { name: "Show as list" }).tap();
   await lane(home.page, "Graduated").click();
   const buy = home.buyButton("AUG");

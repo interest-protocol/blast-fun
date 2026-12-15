@@ -4,6 +4,7 @@ import test from "node:test";
 import { Pool } from "pg";
 import { freshTestDatabase } from "../../../../../packages/core/test/fixtures/modules/database/template.ts";
 import { FIXTURE_CHECKPOINT as cp, FIXTURE_FINGERPRINT } from "../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
+import { QSUI } from "./qsui.ts";
 import { prepare, prepareLocks, type Config } from "./queue.ts";
 
 const config: Config = { feed: "dry-run", binding: "test", fingerprint: FIXTURE_FINGERPRINT, launchpad: "0xabc" };
@@ -42,6 +43,11 @@ test("restricted vesting queue ignores released locks, preserves receipts and wi
     assert.equal(await buyer(6000), null);
 
     const now = Date.now();
+    const qsui: Config = { ...config, feed: "qsui-live", binding: "qsui" };
+    await prepare(reader, qsui, now);
+    await admin.query("UPDATE telegram_feeds SET vesting_checkpoint=$1 WHERE feed='qsui-live'", [cp - 1]);
+    assert.equal(await prepareLocks(reader, qsui), true);
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM telegram_posts WHERE feed='qsui-live'")).rows[0].n, 0);
     await prepare(reader, config, now);
     await prepareLocks(reader, config);
     const count = async () => (await admin.query("SELECT count(*)::int AS n FROM telegram_posts")).rows[0].n;
@@ -62,6 +68,13 @@ test("restricted vesting queue ignores released locks, preserves receipts and wi
     assert.equal(claim?.posts[0]?.lock?.dev, true);
     assert.equal(claim?.posts[0]?.source, "vesting:0x" + "2".repeat(64));
     assert.equal((await admin.query("SELECT status FROM telegram_posts WHERE source=$1", ["vesting:" + wallet])).rows[0].status, "superseded");
+    await admin.query(`INSERT INTO pools VALUES ('blast_curve:${QSUI.launch}','blast_curve','${QSUI.coinType}','SUI','live',${cp-2},0,0,'{}');
+      UPDATE chain_read_v1.utility_vesting_schedules SET coin_type='${QSUI.coinType}',coin_symbol='QSUI'
+        WHERE schedule_id='0x'||repeat('2',64);
+      UPDATE telegram_feeds SET vesting_checkpoint=${cp-1} WHERE feed='qsui-live'`);
+    assert.equal(await prepareLocks(reader, qsui), true);
+    const locks = (await prepare(reader, qsui, now, true)).claim?.posts;
+    assert.deepEqual(locks?.map(p => p.launch), [QSUI.launch]);
   } finally {
     await reader.end();
     await admin.end();

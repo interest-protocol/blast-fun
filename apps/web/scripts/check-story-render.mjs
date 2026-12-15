@@ -64,12 +64,14 @@ async function checkPortfolioHeader(page, id) {
     const { top, height } = button.getBoundingClientRect();
     return { top, height };
   }));
-  if (row.length !== (phone ? 2 : 4) || row.some(box => box.top !== row[0].top || box.height !== (phone ? 44 : 36))) {
+  if (row.length !== (phone ? 2 : 3) || row.some(box => box.top !== row[0].top || box.height !== (phone ? 44 : 36))) {
     throw new Error('Uneven header controls ' + JSON.stringify(row));
   }
   if (desktop) {
-    const box = await page.locator('[data-header-balance="ready"]').boundingBox();
-    if (!box || Math.abs(box.width - 148) > 3) throw new Error('Unexpected portfolio dimensions ' + JSON.stringify(box));
+    const portfolio = page.locator('button[data-header-balance="ready"]');
+    if (await portfolio.locator('img').count() !== 2) throw new Error('Missing portfolio token marks');
+    const box = await portfolio.boundingBox();
+    if (!box || Math.abs(box.width - 240) > 3) throw new Error('Unexpected portfolio dimensions ' + JSON.stringify(box));
   } else {
     await checkPhoneWallet(page);
   }

@@ -7,6 +7,7 @@ import type { Locator, Page, Request, Route } from "playwright-core";
 
 import { PROFILE_PNL } from "../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { openHome, VIEWER } from "../lib/home.ts";
+import { STUB_URL } from "../lib/stub.ts";
 import { viewerAccount } from "../stub/social.ts";
 import { ALTERNATE_ADDRESS, ALTERNATE_COOKIE, ALTERNATE_NAME, ALTERNATE_TOKEN, HEADER_AVATAR } from "../stub/header-account.ts";
 
@@ -15,7 +16,6 @@ type Frame = {
   launch: Box | null;
   balance: Box | null;
   balanceFormat: string;
-  preset: Box | null;
   wallet: Box | null;
   profile: Box | null;
   photo: string | null;
@@ -45,7 +45,6 @@ function recordHeader() {
         launch,
         balance: box("[data-header-balance]"),
         balanceFormat: visible("[data-header-balance]")?.textContent?.replace(/\d/g, "#") ?? "",
-        preset: box("[data-header-preset]"),
         wallet: box("[data-header-wallet]"),
         profile: box("[data-header-profile]"),
         photo: visible("[data-header-profile] img")?.getAttribute("src") ?? null,
@@ -71,7 +70,7 @@ function assertBox(actual: Box | null, expected: Box | null, description: string
   }
 }
 
-// A wider amount grows to the left. The edge beside Preset must stay fixed.
+// A wider amount grows to the left. The edge beside the address must stay fixed.
 function assertBalanceAnchor(actual: Box | null, expected: Box | null) {
   assert.ok(actual && expected);
   assert.equal(actual.y, expected.y);
@@ -86,13 +85,12 @@ function assertStable(frames: Frame[], settled: Frame, { signedInReload = false 
     assertBox(frame.launch, settled.launch, `Launch (${frame.state})`);
     assert.ok(frame.content <= frame.viewport + 1, "the viewport does not overflow");
     if (frame.state === "loading" || frame.state === "signed-in") {
-      if (settled.balance && settled.preset) {
+      if (settled.balance) {
         assertBalanceAnchor(frame.balance, settled.balance);
         assert.ok(frame.balance);
         const previous = balances.get(frame.balanceFormat);
         if (previous) assertBox(frame.balance, previous, "Same balance format");
         else balances.set(frame.balanceFormat, frame.balance);
-        assertBox(frame.preset, settled.preset, `Preset (${frame.state})`);
       }
       assertBox(frame.wallet, settled.wallet, `Wallet (${frame.state})`);
       assertBox(frame.profile, settled.profile, `Profile (${frame.state})`);
@@ -190,14 +188,13 @@ function assertSignedInSlots(frame: "desktop" | "phone", settled: Frame) {
   // Launch is the rail's pink 48 x 40 tile under the helmet; the header row holds the wallet and the account.
   assert.equal(launch.height, 40);
   assert.equal(launch.width, 48);
-  const { balance, preset } = settled;
-  assert.ok(balance && preset);
-  for (const control of [balance, preset, wallet]) {
+  const { balance } = settled;
+  assert.ok(balance);
+  for (const control of [balance, wallet]) {
     assert.equal(control.height, 36);
     assert.equal(control.y, wallet.y);
   }
-  assert.equal(wallet.x - preset.x - preset.width, 8);
-  assert.equal(preset.x - balance.x - balance.width, 8);
+  assert.equal(wallet.x - balance.x - balance.width, 8);
   assert.equal(profile.height, 36);
   assert.equal(profile.width, 36);
   assert.equal(wallet.y, profile.y);
@@ -642,6 +639,18 @@ for (const frame of ["desktop", "phone"] as const) {
 const token = `Bearer ${ALTERNATE_TOKEN}`;
 const alternateCallsign = "alt_trader";
 
+async function alternateBalances(route: Route) {
+  const url = new URL(route.request().url());
+  if (url.searchParams.get("wallet") !== ALTERNATE_ADDRESS) return route.fallback();
+  const response = await fetch(new URL(url.pathname + url.search, STUB_URL), {
+    headers: { cookie: `__Host-blast_wallet=${VIEWER.sessionToken}` },
+  });
+  const data = await response.json();
+  data.balances.sui = { atoms: "500000000", usd: "1.60" };
+  data.balances.usdc = { atoms: "0", usd: "0.00" };
+  return route.fulfill({ status: response.status, json: data });
+}
+
 for (const frame of ["desktop", "phone"] as const) {
   for (const path of ["/", "/launch"]) {
     test(`${frame} ${path}: switch wallets in both directions and retain the selection after failure`, { skip: process.env.E2E_HEADER_SIGN_IN !== "1" }, async (t) => {
@@ -649,6 +658,7 @@ for (const frame of ["desktop", "phone"] as const) {
         frame, path, signedIn: true, reducedMotion: true,
         cookies: { "privy-session": "e2e", [ALTERNATE_COOKIE]: "1", blast_active_account: "wallet" },
       });
+      await page.route("**/api/social/me/portfolio?*", alternateBalances);
       const directAddress = wallet.address;
       const direct = viewerAccount();
       const alternate = socialMeResponseSchema.parse({ account: {
@@ -735,6 +745,10 @@ for (const frame of ["desktop", "phone"] as const) {
           await settledFrame(page);
           assertStable(await framesOf(page), initial, { signedInReload: true });
           await verifySelection(target);
+          if (frame === "desktop" && path === "/") {
+            const balances = target === "privy" ? /SUI balance less than one, USDC balance 0/ : /SUI balance 140, USDC balance 25/;
+            await page.getByRole("button", { name: balances }).waitFor();
+          }
           assert.equal(checks, 1, "verified identity reused by the new viewer");
           if (summary) assert.equal(summaries, 1, "the verified header shares the early read");
           assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart, "switch kept the same document");
@@ -774,8 +788,6 @@ for (const frame of ["desktop", "phone"] as const) {
             const money = page.locator("[data-header-money]");
             assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
             assertBalanceAnchor(await money.locator('[data-header-balance="loading"]').boundingBox(), before.balance);
-            assertBox(await money.locator('[data-header-preset="loading"]').boundingBox(), before.preset, "Preset verifying");
-            assert.match(await money.locator('[data-header-preset="loading"]').innerText(), /SUI|USDC/);
             await page.locator("body").press("p");
             assert.equal(await page.locator("#pf-sheet, #wal-sheet").count(), 0);
           }

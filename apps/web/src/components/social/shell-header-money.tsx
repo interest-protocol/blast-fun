@@ -2,6 +2,8 @@
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
+import { headerToken, headerWallet } from "#web/components/blast-ui/header-figures.ts";
+import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { DesktopMoneySkeleton } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopBalance } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import { DesktopPreset } from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx";
@@ -45,7 +47,7 @@ function usePayBalanceText(signedIn: boolean, balances: Readonly<Record<QuickPay
 
 /**
  * The header's money: your balance pill, which opens the portfolio drawer (its Deposit, Withdraw and Bridge
- * open as pages inside it, drawn by a wallet host of their own), then the ⚡ Preset.
+ * open as pages inside it, drawn by a wallet host of their own), with Quick Buy Settings anchored to the profile.
  *
  * This is the shell's, not Home's. It reads the preset from shell state, so the figures it shows and the
  * figures ⚡ spends are the same ones on every page, and switching page cannot quietly change them.
@@ -68,8 +70,8 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
   const payBalances = usePayBalanceText(signedIn, balances);
   const pages = useDrawerPages(!loading && desktop?.open === true);
   const [quick, setQuick] = usePresetPrefs();
+  useShellAction("openQuickBuy", () => { if (signedIn && !switching) preset.onOpenChange(true); });
   if (accountState === "guest" || accountState === "guest-pending") return null;
-  if (loading) return <DesktopMoneySkeleton switching={switching} preset={quick.amount && `${quick.amount} ${quick.pay.toUpperCase()}`} />;
   const change = presetHandlers(setQuick);
   const presetPop = (
     <DesktopPreset
@@ -80,9 +82,14 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
       {...preset}
     />
   );
+  if (loading) return <><DesktopMoneySkeleton switching={switching} />{presetPop}</>;
+  const tokens = amountsHidden ? null : {
+    SUI: headerToken(balances?.sui, PAY_DECIMALS.sui),
+    USDC: headerToken(balances?.usdc, PAY_DECIMALS.usdc),
+  };
   const drawer = desktop ? { ...desktop, hotkey: keys?.portfolio, onSwap: onCashSwap, ...pages } : null;
   return <>
-    <DesktopBalance onWallet={() => openWallet("deposit")} portfolio={drawer} />
+    <DesktopBalance header={headerWallet(state, amountsHidden)} tokens={tokens} onWallet={() => openWallet("deposit")} portfolio={drawer} />
     {presetPop}
     <HomeWalletSwitcher activeWallet={activeWallet} />
   </>;

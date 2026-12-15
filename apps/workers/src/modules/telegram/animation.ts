@@ -50,7 +50,7 @@ export function encode(file: string | null, panel: Buffer): Promise<Buffer> {
   });
 }
 
-export async function animation(post: Post, host?: string) {
+export async function animation(post: Post, host?: string, qsui = false) {
   if (post.kind === "vesting") {
     const { lockFrames } = await import("./lock-card.ts");
     const logo = host && post.logo ? await import("./artwork.ts").then(({ coinLogo }) => coinLogo(post, host)).catch(() => undefined) : undefined;
@@ -62,5 +62,5 @@ export async function animation(post: Post, host?: string) {
   const { overlay } = await import("./overlay.ts");
   const file = fileURLToPath(new URL(`../../../../../packages/server/assets/telegram/${name}.mp4`, import.meta.url));
   const logo = host && post.logo ? await import("./artwork.ts").then(({ coinLogo }) => coinLogo(post, host)).catch(() => undefined) : undefined;
-  return { animation: await encode(file, overlay(post, name, logo)) };
+  return { animation: await encode(file, overlay(post, name, logo, qsui)) };
 }
