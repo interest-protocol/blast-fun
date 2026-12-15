@@ -196,6 +196,7 @@ test("phone: the server renders rows only for the saved phone lane, then both sw
 test("phone: switching layouts keeps the selected lane and leaves only the active board mounted", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone" });
   await lane(page, "Bonding").tap();
+  await laneBecomes(page, "Bonding");
   await row("SNOW").waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator("[data-phone-home]").waitFor({ state: "detached" });
@@ -205,6 +206,7 @@ test("phone: switching layouts keeps the selected lane and leaves only the activ
   await laneBecomes(page, "Bonding");
   await row("SNOW").waitFor();
   await lane(page, "New").tap();
+  await laneBecomes(page, "New");
   await row("MOON").waitFor();
 });
 
@@ -467,12 +469,12 @@ test("phone: New and Bonding lanes receive five-minute curve volume", async (t) 
   await row("MOON").waitFor();
   await live({ scope: "home:new" });
   await stub.tick({ symbol: "MOON", recentVolume: { usd: "16", usd_complete: true } });
-  await row("MOON").getByTitle(/^\$16 volume from the first full minute/).waitFor();
+  await row("MOON").locator('a[aria-description*="$16 volume from the first full minute"]').waitFor();
   await lane(page, "Bonding").click();
   await row("STONE").waitFor();
   await live({ scope: "home:graduating" });
   await stub.tick({ symbol: "STONE", recentVolume: { usd: "34", usd_complete: true } });
-  await row("STONE").getByTitle(/^\$34 volume from the first full minute/).waitFor();
+  await row("STONE").locator('a[aria-description*="$34 volume from the first full minute"]').waitFor();
 });
 
 async function assertEventually(check: () => boolean, what: string | (() => string), timeout = 10_000) {
