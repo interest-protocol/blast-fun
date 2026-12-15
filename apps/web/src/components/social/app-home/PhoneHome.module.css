@@ -73,10 +73,15 @@
   }
 }
 
-/* The swipe pager needs the full list height. Let distant rows skip painting
-   while leaving the grid's shared tracks and the live rank anchors intact. */
+/* WebKit can skip hit testing an auto-contained row until its second
+   frame. Paint the first ten rows (640px) immediately. Keep the same
+   containment and clipping for the rank anchors and swipe pager. */
 .lanes .listRank > [data-list-row] {
+  contain: layout style paint;
+  overflow-clip-margin: .5rem;
+}
+
+.lanes .listRank > [data-list-row]:nth-child(n + 11) {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 4rem;
-  overflow-clip-margin: .5rem;
 }

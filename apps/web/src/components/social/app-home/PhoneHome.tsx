@@ -356,9 +356,12 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     if (!moved && lane === firstLane && Math.abs(index - laneIndex) > (prepareNeighbors ? 1 : 0)) {
       return { key: column, label: LANE_WORD[column], rows: null };
     }
-    const rows = shown[column];
-    const figures = rows?.map((row) => figuresOf(row)) ?? [];
-    const standout = rows ? laneStandouts(rows, figures) : [];
+    const all = shown[column];
+    const figures = all?.map((row) => figuresOf(row)) ?? [];
+    const standout = all ? laneStandouts(all, figures) : [];
+    // Keep rankings and highlights for the full lane. Only materialize the
+    // first screen of list rows until the phone tree owns the viewport.
+    const rows = streaming || home.view === "grid" ? all : all?.slice(0, 12);
     return {
       key: column,
       label: LANE_WORD[column],
