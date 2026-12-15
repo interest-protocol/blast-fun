@@ -107,13 +107,12 @@
 }
 [data-blast-ui] .bar.bar .account > :global(.mp) {
   justify-content: center;
-  /* Only the first line is visible. A move that cannot fit beside the full
-     balance wraps out as a unit and remains in the button's accessible name. */
+  /* Long figures get two 20px lines inside the existing touch target. */
   flex-wrap: wrap;
-  align-content: flex-start;
+  align-content: center;
+  row-gap: 0;
   overflow: clip;
 }
-[data-blast-ui] .account :global(.mp-v) { line-height: var(--header-action-height); }
 
 @media (max-width: 360px) {
   .account {

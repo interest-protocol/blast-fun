@@ -394,11 +394,13 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
 
 /** The phone sheet once the read is in. */
 function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined): Portfolio["phone"] {
-  if (state.status !== "ready") return null;
+  if (state.status === "loading") return null;
   const wallet = phoneWallet(state, hidden);
+  if (state.status === "unavailable") return { total: wallet.value, today: null, activeWallet, balances: [] };
   return {
     // The sheet shows cents, as the desktop drawer does.
-    total: figures?.hasUnpricedAssets ? wallet.value : figures?.total ?? wallet.value,
+    total: figures?.total ?? wallet.value,
+    hasUnpricedAssets: wallet.hasUnpricedAssets,
     activeWallet,
     today: wallet.today,
     presaleFunds: presaleFundsNote(state, hidden),

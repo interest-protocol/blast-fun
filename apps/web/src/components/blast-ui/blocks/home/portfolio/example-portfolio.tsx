@@ -109,6 +109,7 @@ export function PortfolioWalletExample({ wallet = PHONE_WALLET }: Readonly<{ wal
 }
 
 export const DOWN_DAY: PortfolioWalletProps = {
+  hasUnpricedAssets: true,
   total: "$412.98",
   today: { text: "−8.02%", dir: "down" },
   balances: [

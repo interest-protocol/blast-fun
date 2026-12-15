@@ -8,6 +8,7 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useRef, type ReactNode } from "react";
 import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
+import { UNAVAILABLE_AMOUNT_LABEL, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
 import { PendingStatus } from "../../../Skeleton.tsx";
 import { HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
@@ -17,9 +18,10 @@ import styles from "./PhoneHeader.module.css";
 
 /** The signed-in wallet pill's figures, as shown. */
 export type PhoneWallet = Readonly<{
-  /** The wallet's total in dollars, e.g. "$14,251"; null until it is known (the pill says "Wallet"). */
+  /** The portfolio value in dollars, e.g. "$14,251"; null until it is known. */
   value: string | null;
-  /** Today's move, e.g. { text: "+$96", dir: "up" }; null until it is known (the pill shows the total alone). */
+  hasUnpricedAssets?: boolean;
+  /** Today's move, e.g. { text: "+1%", dir: "up" }; null until it is known (the pill shows the total alone). */
   today: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
 }>;
 
@@ -39,15 +41,16 @@ export type PhoneHeaderProps = Readonly<{
   onSignIn?: () => void;
 }>;
 
-/** "Wallet $14,251, up $96 today": the pill's spoken name. */
+/** "Portfolio $14,251, up 1% over 24 hours": the pill's spoken name. */
 function walletLabel(wallet: PhoneWallet): string {
-  if (wallet.value === null) return "Wallet.";
-  if (!wallet.today) return `Wallet ${wallet.value}.`;
+  if (wallet.value === null) return `${UNAVAILABLE_AMOUNT_LABEL} Open wallet.`;
+  const note = wallet.hasUnpricedAssets ? ` ${UNPRICED_NOTE}` : "";
+  if (!wallet.today) return `Portfolio ${wallet.value}.${note}`;
   const move = wallet.today.text.replace(/^[+−-]/, "");
   const said = wallet.today.dir === "flat"
-    ? `Wallet ${wallet.value}, flat over 24 hours`
-    : `Wallet ${wallet.value}, ${wallet.today.dir} ${move} over 24 hours`;
-  return `${said}.`;
+    ? `Portfolio ${wallet.value}, flat over 24 hours`
+    : `Portfolio ${wallet.value}, ${wallet.today.dir} ${move} over 24 hours`;
+  return `${said}.${note}`;
 }
 
 /**
@@ -107,7 +110,7 @@ function WalletButton({ wallet, walletOpen, onWallet }: Readonly<{
   useFeedbackReveal(wallet.value?.split(".")[0] ?? "", amount);
   return (
     <BoardAction surface="balance" {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} onClick={onWallet}>
-      <span ref={amount} className="mp-v">{wallet.value ?? "Wallet"}</span>
+      <span ref={amount} className="mp-v">{wallet.value ?? UNAVAILABLE_USD}{wallet.value === null || wallet.hasUnpricedAssets ? "*" : null}</span>
       {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
     </BoardAction>
   );

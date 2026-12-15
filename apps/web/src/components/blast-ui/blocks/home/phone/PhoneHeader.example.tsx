@@ -14,6 +14,26 @@ const examples: KitExample[] = [
     ),
   },
   {
+    id: "phone-header-portfolio",
+    title: "Portfolio value and 24h change, partial prices, missing change, unavailable and hidden",
+    frame: "phone",
+    height: 300,
+    render: () => (
+      <>
+        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+          wallet={{ value: "$20.00", today: { text: "+1%", dir: "up" } }} />
+        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+          wallet={{ value: "$227", hasUnpricedAssets: true, today: { text: "−1%", dir: "down" } }} />
+        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+          wallet={{ value: "$227", hasUnpricedAssets: true, today: null }} />
+        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+          wallet={{ value: null, today: null }} />
+        <PhoneHeader accountState="signed-in" homeHref="#home" status={<PhoneStatusExample />} walletSwitcher={<AddressPill />}
+          wallet={{ value: "••••", today: null }} />
+      </>
+    ),
+  },
+  {
     id: "phone-header-down",
     title: "Header, a red day",
     frame: "phone",

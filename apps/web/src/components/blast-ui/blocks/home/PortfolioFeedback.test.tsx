@@ -93,6 +93,24 @@ test("the portfolio button keeps the priced dollars, percentage and drawer icon 
   }
 });
 
+test("an unavailable valuation keeps funding accessible and explains the marked zero", async () => {
+  const { root, container, dispose } = mountHome();
+  let opened = false;
+  try {
+    await act(async () => root.render(<DesktopBalance onWallet={() => { opened = true; }} portfolio={null} />));
+    const pill = container.querySelector<HTMLButtonElement>('[data-header-balance="unavailable"]')!;
+    assert.equal(pill.textContent, "$0.00*");
+    assert.equal(pill.getAttribute("aria-label"), "Portfolio value unavailable. $0.00* is a placeholder. Open wallet.");
+    await act(async () => pill.click());
+    assert.ok(opened);
+    await act(async () => root.render(<PortfolioWallet total={null} today={null} balances={[]} />));
+    assert.equal(container.querySelector(".wl-v")?.textContent, "$0.00*");
+    assert.ok(container.textContent?.includes("* Portfolio value unavailable."));
+  } finally {
+    await dispose();
+  }
+});
+
 test("a wallet without a total opens to quantities and funding actions", async () => {
   const { root, container, dispose } = mountHome();
   try {
@@ -102,13 +120,13 @@ test("a wallet without a total opens to quantities and funding actions", async (
       page: null, onPage: noop, onSell: noop, onBuy: noop,
     }} />));
     const pill = container.querySelector<HTMLButtonElement>('[data-header-balance="ready"]');
-    assert.equal(pill?.querySelector("[data-total]")?.textContent, "$—*");
-    assert.equal(pill?.querySelector(".k-delta")?.textContent, "—%");
+    assert.equal(pill?.querySelector("[data-total]")?.textContent, "$0.00*");
+    assert.equal(pill?.querySelector(".k-delta"), null);
     assert.ok(pill?.querySelector("svg"));
     assert.doesNotMatch(pill?.textContent ?? "", /Portfolio/);
     await act(async () => pill?.click());
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
-    assert.equal(dialog.querySelector(".big[data-base-ui-tooltip-trigger]")?.textContent, "$—*");
+    assert.equal(dialog.querySelector(".big[data-base-ui-tooltip-trigger]")?.textContent, "$0.00*");
     assert.equal(dialog.querySelector(".pf-val")?.textContent, "12 MOON");
     assert.equal(dialog.querySelector('a[href="/coin/moon"]')?.getAttribute("aria-label"), "Paper Moon, 12 MOON. Open coin");
     assert.match(dialog.textContent!, /Deposit.*Withdraw/);
@@ -183,10 +201,13 @@ test("every holding row is the same two lines, whether or not it has a move or a
           { key: "flat", symbol: "FLAT", amount: "900", usd: "$3.10" },
           { key: "ghost", symbol: "GHOST", amount: "12,004,991", usd: null },
         ]}
+        hasUnpricedAssets
         today={null}
         total="$47.10"
       />,
     ));
+    assert.equal(container.querySelector(".wl-v")?.textContent, "$47.10*");
+    assert.ok(container.textContent?.includes("* Some assets are unpriced."));
     const rows = [...container.querySelectorAll(".wl-bal")];
     assert.equal(rows.length, 3);
     for (const row of rows) {

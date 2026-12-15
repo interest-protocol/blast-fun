@@ -11,6 +11,13 @@ const examples: KitExample[] = [
     render: () => <PortfolioWalletExample />,
   },
   {
+    id: "portfolio-wallet-unavailable",
+    title: "Unknown portfolio value with funding actions",
+    frame: "phone",
+    height: 844,
+    render: () => <PortfolioWalletExample wallet={{ total: null, today: null, balances: [] }} />,
+  },
+  {
     id: "portfolio-wallet-down",
     title: "Phone wallet money, a down day, no USDC and an unpriced coin",
     frame: "phone",

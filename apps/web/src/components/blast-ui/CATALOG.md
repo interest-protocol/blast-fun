@@ -1036,6 +1036,7 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-header-portfolio-unknown` | Portfolio, performance unavailable | desktop |
 | `desktop-header-portfolio-hidden` | Portfolio, hidden balance | desktop |
 | `desktop-header-menu` | Header, account menu open | desktop |
+| `desktop-header-unavailable` | Header with no portfolio valuation | desktop |
 | `desktop-header-empty` | Header, a trader at $0: the balance is a pink Deposit | desktop |
 | `desktop-header-loading` | Header, total still loading (the stand-in holds the pill's width) | desktop |
 | `desktop-header-preset` | Header, ⚡ Preset open | desktop |
@@ -1223,6 +1224,7 @@ The shared mobile 60 px header (`header.bar`): the helmet home and the wallet pi
 | Example | Title | Frame |
 | --- | --- | --- |
 | `phone-header` | Header, signed in | phone |
+| `phone-header-portfolio` | Portfolio value and 24h change, partial prices, missing change, unavailable and hidden | phone |
 | `phone-header-down` | Header, a red day | phone |
 | `phone-header-worst` | Worst case: a nine-figure wallet, a nine-figure day, no day read yet | phone |
 | `phone-header-switcher` | Header with the wallet switcher: loading, a short total, a long total, a nine-figure total | phone |
@@ -1346,6 +1348,7 @@ The phone wallet sheet's total, 24-hour move, and balances.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `portfolio-wallet` | Phone wallet money (board) | phone |
+| `portfolio-wallet-unavailable` | Unknown portfolio value with funding actions | phone |
 | `portfolio-wallet-down` | Phone wallet money, a down day, no USDC and an unpriced coin | phone |
 
 ### DesktopPost

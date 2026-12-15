@@ -266,8 +266,9 @@ test("desktop: a missing signing identity keeps Deposit accessible and hides unr
   await page.route(/\/api\/social\/me\/wallet\?identity=1$/, (route) =>
     route.fulfill({ json: { address: null, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: Date.now() } }));
   await page.reload({ waitUntil: "domcontentloaded" });
-  // No total to show: the header's Wallet button still reaches Deposit.
-  await page.locator('[data-header-balance="wallet"]').click({ timeout: 20_000 });
+  const unavailable = page.locator('[data-header-balance="unavailable"]');
+  assert.equal(await unavailable.innerText({ timeout: 20_000 }), "$0.00*");
+  await unavailable.click();
   await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
   await page.keyboard.press("Escape");
   await page.locator("#wal-sheet").waitFor({ state: "hidden" });
@@ -837,8 +838,8 @@ test("phone: the wallet sheet shows balances and 24-hour performance without a p
         && bounds.bottom <= box.bottom && part.scrollWidth <= Math.ceil(bounds.width);
     };
     const move = button.querySelector(".mp-d")!;
-    return fits(button.querySelector(".mp-v")!) && (fits(move) || move.getBoundingClientRect().top >= box.bottom);
-  }), "the balance fits and the move is either fully visible or entirely outside the first line");
+    return fits(button.querySelector(".mp-v")!) && fits(move);
+  }), "the portfolio value and 24h change both fit the button");
   await pill.click();
   const wallet = home.page.locator("#wl-sheet");
   await wallet.locator(".wl-tot").waitFor();
