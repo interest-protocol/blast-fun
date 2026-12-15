@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+
+import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import type { WalletWithdrawView } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+
+const { document, window } = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { useWalletWithdraw } = await import("./use-wallet-withdraw.ts");
+
+async function ready(t: TestContext, account?: string) {
+  const root = createRoot(document.createElement("div"));
+  t.after(() => act(async () => root.unmount()));
+  const recipient = "0x" + "b".repeat(64);
+  const send = t.mock.fn(async () => ({ status: "sent", digest: "receipt" } as const));
+  let view!: WalletWithdrawView;
+  function Form({ undoAccount }: { undoAccount?: string }) {
+    view = useWalletWithdraw({
+      undoAccount, active: true, own: "0x" + "a".repeat(64), fee: "sponsored", send, onSent: () => undefined,
+      coins: [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9,
+        atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }],
+    });
+    return null;
+  }
+  const render = (undoAccount?: string) => act(async () => root.render(<Form undoAccount={undoAccount} />));
+  await render(account);
+  await act(async () => {
+    assert.equal(view.step, "list");
+    view.onPick("sui");
+  });
+  await act(async () => {
+    assert.equal(view.step, "form");
+    view.onAmount("2");
+    view.onTo(recipient);
+  });
+  const form = () => {
+    assert.equal(view.step, "form");
+    return view;
+  };
+  return { form, render, send, step: () => view.step };
+}
+
+test("Withdraw starts immediately by default and ignores a second press before React renders", async (t) => {
+  const { form, send, step } = await ready(t);
+  await act(async () => {
+    form().onPress();
+    form().onPress();
+    assert.equal(send.mock.callCount(), 1);
+  });
+  assert.equal(step(), "done");
+});
+
+test("switching between opted-in accounts cancels the original timer and releases the form", async (t) => {
+  const { form, render, send } = await ready(t, "alice");
+  const clear = t.mock.method(window, "clearInterval");
+  await act(async () => form().onPress());
+  assert.equal(form().label, "Sending in 3");
+  await render("bob");
+  assert.equal(clear.mock.callCount(), 1);
+  assert.equal(form().counting, false);
+  assert.equal(send.mock.callCount(), 0);
+  await act(async () => form().onPress());
+  assert.equal(form().label, "Sending in 3");
+  await act(async () => form().onUndo());
+  assert.equal(send.mock.callCount(), 0);
+});

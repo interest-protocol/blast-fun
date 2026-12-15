@@ -113,6 +113,8 @@ export const socialSettingsResponseSchema = z.strictObject({
   explorer: socialExplorerSchema,
   sound: z.xor([z.null(), z.boolean()]),
   blast_mode_confirm_actions: z.boolean(),
+  /** Only true enables the three-second withdrawal Undo window. Older servers omit it. */
+  withdrawal_undo: z.boolean().optional(),
   notifications: notificationPreferencesSchema,
 }).meta({
   title: "Social settings of the caller",

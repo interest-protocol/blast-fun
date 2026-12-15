@@ -38,7 +38,7 @@ import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts
 import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "../../coins/withdraw-attempt.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
-import { walletIdentityScope, walletQuery } from "../../queries.ts";
+import { settingsQuery, walletIdentityScope, walletQuery } from "../../queries.ts";
 import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
 import { useSocialAccount } from "../../use-social-account.ts";
 import { useWalletWithdraw, type WithdrawSendResult, type WithdrawSent } from "./use-wallet-withdraw.ts";
@@ -48,7 +48,7 @@ import { closeWallet, showWallet, useWallet, type WalletPlace, type WalletView }
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 const PENDING = "Still confirming. Press again to check; it won’t send twice.";
 
-// Opening Withdraw warms the transaction code during amount entry and the Undo window.
+// Opening Withdraw warms the transaction code during amount entry.
 // A failed warmup must not prevent a fresh attempt at send time.
 const loadWithdrawal = () => Promise.all([import("../../coins/withdraw-flow.ts"), import("../../sponsored-transaction.ts")]);
 
@@ -162,7 +162,7 @@ function needsWalletAddress(view: WalletView, frame: WalletHostProps["frame"]) {
 
 function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; portfolio: PortfolioWalletProps | null; view: WalletView }>) {
   const viewer = useSocialViewer();
-  const { refresh: refreshAccount } = useSocialAccount();
+  const { account, refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();
   const balances = useBalancesContext();
   const { explorer } = useDevicePrefs();
@@ -252,7 +252,15 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
     if (closing) closeWallet(place);
   };
 
-  const withdraw = useWalletWithdraw({ active: active && view === "withdraw", coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent });
+  const withdrawing = active && view === "withdraw";
+  const settings = useQuery({
+    ...settingsQuery(getAccessToken, account?.account_id),
+    enabled: withdrawing && !!account && !!viewer.getAccessToken,
+  });
+  const withdraw = useWalletWithdraw({
+    active: withdrawing, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent,
+    undoAccount: settings.data?.withdrawal_undo === true ? account?.account_id : undefined,
+  });
 
   const tab: WalletTab = view === null || view === "wallet" ? "deposit" : view;
   const close = () => closeWallet(place);
