@@ -50,6 +50,10 @@ function Buybacks({ rewards, quote, meme }: Totals) {
   </dl>;
 }
 
+function assetSplit(split: ReturnType<typeof feeDestinations>, unit: Units | null) {
+  return split && split.total > ZERO && unit ? { split, unit } : null;
+}
+
 function feeView(rewards: LaunchRewards, units: FeeUnits, graduated: boolean) {
   const migrated = graduated || !!rewards.vault;
   const waiting = migrated && !rewards.vault;
@@ -63,8 +67,8 @@ function feeView(rewards: LaunchRewards, units: FeeUnits, graduated: boolean) {
     : quote.total === ZERO && meme.total === ZERO ? "No trading fees recorded yet." : null;
   return {
     migrated, notice, quoteUnit, memeUnit,
-    quoteSplit: quote && quote.total > ZERO && quoteUnit ? { split: quote, unit: quoteUnit } : null,
-    memeSplit: meme && meme.total > ZERO && memeUnit ? { split: meme, unit: memeUnit } : null,
+    quoteSplit: assetSplit(quote, quoteUnit),
+    memeSplit: assetSplit(meme, memeUnit),
   };
 }
 
