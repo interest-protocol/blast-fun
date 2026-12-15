@@ -62,7 +62,7 @@ type OwnerBuyControls = Readonly<{
 }>;
 
 type AutoControls = Readonly<{
-  amount?: "0.01";
+  maxAmount?: "1";
   coinType: string;
   address: string;
   expiresAtMs: number;
@@ -259,20 +259,20 @@ function AIWallet({ account, ...controls }: WalletControls & { account: LinkedAc
   );
 }
 
-function SwapTerms({ amount, coinType }: Pick<AutoControls, "amount" | "coinType">) {
-  if (amount === "0.01") {
+function SwapTerms({ maxAmount, coinType }: Pick<AutoControls, "maxAmount" | "coinType">) {
+  if (maxAmount === "1") {
     return (
       <>
-        <p>After setup, send this exact command once in your private chat. No website approval.</p>
-        <div className={styles.deposit}><code>swap 0.01 SUI to BLASTY</code></div>
-        <div className={styles.row}><span>Fee included in 0.01 SUI</span><strong>0.00015 SUI</strong></div>
+        <div className={styles.row}><strong>Up to 1 SUI</strong><span>One BLASTY order</span></div>
+        <p>Type the amount in your private chat. Blast swaps exactly that amount, including the 1.5% fee. Gas is separate. No website approval.</p>
+        <div className={styles.deposit}>Example command<code>swap 0.01 SUI to BLASTY</code></div>
       </>
     );
   }
   return <p>After setup, one new <strong>swap</strong> message buys {coinType.split("::").at(-1)} for <strong>0.001 SUI</strong> in your private chat. No website approval.</p>;
 }
 
-function AutoSwap({ amount, coinType, address, expiresAtMs, enabled, revokeOnly, signer, busy, onChange, onRefresh }:
+function AutoSwap({ maxAmount, coinType, address, expiresAtMs, enabled, revokeOnly, signer, busy, onChange, onRefresh }:
   AutoControls & Pick<TelegramPanelProps, "busy" | "signer">) {
   const [expired, setExpired] = useState(() => Date.now() >= expiresAtMs);
   useEffect(() => {
@@ -295,7 +295,7 @@ function AutoSwap({ amount, coinType, address, expiresAtMs, enabled, revokeOnly,
       <div className={styles.deposit}>AI wallet<code>{address}</code></div>
       {unavailable ? <p>Swaps unavailable.</p> : (
         <>
-          <SwapTerms amount={amount} coinType={coinType} />
+          <SwapTerms maxAmount={maxAmount} coinType={coinType} />
           <details className={styles.deposit}><summary>Coin type</summary><code>{coinType}</code></details>
           <div className={styles.row}><span>Slippage 0.5%</span><span>Gas up to 0.05 SUI</span></div>
         </>
@@ -308,9 +308,9 @@ function AutoSwap({ amount, coinType, address, expiresAtMs, enabled, revokeOnly,
         <KitButton
           block size="xl" variant={enabled ? "default" : "primary"} loading={signer === "pending"}
           loadingLabel="Checking signer" disabled={busy || !onChange || (!enabled && unavailable)}
-          data-telegram-signer={enabled ? "remove" : "enable"} data-telegram-amount={amount}
+          data-telegram-signer={enabled ? "remove" : "enable"} data-telegram-max-amount={maxAmount}
           onClick={(event) => onChange?.(event.nativeEvent)}
-        >{enabled ? "Remove signer" : amount === "0.01" ? "Enable one 0.01 SUI swap" : "Enable one swap"}</KitButton>
+        >{enabled ? "Remove signer" : maxAmount === "1" ? "Enable Auto · 1 SUI max" : "Enable one swap"}</KitButton>
       )}
     </section>
   );

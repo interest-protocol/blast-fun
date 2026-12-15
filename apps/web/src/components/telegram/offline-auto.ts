@@ -4,7 +4,7 @@ import { linkedAIAccount, type LinkStatus, telegramClient } from "./client.ts";
 import { linkedAiWallet } from "./sign-ai-buy.ts";
 
 export function autoOffer(status?: LinkStatus) {
-  if (!status?.offlineAuto) return;
+  if (!status?.offlineAuto || "amount" in status.offlineAuto) return;
   const { offlineAuto: offer, offlineAutoRemoved: empty, aiWallet } = status;
   if (offer.address === status.address.toLowerCase() || empty === null) return;
   if (aiWallet && aiWallet.address !== offer.address) return;
@@ -31,7 +31,7 @@ function sameAccount(previous: LinkStatus, next: LinkStatus) {
 function sameOffer(previous: Offer, next: Offer | undefined): next is Offer {
   return next?.walletId === previous.walletId && next.address === previous.address &&
     next.coinType === previous.coinType && next.signerId === previous.signerId && next.policyId === previous.policyId &&
-    next.amount === previous.amount && next.expiresAtMs === previous.expiresAtMs;
+    next.maxAmount === previous.maxAmount && next.expiresAtMs === previous.expiresAtMs;
 }
 
 function verifyWallets(user: PrivyRuntime["user"], userId: string, mainAddress: string, offer: Offer) {

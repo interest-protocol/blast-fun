@@ -391,7 +391,7 @@ function Pairing({ depositsEnabled, offlineAutoAllowed }: Readonly<{ depositsEna
         signer={state.signer}
         offlineAuto={offer ? {
           address: offer.address, coinType: offer.coinType, expiresAtMs: offer.expiresAtMs, enabled: offer.enabled,
-          amount: offer.amount, revokeOnly: offer.revokeOnly, onChange: updateSigner, onRefresh: checkSigner,
+          maxAmount: offer.maxAmount, revokeOnly: offer.revokeOnly, onChange: updateSigner, onRefresh: checkSigner,
         } : undefined}
         ownerBuy={canBuy ? {
           view: buy ? buyView(buy) : { phase: "idle" },
