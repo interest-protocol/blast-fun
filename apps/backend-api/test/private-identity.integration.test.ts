@@ -263,7 +263,7 @@ test(
     const largeCoin = "0x" + "9".repeat(64) + "::vesting_fixture::NOVA";
     const developer = "0x" + "8".repeat(64);
     await pool.query(
-      `INSERT INTO coins(coin_type,decimals,launcher,creator,created_checkpoint,created_at_ms) VALUES($1,6,'fixture',$2,1,1)`,
+      `INSERT INTO coins(coin_type,decimals,launcher,creator,created_checkpoint,created_at_ms) VALUES($1,6,$2,'0x'||repeat('6',64),1,1)`,
       [largeCoin, developer],
     );
     await pool.query(
@@ -272,7 +272,7 @@ test(
     );
     await pool.query(
       `INSERT INTO utility_vesting_schedules(schedule_id,kind,coin_type,beneficiary,creator,total,terms,created_checkpoint,created_timestamp_ms,created_digest,applied_checkpoint)
-       SELECT '0x'||lpad(to_hex(i),64,'0'),'linear',$1,'0x'||repeat('6',64),
+       SELECT '0x'||lpad(to_hex(i),64,'0'),'linear',$1,'0x'||repeat(CASE WHEN i=51 THEN 'a' ELSE '6' END,64),
           CASE WHEN i=51 THEN $2 ELSE '0x'||repeat('7',64) END,100,
           '{"start_ms":"0","cliff_ms":"0","period_ms":"1","periods":"100"}'::jsonb,1,1,'synthetic',2
        FROM generate_series(1,51) i`,
@@ -426,6 +426,19 @@ test(
         environment,
       );
       await verifyVestingReads(relay, scheduleId, logs);
+      // A metadata rights claimant receives most of the schedules. Only the launch wallet is DEV.
+      const mine = await relay(
+        request({ cookie: `__Host-blast_wallet=${walletToken}` }, "GET", "/api/social/me/vesting"),
+      );
+      assert.equal(mine.status, 200, await mine.clone().text());
+      const walletPage = (await mine.json()) as {
+        wallet: string;
+        schedules: { developer: string; beneficiary: string }[];
+      };
+      assert.equal(walletPage.wallet, address);
+      assert.equal(walletPage.schedules.length, 1);
+      assert.equal(walletPage.schedules[0]!.beneficiary, address);
+      assert.equal(walletPage.schedules[0]!.developer, developer);
       await verifyCoinAndTelemetry(
         relay,
         backend,

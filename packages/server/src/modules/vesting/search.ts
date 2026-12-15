@@ -39,7 +39,7 @@ export async function searchPage(db: ReadableDatabase, { by, value, after }: Sea
   const args = by === "type" ? [value, value.replace(/^0x0+(?=[0-9a-f])/, "0x")] : [value];
   args.push(after);
   const { rows } = await db.read<Row>(
-    `SELECT ${COLUMNS}, c.creator AS developer
+    `SELECT ${COLUMNS}, c.launcher AS developer
      FROM chain_read_v1.utility_vesting_schedules s
      LEFT JOIN chain_read_v1.coins c ON c.coin_type=s.coin_type
      WHERE ${FILTERS[by]} AND s.schedule_id > $${args.length} AND ${COVERED}
@@ -50,8 +50,8 @@ export async function searchPage(db: ReadableDatabase, { by, value, after }: Sea
   if (by !== "type" || after || !next) return { schedules, next };
   // The coin page must not infer the developer's role or a total from just the first page.
   const aggregate = await db.read<{ made: boolean; receives: boolean; remaining: string }>(
-    `SELECT coalesce(bool_or(c.creator=s.creator), false) AS made,
-            coalesce(bool_or(c.creator=s.beneficiary), false) AS receives,
+    `SELECT coalesce(bool_or(c.launcher=s.creator), false) AS made,
+            coalesce(bool_or(c.launcher=s.beneficiary), false) AS receives,
             coalesce(sum(s.total-s.released),0)::text AS remaining
        FROM chain_read_v1.utility_vesting_schedules s
        LEFT JOIN chain_read_v1.coins c ON c.coin_type=s.coin_type
