@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 
-import { autoCommand, autoConfig, maxAutoLifetimeMs } from "./auto-config.ts";
+import { autoConfig, maxAutoLifetimeMs } from "./auto-config.ts";
 import type { BotReply } from "./bot.ts";
 import type { TelegramConfig } from "./config.ts";
 import { TradeRefusal } from "./execution-review.ts";
@@ -49,9 +49,8 @@ export async function armOwnerAuto(
   const signingKey = authorizationKey(secret);
   const provider = createProvider({ appId, appSecret });
   const projection = createWalletProjection(pool, config.clientId);
-  const amount = grant.amount ?? "0.001";
-  const store = createOwnerBuyStore(pool, config.clientId, config, amount);
-  const buy = createOwnerBuy(baseUrl, config.ownerBuy, "auto", amount);
+  const target = config.ownerBuy;
+  const store = createOwnerBuyStore(pool, config.clientId, config, grant.maxAmount ?? "0.001");
   const mandate = grant;
   const owner = initial;
   const { address, expiresAtMs } = grant;
@@ -76,9 +75,9 @@ export async function armOwnerAuto(
     return address;
   }
 
-  async function execute(update: unknown, link: TelegramLink): Promise<BotReply> {
+  async function execute(update: unknown, link: TelegramLink, requested: string): Promise<BotReply> {
     const order = autoBuyCommand(update, link, startedAtMs, mandate);
-    if (!order || link.accountId !== owner.accountId || link.address !== owner.address ||
+    if (!order || order.amount !== requested || link.accountId !== owner.accountId || link.address !== owner.address ||
         link.telegramId !== owner.telegramId || link.grantId !== owner.grantId) {
       return { text: "No trade. Auto accepts only a fresh direct message for the configured buy." };
     }
@@ -93,8 +92,9 @@ export async function armOwnerAuto(
       if (!await verify(deadline)) refuse();
       const publish = await projection.begin(owner);
       if (!publish || !await publish(ownerDid, address)) refuse();
+      const buy = createOwnerBuy(baseUrl, target, "auto", order.amount);
       const quote = await buy.quote();
-      if (!matchesAutoBuy(quote, mandate)) refuse();
+      if (!matchesAutoBuy(quote, mandate, order.amount)) refuse();
       const request = await store.requestForAuto(owner, order.updateId, address);
       if (!request) refuse();
       const intent: OwnerBuyIntent = {
@@ -109,7 +109,7 @@ export async function armOwnerAuto(
         if (!await verify(deadline)) return false;
         const saved = await store.prepared(owner, request.id);
         return saved?.digest === prepared.digest && saved.intent.walletAddress === address &&
-          saved.intent.walletId === walletId && Date.now() < deadline;
+          saved.intent.walletId === walletId && saved.intent.amount === order.amount && Date.now() < deadline;
       });
       const signed = await signer.signTransaction(Buffer.from(prepared.bytes, "base64"));
       const result = await buy.submit(intent, digest, signed.signature, async (rebuilt) => {
@@ -138,5 +138,5 @@ export async function armOwnerAuto(
     }
   }
 
-  return { execute, currentWallet, startedAtMs, expiresAtMs, amount, command: autoCommand(grant) };
+  return { execute, currentWallet, startedAtMs, expiresAtMs, maxAmount: grant.maxAmount };
 }

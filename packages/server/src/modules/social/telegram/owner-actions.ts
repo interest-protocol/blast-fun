@@ -142,7 +142,7 @@ export function createOwnerActions(
       throw new SocialRouteError("blast_wallet_missing");
 
     // Only look up the recorded digest. Never rebuild or submit on a missing receipt.
-    const reconcile = saved.intent.amount === "0.01" ? reconcileLargerBuy : buy.reconcile;
+    const reconcile = saved.capped ? reconcileLargerBuy : buy.reconcile;
     const result = await reconcile(saved.intent, digest);
     const current = await store.receipt(link, digest);
     if (Date.now() >= tokenExpiresAtMs) throw new SocialRouteError("unauthorized");

@@ -16,8 +16,8 @@ BEGIN
 END $$;
 
 -- The web hash remains SHA-256 of the compact JSON array of canonical IDs.
--- Auto requires its own amount-specific hash. Keep the existing unique
--- submission and review digest indexes across every scope.
+-- Keep the legacy fixed Auto amount separate from the 1 SUI ceiling.
+-- Both still share the one-submission and unique review digest indexes.
 ALTER TABLE social_telegram_owner_buy
   ADD CONSTRAINT social_telegram_owner_buy_amount_scope CHECK (intent IS NULL OR (
     jsonb_typeof(intent) = 'object'
@@ -30,9 +30,15 @@ ALTER TABLE social_telegram_owner_buy
         AND target_hash = sha256(convert_to(
           '["' || (intent->>'launchId') || '","' || (intent->>'coinType') || '"]', 'UTF8')))
       OR
-      (intent->'amount' IN ('"0.001"'::jsonb, '"0.01"'::jsonb)
+      (intent @> '{"amount":"0.001"}'::jsonb
         AND (intent->>'coinType') LIKE '%::BLASTY'
-        AND target_hash = sha256(convert_to('sui:mainnet:owner-auto:' || (intent->>'amount') ||
-          ':' || (intent->>'launchId') || ':' || (intent->>'coinType'), 'UTF8')))
+        AND target_hash = sha256(convert_to('sui:mainnet:owner-auto:0.001:' ||
+          (intent->>'launchId') || ':' || (intent->>'coinType'), 'UTF8')))
+      OR
+      (jsonb_typeof(intent->'amount') = 'string'
+        AND (intent->>'amount') ~ '^(1|0[.][0-9]{0,8}[1-9])$'
+        AND (intent->>'coinType') = '0xe7a1a9ee8778d93fbbb968fa0cd82e4925c12dc972b631cc7dff82e1e103b235::blasty::BLASTY'
+        AND target_hash = sha256(convert_to('sui:mainnet:owner-auto:maxAmount=1:' ||
+          (intent->>'launchId') || ':' || (intent->>'coinType'), 'UTF8')))
     )
   ) IS TRUE) NOT VALID;

@@ -7,6 +7,7 @@ import { isValidTransactionSignature } from "@mysten/sui/verify";
 
 import { COIN_TYPE, isSuiAddress } from "@blast/core/lib/sui/ids.ts";
 import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
+import { isAutoAmount } from "./auto-config.ts";
 import { gasBudget, prepareTrade } from "./execution.ts";
 import { reconcile, reconcileExecution, type Outcome } from "./execution-receipt.ts";
 import {
@@ -20,7 +21,7 @@ import {
 } from "./execution-review.ts";
 import { createBlastMarket, type Market } from "./market.ts";
 
-export type OwnerAmount = "0.001" | "0.01";
+
 const slippageBps = 50;
 const gasBudgetMist = gasBudget.toString();
 const mainnet = launchpadDeployment(getBlastDeployment("mainnet"));
@@ -61,8 +62,9 @@ function ensureFresh(order: ReviewedOrder, market: Market) {
 }
 
 /** The target is pinned in trusted server configuration, independent of any chat or URL. */
-export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" | "auto" = "review", autoAmount: OwnerAmount = "0.001") {
+export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" | "auto" = "review", autoAmount = "0.001") {
   const amount = mode === "auto" ? autoAmount : "0.001";
+  if (!isAutoAmount(amount)) throw new TradeRefusal("Invalid buy amount.");
   const { coinType, launchId: id } = target;
   if (!COIN_TYPE.test(coinType) || !isSuiAddress(id) || launchId(mainnet, coinType) !== id)
     throw new TradeRefusal("Invalid buy target.");
@@ -79,7 +81,8 @@ export function createOwnerBuy(baseUrl: string, target: Target, mode: "review" |
     return preview(amount);
   }
 
-  async function preview(input: OwnerAmount) {
+  async function preview(input: string) {
+    if (!isAutoAmount(input)) throw new TradeRefusal("Invalid quote amount.");
     const market = await markets.read(id);
     if (market.coinType !== coinType || market.launchId !== id || market.symbol !== symbol)
       throw new TradeRefusal("Launch changed.");

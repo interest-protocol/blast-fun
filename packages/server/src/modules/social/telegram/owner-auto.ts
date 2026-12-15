@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { autoCommand, type AutoConfig } from "./auto-config.ts";
+import { exactDecimal, unitsAt } from "@blast/core/lib/exact-amount.ts";
+import { isAutoAmount, swapAmount, type AutoConfig } from "./auto-config.ts";
 import { incoming } from "./bot-wire.ts";
 import type { createOwnerBuy } from "./owner-buy.ts";
 import type { TelegramLink } from "./store.ts";
@@ -8,11 +9,19 @@ import type { TelegramLink } from "./store.ts";
 // from a bare "swap", a reply to another message, or an AI suggestion.
 type Quote = Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["quote"]>>;
 
-export function matchesAutoBuy(quote: Quote, grant: AutoConfig) {
-  const amount = grant.amount ?? "0.001";
-  return quote.launchId === grant.launchId && quote.coinType === grant.coinType &&
-    quote.amount === amount && quote.slippageBps === 50 &&
-    quote.gasBudgetMist === "50000000" && quote.fee === (amount === "0.01" ? "0.00015 SUI" : "0.000015 SUI");
+function feeWithinCap(amount: string, fee: string) {
+  const match = /^(\d+(?:\.\d{1,9})?) SUI$/.exec(fee);
+  const cost = match && exactDecimal(match[1]);
+  const input = exactDecimal(amount);
+  if (!cost || !input) return false;
+  return unitsAt(cost, 9, "floor") * 10_000n <= unitsAt(input, 9, "floor") * 150n;
+}
+
+export function matchesAutoBuy(quote: Quote, grant: AutoConfig, requested = "0.001") {
+  if (quote.launchId !== grant.launchId || quote.coinType !== grant.coinType ||
+      quote.amount !== requested || quote.slippageBps !== 50 || quote.gasBudgetMist !== "50000000") return false;
+  if (grant.maxAmount === "1") return isAutoAmount(requested) && feeWithinCap(requested, quote.fee);
+  return requested === "0.001" && quote.fee === "0.000015 SUI";
 }
 
 const direct = incoming.options[0].extend({
@@ -37,6 +46,9 @@ export function autoBuyCommand(update: unknown, link: TelegramLink, startedAtMs:
     sentAtMs <= startedAtMs || sentAtMs > now || now - sentAtMs > 30_000
   ) return null;
   const text = message.text.trim().toLowerCase();
-  if (text !== autoCommand(grant).toLowerCase()) return null;
-  return { updateId: event.update_id, sentAtMs };
+  if (grant.maxAmount === "1") {
+    const amount = swapAmount(text);
+    return amount ? { updateId: event.update_id, sentAtMs, amount } : null;
+  }
+  return text === "swap" ? { updateId: event.update_id, sentAtMs, amount: "0.001" } : null;
 }

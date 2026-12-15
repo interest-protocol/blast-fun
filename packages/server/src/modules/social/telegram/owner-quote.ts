@@ -1,8 +1,9 @@
 import type { BotReply } from "./bot.ts";
-import type { OwnerAmount, createOwnerBuy } from "./owner-buy.ts";
+import { isAutoAmount } from "./auto-config.ts";
+import type { createOwnerBuy } from "./owner-buy.ts";
 
 type Quote = Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["preview"]>>;
-type Pilot = { amount: OwnerAmount; command: string; expiresAtMs: number };
+type Pilot = { maxAmount?: "1"; expiresAtMs: number };
 
 // Normalize only a single explicit swap. The model still has to return the same
 // asset and decimal; the signer checks the unmodified Telegram message separately.
@@ -13,7 +14,7 @@ export function buyPrompt(text: string) {
   );
 }
 
-export function quoteButtons(scope: string, amount: OwnerAmount) {
+export function quoteButtons(scope: string, amount: string) {
   return [
     [
       { text: "↻ Refresh quote", data: `quote:${scope}:${amount}` },
@@ -25,7 +26,7 @@ export function quoteButtons(scope: string, amount: OwnerAmount) {
 
 export function quoteAction(data: string, scope: string) {
   const [action, token, amount, ...rest] = data.split(":");
-  if (rest.length || token !== scope || (amount !== "0.001" && amount !== "0.01")) return;
+  if (rest.length || token !== scope || !isAutoAmount(amount)) return;
   if (action !== "wallet" && action !== "quote" && action !== "explain") return;
   return { action, amount } as const;
 }
@@ -34,8 +35,8 @@ export function quoteCard(value: Quote, scope: string, pilot: Pilot | null): Bot
   const { amount, symbol, output, minimum, fee } = value;
   const limit = !pilot || Date.now() >= pilot.expiresAtMs
     ? "Auto unavailable."
-    : amount !== pilot.amount
-      ? "Auto covers only " + pilot.amount + " SUI."
+    : !pilot.maxAmount && amount !== "0.001"
+      ? "Auto covers only 0.001 SUI."
       : "This is a preview.";
   return {
     text: [

@@ -96,7 +96,9 @@ function ownerActions() {
   try {
     const buy = createOwnerBuy(suiNodeUrl, telegram.ownerBuy);
     const store = createOwnerBuyStore(primaryPool(), telegram.clientId, telegram);
-    const reconcileLargerBuy = createOwnerBuy(suiNodeUrl, telegram.ownerBuy, "auto", "0.01").reconcile;
+    const target = telegram.ownerBuy;
+    const reconcileLargerBuy: typeof buy.reconcile = (intent, digest) =>
+      createOwnerBuy(suiNodeUrl, target, "auto", intent.amount).reconcile(intent, digest);
     return createOwnerActions(buy, store, telegramAiWallet.invites, reconcileLargerBuy);
   } catch (error) {
     // An invalid target must never prevent revocation.

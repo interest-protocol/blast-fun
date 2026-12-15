@@ -22,7 +22,8 @@ import { telegramBotToken, telegramConfig } from "./config.ts";
 import { createManualStore } from "./manual-store.ts";
 import { telegramWalletMemberSql } from "./membership.ts";
 import { buyPrompt, quoteAction, quoteButtons, quoteCard } from "./owner-quote.ts";
-import { createOwnerBuy, type OwnerAmount } from "./owner-buy.ts";
+import { isAutoAmount, swapAmount } from "./auto-config.ts";
+import { createOwnerBuy } from "./owner-buy.ts";
 import { armOwnerAuto } from "./owner-executor.ts";
 import { createOwnerBuyStore } from "./owner-store.ts";
 import { createTelegramStore, type TelegramLink } from "./store.ts";
@@ -68,7 +69,7 @@ export async function pollTelegramOwner(
   const ownerAccountId = config.ownerAccountId;
   const ownerDid = config.ownerDid;
   const { preview, quote, symbol } = createOwnerBuy(baseUrl, config.ownerBuy);
-  const reviewOnly = `I can quote 0.001 or 0.01 SUI of ${symbol}. No swap sent.`;
+  const reviewOnly = `I can quote up to 1 SUI of ${symbol}. No swap sent.`;
   const bot = telegramTransport(token, signal);
   await bot.check(config);
   const store = createTelegramStore(pool, botId);
@@ -177,7 +178,7 @@ export async function pollTelegramOwner(
     }
 
     if (text.trim().toLowerCase() === "swap") {
-      return auto?.command === "swap" ? auto.execute(raw, link) : { text: "Include the amount and coin. No swap sent." };
+      return auto && !auto.maxAmount ? auto.execute(raw, link, "0.001") : { text: "Include the amount and coin. No swap sent." };
     }
     void turn.draft?.("Blast AI  ·  Reading your request…");
     return natural(link, text, updateId, scope, raw, turn.draft);
@@ -214,7 +215,7 @@ export async function pollTelegramOwner(
     };
   }
 
-  async function liveQuote(amount: OwnerAmount, scope: string, draft: ManualRequest["draft"]) {
+  async function liveQuote(amount: string, scope: string, draft: ManualRequest["draft"]) {
     void draft?.(amount + " SUI  →  " + symbol + "\nChecking the Blast pool…");
     const value = await preview(amount).catch(() => null);
     return value ? quoteCard(value, scope, auto) : {
@@ -253,13 +254,13 @@ export async function pollTelegramOwner(
     if (intent.kind !== "buy") {
       return { text: help };
     }
-    if ((intent.amount !== "0.001" && intent.amount !== "0.01") ||
+    if (!isAutoAmount(intent.amount) ||
         intent.query.toUpperCase() !== symbol.toUpperCase()) return { text: reviewOnly };
 
     // No model, preview, callback or old approval can authorize a different order.
-    if (auto && auto.amount === intent.amount && text.trim().toLowerCase() === auto.command.toLowerCase()) {
+    if (auto?.maxAmount === "1" && swapAmount(text) === intent.amount) {
       void draft?.(intent.amount + " SUI  →  " + symbol + "\nVerifying the AI wallet and live quote…");
-      const reply = await auto.execute(raw, link);
+      const reply = await auto.execute(raw, link, intent.amount);
       return { ...reply, buttons: [[{ text: "AI wallet", data: "wallet:" + scope + ":" + intent.amount }]] };
     }
     if (configured || intent.amount !== "0.001" || /\bpreview\b/i.test(prompt))
@@ -320,11 +321,14 @@ function quoteText(value: Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["
 }
 
 function ownerHelp(symbol: string, auto: Awaited<ReturnType<typeof armOwnerAuto>>) {
+  const command = auto?.maxAmount
+    ? "Auto · One order up to 1 SUI. Example: swap 0.01 SUI to BLASTY"
+    : "“swap” executes one " + symbol + " buy for 0.001 SUI.";
   return [
     `/briefing · Balances and live ${symbol} quote`,
     "/status · AI trial",
     auto
-      ? `“${auto.command}” executes one ${symbol} buy. Blast limits it to ${auto.amount} SUI, 0.5% slippage and up to 0.05 SUI gas.`
+      ? command + "\nMax slippage 0.5% · Gas up to 0.05 SUI"
       : `Try “Buy 0.001 SUI of ${symbol}”. Review and sign on Blast.`,
     auto ? "/disconnect stops the bot. Remove the Privy signer separately on Blast." : "/disconnect · Remove access",
   ].join("\n");
