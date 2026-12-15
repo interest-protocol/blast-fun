@@ -87,7 +87,7 @@ export function DetailChart({
       <div className={styles.chartHeading}>
         <div>
           <h3>Release schedule</h3>
-          <p className={styles.chartContext}>{scheduleCadence(schedule)} · Total {unit} unlocked{schedule.status === "active" ? " · Claim to collect" : ""}</p>
+          <p className={styles.chartContext}>{scheduleCadence(schedule)} · Total {unit} unlocked</p>
         </div>
         <ChartKey schedule={schedule} bounds={bounds} now={now} />
       </div>
@@ -138,7 +138,7 @@ function Releases({ schedule, now, all = false }: Readonly<{
   if (!last) return null;
   const active = schedule.status === "active";
   const next = active ? releaseAfter(schedule, now)?.time : null;
-  const symbol = schedule.coin_symbol ?? "tokens";
+  const symbol = schedule.coin_symbol ?? schedule.coin_type.split("::").at(-1) ?? "tokens";
   return (
     <>
       <dl className={styles.upcoming} aria-label={all ? "All releases" : "Upcoming releases"}>

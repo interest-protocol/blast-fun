@@ -282,6 +282,10 @@
   margin-top: var(--s4);
   min-height: max(44px, 2.75rem);
 }
+.history {
+  max-height: 15rem;
+  overflow: auto;
+}
 .event {
   display: flex;
   justify-content: space-between;

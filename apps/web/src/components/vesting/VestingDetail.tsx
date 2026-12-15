@@ -545,7 +545,9 @@ function Activity({ view }: Readonly<{ view: DetailView }>) {
     </>
   );
   return read.data.events.length === 1 ? events : (
-    <Disclosure title={read.data.events.length === 100 ? "Recent activity" : `Activity (${read.data.events.length})`}>{events}</Disclosure>
+    <Disclosure title={read.data.events.length === 100 ? "Recent activity" : `Activity (${read.data.events.length})`}>
+      <div className={detailStyles.history} role="region" aria-label="Vesting transactions" tabIndex={0}>{events}</div>
+    </Disclosure>
   );
 }
 
