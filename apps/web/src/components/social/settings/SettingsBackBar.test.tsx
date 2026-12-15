@@ -9,7 +9,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SettingsBackBarView } = await import("./SettingsBackBar");
-const { previousPage } = await import("../../blast-ui/PageBack");
+const { previousPage } = await import("../../blast-ui/previous-page");
 
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
@@ -98,4 +98,15 @@ test("Back preserves the source query and hash, skipping only in-page history", 
     history(["/", path, "/coin/x"]);
     assert.equal(previousPage(null), null);
   }
+});
+
+test("a copied origin in a later Create step uses the explicit link without Navigation API", () => {
+  Reflect.deleteProperty(window, "navigation");
+  const source = ORIGIN + "/presale?sort=new#rows";
+  window.history.replaceState({}, "", source);
+  const state = { blastOrigin: source, blastOriginLength: window.history.length };
+  window.history.pushState(state, "", "/create");
+  assert.equal(previousPage(source)?.steps, 1);
+  window.history.pushState(state, "", "/create#raise");
+  assert.deepEqual(previousPage(source), { label: "Presales", href: "/presale?sort=new#rows", steps: 0 });
 });

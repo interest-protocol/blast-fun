@@ -65,8 +65,9 @@ test("contextual Back works without the Navigation API and retains the originati
   const from = "http://127.0.0.1/?src=watchlist&w=7d&sort=volume";
   const destination = `http://127.0.0.1/presale/${detail.presale.presale_id}`;
   window.history.replaceState(null, "", from);
+  const fromLength = window.history.length;
   window.history.pushState({ __NA: true }, "", destination);
-  window.sessionStorage.setItem("blast:list-origin", JSON.stringify({ from, to: destination, at: Date.now() }));
+  window.sessionStorage.setItem("blast:list-origin", JSON.stringify({ from, fromLength, to: destination, at: Date.now() }));
   const originalBack = window.history.back;
   let returns = 0;
   window.history.back = () => { returns++; };

@@ -1,5 +1,4 @@
 "use client";
-import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import styles from "./Leaderboard.module.css";
 import clsx from "clsx";
 import { useQueries } from "@tanstack/react-query";
@@ -333,7 +332,6 @@ export function Leaderboard({
   const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
   const [wallet, focus] = useState<string>();
-  useListContent("leaderboard:wallet", wallet, focus, { restoreOnMount: true });
 
   useEffect(() => {
     let ctrl: AbortController | undefined;

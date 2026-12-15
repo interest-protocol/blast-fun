@@ -87,6 +87,7 @@ function stageListOrigin(href: string): void {
   try {
     window.sessionStorage.setItem("blast:list-origin", JSON.stringify({
       from: window.location.href,
+      fromLength: window.history.length,
       fromEntry: window.navigation?.currentEntry?.key,
       tab: savedList<{ tab?: string }>("home")?.value.tab,
       to: new URL(href, window.location.href).href,
@@ -363,10 +364,16 @@ const originSnapshot = (): string | null => {
   return typeof origin === "string" ? origin : null;
 };
 const serverOrigin = () => null;
-export function listOriginHistoryState(): Readonly<{ blastOrigin: string | null; blastOriginEntry?: string; blastHomeTab?: string }> {
+export function listOriginHistoryState(): Readonly<{ blastOrigin: string | null; blastOriginEntry?: string; blastOriginLength?: number; blastHomeTab?: string }> {
   const entry = window.history.state?.blastOriginEntry;
   const label = window.history.state?.blastHomeTab;
-  return { ...(typeof label === "string" ? { blastHomeTab: label } : {}), blastOrigin: originSnapshot(), blastOriginEntry: typeof entry === "string" ? entry : undefined };
+  const length = window.history.state?.blastOriginLength;
+  return {
+    blastOrigin: originSnapshot(),
+    blastOriginEntry: typeof entry === "string" ? entry : undefined,
+    ...(typeof label === "string" ? { blastHomeTab: label } : {}),
+    ...(typeof length === "number" ? { blastOriginLength: length } : {}),
+  };
 }
 
 function writeListOrigin(state: ReturnType<typeof listOriginHistoryState>): void {
@@ -422,7 +429,12 @@ export function useListOrigin(route: string): string | null {
       window.sessionStorage.removeItem("blast:list-origin");
       const from = new URL(pending.from);
       if (from.origin !== window.location.origin) return;
-      writeListOrigin({ blastOrigin: from.href, blastHomeTab: homeTab(pending.tab), blastOriginEntry: typeof pending.fromEntry === "string" ? pending.fromEntry : undefined });
+      writeListOrigin({
+        blastOrigin: from.href,
+        blastHomeTab: homeTab(pending.tab),
+        blastOriginLength: Number.isSafeInteger(pending.fromLength) ? pending.fromLength : undefined,
+        blastOriginEntry: typeof pending.fromEntry === "string" ? pending.fromEntry : undefined,
+      });
     } catch { /* A direct visit or unavailable storage uses the default Back link. */ }
   }, [route]);
   return origin;
