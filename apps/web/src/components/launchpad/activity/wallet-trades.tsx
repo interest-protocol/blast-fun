@@ -7,6 +7,8 @@ import { createContext, useContext, useEffect, useState, type Dispatch, type Rea
 
 const EMPTY: readonly ActivityRow[] = [];
 const LaunchWallet = createContext<string | null>(null);
+// Outside the coin tabs, a trade list always renders immediately.
+export const TradeListRequested = createContext(true);
 const WalletTrades = createContext(EMPTY);
 type SellReturns = TraderProfilesWithReturns["sellReturns"];
 const NO_RETURNS: SellReturns = {};

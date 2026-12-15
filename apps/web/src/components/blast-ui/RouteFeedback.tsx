@@ -12,9 +12,9 @@ export type CoinPreview = Readonly<{ name: string; marketCap: string | null; pri
 
 const NavigationPending = createContext(false);
 
-// Give a quick tap on a coin priority over downloading the Launch form.
-// Keep the full Next.js prefetch once the phone is idle.
-export function useIdleLaunchPrefetch() {
+// Give navigation priority over speculative work like loading the Launch form
+// and rendering adjacent lanes. Keep prepared content once it is ready.
+export function useIdlePreparation() {
   const pending = useContext(NavigationPending);
   const [ready, setReady] = useState(false);
   useEffect(() => {

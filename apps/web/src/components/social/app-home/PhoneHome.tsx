@@ -1,5 +1,6 @@
 "use client";
 
+import { useIdlePreparation } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useKitSheetHandle } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -338,7 +339,8 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const moveThumb = useRef<MoveThumb>(null);
   // Subscribe to the selected lane immediately. Mount its swipe neighbors at lower
   // priority so the first tap can interrupt that work. A swipe still renders them now.
-  const prepareNeighbors = useDeferredValue(streaming);
+  const idle = useIdlePreparation();
+  const prepareNeighbors = useDeferredValue(streaming && idle);
   const [firstLane] = useState(lane);
   const [moved, setMoved] = useState(false);
   const laneIndex = APP_HOME_COLUMNS.indexOf(lane);

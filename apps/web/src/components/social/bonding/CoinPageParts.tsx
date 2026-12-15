@@ -14,6 +14,7 @@ import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { TradeListRequested } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
@@ -488,15 +489,9 @@ const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => 
  * for a tab they did not open. Before Holders led it sat in a closed disclosure and never mounted
  * its contents, so this is not a saving: it is keeping what the page already had.
  *
- * `lazy` mounts each tab when first shown. Trades is NOT deferred, though Holders now leads and it
- * would be the obvious saving: the Trades panel is what publishes the page's latest trade, and the
- * chart header's Last-trade pill reads it from that publication. Deferred, the pill opened empty on
- * every visit and filled only once a trade arrived on the stream or the reader opened the tab --
- * and on a quiet coin, never.
- *
- * The publication belongs in the data layer rather than in a panel, and when it moves there Trades
- * can be deferred again. Until then this stays mounted behind `hidden`, which is what it did before
- * Holders led, so the change costs nothing it was not already costing.
+ * The coin chart reads its latest trade, wallet markers and sell returns from the Trades feed.
+ * Keep that feed running behind Holders. Mount the list rows on first visit, then keep the list
+ * mounted to preserve its filters and reading position.
  *
  * `defaultTab` has no default on purpose: which destination a screen opens on is a product decision
  * for that screen, and a silent default is how one route drifts from another. The coin page opens
@@ -520,7 +515,10 @@ export function CoinTradingActivity({ trades, holders, posts, top, vestings, hol
     select("vestings");
     document.getElementById(id + "-vestings")?.focus({ preventScroll: true });
   }
-  const panels = { holders, trades, posts, top, vestings };
+  const panels = {
+    holders, posts, top, vestings,
+    trades: <TradeListRequested value={!coin || visited.has("trades")}>{trades}</TradeListRequested>,
+  };
   const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" || panels[key] != null);
   return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
     {coin ? <UnderlineTabs<ActivityTab> label="Trading activity" className={vestings ? styles.vestingTabs : undefined} instant panelGroup={id}

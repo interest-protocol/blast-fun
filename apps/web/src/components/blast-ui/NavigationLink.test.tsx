@@ -12,7 +12,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { RouterContext } = await import("next/dist/shared/lib/router-context.shared-runtime");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 const { PrimaryLink, RouteLink } = await import("./NavigationLink");
-const { RouteFeedback, useIdleLaunchPrefetch, useRoutePush } = await import("./RouteFeedback.tsx");
+const { RouteFeedback, useIdlePreparation, useRoutePush } = await import("./RouteFeedback.tsx");
 
 // Node resolves Link's Pages entry; the navigation handler is shared.
 const linkRouter = {
@@ -64,7 +64,7 @@ test("primary navigation marks a pending link without a loading overlay; prevent
 test("phone Launch prefetch waits out a pending coin navigation and resumes after Back", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   function Tabs() {
-    const ready = useIdleLaunchPrefetch();
+    const ready = useIdlePreparation();
     return <RouteLink href="/coin/moon" prefetch={false} data-ready={ready}>Coin</RouteLink>;
   }
 
