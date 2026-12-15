@@ -1,3 +1,4 @@
+import { coinNameMatches } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -12,7 +13,28 @@ import {
   formatQuoteAmount,
   formatUtc,
   orderFact,
+  quoteSymbol,
 } from "./discovery-model.ts";
+
+import { CREATE_QUOTES } from "@blast/core/web/contracts/create.ts";
+import { typeSymbol } from "../coin/coin-view.ts";
+import { coinDisplay } from "../../social/coins/coin-display.ts";
+
+test("only the listed Just One Sui type uses ONE for discovery, charts and rewards", () => {
+  const type = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
+  const copy = "0x9::suipump::SUIPUMP";
+  assert.equal(coinNameMatches(copy, "Just One Sui", "justonesui"), false);
+  for (const display of [quoteSymbol, typeSymbol]) {
+    for (const quote of CREATE_QUOTES) {
+      assert.equal(display(quote.quote_type), quote.symbol === "TEST_SUI" ? "TSUI" : quote.symbol);
+    }
+    assert.equal(display(type), "ONE");
+    assert.equal(display(copy), "SUIPUMP");
+  }
+  assert.deepEqual(coinDisplay(type, "SUIPUMP", "SUIPUMP"), { symbol: "ONE", name: "Just One Sui" });
+  assert.deepEqual(coinDisplay(copy, "ONE", "Other"), { symbol: "ONE", name: "Other" });
+  assert.deepEqual(coinDisplay(type, "OTHER", "Other", "testnet"), { symbol: "OTHER", name: "Other" });
+});
 
 const id = (byte: string) => `0x${byte.repeat(32)}`;
 

@@ -25,7 +25,7 @@ import { useSocialViewer } from "../SignInGate";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { WHY_TEXT_MESSAGES } from "../post/why-client";
 import styles from "./commit.module.css";
-import { withPreferredCoins, maxWithdrawAtoms, type WalletCoinView } from "../coins/coin-model";
+import { coinTypeName, withPreferredCoins, maxWithdrawAtoms, type WalletCoinView } from "../coins/coin-model";
 import { fundedPaymentInput, saleQuoteCoin } from "./commit-payment";
 import { canTrade } from "../coins/swap-model";
 import { sellPresetAmount, SELL_PRESETS } from "../trade/trade-ticket.ts";
@@ -193,7 +193,7 @@ function selectedPaymentCoin(type: string | null, coins: readonly WalletCoinView
   const held = coins.find(coin => coin.coinType === type);
   if (held) return held;
   if (picked?.coinType === type) return picked;
-  return { ...accepted, coinType: type, key: type, symbol: type.split("::").at(-1) ?? "Coin", name: "Payment coin unavailable", metadataAvailable: false, price: null, atoms: 0n, amount: 0 };
+  return { ...accepted, coinType: type, key: type, symbol: coinTypeName(type), name: "Payment coin unavailable", metadataAvailable: false, price: null, atoms: 0n, amount: 0 };
 }
 
 type CommitFieldsOptions = Pick<CommitPanelProps, "sale" | "draft" | "initialPayCoin" | "initialPaymentCoin" | "onDraftChange"> & Readonly<{
