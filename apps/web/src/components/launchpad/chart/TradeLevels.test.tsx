@@ -189,9 +189,9 @@ test("six nearby prices keep distinct labels inside the mobile plot", () => {
   }
 });
 
-function WalletStudy({ asset }: { asset: string }) {
+function WalletStudy({ asset, info }: { asset: string; info: boolean }) {
   const settings = useTradeLevels({ ...native, quoteType: quote, curve: true, coin: asset, expected: null, pool: "pool" });
-  return settings && <TradeLevelSettings {...settings} />;
+  return settings && <TradeLevelSettings {...settings} info={info} />;
 }
 
 test("wallet groups switch independently, share one request, and clear between coins", async () => {
@@ -205,7 +205,7 @@ test("wallet groups switch independently, share one request, and clear between c
     paths.push(String(input));
     return Response.json({ levels: { coin, profitable: 12, smart: cohort, top: cohort } });
   };
-  const render = (asset: string) => act(async () => root.render(withQueryClient(client, <WalletStudy asset={asset} />)));
+  const render = (asset: string, info = false) => act(async () => root.render(withQueryClient(client, <WalletStudy asset={asset} info={info} />)));
   const toggle = async (label: string) => {
     const sw = host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="' + label + '"]')!;
     await act(async () => sw.click());
@@ -217,16 +217,22 @@ test("wallet groups switch independently, share one request, and clear between c
     await toggle("Smart Money");
     await toggle("Top Traders");
     assert.deepEqual(paths, ["/api/social/home/smart-money?coin=" + encodeURIComponent(coin) + "&levels=1"]);
+    assert.doesNotMatch(host.textContent ?? "", /Avg buy|Profitable|wallets/);
+    await render(coin, true);
     assert.equal(host.textContent?.match(/Avg buy/g)?.length, 2);
+    assert.equal(host.querySelector('[role="switch"]'), null);
+    await render(coin);
     await toggle("Trade markers");
     await toggle("Smart Money");
+    await render(coin, true);
     assert.equal(host.textContent?.match(/Avg buy/g)?.length, 1);
     assert.equal(localStorage.getItem("blast.coin-chart.top-traders"), "on");
     assert.equal(localStorage.getItem("blast.coin-chart.smart-money"), "off");
-    await render(quote);
+    await render(quote, true);
     assert.doesNotMatch(host.textContent ?? "", /Avg buy/);
+    await render(quote);
     await toggle("Top Traders");
-    assert.doesNotMatch(host.textContent ?? "", /Trade markers/);
+    assert.equal(host.querySelector('[aria-label="Trade markers"]')?.getAttribute("aria-checked"), "true");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previous;

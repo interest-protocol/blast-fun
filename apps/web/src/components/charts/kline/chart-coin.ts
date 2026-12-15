@@ -8,6 +8,7 @@ export const ChartCoin = createContext<string | null>(null);
 /** Selected window start when the plot also shows earlier activity. */
 export const EarlierCandlesFrom = createContext<number | undefined>(undefined);
 
+export const ShowDevTrades = createContext(true);
 export const CreatorMarks = createContext<readonly PersonTrade[]>([]);
 
 export { CoinPageRanges, type CoinReturns, RETURN_WINDOWS } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";

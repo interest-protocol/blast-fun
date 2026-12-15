@@ -496,6 +496,65 @@ test("a phone measures a resized trade dock without adding a connection notice",
   assert.equal(callbacks.size, 0, "unmount disconnects every layout observation");
 });
 
+for (const phone of [false, true]) test(`coin overlays open under Traders only on ${phone ? "phone" : "desktop"}`, async t => {
+  const original = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
+  const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const controls = { interval: "5m", range: "all" } as const;
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const root = createRoot(container);
+  const preference = "blast.coin-chart.dev-trades";
+  try {
+    const render = (loading: boolean) => act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+      <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}>
+        <ChartView compact keepContext
+          source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+          state={{ key: "5m|all", curve: loading ? { state: "loading" } : {
+            state: "available", data: { poolKey: "blast_curve:0x1", source: "curve", venue: "blast_curve", interval: "5m", migration: null, candles: [] },
+            provenance: { source: "blast-infra", network: "localnet", deployment: "fixture", checkpoint: 1, timestampMs: 1_790_341_200_000, observedAt: 1_790_341_200_000, lagMs: 0 },
+          }, venue: null, migration: null }}
+          controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
+          onControls={() => assert.fail("changing overlays must preserve the timeframe")} onToggle={() => {}} onRefresh={() => {}} />
+      </CoinPageRanges></ChartCoin></WalletTradesProvider>
+    </AppRouterContext>));
+    await render(true);
+    const time = container.querySelector<HTMLButtonElement>('[aria-label^="Chart range and interval"]')!;
+    const traders = container.querySelector<HTMLButtonElement>('[aria-label="Traders"]')!;
+    await act(async () => time.click());
+    const menu = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "time menu");
+    assert.doesNotMatch(menu.textContent ?? "", /Smart Money|Top Traders|Large trades/);
+    const close = [...menu.querySelectorAll("button")].find(b => b.textContent === (phone ? "Done" : "Close"))!;
+    await act(async () => close.click());
+    await act(async () => traders.click());
+    const dev = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]'), "Dev switch");
+    await render(false);
+    assert.ok(traders.isConnected && dev.isConnected, "empty history keeps the Traders panel open");
+    const panel = dev.closest('[role="dialog"]')!;
+    assert.equal(traders.getAttribute("aria-expanded"), "true");
+    assert.equal(dev.getAttribute("aria-checked"), "true");
+    await act(async () => dev.click());
+    assert.equal(window.localStorage.getItem(preference), "hidden");
+    for (const name of ["Smart Money", "Top Traders", "Large trades"]) {
+      assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
+    }
+    const info = panel.querySelector<HTMLButtonElement>('[aria-label="Trader info"]')!;
+    assert.doesNotMatch(panel.textContent ?? "", /Creator buys|Profitable|Top 10%|Avg buy/);
+    await act(async () => info.click());
+    assert.match(panel.textContent ?? "", /Creator buys and sells/);
+    assert.equal(panel.querySelector('[role="switch"]'), null);
+    await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
+    assert.equal(panel.querySelector('[aria-label="Dev"]')?.getAttribute("aria-checked"), "false");
+    const done = [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
+    await act(async () => done.click());
+    assert.equal(traders.getAttribute("aria-expanded"), "false");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    window.localStorage.removeItem(preference);
+  }
+});
+
 test("phone time control separates history from candle size in a sheet", async (t) => {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
