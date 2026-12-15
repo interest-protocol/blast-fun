@@ -85,6 +85,7 @@ function Doors() {
       <KitButtonLink id="profile-link-settings" href="#settings" onClick={openProfileTool} onFocus={warm} onPointerEnter={warm} icon={<GearIcon />} compactOnPhone size="sm" variant="text">Settings</KitButtonLink>
       <KitButtonLink id="profile-link-invites" href="#invites" onClick={openProfileTool} icon={<MailIcon />} compactOnPhone size="sm" variant="text">Invites</KitButtonLink>
       <KitButtonLink id="profile-link-claims" href="#claims" onClick={openProfileTool} icon={<BoltIcon />} compactOnPhone size="sm" variant="text">Claims</KitButtonLink>
+      <KitButtonLink id="profile-link-vesting" href="/vesting" size="sm" variant="text">Vesting</KitButtonLink>
     </>
   );
 }

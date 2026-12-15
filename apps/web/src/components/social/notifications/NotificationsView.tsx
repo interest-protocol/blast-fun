@@ -29,7 +29,7 @@ import styles from "./NotificationsView.module.css";
  * first, under "Today" and "Earlier", and "Show older".
  *
  * Notifications is notifications (Jose, 2026-12-11): the page carries no
- * Watchlist column and no vesting reminder. Every row is something that
+ * Watchlist column. Claimable unlocks appear above the feed. Every row is something that
  * happened to a coin or to somebody the reader follows, so a row has two
  * targets and gives each its own link: the face goes to the person, and the
  * rest of the row goes to the coin, where the reader can act.
@@ -202,6 +202,7 @@ function NotificationGroup({ label, children }: Readonly<{ label: string; childr
 
 export type NotificationsViewProps = Readonly<{
   mode: NotificationsMode;
+  unlocks?: ReactNode;
   errorMessage?: string;
   items: readonly SocialNotification[];
   nowMs: number;
@@ -236,12 +237,13 @@ export function NotificationsView(props: NotificationsViewProps) {
   return (
     <div ref={listRef} className={styles.page}>
       <PageHeader title="Notifications" />
+      {props.unlocks}
       <NotificationList items={items} mode={mode} nowMs={nowMs} />
       {mode === "loading" ? <SkeletonRows /> : null}
       {mode === "list" && (props.hasMore || requested) ? (
         <OlderNotifications loading={props.loadingMore} hasMore={props.hasMore} onMore={more} />
       ) : null}
-      {mode === "empty" ? (
+      {mode === "empty" && !props.unlocks ? (
         <EmptyState framed icon={<BellIcon />} title="No notifications yet"
           action={<KitButton onClick={() => run("openSearch", "people")} size="lg" variant="primary">Find traders</KitButton>}>
           Follow traders to hear about their buys.

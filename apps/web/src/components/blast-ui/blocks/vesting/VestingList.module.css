@@ -1,0 +1,22 @@
+.list { display: grid; gap: 2rem; container-type: inline-size; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; gap: .75rem 1rem; align-items: center; overflow-wrap: anywhere; }
+.asset, .meta { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.asset > div { min-width: 0; }
+.symbol { display: inline-flex; align-items: center; font: 650 1.0625rem/1.2 var(--display); color: var(--ink); }
+.note, .meta, .values dt { font-size: .8125rem; color: var(--muted); line-height: 1.5; }
+.values { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 0; gap: .5rem; }
+.values dd { font: 600 1rem/1.4 var(--display); font-variant-numeric: tabular-nums; margin: .125rem 0 0; }
+.meta { grid-column: 1/-1; gap: .5rem 1rem; flex-wrap: wrap; }
+.meta strong { color: var(--ink); }
+.meta > * { max-width: 100%; }
+@media (hover: hover) { .symbol:hover { text-decoration: underline; } }
+@container (max-width: 43rem) {
+  .row { grid-template-columns: minmax(0,1fr) auto; }
+  .values { grid-column: 1/-1; }
+  .action { grid-column: 2; grid-row: 1; }
+  .meta { column-gap: .75rem; }
+}
+@media (pointer: coarse) {
+  .symbol { min-height: 2.75rem; }
+  .meta { row-gap: .75rem; }
+}

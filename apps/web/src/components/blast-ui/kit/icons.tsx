@@ -157,9 +157,9 @@ export const GROUP_ICON = {
 } as const;
 
 /** One coin picker group head's glyph (sized by the head's rule). */
-export function GroupIcon({ group }: Readonly<{ group: keyof typeof GROUP_ICON }>) {
+export function GroupIcon({ group, size }: Readonly<{ group: keyof typeof GROUP_ICON; size?: number }>) {
   return (
-    <svg {...line} strokeWidth="1.8">
+    <svg {...line} width={size} height={size} strokeWidth="1.8">
       <path d={GROUP_ICON[group]} />
     </svg>
   );

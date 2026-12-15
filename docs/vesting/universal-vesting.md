@@ -1,13 +1,7 @@
 # Universal vesting
 
-> **Retired on the web, 2026-12-11.** Blast is a trading terminal, so creating a
-> vesting schedule is no longer a product here: `/vesting`, `/vesting/new`, the
-> wallet's own schedule list, the "Create vesting" action and the public
-> schedule lookup are gone. What remains is the public read path — one schedule
-> at `/vesting/<object ID>` — because a presale buyer's unlock schedule links
-> there and that is where unlocked tokens are claimed. The contract, the
-> blast-infra consumer and the backend write routes are untouched; the rest of
-> this document describes the retired product.
+See [Vesting journeys and page design](journeys.md) for the dev implementation.
+The current wallet controls personal actions. Public search shows indexed Blast schedules.
 
 Blast can create a fully funded vesting for any Sui coin without a presale,
 listing, or price feed. It supports continuous Linear vesting and 1–256 dated Checkpoint releases,
@@ -19,10 +13,9 @@ Every schedule is addressed publicly at `/vesting/<full Sui object ID>`.
 The detail page and API require no Blast account or wallet. The existing
 release flag and site-wide API bot gate still apply. Existing shell, cards,
 CoinMark, CopyButton, menus, sheets, wallet bridges, and feedback are reused.
-Portfolio’s Vestings tab contains View all vestings and Create vesting actions,
-including while signed out or while holdings load. Presale vesting rows point to
-their public schedules and have Copy link controls. Main navigation and the global
-Create menu remain unchanged.
+The desktop rail and mobile Profile menu link to `/vesting`. The owner’s
+Profile links to Vesting alongside Claims. The existing portfolio and presale
+links open the same schedule detail.
 
 ## Contract and data
 
@@ -51,20 +44,19 @@ applied checkpoint. The complete ledger remains in the indexer database.
 
 ## Transactions
 
-Privy embedded wallets use Blast-sponsored gas for creation, claim, cancellation
-and closure. External wallet sessions pay their own SUI gas. The authenticated
+Privy and external wallets use Blast-sponsored gas for creation, claim, cancellation
+and closure. The authenticated
 server builds and authorizes each utility action before requesting the internal
 `vesting` sponsor intent; the public sponsor endpoint does not accept that intent.
-The existing service verifies the embedded wallet, deployment, simulation, gas
+The existing service verifies the signing wallet, deployment, simulation, gas
 cap and shared budgets. There is no automatic fallback to wallet-paid gas.
 Preparation durably binds full bytes, digest, sender, intent, gas budget, expiry
-and the optional sponsor reservation to the authenticated account before signing.
+and the sponsor reservation to the authenticated account before signing.
 SUI principal comes from the sender using the SDK's composable calls with
 `useGasCoin: false` for sponsorship; sponsor funds pay gas only.
 The review shows recipients, terms, coin type, gas budget and who pays. Privy and
 outside-wallet (Slush and the others, since 2026-11-20) approvals are submitted
-through the existing sponsor execute endpoint for co-signing; a wallet submits
-directly only when the review says it pays. Migration `0120_vesting_sponsorship` is required
+through the existing sponsor execute endpoint for co-signing. Migration `0120_vesting_sponsorship` is required
 before deploying this flow. Expired reviews and changed gas payers require a fresh
 review; a sponsor outage preserves the draft and never asks to add wallet gas.
 The server verifies

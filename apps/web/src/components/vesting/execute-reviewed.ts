@@ -21,6 +21,7 @@ export async function executeReviewedVesting(
   attempt: VestingAttempt,
   dependencies: {
     refresh: (attempt: VestingAttempt) => Promise<VestingAttempt>;
+    beforeSubmit?: () => void;
     signTransaction: (bytes: Uint8Array) => Promise<string>;
     setPhase: (phase: string) => void;
     api: SocialApiOptions;
@@ -57,6 +58,7 @@ export async function executeReviewedVesting(
         "This review expired. Review the current schedule again.",
       );
     setPhase("Submitting transaction…");
+    dependencies.beforeSubmit?.();
     submissionStarted = true;
     await submitSponsoredVesting(api, attempt, reservationId, signature);
     setPhase("Confirming transaction…");

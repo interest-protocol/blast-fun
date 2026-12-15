@@ -16,6 +16,8 @@ import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount, type UseSocialAccount } from "../use-social-account";
 import type { AccessTokenSource } from "../viewer-state-client";
 import { fetchNotifications } from "./notifications-client";
+import { useUnlocks } from "../../vesting/use-unlocks.ts";
+import { UnlockLinks } from "../../blast-ui/blocks/vesting/UnlockLinks.tsx";
 import { NotificationsView, type NotificationsMode } from "./NotificationsView";
 import { useUnreadNotifications } from "./use-unread-notifications";
 
@@ -82,6 +84,7 @@ function readThrough(item: SocialNotification, through: bigint): SocialNotificat
  */
 export function NotificationsScreen() {
   const viewer = useSocialViewer();
+  const unlocks = useUnlocks();
   const { status, account: liveAccount } = useSocialAccount();
   const unread = useUnreadNotifications();
   const toast = useToast();
@@ -240,6 +243,7 @@ export function NotificationsScreen() {
   return (
     <NotificationsView
       key={accountId}
+      unlocks={accountId && unlocks.rows.length ? <UnlockLinks rows={unlocks.rows} /> : null}
       errorMessage={current?.message}
       hasMore={current?.cursor != null}
       items={current?.items ?? []}

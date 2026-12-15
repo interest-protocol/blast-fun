@@ -143,14 +143,11 @@ test("opening the page marks notifications seen through the last fetched ID", as
   assert.equal(page.unread(), 0);
 });
 
-test("the page is notifications and nothing else: no vesting reminder, and no holdings read", async (t) => {
+test("without a verified wallet the empty inbox has no vesting reminder or holdings read", async (t) => {
   const page = await mount(t, true);
   assert.equal(page.unread(), 0);
-  // Jose, 2026-12-11: V2 has no vesting, and notifications is notifications.
   assert.doesNotMatch(page.container.textContent ?? "", /vesting/i);
   assert.match(page.container.textContent ?? "", /No notifications yet/);
-  // The screen no longer polls the holdings read for a reminder it does not draw: the
-  // fetch stub answers the notification routes only, so any other read fails this test.
 
   page.serveFirstPage((owner) => ({ items: [notification(owner)], unread_count: 1, next_cursor: null }));
   await page.countRead(1);
