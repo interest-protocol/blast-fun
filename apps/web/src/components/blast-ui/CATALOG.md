@@ -931,6 +931,12 @@ Rehearse a community campaign without connecting a wallet or moving funds.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `robinhood-entry` | Open community funding | both |
+| `robinhood-loading` | Checking the vault | both |
+| `robinhood-failed` | Unavailable vault | both |
+| `robinhood-funding` | Partially funded | both |
+| `robinhood-refresh` | Refreshing a balance | both |
+| `robinhood-settled` | Verified pool | both |
 | `robinhood-pending` | Awaiting verified liquidity | both |
 | `robinhood-empty` | Simulate donations | both |
 | `robinhood-final` | Last fraction of a USDC | both |
