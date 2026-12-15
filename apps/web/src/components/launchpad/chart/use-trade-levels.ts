@@ -59,6 +59,7 @@ export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket
   }, [on, showMarks, live, history, pool, quoteUsd, quoteDecimals, memeDecimals, marketCap]);
   function rememberDisplay(action: (enabled: boolean) => void) {
     return (enabled: boolean) => {
+      if (restore && groups?.marks.on) saveChartPreference("trader-marks", "on");
       if (!savedAverages && show === undefined) averages.toggle(averages.on);
       action(enabled);
     };

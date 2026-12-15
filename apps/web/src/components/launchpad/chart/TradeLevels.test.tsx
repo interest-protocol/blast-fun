@@ -173,6 +173,8 @@ test("the newest visible candle keeps its only matching trade while clipped and 
   const draw = (x: number) => traderMarks([trade], "1m", new Map([[60000, 50], [120000, x]]), v => v, 160, 320);
   assert.deepEqual(draw(310).map(({ x, y }) => [x, y]), [[310, 42]]);
   assert.deepEqual(draw(319), []);
+  const shared = traderMarks([trade, { ...trade, group: "Smart" }], "1m", new Map([[120000, 180]]), v => v, 160, 320);
+  assert.deepEqual(shared.map(mark => [mark.smart, mark.large]), [[true, true]]);
   assert.deepEqual(traderMarks([trade], "1m", new Map([[60000, 50]]), v => v, 160, 320), []);
 });
 
@@ -258,6 +260,14 @@ test("screen-space collisions prefer recent fills and restore detail on zoom", (
   assert.deepEqual(spacedMarks(marks, 10).map(mark => mark.x), [40, 12]);
   assert.equal(spacedMarks(marks.map(mark => ({ ...mark, x: mark.x * 20 })), 10).length, 4);
   assert.equal(spacedMarks(marks, 1)[0]?.x, 40);
+});
+
+test("the newest fill cannot crowd out another group's only visible trade when both fit", () => {
+  const smart = { x: 90, y: 80, top: false, smart: true, side: "buy" as const };
+  const top = { ...smart, x: 100, top: true, smart: false };
+  const older = { ...top, x: 40 };
+  assert.deepEqual(spacedMarks([older, smart, top], 2), [smart, older]);
+  assert.deepEqual(spacedMarks([{ ...smart, dim: true }, top], 2), [top]);
 });
 
 test("large trade markers use individual fills and never change the weighted level", () => {

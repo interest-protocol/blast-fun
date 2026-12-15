@@ -1,7 +1,7 @@
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 
-type Mark = { x: number; y: number; side: TradeLevel["side"]; smart: boolean; top: boolean; split?: boolean; dim?: boolean };
+type Mark = { x: number; y: number; side: TradeLevel["side"]; smart: boolean; top: boolean; large?: boolean; split?: boolean; dim?: boolean };
 
 /** Only attach a fill to its own candle. A compressed gap must never shift a marker to the next trade. */
 export function traderMarks(levels: readonly TradeLevel[], interval: CandleInterval, positions: Map<number, number>,
@@ -17,6 +17,7 @@ export function traderMarks(levels: readonly TradeLevel[], interval: CandleInter
       applyFocus(mark, level, marks.has(key));
       if (level.group === "Smart") mark.smart = true;
       if (level.group === "Top 10%") mark.top = true;
+      if (!level.group) mark.large = true;
       marks.set(key, mark);
     }
   }
@@ -36,20 +37,37 @@ function splitMarks(marks: Map<string, Mark>) {
   return [...marks.values()];
 }
 
-/** Greedy in screen space, so zooming back in restores individual fills. */
+function overlaps(mark: Mark, other: Mark) {
+  return Math.abs(other.x - mark.x) < 16 && Math.abs(other.y - mark.y) < 16
+    && !(mark.split && other.split && mark.x === other.x && mark.side !== other.side);
+}
+
+// Give sparse groups first choice of space. Never move a fill onto a different candle.
 export function spacedMarks(marks: Mark[], limit: number) {
   const result: Mark[] = [];
-  for (const mark of marks.sort((a, b) => Number(!!a.dim) - Number(!!b.dim) || b.x - a.x)) {
+  const recent = marks.slice().sort((a, b) => Number(!!a.dim) - Number(!!b.dim) || b.x - a.x);
+  const fits = (mark: Mark) => !result.some(other => overlaps(mark, other));
+  const active = recent.filter(mark => !mark.dim);
+  const groups = [
+    active.filter(mark => mark.smart),
+    active.filter(mark => mark.top),
+    active.filter(mark => mark.large),
+  ].sort((a, b) => a.length - b.length);
+  for (const group of groups) {
     if (result.length >= limit) break;
-    if (result.some(other => Math.abs(other.x - mark.x) < 16 && Math.abs(other.y - mark.y) < 16
-      && !(mark.split && other.split && mark.x === other.x && mark.side !== other.side))) continue;
-    result.push(mark);
+    if (result.some(mark => group.includes(mark))) continue;
+    const match = group.find(fits);
+    if (match) result.push(match);
+  }
+  for (const mark of recent) {
+    if (result.length >= limit) break;
+    if (fits(mark)) result.push(mark);
   }
   return result;
 }
 
 export function paintMarks(ctx: CanvasRenderingContext2D, marks: Mark[], colors: { up: string; down: string; card: string }) {
-  for (const { x, y, side, top, smart, split, dim } of marks) {
+  for (const { x, y, side, top, smart, large, split, dim } of marks) {
     ctx.save();
     if (dim) ctx.globalAlpha = .25;
     if (split) clipHalf(ctx, x, y, side);
@@ -70,6 +88,10 @@ export function paintMarks(ctx: CanvasRenderingContext2D, marks: Mark[], colors:
       ctx.arc(x, y, 8, 0, Math.PI * 2);
       ctx.strokeStyle = ctx.fillStyle;
       ctx.stroke();
+    }
+    if (large && (smart || top)) {
+      ctx.strokeStyle = ctx.fillStyle;
+      ctx.strokeRect(x - 7, y - 7, 14, 14);
     }
     ctx.restore();
   }

@@ -552,6 +552,9 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     const lines = "Average entry & exit";
     const bubbles = enabled("Wallet bubbles");
     assert.ok(enabled(marks), "recover selected groups saved without a display");
+    await toggle("Top Traders");
+    await toggle("Smart Money");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.trader-marks"), "on", "keep recovered display after clearing filters");
     await toggle(lines);
     assert.equal(window.localStorage.getItem("blast.coin-chart.trader-marks"), "on", "a reload preserves both displays");
     await toggle(lines);
