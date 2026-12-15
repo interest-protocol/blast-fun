@@ -181,6 +181,7 @@ export const bubbleHeadroom = (size: number) => Math.ceil(clearance(size) + size
 export type DrawnPrice = Readonly<{
   /** Px at the top of the price pane that bubbles keep clear of. */
   topInset?: number;
+  stackLimit?: number;
   /** The bars on screen, in px: candles' high and low. */
   spans?: readonly BarSpan[];
   /** Half a drawn candle's width in px, so a wide candle beside a column counts as under it. */
@@ -258,12 +259,12 @@ const rightEdge = (stack: readonly Bubble[], size: number) =>
  * whole stack has no room over or under the price, more of it folds into the "+N" until
  * it fits with its gap; the viewer's own bubbles always show.
  */
-function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, spans = [], halfBar = 0 }: DrawnPrice): Bubble[] {
+function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, spans = [], halfBar = 0 }: DrawnPrice): Bubble[] {
   const ranked = [...placed].sort((a, b) => priority(b.person) - priority(a.person) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
   const own = ranked.filter((entry) => entry.person.own).length;
   const roomFor = (limit: number) => Math.max(own, ranked.length > limit ? limit - 1 : limit);
   // Centred on the people a full stack shows, but no further left than `least`, where it clears the column before.
-  const centred = ranked.slice(0, roomFor(STACK_LIMIT));
+  const centred = ranked.slice(0, Math.max(1, roomFor(stackLimit)));
   const x = Math.max(centred.reduce((sum, entry) => sum + entry.point.x, 0) / centred.length, least);
   // Every price the bubbles could cover: the column's own bars, and whatever is drawn under the bubble or its ring.
   const under = [...placed.map((entry) => entry.point), ...drawnUnder(spans, x, size / 2 + RING, halfBar)];
@@ -274,7 +275,7 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   const above = Math.min(ceiling - clearance(size), bottom), below = Math.max(floor + clearance(size), top);
   // Slots that fit over the price or under it, whichever holds more.
   const fit = Math.max(above >= top ? Math.floor((above - top) / step) + 1 : 0, below <= bottom ? Math.floor((bottom - below) / step) + 1 : 0);
-  const room = roomFor(fit > own ? Math.min(STACK_LIMIT, fit) : STACK_LIMIT);
+  const room = roomFor(fit > own ? Math.min(stackLimit, fit) : stackLimit);
   const shown = ranked.slice(0, room);
   const folded = ranked.slice(room).map((entry) => entry.person);
   const slots = shown.length + (folded.length ? 1 : 0);

@@ -3,11 +3,12 @@
 import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { useId, useState, type ReactNode } from "react";
+import { Activity, useId, useState, type ReactNode } from "react";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
@@ -26,11 +27,14 @@ import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css
 export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; width: number; height: number }> }>) {
   const [failed, setFailed] = useState<string | null>(null);
   if (failed === cover.url) return null;
-  return <div className={styles.aboutCover} data-coin-cover="" aria-hidden="true">
+  return <a className={styles.aboutCover} data-coin-cover="" aria-label="Open full cover" target="_blank" rel="noopener noreferrer" href={cover.url}>
     {/* Uploaded covers are sanitized WebP files. */}
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img alt="" src={cover.url} referrerPolicy="no-referrer" width={cover.width} height={cover.height} loading="lazy" decoding="async" onError={() => setFailed(cover.url)} />
-  </div>;
+    <img alt="" src={cover.url} referrerPolicy="no-referrer" width={cover.width} height={cover.height} loading="lazy" decoding="async" onError={() => setFailed(cover.url)} ref={(image) => {
+      // A cached failure can finish before hydration attaches the error handler.
+      if (image?.complete && image.naturalWidth === 0) setFailed(cover.url);
+    }} />
+  </a>;
 }
 
 /** `compact`: on a phone, one row of mark, name, stage and actions; the page shows the byline's creator and address elsewhere. */
@@ -218,8 +222,18 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, coinHe
   return <><div className={styles.quote} data-no-price={!cap && price === NO_VALUE}>{headline}</div>{detail}{cap && holder}</>;
 }
 
-export function Fact({ label, children, timing }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming }>) {
-  return <div data-market-fact={label} {...numberTiming(timing)}><dt>{label}</dt><dd>{children}</dd></div>;
+export function Fact({ label, children, timing, linkHolders }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean }>) {
+  const holders = linkHolders && label === "Holders" && typeof children === "string";
+  const name = label === "Top 10" ? <InspectValue label="Top 10 concentration" value="Share of supply held by the ten largest holders">{label}</InspectValue> : label;
+  return <div data-market-fact={label} {...numberTiming(timing)}><dt>{name}</dt><dd>
+    {holders ? <KitButton variant="text" className={styles.holderShortcut} aria-label={"Show " + children + " holders"} onClick={event => {
+      const root = event.currentTarget.closest("[data-coin-page], main");
+      const tab = root?.querySelector<HTMLElement>('[role="tab"][aria-controls$="-holders-panel"]');
+      tab?.click();
+      tab?.focus({ preventScroll: true });
+      tab?.scrollIntoView({ block: "center" });
+    }}>{children}</KitButton> : children}
+  </dd></div>;
 }
 
 /** One cell of the row: what it is called, what it reads, and when its number last moved. */
@@ -264,7 +278,7 @@ export function MarketOverview({
   if (available.length === 0) return null;
   return <section className={clsx(styles.card, styles.marketStats)} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
-      {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming}>{value ?? (given ? ABSENT : null)}</Fact>)}
+      {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
   </section>;
 }
@@ -451,7 +465,7 @@ export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; 
 }
 
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
-  return <section className={clsx(styles.card, styles.marketChart)} data-coin-surface="" aria-label="Price chart">
+  return <section className={styles.marketChart} aria-label="Price chart">
     {head}{children}
     {foot ? <div className={styles.chartFoot} data-chart-foot="">{foot}</div> : null}
   </section>;
@@ -489,16 +503,21 @@ const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => 
  * on Holders. The sale page still opens on Trades; the presale board says Holders there too, and
  * that move lands with the presale screen and its own tests rather than silently here.
  */
-export function CoinTradingActivity({ trades, holders, posts, top, vestings, holderSummary, defaultTab, coin = false, lazy = false, reserve = false }: Readonly<{
+export function CoinTradingActivity({ trades, holders, posts, top, vestings, holderSummary, defaultTab, coin = false, lazy = false }: Readonly<{
   vestings?: ReactNode;
   holderSummary?: (open: () => void, holders: ReactNode) => ReactNode;
-  trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean; reserve?: boolean;
+  trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
 }>) {
   const phone = usePhoneLayout();
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
   const id = useId();
+  const [visited, setVisited] = useState(() => new Set([defaultTab]));
+  function select(key: ActivityTab) {
+    if (coin) setVisited(previous => previous.has(key) ? previous : new Set(previous).add(key));
+    setTab(key);
+  }
   function showVestings() {
-    setTab("vestings");
+    select("vestings");
     document.getElementById(id + "-vestings")?.focus({ preventScroll: true });
   }
   const panels = { holders, trades, posts, top, vestings };
@@ -506,19 +525,14 @@ export function CoinTradingActivity({ trades, holders, posts, top, vestings, hol
   return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
     {coin ? <UnderlineTabs<ActivityTab> label="Trading activity" className={vestings ? styles.vestingTabs : undefined} instant panelGroup={id}
       tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
-      shortNames={phone ? { top: "Top" } : undefined} tab={tab} onTab={setTab} />
-      : <Segmented label="Trading activity" size="md" options={tabs} value={tab} onChange={setTab}
+      shortNames={phone ? { top: "Traders" } : undefined} tab={tab} onTab={select} />
+      : <Segmented label="Trading activity" size="md" options={tabs} value={tab} onChange={select}
         stretch={phone} wrap={top != null} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />}
-    {/*
-      * Every panel reserves the same height, so switching tabs moves nothing under the card and the
-      * column beside the rail grows no dead band. The board measured 436px for four tabs; the rule
-      * is written against the panel, not a tab count, so it keeps holding when the fourth returns.
-      */}
-    {tabs.map(([key]) => <div className={styles.activityPanel} data-reserve={reserve || undefined} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
+    {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
       {tab === "trades" && key === "trades" && !holders && holderSummary?.(showVestings, null)}
-      {(tab === key || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"))) && <SectionBoundary subject={key}>
+      {((coin ? visited.has(key) : tab === key) || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"))) && <Activity mode={tab === key || key === "trades" || key === "holders" ? "visible" : "hidden"}><SectionBoundary subject={key}>
         {key === "holders" && holderSummary ? holderSummary(showVestings, holders) : panels[key]}
-      </SectionBoundary>}
+      </SectionBoundary></Activity>}
     </div>)}
   </section>;
 }

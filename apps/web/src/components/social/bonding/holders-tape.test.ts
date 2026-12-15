@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { mergeHolderPages } from "./holder-pages.ts";
 import { holderProfit, holderRows as positions, holderThesis, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
@@ -115,6 +116,12 @@ test("a verified single holder wallet copies in full and prefers its default Sui
     type: "account", callsign: "nova", avatar_url: null, display_name: null, path: "/@nova", verified: false, x_handle: null,
   } });
   const names = new Map([[wallet, "luna.sui"]]);
+  const publicPage = { data: { holders: [item] }, dataUpdatedAt: 1 };
+  const privatePage = { data: { holders: [holder({ actor: item.actor })] }, dataUpdatedAt: 2 };
+  for (const pages of [[publicPage, privatePage], [privatePage, publicPage], [privatePage, { ...publicPage, dataUpdatedAt: 2 }], [privatePage, { ...publicPage, dataUpdatedAt: 3 }], [{ ...publicPage, dataUpdatedAt: 3 }, privatePage]]) {
+    const reconciled = positions(mergeHolderPages(pages), NOW, null, names);
+    assert.deepEqual(reconciled.map(row => [row.name, row.address]), [["@nova", null]]);
+  }
   const [named] = positions([item], NOW, null, names);
   assert.deepEqual([named.name, named.address, named.path], ["luna.sui", wallet, "/@nova"]);
   const [fresh] = positions([item], NOW, null);

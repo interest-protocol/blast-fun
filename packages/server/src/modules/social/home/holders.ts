@@ -87,6 +87,13 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
 
 const limitSchema = z.string().regex(/^[1-9][0-9]{0,2}$/).transform(Number).pipe(z.number().max(HOME_HOLDERS_MAX));
 
+// Rank within the bounded, grouped snapshot. Never expose the internal account ID as a cursor.
+export function parseAfterRank(params: URLSearchParams): number | undefined {
+  const name = "after_rank";
+  if (!params.has(name)) return undefined;
+  return socialParameter(z.string().regex(/^(0|[1-9][0-9]{0,2})$/).transform(Number), socialSingle(params, name), name);
+}
+
 export function parseCoinInsights(params: URLSearchParams): boolean {
   return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_COIN_INSIGHTS_PARAM), HOME_COIN_INSIGHTS_PARAM) !== null;
 }
@@ -293,6 +300,7 @@ export type HoldersReadContext = Readonly<{
   why?: boolean;
   averageBuy?: boolean;
   holderWallet?: boolean;
+  afterRank?: number;
   insights?: boolean;
   boundedRead?: BoundedRead;
 }>;
@@ -413,6 +421,15 @@ async function insightsOf(db: ReadableDatabase, coin: CoinRow, bounds: Awaited<R
   return { insights: await readCoinInsights(db, coin, bounds, context.nowMs, context.boundedRead) };
 }
 
+function holderPageSize(limit: number, afterRank?: number) {
+  return afterRank === undefined ? limit : limit + 1;
+}
+
+function continuation(count: number, limit: number, afterRank?: number) {
+  if (afterRank === undefined) return {};
+  return { next_rank: count > limit ? afterRank + limit : null };
+}
+
 /** The coin's holders with their figures, or `not_found` when Home lists no such coin (`COIN_SQL`). */
 export async function readHomeHolders(db: ReadableDatabase, coinType: string, limit: number, context: HoldersReadContext): Promise<HomeHoldersPage> {
   const [bounds, asOf, coins] = await Promise.all([readHomeBounds(db, context.nowMs), readAsOf(db), db.read<CoinRow>(COIN_SQL, [coinType])]);
@@ -423,12 +440,13 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const ledgerKey = ledgerKeyOf(coin);
   const facts = { presale_id: presaleId, pool_id: coin.pool_id, launch_id: coin.launch_id, coin_type: coin.coin_type };
   const [holders, terms, chainSupply, insights] = await Promise.all([
-    readTopHolders(db, [facts], bounds.clockMs, limit),
+    readTopHolders(db, [facts], bounds.clockMs, holderPageSize(limit, context.afterRank), context.afterRank),
     presaleId !== null && context.terms ? context.terms(presaleId) : Promise.resolve(null),
     chainSupplyOf(coin, context),
     insightsOf(db, coin, bounds, context),
   ]);
-  const rows: readonly HolderRow[] = holders.get(coin.coin_type) ?? [];
+  const page = holders.get(coin.coin_type) ?? [];
+  const rows = page.slice(0, limit);
   const accountIds = [...new Set(rows.flatMap((row) => (row.account_id === null ? [] : [row.account_id])))];
   const [people, sharing, accountWallets, whys] = await Promise.all([
     readPeople(db, accountIds),
@@ -482,6 +500,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     price_usd: coin.price_usd,
     price_as_of_ms: coin.price_as_of_ms === null ? null : Number(coin.price_as_of_ms),
     holders: positions,
+    ...continuation(page.length, limit, context.afterRank),
     ...insights,
     as_of: asOf,
   };

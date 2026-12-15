@@ -239,3 +239,16 @@ test("picking the quote coin while the dollar rate is read keeps USD pickable un
   await act(async () => fail(new Error("offline")));
   await waitFor(() => option("USD").disabled, "no rate: USD is off", 5_000);
 });
+
+test("the coin headline rounds the same native fill as the activity list", async t => {
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(() => root.unmount()));
+  const trade = { cursor: "10:0:1:0", timestampMs: TRADE_TIME, side: "buy", quoteAmount: 19_397_773_810n } as MarketTrade["trade"];
+  await act(() => root.render(
+    <ChartTradeContext value={{ trade, poolKey: "curve", receivedAt: null, decimals: 9, symbol: "SUI", placement: "headline" }}>
+      <ChartLastTrade placement="headline" />
+    </ChartTradeContext>,
+  ));
+  assert.equal(host.querySelector('[data-solid-activity="buy"]')?.textContent, "Buy +19.40\u00a0SUI");
+});

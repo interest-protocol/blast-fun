@@ -6,7 +6,7 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ListEnd } = await import("./ListEnd.tsx");
-const { END_REACHED_MARGIN_PX, useEndReached } = await import("./use-end-reached");
+const { END_REACHED_MARGIN_PX, useEndReached } = await import("#web/lib/use-end-reached.ts");
 
 type Watcher = Readonly<{ margin: string; reach: () => void; live: () => boolean }>;
 
@@ -129,4 +129,34 @@ test("the list retries the failed page and keeps its button focused while waitin
   assert.equal(retryButton.getAttribute("aria-busy"), "true");
   await act(async () => retryButton.click());
   assert.equal(retried, 1, "the pending request is not repeated");
+});
+
+test("filtered history stops at its read budget until the panel scrolls again", async t => {
+  const panel = document.createElement("div");
+  panel.setAttribute("data-activity-panel", "trades");
+  document.body.append(panel);
+  const root = createRoot(panel);
+  watchers = [];
+  const previous = globalThis.IntersectionObserver;
+  Object.defineProperty(globalThis, "IntersectionObserver", { configurable: true, value: TestObserver, writable: true });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    panel.remove();
+    Object.defineProperty(globalThis, "IntersectionObserver", { configurable: true, value: previous, writable: true });
+  });
+  let asks = 0;
+  const grow = () => { asks++; };
+  function Filtered({ cursor }: Readonly<{ cursor: number }>) {
+    const marker = useEndReached(grow, cursor, 160, "[data-activity-panel]", true);
+    return <div ref={marker} />;
+  }
+  for (const cursor of [200, 250]) {
+    await act(async () => root.render(<Filtered cursor={cursor} />));
+    assert.equal(watching().length, 0);
+    panel.dispatchEvent(new document.defaultView!.Event("scroll"));
+    assert.equal(watching().length, 1);
+    watching()[0]!.reach();
+    watching()[0]!.reach();
+    assert.equal(asks, cursor === 200 ? 1 : 2);
+  }
 });

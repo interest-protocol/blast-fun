@@ -146,15 +146,17 @@ test("a hinted refresh reads the first page and the flow at the hint's checkpoin
 });
 
 test("a durable link scrolls to its record once the list answers, else to the note that says it is not there", async () => {
-  const opened = async (anchor: string) => {
+  const opened = async (anchor: string, tradesOnly = false) => {
     const { reads } = recordingReads();
     const feed = createActivityFeed({ reads, start: listStart(LAUNCH, anchor) });
     const before = linkTarget(LAUNCH, anchor, feed.state());
     await feed.refresh(false);
-    return { before, after: linkTarget(LAUNCH, anchor, feed.state()) };
+    return { before, after: linkTarget(LAUNCH, anchor, feed.state(), tradesOnly) };
   };
   assert.deepEqual(await opened("325910100:0:1:1"), { before: null, after: "activity-325910100:0:1:1" });
   assert.deepEqual(await opened("326274000:1:1:0"), { before: null, after: "activity-326274000:1:1:0" });
+  assert.equal((await opened("326150000:1:1:0")).after, "activity-326150000:1:1:0");
+  assert.equal((await opened("326150000:1:1:0", true)).after, `${LAUNCH}-activity-link`);
   assert.equal((await opened("325910150:0:0:0")).after, `${LAUNCH}-activity-link`);
   assert.equal((await opened("1:0:0:0")).after, `${LAUNCH}-activity-link`);
   assert.equal((await opened("326274000:1:1:1")).after, `${LAUNCH}-activity-link`);

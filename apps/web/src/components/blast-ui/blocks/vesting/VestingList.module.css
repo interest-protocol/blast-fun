@@ -9,7 +9,30 @@
   border-top: 1px solid var(--hair);
   overflow-wrap: anywhere;
 }
-.list[data-on-coin] .row { border-top: 0; }
+/* Reuse the coin tape's sizing while preserving the schedule and wallet tap targets. */
+.list[data-on-coin] .row { padding-block: .75rem; gap: .5rem .75rem; }
+.list[data-on-coin] .row:first-child { border-top: 0; }
+.list[data-on-coin] :is(.symbol, .route, .values dd, .next strong, .next > span:last-child) {
+  font-size: .875rem; line-height: 1.25rem; font-weight: 600;
+}
+.list[data-on-coin] .values dd { margin-top: .125rem; }
+.list[data-on-coin] .values:not([data-atoms]) dd { white-space: nowrap; }
+/* Without decimals the full integer and its unit need the width of the row. */
+.list[data-on-coin] .values[data-atoms] { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.list[data-on-coin] .values[data-atoms] > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; }
+.list[data-on-coin] .values[data-atoms] dd { overflow-wrap: normal; }
+.list[data-on-coin] :is(.values dt, .badge, .time, .next > span:first-child) { font-size: .75rem; }
+.list[data-on-coin] .route > svg { width: 1rem; height: 1rem; }
+.list[data-on-coin] .next { gap: .25rem .5rem; padding-block: .25rem; }
+@container (max-width: 22rem) {
+  .list[data-on-coin] .values { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+}
+@container (min-width: 39rem) and (max-width: 58rem) {
+  .list[data-on-coin] .row[data-mixed="false"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
+    grid-template-areas: "asset values action" "route values action" "time next next";
+  }
+}
 .row[data-mixed="true"] { grid-template-areas: "asset values next action" "route time next action" "coin time next action"; }
 .row > * { min-width: 0; }
 .asset, .symbol, .badge, .wallet, .route, .time, .values dt, .next > span:first-child {

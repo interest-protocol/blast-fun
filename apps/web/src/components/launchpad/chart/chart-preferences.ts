@@ -5,7 +5,7 @@ import { CHART_CONTROLS_COOKIE, CHART_RANGES, LIVE_CHART_INTERVALS, chartSearch,
 
 import { listOriginHistoryState } from "#web/components/blast-ui/list-restoration.ts";
 
-type Preference = "controls" | "unit" | "wallet-tags" | "dev-trades" | "large-trades" | "smart-money" | "top-traders" | "trader-marks";
+type Preference = "controls" | "unit" | "wallet-tags" | "dev-trades" | "large-trades" | "smart-money" | "top-traders" | "trader-marks" | "average-levels";
 
 function snapshot(name: Preference): string {
   try {

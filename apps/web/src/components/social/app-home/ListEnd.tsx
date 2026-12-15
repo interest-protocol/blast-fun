@@ -2,7 +2,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 
 import styles from "#web/components/blast-ui/blocks/home/HomeRetry.module.css";
-import { useEndReached } from "./use-end-reached.ts";
+import { useEndReached } from "#web/lib/use-end-reached.ts";
 
 export type ListEndProps = Readonly<{
   /** There are rows under the ones on screen. Nothing is drawn when there are not. */

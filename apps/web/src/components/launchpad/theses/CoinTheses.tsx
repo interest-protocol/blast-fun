@@ -21,7 +21,7 @@ export function CoinTheses({ launchId, symbol, posting }: Readonly<{ launchId: s
           <p className={styles.note}>{posting.unavailable}</p>
         ) : (
           <LaunchpadWalletSignerProvider privyAppId={posting.privyAppId} network={posting.network} nonce={posting.nonce}>
-            <ThesisComposer launchId={launchId} onPublished={onPublished} />
+            <ThesisComposer symbol={symbol} launchId={launchId} onPublished={onPublished} />
           </LaunchpadWalletSignerProvider>
         )
       }

@@ -60,7 +60,13 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.doesNotMatch(doc.body.textContent!, /to graduate|Locked forever|Graduates to|Starting liquidity/);
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch progress"]'), null);
-  assert.equal(doc.querySelector('[aria-label="Launch history"] button')?.getAttribute("aria-expanded"), "false");
+  const history = doc.querySelector('[aria-label="Launch history"]')!;
+  assert.match(history.textContent!, /Launch history.*Graduated.*Graduation target/);
+  assert.ok(history.querySelector(":scope > dl"));
+  assert.equal(history.querySelector("details, h3 button, :scope > button[aria-expanded]"), null);
+  const supply = doc.querySelector('[data-kind="supply"]')!;
+  assert.match(supply.textContent!, /Sold on the curve/);
+  assert.doesNotMatch(supply.textContent!, /Curve sales|Rewards & history/);
 });
 
 test("the post-quantum badge opens the coin publication transaction and keeps the known-deployer mark", () => {
@@ -226,6 +232,7 @@ test("graduated reading order puts market stats between the chart and the holder
   assert.equal(text.split("Recent trades fixture").length - 1, 1);
   assert.equal(text.split("Top holders fixture").length - 1, 1);
   assert.match(text, /Pool fees.*Pool trading fee/);
+  assert.match(text, /Blast’s current share couldn’t be verified/);
   assert.match(text, /Pool fees after Blast’s share at launch/);
   assert.doesNotMatch(text, /Curve fees|Trade fee · Quote/);
 });
@@ -257,6 +264,33 @@ test("coin fee splits show only funded shares, with exact percentages", () => {
   assert.equal(value("Creator"), "99%");
   assert.equal(value("Holder rewards"), undefined);
   assert.equal(value("Buyback & burn"), "1%");
+});
+
+test("live fees separate the curve share from the projected pool share and its remainder", () => {
+  const page = coinScreenFixture("live");
+  assert.ok(page.coin.state === "available" && page.curve.state === "available");
+  const observation = { cursor: "100:1:2:0", timestamp_ms: 1000 };
+  const doc = render({
+    ...page,
+    coin: { ...page.coin, data: { ...page.coin.data, feePolicy: {
+      curve: { ...observation, protocol_bps: "5000" },
+      lp: { ...observation, policy_id: `0x${"a".repeat(64)}`, source: "default", meme_bps: "1500", quote_bps: "1500",
+        override_cursor: null, override_timestamp_ms: null },
+    } } },
+    curve: { ...page.curve, data: { ...page.curve.data, split: { routes: [
+      { destination: { kind: "Owner" }, bps: 5000n },
+      { destination: { kind: "HolderRewards" }, bps: 5000n },
+    ] } } },
+  });
+  const fees = doc.querySelector('[data-kind="fees"]')!.textContent!;
+  assert.match(fees, /Curve feesCreator 50% · Blast 50%/);
+  assert.match(fees, /Projected pool fees after graduationBlast’s share of pool fees15%/);
+  assert.match(fees, /Split of the remaining 85%Creator50%Holder rewards50%/);
+  const chart = doc.querySelector('[aria-label="Price chart"]')!;
+  assert.equal(chart.hasAttribute("data-coin-surface"), false);
+  const supply = doc.querySelector('[data-kind="supply"]')!;
+  assert.equal(supply.querySelectorAll("circle[pathLength]").length, 3 + page.curve.data.plan.recipients.length);
+  assert.match(supply.textContent!, /Initial allocation100%/);
 });
 
 test("venue facts remain visible when curve history cannot be read", () => {
@@ -552,14 +586,10 @@ test("Theses is not mounted until it is asked for, and the other two are", () =>
   assert.equal(drawn[3]!.text, "", "Theses is an empty panel until selected");
 });
 
-/*
- * Measured on the real card: the skeleton stood 448px, eight holders made it 540px and a coin with
- * four made it 269px, so it moved twice on every visit and by a different amount per coin. The
- * phone used to drop the reserve, which is where it was needed most. Jose ruled it directly:
- * reserve unconditionally, an empty band is fine.
- */
-test("every panel reserves its height, at every width", () => {
-  for (const panel of panels(render(coinScreenFixture()))) assert.equal(panel.reserved, true);
+test("activity panels are focusable and have no fixed row reserve", () => {
+  const doc = render(coinScreenFixture());
+  for (const panel of panels(doc)) assert.equal(panel.reserved, false);
+  assert.equal(doc.querySelectorAll('[data-activity-panel][tabindex="0"]').length, 5);
 });
 
 /*
@@ -578,10 +608,11 @@ test("a trade permalink opens Trades, and without one Holders still leads", () =
 });
 
 test("details offer supply, lifecycle, fees and metadata on both sides of graduation", () => {
-  for (const page of [coinScreenFixture("live"), coinScreenFixture()]) {
-    const doc = render(page);
+  for (const graduated of [false, true]) {
+    const doc = render(graduated ? coinScreenFixture() : coinScreenFixture("live"));
+    if (graduated) assert.ok(doc.querySelector('section[aria-label="Launch history"]'));
     const tabs = doc.querySelectorAll('[role="tablist"][aria-label="Coin details"] [role="tab"]');
-    assert.deepEqual(Array.from(tabs, tab => tab.textContent), ["Supply", "Curve", "Fees"]);
+    assert.deepEqual(Array.from(tabs, tab => tab.textContent), graduated ? ["Supply", "Fees"] : ["Supply", "Curve", "Fees"]);
     for (const tab of tabs) {
       const panel = doc.getElementById(tab.getAttribute("aria-controls")!);
       assert.equal(panel?.getAttribute("aria-labelledby"), tab.id);

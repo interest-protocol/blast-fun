@@ -24,11 +24,7 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
   copyLabel: string;
   name?: string | null;
   className?: string;
-  /**
-   * Reads as a plain line of words that happens to copy, not a chip: no surface, no padding, and the
-   * height of one line so the row it sits in does not grow. A finger still gets the kit's 44px floor,
-   * so a layout that places this inside a fixed row reserves that height for it.
-   */
+  /** A padded, transparent address with a 32px mouse or 44px touch target. */
   inline?: boolean;
   tabIndex?: number;
   stopPropagation?: boolean;
@@ -44,7 +40,7 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
       label={`${prefix}${name ?? preview}. ${copyLabel}`}
       tabIndex={tabIndex}
       stopPropagation={stopPropagation}
-      title={copyLabel}
+      title={inline ? value : copyLabel}
       onCopy={async () => {
         await navigator.clipboard.writeText(value);
         return true;

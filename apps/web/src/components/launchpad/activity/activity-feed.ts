@@ -1,7 +1,7 @@
 // The Activity destination's feed outside React: where its list starts, and
 // (below) the reads and refreshes that keep it and the flow current.
 
-import { activityAnchor, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
+import { activityAnchor, isActivityTrade, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 
 import { sameTrade } from "./activity-live.ts";
@@ -144,6 +144,7 @@ export function chartActivityRows(state: ActivityFeedState): readonly ActivityRo
  */
 export function createActivityFeed(options: Readonly<{
   reads: ActivityFeedReads;
+  skipFlow?: boolean;
   start: string | null;
   initialActivity?: PageOutcome<ActivityRow>;
 }>): ActivityFeed {
@@ -189,6 +190,7 @@ export function createActivityFeed(options: Readonly<{
   };
 
   const readFlow = async (at: number | null): Promise<boolean> => {
+    if (options.skipFlow) return true;
     const mine = ++tickets.flow;
     const outcome = await reads.flow(at).catch((): FlowOutcome => ({ kind: "failed", reason: "unavailable" }));
     update((state) => mine === tickets.flow ? { ...state, flow: afterFlow(state.flow, outcome) } : state);
@@ -213,7 +215,7 @@ export function createActivityFeed(options: Readonly<{
 
   const more = async (): Promise<void> => {
     const cursor = current.activity.view?.next;
-    if (!cursor) return;
+    if (!cursor || current.pending === "more-activity") return;
     update((state) => ({ ...state, pending: "more-activity" }));
     const outcome = await reads.activity(cursor, null);
     update((state) => ({
@@ -257,10 +259,10 @@ export function createActivityFeed(options: Readonly<{
  * (`activity-<position>`), else the list's note (`<launchId>-activity-link`),
  * which says it is not there.
  */
-export function linkTarget(launchId: string, anchor: string | null, state: ActivityFeedState): string | null {
+export function linkTarget(launchId: string, anchor: string | null, state: ActivityFeedState, tradesOnly = false): string | null {
   if (anchor === null) return null;
   const launch = listDisplay(state.activity);
   if (launch.kind === "loading") return null;
-  if (launch.kind === "rows" && launch.view.rows.some((row) => row.position === anchor)) return `activity-${anchor}`;
+  if (launch.kind === "rows" && launch.view.rows.some((row) => row.position === anchor && (!tradesOnly || isActivityTrade(row)))) return `activity-${anchor}`;
   return `${launchId}-activity-link`;
 }

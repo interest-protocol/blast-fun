@@ -121,6 +121,15 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 | --- | --- | --- |
 | `coin-type-tag` | Copy a coin address | both |
 
+### CopyAddress
+
+[CopyAddress.tsx](CopyAddress.tsx) · examples [CopyAddress.example.tsx](CopyAddress.example.tsx) · `/dev/ui#CopyAddress`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `copy-wallet` | Wallet address | both |
+| `copy-token` | Coin type | both |
+
 ### Disclosure
 
 [Disclosure.tsx](Disclosure.tsx) · examples [Disclosure.example.tsx](Disclosure.example.tsx) · `/dev/ui#Disclosure`
@@ -950,6 +959,22 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-dev-vested` | Dev vested | both |
 | `coin-dev-transferred` | Dev transferred | both |
 
+### FeeDestinations
+
+[blocks/coin/FeeDestinations.tsx](blocks/coin/FeeDestinations.tsx) · examples [blocks/coin/FeeDestinations.example.tsx](blocks/coin/FeeDestinations.example.tsx) · `/dev/ui#blocks/coin/FeeDestinations`
+
+Cumulative trading fees, excluding the separate one-off creation charge.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-fees-fetching` | Loading totals | both |
+| `coin-fees-retry` | Retry totals | both |
+| `coin-fees-allocated` | Where fees went | both |
+| `coin-fees-before-pool` | Curve only | both |
+| `coin-fees-waiting` | No trades yet | both |
+| `coin-fees-partial` | Pool read pending | both |
+| `coin-fees-missing-unit` | Missing token precision | both |
+
 ### FeeSummary
 
 [blocks/coin/FeeSummary.tsx](blocks/coin/FeeSummary.tsx) · examples [blocks/coin/FeeSummary.example.tsx](blocks/coin/FeeSummary.example.tsx) · `/dev/ui#blocks/coin/FeeSummary`
@@ -961,12 +986,26 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-fees-pool` | Two reward tokens | both |
 | `coin-fees-claimed` | Fully claimed | both |
 
+### HistoryMore
+
+[blocks/coin/HistoryMore.tsx](blocks/coin/HistoryMore.tsx) · examples [blocks/coin/HistoryMore.example.tsx](blocks/coin/HistoryMore.example.tsx) · `/dev/ui#blocks/coin/HistoryMore`
+
+Page through already-loaded rows too.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-history-more` | More rows available | both |
+| `coin-history-loading` | Loading another page | both |
+| `coin-history-retry` | Retry older trades | both |
+
 ### HolderResults
 
 [blocks/coin/HolderResults.tsx](blocks/coin/HolderResults.tsx) · examples [blocks/coin/HolderResults.example.tsx](blocks/coin/HolderResults.example.tsx) · `/dev/ui#blocks/coin/HolderResults`
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `coin-holders-more-pending` | Loading another page | both |
+| `coin-holders-more-retry` | Retry the next page | both |
 | `coin-holders-recovery` | Waiting for the next read | both |
 
 ### HoldersSkeleton

@@ -669,7 +669,7 @@ function useTradersShown(key: "wallet-tags" | "dev-trades") {
   const saved = useChartPreference(key);
   const [chosen, setChosen] = useState<boolean>();
   return {
-    on: chosen ?? (key === "dev-trades" ? saved !== "hidden" : saved === "shown"),
+    on: chosen ?? saved !== "hidden",
     toggle(shown: boolean) {
       setChosen(shown);
       saveChartPreference(key, shown ? "shown" : "hidden");
@@ -711,7 +711,12 @@ function ChartStudies({ view, children }: Readonly<{ view: ChartViewControls; ch
   const smart = levels?.groups?.smart.levels;
   const top = levels?.groups?.top.levels;
   const large = levels?.result?.levels;
-  const plotted = useMemo(() => [...smart ?? [], ...top ?? [], ...large ?? []], [smart, top, large]);
+  const averages = levels?.averages.on;
+  const focus = levels?.focus;
+  const plotted = useMemo(() => [...smart ?? [], ...top ?? [], ...large ?? []]
+    .filter(level => averages || level.marks?.length)
+    .map(level => ({ ...level, hideLine: !averages, dim: !!focus && (level.group ?? "Large") !== focus })),
+  [smart, top, large, averages, focus]);
   return <LevelControls value={levels}><ChartLevels value={plotted.length ? plotted : null}>{children}</ChartLevels></LevelControls>;
 }
 

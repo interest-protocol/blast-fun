@@ -147,6 +147,18 @@
           "type": "null"
         }
       ]
+    },
+    "next_rank": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": false,

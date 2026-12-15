@@ -75,7 +75,7 @@ export function ThesesHarness({ launchId }: Readonly<{ launchId: string }>) {
           symbol={null}
           composer={(onPublished) => (
             <LaunchpadSignerProvider kinds={["privy", "wallet"]} renderBridge={(register) => <FixtureBridge register={register} controls={latest} />}>
-              <ThesisComposer launchId={launchId} onPublished={onPublished} />
+              <ThesisComposer embedded launchId={launchId} onPublished={onPublished} />
             </LaunchpadSignerProvider>
           )}
         />

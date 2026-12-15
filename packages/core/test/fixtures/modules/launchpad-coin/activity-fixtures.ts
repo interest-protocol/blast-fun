@@ -225,13 +225,23 @@ const pad = (part: string) => part.padStart(20, "0");
 /** One classified activity page after `cursor`, `limit` rows. Throws on a cursor of another list. */
 export function classifiedActivityBody(
   lifecycle: LaunchLifecycle,
-  request: Readonly<{ cursor?: string | null; limit?: number; walletLabels?: boolean; tradeFees?: boolean }>,
+  request: Readonly<{ cursor?: string | null; limit?: number; walletLabels?: boolean; tradeFees?: boolean; busy?: boolean }>,
   now: number,
   lagMs?: number,
 ): Record<string, unknown> {
   const shape = activityCursor(COIN_FIXTURE.launchId);
   const after = request.cursor ? decodeCursor(request.cursor, shape).tie.map(BigInt) : null;
-  const rows = fixtureActivity(lifecycle).filter((item) => after === null || older(item.position, after));
+  const history = fixtureActivity(lifecycle);
+  // A busy coin has several pages even with sub-dollar trades hidden. Keep the
+  // newest rows identical so the first read still has to fill past filtered trades.
+  const insert = request.busy ? history.findIndex(item => item.position === "325935000:0:0:0") : -1;
+  const trades = insert < 0 ? history : [
+    ...history.slice(0, insert),
+    ...Array.from({ length: 112 }, (_, i) =>
+      trade(`${325_985_000 - i * 400}:0:0:0`, i % 2 ? "curve_buy" : "curve_sell", TRADER(i % 5), "2000000000", "784000000000")),
+    ...history.slice(insert),
+  ];
+  const rows = trades.filter((item) => after === null || older(item.position, after));
   const page = rows.slice(0, request.limit ?? 25);
   const last = page.at(-1);
   const next = last && rows.length > page.length ? encodeCursor(shape, [], last.position.split(":").map(pad)) : null;

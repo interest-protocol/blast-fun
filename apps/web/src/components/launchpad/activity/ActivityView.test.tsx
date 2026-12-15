@@ -27,7 +27,7 @@ import {
   type ListState,
 } from "./activity-model";
 import { WalletTradesProvider, useLatestActivityTrade } from "./wallet-trades";
-import { ActivityView, type ActivityViewProps } from "./ActivityView";
+import { ActivityView, TradeList, type ActivityViewProps } from "./ActivityView";
 import { CoinActivity } from "./LaunchpadActivity";
 
 const NOW = 1_790_235_061_630;
@@ -168,6 +168,23 @@ test("a row shows its address, time, exact and display amounts, and an explorer 
   assert.equal(cells(missingUnits, "325990000:3:0:0").Amounts, "In — Out —");
   assert.match(text(missingUnits), /Net SUI flow —/);
   assert.doesNotMatch(missingUnits, /117000000000|300000000\b|21500000000|Inspect full FROGGY amount/);
+});
+
+test("a linked coin trade stays marked without exposing intervening reward claims", () => {
+  const html = render({ compact: true, anchor: "326274000:1:1:0" });
+  assert.match(html, /id="activity-326274000:1:1:0"[^>]*aria-current="true"/);
+  assert.ok(html.includes(`id="${COIN_FIXTURE.launchId}-activity-link"`));
+  assert.doesNotMatch(html, /activity-326150000:1:1:0|Rewards &amp; history|Link to event|Events, newest first/);
+});
+
+test("a link to a page of claims keeps a path to older trades", () => {
+  const state = activity("migrated");
+  const rows = state.view!.rows.filter(row => row.kind === "creator_fees_claimed");
+  assert.ok(rows.length);
+  const claims = { ...state, view: { ...state.view!, rows, next: "older" } };
+  const words = text(render({ activity: claims, compact: true, anchor: rows[0]!.position }));
+  assert.match(words, /Linked trade unavailable.*Latest trades.*Load older trades/);
+  assert.doesNotMatch(words, /reward|event|claim/i);
 });
 
 test("each row is a durable link; a linked record is marked and the newest activity is one link away", () => {
@@ -320,14 +337,31 @@ test("while a cut list loads or is Unavailable its note says where it is read fr
   }
 });
 
+test("filtered trade history keeps its scroll observer after the initial fill budget", () => {
+  const trades = activity("migrated").view!.rows.filter(isActivityTrade);
+  function markerPosition(count: number, records: number) {
+    const html = renderToStaticMarkup(<WalletTradesProvider deployer={null}>
+      <TradeList rows={trades.slice(0, count)} units={UNITS} explorer={EXPLORER}
+        next="older" activityCount={records} pageMarker={() => {}} filter={[false, () => {}]} />
+    </WalletTradesProvider>);
+    const marker = html.indexOf("data-trade-page");
+    const list = html.indexOf('aria-label="Recent trades"');
+    assert.ok(marker >= 0 && list >= 0);
+    return marker < list ? "before" : "after";
+  }
+  assert.equal(markerPosition(24, 50), "before");
+  assert.equal(markerPosition(25, 50), "after");
+  assert.equal(markerPosition(24, 200), "after");
+});
+
 test("compact trades preserve delayed-data warnings and keep lifecycle records in the ledger", () => {
   const html = render({ compact: true, activity: activity("migrated", 45_000) });
   assert.match(text(html), /Trade updates delayed/);
   assert.match(html, /aria-label="Recent trades"/);
   const preview = html.match(/<ol[^>]*aria-label="Recent trades"[^>]*>(.*?)<\/ol>/s)?.[1] ?? "";
-  assert.equal((preview.match(/<li\b/g) ?? []).length, 4);
+  assert.equal((preview.match(/<li\b/g) ?? []).length, activity("migrated").view!.rows.filter(isActivityTrade).length);
   assert.doesNotMatch(text(html), /Launch activity/);
-  assert.match(text(html), /Events Flow/);
+  assert.doesNotMatch(text(html), /Events Flow|Show more events|Refresh activity/);
   assert.match(text(html), /Side Age Trader Value/);
   assert.doesNotMatch(text(html), /Lifecycle:|Migration allocation|Net SUI flow/);
 });
@@ -342,9 +376,40 @@ test("the coin renders the recent trades from the server page before hydration",
     />
   </WalletTradesProvider>);
   const preview = html.match(/<ol[^>]*aria-label="Recent trades"[^>]*>(.*?)<\/ol>/s)?.[1] ?? "";
-  assert.equal((preview.match(/<li\b/g) ?? []).length, 4);
+  assert.equal((preview.match(/<li\b/g) ?? []).length, activity("migrated").view!.rows.filter(isActivityTrade).length);
   assert.ok(preview.includes(rows[0]!.digest));
   assert.doesNotMatch(html, /Reading trades/);
+});
+
+test("after a gap the live edge catches up while older trades wait for the reader", async t => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const client = createTestQueryClient();
+  const panel = document.createElement("div");
+  panel.setAttribute("data-activity-panel", "trades");
+  document.body.append(panel);
+  const root = createRoot(panel);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    panel.remove();
+  });
+  const state = activity("migrated");
+  let shown = 0;
+  const renderGap = () => act(async () => root.render(withQueryClient(client, activityElement({
+    compact: true, activity: { ...state, newer: state.view }, onShowNewerActivity: () => { shown++; },
+  }))));
+  panel.scrollTop = 300;
+  await renderGap();
+  assert.equal(shown, 0);
+  const latest = [...panel.querySelectorAll("button")].find(button => button.textContent?.includes("Show latest trades"));
+  assert.ok(latest);
+  await act(async () => latest.click());
+  assert.equal(panel.scrollTop, 0);
+  assert.equal(shown, 1);
+  await renderGap();
+  assert.equal(shown, 2);
 });
 
 test("recent trades hide sub-dollar trades until the switch is turned off", async (t) => {
@@ -422,16 +487,15 @@ test("recent trades hide sub-dollar trades until the switch is turned off", asyn
   assert.deepEqual(writes, [earlier.actor, rows[1]!.actor]);
   await act(async () => toggle.click());
   assert.equal(toggle.getAttribute("aria-checked"), "false");
-  assert.deepEqual(times(), dates.slice(0, 4));
-  checkCounts(rows.slice(0, 4));
+  assert.deepEqual(times(), dates);
+  checkCounts(rows);
   assert.equal(requests.length, 1);
   const receipt = container.querySelector<HTMLButtonElement>('ol li button[aria-expanded]')!;
   await act(async () => receipt.click());
   assert.equal(receipt.getAttribute("aria-expanded"), "true");
   assert.ok(container.querySelector(`a[href$="?activity=${rows[0]!.position}"]`));
-  const more = [...container.querySelectorAll("button")].find(button => button.textContent === "Show more");
-  assert.ok(more);
-  await act(async () => more.click());
+  assert.ok(!container.textContent?.includes("Show more"));
+  await act(async () => receipt.click());
   assert.deepEqual(times(), dates);
   checkCounts(rows);
   assert.equal(container.querySelector('ol li button[aria-expanded="true"]'), null);
@@ -593,10 +657,11 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
   assert.deepEqual(labels(), ["1d", "1d", "1d"]);
 });
 
-test("compact mode preserves the complete durable-link view", () => {
+test("durable links preserve the requested record without reviving Flow or permanent refresh", () => {
   const html = render({ compact: true, anchor: "325874009:1:3:0" });
+  assert.doesNotMatch(text(html), /Flow|Refresh activity/);
   assert.match(html, /id="activity-325874009:1:3:0"/);
-  assert.match(text(html), /Showing the linked event and earlier activity/);
+  assert.match(text(html), /Latest trades/);
 });
 
 test("recent trades show only a matched curve sell’s return, including two fills by one unnamed wallet at the same time", async (t) => {
@@ -693,7 +758,7 @@ test("trade columns use exact USDC fills and keep events separate", () => {
     activity: { ...state, view: { ...state.view!, rows } } });
   assert.match(text(renderToStaticMarkup(trades)), /Market cap —/);
   const output = text(renderToStaticMarkup(<ChartMarketCapSupply value={{ atoms: 12_500_000_000n, decimals: 6 }}>{trades}</ChartMarketCapSupply>));
-  assert.match(output, /Events Flow/);
+  assert.doesNotMatch(output, /Events Flow/);
   assert.match(output, /Side Age Trader Value/);
   assert.match(output, /1 buy 0 sells/);
   assert.match(output, /\$4(?:\.00)?.*Bought 2 FROGGY Paid 4 USDC Market cap \$25K/);

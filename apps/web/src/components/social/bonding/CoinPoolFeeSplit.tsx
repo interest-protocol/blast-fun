@@ -28,7 +28,6 @@ import { runFreshPreflight } from "#web/components/launchpad/transaction/preflig
 import type { LaunchpadSigner } from "#web/components/launchpad/transaction/signer.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { fetchWalletIdentity } from "#web/components/social/coins/coins-client.ts";
-import { publicErrorMessage } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -267,8 +266,8 @@ function PoolFeeSplit(props: Props) {
   const owner = query.isSuccess && !wallet?.pending && controlsPoolFees(query.data.owner, wallet?.address);
   const status = <FeeUpdateStatus wallet={wallet} busy={busy} message={message} receipt={receipt} deployment={deployment} checkAgain={checkAgain} />;
   const error = query.isError && <p className={styles.note} role="status">
-    <DiagnosticText message={publicErrorMessage(query.error, vault ? "Couldn’t refresh pool fees." : "Couldn’t load the current fee split.", "pool_fee_read_failed")} />{" "}
-    <KitButton size="lg" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</KitButton>
+    {vault ? "Showing the last known split." : "Current split unavailable."}{" "}
+    <KitButton variant="text" loading={query.isFetching} loadingLabel="Checking split" onClick={() => void query.refetch()}>Retry</KitButton>
   </p>;
   if (!vault) return <div className={styles.feeSplit}>
     {error || <PoolFeeSkeleton />}

@@ -9,7 +9,7 @@ function useSwitch(key: "smart-money" | "top-traders" | "trader-marks") {
   const saved = useChartPreference(key);
   const [picked, set] = useState<boolean>();
   return {
-    on: picked ?? saved === "on",
+    on: picked ?? saved !== "off",
     toggle(value: boolean) {
       set(value);
       saveChartPreference(key, value ? "on" : "off");
@@ -22,7 +22,8 @@ async function readGroups(coin: string, signal: AbortSignal) {
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error("Trader history unavailable");
   const { levels }: SmartMoneyPage = await response.json();
-  if (!levels || levels.coin !== coin) throw new Error("Missing trader history");
+  if (!levels || levels.coin !== coin || ![levels.smart, levels.top].every(group =>
+    group && Number.isSafeInteger(group.wallets) && Array.isArray(group.totals) && Array.isArray(group.recent))) throw new Error("Missing trader history");
   return levels;
 }
 

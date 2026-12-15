@@ -1,5 +1,5 @@
 import type { CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { paintMarks, traderMarks } from "./trader-marks.ts";
+import { paintMarks, spacedMarks, traderMarks } from "./trader-marks.ts";
 import { registerIndicator } from "klinecharts";
 import type { TradeLevel } from "./trade-levels.ts";
 
@@ -13,7 +13,7 @@ export type LevelStudy = Readonly<{
 
 /** Separate the labels without moving the actual prices. Merge only identical cohort levels. */
 export function levelLabels(levels: readonly TradeLevel[], pixel: (price: number) => number, bottom: number) {
-  const visible = levels.map(level => ({ ...level, y: pixel(level.value), both: false, center: 0 }))
+  const visible = levels.filter(level => !level.hideLine).map(level => ({ ...level, y: pixel(level.value), both: false, center: 0 }))
     .filter(({ y }) => y >= 0 && y <= bottom).sort((a, b) => a.y - b.y);
   const placed: typeof visible = [];
   for (const level of visible) {
@@ -58,9 +58,10 @@ export function labelStart(width: number, labelWidth: number, bars: readonly num
 
 function paintLines(ctx: CanvasRenderingContext2D, labels: ReturnType<typeof levelLabels>, width: number, colors: LevelStudy["colors"]) {
   ctx.setLineDash([4, 4]);
-  ctx.globalAlpha = .8;
+  ctx.globalAlpha = .35;
   ctx.lineWidth = 1;
-  for (const { side, y } of labels) {
+  for (const { side, y, dim } of labels) {
+    ctx.globalAlpha = dim ? .1 : .35;
     ctx.strokeStyle = side === "buy" ? colors.up : colors.down;
     ctx.beginPath();
     ctx.moveTo(0, y);
@@ -72,6 +73,11 @@ function paintLines(ctx: CanvasRenderingContext2D, labels: ReturnType<typeof lev
 }
 
 /** No price figures: the study can never squeeze the candles or expand a manual zoom. */
+function prefixFor(both: boolean | undefined, group: string | undefined, levels: readonly TradeLevel[]) {
+  if (both) return "Both";
+  return group ?? (levels.some(level => level.group) ? "Large" : "Avg");
+}
+
 export function registerLevelStudy() {
   registerIndicator<unknown, unknown, LevelStudy>({
     name: BLAST_LEVELS,
@@ -98,13 +104,17 @@ export function registerLevelStudy() {
       const marks = traderMarks(levels, interval, positions, price => yAxis.convertToPixel(price), bottom);
       ctx.save();
       paintLines(ctx, labels, bounding.width, colors);
-      paintMarks(ctx, marks, colors);
-      ctx.font = "600 11px " + colors.family;
+      const compact = bounding.width < 460;
+      const lastX = visible.at(-1)?.x;
+      const available = marks.filter(mark => mark.x > 6 && mark.x < bounding.width - 8 && mark.x !== lastX);
+      paintMarks(ctx, spacedMarks(available, compact ? 14 : 24), colors);
+      ctx.font = "600 12px " + colors.family;
       ctx.textBaseline = "middle";
-      for (const { side, y, center, label, group, both } of labels) {
-        if (!center) continue;
+      let budget = compact ? 2 : 6;
+      for (const { side, y, center, label, group, both, dim } of labels) {
+        if (!center || !budget || dim) continue;
         const color = side === "buy" ? colors.up : colors.down;
-        const prefix = both ? "Both" : group ?? (levels.some(l => l.group) ? "Large" : "Avg");
+        const prefix = prefixFor(both, group, levels);
         const text = prefix + " " + side + "  " + label;
         const width = Math.ceil(ctx.measureText(text).width) + 14;
         const blocked = visible.filter(bar => bar.high <= center + 12 && bar.low >= center - 12)
@@ -112,12 +122,15 @@ export function registerLevelStudy() {
           .sort((a, b) => a - b);
         const left = labelStart(bounding.width, width, blocked, padding);
         const end = left + width;
+        if (end > bounding.width - 32 || blocked.some(x => x > left - padding && x < end + padding)) continue;
+        budget--;
+        ctx.globalAlpha = .45;
         ctx.strokeStyle = color;
         ctx.beginPath();
         ctx.moveTo(end + 10, y);
         ctx.lineTo(end, center);
         ctx.stroke();
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = .88;
         ctx.fillStyle = colors.card;
         ctx.fillRect(left, center - 10, width, 20);
         ctx.fillStyle = color;

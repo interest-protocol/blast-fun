@@ -26,11 +26,11 @@ test("the browser reads the classified activity page by page through the app's r
   Object.assign(fixture.state, { indexed: "live", infra: "ok" });
   const first = await readActivityPage(COIN_FIXTURE.launchId, null, dependencies());
   if (first.kind !== "rows") return assert.fail(JSON.stringify(first));
-  assert.equal(first.rows.length, 25);
+  assert.equal(first.rows.length, 50);
   assert.equal(first.lagging, false);
   assert.equal(first.provenance.source, "blast-infra");
   const second = await readActivityPage(COIN_FIXTURE.launchId, first.next, dependencies());
-  assert.equal(second.kind === "rows" && second.rows[0]?.position, "325990000:1:0:0");
+  assert.equal(second.kind === "rows" && second.rows[0]?.position, "325874009:1:3:0");
   // A durable link reads from its record on: the record is the first row.
   const anchored = await readActivityPage(COIN_FIXTURE.launchId, activityAnchor(COIN_FIXTURE.launchId, "325910100:0:1:1").cursor, dependencies());
   assert.deepEqual(anchored.kind === "rows" && anchored.rows.slice(0, 2).map((row) => row.position), ["325910100:0:1:1", "325910100:0:1:0"]);
@@ -77,7 +77,7 @@ test("classified activity survives a relay that has yet to allow the fee flag", 
   };
   const relay = { ...downstream, fetch: fetcher };
   const page = await read(null, relay);
-  assert.deepEqual(requests, ["?view=classified&limit=25&wallet_labels=true&trade_fees=true", "?view=classified&limit=25&wallet_labels=true"]);
+  assert.deepEqual(requests, ["?view=classified&limit=50&wallet_labels=true&trade_fees=true", "?view=classified&limit=50&wallet_labels=true"]);
   assert.equal(page.kind, "rows");
   assert.deepEqual(page.rows[0]?.labels, ["whale"]);
   assert.equal(page.rows[0]?.fees, undefined);

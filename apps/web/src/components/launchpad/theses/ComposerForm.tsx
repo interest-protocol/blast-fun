@@ -1,15 +1,19 @@
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
-import { useId } from "react";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { CloseIcon, PlusIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
+import { useId, useRef, useState } from "react";
 
-import { THESIS_STANCES, type PostKind, type ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
+import type { PostKind, ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import { SOCIAL_LIMITS } from "@blast/core/modules/launchpad-social/limits.ts";
 
 import type { SignerKind } from "../transaction/action-machine";
-import { KIND_LABELS, STANCE_LABELS, type ComposerDraft, type ComposerResult } from "./theses-model";
+import { evidenceLink, KIND_LABELS, STANCE_LABELS, type ComposerDraft, type ComposerResult } from "./theses-model";
 import styles from "./Theses.module.css";
 
 /** Anyone's thesis first; the creator kinds hold only for the launch's creator wallet. */
@@ -21,29 +25,22 @@ function codePoints(text: string): number {
 
 function PostButton({ signer, label, pending, onPost }: Readonly<{ signer: SignerKind; label: string; pending: SignerKind | null; onPost: (signer: SignerKind) => void }>) {
   return (
-    <ButtonBase
-      className={styles.button}
+    <KitButton variant="primary" size="lg" block
       aria-disabled={pending !== null || undefined}
       onClick={() => {
         if (pending === null) onPost(signer);
       }}
     >
       {label}
-    </ButtonBase>
+    </KitButton>
   );
 }
 
-export function ComposerForm({
-  draft,
-  signer,
-  creator,
-  pending,
-  problems,
-  result,
-  onChange,
-  onPost,
-  onRetry,
-}: Readonly<{
+type EditorProps = Readonly<{
+  symbol?: string | null;
+  onCancel?: () => void;
+  /** Render the editor in an existing surface. */
+  embedded?: boolean;
   draft: ComposerDraft;
   /** The credentials offered: a Privy session and/or a wallet's Wallet Proof. */
   signer: SignerKind;
@@ -57,14 +54,86 @@ export function ComposerForm({
   onPost: (signer: SignerKind) => void;
   /** Sends the failed post again with its retry key; absent unless the last try failed. */
   onRetry?: () => void;
-}>) {
+}>;
+
+export function ComposerForm(props: EditorProps) {
+  const [open, setOpen] = useState(false);
+  const subject = props.symbol ? "$" + props.symbol : "this coin";
+  const { draft, result, pending } = props;
+  const started = draft.body || draft.links || draft.disclosureText || draft.stance || draft.discloseWallet;
+  if (props.embedded) return <ComposerFields {...props} />;
+  return <KitSheet open={open} onOpenChange={setOpen}>
+    <KitSheetTrigger render={<KitButton block size="lg" />}>
+      {started ? "Continue draft" : "What’s your thesis on " + subject + "?"}
+      <span aria-hidden="true">＋</span>
+    </KitSheetTrigger>
+    {!open && <ComposerStatus pending={pending} result={result} />}
+    <KitSheetPopup className={styles.sheet}>
+      <KitSheetHeader title={"Thesis on " + subject} />
+      <ComposerFields {...props} onCancel={() => setOpen(false)} />
+    </KitSheetPopup>
+  </KitSheet>;
+}
+
+const invalid = (link: string) => !!link.trim() && (/\s/.test(link.trim()) || !evidenceLink(link.trim()));
+
+function EvidenceFields({ draft, update }: Readonly<{ draft: ComposerDraft; update: (change: Partial<ComposerDraft>) => void }>) {
   const id = useId();
   const limits = SOCIAL_LIMITS;
+  const [slots, setSlots] = useState(() => draft.links ? draft.links.split("\n").map((_, i) => i) : []);
+  const focusSlot = useRef<number | null>(null);
+  const links = slots.map((_, i) => draft.links.split("\n")[i] ?? "");
+  const changeLinks = (rows: string[]) => update({ links: rows.join("\n") });
+  return <div className={styles.sources}>
+      {slots.map((slot, index) => {
+        const link = links[index]!;
+        const error = invalid(link);
+        return <div key={slot} className={styles.field}>
+          <span className={styles.label}>Source {index + 1}{link.trim() && !error ? " · " + evidenceLink(link.trim())?.host : null}</span>
+          <div className={styles.linkInput}>
+            <input type="url" ref={input => {
+              if (input && slot === focusSlot.current) {
+                focusSlot.current = null;
+                input.focus();
+              }
+            }} aria-label={"Evidence link " + (index + 1)} placeholder="https://" className={styles.input}
+              spellCheck={false} aria-invalid={error} aria-describedby={error ? id + slot : undefined} value={link}
+              onChange={event => changeLinks(links.map((url, i) => i === index ? event.target.value : url))} />
+            <KitButton variant="text" size="lg" aria-label={"Remove link " + (index + 1)} onClick={() => {
+              setSlots(slots.filter(key => key !== slot));
+              changeLinks(links.filter((_, i) => index !== i));
+            }}><CloseIcon /></KitButton>
+          </div>
+          {error && <span id={id + slot} className={styles.problem}>Enter one HTTPS link without login details.</span>}
+        </div>;
+      })}
+      {slots.length < limits.evidenceLinks && <KitButton variant="text" size="lg" onClick={() => {
+        const next = (slots.at(-1) ?? -1) + 1;
+        focusSlot.current = next;
+        setSlots([...slots, next]);
+      }}>
+        <PlusIcon /> Add evidence link <span className={styles.counter}>({slots.length}/{limits.evidenceLinks})</span>
+      </KitButton>}
+  </div>;
+}
+
+function StanceSelector({ draft, update }: Readonly<{ draft: ComposerDraft; update: (change: Partial<ComposerDraft>) => void }>) {
+  const stances: (ThesisStance | "none")[] = ["bullish", "neutral", "bearish"];
+  if (draft.kind === "creator_update") stances.push("none");
+  return <div className={styles.stances} data-unset={!draft.stance && draft.kind !== "creator_update"}>
+        <Seg<ThesisStance | "none"> aria-label={draft.kind === "creator_update" ? "Stance (optional for a creator update)" : "Stance"}
+          size="lg" items={stances.map(value => ({ value, label: value === "none" ? "None" : STANCE_LABELS[value] }))}
+          value={draft.stance ?? "none"} onValueChange={value => update({ stance: value === "none" ? null : value })} />
+      </div>;
+}
+
+function ComposerFields({ draft, signer, creator, pending, problems, result, onChange, onPost, onRetry, onCancel }: EditorProps) {
+  const id = useId();
+  const limits = SOCIAL_LIMITS;
+  const [disclosureOpen, setDisclosureOpen] = useState(false);
   const update = (change: Partial<ComposerDraft>) => onChange({ ...draft, ...change });
-  const stances: readonly (ThesisStance | null)[] = draft.kind === "creator_update" ? [...THESIS_STANCES, null] : THESIS_STANCES;
   return (
-    <form className={styles.composer} aria-labelledby={`${id}-heading`} onSubmit={(event) => event.preventDefault()}>
-      <h3 className={styles.composerHeading} id={`${id}-heading`}>Post a thesis</h3>
+    <form className={styles.composer} aria-label="Post a thesis" onSubmit={(event) => event.preventDefault()}>
       {creator && <div className={styles.field}>
         <label className={styles.label} htmlFor={`${id}-kind`}>Post type</label>
         <SelectField
@@ -78,22 +147,7 @@ export function ComposerForm({
         </SelectField>
       </div>}
 
-      <fieldset className={styles.stances}>
-        <legend className={styles.label}>Stance{draft.kind === "creator_update" ? " (optional for a creator update)" : ""}</legend>
-        {stances.map((stance) => (
-          <label key={stance ?? "none"} className={styles.choice}>
-            <input
-              type="radio"
-              name={`${id}-stance`}
-              value={stance ?? ""}
-              checked={draft.stance === stance}
-              onChange={() => update({ stance })}
-            />
-            {stance ? STANCE_LABELS[stance] : "No stance"}
-          </label>
-        ))}
-      </fieldset>
-
+      <StanceSelector draft={draft} update={update} />
       <div className={styles.field}>
         <div className={styles.labelRow}>
           <label className={styles.label} htmlFor={`${id}-body`}>Thesis</label>
@@ -104,35 +158,21 @@ export function ComposerForm({
         <textarea
           className={styles.textarea}
           id={`${id}-body`}
-          rows={3}
+          rows={4}
           value={draft.body}
           aria-describedby={`${id}-body-count`}
           onChange={(event) => update({ body: event.target.value })}
         />
       </div>
 
-      <details className={styles.extras}>
-        <summary>Add links or disclosure</summary>
-      <div className={styles.field}>
-        <div className={styles.labelRow}>
-          <label className={styles.label} htmlFor={`${id}-links`}>Evidence links</label>
-          <span className={styles.counter} id={`${id}-links-hint`}>
-            https only, up to {limits.evidenceLinks}, separated by spaces or lines
-          </span>
-        </div>
-        <textarea
-          className={styles.textarea}
-          id={`${id}-links`}
-          rows={2}
-          inputMode="url"
-          spellCheck={false}
-          value={draft.links}
-          aria-describedby={`${id}-links-hint`}
-          onChange={(event) => update({ links: event.target.value })}
-        />
-      </div>
-
-      <div className={styles.field}>
+      <div className={styles.extrasGroup}>
+      <EvidenceFields draft={draft} update={update} />
+      <div className={styles.extras}>
+        <DisclosureButton variant="ghost" size="lg" aria-expanded={disclosureOpen} aria-controls={id + "-options"}
+          onClick={() => setDisclosureOpen(!disclosureOpen)}><WalletIcon /> Disclosure
+          <span>{draft.discloseWallet ? "Wallet public" : draft.disclosureText.trim() ? "Note added" : "Optional"}</span>
+        </DisclosureButton>
+      <div id={id + "-options"} hidden={!disclosureOpen} className={styles.field}>
         <div className={styles.labelRow}>
           <label className={styles.label} htmlFor={`${id}-disclosure`}>Disclosure (optional)</label>
           <span className={styles.counter} id={`${id}-disclosure-count`}>
@@ -143,6 +183,7 @@ export function ComposerForm({
           className={styles.input}
           id={`${id}-disclosure`}
           type="text"
+          placeholder="e.g. I work on this project"
           value={draft.disclosureText}
           aria-describedby={`${id}-disclosure-count`}
           onChange={(event) => update({ disclosureText: event.target.value })}
@@ -153,7 +194,8 @@ export function ComposerForm({
         </label>
       </div>
 
-      </details>
+      </div>
+      </div>
       {draft.discloseWallet && <p className={styles.note}>Your wallet and holding status will be public.</p>}
       {problems.length > 0 ? (
         <div className={styles.problems} role="alert">
@@ -164,7 +206,8 @@ export function ComposerForm({
       ) : null}
 
       <div className={styles.actions}>
-        <PostButton signer={signer} label={draft.kind === "creator_update" ? "Post update" : "Post thesis"} pending={pending} onPost={onPost} />
+        <KitButton size="lg" onClick={onCancel} variant="text">{pending || result?.tone === "ok" ? "Close" : "Cancel"}</KitButton>
+        <PostButton signer={signer} label={draft.kind === "creator_update" ? "Post update" : "Post thesis"} pending={pending} onPost={who => { if (!draft.links.split("\n").some(invalid)) onPost(who); }} />
         {signer === "wallet" && <span className={styles.hint}>Requires a free wallet signature</span>}
       </div>
       {pending !== null ? (

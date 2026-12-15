@@ -21,7 +21,7 @@ export function useCreatorRewards(launchId: string, expected: ExpectedDeployment
       const result = await readLaunchRewards(launchId, browserMarketDependencies(expected));
       if (result.status !== "fresh" || result.data.kind === "refused") throw new Error("Creator fees unavailable");
       const { creator, vault } = result.data.value;
-      return { creator, pool: vault?.creator, checkpoint: result.provenance.checkpoint };
+      return { creator, pool: vault?.creator, rewards: result.data.value, checkpoint: result.provenance.checkpoint };
     },
     staleTime: TRADE_REFRESH_MS,
     refetchInterval: (query) => enabled && poll ? pollInterval(FEE_FALLBACK_MS, query) : false,

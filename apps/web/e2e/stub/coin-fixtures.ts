@@ -36,6 +36,9 @@ export function coinRewrites(coin: BoardCoin): readonly (readonly [string, strin
     [COIN_FIXTURE.coinType, coinTypeOf(coin.n, coin.symbol)],
     [FIXTURE_SYMBOL, coin.symbol],
     [FIXTURE_NAME, coin.name],
+    ["A frog that kept its launch page through every lifecycle.", coin.symbol === "AUG"
+      ? "August is a community coin for people who wish summer lasted all year."
+      : coin.name + " is a community coin on Sui."],
   ];
 }
 

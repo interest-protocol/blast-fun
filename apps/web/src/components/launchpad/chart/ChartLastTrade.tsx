@@ -3,7 +3,8 @@
 import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { SolidActivity, type SolidCue } from "../activity/SolidActivity.tsx";
-import { solidLarge, solidNativeAmount } from "../activity/solid-event.ts";
+import { solidLarge } from "../activity/solid-event.ts";
+import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
@@ -115,7 +116,8 @@ function SolidHeadline({ trade, source, cue, large, playSound, showAge }: Readon
 }>) {
   const { amountsHidden } = useShellPrefs();
   const status = useTradeNotice(cue, playSound, large && !amountsHidden);
-  const amount = trade && solidNativeAmount(trade.quoteAmount, source.decimals, source.symbol);
+  const paid = trade && exactAtoms(trade.quoteAmount, source.decimals);
+  const amount = paid && paid.n > BigInt(0) && source.symbol ? compactTradeValue(paid, source.symbol, "\u00a0") : null;
   const sameTrade = trade?.cursor === source.trade?.cursor;
   const activity: SolidCue | null = trade && amount ? {
     cursor: trade.cursor, kind: trade.side, amount, fresh: cue !== null,

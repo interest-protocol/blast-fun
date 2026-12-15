@@ -794,3 +794,24 @@ test("a missed curve trade repairs reserves once without replaying a cue or refr
   });
   assert.equal(refresh.mock.callCount(), 1, "the first live lifecycle already differs from the page");
 });
+
+test("covers that failed before hydration leave no broken image or link", async () => {
+  const { CoinCover } = await import("./CoinPageParts.tsx");
+  const { hydrateRoot } = await import("react-dom/client");
+  const { renderToString } = await import("react-dom/server");
+  const cover = { url: "https://example.com/broken.webp", width: 1200, height: 630 };
+  const container = document.createElement("div");
+  container.innerHTML = renderToString(<CoinCover cover={cover} />);
+  const image = container.querySelector("img")!;
+  Object.defineProperties(image, { complete: { value: true }, naturalWidth: { value: 0 } });
+  const root = await act(async () => hydrateRoot(container, <CoinCover cover={cover} />));
+  try {
+    assert.equal(container.querySelector("a"), null);
+    await act(async () => root.render(<CoinCover cover={{ ...cover, url: "https://example.com/new.webp" }} />));
+    assert.equal(container.querySelector("img")?.src, "https://example.com/new.webp");
+    await act(async () => { container.querySelector("img")!.dispatchEvent(new window.Event("error")); });
+    assert.equal(container.querySelector("a"), null);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
