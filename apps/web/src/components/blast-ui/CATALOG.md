@@ -90,6 +90,14 @@ The desktop dock, Profile and Settings share the same music controls.
 | --- | --- | --- |
 | `coin-media-poster` | Static poster | both |
 
+### CoinTypeTag
+
+[CoinTypeTag.tsx](CoinTypeTag.tsx) · examples [CoinTypeTag.example.tsx](CoinTypeTag.example.tsx) · `/dev/ui#CoinTypeTag`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-type-tag` | Copy a coin address | both |
+
 ### Disclosure
 
 [Disclosure.tsx](Disclosure.tsx) · examples [Disclosure.example.tsx](Disclosure.example.tsx) · `/dev/ui#Disclosure`

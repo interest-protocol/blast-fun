@@ -18,3 +18,9 @@ test("two coins from one package never read the same, and each copy names its fu
   // The usual coin, whose module is its name in lower case, stays short.
   assert.equal(tag(`${PKG}::fluff::FLUFF`).textContent, "Address 0x1a2b…9f0e::FLUFF");
 });
+
+test("the verified ONE copy preview pairs its ticker with the package address", () => {
+  const type = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
+  assert.equal(tag(type).textContent, "Address ONE · 0xaaff…2cb5");
+  assert.equal(tag("0x9::suipump::SUIPUMP").textContent, "Address 0x9::SUIPUMP");
+});

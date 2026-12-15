@@ -7,6 +7,7 @@ import appShell from "#web/components/blast-ui/AppShell.example.tsx";
 import audioMenu from "#web/components/blast-ui/AudioMenu.example.tsx";
 import blastMenu from "#web/components/blast-ui/BlastMenu.example.tsx";
 import coinMedia from "#web/components/blast-ui/CoinMedia.example.tsx";
+import coinTypeTag from "#web/components/blast-ui/CoinTypeTag.example.tsx";
 import disclosure from "#web/components/blast-ui/Disclosure.example.tsx";
 import emptyState from "#web/components/blast-ui/EmptyState.example.tsx";
 import headerAccountSlots from "#web/components/blast-ui/HeaderAccountSlots.example.tsx";
@@ -147,6 +148,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(audioMenu, { component: "AudioMenu", path: "src/components/blast-ui/AudioMenu.tsx", layer: 2 }),
   ...withSource(blastMenu, { component: "BlastMenu", path: "src/components/blast-ui/BlastMenu.tsx", layer: 2 }),
   ...withSource(coinMedia, { component: "CoinMedia", path: "src/components/blast-ui/CoinMedia.tsx", layer: 2 }),
+  ...withSource(coinTypeTag, { component: "CoinTypeTag", path: "src/components/blast-ui/CoinTypeTag.tsx", layer: 2 }),
   ...withSource(disclosure, { component: "Disclosure", path: "src/components/blast-ui/Disclosure.tsx", layer: 2 }),
   ...withSource(emptyState, { component: "EmptyState", path: "src/components/blast-ui/EmptyState.tsx", layer: 2 }),
   ...withSource(headerAccountSlots, { component: "HeaderAccountSlots", path: "src/components/blast-ui/HeaderAccountSlots.tsx", layer: 2 }),
