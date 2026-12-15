@@ -22,6 +22,12 @@ function holderWarning(moreFailed?: boolean, changed?: boolean) {
   return changed ? "Balances changed while you scrolled." : "Holders delayed. Showing the last update.";
 }
 
+function RankingNote({ rankLimit, spans, isError, changed }: Pick<HolderResultsProps, "rankLimit" | "spans" | "isError" | "changed">) {
+  if (isError || changed) return null;
+  if (rankLimit) return <p className={styles.tapeEmpty}>Showing the top {rankLimit} holders</p>;
+  return spans ? <p className={styles.tapeEmpty}>Balances may have changed while you scrolled.</p> : null;
+}
+
 function Ranking({ spans, changed, data, supply, suiNames, isPending, isError, observe, next, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
   const end = useEndReached(more ?? null, next ?? 0, 160, "[data-activity-panel]");
   const recovery = retry && <KitButton variant="text" onClick={retry}>Retry</KitButton>;
@@ -31,8 +37,7 @@ function Ranking({ spans, changed, data, supply, suiNames, isPending, isError, o
   return <>
     <HoldersTape decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} nowMs={data.as_of.timestamp_ms} stale={isError}
     emptyNote="No holders reported." />
-    {rankLimit && !isError && <p className={styles.tapeEmpty}>Showing the top {rankLimit} holders</p>}
-    {spans && !changed && !isError && <p className={styles.tapeEmpty}>Balances may have changed while you scrolled.</p>}
+    <RankingNote rankLimit={rankLimit} spans={spans} isError={isError} changed={changed} />
     {more && <div ref={end} className={styles.holdersEnd} aria-hidden="true" />}
     {(loadingMore || isError || changed) && <div className={styles.historyEnd}>
       {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">{holderWarning(moreFailed, changed)} {recovery}</p>}
