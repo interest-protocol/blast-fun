@@ -12,6 +12,7 @@ export type PrivyAccessClaims = Readonly<{
 export interface PrivyProviderGateway {
   verifyAccessToken(accessToken: string): Promise<PrivyAccessClaims>;
   getUser(privyDid: string): Promise<unknown>;
+  getWallet(walletId: string): Promise<unknown>;
   createEmbeddedSuiWallet(input: Readonly<{
     chainType: "sui";
     ownerPrivyDid: string;

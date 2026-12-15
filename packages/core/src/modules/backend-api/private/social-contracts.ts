@@ -18,6 +18,8 @@ const SOCIAL_METHODS: readonly PrivateRouteContract[] = [
   { id: "social.notifications.read-all", method: "POST", path: "/api/social/me/notifications/read", maxBodyBytes: 64 },
   { id: "social.onboarding.shown", method: "POST", path: "/api/social/onboarding/shown", maxBodyBytes: 4096 },
   { id: "social.onboarding.complete", method: "POST", path: "/api/social/onboarding/complete", maxBodyBytes: 4096 },
+  { id: "social.telegram.status", method: "GET", path: "/api/social/telegram", maxBodyBytes: 0, resourceClass: "provider-heavy" },
+  { id: "social.telegram.action", method: "POST", path: "/api/social/telegram", maxBodyBytes: 16_384, resourceClass: "provider-heavy" },
   { id: "social.viewer-state", method: "POST", path: "/api/social/viewer-state", maxBodyBytes: 4096 },
 ];
 
