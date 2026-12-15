@@ -22,7 +22,7 @@ import { telegramBotToken, telegramConfig } from "./config.ts";
 import { createManualStore } from "./manual-store.ts";
 import { telegramWalletMemberSql } from "./membership.ts";
 import { buyPrompt, quoteAction, quoteButtons, quoteCard } from "./owner-quote.ts";
-import { isAutoAmount, legacyAmount, legacySlippageBps, legacyTerms, swapAmount } from "./auto-config.ts";
+import { isAutoAmount, legacyAmount, legacyTerms, type AutoTerms, swapAmount } from "./auto-config.ts";
 import { createOwnerBuy } from "./owner-buy.ts";
 import { armOwnerAuto } from "./owner-executor.ts";
 import { createOwnerBuyStore } from "./owner-store.ts";
@@ -31,8 +31,6 @@ import { createTrialStore, trialInvites, type Access } from "./trial-store.ts";
 import { createBotWalletReader } from "./wallet/index.ts";
 import { createWalletProjectionReader } from "./wallet/projection.ts";
 
-const page = "https://dev.blast.fun/telegram";
-const reconnect = { text: "Connect Telegram on Blast.\n" + page };
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const sui = (mist: string) => exactText({ n: BigInt(mist), scale: SUI_DECIMALS }) + " SUI";
 
@@ -45,6 +43,11 @@ export async function pollTelegramOwner(
   signal: AbortSignal,
   env: Readonly<Record<string, string | undefined>>,
 ) {
+  const origin = env.BLAST_TELEGRAM_WEB_ORIGIN;
+  if (!origin || !/^https:\/\/(?:(?:dev|www)\.)?blast\.fun$/.test(origin))
+    throw new OwnerBotError("telegram_owner_web_origin_required");
+  const page = origin + "/telegram";
+  const reconnect = { text: "Connect Telegram on Blast.\n" + page };
   const config = telegramConfig(env);
   const token = telegramBotToken(env);
   const baseUrl = mainnetNodeUrl(env);
@@ -126,7 +129,14 @@ export async function pollTelegramOwner(
     ? createOwnerBuy(baseUrl, config.ownerBuy, "auto", auto.terms.maxAmount, auto.terms).preview
     : basePreview;
   const inactive = "Auto unavailable. No trade. /disconnect stops the bot. Remove the signer separately on Blast.";
-  const help = configured && !auto ? inactive : ownerHelp(symbol, auto);
+  async function available(link: TelegramLink) {
+    return auto && await auto.ready(link).catch(() => false) ? auto : null;
+  }
+
+  async function help(link: TelegramLink) {
+    const current = await available(link);
+    return configured && !current ? inactive : ownerHelp(symbol, current);
+  }
 
   function handler(updateId: number, raw?: unknown) {
     return createTelegramHandler({
@@ -174,10 +184,10 @@ export async function pollTelegramOwner(
     const consent = "trial:" + scope;
     if (callback) return respondToButton(link, scope, turn);
     if (text === "/start" || text === "/status" || text === "/trial") {
-      return plan(await access.status(link), consent, help);
+      return plan(await access.status(link), consent, await help(link));
     }
     if (text.startsWith("/")) {
-      return { text: help };
+      return { text: await help(link) };
     }
 
     if (text.trim().toLowerCase() === "swap") {
@@ -189,11 +199,11 @@ export async function pollTelegramOwner(
 
   async function respondToButton(link: TelegramLink, scope: string, turn: ManualRequest): Promise<BotReply> {
     const consent = "trial:" + scope;
-    if (turn.text === consent) return plan(await access.activate(link), consent, help);
+    if (turn.text === consent) return plan(await access.activate(link), consent, await help(link));
     const button = quoteAction(turn.text, scope);
     if (!button || !assistant) return { text: "Use /status for a fresh menu." };
     const { amount, action } = button;
-    if (action === "quote") return liveQuote(amount, scope, turn.draft);
+    if (action === "quote") return liveQuote(link, amount, scope, turn.draft);
     const buttons = quoteButtons(scope, amount);
     if (action === "wallet") {
       const ai = await aiBalance(link);
@@ -206,7 +216,7 @@ export async function pollTelegramOwner(
       draft: turn.draft,
       explain: async () => "Minimum received is the output floor after slippage. A lower output causes the swap to fail. Network gas may still apply.",
     });
-    if (reply.kind === "status") return plan(await access.status(link), consent, help);
+    if (reply.kind === "status") return plan(await access.status(link), consent, await help(link));
     return { text: reply.kind === "answer" ? reply.text : "Explanation unavailable.", buttons };
   }
 
@@ -218,10 +228,10 @@ export async function pollTelegramOwner(
     };
   }
 
-  async function liveQuote(amount: string, scope: string, draft: ManualRequest["draft"]) {
+  async function liveQuote(link: TelegramLink, amount: string, scope: string, draft: ManualRequest["draft"]) {
     void draft?.(amount + " SUI  →  " + symbol + "\nChecking the Blast pool…");
     const value = await preview(amount).catch(() => null);
-    return value ? quoteCard(value, scope, auto) : {
+    return value ? quoteCard(value, scope, await available(link)) : {
       text: "No fresh quote available. No swap sent.",
       buttons: quoteButtons(scope, amount),
     };
@@ -236,14 +246,16 @@ export async function pollTelegramOwner(
     draft: ManualRequest["draft"],
   ): Promise<BotReply> {
     const consent = "trial:" + scope;
-    const prompt = buyPrompt(text.trim().replace(/ with (?:max )?0\.5% slippage[?!.]?$/i, ""));
+    const slippage = (auto?.terms ?? legacyTerms).slippageBps / 100;
+    const prompt = buyPrompt(text.trim().replace(/ with (?:max )?(\d+(?:\.\d+)?)% slippage[?!.]?$/i,
+      (suffix, requested) => requested === String(slippage) ? "" : suffix));
     if (!assistant) return { text: "AI is offline. Use /briefing for live market data." };
     const intent = await assistant(prompt, {
       lastCoin: null,
       meter: meter(link),
     });
     if (intent.kind === "status") {
-      return plan(await access.status(link), consent, help);
+      return plan(await access.status(link), consent, await help(link));
     }
     if (intent.kind === "balance") {
       return briefing(link, false);
@@ -255,7 +267,7 @@ export async function pollTelegramOwner(
       return { text: intent.question };
     }
     if (intent.kind !== "buy") {
-      return { text: help };
+      return { text: await help(link) };
     }
     if (!isAutoAmount(intent.amount) ||
         intent.query.toUpperCase() !== symbol.toUpperCase()) return { text: reviewOnly };
@@ -267,7 +279,7 @@ export async function pollTelegramOwner(
       return { ...reply, buttons: [[{ text: "AI wallet", data: "wallet:" + scope + ":" + intent.amount }]] };
     }
     if (configured || intent.amount !== legacyAmount || /\bpreview\b/i.test(prompt))
-      return liveQuote(intent.amount, scope, draft);
+      return liveQuote(link, intent.amount, scope, draft);
 
     const estimate = await quote();
     const details = quoteText(estimate, symbol);
@@ -297,7 +309,7 @@ export async function pollTelegramOwner(
     const [main, ai, estimate] = await Promise.all([
       balance(link.address).catch(() => null),
       aiBalance(link),
-      withQuote ? quote().catch(() => null) : null,
+      withQuote ? preview((auto?.terms ?? legacyTerms).maxAmount).catch(() => null) : null,
     ]);
     const funds = ai?.balanceMist != null ? sui(ai.balanceMist) : "Refresh on Blast · " + page;
     const lines = [
@@ -305,14 +317,14 @@ export async function pollTelegramOwner(
       "AI wallet · " + funds,
     ];
     if (withQuote) {
-      lines.push(estimate ? quoteText(estimate, symbol) : symbol + " quote unavailable.");
+      lines.push(estimate ? quoteText(estimate, symbol, auto?.terms) : symbol + " quote unavailable.");
     }
     return { text: lines.join("\n\n") };
   }
 }
 
-function quoteText(value: Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["quote"]>>, symbol: string) {
-  if (value.symbol !== symbol || value.amount !== legacyAmount || value.slippageBps !== legacySlippageBps) {
+function quoteText(value: Awaited<ReturnType<ReturnType<typeof createOwnerBuy>["quote"]>>, symbol: string, terms: AutoTerms = legacyTerms) {
+  if (value.symbol !== symbol || value.amount !== terms.maxAmount || value.slippageBps !== terms.slippageBps) {
     throw new OwnerBotError("telegram_owner_target_mismatch");
   }
   return [

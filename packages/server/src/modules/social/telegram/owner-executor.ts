@@ -140,5 +140,9 @@ export async function armOwnerAuto(
     }
   }
 
-  return { execute, currentWallet, startedAtMs, expiresAtMs, terms: grant.terms };
+  async function ready(link: TelegramLink) {
+    return !attempted && !!await currentWallet(link) && !await store.submittedDigest(link) && !attempted;
+  }
+
+  return { execute, currentWallet, ready, startedAtMs, expiresAtMs, terms: grant.terms };
 }
