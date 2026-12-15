@@ -161,6 +161,7 @@ for (const { title, scenario } of cases) {
         await gate.promise;
         return new Response(null, { status: 503 });
       }
+      if (scenario === "manual" && interval === "1m") await gate.promise;
       if (interval === candidate) {
         requested += 1;
         await gate.promise;
@@ -233,13 +234,18 @@ for (const { title, scenario } of cases) {
     if (scenario === "manual") {
       const fiveMinutes = [...intervals().querySelectorAll("button")].find(button => button.textContent === "1m");
       assert.ok(fiveMinutes);
+      const plot = container.querySelector("[data-kline-plot]");
+      assert.ok(plot);
       await act(async () => fiveMinutes.click());
+      assert.equal(container.querySelector("[data-kline-plot]"), plot);
+      assert.equal(container.querySelector("[data-interval-pending]")?.textContent, "Showing 5m · Loading 1m…");
       assert.equal(selected(), "1m");
     }
     const checkCard = marker ? await openTraderCard(container, scenario === "crowded") : null;
     await inspectPendingChart(container, scenario);
     await act(async () => { gate.resolve(); await waitFor(() => returned, "candidate response"); });
     await waitFor(() => selected() === (scenario === "manual" ? "1m" : scenario === "pan" || scenario === "pinch" || scenario === "hold" || marker ? "5m" : candidate), "winning interval", 2_000);
+    await waitFor(() => !container.querySelector("[data-interval-pending]"), "new bars");
     checkCard?.();
     if (scenario === "emptyVenue") assert.ok(["5m", "15m"].every(interval => venueIntervals.includes(interval)), "each snapshot checked the empty venue");
     if (tail) assert.ok(container.querySelector('[aria-label="Chart range and interval: All · 15m"]'));

@@ -182,6 +182,13 @@
 .plotStage { position: relative; min-inline-size: 0; }
 .plotNotices { display: grid; gap: inherit; }
 .plotNotices:empty { display: none; }
+.intervalStatus {
+  position: absolute;
+  inset-block-start: .5rem;
+  inset-inline-start: .5rem;
+  z-index: 2;
+  pointer-events: none;
+}
 .alertSlot:not(:empty) { padding-block-start: .25rem; }
 .alertCard {
   display: flex;

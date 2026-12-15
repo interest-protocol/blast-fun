@@ -21,10 +21,11 @@ export function NavPending({ label, children }: Readonly<{ label?: string; child
 /** Keep Next's normal link navigation while reporting the click outside the route. */
 export function RouteLink({
   href,
+  destinationSymbol,
   onClick,
   onNavigate,
   ...props
-}: ComponentProps<typeof Link>) {
+}: ComponentProps<typeof Link> & { destinationSymbol?: string }) {
   const begin = useRouteFeedback();
   const pointerLink = useRef<HTMLAnchorElement | null>(null);
 
@@ -45,7 +46,7 @@ export function RouteLink({
         const link = pointerLink.current;
         if (link && link === document.activeElement && href.startsWith("/coin/") &&
           isHomePath(window.location.pathname) && link.closest("[data-list-row]")) link.blur();
-        begin?.(href);
+        begin?.(href, destinationSymbol);
       }}
     />
   );
@@ -92,7 +93,7 @@ export function IntentLink({
   onPointerUp,
   onFocus,
   ...props
-}: Omit<ComponentProps<typeof Link>, "prefetch">) {
+}: Omit<ComponentProps<typeof RouteLink>, "prefetch">) {
   // A live ticker can replace the coin without remounting this link.
   const [activeHref, setActiveHref] = useState<typeof props.href | null>(null);
   return (

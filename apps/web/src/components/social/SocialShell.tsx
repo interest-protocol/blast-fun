@@ -3,7 +3,8 @@
 import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profilePath } from "#web/components/blast-ui/nav.ts";
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
-import { useMemo, type ReactNode } from "react";
+import { idleCode } from "#web/components/blast-ui/idle-code.ts";
+import { useEffect, useMemo, type ReactNode } from "react";
 
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useWarmProfile } from "./use-warm-profile";
@@ -82,7 +83,7 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
 }
 
 function warmCoinChart() {
-  // Overlap chart code with the route and history. Only a committed navigation pays for it.
+  // Load the shared renderer only. History and route data still require a destination.
   if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
   void import("#web/components/charts/kline/KLineCoinChart.tsx").catch(() => undefined);
 }
@@ -153,6 +154,7 @@ function SocialShellContent({
   const pathname = usePathname();
   const bridge = useBridge();
   useListTraversal(isHomePath);
+  useEffect(() => isHomePath(pathname) ? idleCode(warmCoinChart) : undefined, [pathname]);
   const viewer = useSocialViewer();
   const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;

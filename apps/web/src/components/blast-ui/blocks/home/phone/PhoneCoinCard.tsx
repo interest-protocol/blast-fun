@@ -60,7 +60,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, pinned = 
   return (
     <div className={clsx("lg-cw", styles.card)} ref={wrap}>
       <TradeFlash pop={pop} />
-      <Link aria-description={tradeDescription(pop)} className={clsx(kitSlots.phoneCard, enter === undefined ? "" : clsx(kitSlots.enter, styles.enter))} data-enter={enter} href={coin.href}>
+      <Link destinationSymbol={coin.symbol} aria-description={tradeDescription(pop)} className={clsx(kitSlots.phoneCard, enter === undefined ? "" : clsx(kitSlots.enter, styles.enter))} data-enter={enter} href={coin.href}>
         <CardPicture coin={coin} pop={pop} />
         {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
         <span className={clsx("lg-nm k-name", styles.identity)}>
@@ -111,7 +111,7 @@ function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop |
     <span aria-hidden="true" className={clsx("lg-img", styles.img)} data-tone={coin.tone ?? tileTone(coin.key)}>
       {logo ? (
         // Public metadata can use any HTTPS host; the picture's ratio reserves the size.
-        <CoinMedia alt="" className={styles.logo} data-coin-img="" decoding="async" key={logo} referrerPolicy="no-referrer" src={logo}
+        <CoinMedia alt="" className={styles.logo} data-coin-img="" decoding="async" loading="lazy" key={logo} referrerPolicy="no-referrer" src={logo}
           onError={() => images.fail(logo)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
           ref={(image) => settledImage(image, logo, images.fail)} />
       ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}

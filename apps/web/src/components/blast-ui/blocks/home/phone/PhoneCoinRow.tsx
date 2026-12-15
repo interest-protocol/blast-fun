@@ -122,7 +122,7 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
   return (
     <div className={className} data-enter={enter}>
       <TradeFlash pop={pop} />
-      <Link aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <Link destinationSymbol={coin.symbol} aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="rich" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
@@ -152,7 +152,7 @@ function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProp
   return (
     <div className={className} data-enter={enter}>
       <TradeFlash pop={pop} />
-      <Link aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <Link destinationSymbol={coin.symbol} aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">

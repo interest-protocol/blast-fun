@@ -219,6 +219,14 @@ The optional sale key gives the Blast Feel animation its landing target.
 | `progress-99` | 99 percent | both |
 | `progress-100` | 100 percent | both |
 
+### RouteFeedback
+
+[RouteFeedback.tsx](RouteFeedback.tsx) · examples [RouteFeedback.example.tsx](RouteFeedback.example.tsx) · `/dev/ui#RouteFeedback`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `opening-coin` | Opening a coin from Home | both |
+
 ### Sheet
 
 [Sheet.tsx](Sheet.tsx) · examples [Sheet.example.tsx](Sheet.example.tsx) · `/dev/ui#Sheet`
@@ -801,6 +809,7 @@ Keep an opening refresh out of the plot layout.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-price-refreshing` | Opening price refresh | both |
+| `coin-price-switch` | Switching candle intervals | both |
 | `coin-price-delayed` | Delayed chart price | both |
 | `coin-price-ready` | Current chart price | both |
 

@@ -152,7 +152,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = input.open ?? ownOpen;
   const buys = useQuickBuyState(quickBuys, open);
-  const rowTrades = input.rowTrades === true && portfolio?.wallet_sync?.status === "ready";
+  const rowTrades = input.rowTrades === true && (!portfolio || portfolio.wallet_sync?.status === "ready");
   const { state, coins, holdingsReady, positions, liveMarks, holdingsError, snapshot, readAt } = usePortfolioFigures({
     portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken,
   });
@@ -455,6 +455,16 @@ function useHoldings(input: Readonly<{
   const { token, demand, address, summary, summaryUpdatedAt } = input;
   const client = useAppQueryClient();
   const wanted = Boolean(address) && demand.read && summary !== null;
+  // On a cold trading board overlap the two wallet reads. Keep visibility,
+  // freshness and retries below tied to the verified summary. A cancelled
+  // switch must never warm another wallet via an unscoped key.
+  useEffect(() => {
+    if (!address || !demand.read || summary !== null) return;
+    const scoped = portfolioQuery(token ?? noToken, undefined, true, address);
+    if (client.getQueryState(scoped.queryKey)?.fetchStatus !== "fetching") return;
+    const full = portfolioQuery(token ?? noToken, undefined, false, address);
+    if (client.getQueryState(full.queryKey)?.status === "pending") void client.prefetchQuery({ ...full, retry: false });
+  }, [address, client, demand.read, summary, token]);
   const currentWalletSync = (full: SocialPortfolio | undefined) => {
     const expected = summary?.wallet_sync;
     const received = full?.wallet_sync;
