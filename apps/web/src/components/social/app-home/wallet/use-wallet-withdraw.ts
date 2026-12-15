@@ -7,7 +7,7 @@ import { focusWithdrawField, type WalletCoinMark, type WalletWithdrawRow, type W
 import { resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
-import { cleanAmount, kfmt, nameToLookUp, presetText, rowAria, shortUsd, withdrawForm, withdrawRows, type NameLookup, type WithdrawFailure } from "./wallet-model.ts";
+import { cleanAmount, kfmt, nameToLookUp, presetText, rowAria, shortUsd, withdrawForm, withdrawRows, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
 
 /** How long a typed name.sui rests before it is looked up: one lookup per name, not per key. */
 const NAME_LOOKUP_DELAY_MS = 400;
@@ -75,6 +75,12 @@ function doneView(done: Done, fee: SocialTransferFee, onDone: () => void): Walle
 function listNote(rows: readonly unknown[] | null, held: boolean): string | null {
   if (rows === null || rows.length > 0) return null;
   return held ? "No coin matches. Try the ticker." : "No coins yet. Deposit to start.";
+}
+
+function withdrawButton(form: WithdrawFormView, busy: boolean, preference: WithdrawalPreference) {
+  if (busy || !form.ready || preference.status === "ready") return { label: form.label, off: form.off };
+  if (preference.status === "error") return { label: "Retry settings", off: false };
+  return { label: "Checking settings", off: true };
 }
 
 /**
@@ -161,8 +167,6 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
   const form = withdrawForm({ coin, fee, own, amount, to, lookup, count, sending, failure });
   const busy = count > 0 || sending;
   const max = maxWithdrawAtoms(coin, fee);
-  const checking = form.ready !== null && !busy && preference.status === "pending";
-  const retry = form.ready !== null && !busy && preference.status === "error" ? preference.retry : null;
 
   const fire = async (ready: Ready) => {
     setSending(true);
@@ -247,8 +251,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
     resolved: form.resolved,
     fee,
     line: form.line,
-    label: checking ? "Checking settings" : retry ? "Retry settings" : form.label,
-    off: form.off || checking,
+    ...withdrawButton(form, busy, preference),
     sending,
     counting: count > 0,
     onPress: () => {
@@ -258,7 +261,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
         return;
       }
       if (preference.status !== "ready") {
-        retry?.();
+        if (preference.status === "error") preference.retry();
         return;
       }
       start({ coin, ...form.ready });
