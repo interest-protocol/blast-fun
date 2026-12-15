@@ -125,13 +125,13 @@ function CoinActivityWithSeed({ seed, ...props }: ActivityProps & { seed: CoinSl
 
 /** Accounts include a holder’s cost and thesis. The native snapshot pages individual wallets. */
 function CoinHoldersSlot({ page, market }: Readonly<{ page: CoinPage; market: BrowserMarket | null }>) {
-  const coinType = coinIdentity(page).coinType;
+  const { coinType, memeDecimals } = coinIdentity(page);
   // Still gated on a confirmed launch, as the native snapshot was: an empty read of a coin nobody
   // has confirmed exists would draw "Nobody holds it yet", which is a claim about a coin rather
   // than an answer about its holders.
   if (page.confirmed && coinType) {
     const supply = sectionData(page.coin)?.supply.toString() ?? sectionData(page.curve)?.launch.economics.inputs.currencySupply?.toString() ?? null;
-    return <CoinHoldersTape key={coinType} coinType={coinType} source={market && { launchId: page.launchId, expected: market.expected, supply }} />;
+    return <CoinHoldersTape key={coinType} coinType={coinType} source={market && { launchId: page.launchId, expected: market.expected, supply, decimals: memeDecimals ?? undefined }} />;
   }
   const reason = page.confirmed ? describeReason("coin type unknown") : "neither blast-infra nor the node confirms this launch";
   return (

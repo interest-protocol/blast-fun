@@ -11,17 +11,18 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 
-export type WalletSource = Readonly<{ launchId: string; expected: ExpectedDeployment | null; supply: string | null }>;
+export type WalletSource = Readonly<{ launchId: string; expected: ExpectedDeployment | null; supply: string | null; decimals?: number }>;
 
 async function walletPage(source: WalletSource, coin: string, cursor: string | null, signal: AbortSignal) {
   const deps = browserMarketDependencies(source.expected, (url, init) => fetch(url, {
-    ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+    ...init, signal: init?.signal && typeof AbortSignal.any === "function" ? AbortSignal.any([signal, init.signal]) : init?.signal ?? signal,
   }));
   const result = await readHoldersSnapshot(coin, source.launchId, { cursor, limit: "100" }, deps);
-  if (result.status !== "fresh" || result.data.kind === "refused") throw new Error("Holders unavailable");
+  if (result.status !== "fresh" || result.data.kind === "refused" || result.provenance.lagMs == null) throw new Error("Holders unavailable");
   const { facts, snapshot } = result.data.value;
   if (!facts || snapshot.state !== "complete" || (cursor && facts.nextCursor === cursor)) throw new Error("Incomplete holder snapshot");
-  return { ...facts, checkpoint: snapshot.checkpoint };
+  const as_of = { checkpoint: snapshot.checkpoint, timestamp_ms: snapshot.timestampMs, lag_ms: result.provenance.lagMs };
+  return { ...facts, checkpoint: snapshot.checkpoint, as_of };
 }
 
 // Only expiry needs a render. A ticking wall clock would redraw every loaded row each second.
@@ -36,14 +37,14 @@ export function useWalletPriceFresh(asOf: number | null | undefined) {
 }
 
 // A social row can aggregate several wallets. Never attach identities by matching ranks or balances.
-export function walletPositions(pages: readonly HolderFacts[], market: HomeHoldersPage, supply: string | null, fresh: boolean) {
-  const total = supply ? BigInt(supply) : null;
+export function walletPositions(pages: readonly HolderFacts[], market: HomeHoldersPage | undefined, source: WalletSource, fresh: boolean) {
+  const total = source.supply ? BigInt(source.supply) : null;
   const price = fresh
-    ? exactDecimal(market.price_usd) : null;
+    ? exactDecimal(market?.price_usd) : null;
   const rows = new Map<string, HomeHolderPosition>();
   for (const { address, balance } of pages.flatMap(page => page.holders)) {
     if (rows.has(address)) continue;
-    const quantity = exactAtoms(balance, market.decimals);
+    const quantity = exactAtoms(balance, market?.decimals ?? source.decimals);
     rows.set(address, {
       actor: { type: "address", address, short: shortAddress(address) },
       balance: balance.toString(),

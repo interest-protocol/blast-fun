@@ -26,7 +26,7 @@ function nextPage(page: Awaited<ReturnType<typeof fetchCoinHolders>> | undefined
   return page.next_rank && page.next_rank > current ? page.next_rank : null;
 }
 
-function useAccounts(coinType: string, visible: ReadonlySet<string> | null, listening: boolean, visit: number) {
+function useAccounts(coinType: string, visible: ReadonlySet<string> | null, listening: boolean, visit: number, accounts: boolean) {
   const client = useAppQueryClient();
   const [ranks, setRanks] = useState<Page[]>([0]);
   const top = ranks.at(-1) === "top";
@@ -43,6 +43,8 @@ function useAccounts(coinType: string, visible: ReadonlySet<string> | null, list
     gcTime: 0,
     retry: false,
     refetchInterval: (query: Query<Awaited<ReturnType<typeof fetchCoinHolders>>>) => {
+      // This read also prices native wallets, whose addresses need not match any grouped profile.
+      if (!accounts && query.state.data?.next_rank === undefined) return marketPoll(listening)(query);
       const rows = query.state.data?.holders;
       if (visible && rows?.length && !rows.some(row => visible.has(holderKey(row)))) return false;
       return marketPoll(listening)(query);
@@ -109,19 +111,21 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const setAccounts = (next: boolean) => select(previous => ({ accounts: next, visit: previous.visit + Number(next) }));
   const [visible, observe] = useRowsInView(true);
   const listening = useLiveListening();
-  const ranking = useAccounts(coinType, visible, listening, visit);
+  const ranking = useAccounts(coinType, visible, listening, visit, accounts);
   const legacy = ranking.legacy || (visit > 0 && !ranking.data) ? source : null;
   const showWallets = !!legacy && !accounts;
   const snapshot = useWalletHolders(source ?? null, coinType, showWallets, listening);
   const native = snapshot.data?.pages;
   const fresh = useWalletPriceFresh(showWallets ? ranking.data?.price_as_of_ms : null);
-  const holders = showWallets && native && ranking.data
-    ? walletPositions(native, ranking.data, legacy.supply, fresh)
+  const holders = showWallets && native
+    ? walletPositions(native, ranking.data, legacy, fresh)
     : ranking.data?.holders ?? [];
   const supply = useContext(ChartMarketCapSupply);
   const suiNames = useHolderNames(holders, visible, ranking.isError);
   const mode = legacy ? { accounts, setAccounts, count: native?.at(-1)?.holderCount.toLocaleString("en-US") } : undefined;
   const common = { mode, supply, suiNames, observe };
   if (!showWallets) return { ...common, ...ranking };
-  return { ...common, ...walletPaging(snapshot, holders), data: native && ranking.data && { ...ranking.data, holders } };
+  const page = native?.at(-1);
+  const data = page && { holders, as_of: page.as_of, decimals: ranking.data?.decimals ?? legacy.decimals };
+  return { ...common, ...walletPaging(snapshot, holders), data };
 });

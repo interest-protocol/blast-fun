@@ -140,9 +140,11 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets scroll 
     }
     await route.fulfill({ json: result });
   });
+  let denyAccountRead = false;
   const limits: number[] = [];
   await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.has("holder_wallet"), async route => {
     const url = new URL(route.request().url());
+    if (denyAccountRead) return route.fulfill({ status: 503, json: {} });
     limits.push(Number(url.searchParams.get("limit") ?? HOME_HOLDERS_DEFAULT));
     url.searchParams.delete("after_rank");
     if (frame === "phone") url.searchParams.set("limit", "3");
@@ -187,6 +189,14 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets scroll 
   assert.deepEqual([...new Set(limits)], [50, 100]);
   assert.equal(await holders.getByText("Showing the top 100 holders", { exact: true }).count(), 1);
   assert.equal(await holders.getByText("Show more", { exact: true }).count(), 0);
+  const wallets = holders.getByRole("radio", { name: "Wallets · 279" });
+  await wallets.click();
+  await rows.nth(278).waitFor({ state: "attached" });
+  denyAccountRead = true;
+  await holders.getByRole("radio", { name: "Top accounts" }).click();
+  await retry.waitFor();
+  await wallets.click();
+  await rows.nth(278).waitFor({ state: "attached" });
 });
 
 test("failed holder pagination offers retry at the bottom and keeps the previous ranks", async t => {
