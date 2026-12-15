@@ -2,8 +2,8 @@ import { deploymentIdentity, type DeploymentIdentity } from "@blast/core/lib/con
 import { optionalSecret, requiredSecret } from "@blast/core/lib/config/secret.ts";
 import { trustedUrl } from "@blast/core/lib/config/trusted-origin.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { quotaNamespace } from "@blast/core/lib/redis-namespace.ts";
 import { normalizeSiteOrigin, requiredSiteOrigin } from "@blast/core/lib/site-origin.ts";
-import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.ts";
 import { frontendIngress, type FrontendIngress } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import { backendOrigin } from "@blast/core/modules/backend-api/relay-client.ts";
 
