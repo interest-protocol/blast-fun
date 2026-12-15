@@ -1,5 +1,7 @@
+import { recoverLaunchPayments } from "@blast/server/modules/social/launch/runtime.ts";
 import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import { configuredRedis } from "@blast/core/lib/redis.ts";
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import {
   endPartnerVerifierPool,
   partnerVerifierPool,
@@ -95,6 +97,22 @@ export function startBackend() {
       );
       yield* startHomePublisher("rank", redis, config.namespace, config.homeRankEnabled);
       yield* startHomePublisher("lanes", redis, config.namespace, config.homeLanesEnabled);
+      if (config.runtime.launchPostQuantum) {
+        yield* Effect.sleep("1 minute").pipe(
+          Effect.andThen(
+            Effect.promise(() =>
+              recoverLaunchPayments().catch(() =>
+                observeMetric("social.launch", {
+                  operation: "prepayment_sweep",
+                  outcome: "failed",
+                }),
+              ),
+            ),
+          ),
+          Effect.forever,
+          Effect.forkScoped,
+        );
+      }
       if (launchAssets) {
         const sweep = () =>
           drainRetiredLaunchMedia(
