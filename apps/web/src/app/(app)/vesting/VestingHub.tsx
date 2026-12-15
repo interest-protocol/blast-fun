@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
@@ -29,11 +30,12 @@ const filters = [{ value: "receiving", label: "Receiving" }, { value: "created",
 export function VestingHub({ query, view }: Readonly<{ query: string; view: string }>) {
   const viewer = useSocialViewer();
   const identity = useActiveWallet();
+  const owner = viewer.signedIn && viewer.callsign ? profilePath(viewer.callsign) + "#vesting" : "/vesting?view=mine";
   const mine = !query && ["mine", "receiving", "created", "history"].includes(view);
   const filter = view === "created" || view === "history" ? view : "receiving";
   return <div className={styles.page}>
     <PageHeader title={mine ? "My vestings" : "Explore vestings"} actions={<>
-      <KitButtonLink href={mine ? "/vesting" : "/vesting?view=mine"} size="lg" icon={<LockIcon />}>{mine ? "Explore" : "My vestings"}</KitButtonLink>
+      <KitButtonLink href={mine ? "/vesting" : owner} size="lg" icon={<LockIcon />}>{mine ? "Explore" : "My vestings"}</KitButtonLink>
       <KitButtonLink href="/vesting/new" size="lg" variant="primary" icon={<PlusIcon />} aria-label="Create vesting">Create</KitButtonLink>
     </>} />
     {mine ? <div className={clsx("card", fade.surface, styles.content)}>
