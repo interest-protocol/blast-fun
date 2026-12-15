@@ -87,7 +87,7 @@ function AccountLinks({ profileHref, notificationsHref, unread, onQuickBuySettin
     {onQuickBuySettings ? (
       <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
         <MenuBolt />
-        <span className="t">Quick Buy settings</span>
+        <span className="t">Quick Buy Settings</span>
       </Menu.Item>
     ) : null}
     <MenuLink href={profileHref && profileCallsignOf(profileHref) ? profileHref + "#settings" : SETTINGS_PATH} icon={<SettingsIcon size={20} />} label="Settings" />

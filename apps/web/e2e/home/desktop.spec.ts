@@ -2,6 +2,7 @@
  * The desktop Home (1440 px): one test per control the desktop owner wires. The quote route is answered
  * in the page, so a buy stops at its first request; everything else is the stub's.
  */
+import { openQuickBuySettings } from "../lib/quick-buy-settings.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -22,7 +23,6 @@ const short = (type: string) => type.replace(/^0x0+/, "0x");
 const laneRows = (page: Page, lane: string) => page.locator(".lane-hd", { has: page.getByRole("heading", { name: lane, exact: true }) }).locator("xpath=..").locator(".lr2");
 const corner = (page: Page) => page.getByRole("group", { name: "Sound and links" });
 const cornerSound = (page: Page) => corner(page).getByRole("button", { name: /^Sound, / });
-const presetPill = (page: Page) => page.locator("button[data-header-preset]");
 
 /** Opens a header or toolbar popover; its controls are then found on the page (one popover is open at a time). */
 async function openPopover(page: Page, trigger: Locator, title: string): Promise<Page> {
@@ -255,10 +255,10 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await page.getByRole("radio", { name: "Grid" }).and(page.locator('[aria-checked="true"]')).waitFor();
   await page.locator("body").press("g");
   // The pay coin lives in the ⚡ Preset now: the key flips it without opening it.
-  const preset = await openPopover(page, presetPill(page), "Preset");
+  const preset = await openQuickBuySettings(page);
   await preset.getByRole("radio", { name: /^USDC/ }).and(page.locator('[aria-checked="true"]')).waitFor();
   await page.keyboard.press("Escape");
-  await page.getByRole("heading", { name: "Preset", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).waitFor({ state: "hidden" });
   await page.locator("body").press("w");
   await page.getByRole("tab", { name: "Trending" }).and(page.locator('[aria-selected="true"]')).waitFor();
   await page.locator("body").press("?");
@@ -323,11 +323,11 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
     await page.setViewportSize({ width, height: 900 });
     await assertEventually(() => actions.evaluate((box) => box.getBoundingClientRect().right <= window.innerWidth
       && document.documentElement.scrollWidth <= window.innerWidth), `the header's right side fits at ${width}px`);
-    await assertEventually(async () => await balance.locator("[data-total] small").isVisible()
-      && await balance.locator("svg").isVisible()
+    await assertEventually(async () => await balance.locator("[data-total]").isVisible()
+      && await balance.locator("img").count() === 2
       && await balance.locator(".k-delta").isVisible()
-      && /\d%/.test(await balance.locator(".k-delta").innerText()), `balance, move and drawer icon at ${width}px`);
-    const pop = await openPopover(page, presetPill(page), "Preset");
+      && /\d%/.test(await balance.locator(".k-delta").innerText()), `balance, move and token icons at ${width}px`);
+    const pop = await openQuickBuySettings(page);
     const options = pop.getByRole("radio", { name: /^(SUI|USDC), balance / });
     await assertEventually(async () => await options.count() === 2, "both currency balances");
     const boxes = await options.evaluateAll((buttons) => buttons.map((button) => {
@@ -347,7 +347,7 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
       assert.ok(digits.right <= outer.right && ticker.left >= outer.left, `at ${width}px both values fit inside the option`);
     }
     await page.keyboard.press("Escape");
-    await page.getByRole("heading", { name: "Preset", exact: true }).waitFor({ state: "hidden" });
+    await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).waitFor({ state: "hidden" });
     const docs = corner(page).getByRole("link", { name: "Docs, opens in a new tab" });
     await docs.focus();
     assert.ok(await docs.evaluate((link) => document.activeElement === link), `Docs stays reachable at ${width}px`);
@@ -365,7 +365,8 @@ test("desktop: a huge ⚡ amount keeps the header in the window at the desktop b
     signedIn: true,
     cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amount: "999999999.999999", pay: "sui" })) },
   });
-  await page.getByRole("button", { name: /^Preset: 999999999\.999999 SUI/ }).waitFor();
+  await page.locator('[data-header-balance="ready"]').waitFor();
+  assert.equal(await page.locator("[data-header-preset]").count(), 0);
   await page.setViewportSize({ width: 761, height: 900 });
   const actions = page.locator("[data-header-actions]:has([data-header-money])");
   await assertEventually(() => actions.evaluate((box) => box.getBoundingClientRect().right <= window.innerWidth
@@ -382,14 +383,14 @@ test("desktop: the ⚡ Preset's amount, pay coin and slippage reach the buy requ
     return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
   });
   await home.row("AUG").waitFor();
-  const pop = await openPopover(home.page, presetPill(home.page), "Preset");
+  const pop = await openQuickBuySettings(home.page);
   const slippages = await pop.getByRole("radio", { name: /^Slippage/ }).evaluateAll((radios) => radios.map((radio) => radio.getAttribute("aria-label")));
   assert.deepEqual(slippages, ["Slippage 0.5%", "Slippage 1%", "Slippage 3%", "Slippage 5%"], "the menu stops at the 5% a quote accepts");
   // Slippage first: a preset amount closes the popover.
   await pop.getByRole("radio", { name: "Slippage 3%" }).click();
   // Presets are shares of the pay balance: a quarter of the stub's 140.1 SUI.
   await pop.getByRole("radio", { name: "25% of your SUI, 35.025 SUI" }).click();
-  await pop.getByRole("heading", { name: "Preset", exact: true }).waitFor({ state: "hidden" });
+  await pop.getByRole("heading", { name: "Quick Buy Settings", exact: true }).waitFor({ state: "hidden" });
 
   const buy = home.buyButton("AUG");
   await assertEventually(async () => /35\.025 SUI/.test((await buy.getAttribute("aria-label")) ?? ""), "a 35.025 SUI pill");
@@ -445,7 +446,7 @@ for (const [pay, currency, amount, balance] of [
     await buy.click();
     await page.locator(".k-toast-text").filter({ hasText: `Not enough ${currency}.` }).waitFor();
   }
-  assert.equal(await page.getByRole("heading", { name: "Preset", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).count(), 0);
   assert.deepEqual(tradeRequests, []);
 });
 

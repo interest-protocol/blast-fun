@@ -24,11 +24,11 @@ function coin(over: Partial<Record<string, unknown>> = {}): AppHomeCoin {
 test("wallet pill: the total and today's move in the board's words; hidden stays hidden; unknown stays distinct from zero", () => {
   const ready = (total: number | null, today: number | null) =>
     ({ status: "ready", summary: { total_usd: total, today: today === null ? null : { usd: today * 10, pct: today } } }) as const;
-  assert.equal(phoneWallet(ready(0.001, null), false).value, "<$0.01");
-  assert.deepEqual(phoneWallet(ready(20, 1), false), { value: "$20.00", today: { text: "+1%", dir: "up" } });
-  assert.deepEqual(phoneWallet(ready(14_251.4, 1.24), false), { value: "$14,251", today: { text: "+1.24%", dir: "up" } });
-  assert.deepEqual(phoneWallet(ready(3.42, -1.5), false), { value: "$3.42", today: { text: "−1.5%", dir: "down" } });
-  assert.deepEqual(phoneWallet(ready(50, 0.001), false).today, { text: "0%", dir: "flat" });
+  assert.equal(phoneWallet(ready(0.001, null), false).value, "<$1");
+  assert.deepEqual(phoneWallet(ready(20, 1), false), { value: "$20", today: { text: "+1%", dir: "up" } });
+  assert.deepEqual(phoneWallet(ready(14_251.4, 1.24), false), { value: "$14,251", today: { text: "+1%", dir: "up" } });
+  assert.deepEqual(phoneWallet(ready(3.42, -1.5), false), { value: "$3", today: { text: "−1%", dir: "down" } });
+  assert.deepEqual(phoneWallet(ready(50, 0.001), false).today, { text: "+<1%", dir: "up" });
   assert.deepEqual(phoneWallet(ready(50, null), false).today, null, "today shows only once known");
   assert.deepEqual(phoneWallet({ status: "loading" }, false), { value: null, today: null });
   assert.notEqual(phoneWallet(ready(14_251, 96), true).value, "$14,251", "hidden amounts stay hidden");
@@ -39,14 +39,14 @@ test("the phone keeps the priced balance and only shows a known 24h change", () 
   const partial = { total_usd: null, known_value_usd: 226.77, unpriced_assets: true, today: { usd: -2.29, pct: -1 } } as const;
   const ready = { status: "ready", summary: partial } as const;
   assert.deepEqual(phoneWallet(ready, false),
-    { value: "$227", hasUnpricedAssets: true, today: { text: "−1%", dir: "down" } });
+    { value: "$226", hasUnpricedAssets: true, today: { text: "−1%", dir: "down" } });
   assert.deepEqual(phoneWallet({ status: "ready", summary: { ...partial, today: null } }, false),
-    { value: "$227", hasUnpricedAssets: true, today: null });
+    { value: "$226", hasUnpricedAssets: true, today: null });
   assert.deepEqual(phoneWallet(ready, true), phoneWallet({ status: "loading" }, true));
   assert.deepEqual(phoneWallet({ status: "ready", summary: { total_usd: null, unpriced_assets: true, today: partial.today } }, false),
     { value: null, today: null });
   assert.deepEqual(phoneWallet({ status: "ready", summary: { total_usd: 0, today: null } }, false),
-    { value: "$0.00", today: null });
+    { value: "$0", today: null });
   assert.deepEqual(phoneWallet({ status: "unavailable" }, false), { value: null, today: null });
 });
 

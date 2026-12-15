@@ -90,6 +90,7 @@ import blocksHomeDesktopDesktopHeader from "#web/components/blast-ui/blocks/home
 import blocksHomeDesktopDesktopHotkeys from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.example.tsx";
 import blocksHomeDesktopDesktopLane from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.example.tsx";
 import blocksHomeDesktopDesktopPortfolio from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.example.tsx";
+import blocksHomeDesktopDesktopPreset from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.example.tsx";
 import blocksHomeDesktopDesktopRail from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.example.tsx";
 import blocksHomeDesktopDesktopSearch from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.example.tsx";
 import blocksHomeDesktopDesktopTabs from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.example.tsx";
@@ -235,6 +236,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeDesktopDesktopHotkeys, { component: "DesktopHotkeys", path: "src/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopLane, { component: "DesktopLane", path: "src/components/blast-ui/blocks/home/desktop/DesktopLane.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopPortfolio, { component: "DesktopPortfolio", path: "src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopDesktopPreset, { component: "DesktopPreset", path: "src/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopRail, { component: "DesktopRail", path: "src/components/blast-ui/blocks/home/desktop/DesktopRail.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopSearch, { component: "DesktopSearch", path: "src/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopTabs, { component: "DesktopTabs", path: "src/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx", layer: 3 }),

@@ -15,7 +15,6 @@ type Frame = {
   launch: Box | null;
   balance: Box | null;
   balanceFormat: string;
-  preset: Box | null;
   wallet: Box | null;
   profile: Box | null;
   photo: string | null;
@@ -45,7 +44,6 @@ function recordHeader() {
         launch,
         balance: box("[data-header-balance]"),
         balanceFormat: visible("[data-header-balance]")?.textContent?.replace(/\d/g, "#") ?? "",
-        preset: box("[data-header-preset]"),
         wallet: box("[data-header-wallet]"),
         profile: box("[data-header-profile]"),
         photo: visible("[data-header-profile] img")?.getAttribute("src") ?? null,
@@ -71,7 +69,7 @@ function assertBox(actual: Box | null, expected: Box | null, description: string
   }
 }
 
-// A wider amount grows to the left. The edge beside Preset must stay fixed.
+// A wider amount grows to the left. The edge beside the address must stay fixed.
 function assertBalanceAnchor(actual: Box | null, expected: Box | null) {
   assert.ok(actual && expected);
   assert.equal(actual.y, expected.y);
@@ -86,13 +84,12 @@ function assertStable(frames: Frame[], settled: Frame, { signedInReload = false 
     assertBox(frame.launch, settled.launch, `Launch (${frame.state})`);
     assert.ok(frame.content <= frame.viewport + 1, "the viewport does not overflow");
     if (frame.state === "loading" || frame.state === "signed-in") {
-      if (settled.balance && settled.preset) {
+      if (settled.balance) {
         assertBalanceAnchor(frame.balance, settled.balance);
         assert.ok(frame.balance);
         const previous = balances.get(frame.balanceFormat);
         if (previous) assertBox(frame.balance, previous, "Same balance format");
         else balances.set(frame.balanceFormat, frame.balance);
-        assertBox(frame.preset, settled.preset, `Preset (${frame.state})`);
       }
       assertBox(frame.wallet, settled.wallet, `Wallet (${frame.state})`);
       assertBox(frame.profile, settled.profile, `Profile (${frame.state})`);
@@ -190,14 +187,13 @@ function assertSignedInSlots(frame: "desktop" | "phone", settled: Frame) {
   // Launch is the rail's pink 48 x 40 tile under the helmet; the header row holds the wallet and the account.
   assert.equal(launch.height, 40);
   assert.equal(launch.width, 48);
-  const { balance, preset } = settled;
-  assert.ok(balance && preset);
-  for (const control of [balance, preset, wallet]) {
+  const { balance } = settled;
+  assert.ok(balance);
+  for (const control of [balance, wallet]) {
     assert.equal(control.height, 36);
     assert.equal(control.y, wallet.y);
   }
-  assert.equal(wallet.x - preset.x - preset.width, 8);
-  assert.equal(preset.x - balance.x - balance.width, 8);
+  assert.equal(wallet.x - balance.x - balance.width, 8);
   assert.equal(profile.height, 36);
   assert.equal(profile.width, 36);
   assert.equal(wallet.y, profile.y);
@@ -774,8 +770,6 @@ for (const frame of ["desktop", "phone"] as const) {
             const money = page.locator("[data-header-money]");
             assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
             assertBalanceAnchor(await money.locator('[data-header-balance="loading"]').boundingBox(), before.balance);
-            assertBox(await money.locator('[data-header-preset="loading"]').boundingBox(), before.preset, "Preset verifying");
-            assert.match(await money.locator('[data-header-preset="loading"]').innerText(), /SUI|USDC/);
             await page.locator("body").press("p");
             assert.equal(await page.locator("#pf-sheet, #wal-sheet").count(), 0);
           }

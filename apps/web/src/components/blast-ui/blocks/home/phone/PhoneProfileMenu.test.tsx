@@ -31,7 +31,7 @@ function rows(menu: Element): string[] {
 
 test("the menu carries Notifications, the row the phone header's bell left to it", async () => {
   const { menu, root } = await open({ unread: true });
-  assert.deepEqual(rows(menu), ["Profile", "Leaderboard", "Notifications", "Quick Buy settings", "Settings", "Sound"]);
+  assert.deepEqual(rows(menu), ["Profile", "Leaderboard", "Notifications", "Quick Buy Settings", "Settings", "Sound"]);
   assert.equal(menu.children[4]?.getAttribute("href"), "/@kai#settings");
   const alerts = menu.children[2]!;
   assert.equal(alerts.localName, "a", "it links to the notifications page");
@@ -69,7 +69,7 @@ test("nothing unread leaves the row and the ball plain; no page means no row", a
   await act(async () => read.root.unmount());
 
   const bare = await open({ notificationsHref: undefined });
-  assert.deepEqual(rows(bare.menu), ["Profile", "Leaderboard", "Quick Buy settings", "Settings", "Sound"]);
+  assert.deepEqual(rows(bare.menu), ["Profile", "Leaderboard", "Quick Buy Settings", "Settings", "Sound"]);
   await act(async () => bare.root.unmount());
 });
 
@@ -82,7 +82,7 @@ test("guests can reach Sound without signing in or seeing private links", async 
 
 test("Settings stays reachable before a profile URL exists", async () => {
   const { menu, root } = await open({ profileHref: undefined });
-  assert.deepEqual(rows(menu), ["Leaderboard", "Notifications", "Quick Buy settings", "Settings", "Sound"]);
+  assert.deepEqual(rows(menu), ["Leaderboard", "Notifications", "Quick Buy Settings", "Settings", "Sound"]);
   assert.equal(menu.children[3]?.getAttribute("href"), "/settings");
   await act(async () => root.unmount());
 });

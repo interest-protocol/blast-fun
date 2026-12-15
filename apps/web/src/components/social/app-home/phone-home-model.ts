@@ -9,12 +9,11 @@ import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/cont
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
-import { HIDDEN_AMOUNT, short, shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
+import { shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { portfolioValue, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
+import type { WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
-import type { PhoneWallet } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import type { PhoneTickerBuy, PhoneTickerMover } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
@@ -24,49 +23,10 @@ import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../c
 import type { TradeAction } from "../coins/swap-model";
 import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
 import { PRESETS, presetText } from "./wallet/wallet-model";
-import { portfolioMove } from "./desktop/desktop-home-model";
 import type { HomeCoinView } from "./home-coin-view";
 import type { HomeTickerTrade } from "./use-home-board";
 
-/**
- * Whole dollars from $100 ("$14,251"), cents under it ("$3.42"), and `short` from a million
- * ("$1.2M", "$1.25B").
- *
- * The header pill holds this figure beside the notifications bell on a 320px screen, and written
- * out in full a nine-figure wallet — "$1,284,000,000.75" — is wider than the phone. The pill gives
- * way before the bell does, so the figure would truncate; compact notation means a real wallet
- * never gets near that, and reads at a glance besides.
- *
- * A million, rather than `short`'s own thousand, because the board writes the pill as "$14,251" and
- * those are the sizes people hold. The exact figure stays in the pill's name and the wallet sheet.
- */
-function dollars(usd: number): string {
-  if (usd > 0 && usd < 0.005) return "<$0.01";
-  const size = Math.abs(usd);
-  // `short` takes a magnitude, and both callers pass one, so the sign is carried here rather
-  // than left to it: a negative total printed as a positive one is a wrong money figure.
-  if (size >= 1_000_000) return `${usd < 0 ? "−" : ""}${short(size)}`;
-  const whole = size >= 100;
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(usd);
-}
-
-/**
- * The header's wallet pill for a signed-in reader: the total and today's move. Before the read lands
- * (or with an unpriced holding and no known part) the value stays null. Today's move shows only
- * once known. Hidden amounts stay hidden.
- */
-export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): PhoneWallet {
-  const summary = portfolio.status === "ready" ? portfolio.summary : null;
-  if (hidden) return { value: HIDDEN_AMOUNT, today: null };
-  const total = summary ? portfolioValue(summary) : null;
-  const move = portfolioMove(summary?.today?.pct ?? null);
-  const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
-  return {
-    value: total === null ? null : dollars(total),
-    ...(total !== null && summary?.unpriced_assets ? { hasUnpricedAssets: true } : {}),
-    today: total === null || move === null ? null : { text: `${sign}${move.amount}`, dir: move.dir },
-  };
-}
+export { headerWallet as phoneWallet } from "#web/components/blast-ui/header-figures.ts";
 
 /** The trade's fee as the ticker says it; none when the fill's fee is not known (a DEX trade), so the line is left out. */
 function tickerFee(trade: HomeTickerTrade): string | undefined {

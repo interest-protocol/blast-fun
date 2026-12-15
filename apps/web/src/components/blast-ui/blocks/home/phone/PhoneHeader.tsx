@@ -8,7 +8,7 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useRef, type ReactNode } from "react";
 import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
-import { UNAVAILABLE_AMOUNT_LABEL, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
+import { UNAVAILABLE_NOTE, UNPRICED_NOTE } from "../../../portfolio.ts";
 import { PendingStatus } from "../../../Skeleton.tsx";
 import { HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
@@ -43,7 +43,7 @@ export type PhoneHeaderProps = Readonly<{
 
 /** "Portfolio $14,251, up 1% over 24 hours": the pill's spoken name. */
 function walletLabel(wallet: PhoneWallet): string {
-  if (wallet.value === null) return `${UNAVAILABLE_AMOUNT_LABEL} Open wallet.`;
+  if (wallet.value === null) return `${UNAVAILABLE_NOTE} Open wallet.`;
   const note = wallet.hasUnpricedAssets ? ` ${UNPRICED_NOTE}` : "";
   if (!wallet.today) return `Portfolio ${wallet.value}.${note}`;
   const move = wallet.today.text.replace(/^[+−-]/, "");
@@ -96,7 +96,7 @@ function PendingWallet({ switching }: Readonly<{ switching: boolean }>) {
         <HeaderWalletSkeleton text={preview.label} />
         <PendingStatus label={switching ? "Switching wallets" : "Loading wallet"} />
       </span>
-      <HeaderWalletSkeleton text={preview.balance} />
+      <HeaderWalletSkeleton />
     </>
   );
 }
@@ -110,7 +110,7 @@ function WalletButton({ wallet, walletOpen, onWallet }: Readonly<{
   useFeedbackReveal(wallet.value?.split(".")[0] ?? "", amount);
   return (
     <BoardAction surface="balance" {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} onClick={onWallet}>
-      <span ref={amount} className="mp-v">{wallet.value ?? UNAVAILABLE_USD}{wallet.value === null || wallet.hasUnpricedAssets ? "*" : null}</span>
+      <span ref={amount} className="mp-v">{wallet.value ?? "—"}{wallet.hasUnpricedAssets ? "*" : null}</span>
       {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
     </BoardAction>
   );

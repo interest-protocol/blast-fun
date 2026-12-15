@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { displayPriceCoinSchema, type DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -38,7 +39,7 @@ import type { AccessTokenSource } from "../../viewer-state-client";
 import type { Board } from "../app-home-live";
 import type { LiveFigures, QuickBuy, QuickPay } from "../app-home-model";
 import { cashCoinOf, balanceFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
-import { phoneWallet, type RowBuy } from "../phone-home-model";
+import type { RowBuy } from "../phone-home-model";
 import { quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
 import { useQuickBuyState, type QuickBuys } from "../use-home-controller";
@@ -397,14 +398,15 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
 /** The phone sheet once the read is in. */
 function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined): Portfolio["phone"] {
   if (state.status === "loading") return null;
-  const wallet = phoneWallet(state, hidden);
-  if (state.status === "unavailable") return { total: wallet.value, today: null, activeWallet, balances: [] };
+  const move = figures?.today;
+  const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
+  if (state.status === "unavailable") return { total: hidden ? HIDDEN_AMOUNT : null, today: null, activeWallet, balances: [] };
   return {
     // The sheet shows cents, as the desktop drawer does.
-    total: figures?.total ?? wallet.value,
-    hasUnpricedAssets: wallet.hasUnpricedAssets,
+    total: figures?.total ?? null,
+    hasUnpricedAssets: figures?.hasUnpricedAssets,
     activeWallet,
-    today: wallet.today,
+    today: move && figures?.total ? { text: `${sign}${move.amount}`, dir: move.dir } : null,
     presaleFunds: presaleFundsNote(state, hidden),
     balances: walletBalances(state.summary, coins, hidden),
   };

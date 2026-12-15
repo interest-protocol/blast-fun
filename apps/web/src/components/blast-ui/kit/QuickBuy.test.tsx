@@ -84,6 +84,6 @@ test("a desktop ⚡ describes its Shift line and never falls back to the browser
 test("the visible phone Buy amount matches the preset exactly", () => {
   for (const amount of ["0.019", "0.000000001", "1099", "123456789.123456789"]) {
     const html = renderToStaticMarkup(<QuickBuy form="phone" label={`Quick buy ${amount} SUI of Cat`} amount={amount} />);
-    assert.ok(html.includes(`>Buy ${amount}</span>`));
+    assert.ok(html.includes(`>Buy ${amount} SUI</span>`));
   }
 });
