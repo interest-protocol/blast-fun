@@ -1,5 +1,4 @@
-import type { DeploymentIdentity } from "../config/deployment-identity.ts";
-import { createHash, createHmac } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { MINIMUM_SECRET_LENGTH } from "@blast/core/lib/config/secret.ts";
 
 import { z } from "zod";
@@ -52,15 +51,7 @@ const REDIS_RATE_BUCKETS: ReadonlySet<RateBucket> = new Set([
   ...FIRST_PARTY_READ_BUCKETS,
 ]);
 
-/** Keep existing counters stable while isolating preview branches from production. */
-export function quotaNamespace(
-  base: string | undefined,
-  identity: Pick<DeploymentIdentity, "target" | "branch">,
-): string {
-  return createHash("sha256")
-    .update(JSON.stringify([redisNamespace(base), identity.target, identity.branch]))
-    .digest("hex");
-}
+export { quotaNamespace } from "../redis-namespace.ts";
 
 // Redis owns the clock. Check every window before writing any: rejected calls
 // never spend a daily allowance. Counter keys exclude caps so policy changes

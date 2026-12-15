@@ -279,15 +279,7 @@ function validateRedisUrl(value: string): void {
   }
 }
 
-/** Explicit environment identity prevents preview counters/data from sharing production keys. */
-export function redisNamespace(value: string | undefined): string {
-  if (!z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/).safeParse(value).success) {
-    throw new Error(
-      "BLAST_REDIS_NAMESPACE must identify the network, deployment and environment.",
-    );
-  }
-  return value as string;
-}
+export { redisNamespace } from "./redis-namespace.ts";
 
 export class RedisBusy extends Error {
   override name = "RedisBusy";
