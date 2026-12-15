@@ -311,7 +311,7 @@ export function steadyAxisRange<T extends AxisSpan>(range: T): T {
 }
 
 /** Bars may widen to this px when few: a candle a thumb can find. */
-const FEW_BARS_SPACE = 24;
+const FEW_BARS_SPACE = 44;
 
 /**
  * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane. Many bars fill it, newest

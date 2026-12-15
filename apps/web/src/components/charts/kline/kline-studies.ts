@@ -7,7 +7,7 @@ import { capText, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE } from ".
 export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
 export const BLAST_FLOOR_VOLUME = "blastFloorVolume";
-/** The price axis in USD market cap: the last-price mark and the crosshair read like the headline ($84.2K). */
+/** The price axis in USD market cap: keep enough precision for the last-price mark to agree with nearby ticks. */
 export const BLAST_MARKET_CAP_AXIS = "blastMarketCap";
 /** Per-token USD price with the same precision as the regular price axis. */
 export const BLAST_USD_PRICE_AXIS = "blastUsdPrice";
@@ -122,13 +122,14 @@ export function registerStudies() {
   });
 }
 
+const compactCap = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 4, style: "currency", currency: "USD" });
 let priceAxesRegistered = false;
 
 /** Dollar formats for the last-value tag and crosshair. Market cap ticks get their own precision in createTicks. */
 export function registerPriceAxes() {
   if (priceAxesRegistered) return;
   priceAxesRegistered = true;
-  registerYAxis({ name: BLAST_MARKET_CAP_AXIS, displayValueToText: (value) => (value > 0 ? readableUsd(numberDecimal(value)) : capText(value)) });
+  registerYAxis({ name: BLAST_MARKET_CAP_AXIS, displayValueToText: (value) => value >= 1_000 ? compactCap.format(value) : value > 0 ? readableUsd(numberDecimal(value)) : capText(value) });
   registerYAxis({
     name: BLAST_USD_PRICE_AXIS,
     displayValueToText: (value, precision) => `${value < 0 ? MINUS : ""}$${Math.abs(value).toFixed(precision)}`,

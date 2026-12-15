@@ -124,7 +124,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const tag = useRef(tagAt);
   // High and low marks only where they say something: not on one flat price, not under the current-price tag.
   // They mark the bars in view, where the axis draws them, so they are read from the chart once it lays out.
-  const [marks, setMarks] = useState({ high: false, low: false });
+  const [marks, setMarks] = useState({ high: false, low: false, whole: true });
   const readMarks = useEffectEvent(() => {
     const current = chart.current;
     if (!current) return;
@@ -137,7 +137,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const height = current.getSize("candle_pane", "yAxis")?.height;
     if (height && height !== pricePane) setPricePane(height);
     const next = priceMarks(visible, tag.current, y, height ?? 0);
-    setMarks((shown) => shown.high === next.high && shown.low === next.low ? shown : next);
+    const whole = realFrom <= 0 && realTo >= current.getDataList().length;
+    setMarks(shown => shown.high === next.high && shown.low === next.low && shown.whole === whole ? shown : { ...next, whole });
   });
   // The library lays out in microtasks after a change; the next frame is after all of them.
   const marksFrame = useRef(0);
@@ -298,8 +299,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // Suspense can dispose and recreate the canvas without restarting passive effects.
   // Attach its axes, indicators and overlays in the same layout phase as init.
   useLayoutEffect(() => {
-    chart.current?.setStyles({ candle: { priceMark: { last: { show: latestAvailable }, high: { show: marks.high }, low: { show: marks.low } } } });
-  }, [latestAvailable, marks.high, marks.low, theme]);
+    // Auto width measures the raw number, not the formatted tag. Reserve space for "$888.88".
+    chart.current?.setStyles({ yAxis: { size: marketCap ? 64 : "auto" }, candle: { priceMark: { last: { show: latestAvailable }, high: { show: marks.high }, low: { show: marks.low } } } });
+  }, [latestAvailable, marks.high, marks.low, theme, marketCap]);
 
   useChartVolume(chart, host, layout, theme);
 
@@ -309,7 +311,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
   // The presale chart shows the readout only on inspection and keeps its original margins.
   // Clear the 8 px inset, 24 px OHLC line and the high marker above the wick.
-  const readoutSpace = coinTrades === null ? 48 : 12;
+  const showReadout = coinTrades === null;
+  const readoutSpace = showReadout ? 48 : 12;
   const traderRoom = people.length > 0 ? bubbleHeadroom(BUBBLE_SIZE) : 0;
   const axisGap = useEffectEvent(() => {
     // Manual bounds already include the margins from the axis the gesture began on.
@@ -333,13 +336,16 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         built.height = bounding.height;
         built.covered = covered.join();
         const texts = marketCap ? capTickLabels(defaultTicks.map((tick) => Number(tick.value))) : null;
-        // The current-price tag covers the axis label beside it: that label steps aside, its grid line stays.
+        // On a phone the readout can extend across the axis. Keep the grid under it, without a second label.
+        if (mobile && showReadout) defaultTicks.forEach((tick, index) => {
+          if (tick.coord < 34) covered.push(index);
+        });
         return blankTicks(texts ? defaultTicks.map((tick, index) => ({ ...tick, text: texts[index]! })) : defaultTicks, covered);
       },
     });
     axis.current = built;
     built.build();
-  }, [priceHeight, floor, marketCap, axisName, interval, view]);
+  }, [priceHeight, floor, marketCap, axisName, interval, view, mobile, showReadout]);
   useLayoutEffect(() => {
     const current = chart.current;
     if (!current) return;
@@ -401,7 +407,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   return (
     <div className={styles.chart} data-kline-chart="">
       <BubbleStage>
-        <Readout latestAvailable={coinTrades === null && latestAvailable} bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
+        <Readout whole={marks.whole} latestAvailable={coinTrades === null && latestAvailable} bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
@@ -464,8 +470,8 @@ function barAt(chart: Chart, x: number): number | null {
  * the viewer's zone, open, high, low, close, the change from the bar before, and its volume.
  * It floats, so showing it never moves the page; the region stays so keyboard steps are heard.
  */
-function Readout({ latestAvailable, bars, hovered, interval, precision, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
-  latestAvailable: boolean; bars: readonly Bar[]; hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
+function Readout({ whole, latestAvailable, bars, hovered, interval, precision, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
+  whole: boolean; latestAvailable: boolean; bars: readonly Bar[]; hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
   /** Read out each change, while the keyboard steps through the bars. */
   spoken: boolean;
 }>) {
@@ -475,10 +481,12 @@ function Readout({ latestAvailable, bars, hovered, interval, precision, marketCa
   const bar = at === null && !latestAvailable ? undefined : bars[index];
   const dateTime = useMemo(() => readoutDate(interval), [interval]);
   const context = at === null ? earlierCandles(bars, contextFrom) : null;
+  const summary = whole && at === null && interval !== "1s" && bars.length > 1 && (bar?.volume ?? 0) > 0;
   // The live region stays while the card comes and goes, so a screen reader hears each step.
   return <div className={styles.readoutRegion} aria-live={spoken ? "polite" : "off"}>
     {context}
-    {!context && bar && <p className={styles.readout} data-kline-readout={at === null ? undefined : ""} data-latest-bar={at === null || undefined} data-no-trades={bar.volume === 0 || undefined}>
+    {!context && summary && <HistoryReadout bars={bars} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} />}
+    {!context && !summary && bar && <p className={styles.readout} data-kline-readout={at === null ? undefined : ""} data-latest-bar={at === null || undefined} data-no-trades={bar.volume === 0 || undefined}>
       <span className={styles.readoutLine}>
         <span className={styles.readoutTime}>
           <time dateTime={new Date(bar.timestamp).toISOString()}>{dateTime.format(bar.timestamp)}</time>
@@ -490,6 +498,21 @@ function Readout({ latestAvailable, bars, hovered, interval, precision, marketCa
       <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
     </p>}
   </div>;
+}
+
+/** When the whole page fits, report the move in view. Inspection still reads one candle. */
+function HistoryReadout({ bars, precision, marketCap, dollar, quoteSymbol }: Readonly<{
+  bars: readonly Bar[]; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
+}>) {
+  const values = [Math.min(...bars.map(bar => bar.low)), Math.max(...bars.map(bar => bar.high)), bars.at(-1)!.close];
+  const caps = marketCap ? capLabels(values, 3) : null;
+  return <p className={styles.readout} data-latest-bar="" data-history-range="">
+    {["Low", "High", "Last"].map((label, index) => <span key={label}>
+      <span className={styles.rangeLabel}>{label}</span>{" "}
+      {caps ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={values[index]!} precision={precision} prefix={dollar ? "$" : ""} />}
+    </span>)}
+    <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
+  </p>;
 }
 
 /** Historical volume stays available on inspection without reading as current activity. */

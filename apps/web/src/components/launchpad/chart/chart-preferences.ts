@@ -124,8 +124,9 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
     window.history.replaceState(listOriginHistoryState(), "", url);
     return next;
   }
-  // A link is explicit for this coin. A saved interval is a starting point for its activity.
-  const chosen = typeof window !== "undefined" && linkedInterval(window.location.search) !== undefined;
+  // Legacy pools restore one fixed interval. Native Launch adapts its saved starting point.
+  const chosen = (typeof window !== "undefined" && linkedInterval(window.location.search) !== undefined)
+    || (!live && linkedInterval(saved ?? "") !== undefined);
   return { controls, ready, commit, chosen, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
 }
 

@@ -1,13 +1,14 @@
 "use client";
 
 import { ChartTouchInspection, useChartInspection } from "#web/components/charts/kline/chart-inspection.ts";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
 import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, sparseVenue, type ChartCandlePage, type ChartControls } from "./chart-model";
-import { burstInterval, overviewInterval } from "./chart-overview.ts";
+import { useChartOverview } from "./use-chart-overview.ts";
+import { burstInterval } from "./chart-overview.ts";
 import { contextImproves } from "./chart-context.ts";
 import { ContextRetry, openingHistory, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
 import styles from "./Chart.module.css";
@@ -78,27 +79,11 @@ export function CoinChart({
   const pendingRange = useRef<ChartControls | null>(null);
   const densityChecked = useRef(false);
   const [contextRetry] = useState(() => new ContextRetry());
-  const host = useRef<HTMLDivElement>(null);
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
-  const [overview, setOverview] = useState<ChartControls | null>(null);
-  const opening = useRef<{ times: number[]; model: ChartControls } | null>(null);
-  const refit = useCallback(() => {
-    const width = host.current?.clientWidth;
-    if (!width || !opening.current || inspectedRef.current) return;
-    const { times, model } = opening.current;
-    const interval = overviewInterval(times, model.interval, width);
-    setOverview(previous => previous?.interval === interval ? previous : { range: "all", interval });
-  }, [inspectedRef]);
-  useEffect(() => {
-    if (!host.current || !compact || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => refit());
-    observer.observe(host.current);
-    return () => observer.disconnect();
-  }, [compact, refit]);
+  const { host, overview, fit, clear } = useChartOverview(inspectedRef);
 
   const change = (choice: ChartControls) => {
-    opening.current = null;
-    setOverview(null);
+    clear();
     entryRange.picked();
     contextRetry.cancel();
     pendingRange.current = null;
@@ -115,8 +100,7 @@ export function CoinChart({
   const fitOverview = (sections: readonly Section<ChartCandlePage>[], model: ChartControls) => {
     const history = openingHistory(sections);
     if (!history) return;
-    opening.current = { times: history.times, model };
-    refit();
+    fit(history.times, model);
     if (!history.fresh) return;
     densityChecked.current = true;
     // Still fit to this viewport, but never probe the same opening history twice.

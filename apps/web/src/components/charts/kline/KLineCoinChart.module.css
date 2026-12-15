@@ -58,7 +58,7 @@
   .readout[data-latest-bar] .readoutPrices { flex-wrap: nowrap; gap: .375rem; }
   .readout[data-latest-bar] .readoutPrices > [data-side] { display: none; }
 }
-.readout abbr { color: var(--muted); font-weight: 600; text-decoration: none; }
+.rangeLabel, .readout abbr { color: var(--muted); font-weight: 600; text-decoration: none; }
 .readoutTime { display: inline-flex; align-items: center; gap: .375rem; color: var(--ink); font-weight: 600; }
 .readoutTag {
   padding: 0 .375rem;

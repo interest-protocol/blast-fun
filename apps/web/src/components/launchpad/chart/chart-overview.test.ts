@@ -42,3 +42,9 @@ test("a phone keeps the five-minute swings of a six-hour session when they fit",
   assert.equal(overviewInterval(session, "5m", 374), "5m");
   assert.equal(overviewInterval(session, "5m", 304), "15m");
 });
+
+test("a dense opening burst cannot fall off the plot when the next interval has few bars", () => {
+  const minutes = Array.from({ length: 92 }, (_, index) => index * 60_000);
+  assert.equal(overviewInterval(minutes, "1m", 542), "5m");
+  assert.equal(overviewInterval(minutes, "1m", 450), "1m");
+});
