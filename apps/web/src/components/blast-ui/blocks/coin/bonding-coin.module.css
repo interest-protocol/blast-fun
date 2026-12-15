@@ -1025,6 +1025,21 @@
   }
   .page[data-coin-page] .headerPrice .quote { display: grid; grid-template-columns: auto auto; align-items: baseline; }
   .page[data-coin-page] .headerPrice .quote strong { font-size: 1.625rem; }
+  /* The full pool label beside a price can leave less room than the coin icon. */
+  .page[data-coin-page] .headerPrice .quote:has(.quoteLabel:not([data-cap-label])) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: end;
+    align-content: center;
+    row-gap: 0;
+  }
+  .page[data-coin-page] .headerPrice .quoteLabel:not([data-cap-label]) {
+    font-size: .75rem;
+    line-height: 1rem;
+    font-weight: 500;
+  }
+  .page[data-coin-page] .headerPrice .marketPrice:has(.quoteLabel:not([data-cap-label])) > [data-chart-last-trade] {
+    grid-column: 1 / -1;
+  }
   .page[data-coin-page] .headerPrice .quote .priceChange { grid-column: 1 / -1; }
   .page[data-coin-page] .headerPrice .marketPrice > [data-chart-last-trade] { gap: .25rem; flex-wrap: wrap; }
   .page[data-coin-page] .headerPrice .marketPrice > [data-chart-last-trade] > span:first-child:not([data-solid-activity]) {
@@ -1085,6 +1100,9 @@
   .page[data-coin-page] .terminalHeader .coinName[data-has-symbol] .coinNameText { display: none; }
   .page[data-coin-page] .terminalHeader .mobileCoinSymbol { display: inline; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice { max-inline-size: 8rem; }
+  .page[data-coin-page] .headerPrice .quote:has(.quoteLabel:not([data-cap-label])) strong {
+    font-size: 1.375rem;
+  }
 }
 
 .positionSlot { display: contents; }
