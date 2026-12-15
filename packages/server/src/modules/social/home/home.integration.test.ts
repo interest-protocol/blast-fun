@@ -1291,6 +1291,28 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     } });
     assert.deepEqual([covered.coins[1]?.dex_volume?.usd, covered.coins[1]?.dex_volume?.usd_complete], ["0", true]);
 
+    const faith = INDEXED_POOL_COINS.find((coin) => coin.symbol === "FAITH")!;
+    const faithVolume = async (window = "24h") => {
+      const byId = await ok<HomeCoinsByIds>(await coins(`${trackedIds}&presale=${encodeURIComponent(faith.coinType)}&window=${window}`), "home-coins-page");
+      return byId.coins.find((coin) => coin.coin_type === faith.coinType)?.dex_volume;
+    };
+    assert.equal(await faithVolume(), undefined, "older shared coverage does not count for FAITH");
+    await admin.query(`CREATE TABLE blast_infra_fixture.dex_swap_volume_coin_coverage
+      (coin_type text PRIMARY KEY, checkpoint bigint NOT NULL, started_at_ms bigint NOT NULL);
+    CREATE VIEW chain_read_v1.dex_swap_volume_coin_coverage AS SELECT * FROM blast_infra_fixture.dex_swap_volume_coin_coverage;
+    GRANT SELECT ON chain_read_v1.dex_swap_volume_coin_coverage TO blast_replica, blast_web`);
+    assert.equal(await faithVolume(), undefined, "the current writer has yet to reach the coin");
+    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume_coin_coverage VALUES ($1, $2, $3)", [faith.coinType, marketCheckpoint, now - 2 * HOUR]);
+    await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1,'cetus',$2,$3,'31')`, [faith.coinType, now, marketCheckpoint]);
+    assert.deepEqual(await faithVolume(), { usd: "31", usd_complete: false, venues: {
+      cetus: { usd: "31", usd_complete: false }, bluefin: { usd: null, usd_complete: false },
+    } });
+    assert.deepEqual(await faithVolume("1h"), { usd: "31", usd_complete: true, venues: {
+      cetus: { usd: "31", usd_complete: true }, bluefin: { usd: "0", usd_complete: true },
+    } });
+    await admin.query("DELETE FROM blast_infra_fixture.dex_swap_volume WHERE coin_type=$1", [faith.coinType]);
+    await admin.query("DROP VIEW chain_read_v1.dex_swap_volume_coin_coverage");
+
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume SET trade_side = CASE WHEN venue = 'cetus' THEN 'buy' ELSE 'sell' END WHERE coin_type = $1", [one.coinType]);
     const coveredRank = await shadow();
     const dexOrbit = coveredRank.rows.find(row => row.key === P.orbit);
