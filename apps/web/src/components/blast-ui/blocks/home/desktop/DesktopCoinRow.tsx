@@ -92,7 +92,7 @@ function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
     </>
   );
   return (
-    <>
+    <span className={styles.options}>
       <span className={styles.links}>{links}</span>
       <KitPopover>
         <KitPopoverTrigger aria-label={label} className={clsx(kitSlots.rowControl, styles.more)}><DotsIcon /></KitPopoverTrigger>
@@ -100,7 +100,7 @@ function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
           <div className={styles.actions}>{links}</div>
         </KitPopoverPanel>
       </KitPopover>
-    </>
+    </span>
   );
 }
 
@@ -124,9 +124,9 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
       <span className={clsx("k-row-main", styles.main)}>
         <span className={clsx("lr2-l1", styles.line)}>
           <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
+          {coin.hot ? <HotTag form="desktop" /> : null}
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
           <RowLinks coin={coin} />
-          {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
         <CoinMeta lead={progressLead(lane === "graduating", coin.progress, coin.activity?.firstBuy)}
           pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />

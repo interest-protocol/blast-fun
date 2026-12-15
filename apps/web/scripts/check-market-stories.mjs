@@ -125,7 +125,8 @@ async function checkGraduatedRows(page) {
     for (const geometry of rows) {
       assert.deepEqual(geometry, [72, 17, 38, 38], width + 'px: ticker, holders and volume must align');
     }
-    assert.ok(await joey.locator('.lr-spark').isVisible(), 'Keep the chart at ' + width);
+    const chart = await joey.locator('.lr-spark').boundingBox();
+    assert.equal(chart.width, width === 512 ? 64 : width === 401 ? 40 : 32, 'Chart width at ' + width);
     if (width === 401) {
       await joey.getByRole('link', {name:'JOEY on Telegram'}).waitFor();
       await joey.hover();
@@ -149,6 +150,8 @@ async function checkLongRows(page) {
   await page.evaluate(() => document.fonts.ready);
   const rows = await page.locator('.k-qb').all();
   assert.ok(rows.length > 1);
+  const long = page.locator('[data-t="UNSTOPPABLEMEMECOIN"]');
+  assert.ok(await long.getByRole('button', { name: /Links for/ }).isVisible(), 'Fold links before shortening the symbol');
   for (const row of rows) {
     assert.equal((await row.boundingBox()).height, 72);
     await row.hover();

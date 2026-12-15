@@ -21,7 +21,7 @@
 /* Keep the same two baselines, even when a coin has no secondary figures yet.
    The chart yields space first, down to 40px or 32px in a narrow lane. */
 [data-blast-ui] .row:global(.lr2) { block-size: 4.5rem; padding-block: .25rem; }
-[data-blast-ui] .row:global(.lr2) > .main {
+[data-blast-ui] .row:global(.lr2) > .main:global(.k-row-main) {
   container: coin-details / inline-size;
   flex: 1 1 10rem;
   block-size: 2.5rem;
@@ -32,13 +32,22 @@
 }
 @container (width < 23rem) {
   [data-blast-ui] .row:global(.lr2) { gap: .25rem; padding-inline: .5rem; }
-  [data-blast-ui] .row > :global(.lr-spark) { min-width: 2rem; }
+  [data-blast-ui] .row:global(.lr2) > :global(.lr-spark) { min-width: 2rem; }
 }
 
 [data-blast-ui] .row .line {
   flex-wrap: nowrap;
   block-size: 1.375rem;
   line-height: 1.25rem;
+}
+
+/* Give the ticker its natural width and reserve one control. Query only the
+   space left for links, so folding them never changes the measured width. */
+.options {
+  container: row-links / inline-size;
+  display: flex;
+  align-items: center;
+  flex: 1 0 1.375rem;
 }
 
 .links {
@@ -53,16 +62,33 @@
 
 [data-blast-ui] .line .more { display: none; }
 
-/* Leave a single link inline. Base UI inserts focus guards before the open
-   trigger, so match across siblings to keep its anchor and focus target. */
-@container coin-details (width < 10rem) {
+/* Each link needs a 22px hit box. The focus guards around an open trigger
+   are siblings too, so the trigger need not immediately follow the links. */
+@container row-links (width < 5.5rem) {
+  .links:has(> :nth-child(4)) { display: none; }
+  [data-blast-ui] .links:has(> :nth-child(4)) ~ .more { display: inline-flex; }
+}
+@container row-links (width < 4.125rem) {
   .links:has(> :nth-child(3)) { display: none; }
   [data-blast-ui] .links:has(> :nth-child(3)) ~ .more { display: inline-flex; }
 }
-
-@container coin-details (width < 8.25rem) {
+@container row-links (width < 2.75rem) {
   .links:has(> :nth-child(2)) { display: none; }
   [data-blast-ui] .links:has(> :nth-child(2)) ~ .more { display: inline-flex; }
+}
+
+@media (pointer: coarse) {
+  [data-blast-ui] .row:global(.lr2) > .main:global(.k-row-main) { block-size: 3.875rem; }
+  [data-blast-ui] .row .line { block-size: 44px; }
+  .options { flex-basis: 44px; }
+  .links { display: none; }
+  [data-blast-ui] .line .more {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+  }
+  [data-blast-ui] .line .more::after { content: none; }
 }
 
 @container coin-details (width < 12rem) {
