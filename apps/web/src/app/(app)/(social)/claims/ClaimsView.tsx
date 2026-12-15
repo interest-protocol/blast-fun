@@ -75,6 +75,15 @@ function HolderRewards({ data, nowMs }: Readonly<{ data: ClaimsViewData; nowMs: 
     </ClaimsSection>;
 }
 
+function CreatorIncome({ data, claims }: Readonly<{ data: ClaimsViewData; claims: ReturnType<typeof useToastedClaims> }>) {
+  const earnings = data.creatorEarnings;
+  if (!earnings) return null;
+  const count = earnings.status === "ready" && !earnings.more ? earnings.earnings.length + earnings.vestings.length : undefined;
+  return <ClaimsSection fold={data.mode === "ready"} title="Creator earnings" count={count}>
+    <CreatorEarnings read={earnings} claims={claims} hidden={data.hidden} />
+  </ClaimsSection>;
+}
+
 function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims> }>) {
   const wallets = launchWalletsOf(data);
   const organize = data.mode === "ready";
@@ -82,7 +91,6 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
     return <EmptyState icon={<WalletIcon />} action={data.mode === "no-account" ? <ContinueSetup /> : null} title={data.mode === "visitor" ? "Sign in to see your claims" : "Finish setting up your account"} />;
   }
   const launches = wallets === null || wallets.length > 0;
-  const earnings = data.creatorEarnings;
   return <div className={styles.claims}>
     {launches || data.creatorAccount ? <LaunchRewards foldFees={organize} addresses={wallets} active={data.mode === "ready"} hidden={data.hidden} claims={claims} claimWallet={data.claimWallet ?? null} creatorAccount={data.creatorAccount} creatorWallet={data.creatorWallet} /> : null}
     <ClaimsVesting claims={claims} data={data} nowMs={nowMs} organize={organize} />
@@ -90,9 +98,7 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
       <ClaimsLoadError message={data.scheduleMessage} retry={data.retrySchedules} title="Couldn’t load your schedules" />
     ) : <ReceivedSchedules hasSchedule={data.vesting?.has_schedule === true} hidden={data.hidden} nowMs={nowMs} scope={data.scheduleScope} />}
     <HolderRewards data={data} nowMs={nowMs} />
-    {earnings ? <ClaimsSection fold={organize} title="Creator earnings" count={earnings.status === "ready" && !earnings.more ? earnings.earnings.length + earnings.vestings.length : undefined}>
-      <CreatorEarnings read={earnings} claims={claims} hidden={data.hidden} />
-    </ClaimsSection> : null}
+    <CreatorIncome data={data} claims={claims} />
     {launches ? (
       <ClaimsSection fold={organize} title="Your launches" heading="pf-launches">
         <LaunchesBody data={data} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, type InfiniteData, type UseInfiniteQueryResult } from "@tanstack/react-query";
 import type { CreatorInbox } from "@blast/core/web/contracts/creator-claims.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -40,6 +40,10 @@ export function useCreatorInbox(accountId: string | null, enabled: boolean, fore
   if (peek.isError) return { status: "failed", retry: () => void peek.refetch() };
   const commitment = peek.data.account_commitment;
   if (!check) return { status: "ready", commitment };
+  return assignedClaims(commitment, query);
+}
+
+function assignedClaims(commitment: string | null, query: UseInfiniteQueryResult<InfiniteData<CreatorInbox>>): CreatorAccountRead {
   const refresh = () => void query.refetch({ cancelRefetch: false });
   const failed = query.isError && !query.isFetchNextPageError;
   const pages = failed ? [] : query.data?.pages ?? [];

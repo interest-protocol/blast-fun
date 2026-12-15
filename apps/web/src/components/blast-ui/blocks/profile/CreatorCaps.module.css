@@ -1,4 +1,4 @@
-.row, .coin { display: flex; align-items: center; gap: .625rem; min-width: 0; }
+.row, .coin { display: flex; align-items: center; gap: .5rem; min-width: 0; }
 .row { justify-content: space-between; padding-top: .75rem; }
 .row > :last-child:not(.coin) { flex-shrink: 0; }
 .coin { min-height: 2.75rem; color: var(--ink); }

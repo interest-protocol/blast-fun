@@ -17,7 +17,7 @@ import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.t
 import { HeaderProfilePreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { useListTraversal } from "#web/components/blast-ui/list-restoration.ts";
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
-import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
+import { shellViewerOf, type ShellViewer } from "#web/components/blast-ui/shell-viewer.ts";
 import { PORTFOLIO_LOADING } from "#web/components/blast-ui/portfolio.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
@@ -148,6 +148,11 @@ function useSocialHeader({
   };
 }
 
+function CreatorAlerts({ viewer, enabled }: Readonly<{ viewer: ShellViewer | null; enabled: boolean }>) {
+  if (!enabled || !viewer?.callsign || !viewer.accountId) return null;
+  return <CreatorCapAlerts accountId={viewer.accountId} callsign={viewer.callsign} />;
+}
+
 function SocialShellContent({
   banner,
   initialSession = null,
@@ -201,7 +206,7 @@ function SocialShellContent({
     {accountId ? <VestingAlerts /> : null}
     <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={watchlistViewerKey}>
     <FeedOverlaysProvider value={overlays}>
-    {accountId && shellViewer?.callsign && claim.claimPath ? <CreatorCapAlerts accountId={accountId} callsign={shellViewer.callsign} /> : null}
+    <CreatorAlerts viewer={shellViewer} enabled={Boolean(claim.claimPath)} />
     <HeldBalanceProvider>
     <HeaderProfilePreview value={previewAvatar}>
     <HeaderExtrasProvider>

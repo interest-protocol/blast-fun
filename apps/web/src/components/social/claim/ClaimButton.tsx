@@ -58,18 +58,9 @@ function rewardButtonClass(small: boolean, quiet: boolean) {
   return quiet ? actionClasses.wideQuiet : actionClasses.widePrimary;
 }
 
-function ClaimAction({
-  claims,
-  target,
-  label,
-  ariaLabel,
-  describedBy,
-  small = false,
-  quiet = false,
-  leadingIcon,
-  disabled = false,
-  view,
-}: Omit<ClaimButtonProps, "keepVisible"> & Readonly<{ view: ClaimView }>) {
+type ClaimActionProps = Omit<ClaimButtonProps, "keepVisible"> & Readonly<{ view: ClaimView }>;
+
+function claimControl({ view, target, label, ariaLabel, describedBy, disabled = false, claims }: ClaimActionProps) {
   const busy = view.state === "claiming";
   const done = view.state === "done";
   const blocked = disabled || done;
@@ -84,6 +75,12 @@ function ClaimAction({
     disabled: blocked,
     onClick: () => { if (!inactive) claims.run(target); },
   };
+  return { busy, done, inactive, progress, progressLabel, action };
+}
+
+function ClaimAction(props: ClaimActionProps) {
+  const { target, label, small = false, quiet = false, leadingIcon, view } = props;
+  const { busy, done, inactive, progress, progressLabel, action } = claimControl(props);
   return (
     <>
       {target.kind === "claim_creator_caps" ? (

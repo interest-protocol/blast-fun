@@ -5,9 +5,9 @@ import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { profileCallsignOf, showProfileSection } from "#web/components/blast-ui/nav.ts";
 import { useClaimsController } from "../claim/use-claims";
 import { walletIdentityScope } from "../queries";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { creatorCapsHref, creatorCapsNotice } from "#web/components/blast-ui/blocks/profile/CreatorCaps.tsx";
+import { creatorCapsHref, creatorCapsNotice } from "#web/components/blast-ui/blocks/profile/creator-caps.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -17,7 +17,16 @@ import { claimPathSupports } from "../claim/claims";
 import { useShellClaimPath } from "../feed-ui/shell-bridge";
 import { useActiveWallet } from "../use-active-wallet";
 import { useCreatorInbox } from "../claim/use-creator-inbox";
-import { readAccountCreatorClaimsPage, readWalletCreatorClaimsPage } from "../launch-rewards/launch-rewards-client";
+import type { PendingCreatorClaim } from "#web/modules/launchpad-contract/browser-rewards.ts";
+import { readAccountCreatorClaimsPage, readWalletCreatorClaimsPage, type RewardsPage } from "../launch-rewards/launch-rewards-client";
+
+function currentClaims(query: UseQueryResult<RewardsPage<PendingCreatorClaim>>) {
+  return query.isSuccess && !query.isFetching && query.data.kind === "rows" ? query.data.rows : [];
+}
+
+function assignedClaims(account: ReturnType<typeof useCreatorInbox>) {
+  return account.status === "ready" ? account.assigned?.state.rows ?? [] : [];
+}
 
 /** A single reminder opens the full, paginated list. Never infer ownership from a launch or linked wallet. */
 export function useCreatorCapNotices(accountId: string | null, inbox: boolean) {
@@ -50,10 +59,12 @@ export function useCreatorCapNotices(accountId: string | null, inbox: boolean) {
   }, client);
   const scope = JSON.stringify([accountId, walletIdentityScope(viewer), wallet]);
   if (!active || identity.isError || identity.isPending) return { coins: [], scope, setup: false };
-  const rows = [...(wallet ? [byWallet] : []), ...(commitment ? [byAccount] : [])].flatMap(query =>
-    query.isSuccess && !query.isFetching && query.data.kind === "rows" ? query.data.rows : []);
-  const assigned = account.status === "ready" ? account.assigned?.state.rows ?? [] : [];
-  const coins = [...new Map([...rows, ...assigned].map(row => [row.launchId, row])).values()]
+  const rows = [
+    ...(wallet ? currentClaims(byWallet) : []),
+    ...(commitment ? currentClaims(byAccount) : []),
+    ...assignedClaims(account),
+  ];
+  const coins = [...new Map(rows.map(row => [row.launchId, row])).values()]
     .filter(row => claims.view("creator-caps:" + row.launchId).state !== "done");
   return { coins, scope, setup: !wallet };
 }

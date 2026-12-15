@@ -4,20 +4,8 @@ import type { ReactNode } from "react";
 import { CoinMark } from "../../CoinMark.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
-import { profilePath } from "../../nav.ts";
+import { creatorCapsHref, creatorCapsNotice, type CapCoin as Coin } from "./creator-caps.ts";
 import styles from "./CreatorCaps.module.css";
-
-type Coin = Readonly<{ launchId: string; symbol: string | null; iconUrl: string | null; coin: string }>;
-
-export function creatorCapsHref(callsign: string) {
-  return profilePath(callsign) + "#claims";
-}
-
-export function creatorCapsNotice(coins: readonly Coin[], setup = false) {
-  if (setup) return "Set up your wallet for creator caps";
-  const symbol = coins[0]?.symbol;
-  return coins.length === 1 && symbol ? `${symbol} creator caps ready` : "Creator caps ready";
-}
 
 export function CreatorCapsNotice({ callsign, coins, setup }: Readonly<{ callsign: string; coins: readonly Coin[]; setup?: boolean }>) {
   const first = coins[0];
