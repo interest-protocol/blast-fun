@@ -340,7 +340,7 @@ function Pairing({ depositsEnabled, offlineAutoAllowed }: Readonly<{ depositsEna
         : last);
     }, Math.max(0, review.expiresAtMs - Date.now()));
     return () => clearTimeout(timer);
-  }, [review]);
+  }, [review, setState]);
 
   function openBuy() {
     const userId = runtime?.user?.id;
