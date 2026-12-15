@@ -43,3 +43,7 @@
   font-size: .875rem;
   font-weight: 600;
 }
+
+@media (max-width: 760px) {
+  .destination { inset-block-start: calc(env(safe-area-inset-top, 0px) + 4rem); }
+}

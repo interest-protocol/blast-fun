@@ -182,13 +182,6 @@
 .plotStage { position: relative; min-inline-size: 0; }
 .plotNotices { display: grid; gap: inherit; }
 .plotNotices:empty { display: none; }
-.intervalStatus {
-  position: absolute;
-  inset-block-start: .5rem;
-  inset-inline-start: .5rem;
-  z-index: 2;
-  pointer-events: none;
-}
 .alertSlot:not(:empty) { padding-block-start: .25rem; }
 .alertCard {
   display: flex;
@@ -203,6 +196,16 @@
   box-shadow: var(--sh-pop);
   color: var(--ink-2);
   pointer-events: auto;
+}
+
+.alertCard.intervalStatus {
+  box-sizing: border-box;
+  max-inline-size: calc(100% - 1rem);
+  position: absolute;
+  inset-block-start: .5rem;
+  inset-inline-start: .5rem;
+  z-index: 2;
+  pointer-events: none;
 }
 
 .source {
