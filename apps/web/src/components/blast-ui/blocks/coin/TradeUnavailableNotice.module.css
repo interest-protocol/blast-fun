@@ -1,0 +1,23 @@
+.notice {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.caution {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--lp-caution);
+  font-weight: 600;
+}
+
+.icon {
+  align-self: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
