@@ -710,7 +710,7 @@
 .tapeRow .rank { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tapeRow .holderCopy { flex: none; margin-inline-start: -.25rem; }
 .tapeRow .who button:not(.walletTags) > span:first-child { order: 1; flex: none; color: var(--ink-2); }
-.tapeRow .who { container: holder-identity / inline-size; min-inline-size: 0; display: flex; align-items: center; gap: .5rem; }
+.tapeRow .who { min-inline-size: 0; display: flex; align-items: center; gap: .5rem; }
 /* Keep long figures inside their columns. */
 .tapeRow .num { font-variant-numeric: tabular-nums; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tapeRow .second { color: var(--ink-2); }
@@ -1581,11 +1581,15 @@
 @container (44rem < width <= 51rem) {
   .holdersTape:is([data-columns="plain"], .tapeBones) .holderGrid {
     grid-template-columns: 2.75rem 17rem minmax(0, 1fr) 4rem 5rem;
+    --smart-label: inline-flex;
+    --smart-icon: none;
   }
 }
 @container (width > 51rem) {
   .holdersTape:is([data-columns], .tapeBones) .holderGrid {
     grid-template-columns: 2.75rem 18rem minmax(0, 1fr) 4rem 5rem var(--t-holder-metrics,);
+    --smart-label: inline-flex;
+    --smart-icon: none;
   }
 }
 @container (max-width: 46rem) {
@@ -1618,7 +1622,7 @@
   .holderGrid .walletTags > :not(:first-child) { display: none; }
   .holderGrid .walletTags:active { opacity: .72; }
   /* A ranking with no entry or return column needs only one line throughout. */
-  .holdersTape[data-columns="plain"] .holderGrid.tapeRow { min-block-size: 3.5rem; }
+  .holdersTape[data-columns="plain"] .holderGrid.tapeRow { min-block-size: 4rem; }
   .holdersTape[data-columns="plain"] .cWho { block-size: 3rem; padding-block-end: 0; }
   .holdersTape[data-columns="plain"] :is(.cRank, .explorer) { margin-block-end: 0; }
   .holdersTape[data-columns="plain"] .mobilePosition button > span { grid-template-rows: auto; gap: 0; }

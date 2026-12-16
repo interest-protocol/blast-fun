@@ -53,7 +53,7 @@ function coversAllWallets(pages: readonly Snapshot[]) {
   return BigInt(rows.size) === end.holderCount && [...rows.values()].reduce((sum, balance) => sum + balance, 0n) === end.heldSupply;
 }
 
-export function indexedDevBalance(address: string, pages: readonly Snapshot[], accounts?: Pick<HomeHoldersPage, "holders" | "as_of">): Sample | undefined {
+export function indexedDevBalance(address: string, pages: readonly Snapshot[], accounts?: RankingPage["data"]): Sample | undefined {
   const first = pages[0];
   const account = accounts && devAccountBalance(address, accounts.holders);
   const newest = Math.max(0, ...pages.map(p => p.as_of.timestamp_ms));
@@ -97,15 +97,35 @@ export function pricedPosition(row: HomeHolderPosition, fresh: boolean) {
   return fresh ? row : { ...row, value_usd: null, pnl_usd: null, pnl_multiple: null };
 }
 
-type RankingPage = { data?: Pick<HomeHoldersPage, "holders" | "price_as_of_ms">; dataUpdatedAt: number };
+type RankingPage = {
+  data?: Pick<HomeHoldersPage, "holders" | "price_as_of_ms"> & { as_of: { timestamp_ms: number } };
+  dataUpdatedAt: number;
+  isError?: boolean;
+};
+
+function publicPosition(row: HomeHolderPosition, current: boolean) {
+  if (current || !row.holder_wallet) return row;
+  const safe = { ...row };
+  delete safe.holder_wallet;
+  return safe;
+}
+
+export function launcherPage(pages: readonly RankingPage[], rows: readonly HomeHolderPosition[], address?: string) {
+  if (!address) return;
+  const balance = devAccountBalance(address, rows);
+  if (balance === undefined) return;
+  const matches = pages.flatMap(({ data, isError }) => data && !isError && devAccountBalance(address, data.holders) === balance ? [data] : []);
+  return matches.sort((a, b) => b.as_of.timestamp_ms - a.as_of.timestamp_ms)[0];
+}
 
 export function currentAccountRows(pages: readonly RankingPage[], now: number) {
-  return mergeHolderPages(pages.map(({ data, dataUpdatedAt }) => {
+  return mergeHolderPages(pages.map(({ data, dataUpdatedAt, isError }) => {
+    const current = !isError && currentWalletRead(data?.as_of.timestamp_ms, now, PORTFOLIO_PRICE_MAX_AGE_MS);
     const at = data?.price_as_of_ms;
     const fresh = currentWalletRead(at, now, PORTFOLIO_PRICE_MAX_AGE_MS);
     return {
       dataUpdatedAt,
-      data: data && { holders: data.holders.map(row => pricedPosition(row, fresh)) },
+      data: data && { holders: data.holders.map(row => pricedPosition(publicPosition(row, current), fresh)) },
     };
   }));
 }

@@ -10,7 +10,7 @@ import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { useQueries, useQuery, type Query } from "@tanstack/react-query";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
-import { holderKey, currentAccountRows } from "./holder-pages.ts";
+import { holderKey, currentAccountRows, launcherPage } from "./holder-pages.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -78,13 +78,15 @@ function useAccounts(coinType: string, visible: ReadonlySet<string> | null, list
   const failed = active.find(page => page.isError);
   // A page outside the viewport stops polling. Expire its quote independently.
   const now = useBoundaryClock(clock => {
-    const expiries = active.flatMap(({ data }) => data?.price_as_of_ms ? [data.price_as_of_ms + PORTFOLIO_PRICE_MAX_AGE_MS] : []);
+    const times = active.flatMap(({ data }) => data ? [data.price_as_of_ms, data.as_of.timestamp_ms] : []);
+    const expiries = times.map(time => (time ?? 0) + PORTFOLIO_PRICE_MAX_AGE_MS);
     const next = expiries.filter(at => at > clock);
     return next.length ? Math.min(...next) : null;
   }, Math.max(...active.map(page => page.dataUpdatedAt)));
   return {
     data: first.data && { ...first.data, holders: currentAccountRows(active, now) },
     legacy,
+    pages: active,
     accountPage: singleAccountPage(active),
     accountCount: accountCount(first.data?.holders.length, top && !!last.data),
     isPending: first.isPending, isError: !!failed,
@@ -231,7 +233,8 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const inView = !!visible?.size;
   const theses = useHolderTheses(source?.launchId, inView);
   const tags = useHolderTags(source, inView);
-  const dev = useDevHolding(source, coinType, inView, snapshot, ranking.accountPage);
+  const launcher = launcherPage(ranking.pages, ranking.data?.holders ?? [], source?.dev?.address);
+  const dev = useDevHolding(source, coinType, inView, snapshot, launcher);
   const common = { symbol: source?.symbol, dev, tags, mode, supply, suiNames, observe, theses };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);

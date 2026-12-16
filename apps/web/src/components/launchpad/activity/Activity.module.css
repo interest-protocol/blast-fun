@@ -326,7 +326,18 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
 .tradeWallet .traderCopy { justify-self: start; text-align: start; color: inherit; flex-direction: row-reverse; }
 .traderCopy > span:last-child { min-inline-size: 0; }
 .traderCopy > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tradeBadges { display: inline-flex; flex: none; }
+.tradeBadges {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  min-block-size: 2.75rem;
+  cursor: pointer;
+}
+.tradeBadges:focus-visible { outline: .125rem solid var(--focus-color); border-radius: var(--rd-s); }
 .tradeBadges .walletIcons { margin: 0; }
 .tradeIdentity svg { inline-size: 1rem; block-size: 1rem; }
 .walletLabel {
@@ -503,11 +514,11 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   }
 }
 @container coin-activity (width < 24rem) {
-  .tradeWallet .tradeBadges { display: none; }
-}
-@container coin-activity (width < 21rem) {
+  .tradeWallet .tradeBadges { display: inline-flex; min-inline-size: 2rem; }
   .tradeWallet { grid-column: 1 / 3; }
   .tradeIdentity :is(.traderFace, .defaultAvatar) { display: none; }
-  .tradeViewport[data-market-table] .tradeWallet .traderCopy { font-size: .875rem; }
   .tradeSummary .tradeValue { grid-column: 1 / 5; }
+}
+@container coin-activity (width < 21rem) {
+  .tradeViewport[data-market-table] .tradeWallet .traderCopy { font-size: .875rem; }
 }

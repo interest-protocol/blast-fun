@@ -47,7 +47,7 @@ function useLastVerifiedAt(key: string, at: number) {
 
 export function useDevHolding(
   source: WalletSource | null | undefined, coin: string, visible: boolean,
-  snapshot: ReturnType<typeof useWalletHolders>, accounts?: HomeHoldersPage,
+  snapshot: ReturnType<typeof useWalletHolders>, accounts?: Parameters<typeof indexedDevBalance>[2],
 ) {
   const dev = source?.dev;
   const node = dev?.node;
