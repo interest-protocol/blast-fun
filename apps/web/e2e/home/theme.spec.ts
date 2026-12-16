@@ -226,7 +226,7 @@ async function textOnGlass(item: Locator) {
 }
 
 for (const theme of ["dark", "light"] as const) {
-  test("desktop " + theme + ": a focused or hovered menu row shows on the glass, and a sheet stays an opaque card", async (t) => {
+  test("desktop " + theme + ": menu rows stay visible and feedback matches Hotkeys", async (t) => {
     const { page, row } = await openHome(t, { theme, frame: "desktop", signedIn: true, reducedMotion: true });
     await row("MOON").waitFor();
     await page.getByRole("button", { name: /^Account, active wallet:/ }).click();
@@ -267,14 +267,25 @@ for (const theme of ["dark", "light"] as const) {
 
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
-    await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Send feedback" }).click();
-    const sheet = page.getByRole("dialog", { name: "Send feedback" });
-    await sheet.waitFor();
-    const card = await sheet.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { fill: style.backgroundColor, backdrop: style.backdropFilter };
-    });
-    assert.equal(card.backdrop, "none", "the sheet adds no blur over the blurred scrim");
-    assert.match(card.fill, /^rgb\(/, "the sheet is an opaque card");
+    const rail = page.getByRole("navigation", { name: "Primary" });
+    await rail.getByRole("button", { name: "Hotkeys" }).click();
+    const hotkeys = page.getByRole("dialog", { name: "Hotkeys" });
+    await settled(hotkeys);
+    const reference = await glassOf(hotkeys);
+    assert.ok(reference);
+    const width = await hotkeys.evaluate((element) => element.clientWidth);
+    await page.keyboard.press("Escape");
+    await hotkeys.waitFor({ state: "hidden" });
+
+    await rail.getByRole("button", { name: "Send feedback" }).click();
+    const feedback = page.getByRole("dialog", { name: "Send feedback" });
+    await settled(feedback);
+    assert.deepEqual(await glassOf(feedback), reference);
+    assert.equal(await feedback.evaluate((element) => element.clientWidth), width);
+    await page.emulateMedia({ contrast: "more" });
+    await settled(feedback);
+    const solid = await glassOf(feedback);
+    assert.equal(solid?.backdrop, "none");
+    assert.match(solid?.background ?? "", /^rgb\(/);
   });
 }

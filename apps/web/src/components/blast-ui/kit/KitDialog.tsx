@@ -7,18 +7,9 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
+import { dialogClasses, hiddenWhile } from "./dialog-parts.ts";
 import { BackIcon, CloseIcon } from "./icons-overlay.tsx";
 import scrimStyles from "./overlay-scrim.module.css";
-
-/**
- * kit.css fades and scales `.k-dialog` and fades `.k-scrim` by
- * `aria-hidden="true"`. Base UI renders the first frame as `starting` and
- * keeps the parts mounted while `ending`, so marking both phases hidden plays
- * the board's entry and exit.
- */
-function hiddenWhile(state: Readonly<{ transitionStatus?: string }>) {
-  return state.transitionStatus === "starting" || state.transitionStatus === "ending" ? true : undefined;
-}
 
 /** A desktop modal (Swap, Wallet): focus-trapped, closes on the scrim and Escape. Takes Base UI `Dialog.Root` props. */
 export const KitDialog = Dialog.Root;
@@ -55,7 +46,7 @@ export function KitDialogPopup({ wide = false, solid = false, strongBackdrop = f
       />
       <Dialog.Popup
         {...popup}
-        className={clsx("k-glass-thick", solid && "is-solid", "k-dialog", wide && "wide", className)}
+        className={dialogClasses({ solid, wide, className })}
         data-kit=""
         render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
       >

@@ -149,7 +149,7 @@ function isEditable(target: EventTarget | null): target is HTMLElement {
 
 /** Whether a modal layer (a later section's sheet) is open; shortcuts then stay quiet. */
 function dialogOpen(): boolean {
-  return document.querySelector('dialog[open], [aria-modal="true"]') !== null;
+  return document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"][data-open]') !== null;
 }
 
 export function AppShell({ renderAvatar, ...props }: AppShellProps) {
