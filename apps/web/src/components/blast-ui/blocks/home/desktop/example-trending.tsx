@@ -6,6 +6,7 @@ import { useState } from "react";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
+import controls from "../../../kit/Toolbar.module.css";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
 import { FollowingChip } from "../FollowingChip.tsx";
 import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "./DesktopTrending.tsx";
@@ -24,13 +25,14 @@ export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiti
   rows?: readonly DesktopTrendingRow[];
   liquidity?: boolean;
   waiting?: boolean;
-  /** Home's controls row over the table: 1h/24h and the Following chip. */
+  /** Home's controls row over the table: the timeframe and the Following chip. */
   following?: Readonly<{ on: boolean; signedOut?: boolean }>;
   /** The empty Following list's line, in place of the table. */
   empty?: string;
 }>) {
-  const [frame, setFrame] = useState<"1h" | "24h">("1h");
+  const [frame, setFrame] = useState("1h");
   const [on, setOn] = useState(following?.on ?? false);
+  const timeframe = on ? (frame === "6h" || frame === "24h" ? "24h" : "1h") : frame;
   const [sort, setSort] = useState<TrendingColumn | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const figure = (entry: DesktopTrendingRow): number => {
@@ -47,7 +49,11 @@ export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiti
       <KitDefs />
       {following ? (
         <div className="tr-ctl">
-          <Seg aria-label="Timeframe" fit items={[{ value: "1h", label: "1h" }, { value: "24h", label: "24h" }]} onValueChange={setFrame} size="sm" value={frame} />
+          <Seg aria-label="Timeframe" className={controls.homeSwitch} fit
+            items={["1m", "5m", "1h", "6h", "24h"].map((value) => ({
+              value, label: value, disabled: on && value !== "1h" && value !== "24h",
+            }))}
+            onValueChange={setFrame} value={timeframe} />
           <FollowingChip on={on} onPress={() => setOn((now) => !now)} signedOut={following.signedOut} />
         </div>
       ) : null}

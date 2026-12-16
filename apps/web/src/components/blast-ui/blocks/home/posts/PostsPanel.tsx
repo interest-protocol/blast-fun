@@ -10,6 +10,7 @@ import { EmptyState } from "../../../EmptyState.tsx";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
+import controls from "../../../kit/Toolbar.module.css";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
@@ -72,8 +73,8 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   ) : null;
   const list = <PostList {...props} grid={grid} />;
   const sort = props.onSort ? (
-    <SegTabs aria-label="Sort posts" className={kitSlots.postSort} items={SORTS} onValueChange={props.onSort}
-      size="sm" value={props.sort ?? "latest"} />
+    <SegTabs aria-label="Sort posts" className={clsx(kitSlots.postSort, controls.homeSwitch)} items={SORTS} onValueChange={props.onSort}
+      value={props.sort ?? "latest"} />
   ) : null;
   const more = props.more && posts.length ? (
     props.onLoadOlder ? <KitButton block onClick={props.onLoadOlder} variant="text">Load older posts</KitButton>

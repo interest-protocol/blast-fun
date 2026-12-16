@@ -11,6 +11,7 @@ import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/c
 import { HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import controls from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { FollowingChip } from "#web/components/blast-ui/blocks/home/FollowingChip.tsx";
@@ -375,7 +376,7 @@ export function TrendingPanel({ following, signedOut, onFollowing, onWindow, onA
   const unavailable = new Set<TrendingWindow>(following ? FOLLOWING_UNAVAILABLE : []);
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
-      <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={shown}
+      <Seg aria-label="Timeframe" className={controls.homeSwitch} fit onValueChange={onWindow} value={shown}
         items={TRENDING_WINDOWS.map((frame) => {
           const off = unavailable.has(frame);
           return { value: frame, label: frame, "aria-label": off ? `${SPOKEN_WINDOW[frame]}, not with Following` : SPOKEN_WINDOW[frame], disabled: off };
