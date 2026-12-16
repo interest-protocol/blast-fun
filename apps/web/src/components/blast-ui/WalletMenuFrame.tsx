@@ -66,11 +66,11 @@ export function WalletMenuFrame({ state, header = false, action }: Readonly<{ st
             <span className={walletStyles.label}>{label}</span>
           </DisclosureButton>} />
       )}>
-      <AccountIdentity viewer={{ accountId: "kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: null, verified: state !== "wallet-only" }} />
+      <AccountIdentity viewer={{ accountId: "kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: null, verified: state !== "wallet-only" && state !== "x-only" }} />
       <BlastMenuRadioGroup value={active}>
         {rows.map((row: FixtureRow) => (
           <AccountRow key={row.value} value={row.value} name={row.name} address={row.address} home
-            xHandle={row.value === "privy" ? "kai_on_x" : null} receiveAddress={row.value === "privy" ? X_WALLET : row.address} pending={pendingValue !== null}
+            xHandle={row.value === "privy" && state !== "x-only" ? "kai_on_x" : null} receiveAddress={row.value === "privy" ? X_WALLET : row.address} pending={pendingValue !== null}
             pendingValue={pendingValue} onChoose={nothing} onDisconnect={row.disconnect ? nothing : undefined}
             disconnectSlot={rows.some((each: FixtureRow) => each.disconnect)} knownSuiName={row.suiName ?? null} />
         ))}
