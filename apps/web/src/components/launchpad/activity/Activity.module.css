@@ -265,7 +265,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 @media (hover: hover) and (pointer: fine) {
-  .tradeViewport[data-market-table] .tradeRow:has(.tradeSummary[aria-expanded="false"]:hover) { background: var(--control-hover); }
+  .tradeViewport[data-market-table] .tradeRow:has(.tradeSummary[aria-expanded="false"]:hover) { background: var(--row-hover); }
 }
 .tradeCounts { display: none; }
 .pageMarker { block-size: 1px; }
@@ -317,6 +317,9 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   justify-self: start;
   max-inline-size: 100%;
 }
+/* Let empty space in the identity column open the trade under it. */
+.tradeIdentity { pointer-events: none; }
+.tradeIdentity :is(a, button) { pointer-events: auto; }
 .tradeIdentity .traderFace { flex: none; }
 @container (min-width: 33rem) { .tradeIdentity { justify-self: stretch; } }
 .tradeWallet { display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: start; align-items: center; min-inline-size: 0; gap: .25rem; }
@@ -354,7 +357,7 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: .5rem .25rem;
-  padding: .5rem 0 1rem;
+  padding: var(--disclosure-gap) 0 1rem;
   font-size: .8125rem;
   font-variant-numeric: tabular-nums;
 }
@@ -373,7 +376,7 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
 .execution > div:nth-child(2) { text-align: center; }
 .execution > div:last-child { text-align: end; }
 @container (max-width: 33rem) {
-  .receipt { grid-template-columns: minmax(0, 1fr); padding: 0 0 .5rem; }
+  .receipt { grid-template-columns: minmax(0, 1fr); padding: var(--disclosure-gap) 0 .5rem; }
   .execution { grid-area: 1 / 1; grid-template-columns: minmax(0, 1fr); gap: 0; }
   .execution > div { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-block-size: 2.75rem; }
   .execution dt { flex: none; }

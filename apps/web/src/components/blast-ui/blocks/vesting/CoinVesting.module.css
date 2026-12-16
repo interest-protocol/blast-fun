@@ -1,4 +1,4 @@
-.jump.jump { padding: 0; height: auto; }
+.jump.jump { padding: 0 var(--row-inset); height: auto; }
 .strip {
   display: flex; align-items: center; gap: .75rem; width: 100%; padding: .5rem 0;
   background: transparent;

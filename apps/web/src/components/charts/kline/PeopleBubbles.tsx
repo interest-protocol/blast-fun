@@ -11,6 +11,7 @@ import type { BaseUIEvent } from "@base-ui/react/types";
 import { memo, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import type { SignalStore } from "./signal-store.ts";
 import { DevSignals, type DevEvents } from "#web/components/blast-ui/blocks/coin/DevSignals.tsx";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { SellReturn } from "#web/components/blast-ui/SellReturn.tsx";
@@ -129,9 +130,10 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
  * The chart shares activity and identity reads with the tape. Launch charts keep up to 200 recent
  * creator trades visible even when the wider Traders overlay is off.
  */
-export function PeopleBubbles({ chart, people, signals = NO_EVENTS, interval, allVenues, subscribePriceRange, topInset = 0 }: Readonly<{
+export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS, interval, allVenues, subscribePriceRange, topInset = 0 }: Readonly<{
   chart: RefObject<Chart | null>;
   people: readonly Person[];
+  signalStore?: SignalStore;
   signals?: DevEvents;
   interval?: CandleInterval;
   allVenues: boolean;
@@ -145,7 +147,7 @@ export function PeopleBubbles({ chart, people, signals = NO_EVENTS, interval, al
   const ownProfile = useMemo(() => callsign === undefined ? null : { callsign, avatarUrl: avatarUrl ?? null }, [callsign, avatarUrl]);
   const layer = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
-  const { bubbles, size, pins } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange, signals, interval);
+  const { bubbles, size, pins } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange, signals, interval, signalStore);
 
   const profile = useCallback((person: Person) => {
     if (allVenues && person.address !== null) return null;
@@ -185,7 +187,7 @@ function useSeenTraderProfiles(enabled: boolean): ReadonlyMap<string, SeenProfil
  * resizes, gets new bars, or has its price axis dragged (KLineCharts reports no
  * action for that, so a drag over the plot counts).
  */
-function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void, signals: DevEvents, interval?: CandleInterval) {
+function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void, signals: DevEvents, interval?: CandleInterval, signalStore?: SignalStore) {
   const [layout, setLayout] = useState<{ bubbles: readonly Bubble[]; size: number; pins: { x: number; vest: boolean }[] }>({ bubbles: [], size: 20, pins: [] });
   const latest = useRef({ people, topInset, signals, interval });
   const schedule = useRef<() => void>(() => {});
@@ -205,6 +207,10 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       // Never snap a non-trade event across a compressed gap.
       const pinMap = new Map<number, boolean>();
       const visible = visibleSpans(target);
+      // Reserve the signal footprint just like a wick when stacking wallet buttons.
+      for (const { x, y } of signalStore?.getSnapshot() ?? []) {
+        for (const offset of [-12, 0, 12]) visible.push({ x: x + offset, top: y - 12, bottom: y + 12 });
+      }
       if (interval && signals.length) {
         const { realFrom, realTo } = target.getVisibleRange();
         const bars = target.getDataList().slice(Math.max(0, realFrom - 1), Math.max(0, realTo + 1));
@@ -234,6 +240,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
     };
     schedule.current = request;
     const unsubscribePriceRange = subscribePriceRange(request);
+    const unsubscribeSignals = signalStore?.subscribe(request);
     const actions = ["onVisibleRangeChange", "onZoom", "onScroll", "onPaneDrag"] as const;
     const resize = new ResizeObserver(request);
     const stage = layer.current?.parentElement;
@@ -257,13 +264,14 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       cancelAnimationFrame(frame);
       resize.disconnect();
       unsubscribePriceRange();
+      unsubscribeSignals?.();
       stage?.removeEventListener("pointerdown", press);
       stage?.removeEventListener("dblclick", request);
       release();
       for (const action of actions) current?.unsubscribeAction(action, request);
       schedule.current = () => {};
     };
-  }, [chart, layer, subscribePriceRange]);
+  }, [chart, layer, subscribePriceRange, signalStore]);
   useEffect(() => {
     latest.current = { people, topInset, signals, interval };
     // Wait a frame so the chart has drawn the new bars and axis first.

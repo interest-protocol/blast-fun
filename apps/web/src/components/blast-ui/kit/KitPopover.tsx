@@ -68,12 +68,12 @@ export const KitPopover = Popover.Root;
 /** Renders a `<button>`; pass `render` to use a kit button as the trigger. */
 export const KitPopoverTrigger = Popover.Trigger;
 
-/** Short text anchored to a value. Let Base UI flip and shift at screen edges. */
-export function KitPopoverNote({ children }: Readonly<{ children: string }>) {
+/** Anchor a short note to a value. Rich content needs its own accessible name. */
+export function KitPopoverNote({ children, label }: Readonly<{ children: string; label?: never } | { children: ReactNode; label: string }>) {
   return (
     <PopoverSurface
       positioner={{ side: "top", align: "end", sideOffset: 8, collisionPadding: 16, className: styles.layer }}
-      popup={{ "aria-label": children, className: styles.note }}
+      popup={{ "aria-label": label ?? children, className: styles.note }}
     >
       {children}
     </PopoverSurface>

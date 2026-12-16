@@ -1056,6 +1056,19 @@ The market cap stays in USD.
 | `coin-currency` | Price in USD or SUI | both |
 | `coin-no-rate` | USD unavailable | both |
 
+### SignalGlyph
+
+[blocks/coin/SignalGlyph.tsx](blocks/coin/SignalGlyph.tsx) · examples [blocks/coin/SignalGlyph.example.tsx](blocks/coin/SignalGlyph.example.tsx) · `/dev/ui#blocks/coin/SignalGlyph`
+
+One key for the switch, its plotted fills and the inspection panel.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-signals-dev` | Creator buy and sell | both |
+| `coin-signals-smart` | Smart Money buy and sell | both |
+| `coin-signals-top` | Top trader buy and sell | both |
+| `coin-signals-large` | Large buy and sell | both |
+
 ### TradeLevelSettings
 
 [blocks/coin/TradeLevelSettings.tsx](blocks/coin/TradeLevelSettings.tsx) · examples [blocks/coin/TradeLevelSettings.example.tsx](blocks/coin/TradeLevelSettings.example.tsx) · `/dev/ui#blocks/coin/TradeLevelSettings`
@@ -1088,6 +1101,14 @@ Trade averages and markers in the Traders popover and phone sheet.
 | `coin-traders-retry` | Recover and show empty ranking | both |
 | `coin-buyers-missing` | Unavailable buyer share | both |
 | `coin-buyers` | New to Blast | both |
+
+### TraderSignals
+
+[blocks/coin/TraderSignals.tsx](blocks/coin/TraderSignals.tsx) · examples [blocks/coin/TraderSignals.example.tsx](blocks/coin/TraderSignals.example.tsx) · `/dev/ui#blocks/coin/TraderSignals`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-signals-inspect` | Inspect overlapping groups and opposite trades | both |
 
 ### BuyLifetime
 

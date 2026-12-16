@@ -1,5 +1,5 @@
 import type { CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { paintMarks, spacedMarks, traderMarks } from "./trader-marks.ts";
+import { positionSignals, traderMarks, type SignalMark } from "./trader-marks.ts";
 import { registerIndicator } from "klinecharts";
 import type { TradeLevel } from "./trade-levels.ts";
 
@@ -8,6 +8,8 @@ export type LevelStudy = Readonly<{
   levels: readonly TradeLevel[];
   interval: CandleInterval;
   floor: number;
+  top: number;
+  publish: (marks: SignalMark[]) => void;
   colors: Readonly<{ up: string; down: string; card: string; ink: string; family: string }>;
 }>;
 
@@ -86,9 +88,9 @@ export function registerLevelStudy() {
     calc: () => [],
     createTooltipDataSource: () => ({ name: "", calcParamsText: "", features: [], legends: [] }),
     draw: ({ chart, ctx, indicator, bounding, xAxis, yAxis }) => {
-      const { levels, interval, floor, colors } = indicator.extendData;
+      const { levels, interval, floor, top, publish, colors } = indicator.extendData;
       const bottom = bounding.height - floor;
-      if (bottom <= 0) return true;
+      if (bottom <= 0) { publish([]); return true; }
       const labels = levelLabels(levels, value => yAxis.convertToPixel(value), bottom);
       const bars = chart.getDataList();
       const { realFrom, realTo } = chart.getVisibleRange();
@@ -101,11 +103,12 @@ export function registerLevelStudy() {
         if ((bar.volume ?? 0) > 0) positions.set(bar.timestamp, x);
         visible.push({ x, high: yAxis.convertToPixel(bar.high), low: yAxis.convertToPixel(bar.low) });
       }
-      const marks = traderMarks(levels, interval, positions, price => yAxis.convertToPixel(price), bottom, bounding.width);
+      const fills = traderMarks(levels, interval, positions, price => yAxis.convertToPixel(price), bottom, bounding.width);
       ctx.save();
       paintLines(ctx, labels, bounding.width, colors);
       const compact = bounding.width < 460;
-      paintMarks(ctx, spacedMarks(marks, compact ? 14 : 24), colors);
+      const marks = positionSignals(fills, visible, top, bottom, bounding.width);
+      publish(marks);
       ctx.font = "600 12px " + colors.family;
       ctx.textBaseline = "middle";
       let budget = compact ? 2 : 6;
@@ -116,7 +119,7 @@ export function registerLevelStudy() {
         const text = prefix + " " + side + "  " + label;
         const width = Math.ceil(ctx.measureText(text).width) + 14;
         const blocked = visible.filter(bar => bar.high <= center + 12 && bar.low >= center - 12)
-          .map(bar => bar.x).concat(marks.filter(mark => Math.abs(mark.y - center) < 20).map(mark => mark.x))
+          .map(bar => bar.x).concat(marks.filter(mark => Math.abs(mark.y - center) < 24).flatMap(mark => [mark.x - 10, mark.x, mark.x + 10]))
           .sort((a, b) => a - b);
         const left = labelStart(bounding.width, width, blocked, padding);
         const end = left + width;

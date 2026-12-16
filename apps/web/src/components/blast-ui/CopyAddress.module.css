@@ -18,8 +18,8 @@
 .control.inline {
   --control-height: 2rem;
   --control-pad-block: .25rem;
-  --control-pad-start: .5rem;
-  --control-pad-end: .5rem;
+  --control-pad-start: var(--row-inset);
+  --control-pad-end: var(--row-inset);
   --control-surface: transparent;
   --control-shadow: none;
   --control-gap: 0.25rem;
@@ -27,16 +27,16 @@
   text-align: start;
   border-radius: var(--rd-m) !important;
   margin-inline: -.25rem;
-  transition: background-color 140ms ease-out;
+  transition: background-color var(--t1) var(--ease-std);
   min-block-size: 2rem !important;
   max-block-size: 2rem !important;
 }
 
 .control.inline > span:last-of-type { min-inline-size: 0; }
 .control.inline > span:last-of-type > span { overflow: hidden; text-overflow: ellipsis; }
-.control.inline:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
-@media (hover: hover) {
-  .control.inline:hover { background: var(--control-hover); }
+.control.inline:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
+@media (hover: hover) and (pointer: fine) {
+  .control.inline:hover { background: var(--row-hover); }
 }
 .control.inline:active { background: var(--track); transition: none; }
 @media (prefers-reduced-motion: reduce) {

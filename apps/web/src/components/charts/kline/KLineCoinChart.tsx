@@ -22,6 +22,8 @@ import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CA
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
+import { createSignalStore, type SignalStore } from "./signal-store.ts";
+import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import { BLAST_LEVELS } from "./level-study.ts";
 import { ChartLevels, EarlierCandlesFrom } from "./chart-coin.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
@@ -382,14 +384,15 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [interval, migrationAt]);
 
   const levels = useContext(ChartLevels);
+  const [signalStore] = useState(createSignalStore);
   useLayoutEffect(() => {
     const current = chart.current;
     const element = host.current;
-    if (!current || !element || !levels?.length) return;
-    const extendData = { levels, interval, floor, colors: palette(element) };
+    if (!current || !element || !levels?.length) { signalStore.publish([]); return; }
+    const extendData = { levels, interval, floor, top: bubbleInset, publish: signalStore.publish, colors: palette(element) };
     current.createIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData }, true);
     return () => { current.removeIndicator({ id: BLAST_LEVELS }); };
-  }, [levels, interval, floor, theme]);
+  }, [levels, interval, floor, theme, bubbleInset, signalStore]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.find((bar) => bar.timestamp === candleBucketStart(interval, migrationAt))?.timestamp;
   useLayoutEffect(() => {
@@ -424,13 +427,19 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
-        {hasMarkers && <PeopleBubbles signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
+        <SignalLayer store={signalStore} />
+        {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
     </div>
   );
 }
 
+
+function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
+  const marks = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  return marks.length ? <TraderSignals marks={marks} /> : null;
+}
 
 /** Put volume under the candles on wide charts and on the price pane's floor on phones. */
 function useChartVolume(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, layout: (typeof PANE_LAYOUT)[keyof typeof PANE_LAYOUT], theme: number) {
