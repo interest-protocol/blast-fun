@@ -10,7 +10,7 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HO
  * The app Home (`GET /api/app/home?window=5m|1h|6h|24h`, default `1h`): three
  * columns of Blast coins, at most `APP_HOME_COLUMN_ROWS` each.
  *
- * - `new`: live curves below 50%, newest launch first, with no age cutoff.
+ * - `new`: live curves below 50%, fullest first, then newest launch. No age cutoff.
  * - `graduating` (Bonding): curves at or above 50% and those ready
  *   to migrate, fullest first. Sells can return a live curve to New.
  *   Membership is exclusive, before filtering or limiting any column.
@@ -60,6 +60,15 @@ export const APP_HOME_COLUMNS = ["new", "graduating", "graduated"] as const;
 export type AppHomeColumn = (typeof APP_HOME_COLUMNS)[number];
 
 type BondingPosition = Readonly<{ coinType: string; progressBps?: number | null }>;
+
+type NewPosition = BondingPosition & Readonly<{ launchedMs: number | null }>;
+
+/** New ranks by fill, then newest launch, then coin type, matching appNewCurveSources. */
+export function compareNewProgress(a: NewPosition, b: NewPosition): number {
+  return (b.progressBps ?? -1) - (a.progressBps ?? -1)
+    || (b.launchedMs ?? -1) - (a.launchedMs ?? -1)
+    || (a.coinType < b.coinType ? -1 : a.coinType > b.coinType ? 1 : 0);
+}
 
 /** Rank by fill, then coin type. Shared by the read, hints, and browser. */
 export function compareBondingProgress(a: BondingPosition, b: BondingPosition): number {

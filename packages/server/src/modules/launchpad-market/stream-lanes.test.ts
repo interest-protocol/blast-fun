@@ -300,14 +300,37 @@ test("membership keeps ids, drops gone coins and keeps a launch the read predate
   lanes.flush();
   const added = body(sent.at(-1)!);
   assert.equal(added.add[0].sym, "SVN");
-  assert.deepEqual(added.order["1h"], [2, 0, 1]);
+  assert.deepEqual(added.order["1h"], [1, 0, 2]);
   assert.ok(pools.at(-1)!.includes(`blast_curve:${launchId}`));
   // The next read (older than the launch) lacks it and coin 1: the launch stays, coin 1 goes.
   lanes.apply(membership(2, [2]));
   lanes.flush();
   const next = body(sent.at(-1)!);
   assert.deepEqual(next.drop, [0]);
-  assert.deepEqual(next.order["1h"], [2, 1]);
+  assert.deepEqual(next.order["1h"], [1, 2]);
+  lanes.stop();
+});
+
+test("a displaced New coin can retake first place before the next read", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  const order = () => JSON.parse(sent.at(-1)!.split("data: ")[1]!).order["1h"];
+  lanes.apply(membership(1, Array.from({ length: 20 }, (_, i) => i + 1)));
+  lanes.flush();
+  lanes.launches([{
+    launchId: `0x${hex(777)}`, coinType: coinOf(777), quoteType: `0x${hex(2)}::sui::SUI`,
+    lifecycle: "live", name: "Launch", symbol: "L", iconUrl: null, createdAtMs: 9_000, graduatedAtMs: null, quoteRemaining: "1", quoteDecimals: 9,
+    progressBps: 300, partner: null,
+  }], 9_000);
+  lanes.flush();
+  assert.equal(order().length, 20);
+  assert.ok(!order().includes(0));
+  assert.ok(lanes.pools().includes(poolOf(1)), "the displaced row still receives trades");
+  lanes.stats({ ...stats(1, 30, "50.00"), progress_bps: 4_800 });
+  lanes.flush();
+  assert.equal(order()[0], 0);
+  assert.equal(order().length, 20);
   lanes.stop();
 });
 
@@ -328,8 +351,9 @@ test("launches while the read is late keep New at 20 coins and drop the rest", (
   lanes.join("new", (bytes) => joined.push(new TextDecoder().decode(bytes)));
   const snapshot = JSON.parse(joined[0]!.slice(joined[0]!.indexOf("data: ") + 6));
   assert.deepEqual(snapshot.part, [0, 1], "one frame for a joiner");
-  // The 20 newest launches, plus the read's 2 coins until the next read leaves them out.
-  assert.equal(snapshot.add.length, 22);
+  // The fuller indexed rows stay above the 18 newest launches.
+  assert.equal(snapshot.add.length, 20);
+  assert.deepEqual(snapshot.order["1h"].slice(0, 3), [1, 0, 61]);
   assert.equal(snapshot.order["1h"].length, 20);
   lanes.stop();
 });
@@ -594,6 +618,23 @@ test("the feed reads the lanes body only when the publisher's revision or digest
   feed.stop();
   assert.equal(bodies, 3);
   assert.deepEqual(seen, [1, 2, 2]);
+});
+
+test("New re-ranks by live progress and restores launch order on a tie", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  const order = () => JSON.parse(sent.at(-1)!.split("data: ")[1]!).order["1h"];
+  lanes.apply(membership(1, [1, 2]));
+  lanes.flush();
+  assert.deepEqual(order(), [1, 0]);
+  lanes.stats({ ...stats(1, 30, "50.00"), progress_bps: 4_800 });
+  lanes.flush();
+  assert.deepEqual(order(), [0, 1]);
+  lanes.stats({ ...stats(1, 31, "51.00"), progress_bps: 100 });
+  lanes.flush();
+  assert.deepEqual(order(), [1, 0]);
+  lanes.stop();
 });
 
 test("a streamed trade re-ranks Graduating by progress at the next flush", () => {

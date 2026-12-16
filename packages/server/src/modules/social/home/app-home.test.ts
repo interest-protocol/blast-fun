@@ -30,9 +30,9 @@ const traded = (coinType: string, score: number, over: Record<string, unknown> =
 const base = (candidates: readonly Candidate[]) => ({ candidates, bounds } as never);
 const names = (rows: readonly Candidate[]) => rows.map((row) => row.coinType);
 
-test("New ranks live curves by launch time and Bonding by fill", () => {
+test("New and Bonding rank live curves by fill before taking 20", () => {
   // 25 live curves launched in order, followed by one with higher fill.
-  const fresh = Array.from({ length: 25 }, (_, index) => curve(`new-${index + 1}`, 100 * index, index + 1));
+  const fresh = Array.from({ length: 25 }, (_, index) => curve(`new-${index + 1}`, 100 * index, 25 - index));
   const columns = appHomeColumns({
     new: base([...fresh, curve("recent", 5_000, 99), curve("unknown-target", null, 98), curve("ready", 10_000, 97)]),
     graduating: base([
@@ -52,6 +52,14 @@ test("New ranks live curves by launch time and Bonding by fill", () => {
   assert.deepEqual(names(columns.new), Array.from({ length: 20 }, (_, index) => `new-${25 - index}`));
   assert.deepEqual(names(columns.graduating), ["ready", "almost", "older", "recent"]);
   assert.deepEqual(names(columns.graduated), ["high", "low"]);
+});
+
+test("New breaks equal fill by newest launch then coin type, regardless of holders", () => {
+  const columns = appHomeColumns({
+    new: base([curve("older", 4_800, 1, { holders: 500 }), curve("b", 4_800, 2), curve("a", 4_800, 2), curve("latest", 4_799, 3)]),
+    graduating: base([]), all: base([]),
+  }, "24h");
+  assert.deepEqual(names(columns.new), ["a", "b", "older", "latest"]);
 });
 
 test("49.99% belongs to New, 50% belongs to Bonding, and unknown progress is excluded", () => {

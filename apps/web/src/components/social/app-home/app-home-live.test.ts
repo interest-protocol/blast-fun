@@ -578,9 +578,17 @@ test("live board: one row moves both ways at 50%, even with stale duplicates and
   assert.deepEqual(bought.new.map((row) => row.symbol), ["C1"]);
   assert.deepEqual(bought.graduating, [bot, x]);
   const sold = liveBoard(bought, [], stats([[2, live({ progressBps: 4_999 })]]), NOW);
-  assert.deepEqual(sold.new.map((row) => row.symbol), ["C1", "X69"]);
+  assert.deepEqual(sold.new.map((row) => row.symbol), ["X69", "C1"]);
   assert.deepEqual(sold.graduating, [bot]);
   assert.deepEqual(columns(7_000).graduating, [x, bot]);
+});
+
+test("live New uses the current fill before truncation even for the oldest row", () => {
+  const rows = Array.from({ length: 20 }, (_, i) => coin(i + 1, { launched_ms: NOW - i }));
+  const old = coin(21, { launched_ms: NOW - 30 * 86_400_000, progress_bps: 100 });
+  const read = { new: [...rows, old], graduating: [], graduated: [] };
+  const board = liveBoard(read, [], stats([[21, live({ progressBps: 4_800 })]]), NOW);
+  assert.deepEqual(board.new, [old, ...rows.slice(0, 19)]);
 });
 
 test("a sell from Bonding cannot displace a matching coin from a full filtered New page", () => {
@@ -687,7 +695,7 @@ test("live board: migration-ready stays in Bonding and migration removes both co
   assert.deepEqual(joined.graduated.map((row) => row.symbol), ["C4", "C2"]);
 });
 
-test("live board: New merges by launch time and drops expired fallback rows", () => {
+test("live board: New breaks equal progress by launch time and drops expired fallback rows", () => {
   const indexed = coin(1, { launched_ms: NOW - 1_000 });
   const fallback = coin(2, { launched_ms: NOW - 2_000 });
   const expired = coin(3, { launched_ms: NOW - 7 * 86_400_000 });

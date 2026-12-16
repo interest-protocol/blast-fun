@@ -140,14 +140,14 @@ export const appNewCurveSources = (testQuote: string, filtered: boolean) => `(SE
   SELECT DISTINCT ON (c.sale_token) c.sale_token AS source_id,NULL::text AS presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
     c.sale_decimals,'migrated'::text AS lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,
     NULL::bigint AS start_ms,NULL::bigint AS end_ms,NULL::numeric AS raise_target,NULL::numeric AS total_commitments,NULL::bigint AS participants,
-    c.tracked_pool_only,c.launched_ms
+    c.tracked_pool_only,c.launched_ms,c.progress_bps
   FROM (${liveCurves(`
       AND lp.lifecycle='live' AND lp.quote_type IS DISTINCT FROM ${testQuote}
       AND lp.graduation_target > 0 AND lp.quote_reserve * 10000 < lp.graduation_target * ${APP_HOME_BONDING_MIN_BPS}`,
-    ",lp.created_at_ms AS launched_ms")}) c
+    ",lp.created_at_ms AS launched_ms,div(lp.quote_reserve * 10000, nullif(lp.graduation_target, 0)) AS progress_bps")}) c
   WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
   ORDER BY c.sale_token,c.created_checkpoint,c.pool_id) n
-  ORDER BY n.launched_ms DESC NULLS LAST,n.source_id
+  ORDER BY n.progress_bps DESC,n.launched_ms DESC NULLS LAST,n.source_id COLLATE "C"
   ${filtered ? "" : `LIMIT ${HOME_NEW_LIMIT}`})`;
 
 /**

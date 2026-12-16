@@ -1,6 +1,6 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 
-import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, compareBondingProgress, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, compareBondingProgress, compareNewProgress, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_NEW_SPAN_MS, HOME_TRENDING_WINDOWS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import {
@@ -749,7 +749,7 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
   filtered?: Partial<Record<AppHomeColumn, boolean>>): Board {
   const { graduated, movedIn, ready, curves } = boardMembership(read, launches, nowMs);
   const accepts = (column: AppHomeColumn, key: string) => !filtered?.[column] || read[column].some((row) => boardKey(row) === key);
-  const fresh: AppHomeCoin[] = [];
+  const fresh = [];
   const bonding = [];
   for (const [key, coin] of curves) {
     if (graduated.has(key) || movedIn.has(key)) continue;
@@ -763,12 +763,11 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
     const { column, progressBps, closing } = position;
     // A row moving from another column has not passed this column's server predicates.
     if (!accepts(column, key)) continue;
-    if (column === "new") fresh.push(coin);
+    if (column === "new") fresh.push({ coin, coinType: coin.coin_type, progressBps, launchedMs: coin.launched_ms ?? coin.opened_ms ?? null });
     else bonding.push({ coin: closing ? closedCurve(coin, "migration_ready") : coin, coinType: coin.coin_type, progressBps });
   }
   return {
-    new: fresh.sort((a, b) => (b.launched_ms ?? b.opened_ms ?? 0) - (a.launched_ms ?? a.opened_ms ?? 0))
-      .slice(0, APP_HOME_COLUMN_ROWS),
+    new: fresh.sort(compareNewProgress).slice(0, APP_HOME_COLUMN_ROWS).map(({ coin }) => coin),
     graduating: bonding.sort(compareBondingProgress).slice(0, APP_HOME_COLUMN_ROWS).map(({ coin }) => coin),
     graduated: [...movedIn.values(), ...graduated.values()].slice(0, APP_HOME_COLUMN_ROWS),
   };
