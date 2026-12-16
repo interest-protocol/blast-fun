@@ -34,12 +34,10 @@ const SETTINGS: SocialSettingsResponse = {
 };
 
 test("UI-07: a switch is shown only when it decides something, and every shown one is stored", () => {
-  // V2 writes two kinds (Jose, 2026-12-11), so the six presale switches and
-  // "Up since your call" are off the screen while their columns stay.
-  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.key), ["people_you_follow", "funded"]);
-  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.title), ["People you follow", "Graduations"]);
+  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.key), ["people_you_follow", "almost_full", "funded"]);
+  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.title), ["People you follow", "Near bonding (90%)", "Coin bonded"]);
   for (const row of NOTIFICATION_ROWS) assert.ok(NOTIFICATION_PREFERENCE_KEYS.includes(row.key), row.key);
-  for (const gone of ["opens_soon", "almost_full", "last_hour", "claims_open", "unlocks", "call_moves"]) {
+  for (const gone of ["opens_soon", "last_hour", "claims_open", "unlocks", "call_moves"]) {
     assert.ok(NOTIFICATION_PREFERENCE_KEYS.includes(gone as never), `${gone} stays stored`);
     assert.equal(NOTIFICATION_ROWS.find((row) => row.key === gone), undefined, `${gone} is not shown`);
   }

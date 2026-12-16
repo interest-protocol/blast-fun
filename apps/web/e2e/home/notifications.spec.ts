@@ -29,7 +29,7 @@ async function answerNotifications(page: Page, rows: readonly Row[]) {
     const json = new URL(route.request().url()).searchParams.has("newest") ? { unread_count: unread(), newest_unread_id: newest } : { unread_count: unread() };
     return route.fulfill({ json, headers: { "cache-control": "private, no-store" } });
   });
-  await page.route(/\/api\/social\/me\/notifications\/read$/, async (route) => {
+  await page.route(/\/api\/social\/me\/notifications\/read\?curves=1$/, async (route) => {
     const { through } = route.request().postDataJSON() as { through: string };
     state.seen.push(through);
     for (const row of rows) if (BigInt(row.id) <= BigInt(through)) state.read.add(row.id);

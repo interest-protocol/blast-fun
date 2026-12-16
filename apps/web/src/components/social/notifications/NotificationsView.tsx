@@ -18,7 +18,7 @@ import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { useId, useState, type ReactNode } from "react";
 
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
+import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import type { SocialNotification } from "@blast/core/web/contracts/notifications.ts";
 
 import styles from "./NotificationsView.module.css";
@@ -45,22 +45,23 @@ const BADGE_PATHS = {
   down: "M12 5v14M6 13l6 6 6-6",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
   up: "M7 17 17 7M9 7h8v8",
+  sell: "M7 7l10 10M9 17h8V9",
   bolt: "M13 2 4 14h7l-1 8 9-12h-7l1-8Z",
 } as const;
 
-type BadgeTone = "ink" | "pink" | "info" | "warn" | "up";
+type BadgeTone = "down" | "ink" | "pink" | "info" | "warn" | "up";
 
 /**
  * Each kind's status badge. The live kinds: a buy by somebody the reader
  * follows is the bolt Blast buys everywhere, a coin graduating and a call
- * going up are the price-up arrow. The presale kinds are no longer written
- * (V2 has no presales) and only reach here from rows still inside the
- * retention window.
+ * going up are the price-up arrow. A near-bond alert shares the clock with sale milestones.
  */
 function kindBadge(notification: Pick<SocialNotification, "kind" | "title">): Readonly<{ glyph: keyof typeof BADGE_PATHS; tone: BadgeTone }> {
   switch (notification.kind) {
     case "follow":
-      return { glyph: "bolt", tone: "pink" };
+      return /^(?:\S+|Someone you follow) sold /.test(notification.title)
+        ? { glyph: "sell", tone: "down" }
+        : { glyph: "bolt", tone: "pink" };
     case "graduated":
       return { glyph: "up", tone: "up" };
     case "call_up":
@@ -87,10 +88,6 @@ function Badge({ notification }: Readonly<{ notification: SocialNotification }>)
       </svg>
     </em>
   );
-}
-
-function CoinMark({ coin }: Readonly<{ coin: NonNullable<SocialNotification["coin"]> }>) {
-  return <span aria-hidden="true" className={styles.mark}><CoinArtwork coinType={coin.coin_type} fallbackId={coin.coin_key} src={coin.icon_url} size={22} /></span>;
 }
 
 /**
@@ -127,14 +124,19 @@ function NotificationSubtitle({ notification }: Readonly<{ notification: SocialN
 function Face({ notification }: Readonly<{ notification: SocialNotification }>) {
   const { actor } = notification;
   if (!actor) {
+    const coin = notification.coin ?? notification.presale;
     return (
-      <span className={styles.ico} data-badge-only={notification.coin === null || notification.coin === undefined ? "" : undefined}>
-        {/*
-          * A referral payout is about no coin, so it gets the badge alone.
-          * Drawing `CoinArtwork` from the row's id instead would invent a
-          * tile for a coin that is not in the row.
-          */}
-        {notification.coin ? <CoinMark coin={notification.coin} /> : null}
+      <span className={styles.ico} data-badge-only={coin ? undefined : ""}>
+        {coin && (
+          <Tile
+            className={styles.mark}
+            decorative
+            size="xs"
+            src={coin.icon_url}
+            symbol={coin.symbol || coin.name}
+            toneKey={coin.coin_type ?? ("coin_key" in coin ? coin.coin_key : coin.presale_id)}
+          />
+        )}
         <Badge notification={notification} />
       </span>
     );
@@ -261,7 +263,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       {mode === "empty" && !props.creatorCaps && !props.unlocks ? (
         <EmptyState compact icon={<BellIcon />} title="No notifications yet"
           action={<KitButton onClick={() => run("openSearch", "people")} size="lg" variant="primary">Find traders</KitButton>}>
-          Follow traders to hear about their buys.
+          Follow traders to hear about their buys and sells.
         </EmptyState>
       ) : null}
       {mode === "error" ? (

@@ -49,12 +49,12 @@ async function mount(t: TestContext, empty = false, initialItem = notification, 
   globalThis.fetch = (input, init) => {
     const path = String(input);
     const accountId = new Headers(init?.headers).get("authorization")?.replace("Bearer ", "") ?? "visitor";
-    if (init?.method === "POST" || path.includes("?cursor=")) {
+    if (init?.method === "POST" || path.includes("?curves=1&cursor=")) {
       return new Promise<Response>((answer) => { requests.push({ path, init, answer }); });
     }
     if (path.endsWith("/wallet")) return wallet ?? Promise.resolve(Response.json({ address: null, signer: "privy", fee: "sponsored", coins: null, as_of_ms: 1 }));
-    if (path.endsWith("/unread")) return Promise.resolve(Response.json({ unread_count: unreadCount ?? (accountId === "a" ? 3 : 7) }));
-    assert.equal(path, "/api/social/me/notifications");
+    if (path.endsWith("/unread?curves=1")) return Promise.resolve(Response.json({ unread_count: unreadCount ?? (accountId === "a" ? 3 : 7) }));
+    assert.equal(path, "/api/social/me/notifications?curves=1");
     if (holdFirstPage) return new Promise<Response>((answer) => { requests.push({ path, init, answer }); });
     if (firstPage) return Promise.resolve(Response.json(firstPage(accountId)));
     return Promise.resolve(Response.json({ items: empty ? [] : [initialItem(accountId)], unread_count: empty ? 0 : accountId === "a" ? 3 : 7, next_cursor: empty ? null : "older" }));
@@ -129,7 +129,7 @@ async function mount(t: TestContext, empty = false, initialItem = notification, 
   };
 }
 
-const READ_ALL = "/api/social/me/notifications/read";
+const READ_ALL = "/api/social/me/notifications/read?curves=1";
 const seenWrites = (requests: readonly Request[]) => requests.filter((request) => request.path === READ_ALL);
 
 test("opening the page marks notifications seen through the last fetched ID", async (t) => {
@@ -230,7 +230,7 @@ test("a backdated arrival is marked seen when its older page is shown", async (t
 
   await act(async () => { page.button("Show older").click(); });
   await act(async () => {
-    page.requests.find((request) => request.path.includes("?cursor="))!.answer(Response.json({
+    page.requests.find((request) => request.path.includes("?curves=1&cursor="))!.answer(Response.json({
       items: [{ ...notification("old-a"), occurred_at_ms: 0 }], unread_count: 1, next_cursor: null,
     }));
   });
@@ -278,7 +278,7 @@ test("acknowledging an older page keeps it open when deeper alerts are unread", 
   });
   await act(async () => { page.button("Show older").click(); });
   await act(async () => {
-    page.requests.find((request) => request.path.endsWith("?cursor=older"))!.answer(Response.json({
+    page.requests.find((request) => request.path.endsWith("?curves=1&cursor=older"))!.answer(Response.json({
       items: [notification("old-a")], unread_count: 2, next_cursor: "oldest",
     }));
   });
@@ -291,7 +291,7 @@ test("acknowledging an older page keeps it open when deeper alerts are unread", 
   assert.equal(page.unread(), 1);
   assert.ok(page.container.querySelector('[data-row-id="3"]'));
   await act(async () => { page.button("Show older").click(); });
-  assert.ok(page.requests.some((request) => request.path.endsWith("?cursor=oldest")));
+  assert.ok(page.requests.some((request) => request.path.endsWith("?curves=1&cursor=oldest")));
 });
 
 test("an older alert stays unread when its seen write fails", async (t) => {
@@ -305,7 +305,7 @@ test("an older alert stays unread when its seen write fails", async (t) => {
   });
   await act(async () => { page.button("Show older").click(); });
   await act(async () => {
-    page.requests.find((request) => request.path.endsWith("?cursor=older"))!.answer(Response.json({
+    page.requests.find((request) => request.path.endsWith("?curves=1&cursor=older"))!.answer(Response.json({
       items: [notification("old-a")], unread_count: 1, next_cursor: null,
     }));
   });
@@ -399,10 +399,10 @@ test("a previous account's older-page answer cannot clear a new account's pendin
   await page.render("b");
   assert.equal(page.button("Show older").disabled, false);
   await act(async () => { page.button("Show older").click(); });
-  await act(async () => { page.requests.filter((request) => request.path.includes("?cursor="))[0]!.answer(Response.json({ items: [notification("old-a")], next_cursor: null, unread_count: 3 })); });
+  await act(async () => { page.requests.filter((request) => request.path.includes("?curves=1&cursor="))[0]!.answer(Response.json({ items: [notification("old-a")], next_cursor: null, unread_count: 3 })); });
   assert.equal(page.container.querySelector<HTMLButtonElement>('button[aria-busy="true"]')?.getAttribute("aria-disabled"), "true");
   assert.doesNotMatch(page.container.textContent!, /old-a graduated/);
-  await act(async () => { page.requests.filter((request) => request.path.includes("?cursor="))[1]!.answer(Response.json({ items: [notification("older-b")], next_cursor: null, unread_count: 7 })); });
+  await act(async () => { page.requests.filter((request) => request.path.includes("?curves=1&cursor="))[1]!.answer(Response.json({ items: [notification("older-b")], next_cursor: null, unread_count: 7 })); });
   assert.match(page.container.textContent!, /older-b graduated/);
 });
 

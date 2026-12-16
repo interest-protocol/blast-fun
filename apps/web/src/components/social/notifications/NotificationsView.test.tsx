@@ -144,7 +144,7 @@ test("nothing yet and a failed read use the shared empty state; the failure offe
   await act(async () => root.render(<NotificationsView items={[]} mode="empty" nowMs={0} />));
   assert.match(container.textContent!, /No notifications yet/);
   // The empty line says what fills the page, and offers no presale anywhere.
-  assert.match(container.textContent!, /Follow traders to hear about their buys/);
+  assert.match(container.textContent!, /Follow traders to hear about their buys and sells/);
   assert.doesNotMatch(container.textContent!, /presale/i);
   await act(async () => root.render(<NotificationsView items={[]} mode="error" nowMs={0} onRetry={() => { retried++; }} />));
   const alert = container.querySelector('[role="alert"]')!;
@@ -153,9 +153,26 @@ test("nothing yet and a failed read use the shared empty state; the failure offe
   assert.equal(retried, 1);
 });
 
+test("coin and sale notices use Home tiles, while a payout keeps only its event mark", async (t) => {
+  const sale = { presale_id: COIN.coin_key, name: "Nogas", symbol: "NOGAS", icon_url: "" };
+  const items = [
+    { ...notification("3", ""), coin: { ...COIN, icon_url: "" } },
+    { ...notification("2", "", "claim"), coin: null, presale: sale },
+    { ...notification("1", "", "funded"), coin: null, href: "/invites" },
+  ];
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); });
+  await act(async () => root.render(<NotificationsView items={items} mode="list" nowMs={2} />));
+  const rows = rowsOf(container);
+  assert.deepEqual(rows.map(row => row.querySelector(".k-tile")?.textContent), ["A", "N", undefined]);
+  assert.ok(rows.every(row => row.querySelector("em svg")));
+  assert.ok(rows[2]!.querySelector("[data-badge-only]"));
+});
+
 test("Notifications board: each kind's status badge, the unread wash, and no right column", async (t) => {
   const kinds: readonly [SocialNotification["kind"], string][] = [
-    ["follow", "kenji blasted $40 into Ferro"], ["graduated", "Lumen graduated"], ["call_up", "WAL is up 100% since your call"],
+    ["follow", "kenji blasted $40 into Ferro"], ["graduated", "Lumen graduated"], ["call_up", "WAL is up 100% since your call"], ["follow", "Mira sold $40 of Ferro"],
   ];
   const container = document.createElement("div");
   document.body.append(container);
@@ -164,8 +181,8 @@ test("Notifications board: each kind's status badge, the unread wash, and no rig
   const items = kinds.map(([kind, title], index) => ({ ...notification(String(index + 1), "Sub", kind), title, read: index > 0 }));
   await act(async () => root.render(<NotificationsView items={items} mode="list" nowMs={2} />));
   const rows = rowsOf(container);
-  assert.deepEqual(rows.map((row) => row.querySelector("em")!.getAttribute("data-tone")), ["pink", "up", "up"]);
-  assert.deepEqual(rows.map((row) => row.hasAttribute("data-unread")), [true, false, false]);
+  assert.deepEqual(rows.map((row) => row.querySelector("em")!.getAttribute("data-tone")), ["pink", "up", "up", "down"]);
+  assert.deepEqual(rows.map((row) => row.hasAttribute("data-unread")), [true, false, false, false]);
   assert.equal(container.querySelector("button"), null, "opening the page marks it seen; there is no Mark all read");
   // Notifications is notifications: the page keeps no aside.
   assert.equal(container.firstElementChild?.getAttribute("data-shell-aside"), null);
