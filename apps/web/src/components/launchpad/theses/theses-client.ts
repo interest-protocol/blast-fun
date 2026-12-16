@@ -63,17 +63,17 @@ const REFUSALS: Readonly<Record<string, Readonly<{ status: "refused" | "unauthor
     status: "refused",
     message: `Choose a stance. The posting wallet is not this launch's creator, so this would be a community thesis, which needs Bullish, Bearish or Neutral. ${NOTHING}`,
   },
-  LAUNCHPAD_PAYLOAD_TOO_LARGE: { status: "refused", message: `The post is too large to send. Shorten the text or the disclosure. ${NOTHING}` },
+  LAUNCHPAD_PAYLOAD_TOO_LARGE: { status: "refused", message: `The post is too large to send. Shorten the text. ${NOTHING}` },
   LAUNCHPAD_AUTH_REQUIRED: { status: "unauthorized", message: `Sign in or prove wallet control to post. ${NOTHING}` },
   LAUNCHPAD_AUTH_INVALID: { status: "unauthorized", message: `Your sign-in or wallet proof was not accepted or has expired. Sign in or prove the wallet again. ${NOTHING}` },
-  LAUNCHPAD_FORBIDDEN: { status: "refused", message: `Blast refused this post: a disclosed wallet must be the wallet you post with. ${NOTHING}` },
+  LAUNCHPAD_FORBIDDEN: { status: "refused", message: `Blast refused this post. Check the wallet you post with. ${NOTHING}` },
   LAUNCHPAD_NOT_FOUND: { status: "refused", message: `This launch is not indexed by Blast right now, so it cannot take posts. ${NOTHING}` },
   LAUNCHPAD_CONFLICT: { status: "refused", message: `The thesis changed while you wrote. Reload them and try again. ${NOTHING}` },
 };
 
 const INVALID = {
   status: "refused",
-  message: `Blast could not accept this post. Check the text (no control characters), the links (https only, at most 3) and the disclosure. ${NOTHING}`,
+  message: `Blast could not accept this post. Check the text (no control characters) and links (https only, at most 3). ${NOTHING}`,
 } as const;
 
 function unavailable(message: string): PublishOutcome {

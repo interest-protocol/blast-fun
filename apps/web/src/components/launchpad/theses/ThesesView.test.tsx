@@ -34,11 +34,10 @@ test("each post shows its kind, stance, author, text, evidence, checked facts, t
   assert.equal(html.match(/<article[^>]*tabindex="-1"/g)?.length, 3, "each post can take focus after Show more");
   assert.match(words, /Author 00000000…00a1 Creator update/);
   assert.match(words, /Liquidity plan published; migration target unchanged\./);
-  assert.match(words, /Creator update: the creator's own claim\. Blast does not review or endorse it\./);
   assert.match(words, /Creator Posted from the launch creator’s wallet\. Checked 1 Oct ’26 ?\./);
   assert.match(words, /Holding Held ALPHA when checked on 1 Oct ’26 ?\./);
   assert.match(words, /Author 00000000…00c3 Neutral/);
-  assert.match(words, /Community thesis: the author's own claim\. Blast does not review or endorse it\./);
+  assert.doesNotMatch(words, /own claim|Blast does not review or endorse/i);
   assert.match(words, /Revised 1 Oct ’26/);
   assert.doesNotMatch(words, /[Cc]heckpoint|5d2f2a/);
   assert.match(html, /<a href="https:\/\/example\.com\/alpha-plan" rel="nofollow noopener noreferrer ugc" target="_blank" referrerPolicy="no-referrer">example\.com\/alpha-plan<\/a>/);
@@ -105,8 +104,7 @@ test("the composer labels every field with its limit and uses only the active si
   assert.equal(html.match(/role="radio"/g)?.length, 3);
   assert.match(words, /Thesis 0 \/ 1,000/);
   assert.match(words, /Add evidence link \(0\/3\)/);
-  assert.match(words, /Disclosure \(optional\) 0 \/ 280/);
-  assert.match(words, /Share the wallet I post with and whether it held this coin when Blast checked\./);
+  assert.doesNotMatch(words, /Disclosure|Share the wallet|Wallet public/i);
   assert.match(words, /Post thesis/);
   assert.match(words, /Requires a free wallet signature/);
   assert.doesNotMatch(text(form({ signer: "privy", creator: false })), /Post with|Creator update|free wallet/);

@@ -280,7 +280,7 @@ test("the write, the browser parser and the composer refuse the same controls an
       } },
     }, post.launchId);
     assert.equal(served.theses.state, "unavailable", label);
-    assert.ok(draftInput({ ...EMPTY_DRAFT, stance: "bullish", body: text }, post.launchId, null).problems, label);
+    assert.ok(draftInput({ ...EMPTY_DRAFT, stance: "bullish", body: text }, post.launchId).problems, label);
   }
   for (const allowed of ["line one\nline two", "tab\there"]) assert.equal(parseInertText(allowed, 1_000), allowed);
 });

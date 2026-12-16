@@ -1,5 +1,3 @@
-import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
-import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
@@ -8,7 +6,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { KitDialogPopup, KitDialogHeader } from "#web/components/blast-ui/kit/KitDialog.tsx";
 import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
-import { CloseIcon, PlusIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CloseIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useId, useRef, useState } from "react";
 
 import type { PostKind, ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
@@ -63,7 +61,7 @@ export function ComposerForm(props: EditorProps) {
   const phone = usePhoneLayout();
   const subject = props.symbol ? "$" + props.symbol : "this coin";
   const { draft, result, pending } = props;
-  const started = draft.body || draft.links || draft.disclosureText || draft.stance || draft.discloseWallet;
+  const started = draft.body || draft.links || draft.stance;
   if (props.embedded) return <ComposerFields {...props} />;
   const fields = <ComposerFields {...props} onCancel={() => setOpen(false)} />;
   const title = "Thesis on " + subject;
@@ -134,15 +132,9 @@ function StanceSelector({ draft, update }: Readonly<{ draft: ComposerDraft; upda
       </div>;
 }
 
-// Attach only on expansion so typing never changes the scroll position or focus.
-function revealDisclosure(node: HTMLDivElement | null) {
-  node?.scrollIntoView({ block: "nearest" });
-}
-
 function EditorFields({ draft, creator, onChange }: Pick<EditorProps, "draft" | "creator" | "onChange">) {
   const id = useId();
   const limits = SOCIAL_LIMITS;
-  const [disclosureOpen, setDisclosureOpen] = useState(false);
   const update = (change: Partial<ComposerDraft>) => onChange({ ...draft, ...change });
   return (
     <div className={styles.editor}>
@@ -180,33 +172,6 @@ function EditorFields({ draft, creator, onChange }: Pick<EditorProps, "draft" | 
 
       <div className={styles.extrasGroup}>
         <EvidenceFields draft={draft} update={update} />
-        <div className={styles.extras}>
-          <DisclosureButton variant="ghost" aria-expanded={disclosureOpen} aria-controls={id + "-options"}
-            onClick={() => setDisclosureOpen(!disclosureOpen)}><WalletIcon /> Disclosure
-            <span>{draft.discloseWallet ? "Wallet public" : draft.disclosureText.trim() ? "Note added" : "Optional"}</span>
-          </DisclosureButton>
-          <div id={id + "-options"} ref={disclosureOpen ? revealDisclosure : undefined} hidden={!disclosureOpen} className={styles.field}>
-            <div className={styles.labelRow}>
-              <label className={styles.label} htmlFor={`${id}-disclosure`}>Disclosure (optional)</label>
-              <span className={styles.counter} id={`${id}-disclosure-count`}>
-                {codePoints(draft.disclosureText)} / {limits.disclosureCodePoints}
-              </span>
-            </div>
-            <input
-              className={styles.input}
-              id={`${id}-disclosure`}
-              type="text"
-              placeholder="e.g. I work on this project"
-              value={draft.disclosureText}
-              aria-describedby={`${id}-disclosure-count`}
-              onChange={(event) => update({ disclosureText: event.target.value })}
-            />
-            <label className={styles.choice}>
-              <Checkbox checked={draft.discloseWallet} onChange={(event) => update({ discloseWallet: event.target.checked })} />
-              Share the wallet I post with and whether it held this coin when Blast checked.
-            </label>
-          </div>
-        </div>
       </div>
     </div>
   );
@@ -224,7 +189,6 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
   return (
     <form ref={form} data-modal={onCancel ? "" : undefined} className={styles.composer} aria-label="Post a thesis" onSubmit={(event) => event.preventDefault()}>
       <EditorFields draft={draft} creator={creator} onChange={onChange} />
-      {draft.discloseWallet && <p className={styles.note}>Your wallet and holding status will be public.</p>}
       {problems.length > 0 ? (
         <div className={styles.problems} role="alert">
           <ul>

@@ -52,8 +52,7 @@
 
 .note,
 .hint,
-.meta,
-.attribution {
+.meta {
   margin: 0;
   color: var(--lp-muted);
   font-size: 13px;
@@ -237,23 +236,6 @@
 .stance[data-stance="bullish"] { color: var(--lp-up); }
 .stance[data-stance="bearish"] { color: var(--lp-down); }
 
-.choice {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  color: var(--lp-ink);
-  font-size: 14px;
-  line-height: 20px;
-}
-
-.choice input {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--lp-accent);
-}
-
 .problems,
 .problem {
   margin: 0;
@@ -339,7 +321,7 @@
 
 .links a:focus-visible { outline: .125rem solid var(--focus-color); }
 @media (hover: hover) and (pointer: fine) {
-  .links a:hover, .extrasGroup .extras > button:not(:disabled):hover { background: var(--row-hover); }
+  .links a:hover { background: var(--row-hover); }
 }
 @media (pointer: coarse) { .links a { min-block-size: 2.75rem; } }
 .extrasGroup {
@@ -355,24 +337,6 @@
 }
 .sources > button > svg { width: 1rem; height: 1rem; }
 .sources > button .counter { margin-inline-start: auto; }
-.extras { min-inline-size: 0; }
-.extras > button {
-  display: flex; align-items: center; gap: .5rem; min-height: 2.75rem;
-  cursor: pointer; color: var(--ink); font-size: .875rem; font-weight: 600; list-style: none;
-}
-.extrasGroup .extras > button {
-  --control-height: 2.75rem;
-  color: var(--ink);
-  width: 100%; padding-inline: var(--row-inset);
-}
-.extras > button [data-ui-label] { display: flex; flex: 1; align-items: center; gap: .5rem; }
-.extras > button [data-ui-label] > span { color: var(--ink-2); font-size: .8125rem; font-weight: 500; margin-inline-start: auto; }
-.extras > button [data-ui-label] > svg { width: 1rem; height: 1rem; }
-.extras .field[hidden] { display: none; }
-.extras .field { gap: .5rem; padding-block: var(--disclosure-gap) .75rem; }
-.extras > button:focus-visible { outline: 2px solid var(--focus-color); }
-.extras .field + .field { margin-block-start: 1rem; }
-
 /* Keyboard fallback for the automatic end-of-list read. */
 .manualPage:not(:focus) {
   position: absolute;
