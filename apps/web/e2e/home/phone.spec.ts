@@ -151,19 +151,17 @@ test("phone: touch-dragging the market cap handles filters the Launches lane", a
 });
 
 test("phone: a jump to a deep launch row keeps the same coin under the tap", async (t) => {
-  const { page, row, live } = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
-  await row("MOON").waitFor();
-  await live();
-  for (const symbol of ["LIME", "COMET", "MINT"]) {
-    await stub.addCoin({ lane: "new", symbol });
-    await row(symbol).waitFor();
-  }
-  const link = page.locator('[data-list-lane="new"] a[href^="/coin/"]').nth(15);
+  const { page } = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
+  // Start with a full lane so the scroll test does not depend on live rank updates.
+  for (const symbol of ["LIME", "COMET", "MINT"]) await stub.addCoin({ lane: "new", symbol });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const link = page.locator('[data-phone-home] [data-list-lane="new"] a[href^="/coin/"]').nth(15);
   await link.waitFor();
   for (const width of [390, 407]) {
     await page.setViewportSize({ width, height: 844 });
     const stable = await link.evaluate(async (coin) => {
       window.scrollTo({ top: 0, behavior: "instant" });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       coin.scrollIntoView({ block: "center", behavior: "instant" });
       const { left, top } = coin.getBoundingClientRect();
       // Playwright's tap would scroll the target back into view and hide a jump.
