@@ -5,6 +5,7 @@ import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blas
 import { ACCOUNTING_COMPLETE_SQL, ACCOUNTING_FLOW_JOIN_SQL, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "./cost-basis.ts";
 import { mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "./pnl-balance-ledger.ts";
 import { readWalletHoldings, type WalletHoldings } from "./wallet-holdings.ts";
+import { BUY_EVIDENCE_JOIN, EXCLUDE_BUY_FEE } from "./buy-evidence.ts";
 
 type LedgerRow = Omit<PnlActivity, "asset_id"> & { asset_id: string | null; coin_type: string | null; presale_origin: boolean; missing_curve: boolean };
 type BalanceRow = PnlBalanceChange & { owner: string };
@@ -38,8 +39,12 @@ CROSS JOIN LATERAL (
     SELECT a.asset_id, d.checkpoint::text, d.tx_slot::text, d.timestamp_ms::text, d.received::text, d.sent::text, d.counterparty, d.custody_ambiguous
     FROM covered_assets a
     CROSS JOIN LATERAL (
-      SELECT d.checkpoint, d.tx_slot, d.timestamp_ms, d.received, d.sent, d.counterparty, d.custody_ambiguous
+      SELECT d.checkpoint, d.tx_slot, d.timestamp_ms, d.received, d.sent, d.counterparty,
+        d.custody_ambiguous AND b.checkpoint IS NULL AS custody_ambiguous
       FROM chain_read_v1.blast_pnl_receipt_movements d
+      LEFT JOIN chain_read_v1.blast_pnl_buy_evidence b ON d.sent = 0 AND d.counterparty IS NULL
+        AND (b.checkpoint, b.tx_slot, b.owner, b.coin_type, b.digest, b.coin_amount)
+          = (d.checkpoint, d.tx_slot, d.owner, d.coin_type, d.digest, d.received)
       WHERE d.owner = wallet.owner AND d.coin_type = a.coin_type
         AND d.checkpoint BETWEEN a.first_checkpoint AND batch.cut
       ORDER BY d.checkpoint, d.tx_slot
@@ -52,7 +57,7 @@ CROSS JOIN LATERAL (
 async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart?: string) {
   // Acquisition history can predate the trading period. It still needs complete receipt
   // coverage. Never count the period's synthetic openings alongside the original trades.
-  const columns = "checkpoint, tx_slot, event_slot, part, timestamp_ms, kind, actor, presale_id, coin_type, quote_amount, coin_amount, quote_refund, usd_value";
+  const columns = "digest, checkpoint, tx_slot, event_slot, part, timestamp_ms, kind, actor, presale_id, coin_type, quote_amount, coin_amount, quote_refund, usd_value";
   const source = basisStart ? `(
       SELECT ${columns}, ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
       FROM chain_read_v1.activity r ${ACCOUNTING_FLOW_JOIN_SQL}
@@ -70,18 +75,19 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart?
   const pairs = slices.flatMap(({ owner_key, wallets, cut }) => wallets.map(address => ({ owner_key, address, cut })));
   const { rows } = await db.read<LedgerRow & { owner_key: string }>(`SELECT w.owner_key, a.kind, a.accounting_complete, c.asset_id, a.presale_id, a.timestamp_ms::text,
       c.coin_type, c.presale_origin, a.actor,
-      c.asset_id IS NULL AND a.presale_id IS NULL AND curve.coin_type IS NOT NULL AS missing_curve, coalesce(s.quote_amount, a.quote_amount)::text AS quote_amount, a.coin_amount::text AS coin_amount,
-      a.quote_refund::text AS quote_refund, (CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN s.usd_value ELSE a.usd_value END)::text AS usd_value,
+      c.asset_id IS NULL AND a.presale_id IS NULL AND curve.coin_type IS NOT NULL AS missing_curve, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount, coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount,
+      a.quote_refund::text AS quote_refund, (CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN coalesce(b.usd_value, s.usd_value) ELSE a.usd_value END)::text AS usd_value,
       a.checkpoint::text, a.tx_slot::text
     FROM unnest((SELECT $1::text[]), (SELECT $2::text[]), (SELECT $5::bigint[])) AS w(owner_key, address, cut)
     CROSS JOIN LATERAL (
       SELECT * FROM ${source} a
-      WHERE a.actor = w.address AND a.kind = ANY($3::text[]) AND a.checkpoint <= w.cut
+      WHERE a.actor = w.address AND a.kind = ANY($3::text[]) AND a.checkpoint <= w.cut AND ${EXCLUDE_BUY_FEE}
       ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
       LIMIT $4
     ) a
     LEFT JOIN (SELECT DISTINCT coin_type FROM chain_read_v1.pools WHERE venue='blast_curve') curve
       ON curve.coin_type = a.coin_type
+    ${BUY_EVIDENCE_JOIN}
     LEFT JOIN chain_read_v1.blast_pnl_receipt_settlements s
       ON (s.checkpoint, s.tx_slot, s.event_slot, s.part) = (a.checkpoint, a.tx_slot, a.event_slot, a.part)
     LEFT JOIN (
