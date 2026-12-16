@@ -82,9 +82,9 @@ test("opening the shell's signed-in account menu on Home warms the profile and s
    * The header is the shell's, drawn once for every page, so the trigger is outside Home's subtree.
    * Home drawing one of its own would mean two headers on the page, which is what this looks for.
    */
-  const trigger = container.querySelector<HTMLButtonElement>('[data-shell-desk-header] button[aria-label="Account"]');
+  const trigger = container.querySelector<HTMLButtonElement>('[data-shell-desk-header] button[data-header-profile]');
   assert.ok(trigger, "the shell's header owns the visible account trigger");
-  assert.equal(container.querySelector('[data-desktop-home] button[aria-label="Account"]'), null, "Home draws no header of its own");
+  assert.equal(container.querySelector('[data-desktop-home] button[data-header-profile]'), null, "Home draws no header of its own");
   assert.deepEqual(settingsReads, [], "a reloaded account does not read settings in the background");
   assert.deepEqual(profileReads, [], "the closed menu does not fetch private profile data");
   await press(trigger);

@@ -64,7 +64,7 @@ async function checkPortfolioHeader(page, id) {
     const { top, height } = button.getBoundingClientRect();
     return { top, height };
   }));
-  if (row.length !== (phone ? 2 : 3) || row.some(box => box.top !== row[0].top || box.height !== (phone ? 44 : 36))) {
+  if (row.length !== 2 || row.some(box => box.top !== row[0].top || box.height !== (phone ? 44 : 36))) {
     throw new Error('Uneven header controls ' + JSON.stringify(row));
   }
   if (desktop) {

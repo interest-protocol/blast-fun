@@ -10,9 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { headerChange, headerDollars } from "../../../header-figures.ts";
 import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
-import { Chip } from "../../../kit/Chip.tsx";
+import { DesktopWalletExample } from "./DesktopHeader.example.client.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
-import { WalletIcon } from "../../../kit/icons.tsx";
 import { ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { DesktopCorner } from "./DesktopCorner.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
@@ -142,6 +141,7 @@ export type HeaderStart = Readonly<{
   /** Who is looking: a trader with money, a trader at $0, one whose total is still loading, or a guest. */
   who?: "ready" | "empty" | "loading" | "unavailable" | "guest";
   menuOpen?: boolean;
+  walletsOpen?: boolean;
   /** What starts open: the portfolio drawer, the Preset popover or Hotkeys. */
   open?: "portfolio" | "preset" | "shortcuts";
   /** The drawer's rows: the board's own by default; null while they load. */
@@ -159,7 +159,7 @@ export type HeaderStart = Readonly<{
 }>;
 
 /** The header as Home draws it: the live buy on the left, portfolio and balances, then you. */
-export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, corner, unpriced = false }: HeaderStart) {
+export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, walletsOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, corner, unpriced = false }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
   const [menu, setMenu] = useState(menuOpen);
   const [open, setOpen] = useState(initialOpen);
@@ -197,13 +197,15 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
     <DesktopBalance onWallet={() => undefined} {...exampleBalance(who, total, shownToday, unpriced)}
       portfolio={who === "unavailable" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, unpriced, ...popover("portfolio") })} />
     {preset}
-    <AddressPill />
+    <DesktopWalletExample expanded={walletsOpen} />
   </> : null;
   return (
     <>
       <DesktopHeader buy={shownBuy} money={who === "loading" ? null : money} onSignIn={() => undefined}
         account={signedIn ? {
           menu: ACCOUNT_MENU,
+          avatar: "/blast-star-eyes-logo.png",
+          viewer: { accountId: "kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: "/blast-star-eyes-logo.png", verified: true },
           onQuickBuySettings: () => setOpen("preset"),
           menuOpen: menu,
           onMenuOpenChange: setMenu,
@@ -260,11 +262,6 @@ function examplePortfolio(empty: boolean, view: Readonly<{
     onSell: (key) => trade(key, "sell"),
     onBuy: (key) => trade(key, "buy"),
   };
-}
-
-/** A stand-in for Home's address pill (`HomeWalletSwitcher`, which reads the signed-in session). */
-function AddressPill() {
-  return <Chip aria-label="Wallet 0x7a3f…c91e" data-header-wallet="" num><WalletIcon />0x7a3f…c91e</Chip>;
 }
 
 /** The header alone at the board's bar width. */

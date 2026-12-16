@@ -1074,11 +1074,13 @@ test("desktop: the account menu only holds account actions and feedback opens fr
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
   await home.page.locator('[data-shell-desk-header] [data-header-account="signed-in"]').waitFor({ timeout: 30_000 });
-  await home.page.getByRole("button", { name: "Account" }).click();
+  await home.page.getByRole("button", { name: /^Account, active wallet:/ }).click();
   const menu = home.page.getByRole("menu", { name: "Account" });
   await menu.waitFor();
   assert.match(await menu.getByRole("menuitem", { name: "Profile" }).getAttribute("href") ?? "", /^\/@/);
-  assert.deepEqual(await menu.getByRole("menuitem").allInnerTexts(), ["Profile", "Log out"]);
+  const [first, ...rest] = await menu.getByRole("menuitem").allInnerTexts();
+  assert.match(first ?? "", /^Wallets/);
+  assert.deepEqual(rest, ["Profile", "Quick Buy Settings", "Log out"]);
   assert.equal(await menu.getByRole("menuitem", { name: "Vesting" }).count(), 0);
   assert.equal(await home.page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Your profile" }).count(), 0);
   await home.page.keyboard.press("Escape");

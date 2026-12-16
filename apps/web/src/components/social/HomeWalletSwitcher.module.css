@@ -16,7 +16,7 @@
 }
 
 /* The menu: Home's kit menu (BlastMenu `surface="kit"`), account identity, wallets and their separate tools. */
-:global([data-blast-ui]) .picker.picker {
+:global([data-blast-ui]) .picker.picker:not(.inline) {
   inline-size: min(20rem, calc(100vw - 1rem));
   padding: .5rem;
   max-block-size: var(--available-height, calc(100dvh - 1rem));
@@ -69,7 +69,7 @@
     .trigger > [data-ui-label] { justify-content: center; }
   }
 
-  [data-blast-ui] .picker.picker {
+  [data-blast-ui] .picker.picker:not(.inline) {
     inline-size: 100%;
     max-block-size: calc(100dvh - 1rem - env(safe-area-inset-bottom, 0px));
   }

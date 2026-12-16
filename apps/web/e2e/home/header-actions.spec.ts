@@ -168,6 +168,10 @@ const signIn = '[data-header-sign-in]:visible';
 const account = 'button[data-header-profile]:visible';
 const profilePhoto = (page: Page) => page.locator(`[data-header-profile]:visible img[src="${HEADER_AVATAR}"]`).first();
 
+async function expandWallets(page: Page) {
+  await page.getByRole("menuitem", { name: /^Wallets/, expanded: false }).click();
+}
+
 async function escapeTo(page: Page, opener: Locator) {
   await page.keyboard.press("Escape");
   await opener.and(page.locator(":focus-visible")).waitFor();
@@ -204,9 +208,7 @@ function assertSignedInSlots(frame: "desktop" | "phone", settled: Frame) {
     assert.equal(control.y, wallet.y);
   }
   assert.equal(wallet.x - balance.x - balance.width, 8);
-  assert.equal(profile.height, 36);
-  assert.equal(profile.width, 36);
-  assert.equal(wallet.y, profile.y);
+  assertBox(profile, wallet, "One desktop account button");
 }
 
 async function holdRequest(page: Page, path: string, method: string) {
@@ -394,7 +396,7 @@ test("Launch: an account read failure leaves the header aligned and retryable", 
   await nextPaint(page);
   assertStable(await framesOf(page), settled, { signedInReload: true });
   await retry.click();
-  await page.getByRole("button", { name: "Account", exact: true }).waitFor();
+  await page.getByRole("button", { name: /^Account, active wallet:/ }).waitFor();
   await nextPaint(page);
   assertStable(await framesOf(page), settled, { signedInReload: true });
 });
@@ -418,13 +420,20 @@ test("Home: keyboard menus restore focus and a long wallet label stays in its sl
   heldInPlace(await launch.boundingBox(), "Launch on keyboard focus");
 
   const wallet = page.locator("button[data-header-wallet]:visible");
+  assert.equal(await wallet.and(page.locator(account)).count(), 1);
   await wallet.press("Enter");
-  await page.getByRole("menu", { name: "Wallets", exact: true }).waitFor();
+  const menu = page.getByRole("menu", { name: "Account", exact: true });
+  const disclosure = menu.getByRole("menuitem", { name: /^Wallets/ });
+  await disclosure.and(page.locator(":focus")).waitFor();
+  assert.equal(await menu.getByRole("menuitemradio").count(), 0);
+  await disclosure.press("Enter");
+  await menu.getByRole("menuitemradio", { checked: true }).waitFor();
+  await page.keyboard.press("ArrowDown");
+  await menu.getByRole("menuitemradio").first().and(page.locator(":focus")).waitFor();
   await escapeTo(page, wallet);
-  const profile = page.locator(account);
-  await profile.press("Enter");
-  await page.getByRole("menu", { name: "Account", exact: true }).waitFor();
-  await escapeTo(page, profile);
+  await wallet.locator("[data-ui-leading]").click();
+  await menu.getByRole("menuitem", { name: /^Wallets/, expanded: false }).waitFor();
+  await escapeTo(page, wallet);
 
   const label = wallet.locator("[data-ui-label] > span").first();
   assert.ok(await label.evaluate((node) => node.scrollWidth <= node.clientWidth), "the shortened wallet address fits");
@@ -690,13 +699,14 @@ for (const frame of ["desktop", "phone"] as const) {
       async function openChoices() {
         await walletTrigger.waitFor({ timeout: 30_000 });
         await walletTrigger.click();
+        if (frame === "desktop") await expandWallets(page);
       }
       async function verifySelection(target: "privy" | "wallet") {
         const callsign = VIEWER.callsign;
         const address = target === "privy" ? ALTERNATE_ADDRESS : directAddress;
         await walletTrigger.and(page.locator(`[title="${address}"]`)).waitFor();
         if (target === "privy") {
-          await walletTrigger.and(page.getByRole("button", { name: `Wallets, active: ${ALTERNATE_NAME}` })).waitFor();
+          await walletTrigger.and(page.getByRole("button", { name: frame === "desktop" ? `Account, active wallet: ${ALTERNATE_NAME}` : `Wallets, active: ${ALTERNATE_NAME}` })).waitFor();
           await nextPaint(page);
           assertStable(await framesOf(page), initial, { signedInReload: true });
         }
@@ -785,7 +795,7 @@ for (const frame of ["desktop", "phone"] as const) {
           }
           await clickAndCheckPreview();
           assert.equal(await walletTrigger.count(), 0, "the previous wallet cannot be opened");
-          assertBox(await profile.boundingBox(), before.profile, "Profile verifying");
+          assertBox(await page.locator("[data-header-profile]:visible").boundingBox(), before.profile, "Profile verifying");
           assert.equal(await page.locator(signIn).count(), 0);
           await page.getByLabel("Switching wallets", { exact: true }).or(page.getByText("Switching wallets", { exact: true })).first().waitFor({ state: "attached" });
           assertStable(await framesOf(page), initial, { signedInReload: true });
@@ -803,7 +813,7 @@ for (const frame of ["desktop", "phone"] as const) {
           }
           if (result !== "success") {
             release.resolve();
-            await page.getByText(/Could not switch accounts\. Try again\./).first().waitFor();
+            await page.getByText(/Could not switch wallets\. Try again\./).first().waitFor();
             assert.equal(await walletTrigger.getAttribute("aria-label"), previousLabel);
             if (summary) assert.equal(summaries, 1, "a rejected choice does not retry the read");
             assertStable(await framesOf(page), initial, { signedInReload: true });
@@ -861,6 +871,7 @@ test("benchmark wallet switching on Home", { skip: process.env.E2E_WALLET_BENCH 
   });
   for (let i = 0; i < 10; i++) {
     await trigger.click();
+    await expandWallets(page);
     const address = i % 2 ? wallet.address : ALTERNATE_ADDRESS;
     const row = page.getByRole("menuitemradio").and(page.locator(`[title="${address}"]`));
     await row.waitFor();
@@ -922,6 +933,7 @@ for (const frame of ["desktop", "phone"] as const) {
       await checked;
       if (selected === "privy") assert.equal((await context.cookies()).some(cookie => cookie.name === "__Host-blast_wallet"), false);
       await page.locator("button[data-header-wallet]:visible").click({ timeout: 30_000 });
+      if (frame === "desktop") await expandWallets(page);
       const rows = page.getByRole("menuitemradio");
       await rows.first().waitFor();
       assert.equal(await rows.count(), 1);
@@ -955,7 +967,8 @@ for (const frame of ["desktop", "phone"] as const) {
     await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
     const trigger = page.locator("button[data-header-wallet]:visible");
     await trigger.click();
-    const menu = page.getByRole("menu", { name: "Wallets" });
+    if (frame === "desktop") await expandWallets(page);
+    const menu = page.getByRole("menu", { name: frame === "desktop" ? "Account" : "Wallets" });
     await assertMenuIdentity(menu, owner.callsign);
     assert.doesNotMatch(await menu.innerText(), /fixture_x/);
     const x = menu.getByRole("menuitemradio").filter({ hasText: "@pilot_x" });
@@ -972,7 +985,7 @@ for (const frame of ["desktop", "phone"] as const) {
       account: { ...owner, account_id: "00000000-0000-4000-8000-000000000022" },
     } }));
     await x.click();
-    await page.getByText(/Could not switch accounts/).first().waitFor();
+    await page.getByText(/Could not switch wallets/).first().waitFor();
     await trigger.and(page.locator(`[title="${wallet.address}"]`)).waitFor();
     assert.equal(wallet.requests().length, 0);
   });

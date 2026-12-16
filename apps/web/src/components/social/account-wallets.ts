@@ -36,6 +36,13 @@ export function signInMethodName(user: PrivySession["user"]): string {
   return name;
 }
 
+/** Private menu label only. A connected X username does not grant a public verification badge. */
+export function walletXHandle(provider: string, verified: string | null, user: PrivySession["user"]): string | null {
+  if (provider !== "X") return null;
+  const linked = user?.linkedAccounts?.find(link => link.type === "twitter_oauth");
+  return verified || linked?.username || user?.twitter?.username || null;
+}
+
 /** A wallet's name: the app the server recorded, the app this browser remembers, then its kind's name. */
 export function walletSessionName(address?: string | null, kind?: SocialWalletKind | null, app?: string): string {
   return app || (address && rememberedWalletName(address)) || (kind ? walletName({ kind }) : "Sui wallet");

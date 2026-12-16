@@ -27,7 +27,7 @@ export function useHeaderAccountState(detailsPending = false): HeaderAccountStat
 
 /**
  * The session the shell's desktop header reads: the server seed first, so a reader we already know
- * is signed in has their account menu in the first rendered frame. The three wallet controls wait
+ * is signed in has their account menu in the first rendered frame. The balance and active address wait
  * for the verified portfolio. The live state only decides a guest from a guest whose sign-in is still
  * in flight, which the seed cannot know.
  */

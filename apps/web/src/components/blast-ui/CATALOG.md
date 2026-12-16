@@ -1237,7 +1237,7 @@ Sound, social links, documentation and service status in the desktop page's righ
 
 [blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`
 
-The desktop Home bar: the live buy pill centred on it; on the right, money (portfolio and balances), then you (the address pill and the account menu).
+The desktop Home bar: the live buy pill centred on it; on the right, money (portfolio and balances), then the combined account and wallet menu.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1250,6 +1250,7 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (port
 | `desktop-header-portfolio-unknown` | Portfolio, performance unavailable | desktop |
 | `desktop-header-portfolio-hidden` | Portfolio, hidden balance | desktop |
 | `desktop-header-menu` | Header, account menu open | desktop |
+| `desktop-header-wallets` | Account menu with linked wallets | desktop |
 | `desktop-header-unavailable` | Header with no portfolio valuation | desktop |
 | `desktop-header-empty` | Header, zero portfolio and zero balances | desktop |
 | `desktop-header-loading` | Header, total still loading (the stand-in holds the pill's width) | desktop |

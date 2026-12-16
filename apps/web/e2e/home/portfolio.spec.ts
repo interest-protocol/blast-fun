@@ -109,7 +109,7 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   const geometry = () => slots.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
   const pending = await geometry();
   assert.equal(pending.length, 2);
-  assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
+  assert.equal(await money.locator("button[data-header-wallet], button[data-header-balance]").count(), 0);
   assert.equal(await page.getByRole("button", { name: "Deposit", exact: true }).count(), 0);
   await page.keyboard.press("p");
   assert.equal(await balance.count(), 1);
@@ -236,11 +236,12 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
   });
   await page.reload({ waitUntil: "domcontentloaded" });
 
-  const wallet = page.getByRole("button", { name: /^Wallets, active:/ });
+  const wallet = page.getByRole("button", { name: /^Account, active wallet:/ });
   await wallet.getByText(`${VIEWER.address.slice(0, 6)}…${VIEWER.address.slice(-4)}`).waitFor({ timeout: 30_000 });
   assert.equal(await wallet.getAttribute("title"), VIEWER.address);
   await wallet.click();
-  const wallets = page.getByRole("menu", { name: "Wallets", exact: true });
+  const wallets = page.getByRole("menu", { name: "Account", exact: true });
+  await wallets.getByRole("menuitem", { name: /^Wallets/ }).click();
   await wallets.getByRole("menuitemradio", { checked: true }).waitFor();
   await page.keyboard.press("Escape");
   await wallets.waitFor({ state: "hidden" });
