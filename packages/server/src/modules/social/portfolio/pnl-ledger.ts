@@ -5,7 +5,7 @@ import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blas
 import { ACCOUNTING_COMPLETE_SQL, ACCOUNTING_FLOW_JOIN_SQL, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "./cost-basis.ts";
 import { mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "./pnl-balance-ledger.ts";
 import { readWalletHoldings, type WalletHoldings } from "./wallet-holdings.ts";
-import { TRADE_EVIDENCE_JOIN, EXCLUDE_BUY_FEE } from "./trade-evidence.ts";
+import { TRADE_EVIDENCE_JOIN, EXCLUDE_BUY_FEE, transactionEvidence } from "./trade-evidence.ts";
 
 type LedgerRow = Omit<PnlActivity, "asset_id"> & { asset_id: string | null; coin_type: string | null; presale_origin: boolean; missing_curve: boolean };
 type BalanceRow = PnlBalanceChange & { owner: string };
@@ -44,9 +44,8 @@ CROSS JOIN LATERAL (
         CASE b.kind WHEN 'trade_sell' THEN b.coin_amount WHEN 'trade_buy' THEN 0 ELSE d.sent END AS sent, d.counterparty,
         d.custody_ambiguous AND b.checkpoint IS NULL AS custody_ambiguous
       FROM chain_read_v1.blast_pnl_receipt_movements d
-      LEFT JOIN chain_read_v1.blast_pnl_trade_evidence b ON d.counterparty IS NULL
-        AND (b.checkpoint, b.tx_slot, b.owner, b.coin_type, b.digest)
-          = (d.checkpoint, d.tx_slot, d.owner, d.coin_type, d.digest)
+      ${transactionEvidence("d")} ON d.counterparty IS NULL
+        AND (b.owner, b.coin_type, b.digest) = (d.owner, d.coin_type, d.digest)
         AND d.received - d.sent = CASE b.kind WHEN 'trade_buy' THEN b.coin_amount WHEN 'trade_sell' THEN -b.coin_amount END
       WHERE d.owner = wallet.owner AND d.coin_type = a.coin_type
         AND d.checkpoint BETWEEN a.first_checkpoint AND batch.cut
