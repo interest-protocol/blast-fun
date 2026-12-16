@@ -33,7 +33,7 @@ export function PoolTraders({ rows, partial, pending, retry, swapCount }: Readon
   const { amountsHidden } = useShellPrefs();
   if (pending) return <PendingPanel label="Loading recent traders" />;
   if (!rows) return <EmptyState title="Traders unavailable" action={<KitButton onClick={retry}>Retry</KitButton>} />;
-  if (!rows.length && swapCount !== undefined) return <EmptyState title={swapCount ? "No fully priced wallets in recent swaps" : "No recent swaps"} />;
+  if (!rows.length && swapCount !== undefined) return <EmptyState title={swapCount ? "No fully priced wallets in recent swaps" : "No swaps available to rank"} />;
   if (!rows.length) return <EmptyState title={partial ? "No recent traders with fully priced volume" : "No traders with fully priced volume in 24h"} />;
   const amount = (value: Ranked[number]["total"]) => amountsHidden ? HIDDEN_AMOUNT : readableUsd(exactText(value));
   return <div className={styles.board}>
