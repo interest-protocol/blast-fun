@@ -35,6 +35,14 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.equal(await link.evaluate(input => input === document.activeElement), true);
     await link.fill("invalid");
     assert.equal(await link.getAttribute("aria-invalid"), "true");
+    await button(/Add evidence link/).click();
+    await button(/Add evidence link/).click();
+    await button(/^Disclosure/).click();
+    await button(/^Post thesis$/).click();
+    assert.ok(await link.evaluate(input => input === document.activeElement), "return to the invalid URL");
+    await button(/^Disclosure/).click();
+    await button(/Remove link 3/).click();
+    await button(/Remove link 2/).click();
     await link.fill("https://example.org/research");
     assert.notEqual(await link.getAttribute("aria-invalid"), "true");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
@@ -45,7 +53,12 @@ for (const frame of ["phone", "desktop"] as const) {
     await consent.click();
     await page.getByText("Wallet public", { exact: true }).waitFor();
     await consent.click();
-    await button(/^Post thesis$/).click({ trial: true });
+    const post = button(/^Post thesis$/);
+    const footer = (await post.boundingBox())!;
+    const expanded = (await dialog.boundingBox())!;
+    assert.ok(footer.y >= expanded.y && footer.y + footer.height <= expanded.y + expanded.height,
+      "the actions stay in the dialog while evidence and disclosure are expanded");
+    await post.click({ trial: true });
     await button(/Remove link 1/).click();
     assert.equal(await link.count(), 0);
     await button(/^Cancel$/).click();
@@ -184,6 +197,11 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   assert.equal((await firstRank.innerText()).trim(), "1");
   await firstRank.click();
   assert.equal(await firstRank.getAttribute("aria-expanded"), "true");
+  const explorer = rows.first().getByRole("link", { name: /View wallet/ });
+  const explorerBox = (await explorer.boundingBox())!;
+  const row = (await rows.first().boundingBox())!;
+  assert.ok(row.y + row.height - explorerBox.y - explorerBox.height >= 7.5, "details sit inside the row highlight");
+  assert.ok(explorerBox.height >= (frame === "phone" ? 43.5 : 31.5), "the explorer link has a usable target");
   await firstRank.click();
   await more.click();
   const retry = holders.getByRole("button", { name: "Retry" });

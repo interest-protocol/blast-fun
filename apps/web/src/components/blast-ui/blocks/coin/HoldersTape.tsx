@@ -1,5 +1,6 @@
 "use client";
 
+import { shortAddress } from "@blast/core/lib/format.ts";
 import type { MarketCapSupply } from "./holders-tape.ts";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -133,7 +134,9 @@ function HolderDetails({ row, hidden, balance, decimals }: Readonly<{ row: Holde
       {!hidden && row.averageEntry && <span>Avg MC <strong>{row.averageEntry}</strong></span>}
       {!hidden && row.profit && <span>Profit <strong>{row.profit.text}</strong></span>}
       {row.thesis && <HolderThesis row={row} />}
-      {explorer && <a href={explorer.url} target="_blank" rel="noopener noreferrer">{explorer.label} ↗</a>}
+      {explorer && row.address && <a href={explorer.url} target="_blank" rel="noopener noreferrer">
+        View wallet on {explorer.name}&nbsp;↗<span className="sr"> {shortAddress(row.address)}</span>
+      </a>}
     </td>;
 }
 

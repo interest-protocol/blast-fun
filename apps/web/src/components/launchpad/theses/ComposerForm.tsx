@@ -134,13 +134,18 @@ function StanceSelector({ draft, update }: Readonly<{ draft: ComposerDraft; upda
       </div>;
 }
 
-function ComposerFields({ draft, signer, creator, pending, problems, result, onChange, onPost, onRetry, onCancel }: EditorProps) {
+// Attach only on expansion so typing never changes the scroll position or focus.
+function revealDisclosure(node: HTMLDivElement | null) {
+  node?.scrollIntoView({ block: "nearest" });
+}
+
+function EditorFields({ draft, creator, onChange }: Pick<EditorProps, "draft" | "creator" | "onChange">) {
   const id = useId();
   const limits = SOCIAL_LIMITS;
   const [disclosureOpen, setDisclosureOpen] = useState(false);
   const update = (change: Partial<ComposerDraft>) => onChange({ ...draft, ...change });
   return (
-    <form className={styles.composer} aria-label="Post a thesis" onSubmit={(event) => event.preventDefault()}>
+    <div className={styles.editor}>
       {creator && <div className={styles.field}>
         <label className={styles.label} htmlFor={`${id}-kind`}>Post type</label>
         <SelectField
@@ -174,36 +179,51 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
       </div>
 
       <div className={styles.extrasGroup}>
-      <EvidenceFields draft={draft} update={update} />
-      <div className={styles.extras}>
-        <DisclosureButton variant="ghost" aria-expanded={disclosureOpen} aria-controls={id + "-options"}
-          onClick={() => setDisclosureOpen(!disclosureOpen)}><WalletIcon /> Disclosure
-          <span>{draft.discloseWallet ? "Wallet public" : draft.disclosureText.trim() ? "Note added" : "Optional"}</span>
-        </DisclosureButton>
-      <div id={id + "-options"} hidden={!disclosureOpen} className={styles.field}>
-        <div className={styles.labelRow}>
-          <label className={styles.label} htmlFor={`${id}-disclosure`}>Disclosure (optional)</label>
-          <span className={styles.counter} id={`${id}-disclosure-count`}>
-            {codePoints(draft.disclosureText)} / {limits.disclosureCodePoints}
-          </span>
+        <EvidenceFields draft={draft} update={update} />
+        <div className={styles.extras}>
+          <DisclosureButton variant="ghost" aria-expanded={disclosureOpen} aria-controls={id + "-options"}
+            onClick={() => setDisclosureOpen(!disclosureOpen)}><WalletIcon /> Disclosure
+            <span>{draft.discloseWallet ? "Wallet public" : draft.disclosureText.trim() ? "Note added" : "Optional"}</span>
+          </DisclosureButton>
+          <div id={id + "-options"} ref={disclosureOpen ? revealDisclosure : undefined} hidden={!disclosureOpen} className={styles.field}>
+            <div className={styles.labelRow}>
+              <label className={styles.label} htmlFor={`${id}-disclosure`}>Disclosure (optional)</label>
+              <span className={styles.counter} id={`${id}-disclosure-count`}>
+                {codePoints(draft.disclosureText)} / {limits.disclosureCodePoints}
+              </span>
+            </div>
+            <input
+              className={styles.input}
+              id={`${id}-disclosure`}
+              type="text"
+              placeholder="e.g. I work on this project"
+              value={draft.disclosureText}
+              aria-describedby={`${id}-disclosure-count`}
+              onChange={(event) => update({ disclosureText: event.target.value })}
+            />
+            <label className={styles.choice}>
+              <Checkbox checked={draft.discloseWallet} onChange={(event) => update({ discloseWallet: event.target.checked })} />
+              Share the wallet I post with and whether it held this coin when Blast checked.
+            </label>
+          </div>
         </div>
-        <input
-          className={styles.input}
-          id={`${id}-disclosure`}
-          type="text"
-          placeholder="e.g. I work on this project"
-          value={draft.disclosureText}
-          aria-describedby={`${id}-disclosure-count`}
-          onChange={(event) => update({ disclosureText: event.target.value })}
-        />
-        <label className={styles.choice}>
-          <Checkbox checked={draft.discloseWallet} onChange={(event) => update({ discloseWallet: event.target.checked })} />
-          Share the wallet I post with and whether it held this coin when Blast checked.
-        </label>
       </div>
+    </div>
+  );
+}
 
-      </div>
-      </div>
+function ComposerFields({ draft, signer, creator, pending, problems, result, onChange, onPost, onRetry, onCancel }: EditorProps) {
+  const form = useRef<HTMLFormElement>(null);
+  const post = (who: SignerKind) => {
+    if (!draft.links.split("\n").some(invalid)) return onPost(who);
+    // Focus announces the linked error and brings it back into the scrollable editor.
+    const link = form.current?.querySelector<HTMLInputElement>('input[type="url"][aria-invalid="true"]');
+    link?.focus({ preventScroll: true });
+    link?.scrollIntoView({ block: "center" });
+  };
+  return (
+    <form ref={form} data-modal={onCancel ? "" : undefined} className={styles.composer} aria-label="Post a thesis" onSubmit={(event) => event.preventDefault()}>
+      <EditorFields draft={draft} creator={creator} onChange={onChange} />
       {draft.discloseWallet && <p className={styles.note}>Your wallet and holding status will be public.</p>}
       {problems.length > 0 ? (
         <div className={styles.problems} role="alert">
@@ -215,9 +235,10 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
 
       <div className={styles.actions}>
         <KitButton size="lg" onClick={onCancel} variant="text">{pending || result?.tone === "ok" ? "Close" : "Cancel"}</KitButton>
-        <PostButton signer={signer} label={draft.kind === "creator_update" ? "Post update" : "Post thesis"} pending={pending} onPost={who => { if (!draft.links.split("\n").some(invalid)) onPost(who); }} />
+        <PostButton signer={signer} label={draft.kind === "creator_update" ? "Post update" : "Post thesis"} pending={pending} onPost={post} />
         {signer === "wallet" && <span className={styles.hint}>Requires a free wallet signature</span>}
       </div>
+      <ComposerStatus pending={pending} result={result} />
       {pending !== null ? (
         <article className={styles.post} aria-label="Your post, posting" data-kind={draft.kind} data-pending="">
           <h3 className={styles.postHeading}>
@@ -228,7 +249,6 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
           <p className={styles.body}>{draft.body}</p>
         </article>
       ) : null}
-      <ComposerStatus pending={pending} result={result} />
       {pending === null && onRetry ? <Button onClick={onRetry} size="sm" type="button" variant="ghost">Retry</Button> : null}
     </form>
   );

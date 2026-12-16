@@ -77,7 +77,7 @@ export function ThesesBoard({
   return (
     <div className={firstPost ? styles.firstPost : undefined}>
       {composer(reread)}
-      <div ref={list}>
+      <div ref={list} className={firstPost ? undefined : styles.posts}>
         <ThesesView state={state} symbol={symbol} onMore={() => void more(true)} onRetry={reread} />
         {cursor && <div ref={end} aria-hidden="true" />}
       </div>
