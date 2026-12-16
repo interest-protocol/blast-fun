@@ -375,6 +375,7 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.dex_swap_volume_coverage",
   "chain_read_v1.dex_swap_volume_tracked_coverage",
   "chain_read_v1.blast_pnl_activity",
+  "chain_read_v1.blast_pnl_buy_evidence",
   "chain_read_v1.blast_pnl_inventory",
   "chain_read_v1.blast_pnl_period",
   "chain_read_v1.blast_pnl_receipt_coverage",
