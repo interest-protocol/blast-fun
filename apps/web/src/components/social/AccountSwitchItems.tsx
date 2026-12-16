@@ -533,7 +533,7 @@ function AccountChoices(props: AccountChoicesProps) {
           <AccountRow value={LIVE_WALLET} name={walletSessionName(null)} onDisconnect={disconnect} {...rowProps} />
         )}
       </BlastMenuRadioGroup>
-      <LinkWalletMenuItem home={home ? walletStyles : undefined} pending={rowProps.pending || !hasAccount} onLink={linkWallet} />
+      <LinkWalletMenuItem home={home ? walletStyles : undefined} inline={inline} pending={rowProps.pending || !hasAccount} onLink={linkWallet} />
     </>
   );
 

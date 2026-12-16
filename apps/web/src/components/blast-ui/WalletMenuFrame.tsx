@@ -62,7 +62,7 @@ export function WalletMenuFrame({ state, header = false, inline = false, action 
   const current = rows.find((row: FixtureRow) => row.value === active);
   const label = header && current?.address ? `…${current.address.slice(-4)}` : current?.name ?? "Wallets";
   if (inline) return (
-    <div className={clsx(walletStyles.picker, walletStyles.inline)}><WalletRows state={state} action={action} /></div>
+    <div className={clsx(walletStyles.picker, walletStyles.inline)}><WalletRows state={state} action={action} inline /></div>
   );
   const picker = (
     <BlastMenu actionsRef={menu} anchored={!phone} className={walletStyles.picker} label="Wallets" placement={accountMenuPlacement} surface="kit"
@@ -84,7 +84,7 @@ export function WalletMenuFrame({ state, header = false, inline = false, action 
   );
 }
 
-function WalletRows({ state, action }: Readonly<{ state: WalletMenuState; action?: (classes: typeof walletStyles) => ReactNode }>) {
+function WalletRows({ state, action, inline }: Readonly<{ state: WalletMenuState; inline?: boolean; action?: (classes: typeof walletStyles) => ReactNode }>) {
   const { rows, active, pending: pendingValue } = STATES[state];
   return (
     <>
@@ -96,7 +96,7 @@ function WalletRows({ state, action }: Readonly<{ state: WalletMenuState; action
             disconnectSlot={rows.some((each: FixtureRow) => each.disconnect)} knownSuiName={row.suiName ?? null} />
         ))}
       </BlastMenuRadioGroup>
-      {action?.(walletStyles) ?? <LinkWalletMenuItem home={walletStyles} pending={pendingValue !== null} onLink={nothing} />}
+      {action?.(walletStyles) ?? <LinkWalletMenuItem home={walletStyles} inline={inline} pending={pendingValue !== null} onLink={nothing} />}
     </>
   );
 }

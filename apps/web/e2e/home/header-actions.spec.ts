@@ -1010,7 +1010,10 @@ for (const count of [3, 4]) {
     }
     await rows.nth(count - 1).waitFor();
     assert.equal(await rows.count(), count);
-    await menu.getByRole("menuitem", { name: "Link a Sui wallet" }).waitFor();
+    const last = await rows.last().boundingBox();
+    const link = await menu.getByRole("menuitem", { name: "Link a Sui wallet" }).boundingBox();
+    assert.ok(last && link && Math.abs(link.y - last.y - last.height) <= 1, "Link sits directly below the last wallet");
+    assert.ok(last.height >= 44 && link.height >= 44, "the compact rows keep full touch targets");
     if (count === 4) {
       await disclosure.press("Enter");
       await rows.first().waitFor({ state: "hidden" });

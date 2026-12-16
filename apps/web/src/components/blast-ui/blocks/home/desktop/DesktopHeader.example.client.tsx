@@ -9,7 +9,7 @@ export function DesktopWalletExample({ wallets }: Readonly<{ wallets: "paired" |
     <DesktopAccountMenu wallet={{ label: "0x7a3f…e147", description: "X", title: "0x7a3f…e147" }}>
       {() => (
         <WalletDisclosure count={wallets === "paired" ? 2 : 4} defaultOpen={wallets === "expanded"} label="@kai_on_x" mark={<XLogo />}>
-          <WalletMenuFrame state={wallets === "paired" ? "paired" : "many"} inline />
+          {wallets === "paired" ? <WalletMenuFrame state="paired" inline /> : <WalletMenuFrame state="many" inline />}
         </WalletDisclosure>
       )}
     </DesktopAccountMenu>
