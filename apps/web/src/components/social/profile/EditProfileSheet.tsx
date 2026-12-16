@@ -462,17 +462,15 @@ export function EditProfileSheet({
       if (saved.status !== "ok") return editRefusalMessage(saved);
       latest = saved.body;
     }
-    // Refuse invalid profile details before committing a replacement photo.
-    if (draft.picture.kind === "upload") {
-      const uploaded = await uploadProfilePicture(scoped, draft.picture.blob, owner());
+    // Apply each image in order so a retry can keep the changes already saved.
+    for (const [image, upload, label] of [
+      [draft.picture, uploadProfilePicture, "photo"],
+      [draft.cover, uploadProfileCover, "cover"],
+    ] as const) {
+      if (image?.kind !== "upload") continue;
+      const uploaded = await upload(scoped, image.blob, owner());
       if (signal.aborted) return "Save cancelled.";
-      if (uploaded.status !== "ok") return failedImageSave(uploaded, latest, "photo");
-      latest = uploaded.body;
-    }
-    if (draft.cover?.kind === "upload") {
-      const uploaded = await uploadProfileCover(scoped, draft.cover.blob, owner());
-      if (signal.aborted) return "Save cancelled.";
-      if (uploaded.status !== "ok") return failedImageSave(uploaded, latest, "cover");
+      if (uploaded.status !== "ok") return failedImageSave(uploaded, latest, label);
       latest = uploaded.body;
     }
     if (latest) {
