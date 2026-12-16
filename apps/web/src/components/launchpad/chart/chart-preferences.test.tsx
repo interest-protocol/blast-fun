@@ -140,3 +140,22 @@ test("switching a pool range restores its fitted Launch without pinning an inter
   await next.render(initial, false);
   assert.equal(next.hooks.controls.chosen, false);
 });
+
+test("a pool opening on All fits its own launch even after a different saved interval", async t => {
+  const key = "blast.coin-chart.controls";
+  const { history, location, localStorage } = dom.window;
+  const url = location.href;
+  history.replaceState(null, "", "/presale/listed");
+  localStorage.setItem(key, "range=24h&interval=15m");
+  t.after(() => { history.replaceState(null, "", url); localStorage.removeItem(key); });
+  const chart = harness(t, false);
+  const initial = { interval: "1m", range: "all" } as const;
+  await chart.render(initial, false);
+  assert.deepEqual(chart.hooks.controls.controls, initial);
+  assert.equal(chart.hooks.controls.chosen, false);
+  history.replaceState(null, "", "/presale/listed?interval=4h&range=all");
+  const linked = harness(t, false);
+  await linked.render(initial, false);
+  assert.equal(linked.hooks.controls.chosen, true);
+  assert.equal(linked.hooks.controls.controls.interval, "4h");
+});

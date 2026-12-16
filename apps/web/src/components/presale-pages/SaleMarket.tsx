@@ -562,7 +562,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity, content, openin
       {chart}
     </SaleChartCard>
   );
-  return <CoinPriceCurrencyProvider quoteType={market.quote.type} quoteSymbol={market.quote.symbol}>
+  return <ChartCoin value={content ? market.coin_type : null}><CoinPriceCurrencyProvider quoteType={market.quote.type} quoteSymbol={market.quote.symbol}>
     <ChartMarketCapSupply value={market.supply && { atoms: market.supply.circulating, decimals: market.decimals }}>
       {poolKey !== null ? <PoolChart
         poolKey={poolKey}
@@ -578,7 +578,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity, content, openin
       /> : frame(<EmptyState icon={<ChartLineIcon />} title="Price history isn’t tracked for this pool" />)}
     </ChartMarketCapSupply>
     {extras.note}
-  </CoinPriceCurrencyProvider>;
+  </CoinPriceCurrencyProvider></ChartCoin>;
 }
 
 function chartedPoolKey(pool: HomeCoinMarket["pool"] | undefined): string | null {
@@ -642,9 +642,7 @@ function SaleChartCard({ market, move, activity, showCurrency, children, content
   };
   const price = <PresaleMarketPrice coinHeader={!!content} market={market} headline={headline} activity={activity} showCurrency={showCurrency} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;
-  if (content) return <ChartCoin value={market.coin_type}>
-    <CoinTerminal {...content} price={price} foot={foot} returns={returns} chart={children} />
-  </ChartCoin>;
+  if (content) return <CoinTerminal {...content} price={price} foot={foot} returns={returns} chart={children} />;
   return <div className={coinStyles.market} data-sale-market="">
     <ChartCard head={price} foot={foot}>
       <CoinPageRanges value={returns}>{children}</CoinPageRanges>

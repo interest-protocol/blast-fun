@@ -1228,6 +1228,7 @@ function CoinPosts({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; no
 function CoinActivity({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; nowMs: number }>) {
   return <CoinTradingActivity
     key={detail.presale.presale_id}
+    visitKey={"coin-activity:" + detail.presale.presale_id}
     trades={<SaleTrades sale={detail.presale} />}
     coin
     holders={<CoinHoldersTape coinType={detail.presale.sale_token} />}
@@ -1276,7 +1277,8 @@ function PresaleRecord({ detail, viewerEntry, me, nowMs }: TradingProps) {
 function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | null }) {
   const { detail, metadata, claims, viewerEntry, position } = props;
   const { presale: sale, terms } = detail;
-  const [selected, select] = useState("history");
+  const [selected, select] = useState<string | null>(null);
+  const historyLink = useSearchParams()?.get("tab") === "activity";
   const buyers = terms?.buyer_vesting || detail.buyer_vesting ? <BuyerVestingCard detail={detail} /> : null;
   const personal = viewerEntry?.mine && claims;
   const tabs: { value: string; label: string; panel: ReactNode }[] = [
@@ -1295,7 +1297,11 @@ function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | n
     <RulesCard detail={detail} />
     {!personal && buyers}
   </> });
-  const active = tabs.some(tab => tab.value === selected) ? selected : "history";
+  const mine = viewerEntry?.mine;
+  const awaitingClaim = mine && !mine.claimed && !mine.claim_wallet_claimed && mine.claim_wallet_participated !== false
+    && (BigInt(mine.claimable_tokens ?? "0") > 0n || BigInt(mine.refund_atoms ?? "0") > 0n);
+  const preferred = selected ?? (awaitingClaim && !historyLink ? "allocation" : "history");
+  const active = tabs.some(tab => tab.value === preferred) ? preferred : "history";
   return <section className={coinStyles.card} data-coin-surface="" aria-label="Coin details">
     {aboutArtwork(sale, metadata?.cover, false)}
     {position}
@@ -1339,12 +1345,12 @@ function TradingSale(props: TradingProps) {
   </div>;
 }
 
-function useLinkedSaleTab(): TabKey {
+function useLinkedSaleTab(trading: boolean): TabKey {
   const activityLink = useSearchParams()?.get("tab") === "activity";
   useEffect(() => {
     if (!activityLink) return;
-    document.getElementById("saleTabs")?.scrollIntoView({ block: "start" });
-  }, [activityLink]);
+    document.getElementById(trading ? "coin-details" : "saleTabs")?.scrollIntoView({ block: "start" });
+  }, [activityLink, trading]);
   return activityLink ? "activity" : "backers";
 }
 
@@ -1436,7 +1442,7 @@ export function SaleView({
   const now = useBoundaryClock(sale.phase === "open" ? sale.end_ms : null, nowMs);
   const trading = sale.phase === "trading";
   useTabBarAutoHide(!trading);
-  const initialTab = useLinkedSaleTab();
+  const initialTab = useLinkedSaleTab(trading);
   const [tab, setTab] = useState<TabKey>(initialTab);
   const tabBody = useRef<HTMLDivElement>(null);
   useFeedbackReveal(tab, tabBody);

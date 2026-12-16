@@ -38,7 +38,7 @@ test("quote history draws without supplying a current price", () => {
   const quote = { coin_type: "test::sui::TSUI", symbol: "TSUI", price: "0.000088098231292", as_of_ms: FIXTURE_NOW, points: history.points, change_24h_bps: null };
   const data = { ...history, price_usd: null, points: [], quote };
   const html = chart(data);
-  assert.match(html, /<span>Price<\/span><strong>—<\/strong>/);
+  assert.equal(JSDOM.fragment(html).querySelector("[data-no-price] strong")?.textContent, "—");
   assert.match(html, /data-price-history="available"/);
   assert.doesNotMatch(html, /USD price unavailable/);
   assert.doesNotMatch(html, /Last observation|Last checked/);
@@ -74,7 +74,7 @@ test("a SUI-quoted sale keeps its USD history while current price is unconfirmed
   client.setQueryData(queryKeys.prices.history(`presale:${suiSale.presale_id}`, "launch"), { ...history, coin_type: suiSale.sale_token, presale_id: suiSale.presale_id });
   const html = renderToStaticMarkup(withQueryClient(client, <SalePriceChart sale={suiSale} trade={<ButtonBase>Trade DRFT</ButtonBase>} />));
   assert.match(html, /data-price-history="available"/);
-  assert.match(html, /<span>Price<\/span><strong>—<\/strong>/);
+  assert.equal(JSDOM.fragment(html).querySelector("[data-no-price] strong")?.textContent, "—");
   assert.doesNotMatch(html, /today|\$0\.0021/);
   assert.doesNotMatch(html, /USD price unavailable|Not enough history/);
   client.clear();
@@ -123,6 +123,17 @@ test("the shared chart leads, history is open, and participants get an allocatio
   client.clear();
 });
 
+test("a pending allocation opens the buyer tab with its claim action under the cover", () => {
+  const client = createTestQueryClient();
+  const entry = fixtureViewerEntry("kstl");
+  const viewerEntry = { ...entry, mine: { ...entry.mine!, claimed: false, claimable_tokens: "10000" } };
+  const doc = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <SaleView
+    detail={sale} nowMs={FIXTURE_NOW} viewerEntry={viewerEntry} tradingClaims={<ButtonBase>Claim tokens</ButtonBase>}
+  />)));
+  assert.match(doc.querySelector("#coin-details [role=tabpanel]:not([hidden])")?.textContent ?? "", /Claim tokens/);
+  client.clear();
+});
+
 test("a migrated coin with no price or vesting keeps Trade available without invented market figures", () => {
   const client = createTestQueryClient();
   client.setQueryData(saleMarketKey, noPool);
@@ -152,7 +163,7 @@ test("the coin page shows a dash while the pool and current price are unconfirme
   client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "launch"), null);
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={sale} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   const market = html.slice(html.indexOf("data-coin-chart-header"), html.indexOf('id="coin-details"'));
-  assert.match(market, /<span>Price<\/span><strong>—<\/strong>/);
+  assert.equal(JSDOM.fragment(market).querySelector("[data-no-price] strong")?.textContent, "—");
   assert.doesNotMatch(market, /\$0\.0021/);
   assert.match(market, /data-compact-chart/);
   assert.match(market, /aria-label="Loading price history"/);
@@ -218,7 +229,7 @@ test("quote history takes precedence over an untimestamped USD summary", () => {
   });
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={sale} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(html, /data-price-history="available"/);
-  assert.match(html, /<span>Price<\/span><strong>—<\/strong>/);
+  assert.equal(JSDOM.fragment(html).querySelector("[data-no-price] strong")?.textContent, "—");
   assert.doesNotMatch(html, /Last observation|Last checked/);
   client.clear();
 });
