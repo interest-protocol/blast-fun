@@ -309,6 +309,11 @@ function PoolOverview({ coin, market, live, timing, tradeId, volume }: Readonly<
 type CoinHeader = Readonly<{ identity: ReactNode; metadata: ReactNode }>;
 type TerminalContent = CoinHeader & Readonly<{ overview: ReactNode; activity: ReactNode }>;
 
+function fdvFigure(fdv: string | null | undefined, loading: boolean) {
+  if (fdv == null) return loading ? <SkeletonText>0000</SkeletonText> : null;
+  return <InspectValue value={`$${fdv}`} label="FDV in USD">{readableUsd(fdv)}</InspectValue>;
+}
+
 export function SaleMarketView({
   coin,
   market = null,
@@ -359,9 +364,7 @@ export function SaleMarketView({
     volume={volumeFigure(coin, live, volume, loading)} /> : <MarketOverview
     fdv={fdv}
     timing={timing}
-    fdvFigure={fdv != null
-      ? <InspectValue value={`$${fdv}`} label="FDV in USD">{readableUsd(fdv)}</InspectValue>
-      : marketLoading ? <SkeletonText>0000</SkeletonText> : null}
+    fdvFigure={fdvFigure(fdv, marketLoading)}
     holders={live ? live.holders : coin?.holders}
     holdersFigure={loading ? <SkeletonText>0000</SkeletonText> : null}
     volumeFigure={volumeFigure(coin, live, volume, loading)}
