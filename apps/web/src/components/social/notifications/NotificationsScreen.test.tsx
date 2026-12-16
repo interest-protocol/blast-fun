@@ -355,6 +355,64 @@ test("the inbox waits for wallet reminders before declaring an empty result", as
   assert.match(page.container.textContent!, /No notifications yet/);
 });
 
+async function reopenWithUnread(t: TestContext) {
+  const page = await mount(t);
+  await act(async () => { page.requests[0]!.answer(Response.json({ unread_count: 0 })); });
+  await page.navigate();
+  await page.countRead(1);
+  page.holdRefresh();
+  await page.render("a", undefined, true, false);
+  return page;
+}
+
+test("opening an unread bell waits for the current page before showing cached history", async (t) => {
+  const page = await reopenWithUnread(t);
+  assert.doesNotMatch(page.container.textContent!, /a graduated/);
+  assert.ok(page.container.querySelector('[aria-label="Loading notifications"]'));
+  assert.equal(page.unread(), 1);
+  assert.equal(seenWrites(page.requests).length, 1);
+  await act(async () => {
+    page.requests.at(-1)!.answer(Response.json({
+      items: [notification("b"), { ...notification("a"), read: true }], unread_count: 1, next_cursor: null,
+    }));
+    await settleQueries(page.client);
+  });
+  assert.ok(page.container.querySelector('[data-row-id="2"][data-new]'));
+  assert.equal(page.container.querySelector('[data-row-id="1"][data-new]'), null);
+  assert.equal(seenWrites(page.requests)[1]!.init?.body, '{"through":"2"}');
+});
+
+test("an unread bell with cached history offers retry when the new page fails", async (t) => {
+  const page = await reopenWithUnread(t);
+  await act(async () => {
+    page.requests.at(-1)!.answer(Response.json({ error: { code: "unavailable" } }, { status: 503 }));
+    await settleQueries(page.client);
+  });
+  assert.doesNotMatch(page.container.textContent!, /a graduated/);
+  assert.equal(page.unread(), 1);
+  await act(async () => { page.button("Try again").click(); });
+  await act(async () => {
+    page.requests.at(-1)!.answer(Response.json({ items: [notification("b")], unread_count: 1, next_cursor: null }));
+    await settleQueries(page.client);
+  });
+  assert.ok(page.container.querySelector('[data-row-id="2"][data-new]'));
+  assert.equal(page.unread(), 0);
+});
+
+test("a new unread count retries a failed refresh of visible history", async (t) => {
+  const page = await mount(t);
+  await act(async () => { page.requests[0]!.answer(Response.json({ unread_count: 0 })); });
+  await page.navigate();
+  page.serveFirstPage(() => null);
+  await page.render("a");
+  assert.match(page.container.textContent!, /a graduated/);
+
+  page.serveFirstPage(() => ({ items: [notification("b")], unread_count: 1, next_cursor: null }));
+  await page.countRead(1);
+  assert.ok(page.container.querySelector('[data-row-id="2"][data-new]'));
+  assert.equal(seenWrites(page.requests)[1]!.init?.body, '{"through":"2"}');
+});
+
 test("returning to a populated inbox keeps the same rows during refresh", async (t) => {
   const page = await mount(t);
   await act(async () => { page.requests[0]!.answer(Response.json({ unread_count: 0 })); });
