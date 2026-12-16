@@ -197,6 +197,15 @@ test("no two bubbles ever overlap, rings and +N included, however the trades fal
   }
 });
 
+test("six own-wallet trades on a short touch plot share a reachable overflow button", () => {
+  const people = Array.from({ length: 6 }, (_, index) => person(ME, index, { own: true }));
+  const shown = layoutBubbles(people, p => ({ ...place(p), x: 90 }), 320, 245, 44, { topInset: 32, stackLimit: 1 });
+  const centers = shown.map(b => b.y).sort((a, b) => a - b);
+  assert.equal(centers.length, 4);
+  assert.ok(centers.every((y, i) => y >= 54 && y <= 223 && (!i || y - centers[i - 1] >= 50)));
+  assert.equal(shown.flatMap(b => b.kind === "more" ? b.people : [b.person]).length, 6);
+});
+
 test("a covered wallet returns on resize and the dev control has its own row", () => {
   const people = [person(A, 0)];
   const options = { topInset: 32, pins: [{ x: 26, y: 58, hit: 44 }] };

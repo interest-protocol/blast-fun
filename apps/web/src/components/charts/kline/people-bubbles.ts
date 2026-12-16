@@ -202,8 +202,7 @@ export type DrawnPrice = Readonly<{
  * closer than one `bubblePitch` (zoomed out), and no two bubbles, rings included,
  * overlap: columns keep a pitch apart, a column moves just clear of a wide "+N" before it
  * while it stays over its own traders and otherwise joins that column, and a column
- * stacks one pitch per bubble (only the viewer's own bubbles, which never fold, can
- * outgrow a short plot). Each column sits over its own traders. A column shows up to `STACK_LIMIT` people, the
+ * stacks one pitch per bubble (overflow folds into one group on a short plot). Each column sits over its own traders. A column shows up to `STACK_LIMIT` people, the
  * viewer’s own first, then tagged wallets, then the newest, and folds the
  * rest into one "+N". Every column floats one bubble height (`GAP`) over the highest
  * price drawn under it, its own bars' and any of `drawn.spans` within reach, and stacks up from there; a column with no room above goes the
@@ -279,7 +278,7 @@ function signalSpace(pins: NonNullable<DrawnPrice["pins"]>, x: number, size: num
         if (start + stack <= edge.above) break;
         start = Math.max(start, edge.below);
       }
-      if (start + stack <= bottom || !edges.length) return start;
+      if (start + stack <= bottom) return start;
       return null;
     },
   };
@@ -311,7 +310,10 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   // Slots that fit over the price or under it, whichever holds more.
   const fit = Math.max(above >= top ? Math.floor((above - top) / step) + 1 : 0, below <= bottom ? Math.floor((bottom - below) / step) + 1 : 0);
   const limit = Number.isFinite(space.above) && !fit ? 1 : stackLimit;
-  const room = roomFor(fit > own ? Math.min(stackLimit, fit) : limit);
+  // Leave one reachable group button for overflow, even if every trade is ours.
+  const capacity = Math.floor((bottom - top) / step) + 1;
+  const individual = ranked.length > capacity ? capacity - 1 : capacity;
+  const room = Math.min(individual, roomFor(fit > own ? Math.min(stackLimit, fit) : limit));
   const shown = ranked.slice(0, room);
   const folded = ranked.slice(room).map((entry) => entry.person);
   const slots = shown.length + (folded.length ? 1 : 0);
