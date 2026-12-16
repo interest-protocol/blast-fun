@@ -85,6 +85,7 @@ import { ChartLastTrade, TradeHeadline } from "#web/components/launchpad/chart/C
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
+import { BondSummary } from "#web/components/blast-ui/blocks/coin/BondSummary.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -390,17 +391,8 @@ function RaiseProgress({ view, tradeId }: Readonly<{ view: View; tradeId: string
   const left = inputs.graduationTarget - inputs.quoteReserve;
   const filling = left > NOTHING_LEFT;
   return <div className={styles.bond}>
-    <div className={styles.bondTop}>
-      <span className={styles.bondLead}>
-        {percent && <b className={styles.bondPercent}><LiveFigureCue tradeId={tradeId} value={percent}>{percent}</LiveFigureCue></b>}
-        <span className={styles.bondWord}>bonded</span>
-        {projected !== null && progress !== null && projected > progress && <span className={styles.bondWord}>→ {projected}% est.</span>}
-      </span>
-      <span className={styles.bondLeft}>
-        <b>{filling ? <>{amount(left)} left</> : "Filled"}</b>
-        <span>{filling ? <>of {amount(inputs.graduationTarget)}</> : "Migrating"}</span>
-      </span>
-    </div>
+    <BondSummary percent={percent} tradeId={tradeId} estimate={projected !== null && progress !== null && projected > progress ? projected : null}
+      remaining={filling ? amount(left) : null} target={amount(inputs.graduationTarget)} />
     {progress === null ? null : <BondBar percent={progress} projected={projected} />}
   </div>;
 }

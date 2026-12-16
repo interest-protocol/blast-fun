@@ -201,7 +201,22 @@ async function checkViewSwitch(page) {
   await view.getByRole('radio', { name: 'List', checked: true }).waitFor();
 }
 
+async function checkBondSummary(page) {
+  const remaining = page.locator('.story-root b').filter({ hasText: 'ONE left' });
+  await remaining.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 375, 390, 430]) {
+    await page.setViewportSize({ width, height: 720 });
+    const fits = await remaining.evaluate(node => {
+      const line = parseFloat(getComputedStyle(node).lineHeight);
+      return node.getBoundingClientRect().height < line * 1.5 && node.scrollWidth <= node.clientWidth;
+    });
+    assert.ok(fits, 'Remaining quote split or overflowed at ' + width + 'px');
+  }
+}
+
 export async function checkMarketStory(page, id) {
+  if (id === 'blocks-coin-bondsummary--story-coin-bond-remaining') return checkBondSummary(page);
   if (id === 'blocks-home-desktop-desktoptabs--story-desktop-tabs') return checkViewSwitch(page);
   if (id === 'foundations--home') {
     await page.locator('.story-root tbody tr').nth(8).waitFor();
