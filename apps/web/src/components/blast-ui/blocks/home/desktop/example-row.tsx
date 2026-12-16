@@ -25,6 +25,7 @@ export type TabsRowStart = Readonly<{
   ranges?: DesktopRangeValues;
   sort?: Sort;
   filtersOpen?: boolean;
+  held?: boolean;
   orderOpen?: boolean;
   order?: readonly DesktopHomeTab[];
   query?: string;
@@ -48,7 +49,7 @@ export function TabsRowExample(start: TabsRowStart) {
   return (
     <div className={styles.row}>
       <DesktopTabs keys={keys} tab={tab} tabs={order} unread={start.unread} view={tab === "launches" || trending ? view : null} viewKey="G"
-        launchFilters={tab === "launches" && <LaunchFiltersExample />}
+        launchFilters={tab === "launches" && <LaunchFiltersExample held={start.held} />}
         onTab={setTab} onView={setView}
         search={<DesktopSearch hotkey="/" onOpenChange={setSearchOpen} onQueryChange={setQuery} open={searchOpen} query={query} />}
         filters={filters}

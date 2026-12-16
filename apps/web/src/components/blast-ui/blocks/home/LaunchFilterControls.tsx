@@ -13,7 +13,7 @@ type Props = Readonly<{
 
 /** Independent filters for coins in this wallet and recent buys by followed traders. */
 export function LaunchFilterControls({ held, followed, onHeld, onFollowed }: Props) {
-  const chip = clsx(controls.control, styles.chip);
+  const chip = clsx(controls.filter, styles.chip);
   return (
     <div role="group" aria-label="Filter launches" className={styles.filters}>
       <Chip className={chip} aria-label="Positions" pressed={held} title="Coins you hold in this wallet"

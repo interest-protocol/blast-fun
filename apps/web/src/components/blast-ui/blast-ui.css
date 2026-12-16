@@ -75,6 +75,7 @@
   --ink-tint-1: #48484d; --ink-tint-2: #9a9aa0; --ink-tint-3: #c2c2c8;
   --on-pink: #ffffff; --field: #ffffff; --chip: #f0f0f3;
   --seg-track: #ebebef; --seg-edge: #dadae1; --thumb: #ffffff;
+  --toolbar-well: var(--seg-track); --toolbar-hover: #f2f2f6; --toolbar-selected: var(--thumb);
   --scrim: rgba(15, 14, 19, .34); --glass: rgba(244, 243, 247, .8); --glass-card: rgba(255, 255, 255, .82);
   /* The account ball. */
   --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #ffffff, #e3e3e8 70%);
@@ -107,6 +108,9 @@
      (motion-tokens.ts carries the same values for script). `--ease` is an alias kept for older modules. */
   --ease-std: cubic-bezier(.23, 1, .32, 1); --ease-io: cubic-bezier(.77, 0, .175, 1); --ease-drawer: cubic-bezier(.32, .72, 0, 1); --ease: var(--ease-std);
   --t1: .12s; --t2: .2s; --t3: .28s; --t4: .3s;
+  --toolbar-action: color-mix(in srgb, var(--board-btn-hi), var(--board-btn-lo));
+  --toolbar-motion: 140ms ease-out;
+  --toolbar-sheen: linear-gradient(rgba(255,255,255,.035), rgba(0,0,0,.03));
   --loading-delay: var(--t4);
   /* Shell geometry (Rail and Topbar boards): rail, right column, view-to-column gap, page gutter and width. */
   --market-value: var(--ink);
@@ -147,6 +151,7 @@
     --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
     --field: #16161b; --chip: #1d1d23;
     --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
+    --toolbar-well: #0e0e12; --toolbar-hover: #2a2a31; --toolbar-selected: #303037;
     --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
     --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
     --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
@@ -191,6 +196,7 @@
   --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
   --field: #16161b; --chip: #1d1d23;
   --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
+  --toolbar-well: #0e0e12; --toolbar-hover: #2a2a31; --toolbar-selected: #303037;
   --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
   --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
   --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);

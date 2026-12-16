@@ -33,6 +33,7 @@ import {
   KitMenuTrigger,
 } from "../../../kit/KitPopover.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import toolbar from "../../../kit/Toolbar.module.css";
 import styles from "./DesktopHeader.module.css";
 import portfolioStyles from "./DesktopPortfolio.module.css";
 import { useLandFocus } from "./land-focus.ts";
@@ -214,7 +215,7 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
         title={wallet?.title}
         data-header-profile=""
         data-header-wallet={wallet ? "" : undefined}
-        className={styles.trigger}
+        className={clsx(styles.trigger, toolbar.action)}
         render={<DisclosureButton leadingIcon={<DesktopAccountFace />} size="chip">
           <span className={styles.label}>{wallet?.label ?? "Account"}</span>
           {wallet && <span aria-hidden="true" className={styles.suffix}>…{wallet.title.slice(-4)}</span>}

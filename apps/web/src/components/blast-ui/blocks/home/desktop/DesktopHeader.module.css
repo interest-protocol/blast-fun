@@ -79,7 +79,6 @@
   --control-height: var(--header-action-height);
   inline-size: var(--header-address-inline);
   min-inline-size: 0;
-  transform: none;
 }
 .face {
   --header-action-height: 1.625rem;

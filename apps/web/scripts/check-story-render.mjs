@@ -53,6 +53,24 @@ async function checkLaunchOverview(page) {
   }
 }
 
+async function checkToolbarFeedback(page, id) {
+  if (id !== 'blocks-home-desktop-desktoptabs--story-desktop-tabs-held-order') return;
+  const tabs = page.locator('button[aria-label="Tabs"][aria-expanded="true"]');
+  await tabs.waitFor();
+  const controls = page.locator('button[aria-label="Positions"][aria-pressed="true"], button[aria-label="Tabs"]');
+  const faces = await controls.evaluateAll(async buttons => {
+    await Promise.allSettled(buttons.flatMap(button => button.getAnimations().map(animation => animation.finished)));
+    return buttons.map(button => {
+      const style = getComputedStyle(button);
+      return [style.backgroundColor, style.backgroundImage, style.boxShadow, style.transform, style.transitionDuration].join('|');
+    });
+  });
+  if (faces.length !== 2 || faces[0] !== faces[1]) throw new Error('Open Tabs and selected Positions should have the same finish and motion');
+  await page.keyboard.press('Escape');
+  await tabs.waitFor({ state: 'detached' });
+  await page.locator('button[aria-label="Positions"][aria-pressed="true"]').waitFor();
+}
+
 async function checkPortfolioHeader(page, id) {
   const phone = id === 'blocks-home-phone-phoneheader--story-phone-header-down';
   const desktop = id === 'blocks-home-desktop-desktopheader--story-desktop-header-portfolio-down';
@@ -144,6 +162,7 @@ async function worker() {
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
       await checkPortfolioHeader(page, id);
+      await checkToolbarFeedback(page, id);
       await checkModalFocus(page, id);
       if (launchStates.has(id)) {
         await checkLaunchStory(page, id);

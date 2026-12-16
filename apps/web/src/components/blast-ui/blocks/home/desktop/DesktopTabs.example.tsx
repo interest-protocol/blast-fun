@@ -11,6 +11,13 @@ const examples: KitExample[] = [
     render: () => <TabsRowExample />,
   },
   {
+    id: "desktop-tabs-held-order",
+    title: "Positions selected and Tabs open",
+    frame: "desktop",
+    height: 340,
+    render: () => <TabsRowExample held orderOpen />,
+  },
+  {
     id: "desktop-tabs-grid-filtered",
     title: "List row on Trending, grid view, a range set, Posts has news",
     frame: "desktop",

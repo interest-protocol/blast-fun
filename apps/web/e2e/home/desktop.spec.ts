@@ -639,9 +639,15 @@ test("desktop: matte toolbar, aligned utilities and a single theme toggle", asyn
     return { backgroundColor, backgroundImage, boxShadow, icon: getComputedStyle(node.querySelector("svg")!).width };
   }));
   assert.equal(faces.length, 5);
-  assert.equal(faces[0].backgroundImage, "none");
-  assert.equal(faces[0].icon, "16px");
-  for (const face of faces) assert.deepEqual(face, faces[0]);
+  for (const face of faces) assert.equal(face.icon, "16px");
+  const [positions, following, search, view, tabs] = faces;
+  assert.deepEqual(positions, following);
+  assert.deepEqual(search, view);
+  assert.equal(search.backgroundImage, "none");
+  assert.match(search.boxShadow, /inset/);
+  assert.notEqual(search.backgroundColor, positions.backgroundColor);
+  assert.notEqual(tabs.boxShadow, positions.boxShadow);
+  assert.match(tabs.backgroundImage, /linear-gradient/);
 
   const center = (target: Locator) => target.evaluate(node => {
     const rect = node.getBoundingClientRect();
