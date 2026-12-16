@@ -1,25 +1,5 @@
-.glyph, .dev {
-  flex: none;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-  color: var(--coin-chart-up);
-}
-.glyph[data-side="sell"], .dev[data-side="sell"] { color: var(--coin-chart-down); }
-.dev {
-  display: grid;
-  place-items: center;
-  position: relative;
-  border-radius: 50%;
-  background: var(--card);
-  border: 1px solid currentColor;
-  font-size: .5625rem;
-  font-weight: 700;
-}
-.dev b {
-  position: absolute;
-  inset: auto -.125rem -.25rem auto;
-  background: var(--card);
-  border-radius: 50%;
-  font-size: .8125rem;
-  line-height: 1;
-}
+.glyph { flex: none; inline-size: 2rem; block-size: 2rem; }
+.glyph[data-signal="Developer"] { color: var(--series-2); }
+.glyph[data-signal="Smart Money"] { color: var(--series-3); }
+.glyph[data-signal="Top Traders"] { color: var(--series-4); }
+.glyph[data-signal="Large trades"] { color: var(--series-1); }

@@ -21,8 +21,9 @@ type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boole
 type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Wallet bubbles";
 
 function KeyPair({ title }: Readonly<{ title: ChoiceTitle }>) {
-  if (title === "Trade markers") return <span className={styles.signs} aria-hidden="true">
-    <SignalGlyph name="Smart Money" side="buy" /><SignalGlyph name="Large trades" side="sell" />
+  if (title === "Trade markers") return <span className={styles.arrows} aria-hidden="true">
+    <svg viewBox="0 0 16 16"><path d="M8 14V2M3 7l5-5 5 5" /></svg>
+    <svg viewBox="0 0 16 16"><path d="M8 2v12m5-5-5 5-5-5" /></svg>
   </span>;
   if (title === "Wallet bubbles" || title === "Average entry & exit") {
     return <span className={title === "Wallet bubbles" ? styles.wallets : styles.lines} aria-hidden="true" />;
@@ -59,9 +60,9 @@ function SummaryRow({ levels, loading, ready }: { levels: readonly Average[]; lo
 function Traders({ groups, info, highlight }: { highlight?: Levels["setFocus"]; groups: Groups; info: boolean }) {
   const { smart, top, loading } = groups;
   return <>
-    <Choice info={info} title="Smart Money" highlight={highlight} setting={smart} count={smart.wallets} hint="Profitable across Blast" />
+    <Choice info={info} title="Smart Money" highlight={highlight} setting={smart} count={smart.wallets} hint="Diamond · Profitable across Blast" />
     {info && smart.on && <SummaryRow levels={smart.levels} loading={loading} ready={smart.wallets !== undefined} />}
-    <Choice info={info} title="Top Traders" highlight={highlight} setting={top} count={top.wallets} hint="Top 10% by profit on this coin" />
+    <Choice info={info} title="Top Traders" highlight={highlight} setting={top} count={top.wallets} hint="Crown · Top 10% by profit on this coin" />
     {info && top.on && <SummaryRow levels={top.levels} loading={loading} ready={top.wallets !== undefined} />}
 
   </>;
@@ -74,7 +75,7 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, setFoc
   if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. A plus shows more signals on the same candle." />;
   return <div className={styles.tradeLevels}>
     {groups && <Traders groups={groups} info={info} highlight={setFocus} />}
-    <Choice info={info} title="Large trades" highlight={setFocus} setting={{ on, toggle }} hint="Top 10% by size, at least two per side. Based on the latest 100 eligible swaps in this pool." />
+    <Choice info={info} title="Large trades" highlight={setFocus} setting={{ on, toggle }} hint="Whale tail · Top 10% by size, at least two per side. Based on the latest 100 eligible swaps in this pool." />
     {info && on && <SummaryRow levels={result?.levels ?? []} loading={pending} ready={!!result} />}
     {info && on && result && <span>Last {result.sample} trades</span>}
   </div>;
@@ -154,7 +155,7 @@ function TraderChoices({ info, dev, levels, wallets, allVenues }: Readonly<{
 }>) {
   return <div className={styles.controls}>
     <h3>Who{!info && <span className={styles.key} aria-hidden="true"><span>Buy</span><span>Sell</span></span>}</h3>
-    {dev && <Choice info={info} title="Developer" hint="Creator buys and sells, vesting and transfers" setting={dev} />}
+    {dev && <Choice info={info} title="Developer" hint="Helmet · Creator buys and sells, vesting and transfers" setting={dev} />}
     {levels && <TradeLevelSettings {...levels} info={info} />}
     <h3>Display</h3>
     {info && levels && <div className={styles.definition}><span>Choose a group to show its trades. Switch between markers and averages to see the same groups.</span></div>}

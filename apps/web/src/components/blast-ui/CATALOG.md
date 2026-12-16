@@ -1060,8 +1060,6 @@ The market cap stays in USD.
 
 [blocks/coin/SignalGlyph.tsx](blocks/coin/SignalGlyph.tsx) · examples [blocks/coin/SignalGlyph.example.tsx](blocks/coin/SignalGlyph.example.tsx) · `/dev/ui#blocks/coin/SignalGlyph`
 
-One key for the switch, its plotted fills and the inspection panel.
-
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-signals-dev` | Creator buy and sell | both |

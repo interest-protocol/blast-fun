@@ -14,9 +14,9 @@ export function createSignalStore() {
       if (next.length === snapshot.length && next.every((mark, i) => {
         const prev = snapshot[i];
         return mark.bucket === prev.bucket && mark.side === prev.side && mark.x === prev.x && mark.y === prev.y &&
-          mark.dim === prev.dim && mark.fills.length === prev.fills.length && mark.fills.every((fill, j) => {
+          mark.hit === prev.hit && mark.dim === prev.dim && mark.fills.length === prev.fills.length && mark.fills.every((fill, j) => {
             const old = prev.fills[j];
-            return fill.group === old.group && fill.timestampMs === old.timestampMs && fill.trader === old.trader;
+            return fill.side === old.side && fill.group === old.group && fill.timestampMs === old.timestampMs && fill.trader === old.trader;
           });
       })) return;
       snapshot = next;

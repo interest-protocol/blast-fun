@@ -9,6 +9,7 @@ export type LevelStudy = Readonly<{
   interval: CandleInterval;
   floor: number;
   top: number;
+  touch: boolean;
   publish: (marks: SignalMark[]) => void;
   colors: Readonly<{ up: string; down: string; card: string; ink: string; family: string }>;
 }>;
@@ -107,7 +108,7 @@ export function registerLevelStudy() {
       ctx.save();
       paintLines(ctx, labels, bounding.width, colors);
       const compact = bounding.width < 460;
-      const marks = positionSignals(fills, visible, top, bottom, bounding.width);
+      const marks = positionSignals(fills, visible, top, bottom, bounding.width, indicator.extendData.touch);
       publish(marks);
       ctx.font = "600 12px " + colors.family;
       ctx.textBaseline = "middle";

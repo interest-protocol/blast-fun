@@ -11,6 +11,7 @@ import type { BaseUIEvent } from "@base-ui/react/types";
 import { memo, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { SignalGlyph } from "#web/components/blast-ui/blocks/coin/SignalGlyph.tsx";
 import type { SignalStore } from "./signal-store.ts";
 import { DevSignals, type DevEvents } from "#web/components/blast-ui/blocks/coin/DevSignals.tsx";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -208,8 +209,9 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       const pinMap = new Map<number, boolean>();
       const visible = visibleSpans(target);
       // Reserve the signal footprint just like a wick when stacking wallet buttons.
-      for (const { x, y } of signalStore?.getSnapshot() ?? []) {
-        for (const offset of [-12, 0, 12]) visible.push({ x: x + offset, top: y - 12, bottom: y + 12 });
+      for (const { x, y, hit = 28 } of signalStore?.getSnapshot() ?? []) {
+        const r = hit / 2;
+        for (const offset of [-r, -r / 2, 0, r / 2, r]) visible.push({ x: x + offset, top: y - r, bottom: y + r });
       }
       if (interval && signals.length) {
         const { realFrom, realTo } = target.getVisibleRange();
@@ -299,8 +301,7 @@ function visibleSpans(chart: Chart): BarSpan[] {
 
 function PersonMark({ person, who, size }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity>; size: number }>) {
   if (person.labels.includes("deployer")) {
-    const arrow = person.buys && person.sells ? "↕" : person.buys ? "↑" : "↓";
-    return <span aria-hidden="true" className={styles.creatorMark}>Dev<span>{arrow}</span></span>;
+    return <SignalGlyph name="Developer" side={person.buys && person.sells ? "both" : person.side} />;
   }
   const count = person.buys + person.sells;
   const badge = person.labels[0];

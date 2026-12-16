@@ -389,10 +389,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const current = chart.current;
     const element = host.current;
     if (!current || !element || !levels?.length) { signalStore.publish([]); return; }
-    const extendData = { levels, interval, floor, top: bubbleInset, publish: signalStore.publish, colors: palette(element) };
+    const extendData = { levels, interval, floor, top: bubbleInset, touch: mobile, publish: signalStore.publish, colors: palette(element) };
     current.createIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData }, true);
     return () => { current.removeIndicator({ id: BLAST_LEVELS }); };
-  }, [levels, interval, floor, theme, bubbleInset, signalStore]);
+  }, [levels, interval, floor, theme, bubbleInset, mobile, signalStore]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.find((bar) => bar.timestamp === candleBucketStart(interval, migrationAt))?.timestamp;
   useLayoutEffect(() => {
@@ -437,8 +437,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 
 
 function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
+  const inspect = useContext(ChartTouchInspection);
   const marks = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  return marks.length ? <TraderSignals marks={marks} /> : null;
+  return marks.length ? <TraderSignals marks={marks} onInspect={inspect ?? undefined} /> : null;
 }
 
 /** Put volume under the candles on wide charts and on the price pane's floor on phones. */

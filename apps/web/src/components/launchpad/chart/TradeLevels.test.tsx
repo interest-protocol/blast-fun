@@ -166,8 +166,8 @@ test("profitable groups share the candle valuation and follow the selected venue
   assert.equal(labels[0].both, true);
   const marks = traderMarks(merged, "1m", new Map([[120000, 77]]), value => value * 40, 300, 240);
   assert.deepEqual(marks, [{ x: 77, y: 120, side: "buy", smart: true, top: true, bucket: 120000, fills: [
-    { group: "Top Traders", timestampMs: 120001, trader: undefined },
-    { group: "Smart Money", timestampMs: 120001, trader: undefined },
+    { group: "Top Traders", side: "buy", timestampMs: 120001, trader: undefined },
+    { group: "Smart Money", side: "buy", timestampMs: 120001, trader: undefined },
   ] }]);
 });
 
@@ -192,9 +192,12 @@ test("short plots retain all lines and distinguish opposite trades at the same p
   const pair = traderMarks([trade, { ...trade, side: "sell" }], "1m", new Map([[60000, 18], [120000, 20], [180000, 22]]), v => v, 79, 320);
   const bars = [{ x: 20, high: 40, low: 44 }];
   const placed = positionSignals(pair, bars, 0, 79, 320);
-  assert.deepEqual(placed.map(m => [m.x, m.y, m.side]), [[20, 60, "buy"], [20, 24, "sell"]]);
-  assert.deepEqual(positionSignals(pair, bars, 10, 52, 320).map(m => m.y), [24]);
-  assert.deepEqual(positionSignals(pair, bars, 20, 52, 320), []);
+  assert.deepEqual(placed.map(m => [m.x, m.y, m.side]), [[20, 62, "buy"], [20, 22, "sell"]]);
+  const shared = positionSignals(pair, bars, 10, 64, 320, true);
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].hit, 44);
+  assert.deepEqual(shared[0].fills.map(fill => fill.side), ["buy", "sell"]);
+  assert.deepEqual(positionSignals(pair, bars, 25, 52, 320), []);
 });
 
 test("shared candles keep every group inspectable and favour the highlighted symbol", () => {
@@ -281,7 +284,7 @@ test("wallet groups switch independently, share one request, and clear between c
 test("screen-space collisions prefer recent fills and restore detail on zoom", () => {
   const marks = [10, 11, 12, 40].map(x => ({ x, y: 80, top: false, smart: true, side: "buy" as const }));
   assert.deepEqual(spacedMarks(marks, 10).map(mark => mark.x), [40, 12]);
-  assert.equal(spacedMarks(marks.map(mark => ({ ...mark, x: mark.x * 26 })), 10).length, 4);
+  assert.equal(spacedMarks(marks.map(mark => ({ ...mark, x: mark.x * 30 })), 10).length, 4);
   assert.equal(spacedMarks(marks, 1)[0]?.x, 40);
 });
 

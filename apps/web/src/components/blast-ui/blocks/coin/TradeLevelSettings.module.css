@@ -10,11 +10,16 @@
   flex: 1; display: flex; align-items: center; justify-content: space-between;
   min-block-size: 2.75rem; gap: .25rem; cursor: pointer;
 }
-.signs, .key, .wallets, .lines {
-  display: grid; grid-template-columns: repeat(2, 1.75rem); justify-items: center;
+.signs, .key, .wallets, .lines, .arrows {
+  display: grid; grid-template-columns: repeat(2, 2rem); justify-items: center;
   align-items: center; flex: none;
 }
 .key { margin-inline-end: 4rem; font-size: .75rem; }
+.arrows svg {
+  inline-size: 1rem; block-size: 1rem; stroke: var(--coin-chart-up);
+  fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.arrows svg + svg { stroke: var(--coin-chart-down); }
 .wallets::before, .wallets::after, .lines::before, .lines::after {
   content: ""; inline-size: 1.25rem; border-block-start: .125rem dashed var(--coin-chart-up);
 }

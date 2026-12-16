@@ -1,8 +1,8 @@
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import type { SignalFill as Fill } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import type { TradeLevel } from "./trade-levels.ts";
 
-import type { SignalFill as Fill } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
-type Mark = { x: number; y: number; side: TradeLevel["side"]; smart: boolean; top: boolean; large?: boolean; dim?: boolean };
+type Mark = { hit?: number; x: number; y: number; side: TradeLevel["side"]; smart: boolean; top: boolean; large?: boolean; dim?: boolean };
 
 export type SignalMark = Mark & { fills: Fill[]; bucket: number; focused?: boolean };
 
@@ -27,7 +27,7 @@ export function traderMarks(levels: readonly TradeLevel[], interval: CandleInter
 
 function addSignal(mark: SignalMark, level: TradeLevel, fill: NonNullable<TradeLevel["marks"]>[number]) {
   const group = level.group === "Smart" ? "Smart Money" : level.group ? "Top Traders" : "Large trades";
-  const entry: Fill = { group, timestampMs: fill.timestampMs, trader: fill.trader };
+  const entry: Fill = { group, side: level.side, timestampMs: fill.timestampMs, trader: fill.trader };
   if (level.dim) mark.fills.push(entry);
   else mark.fills.unshift(entry);
   if (mark.fills.length > 1 && !!level.dim !== !!mark.dim) mark.focused = true;
@@ -38,25 +38,51 @@ function addSignal(mark: SignalMark, level: TradeLevel, fill: NonNullable<TradeL
 }
 
 function overlaps(mark: Mark, other: Mark) {
-  return Math.abs(other.x - mark.x) < 25 && Math.abs(other.y - mark.y) < 25;
+  const distance = mark.hit ?? 28;
+  return Math.abs(other.x - mark.x) < distance && Math.abs(other.y - mark.y) < distance;
 }
 
-// Use the same time coordinate as the trade, with separate lanes for each side.
-// Keep the full glyph clear of the wick and reserve room for the chart readout.
-export function positionSignals(marks: SignalMark[], bars: readonly { x: number; high: number; low: number }[], top: number, bottom: number, width: number) {
+type Wick = { x: number; high: number; low: number };
+
+function pinCenter(side: Mark["side"], bar: Wick, top: number, bottom: number) {
+  const above = Math.round(bar.high) - 18;
+  const below = Math.round(bar.low) + 18;
+  const slots = side === "buy" ? [below, above] : [above, below];
+  // A full-height candle can use the nearest edge of the price pane.
+  return slots.find(y => y >= top && y <= bottom) ?? (side === "buy" ? bottom : top);
+}
+
+function combineSides(pin: SignalMark, other: SignalMark) {
+  if (pin.dim && !other.dim) pin.fills.unshift(...other.fills);
+  else pin.fills.push(...other.fills);
+  pin.smart ||= other.smart;
+  pin.top ||= other.top;
+  pin.large ||= other.large;
+  pin.focused ||= other.focused || !!pin.dim !== !!other.dim;
+  if (!other.dim) delete pin.dim;
+}
+
+// Pin to the source candle. Opposite sides share one inspector if both targets
+// cannot fit between the readout and the volume pane.
+export function positionSignals(marks: SignalMark[], bars: readonly Wick[], top: number, bottom: number, width: number, touch = false) {
+  const hit = touch ? 44 : 28;
+  if (bottom - top < hit || width < hit) return [];
   const edges = new Map(bars.map(bar => [bar.x, bar]));
   const candidates: SignalMark[] = [];
+  const byTime = new Map<number, SignalMark>();
   for (const mark of marks) {
     const bar = edges.get(mark.x);
-    if (!bar || width < 24) continue;
-    const above = Math.round(bar.high) - 16;
-    const below = Math.round(bar.low) + 16;
-    const slots = mark.side === "buy" ? [below, above] : [above, below];
-    const y = slots.find(center => center >= top + 12 && center <= bottom - 12);
-    if (y !== undefined) candidates.push({ ...mark, y, fills: mark.fills.slice() });
+    if (!bar) continue;
+    const y = pinCenter(mark.side, bar, top + hit / 2, bottom - hit / 2);
+    const pin = { ...mark, y, hit, fills: mark.fills.slice() };
+    const previous = byTime.get(mark.bucket);
+    if (previous && overlaps(pin, previous)) combineSides(previous, pin);
+    else {
+      byTime.set(mark.bucket, pin);
+      candidates.push(pin);
+    }
   }
   const placed = spacedMarks(candidates, width < 460 ? 14 : 24);
-  // A single group should not hide every other symbol on shared candles.
   if (!marks.some(mark => mark.dim || mark.focused)) balanceGroups(placed);
   return placed;
 }

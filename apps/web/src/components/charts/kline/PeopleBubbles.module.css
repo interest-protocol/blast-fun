@@ -73,9 +73,9 @@
   font-size: .5625rem;
 }
 
-.bubble[data-launcher] { background: var(--card); }
-.bubble[data-launcher] .creatorMark { font-size: .5625rem; line-height: 1; }
-.creatorMark > span { position: absolute; inset-block-end: -.375rem; inset-inline-end: -.25rem; border-radius: 50%; background: var(--card); font-size: .8125rem; }
+.bubble[data-launcher] { outline: none; box-shadow: none; background: transparent; }
+.bubble[data-launcher] > svg { position: absolute; width: 140%; height: 140%; }
+.bubble[data-launcher]:focus-visible { outline: .125rem solid var(--focus-color); }
 
 .more {
   padding-inline: 0;
