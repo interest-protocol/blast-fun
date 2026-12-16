@@ -89,6 +89,7 @@ export function CoinTradePlacement({ execution, checks, symbol, resumeWallet = f
     setRequest(null);
     setOpen(true);
   }, []);
+  const visible = !docked || open;
   const action = (side: TradeSideRequest["side"]) => <KitButton aria-haspopup="dialog" onClick={event => {
     event.currentTarget.focus({ preventScroll: true });
     setRequest({ side });
@@ -102,7 +103,7 @@ export function CoinTradePlacement({ execution, checks, symbol, resumeWallet = f
         <div ref={prepareTicket} className={styles.tradeDock} data-coin-trade-dock="">
           {action("buy")}{action("sell")}
         </div>
-        <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => setOpen(false)}>
+        <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => { setOpen(false); setRequest(null); }}>
           <div ref={placeExecution} data-coin-execution="" />
         </TradeSheet>
       </>
@@ -118,9 +119,9 @@ export function CoinTradePlacement({ execution, checks, symbol, resumeWallet = f
         </div>
       </aside>
     )}
-    {host ? createPortal(<CoinTradeVisibility value={!docked || open}>
-      <CoinTradeResume value={docked && !open ? resume : null}>
-        <CoinTradeRequest value={docked && open ? request : null}>{execution}</CoinTradeRequest>
+    {host ? createPortal(<CoinTradeVisibility value={visible}>
+      <CoinTradeResume value={visible ? null : resume}>
+        <CoinTradeRequest value={docked ? request : null}>{execution}</CoinTradeRequest>
       </CoinTradeResume>
     </CoinTradeVisibility>, host) : null}
   </>;
