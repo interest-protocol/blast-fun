@@ -1710,3 +1710,8 @@
   .devHolding > div:first-child { justify-content: space-between; }
   .devHolding > div:last-child strong { margin-inline-start: auto; }
 }
+
+.detailTabs { overflow-x: auto; scrollbar-width: none; padding-block: .25rem; }
+.page[data-coin-page] .details .detailTabs [role="tablist"],
+.detailTabs [role="tablist"] { width: max-content; min-width: 100%; max-width: none; }
+.detailTabs [role="tab"] { min-inline-size: max-content; padding-inline: .75rem; }

@@ -902,6 +902,15 @@ Keep an opening refresh out of the plot layout.
 | `coin-price-delayed` | Delayed chart price | both |
 | `coin-price-ready` | Current chart price | both |
 
+### CoinDetailTabs
+
+[blocks/coin/CoinDetailTabs.tsx](blocks/coin/CoinDetailTabs.tsx) · examples [blocks/coin/CoinDetailTabs.example.tsx](blocks/coin/CoinDetailTabs.example.tsx) · `/dev/ui#blocks/coin/CoinDetailTabs`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-supply-tabs` | Graduated coin | both |
+| `coin-presale-tabs` | Graduated presale with buyer allocation | both |
+
 ### CoinEditForm
 
 [blocks/coin/CoinEditForm.tsx](blocks/coin/CoinEditForm.tsx) · examples [blocks/coin/CoinEditForm.example.tsx](blocks/coin/CoinEditForm.example.tsx) · `/dev/ui#blocks/coin/CoinEditForm`

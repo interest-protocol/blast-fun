@@ -289,3 +289,10 @@ test("the first venue swaps retain the curve through a disconnect and release it
   }) }, MIGRATION);
   assert.equal(sparseVenue(recovered.venue), false);
 });
+
+test("a full-history pool opens on All even after another chart used 1D, but honors direct links", () => {
+  const initial = { interval: "4h", range: "all" } as const;
+  const saved = "interval=15m&range=24h";
+  assert.deepEqual(preferredChartControls(saved, "", initial, false), initial);
+  assert.deepEqual(preferredChartControls(saved, "?interval=15m&range=24h", initial, false), { interval: "15m", range: "24h" });
+});

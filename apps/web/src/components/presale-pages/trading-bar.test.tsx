@@ -24,25 +24,24 @@ const page = (signedIn: boolean, detail = KSTL) => {
 
 test("traded presales show a shortened address beside the creator", () => {
   const doc = JSDOM.fragment(page(false));
-  const tag = doc.querySelector("[data-coin-identity] [data-coin-type-tag]");
-  assert.match(tag?.previousElementSibling?.textContent ?? "", /^Created by/);
-  assert.equal(tag?.querySelector("code")?.textContent, "0x7a3f…c91e::KSTL");
-  assert.ok(tag?.querySelector('button[aria-label$="Copy full coin address"]'));
+  const header = doc.querySelector("[data-coin-chart-header]");
+  assert.match(header?.textContent ?? "", /Created by.*Coin 0x7a3f…::KSTL/);
+  assert.ok(header?.querySelector('[aria-label$="Copy full coin address"]'));
 });
 
 for (const signedIn of [true, false]) {
-  test(`a ${signedIn ? "signed-in reader" : "visitor"} has one trade bar (Buy beside Sell, the Mobile board) even without a market price`, () => {
+  test(`a ${signedIn ? "signed-in reader" : "visitor"} has one shared trade placement even without a market price`, () => {
     const html = page(signedIn, { ...KSTL, presale: { ...KSTL.presale, price_usd: null, multiple: null } });
-    const bar = html.match(/<div class="m-commitbar onSale trading-entry" data-coin-trade-dock="">(.*?)<\/div>/)?.[1] ?? "";
-    assert.deepEqual([...bar.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((match) => match[1]), ["Buy", "Sell"]);
-    assert.equal((html.match(/class="m-commitbar onSale trading-entry"/g) ?? []).length, 1);
-    assert.doesNotMatch(html, /data-side="buy"|data-side="sell"/);
+    const doc = JSDOM.fragment(html);
+    assert.equal(doc.querySelectorAll("#coin-trade").length, 1);
+    assert.ok(doc.querySelector('#coin-trade [aria-label="Trade"]'));
+    assert.doesNotMatch(html, /m-commitbar|trading-entry/);
   });
 }
 
 test("the trade bar follows the app's supported venues", () => {
-  for (const venue of ["cetus", "bluefin", "aftermath"]) assert.match(page(false, { ...KSTL, presale: { ...KSTL.presale, venue } }), />Buy<\/button>/);
-  assert.doesNotMatch(page(false, { ...KSTL, presale: { ...KSTL.presale, venue: "unknown" } }), />Buy<\/button>|trading-entry/);
+  for (const venue of ["cetus", "bluefin", "aftermath"]) assert.match(page(false, { ...KSTL, presale: { ...KSTL.presale, venue } }), /id="coin-trade"/);
+  assert.doesNotMatch(page(false, { ...KSTL, presale: { ...KSTL.presale, venue: "unknown" } }), /id="coin-trade"|trading-entry/);
 });
 
 test("R3-34-AC-6: the open bar names its target and commitment action; pending and ended bars retain their actions", () => {

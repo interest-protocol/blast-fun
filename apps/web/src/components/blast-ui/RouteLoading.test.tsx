@@ -113,28 +113,22 @@ test("Home loading uses square presale marks and event copy; a financial post ke
   assert.match(renderToStaticMarkup(<PostLoading />), /actLine/);
 });
 
-test("an unknown sale reserves its lower sections and a neutral disabled action; a cached stage keeps its correct layout", () => {
+test("cold visits and graduated sales reserve the coin layout without flashing fundraising controls", () => {
   const client = createTestQueryClient();
   const at = (sale: string) => renderToStaticMarkup(withQueryClient(client,
     <PathParamsContext value={{ presaleId: fixtureId(sale) }}><SaleLoading /></PathParamsContext>,
   ));
-  const cold = at("mrdn");
-  // The Sale board's frame: the main card's tiles, the state line, then the 2 × 2 terms.
-  assert.match(cold, /Total supply.*Ends in.*Backers.*Launches on.*sale-notice.*Tokenomics.*Where the money goes.*Rules.*Buyer vesting/s);
-  assert.match(cold, /aria-label="Loading presale action"[^>]*disabled=""/);
-  assert.match(cold, /aria-hidden="true"[^>]*>Buy allocation/);
-  assert.doesNotMatch(cold, />Buy</);
   client.setQueryData(queryKeys.presales.detail(fixtureId("kstl")), fixtureDetail("kstl"));
-  const cached = at("kstl");
-  assert.match(cached, /role="status" aria-label="Refreshing presale" aria-busy="true"><div inert=""/);
-  assert.match(cached, /Kestrel/);
-  assert.match(cached, /Since launch/);
-  assert.doesNotMatch(cached, /Loading presale…/);
+  for (const html of [at("mrdn"), at("kstl")]) {
+    assert.match(html, /Opening coin/);
+    assert.doesNotMatch(html, /Buy allocation|LP locked|Loading presale action/);
+  }
+  client.setQueryData(queryKeys.presales.detail(fixtureId("mrdn")), fixtureDetail("mrdn"));
+  assert.match(at("mrdn"), /Refreshing presale.*Meridian/s);
   client.clear();
 });
 
 test("a sale loader without a route parameter remains a neutral pending view", () => {
   const html = renderToStaticMarkup(<PathParamsContext value={null}><SaleLoading /></PathParamsContext>);
-  assert.match(html, /Loading presale/);
-  assert.match(html, /data-sale-page=""/);
+  assert.match(html, /Opening coin/);
 });

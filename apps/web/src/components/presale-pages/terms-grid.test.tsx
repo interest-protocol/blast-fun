@@ -78,10 +78,9 @@ test("R3-90-AC-1: without terms the grid holds Rules and Buyer vesting, and Term
   assert.doesNotMatch(text(bare), /Total supply/);
   assert.deepEqual(cards(bare).map(({ title }) => title), ["Rules", "Buyer vesting"]);
   assert.deepEqual(termsRows(bare), ["Raise: 250,000 USDC", "Team vesting: Vests 12 mo, 3-mo cliff"]);
-  // A trading sale keeps its buyer vesting outside the folded history, so its grid is the terms and Rules.
-  const kstl = fixtureDetail("kstl");
-  assert.deepEqual(cards(render({ ...kstl, vesting: null, team_vesting: null })).map(({ title }) => title), ["Tokenomics", "Where the money goes", "Rules"]);
-  assert.match(termsRows(render({ ...kstl, vesting: null, team_vesting: null })).join(" "), /Team vesting: No confirmed team schedule available\. Try again/);
+  const coin = render({ ...fixtureDetail("kstl"), vesting: null, team_vesting: null });
+  assert.match(text(coin), /Tokenomics.*Where the money goes.*Rules/);
+  assert.doesNotMatch(coin, /sale-grid|trading-vesting/);
 });
 
 test("R3-90-AC-2: `burnable` and the hard cap come from the terms read; an unknown cap says nothing over the target", () => {
@@ -143,7 +142,7 @@ test("buyer totals are visible outside trading history, including completed rele
   const buyer_vesting = { schedules: 251, total: "900000000000000001", claimed: "250000000000000001", remaining: "650000000000000000" };
   const html = render({ ...base, buyer_vesting, terms: { ...base.terms!, buyer_vesting: { cliff_ms: "0", duration_ms: "604800000" } } });
   const section = html.search(/>Buyer vesting<\/h2>/);
-  assert.ok(section > 0 && section < html.indexOf('id="presaleHistory"'));
+  assert.ok(section > html.indexOf('id="coin-details"') && html.includes('id="coin-details"'));
   assert.equal(html.match(/>Buyer vesting<\/h2>/g)?.length, 1);
   assert.match(text(html), /In buyer schedules ≈ 900.00M KSTL Released to buyers ≈ 250.00M KSTL Unclaimed ≈ 650.00M KSTL/);
   assert.match(text(html), /251 buyer schedules started/);
@@ -151,7 +150,7 @@ test("buyer totals are visible outside trading history, including completed rele
   assert.match(unavailable, /buyer schedule is unavailable/);
   assert.match(unavailable, /Released to buyers ≈ 250.00M KSTL/);
   const disabled = text(render({ ...base, terms: { ...base.terms!, buyer_vesting: null } }));
-  assert.match(disabled, /Tokens paid in full at claim/);
+  assert.doesNotMatch(disabled, /Tokens paid in full at claim/);
   assert.doesNotMatch(disabled, /No buyer vesting/);
   assert.doesNotMatch(disabled, /Released to buyers 0/);
 });

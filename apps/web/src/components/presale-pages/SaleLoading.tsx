@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -18,6 +19,7 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
   const client = useAppQueryClient();
   const [nowMs] = useState(() => Date.now());
   const cached = presaleId ? client.getQueryData<SocialPresaleDetail>(queryKeys.presales.detail(presaleId)) : undefined;
+  if (cached?.presale?.presale_id === presaleId && cached?.presale?.phase === "trading") return <CoinLoading />;
   if (cached && cached.presale?.presale_id === presaleId && cached.raise && cached.backers) {
     return (
       <div role="status" aria-label="Refreshing presale" aria-busy="true">
@@ -25,11 +27,12 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
       </div>
     );
   }
-  return <SaleSkeleton />;
+  return <CoinLoading />;
 }
 
 /** The Sale board's frame while the sale reads: the head (cover, name, pills, meta, actions), the main card, the state line and the terms. */
 export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
+  if (listed) return <CoinLoading />;
   return (
     <div
       aria-busy="true"
@@ -48,7 +51,7 @@ export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
         <div aria-hidden="true" className={cx("sale-id")}>
           <div className={cx("sale-id-text")}>
             <h1 className={cx("sale-name")}><Text>Presale name</Text> <span className={cx("sale-ticker")}><Text>$Symbol</Text></span></h1>
-            <span className={cx("sale-pills")}><span className={cx("sale-pill")}><Text>Live</Text></span><span className={cx("sale-pill")}><Text>LP locked</Text></span></span>
+            <span className={cx("sale-pills")}><span className={cx("sale-pill")}><Text>Live</Text></span></span>
             <span className={cx("sale-meta")}><Text>Created by 0x0000…0000 · 0x0000…0000 · Share on X</Text></span>
           </div>
         </div>

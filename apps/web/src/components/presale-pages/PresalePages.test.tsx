@@ -32,7 +32,7 @@ test("a newly migrated Bluefin sale shows its claimable amount before any price 
   const entry = { ...fixtureViewer()[fixtureId("kstl")]!, mine: { ...fixtureViewer()[fixtureId("kstl")]!.mine!, claimed: false, claimable_tokens: "440000000000000000", claimed_tokens: "0" } };
   const claims: Claims = { available: true, supports: () => true, view: () => CLAIM_IDLE, run: () => undefined };
   const html = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={detail} entry={entry} now={FIXTURE_NOW} />));
-  assert.match(text(html), /440,000,000 KSTL/);
+  assert.match(text(html), /440M KSTL/);
   assert.match(text(html), /Any refund goes to your wallet with your tokens\. Claim tokens/);
   assert.doesNotMatch(text(html), /Trade KSTL/, "entitlements do not launch a second trade flow");
   assert.doesNotMatch(text(html), /\$0|Your KSTL —/);
@@ -119,10 +119,10 @@ test("the calendar renders seeded live, upcoming, and ended events independently
   assert.doesNotMatch(html, /role="tablist"/);
 });
 
-test("Owner 2026-10-28: a trading coin's right column is the ticket, then Tokenomics; no followed-holders line (less text)", () => {
+test("graduated sales leave the shell rail empty for the shared coin ticket", () => {
   const html = renderToStaticMarkup(signedIn(<SaleAside detail={fixtureDetail("kstl")} kit={null} nowMs={FIXTURE_NOW} />));
-  assert.match(html, /aria-label="Loading trading form"/);
-  assert.match(text(html), /Tokenomics/);
+  assert.equal(html, "");
+
   assert.doesNotMatch(html, /coin-followed|coin-faces/);
   assert.doesNotMatch(text(html), /you follow,? holds?/);
 });
@@ -204,15 +204,15 @@ test("the sale header names its creator and links their profile, with a wallet f
   assert.doesNotMatch(render(null), /Created by/);
 });
 
-test("R3-23: the sale page's trust pills read the operator-set flags in the boards' words; the coin page states the LP lock (OA-26); a known deployer gets the pink helmet by the name", () => {
-  const badges = (flags: Readonly<{ verified_team: boolean; audited: boolean }>, lpLocked = false) => renderToStaticMarkup(<TrustBadges lpLocked={lpLocked} sale={flags} />);
+test("operator badges stay on the sale and the graduated coin carries its verified mark", () => {
+  const badges = (flags: Readonly<{ verified_team: boolean; audited: boolean }>) => renderToStaticMarkup(<TrustBadges sale={flags} />);
   const none = badges({ verified_team: false, audited: false });
   assert.equal(text(none).trim(), "Project team unconfirmed", "a sale nobody checked: the gate's warning");
   assert.match(none, /class="[^"]*sale-pill warn[^"]*"/);
   assert.equal(text(badges({ verified_team: true, audited: false })).trim(), "", "the Known deployer badge sits by the name");
   assert.equal(text(badges({ verified_team: false, audited: true })).trim(), "Project team unconfirmed Audited");
   assert.equal(text(badges({ verified_team: true, audited: true })).trim(), "Audited");
-  assert.equal(text(badges({ verified_team: true, audited: false }, true)).trim(), "LP locked");
+
   assert.doesNotMatch(badges({ verified_team: true, audited: true }), /sale-pill warn/);
 
   // The page renders the pills from its own payload: Meridian is verified and audited in the dev fixture.
@@ -226,7 +226,8 @@ test("R3-23: the sale page's trust pills read the operator-set flags in the boar
   assert.doesNotMatch(ondine, /coinVerified/, "an unchecked deployer gets no helmet");
   assert.doesNotMatch(text(ondine), /Audited/);
   const trading = text(renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail("kstl")} nowMs={FIXTURE_NOW} viewerEntry={null} />)));
-  assert.match(trading, /Known deployer.*LP locked/);
+  assert.match(trading, /Known deployer/);
+  assert.doesNotMatch(trading, /LP locked|Locked forever/);
   const cancelled = text(renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail("hlcn")} nowMs={FIXTURE_NOW} viewerEntry={null} />)));
   assert.doesNotMatch(cancelled, /LP locked|No team unlocks — sale cancelled/);
   assert.match(cancelled, /full refund/);
@@ -234,7 +235,7 @@ test("R3-23: the sale page's trust pills read the operator-set flags in the boar
 
 test("a trading sale is a coin page, which drops the phone tab bar; an open sale is not", () => {
   const page = (key: string) => renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail(key)} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  assert.match(page("kstl"), /data-sale-page="" data-coin-page=""/);
+  assert.match(page("kstl"), /data-coin-page="" data-graduated-presale=""/);
   assert.doesNotMatch(page("mrdn"), /data-coin-page/);
 });
 
@@ -245,7 +246,7 @@ test("UI-10: each phase's side box says the design's words", () => {
   ));
   assert.equal(box("sabl").trim(), "Blast Open to everyone No whitelist You can buy 25 USDC to 20,000 USDC Per wallet · ≈ 25,000 to 20M SABL You can buy when the sale opens. Notify me");
   assert.match(box("cblt"), /Funded 1\.25× Claims open when trading starts on Bluefin ?\. Everyone gets 80% of their amount in tokens and the rest back\. You committed 500 USDC Estimated tokens 401,413 CBLT Estimated refund 98\.587026 USDC/);
-  assert.match(box("kstl"), /Your KSTL \$1,260 600,000 KSTL · 4\.2× since the presale/);
+  assert.match(box("kstl"), /Allocation 600K KSTL Current value \$1,260/);
   assert.equal(box("kstl", false), "");
   assert.match(box("hlcn"), /Your refund 250 USDC Claim refund/);
   assert.match(box("hlcn", false), /Refunds are open/);
@@ -289,7 +290,7 @@ test("R3-63: with the shell's claim path the side box claims: the refund and a l
   // A launched sale the viewer has not claimed: claim the tokens (OA-13); once claimed, no button.
   const kstl = fixtureViewer()[fixtureId("kstl")]!;
   const unclaimed = { ...kstl, mine: { ...kstl.mine!, claimed: false } };
-  assert.match(text(box("kstl", unclaimed)), /Your KSTL \$1,260 600,000 KSTL · 4\.2× since the presale Any refund goes to your wallet with your tokens\. Claim tokens/);
+  assert.match(text(box("kstl", unclaimed)), /Allocation 600K KSTL Current value \$1,260 Any refund goes to your wallet with your tokens\. Claim tokens/);
   assert.doesNotMatch(box("kstl"), /data-claim=/);
 
   // Without a path (no mainnet deployment, a visitor): the refund stays the disabled button with its note.
@@ -310,7 +311,8 @@ test("UI-10: the Terms card states the team's chain schedule, or says when it wi
   const before = text(renderToStaticMarkup(<SaleView detail={{ ...mrdn, team_vesting: null, terms: { ...mrdn.terms!, supply: { ...mrdn.terms!.supply, recipients: mrdn.terms!.supply.recipients.map((recipient) => ({ ...recipient, vesting: null })) } } }} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(before, /Team vesting Team schedule not confirmed yet/);
   const trading = text(renderToStaticMarkup(<SaleView detail={{ ...fixtureDetail("kstl"), team_vesting: null }} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  assert.match(trading, /Team vesting No confirmed team schedule available/);
+  assert.match(trading, /Vesting window.*Earliest unlock/);
+  assert.doesNotMatch(trading, /Team vesting No confirmed team schedule available/);
 });
 
 test("a presale with one backer uses singular count copy", () => {

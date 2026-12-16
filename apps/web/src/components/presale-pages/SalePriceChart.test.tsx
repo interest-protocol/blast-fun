@@ -71,7 +71,7 @@ test("old quote observations stay in the historical range", () => {
 test("a SUI-quoted sale keeps its USD history while current price is unconfirmed", () => {
   const suiSale = fixtureDetail("drft").presale;
   const client = createTestQueryClient();
-  client.setQueryData(queryKeys.prices.history(`presale:${suiSale.presale_id}`, "24h"), { ...history, coin_type: suiSale.sale_token, presale_id: suiSale.presale_id });
+  client.setQueryData(queryKeys.prices.history(`presale:${suiSale.presale_id}`, "launch"), { ...history, coin_type: suiSale.sale_token, presale_id: suiSale.presale_id });
   const html = renderToStaticMarkup(withQueryClient(client, <SalePriceChart sale={suiSale} trade={<ButtonBase>Trade DRFT</ButtonBase>} />));
   assert.match(html, /data-price-history="available"/);
   assert.match(html, /<span>Price<\/span><strong>—<\/strong>/);
@@ -96,26 +96,27 @@ test("the chart draws indexed history when at least two points are available", (
   assert.doesNotMatch(chart({ ...history, price_usd: null, change_24h_bps: null }), /today|>-</);
 });
 
-test("trading leads with the chart before position feedback, claims, and collapsed history", () => {
+test("the shared chart leads, history is open, and participants get an allocation tab", () => {
   const client = createTestQueryClient();
-  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "24h"), history);
+  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "launch"), history);
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView
     detail={sale}
     nowMs={FIXTURE_NOW}
     position={<div role="alert">Your position could not load.</div>}
     tradingClaims={<ButtonBase>Claim 440,000,000 KSTL</ButtonBase>}
-    viewerEntry={null}
+    viewerEntry={fixtureViewerEntry("kstl")}
   />));
   assert.match(html, /role="alert">Your position could not load/);
-  assert.match(html, /data-sale-market/);
-  assert.ok(html.indexOf("data-sale-market") < html.indexOf("Your position could not load."));
+  const doc = JSDOM.fragment(html);
+  assert.ok(doc.querySelector("[data-coin-chart-header] [data-coin-identity]"));
+  assert.ok(html.indexOf("data-coin-chart-header") < html.indexOf("Your position could not load."));
   assert.ok(html.indexOf("Your position could not load.") < html.indexOf("Claim 440,000,000"));
-  assert.ok(html.indexOf("Claim 440,000,000") < html.indexOf('id="presaleHistory"'));
-  assert.match(html, /<details[^>]*id="presaleHistory"/);
-  assert.doesNotMatch(html, /<details[^>]*id="presaleHistory"[^>]*\bopen=/);
-  assert.ok(html.indexOf('id="presaleHistory"') < html.indexOf(">Raise<"));
-  assert.ok(html.indexOf('id="presaleHistory"') < html.indexOf("sale-raise"), "the pre-sale summary stays accessible in history");
-  assert.match(html, />Buy</);
+  assert.match(doc.querySelector("#coin-details [role=tabpanel]:not([hidden])")?.textContent ?? "", /Backers.*Since launch.*Raise/);
+  assert.match(doc.querySelector("#coin-details [role=tablist]")?.textContent ?? "", /Your KSTL/);
+  assert.equal(doc.querySelectorAll("#coin-details [id^=tok-]").length, 1);
+  assert.equal(doc.querySelectorAll("#coin-details [id^=money-]").length, 1);
+  assert.doesNotMatch(html, /presaleHistory|Add to watchlist|LP locked|Locked forever|Latest activity/);
+  assert.ok(doc.querySelector("#coin-trade"));
   const open = renderToStaticMarkup(<SaleView detail={fixtureDetail("mrdn")} nowMs={FIXTURE_NOW} viewerEntry={null} />);
   assert.doesNotMatch(open, /data-sale-market|id="presaleHistory"/);
   assert.match(open, /Raise/);
@@ -125,10 +126,11 @@ test("trading leads with the chart before position feedback, claims, and collaps
 test("a migrated coin with no price or vesting keeps Trade available without invented market figures", () => {
   const client = createTestQueryClient();
   client.setQueryData(saleMarketKey, noPool);
-  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "24h"), null);
+  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "launch"), null);
   const detail = { ...sale, vesting: null, team_vesting: null, presale: { ...sale.presale, price_usd: null, presale_price_usd: null, multiple: null } };
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  assert.match(html, />Buy</);
+  assert.match(html, /id="coin-trade"/);
+  assert.doesNotMatch(html, /Your KSTL/);
   assert.match(html, /Chart starts with the next trade/);
   assert.doesNotMatch(html, /<h2>Team vesting<\/h2>|Vesting window|Since launch<\/h3>/);
   client.clear();
@@ -136,7 +138,7 @@ test("a migrated coin with no price or vesting keeps Trade available without inv
 
 test("aggregate vesting dates do not imply a shared recipient schedule", () => {
   const client = createTestQueryClient();
-  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "24h"), null);
+  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "launch"), null);
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={{ ...sale, team_vesting: null }} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(html, /Vesting window/);
   assert.match(html, /Recipients may have different vesting schedules/);
@@ -147,9 +149,9 @@ test("aggregate vesting dates do not imply a shared recipient schedule", () => {
 
 test("the coin page shows a dash while the pool and current price are unconfirmed", () => {
   const client = createTestQueryClient();
-  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "24h"), null);
+  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "launch"), null);
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={sale} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  const market = html.slice(html.indexOf("data-sale-market"), html.indexOf('id="presaleHistory"'));
+  const market = html.slice(html.indexOf("data-coin-chart-header"), html.indexOf('id="coin-details"'));
   assert.match(market, /<span>Price<\/span><strong>—<\/strong>/);
   assert.doesNotMatch(market, /\$0\.0021/);
   assert.match(market, /data-compact-chart/);
@@ -167,33 +169,31 @@ test("missing market prices remain empty and settled allocations are clearly cla
   const settled = { ...entry, mine: { ...entry.mine!, claimed: true, claimable_tokens: "0", claimed_tokens: "440000000000000000" } };
   const html = renderToStaticMarkup(<SocialViewerProvider signedIn><SideBox detail={detail} entry={settled} now={FIXTURE_NOW} /></SocialViewerProvider>);
   assert.match(html, /Presale tokens claimed/);
-  // The card's heading names the coin once ("Your KSTL"); the figure doesn't repeat it.
+  assert.doesNotMatch(html, /since the presale/);
   const document = new JSDOM(html).window.document;
-  assert.equal(document.querySelector(".side-h")?.textContent, "Your KSTL");
-  assert.equal(document.querySelector("[data-amount-fit] .coin-amount")?.textContent, "440,000,000 KSTL");
+  assert.equal(document.querySelector(".coin-amount")?.textContent, "440M KSTL");
   assert.doesNotMatch(html, /data-claim="claim_tokens"/);
 });
 
 test("the coin's identity carries its essential facts and actions; the supply is the column's Tokenomics", () => {
   const client = createTestQueryClient();
-  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "24h"), history);
+  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "launch"), history);
   const detail = { ...sale, presale: { ...sale.presale, metadata: { ...sale.presale.metadata!, tagline: "A token description", cover: { url: "https://blob.example/nogas-cover.webp", width: 1536, height: 512 } } } };
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} watch={{ on: false, toggle: () => undefined }} />));
-  const profile = html.slice(html.indexOf("data-coin-identity"), html.indexOf("data-sale-market"));
+  const profile = html.slice(html.indexOf("data-coin-identity"), html.indexOf('id="coin-details"'));
   assert.doesNotMatch(profile, /<details/);
   for (const label of ["Kestrel", "$KSTL", "Graduated", "Known deployer", "Created by", "Follow"]) assert.ok(profile.includes(label), label);
-  assert.match(profile, /<button[^>]*aria-label="Add to watchlist"[^>]*aria-pressed="false"/);
-  assert.match(profile, /<button[^>]*aria-label="Presale links"[^>]*aria-haspopup="menu"/);
-  assert.match(profile, /aria-label="Address [^"]+\. Copy full coin address"/);
-  assert.ok(!profile.includes(detail.presale.sale_token));
+  assert.doesNotMatch(profile, /Add to watchlist|Presale links/);
+  assert.match(profile, /aria-label="Coin [^"]+\. Copy full coin address"/);
+  assert.equal(JSDOM.fragment(profile).textContent?.includes(detail.presale.sale_token), false);
   assert.doesNotMatch(profile, /Share on X/);
   const document = new JSDOM(html).window.document;
   const cover = document.querySelector("[data-coin-cover] > img");
   assert.equal(cover?.getAttribute("src"), "https://blob.example/nogas-cover.webp");
   assert.match(cover?.closest("section")?.textContent ?? "", /About.*A token description/);
   assert.ok(!document.querySelector("[data-coin-identity] [data-coin-cover]"));
-  assert.ok(html.indexOf("data-sale-market") < html.indexOf("A token description"));
-  assert.ok(html.indexOf("A token description") < html.indexOf('id="presaleHistory"'));
+  assert.ok(html.indexOf("data-coin-chart-header") < html.indexOf("A token description"));
+  assert.ok(html.indexOf('id="coin-details"') < html.indexOf('A token description'));
   const tokenomics = renderToStaticMarkup(<TokenomicsCard sale={sale.presale} terms={sale.terms!} />);
   assert.match(tokenomics.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), /Tokenomics 1B KSTL, fixed supply Presale buyers 45% 450M KSTL/);
   client.clear();
@@ -202,7 +202,7 @@ test("the coin's identity carries its essential facts and actions; the supply is
 test("a price response for another token cannot label this token's chart", () => {
   const client = createTestQueryClient();
   client.setQueryData(saleMarketKey, noPool);
-  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "24h"), { ...history, coin_type: "other::coin::OTHER", price_usd: "999" });
+  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "launch"), { ...history, coin_type: "other::coin::OTHER", price_usd: "999" });
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={sale} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.doesNotMatch(html, /\$999/);
   assert.doesNotMatch(html, /Observation time unavailable/);
@@ -212,7 +212,7 @@ test("a price response for another token cannot label this token's chart", () =>
 test("quote history takes precedence over an untimestamped USD summary", () => {
   const client = createTestQueryClient();
   client.setQueryData(saleMarketKey, noPool);
-  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "24h"), {
+  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "launch"), {
     ...history, price_usd: null, points: [],
     quote: { coin_type: "test::sui::TSUI", symbol: "TSUI", price: "0.000088098231292", as_of_ms: FIXTURE_NOW, points: history.points, change_24h_bps: null },
   });

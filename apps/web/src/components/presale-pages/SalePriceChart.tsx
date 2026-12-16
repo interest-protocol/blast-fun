@@ -29,15 +29,15 @@ const WINDOWS = [["24h", "24H"], ["launch", "Since launch"]] as const;
 /** The delay notice and dollar price move from the market read. */
 export type MarketExtras = Readonly<{ note?: ReactNode; move?: PriceMove | null }>;
 
-export function SalePriceChart({ sale, trade, note, enabled = true, windows = WINDOWS }: Readonly<{ sale: SocialPresaleDetail["presale"]; trade: ReactNode; note?: ReactNode; enabled?: boolean; windows?: readonly (readonly [PriceWindow, string])[] }>) {
-  const [window, setWindow] = useState<PriceWindow>("24h");
+export function SalePriceChart({ sale, trade, note, embedded, enabled = true, windows = WINDOWS }: Readonly<{ sale: SocialPresaleDetail["presale"]; trade: ReactNode; embedded?: boolean; note?: ReactNode; enabled?: boolean; windows?: readonly (readonly [PriceWindow, string])[] }>) {
+  const [window, setWindow] = useState<PriceWindow>("launch");
   const query = useQuery({
     ...priceQuery({ kind: "presale", id: sale.presale_id, window }),
     enabled,
     refetchInterval: (query) => pollInterval(15_000, query),
   }, useAppQueryClient());
   const history = query.data?.coin_type === sale.sale_token ? query.data : null;
-  return <SalePriceChartView failed={query.isError} fetching={query.isFetching} history={history} loading={query.isPending} note={note} onWindow={setWindow} retry={() => { void query.refetch(); }} trade={trade} window={window} windows={windows} />;
+  return <SalePriceChartView embedded={embedded} failed={query.isError} fetching={query.isFetching} history={history} loading={query.isPending} note={note} onWindow={setWindow} retry={() => { void query.refetch(); }} trade={trade} window={window} windows={windows} />;
 }
 
 function PriceHistory({ points, loading, failed, fetching, hasHistory, retry, quoteSymbol }: Readonly<{ points: SocialPriceHistory["points"]; loading: boolean; failed: boolean; fetching: boolean; hasHistory: boolean; retry?: () => void; quoteSymbol?: string }>) {
@@ -52,7 +52,8 @@ function PriceHistory({ points, loading, failed, fetching, hasHistory, retry, qu
   return <EmptyState icon={<ChartLineIcon />} role="status" title={title} />;
 }
 
-export function SalePriceChartView({ history, loading, failed = false, fetching = false, retry, window, windows = WINDOWS, onWindow, trade, note }: Readonly<{
+export function SalePriceChartView({ history, loading, failed = false, fetching = false, retry, window, windows = WINDOWS, onWindow, trade, note, embedded }: Readonly<{
+  embedded?: boolean;
   history: SocialPriceHistory | null | undefined;
   loading: boolean;
   failed?: boolean;
@@ -68,9 +69,7 @@ export function SalePriceChartView({ history, loading, failed = false, fetching 
   const points = quote?.points ?? history?.points ?? [];
   const hasLine = points.length >= 2;
   const liveActivity = useContext(ChartTradeContext)?.placement === "headline";
-  return (
-    <div className={coinStyles.market} data-sale-market="" data-timing-state={loading || failed ? "pending" : "settled"}>
-      <ChartCard head={<MarketPriceRow price={NO_VALUE} activity={liveActivity && <ChartLastTrade placement="headline" playSound />} />}>
+  const plot = <>
         <div className={cx("trading-market-actions")}>
           {trade}
           <Segmented label="Chart range" onChange={onWindow} options={windows} size="sm" value={window} />
@@ -80,6 +79,12 @@ export function SalePriceChartView({ history, loading, failed = false, fetching 
           <PriceHistory failed={failed} fetching={fetching} hasHistory={history != null} loading={loading} points={points} quoteSymbol={quote?.symbol} retry={retry} />
         </div>
         {note}
+  </>;
+  if (embedded) return plot;
+  return (
+    <div className={coinStyles.market} data-sale-market="" data-timing-state={loading || failed ? "pending" : "settled"}>
+      <ChartCard head={<MarketPriceRow price={NO_VALUE} activity={liveActivity && <ChartLastTrade placement="headline" playSound />} />}>
+        {plot}
       </ChartCard>
     </div>
   );

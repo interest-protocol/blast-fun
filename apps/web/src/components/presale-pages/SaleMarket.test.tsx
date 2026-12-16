@@ -24,7 +24,7 @@ const { fixtureCoinMarket, fixtureMarket } = await import(
   "../../../test/fixtures/presale-pages/market-fixtures.ts"
 );
 const { queryKeys } = await import("#web/lib/query/keys.ts");
-const { FIXTURE_NOW, fixtureDetail } = await import(
+const { FIXTURE_NOW, fixtureDetail, fixtureViewerEntry } = await import(
   "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts"
 );
 
@@ -176,21 +176,17 @@ test("only a migrated sale mounts market data, with a separate query key from Ho
       <SaleView
         detail={fixtureDetail("kstl")}
         nowMs={FIXTURE_NOW}
-        viewerEntry={null}
+        viewerEntry={fixtureViewerEntry("kstl")}
         tradingClaims={<ButtonBase>Claim my allocation</ButtonBase>}
       />,
     ),
   );
-  // The market figures follow the chart and precede trades and claim details.
-  assert.ok(html.indexOf("Volume 24h") < html.indexOf('id="presaleHistory"'));
-  assert.match(html, /<dt>Holders<\/dt><dd>/);
-  assert.ok(html.indexOf("data-sale-market") < html.indexOf("Volume 24h"));
-  assert.ok(html.indexOf("Volume 24h") < html.indexOf('aria-label="Trading activity"'));
+  assert.ok(html.includes("data-coin-chart-header"));
+  assert.ok(html.indexOf("data-coin-chart-header") < html.indexOf("24h volume"));
+  assert.ok(html.indexOf("24h volume") < html.indexOf('aria-label="Trading activity"'));
   assert.ok(html.indexOf('aria-label="Trading activity"') < html.indexOf("Claim my allocation"));
-  assert.ok(html.indexOf("Claim my allocation") < html.indexOf('id="presaleHistory"'));
-  // Holders leads the tape and the third tab is Theses, as both boards name them. The sale still
-  // opens on Trades; moving its default to Holders lands with the presale screen.
-  assert.deepEqual([...html.matchAll(/<button[^>]*role="tab"[^>]*>([^<]+)<\/button>/g)].map((match) => match[1]).slice(0, 3), ["Holders", "Trades", "Theses"]);
+  assert.match(html, /Holders.*Trades.*Top traders.*Theses/s);
+  assert.doesNotMatch(html, /presaleHistory|Pool allocation at launch/);
   // The Holders tab holds the top holders with the pool's allocation at launch.
   const holders = renderToStaticMarkup(view(coin, { activity: (content: React.ReactNode) => <section aria-label="Activity">{content}</section> }));
   assert.doesNotMatch(holders, /Top holders/);
