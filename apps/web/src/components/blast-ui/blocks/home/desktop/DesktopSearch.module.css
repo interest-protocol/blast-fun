@@ -2,22 +2,10 @@
 .anchor { position: relative; }
 .soft.soft { color: var(--board-ink-soft); }
 
-[data-blast-ui] .searchTrigger {
-  /* The control fill, the same as the chips beside it; `--raised` was the retired lifted-card grey. */
-  background: var(--chip);
-  box-shadow: inset 0 0 0 1px var(--card-edge-color);
-}
-
 /* The field inside the dialog takes the same ring from `.k-field` itself (blast-ui.css). */
 [data-blast-ui] .searchTrigger:focus-visible {
   outline: 0.125rem solid var(--focus-color);
   outline-offset: -0.125rem;
-}
-
-@media (prefers-contrast: more) {
-  [data-blast-ui] .searchTrigger {
-    box-shadow: inset 0 0 0 1px var(--muted);
-  }
 }
 
 [data-blast-ui] .searchTrigger {
@@ -25,13 +13,6 @@
   color: var(--muted);
   text-align: start;
   cursor: pointer;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  [data-blast-ui] .searchTrigger:hover {
-    background: var(--board-fill-high);
-    color: var(--ink);
-  }
 }
 
 .searchTrigger > span:first-of-type {

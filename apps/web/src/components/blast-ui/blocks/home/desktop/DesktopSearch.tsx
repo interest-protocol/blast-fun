@@ -18,6 +18,7 @@ import { capNumber } from "../dollar-text.ts";
 import { MoneyRangeField } from "../MoneyRangeField.tsx";
 import type { MoneyRange } from "../money-range.ts";
 import type { DesktopSortOption } from "./home-filter-options.ts";
+import controls from "../../../kit/Toolbar.module.css";
 import styles from "./DesktopSearch.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
@@ -75,7 +76,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
     }}>
       <KitDialogTrigger
         aria-keyshortcuts={hotkey}
-        className={clsx(kitSlots.searchTrigger, styles.searchTrigger)}
+        className={clsx(kitSlots.searchTrigger, controls.control, styles.searchTrigger)}
         data-home-search-trigger={listId}
         ref={trigger}
       >
@@ -174,7 +175,7 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
           onOpenChange?.(next);
         }}>
         <KitPopoverTrigger render={
-          <IconButton aria-label={label} className={kitSlots.filterButton} dot={on} title="Filters" tone="raised">
+          <IconButton aria-label={label} className={kitSlots.filterButton} tone="matte" dot={on} title="Filters">
             <FiltersIcon />
           </IconButton>
         } />
@@ -226,7 +227,7 @@ export function DesktopSortPopover<V extends string>({ options, value, onChange,
     <div className={styles.anchor}>
       <KitPopover onOpenChange={onOpenChange} open={open}>
         <KitPopoverTrigger render={
-          <IconButton aria-label={on && picked ? `Sort: ${picked.label}` : "Sort"} dot={on} title="Sort" tone="raised">
+          <IconButton aria-label={on && picked ? `Sort: ${picked.label}` : "Sort"} tone="matte" dot={on} title="Sort">
             <SortIcon />
           </IconButton>
         } />

@@ -5,11 +5,10 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { replaceHomeUrl } from "./use-home-prefs";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { FollowingIcon, PieIcon } from "#web/components/blast-ui/Icons.tsx";
+import { LaunchFilterControls } from "#web/components/blast-ui/blocks/home/LaunchFilterControls.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
 import { statKey, type Board } from "./app-home-live";
 import type { Portfolio } from "./portfolio/use-portfolio";
 import { useLaunchFollows, useSignedOut } from "./use-following-rows";
@@ -85,12 +84,9 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
   const heldKeys = onlyHeld ? positions : undefined;
   const followedKeys = onlyFollowed ? follows.keys : undefined;
   const { error, waiting } = filterStatus(heldKeys, onlyFollowed, follows);
-  const controls = <div role="group" aria-label="Filter launches" className={styles.filters}>
-    <Chip className={styles.chip} aria-label="Positions" pressed={onlyHeld} title="Coins you hold in this wallet"
-      onClick={signedOut ? signIn : () => selectFilters(!onlyHeld, onlyFollowed)}><PieIcon /><span>Positions</span></Chip>
-    <Chip className={styles.chip} aria-label="Following" pressed={onlyFollowed} title="Coins bought by traders you follow in the last 24 hours"
-      onClick={signedOut ? signIn : () => selectFilters(onlyHeld, !onlyFollowed)}><FollowingIcon /><span>Following</span></Chip>
-  </div>;
+  const controls = <LaunchFilterControls held={onlyHeld} followed={onlyFollowed}
+    onHeld={signedOut ? signIn : () => selectFilters(!onlyHeld, onlyFollowed)}
+    onFollowed={signedOut ? signIn : () => selectFilters(onlyHeld, !onlyFollowed)} />;
   // A holdings refresh can briefly return pending. Only a different selection owns a new order.
   const key = JSON.stringify([onlyHeld, onlyFollowed, follows.viewer, onlyHeld ? positionOwner : null]);
   const notice = filterNotice(error, waiting, () => selectFilters(false, false)) ??

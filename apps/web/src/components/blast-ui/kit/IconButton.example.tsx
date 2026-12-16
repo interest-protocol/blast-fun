@@ -27,7 +27,19 @@ const examples: KitExample[] = [
     ),
   },
   {
-    // The desktop board's Home toolbar: Filters and Tabs.
+    id: "iconbutton-matte-desktop",
+    title: "Matte Home toolbar",
+    frame: "desktop",
+    height: 100,
+    render: () => (
+      <div className={styles.inline}>
+        <IconButtonLink aria-label="Notifications" href="/notifications" tone="matte"><BellIcon /></IconButtonLink>
+        <IconButton aria-label="Tabs" title="Tabs" tone="matte"><SortIcon /></IconButton>
+        <IconButton aria-label="Filters, on" dot title="Filters" tone="matte"><FiltersIcon /></IconButton>
+      </div>
+    ),
+  },
+  {
     id: "iconbutton-raised-desktop",
     title: "Raised, desktop toolbar",
     frame: "desktop",

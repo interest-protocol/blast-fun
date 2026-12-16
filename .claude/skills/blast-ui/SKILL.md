@@ -5,18 +5,22 @@ description: Blast web UI standard. Load it before building, changing or reviewi
 
 # Blast UI standard
 
-**Storybook is required.** Follow [the component review rules](../../../docs/design-system/STORYBOOK.md).
-Search the existing stories before building. Use one shared implementation in the product and
-the examples. Every component, variant and visible state belongs in the shared catalog in the
-same change. Include before and after evidence and the relevant Design Audit principle IDs.
+**Design for a one-second read.** Before changing a component, read the
+[design direction](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#direction)
+and [Home hierarchy](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#home-hierarchy).
+Name what a trader should see first, second and third. Check a glance at phone
+and desktop widths with full, missing and optional data.
 
-Every Blast screen is **composed** from one library in `apps/web/src/components/blast-ui` and one token set in `blast-ui.css`. A page decides content and order. It never decides how a tab, field, button, empty state, pager or colour looks.
+**Immediacy.** Keep the controls stable as real activity arrives. Verify a
+fresh trade, a quiet period and recovery when changing a live surface. The
+[web standard](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#trading-surfaces-and-live-figures)
+governs the result. Use Trader Arcade for event checks when available.
+Respect [web audio settings](../../../docs/social/audio.md).
 
-The decisions and their provenance live in [`docs/design-system/BLAST-DESIGN-SYSTEM.md`](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md), which is the single source of truth. Read its "Approved direction and provenance" (2026-10-27) and "Page-level parts" sections before your first UI change in a session. The approved canvas is https://claude.ai/artifact/AYvi7UAZ6AFkbVKgPRnGMk.
-
-**Feel follows `trader-arcade`.** How a screen *feels* (motion, colour, sound, celebration, copy) follows the [trader-arcade skill](https://github.com/interest-protocol/blast-home/blob/main/.agents/skills/trader-arcade/SKILL.md) (private blast-home repo; in the workspace checkout, `.agents/skills/trader-arcade/SKILL.md`): loud, live, bullish. Where this skill or `BLAST-DESIGN-SYSTEM.md` says calm, quiet or restrained, that applies to the frame (layout, navigation, labels), not to live market events. Load both skills for any UI change. The plan for how V2 screens are layered is [`V2-UI-ARCHITECTURE.md`](../../../docs/design-system/V2-UI-ARCHITECTURE.md).
-
-For a site-wide pass on concise dates, icons, and semantic color, use [Blast frontend review](../../../.agents/skills/blast-frontend-review/SKILL.md).
+**Storybook is required.** Follow the [component review rules](../../../docs/design-system/STORYBOOK.md).
+Search the [catalog](../../../apps/web/src/components/blast-ui/CATALOG.md)
+first. Use the same components in stories and the app. Include examples,
+before and after evidence and relevant Design Audit principle IDs.
 
 ## Competitive benchmark gate
 
@@ -61,8 +65,8 @@ before release; a gap must be fixed or explicitly accepted by the user.
 - Verify real app components and data at 320, 407, 768, 1054 and 1414 px in both
   themes. Text stays at least 12 px and coarse-pointer targets at least 44 px.
   Tighten excess gutters and repeated headings without sacrificing readability.
-- After deployment, repeat the breakpoint and interaction checks on the live production URL;
-  a preview or a green build is not proof of the deployed experience.
+- After deployment, repeat the breakpoint and interaction checks on the authorized target URL, normally dev.
+  Verify the deployed revision and the affected flows.
 - The independent reviewer checks the benchmark evidence and interactions as
   well as captures. Screenshots alone cannot satisfy acceptance.
 
@@ -77,12 +81,12 @@ Pages sit on shared parts: tokens, then Base UI behaviour, then components (`bla
 
 ## Steps
 
-0. **Find before you build.** Read `apps/web/src/components/blast-ui/CATALOG.md` and reuse a component or block. Until the catalog exists, read the library table below instead. If the part you need lives in another screen folder, promote it into `blast-ui/blocks/` in the same PR (plan section 4) instead of copying it. Done when you can name the shared part you reuse, or say why none fits.
+0. **Find before you build.** Read `apps/web/src/components/blast-ui/CATALOG.md` and reuse a component or block. If the part you need lives in another screen folder, promote it into `blast-ui/blocks/` in the same PR (plan section 4) instead of copying it. Done when you can name the shared part you reuse, or say why none fits.
 1. **Name the decision.** Say what the person decides on this screen and which facts they need. Anything that serves neither is cut: captions that narrate the UI, repeated figures, decoration nobody asked for. Done when every element on the screen maps to a fact or an action.
-2. **Compose from the library.** Use the table below. If no primitive fits, or the change adds key, scroll, viewport or form behaviour, run [Platform first](../../../apps/web/AGENTS.md#platform-first) before you build: the browser may already do it. Then add the variant to the shared primitive. Done when the change adds no hand-built tab row, field frame, chevron, empty state, pager, or styled `<a>`/`<button>`.
+2. **Compose from the library.** Use the kit guide. If no primitive fits, or the change adds key, scroll, viewport or form behaviour, run [Platform first](../../../apps/web/AGENTS.md#platform-first) before you build: the browser may already do it. Then add the variant to the shared primitive. Done when the change adds no hand-built tab row, field frame, chevron, empty state, pager, or styled `<a>`/`<button>`.
 3. **Style with tokens only.**
    - Colours: `var(--ink|--ink-2|--muted|--card|--raised|--chip|--track|--action|--up|--down|--warn|--info…)`.
-   - Corners: `--r-inner` 7, `--r-button` 10, `--r-sm` 14, `--r-md` 22.
+   - Use the kit’s shared `--rd-*` radius tokens.
    - Lengths use rem (board px ÷ 16). Desktop keeps the browser's root size. At widths up to 760px, the root uses `clamp(1rem, 4.1026vw, 1.125rem)`. Use px for hairlines (≤ 1.5px), media queries and touch rules (44px targets, 16px input text).
    - Motion: `--t1`…`--t4` with `--ease-std` (`--ease-io` for on-screen movement, `--ease-drawer` for sheets); script imports `blast-ui/motion-tokens.ts`.
    - If a visual need is missing, add a variant to the shared primitive instead of local CSS.
@@ -103,35 +107,16 @@ Pages sit on shared parts: tokens, then Base UI behaviour, then components (`bla
    - Done when the review has no open P0–P2.
 8. **Record it in the PR.** Add two lines to the PR description: "UI skills loaded" (for example `blast-ui`, `trader-arcade`) and "Shared parts used / added / promoted" (names from the catalog or blocks). Reviewers check the second line against the diff. Done when both lines are filled in.
 
-## The library
+## Shared implementation
 
-Follow the [kit guide](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#building-a-page-on-dev).
-Import controls from `#web/components/blast-ui/kit/`. Add variants to the kit,
-define colors and tints in `blast-ui.css`, and run `npm run lint:ui` at the root.
+Use the [kit guide](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#building-a-page-on-dev)
+for control selection and the [shared control rules](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#shared-controls-across-the-website)
+for variants. Home’s matte toolbar uses the shared `Toolbar.module.css`.
+Distinguish a stable content surface from interactive controls, floating menus
+and live market feedback. Reuse `FadeCard.module.css` for the matte lanes.
 
-| Need | Use | Never |
-| --- | --- | --- |
-| Tabs or single choice | `SegTabs` or `Seg` from `kit/Seg.tsx` | `role="tablist"` or hand-built tracks |
-| Action | `KitButton` (default, primary, line, text, danger) or `IconButton` | local button classes |
-| Navigation | `KitButtonLink` or `IconButtonLink` | links styled as buttons |
-| Dropdown, dialog or sheet | `KitMenu`, `KitPopover`, `KitDialog`, `KitSheet` | page-level Base UI imports |
-| Money action | `KitButton` or `QuickBuy` | duplicate activation logic |
-| Text, search, amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, `AmountField` from `kit/Field.tsx` | a local focus frame |
-| File, radio, select, multiline | `FileField`, `RadioField`, `SelectField`, `TextArea` from `kit/FormFields.tsx` | native markup in a page |
-| Checkbox, on/off | `kit/Checkbox.tsx`, `kit/Switch.tsx` | a hand-built toggle |
-| Empty, not-found, couldn't-load | `EmptyState` (`title` with no trailing period, one sentence, one `action`, `framed`, `role`, `heading`) | `.empty`, ad-hoc "No … yet." blocks |
-| Pagination | `Pager` (`pages` or `hasMore`; `alwaysShow` keeps a single page) | Previous/Next markup |
-| Page title | `PageHeader` | a bare `<h1>` in a route view |
-| Price or amount text | `readablePrice` (lib/market-format.ts), `chartPrice`/`chartNumber` (charts), presale `qm`/`qs`/`saleMoney` | `toPrecision`, `toExponential`, `e-` output |
-| Chart | KLineCharts (`components/charts/kline`) for the coin page chart; TradingView Lightweight Charts components in `components/charts` elsewhere | a third chart library |
-| Trading venue (Cetus, Bluefin, Aftermath) | `DexIdentity` icon with an accessible name (`size` 16–24); where the person picks a venue, `DexIdentity` with its name beside the icon | the venue's name as plain text without the icon |
+## Product checks
 
-## Rules that bite
-
-- **Selection and focus.** Use a neutral thumb or tonal fill with ink text. Use `var(--focus-color)` for focus rings.
-- **Primary action.** Reserve pink (`--action` with white text) for the primary action in each context. Use neutral tokens for persistent controls and badges.
-- **Data series.** Use ink for the main series. Use `splitShades` in visible segment order and repeat those shades in the legend. Keep segments 2px apart and at least 0.5rem wide.
-- **A box has a fill or a border, never both.** Page content cards follow the [fade card rule](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#fade-cards) on desktop and phones. Reuse `FadeCard.module.css`. Let the heading and body blend from `--card` to `--bg` with no top or side lines. A pinned title follows the fill as the list scrolls. Keep text, controls and market cues at full opacity. Rows in a card are set apart by space, not hairlines. No box inside a card where space works: figure tiles (curve, token split) and fold bodies are unboxed.
 - **Groups are spaced 2× their inner gap:** a step's cards 2rem apart around 1rem field gaps; the swap money sentence at least 16px below the field above it.
 - **No repeated facts:** a card and the summary beside it never state the same figure twice. Readiness lists only the to-do items. A note is at most about 16 words; under 40 explanatory words per phone screen.
 - **Money actions start on one press.** Swap submits when the executable quote is ready. If the quote is below the minimum shown, show the new price and wait for a fresh press. Editing or closing before the quote arrives cancels that request. Launch and presale Publish start signing immediately. Put the amount, direction, worst case and any terms that lock in one sentence directly above the action, using at most 25 words. Show "Successful" as soon as the trade confirms and hold it for at least 4 s. If the executable quote fails, wait for a fresh press. An estimate can retry after a service outage (Retry-After or 5 s).
@@ -159,11 +144,9 @@ define colors and tints in `blast-ui.css`, and run `npm run lint:ui` at the root
   - Presale amounts read in the raise coin ("91,280 SUI", "102,500 USDC"). Prices read in dollars with subscript zeros (`$0.0₈182`).
   - Never round a nonzero balance to zero, and never show a figure twice on a screen.
 - **Covers** are stored at 3:1 (1536 × 512) and shown at 3:1, or 2:1 on phones. Keep logos inside the centre safe area.
-- **Layout:**
-  - Views align to one left content edge: the rail (248px) plus the 40px page gutter (18px on phones). The page is at most 1180px; a right column is 300px, 20px from the view.
-  - The shell owns the frame (Rail, Topbar and Mobile boards): the 64px top bar (52px header row on phones), the title block 26px under it with 20px before the first card (`--page-title-top`, `--page-title-gap`; a board with another gap sets the variable on its page root), and the docked phone tab bar. Pages never redraw any of it. Follow the design system’s [shell geometry](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#approved-direction-and-provenance) for navigation. Collapsed, the rail keeps a 12px label under every icon; it is never icons only, except the Blast links (X, Telegram, map, docs) at its foot (owner, 2026-11-20). No text under 12px, key hints included.
-  - Follow [Grouping and dividers](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#grouping-and-dividers). Start with space. Keep expanded settings unboxed. A divider must mark a specific transition and belong to the group it introduces. Check for duplicate borders, shadows and pseudo-elements. Verify both themes with disclosures open and closed, including a short desktop where the form scrolls without shrinking the gaps.
-  - Below 760px, toolbars wrap and segmented rows stretch. A stretched row that can't fit its labels scrolls sideways; never shrink or abbreviate labels to fit.
+- Follow the [shell geometry](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#approved-direction-and-provenance)
+  and [grouping rules](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#grouping-and-dividers).
+  Check open and closed states at short heights and narrow widths.
 - **Honest lists:** a failed read never says "no coins". While service health says lists are late, Home and Bonding show `ListsLate` (one page-level line with Try again) and hide sections with no rows (an `EmptyState` with `listEmpty`, or a `PendingPanel`); an empty the person caused (a search, a filter, their own launches) keeps its own words. One failed health poll after a fresh healthy read is not late. A list with no rows drops rows per page, the count, sort, Live, the pager and unused filters; the window, an active filter and a live search stay. A hero value slot holds the value or nothing, and the range switch and chart appear only when some range has a line (or the chosen range is loading or failed). One primary per sheet: on a coin, Trade.
 - **Structure** (2026-11-14):
   - A tab row offers at most three choices. Fold a fourth into one of them; do not add a tab.

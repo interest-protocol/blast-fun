@@ -529,7 +529,7 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the rail
   await hotkeys.waitFor();
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Blast home", "Launch", "Home", "Swap", "Leaderboard", "Search", "Hotkeys", "Send feedback", "Dark theme", "Notifications",
+    "Blast home", "Launch", "Home", "Swap", "Leaderboard", "Vesting", "Search", "Hotkeys", "Send feedback", "Dark theme", "Notifications",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await rail.getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
@@ -613,6 +613,37 @@ test("desktop: List and Grid switch the view and the choice is kept", async (t) 
   await home.page.getByRole("radio", { name: "Grid" }).and(home.page.locator('[aria-checked="true"]')).waitFor();
   await home.page.reload({ waitUntil: "domcontentloaded" });
   await home.page.getByRole("radio", { name: "Grid" }).and(home.page.locator('[aria-checked="true"]')).waitFor();
+});
+
+test("desktop: matte toolbar, aligned utilities and a single theme toggle", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  const theme = page.getByRole("button", { name: "Dark theme" });
+  const toolbar = page.locator(".hm-lhd");
+  await toolbar.waitFor();
+  await theme.hover();
+  await page.locator('nav[aria-label="Primary"][data-open]').waitFor();
+  const gap = await theme.locator("span > svg").evaluateAll((icons) => {
+    const [sun, moon] = icons.map(icon => icon.parentElement!.getBoundingClientRect());
+    return moon.left - sun.right;
+  });
+  assert.equal(gap, 4);
+  const items = toolbar.locator('[aria-label="Filter launches"] button, .hm-srch, .hm-view, [aria-label="Tabs"]');
+  const faces = await items.evaluateAll(nodes => nodes.map(node => {
+    const { backgroundColor, backgroundImage, boxShadow } = getComputedStyle(node);
+    return { backgroundColor, backgroundImage, boxShadow, icon: getComputedStyle(node.querySelector("svg")!).width };
+  }));
+  assert.equal(faces.length, 5);
+  assert.equal(faces[0].backgroundImage, "none");
+  assert.equal(faces[0].icon, "16px");
+  for (const face of faces) assert.deepEqual(face, faces[0]);
+
+  const center = (target: Locator) => target.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.y + rect.height / 2;
+  });
+  const guide = corner(page).getByRole("link", { name: /How Blast works/ });
+  assert.equal(await center(guide), await center(theme));
+  assert.equal(await guide.locator("svg").evaluate(icon => getComputedStyle(icon).width), "18px");
 });
 
 test("desktop: List and Grid match the Home toolbar control height and corners", async (t) => {

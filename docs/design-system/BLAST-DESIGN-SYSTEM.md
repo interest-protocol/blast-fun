@@ -1,5 +1,39 @@
 # BLAST.FUN interface direction
 
+## Direction
+
+**Design for a one-second read.** Blast should feel informative, fun and
+immediate. In one glance, a trader should see what changed, why it matters
+and what they can do. Decide which fact comes first, second and third.
+Use size, weight, contrast and spacing to make that order visible.
+
+- **Show the action.** On Home, identify the coin, show the move and keep the
+  action in reach. Use the three matte lanes as the visual reference. Align
+  comparable figures in the same columns. Reserve space for optional badges
+  and missing data. Put secondary detail behind a tap. Keep costs, risks,
+  blockers and the next step visible.
+- **Let people see the market move.** A trade lands, the last price ticks,
+  coins change hands, a trader you follow shows up. Show the real amount,
+  direction and age where the event happened. Show the buyer or seller only
+  when their identity is available for display. A holder count and a trade
+  count answer different questions.
+- **Build anticipation through immediacy.** Update a live chart tick by tick
+  as fresh observations arrive. Give a small move a brief cue at the figure.
+  Give a big trade or graduation a stronger response. Celebrate a real
+  milestone once. Keep the price, chart scale, controls and focused row
+  readable throughout. A quiet market can stay still. Never manufacture
+  movement, urgency, gains or activity.
+- **Keep the voice human.** Use short, literal labels. Make a win feel good
+  and a setback easy to understand. Show losses, fees, stale data and failed
+  actions plainly. Give a recovery action when one exists. On web, follow
+  [the audio policy](../social/audio.md) for music and effects.
+
+This is the current web standard. The [kit catalog](../../apps/web/src/components/blast-ui/CATALOG.md)
+shows the components and [Storybook](STORYBOOK.md) describes the checks.
+Skills help apply these rules. Dated boards, proposals, audits and comparisons
+record their original context. Update this document when a design decision
+changes and remove superseded instructions from the skills.
+
 ## Building a page on dev
 
 Use [Blast UI](../../apps/web/src/components/blast-ui/kit/) for controls and
@@ -55,33 +89,7 @@ cannot flash on dismissal. CSS loops resume in place. Mark finite playback
 clocks with `data-playback-clock` to pause them too. Apply this rule to menus that dim the page,
 including the phone Profile menu. Leave popovers without a scrim active.
 
-## Direction
-
-A plain frame and a loud, live game. The frame (layout, navigation, labels,
-surfaces) is clear and still: gray/white tonal surfaces in light mode,
-corresponding dark neutrals in dark mode, rounded groups, clear typography, and
-generous but purposeful spacing. Use Blast pink for primary actions and a
-neutral surface for selection. What happens inside the frame is the game: live
-numbers, motion, colour and sound that come from real market events, bullish
-and loud for a bigger event. How that feels is set by the
-[trader-arcade skill](../../../../.agents/skills/trader-arcade/SKILL.md) (workspace),
-which wins over any older "calm" wording here. How shared parts are layered and
-found is in [V2-UI-ARCHITECTURE.md](V2-UI-ARCHITECTURE.md).
-
-"Calm", "quiet", "restrained" and "restraint" in this file describe the frame
-only, never live market events.
-
-- Economics first: identity, price, balance, risk and transaction state outrank
-  decoration. Keep related facts and their action adjacent.
-- Use one clear emphasis within each decision context. Independent workspace
-  panels may each have an actionable primary control; there is no one-button
-  limit across the whole workspace.
-- Pair color with a text or icon cue for financial sign, permission and
-  completion.
-- Plain language and immediate feedback build confidence. Decoration must not
-  obscure the action, result or recovery path.
-
-### Approved direction and provenance
+## Approved direction and provenance
 
 On 2026-10-27 the user approved a site-wide redesign on the proposal canvas
 https://claude.ai/artifact/AYvi7UAZ6AFkbVKgPRnGMk. It covers Home, coin and
@@ -122,74 +130,33 @@ Competitions, Swap, phones and the shared library sheet.
   - One primary action: Blast pink `--action` (`#d61b70`) with white text and
     a subtle depth gradient in both themes. Dark mode presses to `#bf1463`.
   - Selection is a neutral thumb or fill.
-  - The rail shows the brand colour only on the selected icon.
-  - Persistent chrome is neutral (2026-11-14 design pass, approved by the
-    founder): the top bar's Deposit and Create in navigation use the
-    neutral control surface, so each page keeps its
-    own one pink primary. Account verification uses the ink check. The
-    deployer badge uses a mini pink Blast helmet beside the coin name or
-    ticker. Hovering over it shows “Known Deployer”.
-    Write "PnL", never "P&L".
+  - The desktop rail keeps the active icon in ink. The helmet, Launch plus
+    and Home’s active tab underline carry the brand accent. Account verification
+    uses the ink check. The deployer badge uses a mini pink Blast helmet beside
+    the coin name or ticker with “Known Deployer” on hover. Write "PnL".
   - Green and red (`--up`, `--down`) mark price moves, PnL, and labeled swap directions in Launch activity. A to-do
     or a missing value is the attention ink (`--warn`); a done action
     ("Successful") is neutral ink, with no glow.
-  - Data series are never pink: pink means the action. A split's or chart's
-    main series is ink (2026-11-14 design pass).
-  - Data series stay in ink and grey, never a hue. A split's shades go by
+  - Use ink and grey for neutral comparisons. A split's shades go by
     place, not by category (`splitShades`): each visible segment takes the
     next of ink, `--ink-tint-2`, `--ink-tint-1`, `--ink-tint-3`, so dark and
     light alternate and neighbours differ by 3:1 or more in both themes
     (values in `blast-ui.css`). Segments sit 2px apart, and a tiny share
     still shows at least 0.5rem wide (2026-11-14 flows pass).
 - **Layout.** Views align to one left content edge on every route.
-- **Shell geometry** (Rail, Topbar and Mobile boards; tokens in `blast-ui.css`):
-  - Rail: 248px (`--rail`; 88px collapsed), 20/16 padding, rows 4px apart. Rows
-    are 42px with 12px padding and gap, 11px corners, 15px text at 500 (600
-    when current) and 20px icons; every icon and label shares one x.
-    The brand row is the helmet mark (36×24, never the bolt) and the 23/700 wordmark
-    beside the collapse button (`IconButton size="chip"`); Create is 44px, 18px
-    below Portfolio. The rail holds no account control (2026-11-20, owner): the
-    account avatar sits in the top bar, where Sign in sits for a visitor.
-  - Collapsed rail (2026-11-14, KA-5): every row keeps its name. Each row is a
-    80 × 56px cell with the 20px icon over a 12px label, like the phone tab
-    bar. The wordmark hides. Every route uses this rail by
-    default below 1400px. The user's saved choice applies at every desktop
-    width. The Blast links below show icons alone.
-  - Blast links (2026-11-20, owner): the rail's foot holds four quiet icon
-    links, X, Telegram, the map (map.blast.fun, "How Blast works") and the docs
-    (docs.blast.fun), each `IconButtonLink variant="nav"`, opening a new tab and
-    named in a tooltip. Full rail: one row of 44px links. Collapsed: a 2 × 2 grid
-    of 28px links (one column of 44px on touch). Phones show none.
-  - The rail shows Home, Swap, Presales, Portfolio and Create. Presales uses
-    the ticket icon and links to `/presale`, and has its own title. The Bonding
-    item and its `/bonding` catalog are gone (2026-12-10): Home lists every
-    coin and is current on a coin page. This row describes the V1 rail; the
-    shipped V2 rail is Launch, Home, Swap, Portfolio, Search and More
-    (`AppShell.test.tsx`). On a not-found page,
-    `MissingPageMarker` clears the current item from the first paint.
-    Search exposes its `/` shortcut through `title` and `aria-keyshortcuts`.
-  - Top bar: 64px, 28px sides, right-aligned 8px apart, all `size="chip"`: the
-    Search, the balance, Deposit
-    (secondary), the bell and the account avatar (36px; 44px on touch and
-    phones), or Sign in for a visitor. Portfolio and Settings, which carry
-    their own wallet actions, show no balance or Deposit.
-    Without a full total, the balance popover says why in one sentence. It
-    offers Try again only when a retry can help (a failed read); View
-    portfolio is then the quiet ghost. Missing prices are not an error.
-  - Page: at most 1180px (`--page-max`) with 40px gutters (`--page-gutter`),
-    so the content edge is the rail plus 40px. A right column is 300px
-    (`--aside`), 20px (`--gap`) from the view. Coin trading uses a 360px execution column at its two-column breakpoint so amount fields and quote labels fit. Page titles start 26px under
-    the top bar (`--page-title-top`) and keep 20px above the first card
-    (`--page-title-gap`).
-  - Phones: 18px gutters; one 52px header row (brand, search, notifications,
-    account); the balance and Deposit beside the page title;
-    a docked tab bar of 54px cells (Home · Swap · Bonding · Presales · More),
-    each an icon over a 12px label. The plus icon and Create sit inside More.
+- **Shell geometry.** Follow `AppShell` and its desktop and phone examples.
+  The desktop rail reserves 64px and opens to 192px over the content on hover
+  or keyboard focus. Keep the rail flush with the background. Label each icon
+  accessibly and reveal its name when open. Each utility has an 18px glyph,
+  a 40px row and a 48px row on touch desktops. Keep Sound, external links and
+  service status in the right gutter. The phone uses the shared dock.
+  Preserve the Home header, lane widths and responsive breakpoints.
 - **Venues.** A trading venue (Cetus, Bluefin, Aftermath) shows as its
   `DexIdentity` icon, with the name as accessible text, not as a word.
   Where the person picks a venue (a pool picker, a Raise-in choice), the
   name shows beside the icon (2026-11-14 design pass).
-- **Charts.** They stay TradingView Lightweight Charts, styled through
+- **Charts.** Use KLineCharts for the coin detail chart. Use the existing
+  Lightweight Charts components elsewhere. Preserve chart-specific
   options: line coloured by the move, a soft area fill, faint grid, muted
   tabular axis text. Prices use subscript zeros from four leading zeros
   (`$0.0₄812`, `$0.0₈182`), never e-notation.
@@ -222,30 +189,13 @@ existing market data. The 2026-11-22 shell change removed the global entry and
 its `B` and `F` shortcuts. [Workspace component guidance](#compact-market-workspace)
 still applies where feature pages reuse those panels.
 
-On 2026-10-21 the owner approved the reference image `HUVq5WIX0AAXco6.jpg`
-(SHA-256 `1045ba98e161821151c7bc58115237ebb8ab3c68cc4e643c397564ad09d64fb4`)
-and explicitly requested its blue accent and light/dark treatment across all UI.
-This supersedes the earlier hand-drawn direction and Home/carousel/navigation
-visual freeze for this consistency pass. Preserve their behavior and capture
-before/after evidence when shared styles affect them.
-
-The owner also requested the Apple design skill (materials, accessibility,
-typography and hierarchy) and the Emil design engineering skill (restraint
-in the frame only, responsive controls, purposeful motion and review craft). Apply those principles
-to the existing product; the image is not a specification for a circular amount
-input, a new payment interaction, financial copy or an animation library.
-
 ## Workflow
 
-1. Name the user's decision and the facts required to make it.
-2. Reuse this approved direction for the current all-UI pass; no new GPT Image
-   generation or approval is required to implement it. For a material departure
-   from the approved direction, make the proposed visual change concrete before
-   seeking approval.
-3. Start with the bounded workspace CSS sample, then calibrate the main shared
-   tokens and verified local outliers, the independent launchpad theme, and the
-   campaign/access/legal/tool/fallback surfaces. Assign exact files per slice;
-   do not treat one shared-token change as a completed all-UI pass.
+1. Name the decision and the three most important facts. Capture the existing state.
+2. Find the shared implementation and check all affected callers. Add any
+   new variant and examples there. Keep product data and permissions in the feature.
+3. Compare the same task at the same size in both themes and verify the
+   affected interactions. Report any coverage gaps.
 
 ## Grouping and dividers
 
@@ -299,7 +249,7 @@ interactive controls on their own surfaces so they remain distinct from the page
   - The Blast UI root follows the viewport:
     - desktop: `1rem`: 16px at the default browser setting, including 1440, 1728 and 1920px viewports;
     - phones (≤ 760px): `clamp(1rem, 4.1026vw, 1.125rem)`: 16px up to the 390px phone board, then up to 18px.
-  - The 16px floor keeps the boards' 11–12px labels at their size. Apple's minimums are 10pt on macOS and 11pt on iOS; a strict scale would draw them at 9.8px at 1280. Narrower windows reflow instead: the rail collapses below 1400 and the right column drops below 1220.
+  - Keep labels at least 12px. Reflow narrow views before shrinking type.
   - px stays only for hairlines (≤ 1.5px), media queries and touch rules: 44px targets, and 16px input text so iOS never zooms.
   - `scripts/shared-patterns.test.mjs` fails on any other px length.
   - Tests that pin a geometry read stylesheets through `#web/test/css-design-px.ts`, which writes rem back as design px.
@@ -340,13 +290,14 @@ wallet balances and holder counts use primary ink. Use muted ink for supporting
 tickers, units, timestamps and utility icons. Use tabular numerals for comparable
 financial values and align the columns so a trader can scan them in place.
 
-Separate the frame, cards and search fields with nearby neutral tones and thin
-dividers at group boundaries. Show selection with a neutral surface or underline,
-hover with a tonal change, and keyboard focus with a visible neutral outline.
-Use Blast pink for primary actions and text links to content. Let green and red
-show signed market changes, and use the existing event colors for live activity.
-Measure both themes. Hover, focus and data updates keep inline controls and
-market rows the same height.
+Home uses matte controls on the same neutral track with a single hairline.
+Use `LaunchFilterControls` on phone and desktop, `DesktopSearch`, `Seg` and
+`IconButton tone="matte"` in the desktop toolbar. Keep the 40px desktop
+height, 8px corners and 16px glyphs. Preserve at least 44px touch targets.
+Use a neutral fill for selections and a neutral focus ring. The pink underline
+marks the active Home tab. Hover brightens an inactive label without moving it.
+The rail’s Theme row is one toggle with two indicators. Keep the selected
+fill clear of the other icon.
 
 ### Trading surfaces and live figures
 
@@ -361,6 +312,12 @@ lane leader. Gains and losses include a sign and use the direction tokens. Keep
 flat changes neutral and distinguish unavailable data from zero. Name the time
 window, associate age with the trade, and show entry and returns only for an open
 position. Allow whole detail groups to wrap.
+
+Use the existing shared feed. Render the latest valid observation promptly
+and preserve event order. Update the open candle with real trades in its
+interval. Keep flat prices flat and gaps honest. Avoid artificial one-second
+ticks, extra polling and per-row subscriptions. Check a fresh trade, a quiet
+period and a reconnect. Distinguish observed live behavior from fixture replay.
 
 Keep action targets still during updates. A fresh trade takes priority over a
 digit roll, with amber reserved for the largest trade cue. Do not replay old
@@ -403,27 +360,19 @@ its content.
   impose pixel-art geometry or typography on product controls.
 - Charts use the canvas by default. A dark chart requires a product reason such
   as a user-selected theme or a dense terminal intended for extended use.
-- Display type is for short emphasis. Japanese text is an occasional low-risk
-  arcade accent; navigation, money, risk, and transaction actions remain clear
-  in English.
-- Celebratory motion, sound, and reaction stamps stay outside financial data and
-  persistent status. Audio begins from user intent and remains optional.
+- Reserve display type for short emphasis. Keep navigation, transaction
+  actions and risk clear. Celebrations must leave the numbers visible.
 
 ## Verification
 
-UI changes require two collaborating agents using different models: an
-implementer and an independent reviewer.
-Share the Home baseline, exchange concrete findings, and review actual captures
-and interaction/state evidence. Resolve material findings before completion;
-state unavailable coverage explicitly. Review findings use a Before/After/Why
-markdown table. Aim for 10/10 craft in hierarchy,
-clarity, consistency, accessible feedback, and purposeful motion. This is a
-quality target, never an automatic score or self-certification. Report the
-outcome, evidence, and remaining limits concisely.
+Follow the [repository review policy](../../AGENTS.md#pr-reviews).
+Give the independent reviewer the same data, viewport, state and theme before
+and after. Include interaction evidence. Compare rows with and without optional
+data and badges side by side. Report remaining gaps.
 
 Verify at 320px, 407px, 768px, 1054px, and 1414px. At every width:
 
-- navigate every top-level product view and compare its content edge;
+- compare content edges on the affected routes, including every top-level view for a site-wide review;
 - confirm no document overflow, clipped action or blurred pixel-art assets;
 - complete keyboard-only interaction and preserve visible focus;
 - confirm reduced motion preserves every state change; test reduced transparency
@@ -444,11 +393,8 @@ mutation merely to obtain visual evidence.
 
 ## Mandatory interface acceptance rules
 
-Inspect the actual Home, carousel and navigation baseline, plus the approved
-image, before changing shared components. They are included in the all-UI pass,
-with the same blue action/focus and tonal hierarchy requirements; preserve their
-functionality and verify their resulting layouts rather than keeping their
-prior styling frozen.
+Inspect the current Home and the affected components. Preserve the matte lanes,
+pink active tab underline, neutral focus and meaningful live feedback.
 
 1. Never use inline expansion to reveal a full address, identifier, exact
    amount, or alternate timestamp. Use a shared inspection overlay.
@@ -705,7 +651,7 @@ ESLint `blast-ui/shared-patterns` enforces these for production TSX:
 - no `SegThumb` import outside blast-ui.
 
 `scripts/shared-patterns.test.mjs` enforces the CSS side:
-- no pink on selected, current or pressed states in CSS modules;
+- keep selection fills and focus neutral. Use the shared Home tab indicator for its pink underline.
 - no corner radius outside the roles and the boards' radius scale.
 
 Both use per-file ledgers that may only shrink.
@@ -714,7 +660,7 @@ On 2026-10-26 the user requested Blast colors for the shared controls across the
 website. This supersedes blue defaults for these shared components; financial
 success/error colors keep their meaning.
 
-All new web UI uses the shared controls in `apps/web/src/components/blast-ui`.
+The following compatibility APIs describe existing callers. Build new controls with the [kit](#building-a-page-on-dev) in `apps/web/src/components/blast-ui`.
 This applies to every route, sheet and popup. Existing feature adapters calculate
 permissions, pending state and business facts; primitives receive presentation
 props and callbacks. Generic controls do not import queries, wallets, transaction
@@ -821,13 +767,9 @@ show a status only when it changes what the user can do or trust.
 
 ### Shared control material and hierarchy
 
-The user reaffirmed the attached Slush light/dark reference and [Suilend](https://suilend.fi/)
-on 2026-10-26. Translate their clear hierarchy and surface depth into Blast’s
-existing pink palette and radius roles. Secondary controls use a raised neutral
-surface with a restrained edge and shadow (frame only); fields use an inset tonal surface.
-Ghost and unselected segment controls stay quiet. Corners follow the boards'
-scale (sm 9, md and chip 10, lg 14, nested 7). Keep the fixed icon glyphs and
-the protected target/inset contract.
+Use [Home hierarchy](#home-hierarchy) for ordinary controls. Use the kit’s
+raised variant only where an action needs emphasis. Keep one selected thumb
+and distinct keyboard focus. Use shared radius tokens.
 
 Shared sheet headings use the body UI family at 22px/1.3 with 650 weight,
 24px content-group spacing, and the shared secondary close control. Brand
@@ -841,7 +783,7 @@ corners with pills. Contrast, disabled/busy behavior, keyboard focus and
 financial precision take precedence over surface effects. Increased contrast
 strengthens control boundaries independently of reduced motion/transparency.
 
-Glass everywhere (Jose, 2026-12-08): opened surfaces and floating navigation
+Opened surfaces and floating navigation
 use the kit's thick glass material. Menus, popovers (Quick buy and Sound
 included), dialogs (Swap included) and the phone tab bar share the same
 neutral tint, lit edge and elevation. Keep the existing layout for each role.

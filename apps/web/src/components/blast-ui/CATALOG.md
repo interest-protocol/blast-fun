@@ -567,6 +567,7 @@ The board's icon-only action (`.k-ib`).
 | Example | Title | Frame |
 | --- | --- | --- |
 | `iconbutton-bell-phone` | Bell link, phone header | phone |
+| `iconbutton-matte-desktop` | Matte Home toolbar | desktop |
 | `iconbutton-raised-desktop` | Raised, desktop toolbar | desktop |
 | `iconbutton-dot` | Raised with the active-filter dot | desktop |
 | `iconbutton-muted-hotkey` | Muted, extra small, with hotkey | desktop |
@@ -1158,6 +1159,19 @@ One Blast identity above the menu actions, independent of the selected signer.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `buy-lifetime-modal` | Live ticker behind the portfolio drawer | desktop |
+
+### LaunchFilterControls
+
+[blocks/home/LaunchFilterControls.tsx](blocks/home/LaunchFilterControls.tsx) · examples [blocks/home/LaunchFilterControls.example.tsx](blocks/home/LaunchFilterControls.example.tsx) · `/dev/ui#blocks/home/LaunchFilterControls`
+
+Independent filters for coins in this wallet and recent buys by followed traders.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `launch-filters` | All launches | both |
+| `launch-filters-held` | Positions | both |
+| `launch-filters-followed` | Following | both |
+| `launch-filters-both` | Positions and Following | both |
 
 ### BridgeView
 

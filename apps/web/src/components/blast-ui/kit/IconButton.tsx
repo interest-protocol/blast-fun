@@ -8,6 +8,7 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
 
 import { FlipArrowIcon } from "./icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
+import toolbar from "./Toolbar.module.css";
 import { Spinner } from "./Spinner.tsx";
 
 type AccessibleName = { "aria-label": string } | { "aria-labelledby": string };
@@ -15,8 +16,8 @@ type AccessibleName = { "aria-label": string } | { "aria-labelledby": string };
 type IconButtonLook = {
   /** `xs` 32, `sm` 36, `md` 40 (the default), `lg` 44 px. */
   size?: "xs" | "sm" | "md" | "lg";
-  /** `raised`: the filled pill (desktop toolbar); `muted`: grey glyph (desktop bottom bar); `plain`: glyph only. */
-  tone?: "plain" | "raised" | "muted";
+  /** `matte`: toolbar face with a 16px glyph, `raised`: lifted action, `muted`: grey glyph (desktop bottom bar); `plain`: glyph only. */
+  tone?: "plain" | "raised" | "muted" | "matte";
   /** `.sq`: a rounded square instead of a circle. */
   square?: boolean;
   /** `.hit`: a phone control under 44 px grows its tap area to 44 px tall. */
@@ -36,7 +37,7 @@ function classes(
   return clsx(
     "k-ib",
     size !== "md" && size,
-    tone !== "plain" && tone,
+    tone === "matte" ? toolbar.control : tone !== "plain" && tone,
     square && "sq",
     hit && "hit",
     className,

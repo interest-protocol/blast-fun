@@ -3,6 +3,7 @@
 /* Client wrapper for the desktop Home list-row examples: it holds the tab, view, search, filters and tab order. */
 import { useState, type ReactNode } from "react";
 
+import { LaunchFiltersExample } from "../LaunchFilterControls.example.client.tsx";
 import styles from "./example-home.module.css";
 import { keysInOrder } from "./hotkeys.ts";
 import { DesktopFilterPopover, DesktopSearch, DesktopSortPopover, type DesktopRangeValues } from "./DesktopSearch.tsx";
@@ -47,6 +48,7 @@ export function TabsRowExample(start: TabsRowStart) {
   return (
     <div className={styles.row}>
       <DesktopTabs keys={keys} tab={tab} tabs={order} unread={start.unread} view={tab === "launches" || trending ? view : null} viewKey="G"
+        launchFilters={tab === "launches" && <LaunchFiltersExample />}
         onTab={setTab} onView={setView}
         search={<DesktopSearch hotkey="/" onOpenChange={setSearchOpen} onQueryChange={setQuery} open={searchOpen} query={query} />}
         filters={filters}

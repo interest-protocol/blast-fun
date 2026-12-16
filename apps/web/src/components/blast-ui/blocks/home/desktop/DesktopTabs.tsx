@@ -16,6 +16,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { UnderlineTabs } from "../../../kit/UnderlineTabs.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
+import controls from "../../../kit/Toolbar.module.css";
 import styles from "./DesktopTabs.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
@@ -86,7 +87,7 @@ export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilt
       {search}
       <div className={clsx("hm-lhd-r", styles.actions)}>
         {view ? (
-          <Seg aria-keyshortcuts={viewKey} aria-label="View" className={kitSlots.viewSwitch} fit
+          <Seg aria-keyshortcuts={viewKey} aria-label="View" className={clsx(kitSlots.viewSwitch, controls.control)} fit
             onValueChange={(next) => onView?.(next)} value={view}
             items={[
               { value: "list", label: null, "aria-label": "List", icon: <ListIcon /> },
@@ -138,7 +139,7 @@ function TabOrder({ tabs, onMove, onReset, changed, open, onOpenChange }: Deskto
         onOpenChange?.(next);
       }} open={shown}>
         <KitPopoverTrigger render={
-          <IconButton aria-label="Tabs" title="Tabs" tone="raised"><SortIcon /></IconButton>
+          <IconButton aria-label="Tabs" tone="matte" title="Tabs"><SortIcon /></IconButton>
         } />
         <KitPopoverPopup className={kitSlots.tabPopup}>
           <div className="tb-hd">

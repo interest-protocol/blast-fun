@@ -1,5 +1,14 @@
 # Working in Blast
 
+## Frontend design
+
+**Design for a one-second read.** Decide what traders should see first,
+second and third. Keep comparable figures aligned and action targets still.
+Show live trades, changing hands and milestones as they happen. Keep the
+cost, risk and next action visible. Check desktop and phone with and without
+data and badges. Use [the web design direction](docs/design-system/BLAST-DESIGN-SYSTEM.md#direction)
+for details and [web checks](apps/web/AGENTS.md) for verification.
+
 ## Boundaries
 
 - Use the Blast SDK for reads, transactions and deterministic projections.

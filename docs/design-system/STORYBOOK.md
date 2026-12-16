@@ -6,6 +6,13 @@ Keep requests, accounts, routing and signing in feature code. Pass view data and
 callbacks to shared UI. Give an internal part a named state in its parent when
 it has no independent use.
 
+## First read
+
+Apply the [one-second read](BLAST-DESIGN-SYSTEM.md#direction). Compare the same
+state on phone and desktop. Pair a populated row with a row missing data or a
+badge. Keep the action in place when a price ticks or a new hand appears.
+Label fixture replays separately from live observations.
+
 ## Before changing a page
 
 1. Run `npm run storybook -w @blast/web` from the root. Search for the existing

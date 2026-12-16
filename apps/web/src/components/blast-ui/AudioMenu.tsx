@@ -63,7 +63,7 @@ export function AudioMenu({ className, shortcut, dock = false, profile }: Readon
     className={className}
     data-sound-trigger=""
     data-kit=""
-    size={dock ? "xs" : phone ? "lg" : "sm"}
+    size={dock ? "md" : phone ? "lg" : "sm"}
     title={shortcut ? `Sound (${shortcut})` : "Sound"}
     tone={dock ? "muted" : "plain"}
   >

@@ -13,6 +13,8 @@
   height: var(--toolbar-control-height);
 }
 
+[data-blast-ui] .toolbar .actions { padding-left: 0; }
+
 /* An empty Filters slot: room only, nothing to see or reach. */
 .slot { flex: 0 0 auto; }
 
@@ -71,10 +73,6 @@
 }
 
 @media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) {
-  .toolbar :global(.hm-srch.md) {
-    background-image: linear-gradient(to bottom,var(--board-tint-4-5),transparent);
-    box-shadow:inset 0 1px var(--board-tint-9-5), inset 0 0 0 1px var(--board-tint-5);
-  }
   [data-blast-ui] .toolbar:global(.hm-lhd)::before {
     background:var(--ground-fade-68);
   }
@@ -82,7 +80,6 @@
 @media (min-width:761px) and (max-width:1000px) {
   [data-blast-ui] .toolbar[data-personal] > :global(.hm-srch.md) { flex:0 0 2.5rem; justify-content:center; padding:0; overflow:hidden; }
   [data-blast-ui] .toolbar[data-personal] > :global(.hm-srch.md) > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
-  [data-blast-ui] .toolbar[data-personal] .actions { padding-left:0; }
 }
 
 @media (min-width:761px) and (max-width:860px) {
