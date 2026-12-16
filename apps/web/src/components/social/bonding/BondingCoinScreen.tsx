@@ -1224,12 +1224,13 @@ function useLegacyCoinActivity(coinType: string, poolKey: VenuePoolKey, poolKeys
   return { live, discovery, trades, cue };
 }
 
-function LegacyOverview({ homeMarket, major }: Readonly<{ homeMarket: ReturnType<typeof useHomeCoinMarket>; major: boolean }>) {
+function LegacyOverview({ homeMarket, major, venue }: Readonly<{ homeMarket: ReturnType<typeof useHomeCoinMarket>; major: boolean; venue?: string }>) {
   const phone = usePhoneLayout();
   const facts = marketFacts(homeMarket, homeMarket.holders ?? null, { exists: true, dayVolumeUsd: null },
     major ? null : homeMarket.fdvUsd ?? null, phone)
     .map(fact => fact.label === "FDV" && fact.value == null ? { ...fact, value: homeMarket.fdvPending } : fact)
-    .filter(fact => fact.value != null);
+    .filter(fact => fact.value != null && (!venue || fact.label !== "Buyers"));
+  if (venue) facts.push({ label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> });
   return <>
     <MarketOverview facts={facts} timing={homeMarket} />
     {homeMarket.pressure && <PressureBar pressure={homeMarket.pressure} />}
@@ -1272,7 +1273,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 chart={<SectionBoundary subject="chart">
                   <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>
                 </SectionBoundary>}
-                overview={<LegacyOverview homeMarket={homeMarket} major={major} />}
+                overview={<LegacyOverview homeMarket={homeMarket} major={major} venue={venue} />}
                 activity={<CoinTradingActivity key={coinType} {...activity}
                   trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} />} />}
               />
