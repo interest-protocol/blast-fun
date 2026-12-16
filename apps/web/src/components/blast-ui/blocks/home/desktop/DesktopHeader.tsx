@@ -5,7 +5,8 @@ import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { BlastMenuItem, preventMenuTypeahead } from "../../../BlastMenu.tsx";
+import { preventMenuTypeahead } from "../../../menu-keys.ts";
+import { BlastMenuItem } from "../../../BlastMenu.tsx";
 import { WalletIcon } from "../../../kit/icons.tsx";
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
@@ -117,18 +118,7 @@ export function DesktopHeader({
   names,
 }: DesktopHeaderProps) {
   const profile = useRef<HTMLButtonElement>(null);
-  // The wallet slot changes from a placeholder to live data while the user can already open Account.
-  const [menuOpen, setMenuOpen] = useState(false);
-  const available = accountState === "signed-in" && !switchingWallet && !accountFailure && account;
-  if (menuOpen && !available) setMenuOpen(false);
-  const menu = available ? {
-    ...available,
-    menuOpen: available.menuOpen ?? menuOpen,
-    onMenuOpenChange(open: boolean) {
-      setMenuOpen(open);
-      available.onMenuOpenChange?.(open);
-    },
-  } : null;
+  const menu = useDesktopAccount(accountState === "signed-in" && !switchingWallet && !accountFailure ? account : null);
   const ticker = useFocusedBuy(buy, names);
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
@@ -167,6 +157,20 @@ export function DesktopHeader({
       </div>
     </header>
   );
+}
+
+function useDesktopAccount(available: DesktopHeaderProps["account"]) {
+  // The wallet slot changes from a placeholder to live data while the user can already open Account.
+  const [menuOpen, setMenuOpen] = useState(false);
+  if (menuOpen && !available) setMenuOpen(false);
+  return available ? {
+    ...available,
+    menuOpen: available.menuOpen ?? menuOpen,
+    onMenuOpenChange(open: boolean) {
+      setMenuOpen(open);
+      available.onMenuOpenChange?.(open);
+    },
+  } : null;
 }
 
 /** The shell owns the profile and actions. The portfolio slot supplies the active wallet. */

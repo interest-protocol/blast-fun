@@ -104,7 +104,6 @@
 }
 .pending > :last-child { background: transparent; min-inline-size: 0; }
 [data-blast-ui] .panel.panel:global(.am) {
-  --glass-solid: var(--glass-ground);
   inline-size: min(20rem, 100vw - 2rem);
   padding: .5rem;
   max-block-size: calc(100dvh - 4.5rem);

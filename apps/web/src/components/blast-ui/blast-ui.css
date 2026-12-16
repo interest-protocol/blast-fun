@@ -227,6 +227,9 @@
   [data-blast-ui] :is(.k-glass, .k-glass-thick) { --hair: rgba(var(--tint-rgb), .24); --hair-2: rgba(var(--tint-rgb), .4); }
 }
 
+/* The account menu uses the thick glass surface over the board. */
+[data-blast-ui] .k-glass-thick.am { --glass-solid: var(--glass-ground); }
+
 /* A focused popover keeps its edge and shadow: the shared focus ring (below) would replace them, as it would a Sheet's. */
 [data-blast-ui][data-blast-ui] .k-glass-thick.k-glass-thick:focus-visible { box-shadow: var(--layer-shadow, var(--sh-pop)); }
 
