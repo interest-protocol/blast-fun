@@ -32,6 +32,7 @@ const SWAP = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb
 // The published SUI strategy key is two BCS TypeNames (85 and 74 bytes).
 // A position starts with vault ID, strategy key and launch ID. A pair buy
 // can convert SUI first, so its curve quote need not itself be SUI.
+// Bind Filled.tokens to Bought.meme_out_net (bytes 49-56), after fees.
 const STRATEGY = `decode('55','hex') || convert_to('d235c76addfe5f5500812bc82dd24d0f6a36db13f819b561e188e7090816d0c7::blast::BlastWitness','UTF8')
   || decode('4a','hex') || convert_to(repeat('0',63) || '2::sui::SUI','UTF8')`;
 
@@ -71,7 +72,7 @@ const VAULT_RECEIPT = `(
       AND position_event->>'eventType' = '${VAULT}::PositionOpened<' || a.coin_type || '>' AND length(pos) = 233
       AND last_event->>'eventType' = '${VAULT}::Filled<' || a.coin_type || '>' AND length(fill) = 337
       AND substring(fill,1,32) = substring(pos,1,32) AND substring(fill,41,32) = substring(curve,1,32)
-      AND substring(fill,137,161) = substring(pos,33,161) AND substring(fill,113,8) = substring(curve,41,8)
+      AND substring(fill,137,161) = substring(pos,33,161) AND substring(fill,113,8) = substring(curve,49,8)
     END
   LIMIT 1
 ) IS TRUE`;
