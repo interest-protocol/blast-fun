@@ -1,0 +1,14 @@
+.identity {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .75rem;
+  padding: .5rem .5rem .75rem;
+  margin-block-end: .5rem;
+  border-block-end: 1px solid var(--hair-2);
+  text-align: start;
+}
+.labels { display: grid; min-inline-size: 0; gap: .125rem; }
+.labels > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1rem; }
+.labels strong { line-height: 1.25rem; font-size: .9375rem; font-weight: 600; color: var(--ink); }
+.labels span { font-size: .8125rem; color: var(--muted); }

@@ -13,6 +13,8 @@ import type { SellReturn as Result } from "@blast/core/modules/social/contracts/
 import { SellReturn } from "../../../SellReturn.tsx";
 import { sellReturnLabel } from "../../../sell-return.ts";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
+import { AccountIdentity } from "../AccountIdentity.tsx";
+import type { ShellViewer } from "../../../shell-viewer.ts";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { ProfileAnchor } from "./profile-anchor.ts";
 import { BoltIcon } from "../../../Icons.tsx";
@@ -77,6 +79,7 @@ export type DesktopHeaderProps = Readonly<{
     /** The reader's own picture; the person glyph stands in without one. */
     avatar?: string | null;
     avatarCard?: AccountFaceCard;
+    viewer?: ShellViewer;
     onQuickBuySettings?: () => void;
     onLogOut?: () => void;
     menuOpen?: boolean;
@@ -204,7 +207,8 @@ function AccountMenu({
         >
           <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>
         </KitMenuTrigger>
-        <KitMenuPopup aria-label="Account" className={kitSlots.accountMenu} id={id}>
+        <KitMenuPopup aria-label="Account" aria-describedby={account.viewer?.callsign ? id + "-viewer" : undefined} className={kitSlots.accountMenu} id={id}>
+          <AccountIdentity id={id + "-viewer"} viewer={account.viewer} />
           {account.menu.map((item) => (
             <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>
           ))}

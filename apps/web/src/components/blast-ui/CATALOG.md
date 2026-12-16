@@ -355,6 +355,7 @@ Home's Wallets menu with sample rows (catalog only): the same rows and controls 
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `wallet-menu-x-receive` | Wallets menu: copy the linked X address while the signer is unavailable | both |
 | `wallet-menu-x-only` | Wallets menu: X only (press Wallets) | both |
 | `wallet-menu-x-active` | Wallets menu: X active, Slush and Nightly linked | both |
 | `wallet-menu-slush-active` | Wallets menu: Slush active (Disconnect on its row) | both |
@@ -1115,6 +1116,19 @@ Trade averages and markers in the Traders popover and phone sheet.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-signals-inspect` | Inspect overlapping groups and opposite trades | both |
+
+### AccountIdentity
+
+[blocks/home/AccountIdentity.tsx](blocks/home/AccountIdentity.tsx) · examples [blocks/home/AccountIdentity.example.tsx](blocks/home/AccountIdentity.example.tsx) · `/dev/ui#blocks/home/AccountIdentity`
+
+One Blast identity above the menu actions, independent of the selected signer.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `account-identity-long` | Long Blast display name and callsign | both |
+| `account-identity-desktop` | Account menu with Blast name and callsign | desktop |
+| `account-identity-phone` | Bottom profile menu with Blast identity | phone |
+| `account-identity-callsign` | Profile with only a callsign | phone |
 
 ### BuyLifetime
 
