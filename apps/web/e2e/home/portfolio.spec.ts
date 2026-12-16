@@ -123,7 +123,7 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   await menu.getByRole("menuitem", { name: "Profile" }).waitFor();
   identity.resolve();
   await totalButton(page).waitFor({ timeout: 25_000 });
-  await menu.getByRole("menuitem", { name: /^Wallets/ }).and(page.locator(":focus")).waitFor();
+  await menu.getByRole("menuitemradio", { checked: true }).and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Escape");
   await money.locator("button[data-header-wallet]:focus").waitFor();
   assert.equal(await money.locator("button").count(), 2);
@@ -250,7 +250,6 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
   assert.equal(await wallet.getAttribute("title"), VIEWER.address);
   await wallet.click();
   const wallets = page.getByRole("menu", { name: "Account", exact: true });
-  await wallets.getByRole("menuitem", { name: /^Wallets/ }).click();
   await wallets.getByRole("menuitemradio", { checked: true }).waitFor();
   await page.keyboard.press("Escape");
   await wallets.waitFor({ state: "hidden" });

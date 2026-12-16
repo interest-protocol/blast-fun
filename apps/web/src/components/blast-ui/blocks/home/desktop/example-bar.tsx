@@ -141,7 +141,7 @@ export type HeaderStart = Readonly<{
   /** Who is looking: a trader with money, a trader at $0, one whose total is still loading, or a guest. */
   who?: "ready" | "empty" | "loading" | "unavailable" | "guest";
   menuOpen?: boolean;
-  walletsOpen?: boolean;
+  wallets?: "paired" | "collapsed" | "expanded";
   /** What starts open: the portfolio drawer, the Preset popover or Hotkeys. */
   open?: "portfolio" | "preset" | "shortcuts";
   /** The drawer's rows: the board's own by default; null while they load. */
@@ -159,7 +159,7 @@ export type HeaderStart = Readonly<{
 }>;
 
 /** The header as Home draws it: the live buy on the left, portfolio and balances, then you. */
-export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, walletsOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, corner, unpriced = false }: HeaderStart) {
+export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, wallets = "paired", open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, corner, unpriced = false }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
   const [menu, setMenu] = useState(menuOpen);
   const [open, setOpen] = useState(initialOpen);
@@ -197,7 +197,7 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
     <DesktopBalance onWallet={() => undefined} {...exampleBalance(who, total, shownToday, unpriced)}
       portfolio={who === "unavailable" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, unpriced, ...popover("portfolio") })} />
     {preset}
-    <DesktopWalletExample expanded={walletsOpen} />
+    <DesktopWalletExample wallets={wallets} />
   </> : null;
   return (
     <>

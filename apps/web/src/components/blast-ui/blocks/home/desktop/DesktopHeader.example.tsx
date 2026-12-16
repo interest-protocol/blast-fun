@@ -62,17 +62,24 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-header-menu",
-    title: "Header, account menu open",
+    title: "Account menu with two wallets shown directly",
     frame: "desktop",
-    height: 420,
+    height: 520,
     render: () => <HeaderExample menuOpen />,
   },
   {
     id: "desktop-header-wallets",
-    title: "Account menu with linked wallets",
+    title: "Account menu with four wallets collapsed",
+    frame: "desktop",
+    height: 420,
+    render: () => <HeaderExample menuOpen wallets="collapsed" />,
+  },
+  {
+    id: "desktop-header-wallets-expanded",
+    title: "Account menu with four wallets expanded",
     frame: "desktop",
     height: 620,
-    render: () => <HeaderExample menuOpen walletsOpen />,
+    render: () => <HeaderExample menuOpen wallets="expanded" />,
   },
   {
     id: "desktop-header-unavailable",

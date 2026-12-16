@@ -508,12 +508,12 @@ function useWalletChoices({ active, closeMenu, home = false, privyAvailable, wal
   const provider = signInMethodName(privy.user);
   const showPrivy = active === "privy" || canUsePrivy;
   const xHandle = walletXHandle(provider, account?.verified ? account.x_handle : null, canUsePrivy ? privy.user : null);
-  return { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount: !!account, privyLoading };
+  return { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount: !!account };
 }
 
 function AccountChoices(props: AccountChoicesProps) {
   const { home, inline, active } = props;
-  const { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount, privyLoading } = useWalletChoices(props);
+  const { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount } = useWalletChoices(props);
   const { privyAddress, receiveAddress, liveValue, activeValue, outside, sessionLoading, placeholderRow } = rows;
   const choices = (
     <>
@@ -543,7 +543,7 @@ function AccountChoices(props: AccountChoicesProps) {
     const name = active === "privy" ? provider : walletSessionName(current?.address, current?.kind, current?.app);
     const label = walletHandle(active === "privy" ? xHandle : null) ?? name;
     return (
-      <WalletDisclosure count={hasAccount && !sessionLoading && !privyLoading ? count : undefined} label={label} mark={<ProviderMark name={name} />}>
+      <WalletDisclosure count={count} label={label} mark={<ProviderMark name={name} />}>
         <div className={clsx(walletStyles.picker, walletStyles.inline)}>{choices}</div>
       </WalletDisclosure>
     );

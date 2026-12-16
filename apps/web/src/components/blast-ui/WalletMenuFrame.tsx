@@ -41,6 +41,7 @@ const NAMED_LIVE: FixtureRow = {
 const STATES = {
   "x-receive": { rows: [{ ...X, address: undefined }, SLUSH_LIVE], active: SLUSH.value, pending: null },
   "x-only": { rows: [X], active: X.value, pending: null },
+  many: { rows: [X, SLUSH_LIVE, NIGHTLY, { ...NAMED_LIVE, disconnect: false }], active: X.value, pending: null },
   paired: { rows: [X, SLUSH_LIVE], active: X.value, pending: null },
   "x-active": { rows: [X, SLUSH, NIGHTLY], active: X.value, pending: null },
   "slush-active": { rows: [X, SLUSH_LIVE, NIGHTLY], active: SLUSH.value, pending: null },

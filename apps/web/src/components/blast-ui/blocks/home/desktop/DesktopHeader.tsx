@@ -204,7 +204,8 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
   const profile = useContext(ProfileAnchor);
   const id = useId();
   const shown = account?.menuOpen ?? false;
-  useLandFocus(shown, id, ".mm-i");
+  // Start on the active wallet so opening the menu never warms a different wallet.
+  useLandFocus(shown, id, '.mm-i[aria-checked="true"], .mm-i[aria-expanded], .mm-i[href]');
   if (!account) return null;
   function change(open: boolean) {
     account?.onMenuOpenChange?.(open);
@@ -250,18 +251,20 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
 
 /** Keep the wallet tools in the same keyboard menu as Profile and Quick Buy Settings. */
 export function WalletDisclosure({ count, label, mark, children, defaultOpen = false }: Readonly<{
-  count?: number;
+  count: number;
   label: string;
   mark: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
 }>) {
   const [expanded, setExpanded] = useState(defaultOpen);
+  // Keep short lists direct. Longer lists fold to keep Profile and Quick Buy Settings in reach.
+  if (count <= 3) return <>{children}</>;
   return <>
     <BlastMenuItem aria-expanded={expanded} className={clsx(kitSlots.menuItem, styles.wallets)}
       closeOnClick={false} nativeButton onClick={() => setExpanded(open => !open)}
       render={<DisclosureButton leadingIcon={<WalletIcon />} size="chip" variant="ghost">
-        <span>Wallets{count === undefined ? null : ` (${count})`}</span>
+        <span>Wallets</span>
         <span className={styles.current}>{mark}<span className={styles.label} title={label}>{label}</span></span>
       </DisclosureButton>} />
     {expanded && children}
