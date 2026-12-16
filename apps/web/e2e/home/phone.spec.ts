@@ -150,6 +150,31 @@ test("phone: touch-dragging the market cap handles filters the Launches lane", a
   await row("QUILL").waitFor();
 });
 
+test("phone: a jump to a deep launch row keeps the same coin under the tap", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
+  // Start with a full lane so the scroll test does not depend on live rank updates.
+  for (const symbol of ["LIME", "COMET", "MINT"]) await stub.addCoin({ lane: "new", symbol });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const link = page.locator('[data-phone-home] [data-list-lane="new"] a[href^="/coin/"]').nth(15);
+  await link.waitFor();
+  for (const width of [390, 407]) {
+    await page.setViewportSize({ width, height: 844 });
+    const stable = await link.evaluate(async (coin) => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      coin.scrollIntoView({ block: "center", behavior: "instant" });
+      const { left, top } = coin.getBoundingClientRect();
+      // Playwright's tap would scroll the target back into view and hide a jump.
+      for (let frame = 0; frame < 5; frame++) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        if (!coin.contains(document.elementFromPoint(left + 26, top + 30))) return false;
+      }
+      return true;
+    });
+    assert.ok(stable, `row 16 moved away from the tap at ${width}px`);
+  }
+});
+
 test("phone: only the selected launch stage sets the scroll height in list and grid", async (t) => {
   const prefs = { phone: { graduated: { rows: { mcMin: "150000" } } } };
   const { page, row } = await openHome(t, {

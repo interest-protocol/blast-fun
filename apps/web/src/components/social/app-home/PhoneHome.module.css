@@ -78,15 +78,9 @@
   block-size: 4rem;
 }
 
-/* WebKit can skip hit testing an auto-contained row until its second
-   frame. Paint the first ten rows (640px) immediately. Keep the same
-   containment and clipping for the rank anchors and swipe pager. */
+/* Keep the whole phone lane measurable. When skipped rows resume painting,
+   WebKit can move the scroll position after a jump to a later coin. */
 .lanes .listRank > [data-list-row] {
   contain: layout style paint;
   overflow-clip-margin: .5rem;
-}
-
-.lanes .listRank > [data-list-row]:nth-child(n + 11) {
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 4rem;
 }
