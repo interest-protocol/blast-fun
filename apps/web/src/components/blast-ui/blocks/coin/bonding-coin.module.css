@@ -1215,11 +1215,12 @@
   .page[data-coin-page] .card:has(> .activityPanel) [role="tab"][aria-selected="false"] { color: var(--muted); }
   .holderModes .modePicker[role="radiogroup"] {
     inline-size: 100%;
-    --h: 2.75rem;
     --r: var(--rd-m);
     background: var(--board-tint-4-5);
     box-shadow: none;
   }
+  .holderModes .modePicker[role="radiogroup"] > button,
+  .holderModes .modePicker[role="radiogroup"] > :global(.k-thumb) { height: 2.75rem; }
   .holderModes .modePicker[role="radiogroup"] > button { font-size: .875rem; padding-inline: .25rem; }
   .holderModes .modePicker[role="radiogroup"] > :global(.k-thumb) {
     background-color: var(--board-tint-9-5);
