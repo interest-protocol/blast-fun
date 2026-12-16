@@ -106,10 +106,10 @@ export class Board {
     throw new Error(`no coin ${symbol} on the stub board`);
   }
 
-  /** A new coin at the top of a lane (a fresh launch, or a coin that just graduated). */
+  /** Arrival tests need a new curve ahead of the seeded rows, whose highest fill is 32%. */
   add(lane: Lane, symbol: string, name: string, cap = 5_000, presale: PresaleOf | null = null): BoardCoin {
     const n = ADDED_BASE + this.#added++;
-    const seed = [symbol, name, cap, 0, lane === "graduated" ? 100 : lane === "graduating" ? 60 : 1, 0, "x", false, 50] as const;
+    const seed = [symbol, name, cap, 0, lane === "graduated" ? 100 : lane === "graduating" ? 60 : 48, 0, "x", false, 50] as const;
     const coin: BoardCoin = { n, symbol, name, lane, kind: KIND_OF_LANE[lane], coinType: coinTypeOf(n, symbol), seed, extra: false, presale };
     this.coins.set(n, coin);
     this.born.set(n, Date.now());
