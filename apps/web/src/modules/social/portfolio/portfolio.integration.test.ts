@@ -1450,9 +1450,9 @@ test("History and PnL use the proven net purchase, exclude only its fee and pres
     await seedBasis(admin);
     await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type IN (SELECT sale_token FROM blast_infra_fixture.presales)");
     await admin.query("DELETE FROM blast_infra_fixture.activity");
-    const buy = tradeRow("buy", TRADED, "1000000000000", "300");
+    const buy = { ...tradeRow("buy", TRADED, "1000000000000", "300"), tx_slot: 1 };
     const fee = { ...buy, event_slot: 4294967295, part: 1, kind: "trade_sell", coin_amount: "20000000000", usd_value: null };
-    const sale = tradeRow("sell", TRADED, "980000000000", "500");
+    const sale = { ...tradeRow("sell", TRADED, "980000000000", "500"), tx_slot: 2 };
     await seedChainRead(admin, { activity: [buy, fee, sale] });
     await setBalance(admin, TRADED, "0");
     await seedTradeReceipts(admin);
@@ -1478,6 +1478,22 @@ test("History and PnL use the proven net purchase, exclude only its fee and pres
     assert.equal(events[1].settlement, "wallet");
     assert.equal(await total(), "190.00");
     assert.equal((await (await getPnl({ authorization: NOVA }, "?period=1w")).json()).total_usd, "190.00");
+    // The wallet withdrew more than it sold and received the remainder as change.
+    await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_settlements WHERE checkpoint=$1", [sale.checkpoint]);
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET received=20,sent=sent+20,custody_ambiguous=true WHERE checkpoint=$1", [sale.checkpoint]);
+    assert.equal(await total(), null);
+    await admin.query(`INSERT INTO blast_infra_fixture.pnl_historical_fills
+      SELECT checkpoint,tx_slot,event_slot,part,actor,coin_type,digest,coin_amount,quote_type,490000000,490,NULL,kind
+      FROM blast_infra_fixture.activity WHERE kind='trade_sell' AND checkpoint=$1`, [sale.checkpoint]);
+    const [exit] = await history();
+    assert.equal(exit.settlement, "wallet");
+    assert.equal(exit.quote_atoms, "490000000");
+    assert.equal(exit.usd_value, "490");
+    assert.equal(await total(), "180.00");
+    assert.equal((await (await getPnl({ authorization: NOVA }, "?period=1w")).json()).total_usd, "180.00");
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET received=19 WHERE checkpoint=$1", [sale.checkpoint]);
+    assert.equal(await total(), null);
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET received=20 WHERE checkpoint=$1", [sale.checkpoint]);
     await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET received=1 WHERE checkpoint=$1", [buy.checkpoint]);
     assert.equal(await total(), null);
   });

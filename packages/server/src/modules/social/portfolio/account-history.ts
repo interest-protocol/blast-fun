@@ -4,7 +4,7 @@ import { accountHistorySchema, HISTORY_LIMIT, type HistoryEvent } from "@blast/c
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { decodeActivityCursor } from "../activity/read.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { BUY_EVIDENCE_JOIN, EXCLUDE_BUY_FEE } from "./buy-evidence.ts";
+import { TRADE_EVIDENCE_JOIN, EXCLUDE_BUY_FEE } from "./trade-evidence.ts";
 
 // Preserve the app's hidden-sale policy. A curve pool identifies its launch
 // even before display metadata arrives, including after graduation.
@@ -42,8 +42,8 @@ function page(params: URLSearchParams, hash: string, market: string, presale: st
 export async function accountHistory(db: ReadableDatabase, addresses: readonly string[], params: URLSearchParams) {
   const wallets = [...new Set(addresses)].sort();
   // Reject pre-repair exports. Historical corrections run with these readers
-  // offline and require a new version before resuming. Forward buys share the receipt cut.
-  const hash = createHash("sha256").update("net-buys-v1:").update(wallets.join(",")).digest("hex").slice(0, 32);
+  // offline and require a new version before resuming. Forward trades share the receipt cut.
+  const hash = createHash("sha256").update("net-trades-v2:").update(wallets.join(",")).digest("hex").slice(0, 32);
   const { rows: [high] } = await db.read<Bounds>(
     `SELECT market_checkpoint::text AS market, presale_checkpoint::text AS presale,
       (SELECT through_checkpoint::text FROM chain_read_v1.blast_pnl_receipt_coverage LIMIT 1) AS receipts
@@ -106,7 +106,7 @@ export async function accountHistory(db: ReadableDatabase, addresses: readonly s
       WHERE d.owner = w.address AND d.counterparty IS NOT NULL AND NOT d.custody_ambiguous AND d.checkpoint <= $5::bigint`)}
     ) chosen
   ) a
-  ${BUY_EVIDENCE_JOIN} AND a.checkpoint <= $5::bigint
+  ${TRADE_EVIDENCE_JOIN} AND a.checkpoint <= $5::bigint
   LEFT JOIN chain_read_v1.blast_pnl_receipt_settlements s ON a.kind IN ('trade_buy','trade_sell')
     AND a.checkpoint <= $5::bigint
     AND (a.checkpoint,a.tx_slot,a.event_slot,a.part)=(s.checkpoint,s.tx_slot,s.event_slot,s.part)
