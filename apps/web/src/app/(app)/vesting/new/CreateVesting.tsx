@@ -27,6 +27,7 @@ import {
 } from "#web/components/blast-ui/Icons.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
+import { ECOSYSTEM_COIN_VIEWS } from "#web/components/social/coins/swap-model.ts";
 import { TokenPicker } from "#web/components/social/coins/TokenPicker.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import {
@@ -120,7 +121,7 @@ function creationIssue(
   }
 }
 
-function useCreationForm() {
+function useCreationForm(initialCoin?: string) {
   const wallet = useVestingWallet();
   const hidden = useShellPrefs().amountsHidden;
   const owner = vestingAccountKey(wallet.viewer, wallet.wallet);
@@ -128,8 +129,11 @@ function useCreationForm() {
   useLayoutEffect(() => { currentOwner.current = owner; }, [owner]);
   const toast = useToast();
   const router = useRouter();
-  const [draft, setDraft] = useVestingAccountState(owner, INITIAL, true);
-  const [coin, setCoin] = useVestingAccountState<WalletCoinView | null>(owner, null, true);
+  // Only accept a known type. Precision and metadata always come from the picker.
+  const selected = ECOSYSTEM_COIN_VIEWS.find(item => item.coinType === initialCoin) ?? null;
+  const initial = selected ? { ...INITIAL, coinType: selected.coinType, decimals: selected.decimals } : INITIAL;
+  const [draft, setDraft] = useVestingAccountState(owner, initial, true);
+  const [coin, setCoin] = useVestingAccountState<WalletCoinView | null>(owner, selected, true);
   const [review, setReview] = useVestingAccountState<CreationReviewState | null>(owner, null);
   const [preparing, setPreparing] = useVestingAccountState(owner, false);
   const [pendingReview, setPendingReview] = useVestingAccountState<CreationReviewState | null>(owner, null);
@@ -340,8 +344,8 @@ function useCreationForm() {
 }
 type CreationForm = ReturnType<typeof useCreationForm>;
 
-export function CreateVesting() {
-  const form = useCreationForm();
+export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }>) {
+  const form = useCreationForm(initialCoin);
   return (
     <div className={clsx(styles.page, createStyles.page)}>
       <PageHeader title="Create vesting" />

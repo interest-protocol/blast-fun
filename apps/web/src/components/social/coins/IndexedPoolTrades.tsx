@@ -288,9 +288,10 @@ function useTradeHistory(trades: ReturnType<typeof useIndexedPoolTradeView>) {
     [...older, ...window.rows]) : recent };
 }
 
-export function IndexedPoolTrades({ trades, units }: Readonly<{
+export function IndexedPoolTrades({ trades, units, entering }: Readonly<{
   trades: ReturnType<typeof useIndexedPoolTradeView>;
   units: ActivityUnits;
+  entering: string | null;
 }>) {
   const { explorer } = useDevicePrefs();
   usePublishWalletTrades(trades.chartRows);
@@ -306,7 +307,7 @@ export function IndexedPoolTrades({ trades, units }: Readonly<{
     if (failure) return failure;
     return trades.pending || history.isFetching ? <TradeListSkeleton /> : <div data-empty-trades=""><EmptyState icon={<SwapIcon />} title="No recent trades" /></div>;
   }
-  return <><TradeList rows={rows}
+  return <><TradeList rows={rows} entering={entering}
     history={{ onReading, scanned, pending: history.isFetching, failed: history.isError,
       load: history.hasNextPage || history.isError ? () => void (history.data ? history.fetchNextPage() : history.refetch()) : undefined }}
     units={units} explorer={explorer} next={null} quotes={quotes} hold={(keep) => setHeld(keep ? view : null)} />{failure}</>;

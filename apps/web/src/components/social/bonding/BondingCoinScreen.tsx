@@ -1275,7 +1275,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 </SectionBoundary>}
                 overview={<LegacyOverview homeMarket={homeMarket} major={major} venue={venue} />}
                 activity={<CoinTradingActivity key={coinType} {...activity}
-                  trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} />} />}
+                  trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} entering={cue?.fresh ? cue.cursor : null} />} />}
               />
             </ChartMarketCapSupply>
           </div>

@@ -31,7 +31,7 @@ import { OnlySmallTrades, SmallTradesHidden, SmallTradesPending, SmallTradeSwitc
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { tradeFloor } from "./small-trades";
-import { useTradeSlide } from "./use-trade-slide";
+import { usePoolTradeTint, useTradeSlide } from "./use-trade-slide";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import styles from "./Activity.module.css";
 
@@ -161,7 +161,18 @@ function useReadingPosition(list: RefObject<HTMLOListElement | null>, visibleRow
     onReading?.(false);
     setReadingFrom(null);
   }
-  return { offset, firstPosition, showLatest };
+  return { offset, showLatest };
+}
+
+function useTradeMotion<Row extends { position: string }>(
+  list: RefObject<HTMLOListElement | null>, head: Row | undefined, entering: string | null | undefined,
+  held: boolean, slide: boolean | undefined, paged: boolean, marketSide?: (row: Row) => "buy" | "sell",
+) {
+  const arriving = !held && head && entering === head.position;
+  const animate = arriving && slide;
+  useTradeSlide(list, entering, animate);
+  usePoolTradeTint(list, paged ? entering : null, arriving ? marketSide?.(head) : undefined);
+  return animate;
 }
 
 /** Both launch types use the same motion, focus hold and row spacing. */
@@ -200,9 +211,8 @@ export function CompactTradeList<Row extends { position: string }>({
     openInspectors.current += open ? 1 : -1;
     updateHold(keyboardFocus.current || openInspectors.current > 0);
   }, [updateHold]);
-  const { offset, firstPosition, showLatest } = useReadingPosition(list, visibleRows, !!marketSide, page?.onReading);
-  const animate = !held && !offset && slide && entering === firstPosition;
-  useTradeSlide(list, entering, animate);
+  const { offset, showLatest } = useReadingPosition(list, visibleRows, !!marketSide, page?.onReading);
+  const animate = useTradeMotion(list, visibleRows[0], entering, held || offset > 0, slide, !!page, marketSide);
 
   const shown = visibleRows.slice(offset, page ? offset + page.limit : undefined);
   const rendered = withLeavingTrade(shown, animate ? leaving : null, allows);
@@ -230,7 +240,7 @@ export function CompactTradeList<Row extends { position: string }>({
             }}
           >
             {rendered.map((row) => children(row, {
-              entering: row.position === entering, leaving: row === leaving,
+              entering: !page && row.position === entering, leaving: row === leaving,
             }))}
           </ol>
         </div>
