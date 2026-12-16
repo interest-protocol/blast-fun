@@ -176,7 +176,7 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
       <div className={styles.extrasGroup}>
       <EvidenceFields draft={draft} update={update} />
       <div className={styles.extras}>
-        <DisclosureButton variant="ghost" size="lg" aria-expanded={disclosureOpen} aria-controls={id + "-options"}
+        <DisclosureButton variant="ghost" aria-expanded={disclosureOpen} aria-controls={id + "-options"}
           onClick={() => setDisclosureOpen(!disclosureOpen)}><WalletIcon /> Disclosure
           <span>{draft.discloseWallet ? "Wallet public" : draft.disclosureText.trim() ? "Note added" : "Optional"}</span>
         </DisclosureButton>

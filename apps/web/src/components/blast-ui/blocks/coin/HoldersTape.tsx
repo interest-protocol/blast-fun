@@ -98,7 +98,7 @@ function columnsAttribute({ entry, profit, thesis }: TapeColumns): string {
 function HolderRowView({ row, columns, hidden, observe, balance, decimals }: Readonly<{ balance: string; decimals?: number; observe?: (node: HTMLElement | null) => void; hidden: boolean; row: HolderRow; columns: TapeColumns }>) {
   const vested = useContext(VestedWallets);
   const [open, setOpen] = useState(false);
-  return <tr ref={observe} data-stat={row.key} className={clsx(styles.holderGrid, styles.tapeRow)}>
+  return <tr data-ui-row="" ref={observe} data-stat={row.key} className={clsx(styles.holderGrid, styles.tapeRow)}>
     <td className={clsx(styles.cRank, styles.rank)}>
       <KitButton variant="text" size="lg" aria-expanded={open} aria-label={`Holder ${row.rank} details`} onClick={() => setOpen(!open)}>
         {row.rank}<ChevronIcon aria-hidden="true" />

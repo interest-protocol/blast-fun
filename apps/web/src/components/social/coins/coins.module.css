@@ -219,7 +219,7 @@
    the chevron at the end; its edges sit on the boxes' and the button's edges. */
 button.txSum[data-ui-button] { width: 100%; color: var(--muted); font-size: 0.8125rem; font-weight: 500; }
 .txSum [data-ui-label] > :first-child { min-width: 0; overflow-wrap: anywhere; }
-.txDetailSpace { padding-top: 0.625rem; }
+.txDetailSpace { padding-top: var(--disclosure-gap); }
 .txDet { padding: 0.75rem 0.9375rem; border-radius: var(--r-sm); background: var(--raised); }
 .txDet dd.warnT { color: var(--warn); }
 .txDet dd.down { color: var(--down); }
@@ -375,7 +375,6 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 /* Presets under the pay box: 8px from it, 14px clear of the flip, so they read as that coin's shares. */
 .swapPair > .presets { margin-block: 0.125rem 0.5rem; }
 .swapDialog .preset { height: 2.25rem; border-radius: var(--r-button); font-size: 0.8125rem; background: var(--chip); box-shadow: none; }
-.swapDialog .txDetailSpace { padding-top: 0.25rem; }
 .swapDialog .txDet { padding: 0.75rem 0.875rem; border-radius: var(--r-button); }
 .swapDialog .status { max-width: 18.125rem; align-self: center; font-size: 0.8125rem; line-height: 1.5; }
 .swapDialog .validationSlot .status { max-width: none; }

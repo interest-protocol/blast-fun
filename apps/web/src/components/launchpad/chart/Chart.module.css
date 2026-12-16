@@ -357,15 +357,15 @@
 }
 @media (760px < width < 80rem) {
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
-    --kline-grow: calc(clamp(180px, 100svh - var(--coin-chart-dock-chrome, 26rem) - .5rem, 428px) - 428px);
+    --kline-grow: calc(clamp(184px, 100svh - var(--coin-chart-dock-chrome, 26rem) - .5rem, 428px) - 428px);
   }
 }
 @media (max-width: 760px) {
   /* On short phones keep the two-line return tiles above the fixed Trade dock. */
-  .chart[data-compact-chart]:has([data-coin-returns]) { --coin-plot-min: 128px; }
+  .chart[data-compact-chart]:has([data-coin-returns]) { --coin-plot-min: 220px; }
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
     /* Show the first row of market figures above Trade when height permits. */
-    --coin-chart-dock-gap: clamp(.5rem, 100svh - 720px, 4.5rem);
+    --coin-chart-dock-gap: clamp(.5rem, 100svh - 640px, 5rem);
     /* Reserve an initial height before the trade bar and preceding rows are measured. */
     --coin-chart-dock-chrome: calc(24.5rem + env(safe-area-inset-top, 0px) + var(--shell-phone-nav-height, 4.5rem));
   }

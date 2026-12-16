@@ -118,6 +118,12 @@
 }
 
 .links a {
+  display: inline-block;
+  max-inline-size: 100%;
+  padding: .5rem var(--row-inset);
+  border-radius: var(--rd-m);
+  text-decoration: underline;
+  text-underline-offset: .125rem;
   color: var(--lp-accent-text);
   font-size: 13px;
   line-height: 18px;
@@ -306,26 +312,39 @@
   opacity: 0.72;
 }
 
-.extrasGroup { background: var(--track); border-radius: var(--rd-l); padding-inline: .75rem; min-width: 0; }
+.links a:focus-visible { outline: .125rem solid var(--focus-color); }
+@media (hover: hover) and (pointer: fine) {
+  .links a:hover, .extrasGroup .extras > button:not(:disabled):hover { background: var(--row-hover); }
+}
+@media (pointer: coarse) { .links a { min-block-size: 2.75rem; } }
+.extrasGroup {
+  display: grid; gap: .25rem; background: var(--track); border-radius: var(--rd-l);
+  padding: .25rem; min-width: 0;
+}
+.extrasGroup .field { padding-inline: var(--row-inset); }
 .sources { display: grid; min-width: 0; gap: .5rem; }
 .sources > .field { padding-block-start: .75rem; overflow-wrap: anywhere; }
 .sources > .field:last-child { padding-block-end: .75rem; }
 .extrasGroup .sources > button {
-  justify-self: stretch; justify-content: start; gap: .5rem; padding-inline: 0; font-size: .875rem;
+  justify-self: stretch; justify-content: start; gap: .5rem; padding-inline: var(--row-inset); font-size: .875rem;
 }
 .sources > button > svg { width: 1rem; height: 1rem; }
 .sources > button .counter { margin-inline-start: auto; }
-.extras { border-block-start: 1px solid var(--hair); }
+.extras { min-inline-size: 0; }
 .extras > button {
   display: flex; align-items: center; gap: .5rem; min-height: 2.75rem;
   cursor: pointer; color: var(--ink); font-size: .875rem; font-weight: 600; list-style: none;
 }
-.extras > button { width: 100%; padding-inline: 0; }
+.extrasGroup .extras > button {
+  --control-height: 2.75rem;
+  color: var(--ink);
+  width: 100%; padding-inline: var(--row-inset);
+}
 .extras > button [data-ui-label] { display: flex; flex: 1; align-items: center; gap: .5rem; }
 .extras > button [data-ui-label] > span { color: var(--ink-2); font-size: .8125rem; font-weight: 500; margin-inline-start: auto; }
 .extras > button [data-ui-label] > svg { width: 1rem; height: 1rem; }
 .extras .field[hidden] { display: none; }
-.extras .field { gap: .5rem; padding-block: .25rem .75rem; }
+.extras .field { gap: .5rem; padding-block: var(--disclosure-gap) .75rem; }
 .extras > button:focus-visible { outline: 2px solid var(--focus-color); }
 .extras .field + .field { margin-block-start: 1rem; }
 

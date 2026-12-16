@@ -5,13 +5,35 @@
   font-variant-numeric: tabular-nums;
 }
 .choice, .summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.choice { min-block-size: 3rem; }
+.choice { min-block-size: 2.75rem; padding-inline: var(--row-inset); border-radius: var(--rd-m); }
+.choice label {
+  flex: 1; display: flex; align-items: center; justify-content: space-between;
+  min-block-size: 2.75rem; gap: .25rem; cursor: pointer;
+}
+.signs, .key, .wallets, .lines, .arrows {
+  display: grid; grid-template-columns: repeat(2, 2rem); justify-items: center;
+  align-items: center; flex: none;
+}
+.key { margin-inline-end: 4rem; font-size: .75rem; }
+.arrows svg {
+  inline-size: 1rem; block-size: 1rem; stroke: var(--coin-chart-up);
+  fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.arrows svg + svg { stroke: var(--coin-chart-down); }
+.wallets::before, .wallets::after, .lines::before, .lines::after {
+  content: ""; inline-size: 1.25rem; border-block-start: .125rem dashed var(--coin-chart-up);
+}
+.wallets::before, .wallets::after {
+  inline-size: 1rem; block-size: 1rem; border: .125rem solid var(--coin-chart-up);
+  background: var(--raised); border-radius: 50%;
+}
+.wallets::after, .lines::after { border-color: var(--coin-chart-down); }
 .choice strong, .definition strong { font-size: .875rem; font-weight: 600; }
 .definition { white-space: pre-line; display: grid; gap: .125rem; padding-block: .5rem; }
 .info { justify-self: end; }
 .info svg { width: 1.125rem; height: 1.125rem; }
 .tally { font-size: .75rem; font-weight: 500; white-space: nowrap; }
-.tradeLevels span { color: var(--ink-2); }
+.tradeLevels > span, .summary span { color: var(--ink-2); }
 .summary { flex-wrap: wrap; padding-block-end: .5rem; min-block-size: 2rem; }
 .summary strong { color: var(--ink); }
 .levelLoading { block-size: 1rem; inline-size: 100%; }
@@ -28,9 +50,8 @@
 .controls + button { flex-shrink: 0; }
 .controls .definition span { color: var(--ink-2); }
 
-.controls h3 { margin: 0 0 .25rem; font-size: .8125rem; color: var(--muted); font-weight: 600; }
+.controls h3 { display: flex; justify-content: space-between; padding-inline: var(--row-inset); margin: 0 0 .25rem; font-size: .8125rem; color: var(--muted); font-weight: 600; }
 .controls h3:not(:first-child) { margin-block-start: 1rem; }
-.controls .choice { min-block-size: 2.75rem; }
 .controls .definition { gap: .25rem; line-height: 1.25rem; }
 .controls .summary { gap: .5rem; font-size: .8125rem; }
 .controls { max-block-size: min(60dvh, 30rem); }

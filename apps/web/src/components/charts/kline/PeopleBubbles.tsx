@@ -11,6 +11,8 @@ import type { BaseUIEvent } from "@base-ui/react/types";
 import { memo, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { SignalGlyph } from "#web/components/blast-ui/blocks/coin/SignalGlyph.tsx";
+import type { SignalStore } from "./signal-store.ts";
 import { DevSignals, type DevEvents } from "#web/components/blast-ui/blocks/coin/DevSignals.tsx";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { SellReturn } from "#web/components/blast-ui/SellReturn.tsx";
@@ -29,7 +31,8 @@ import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/com
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { visibleTrades, includeCreatorTrades, barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { visibleTrades, tradeMarkerInset, includeCreatorTrades, barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import styles from "./PeopleBubbles.module.css";
 
@@ -54,8 +57,8 @@ function useCardPosition() {
   const onOpenChange = useCallback((open: boolean) => {
     if (!open) return;
     inspect?.();
-    const bar = portal ? 0 : document.querySelector("[data-shell-topbar]")?.getBoundingClientRect().bottom ?? 0;
-    setTop(Math.max(0, bar) + EDGE);
+    const bars = portal ? [] : Array.from(document.querySelectorAll("[data-shell-desk-header] > header, [data-shell-topbar]"));
+    setTop(Math.max(0, ...bars.map(bar => bar.getBoundingClientRect().bottom)) + EDGE);
   }, [inspect, portal]);
   const positioner = useMemo(() => ({ ...CARD_POSITION, collisionPadding: { top, right: EDGE, bottom: EDGE, left: EDGE } }), [top]);
   return { positioner, onOpenChange };
@@ -129,9 +132,10 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
  * The chart shares activity and identity reads with the tape. Launch charts keep up to 200 recent
  * creator trades visible even when the wider Traders overlay is off.
  */
-export function PeopleBubbles({ chart, people, signals = NO_EVENTS, interval, allVenues, subscribePriceRange, topInset = 0 }: Readonly<{
+export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS, interval, allVenues, subscribePriceRange, topInset = 0 }: Readonly<{
   chart: RefObject<Chart | null>;
   people: readonly Person[];
+  signalStore?: SignalStore;
   signals?: DevEvents;
   interval?: CandleInterval;
   allVenues: boolean;
@@ -145,7 +149,7 @@ export function PeopleBubbles({ chart, people, signals = NO_EVENTS, interval, al
   const ownProfile = useMemo(() => callsign === undefined ? null : { callsign, avatarUrl: avatarUrl ?? null }, [callsign, avatarUrl]);
   const layer = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
-  const { bubbles, size, pins } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange, signals, interval);
+  const { bubbles, size, pins } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange, signals, interval, signalStore);
 
   const profile = useCallback((person: Person) => {
     if (allVenues && person.address !== null) return null;
@@ -185,7 +189,8 @@ function useSeenTraderProfiles(enabled: boolean): ReadonlyMap<string, SeenProfil
  * resizes, gets new bars, or has its price axis dragged (KLineCharts reports no
  * action for that, so a drag over the plot counts).
  */
-function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void, signals: DevEvents, interval?: CandleInterval) {
+function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void, signals: DevEvents, interval?: CandleInterval, signalStore?: SignalStore) {
+  const touch = useMobileChartLayout();
   const [layout, setLayout] = useState<{ bubbles: readonly Bubble[]; size: number; pins: { x: number; vest: boolean }[] }>({ bubbles: [], size: 20, pins: [] });
   const latest = useRef({ people, topInset, signals, interval });
   const schedule = useRef<() => void>(() => {});
@@ -216,7 +221,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
         }
       }
       const pins = [...pinMap].map(([x, vest]) => ({ x, vest }));
-      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, bubble, { topInset: topInset + (signals.length ? 68 : 0), stackLimit: size.width < 460 || target.getBarSpace().halfGapBar < 3 ? 1 : undefined, spans: visible, halfBar: target.getBarSpace().halfGapBar }) });
+      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset: tradeMarkerInset(topInset, signals.length, size.height, touch ? 44 : bubble), stackLimit: size.width < 460 || target.getBarSpace().halfGapBar < 3 ? 1 : undefined, spans: visible, pins: signalStore?.getSnapshot(), halfBar: target.getBarSpace().halfGapBar }) });
     };
     const request = () => { if (!frame) frame = requestAnimationFrame(place); };
     // A drag that starts on the chart keeps following the pointer outside it, as the chart does.
@@ -234,6 +239,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
     };
     schedule.current = request;
     const unsubscribePriceRange = subscribePriceRange(request);
+    const unsubscribeSignals = signalStore?.subscribe(request);
     const actions = ["onVisibleRangeChange", "onZoom", "onScroll", "onPaneDrag"] as const;
     const resize = new ResizeObserver(request);
     const stage = layer.current?.parentElement;
@@ -257,13 +263,14 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       cancelAnimationFrame(frame);
       resize.disconnect();
       unsubscribePriceRange();
+      unsubscribeSignals?.();
       stage?.removeEventListener("pointerdown", press);
       stage?.removeEventListener("dblclick", request);
       release();
       for (const action of actions) current?.unsubscribeAction(action, request);
       schedule.current = () => {};
     };
-  }, [chart, layer, subscribePriceRange]);
+  }, [chart, layer, subscribePriceRange, signalStore, touch]);
   useEffect(() => {
     latest.current = { people, topInset, signals, interval };
     // Wait a frame so the chart has drawn the new bars and axis first.
@@ -291,8 +298,7 @@ function visibleSpans(chart: Chart): BarSpan[] {
 
 function PersonMark({ person, who, size }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity>; size: number }>) {
   if (person.labels.includes("deployer")) {
-    const arrow = person.buys && person.sells ? "↕" : person.buys ? "↑" : "↓";
-    return <span aria-hidden="true" className={styles.creatorMark}>Dev<span>{arrow}</span></span>;
+    return <SignalGlyph name="Developer" side={person.buys && person.sells ? "both" : person.side} />;
   }
   const count = person.buys + person.sells;
   const badge = person.labels[0];
@@ -397,15 +403,22 @@ function TradeList({ trades }: Readonly<{ trades: readonly PersonTrade[] }>) {
   </ol>;
 }
 
+function overflowLabel(people: readonly Person[]) {
+  const total = people.length;
+  if (new Set(people.map(person => traderKey(person))).size < total) return total + " more entries";
+  return total + (total === 1 ? " more trader" : " more traders");
+}
+
 /** The people one column has no room for, as a "+N" that lists them on hover or tap. */
 function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubble: Extract<Bubble, { kind: "more" }>; size: number; profile: (person: Person) => TraderProfile | null }>) {
   const { positioner, onOpenChange } = useCardPosition();
   // Keep the wallet under the pointer stable while live trades change the group.
   const [rows, setRows] = useState<readonly { person: Person; who: ReturnType<typeof personIdentity> }[] | null>(null);
   const total = people.length;
-  const cardTotal = rows?.length ?? total;
+  const width = moreWidth(total, size);
+  const touch = useMobileChartLayout();
   const dev = people.some(person => person.labels.includes("deployer"));
-  const text = `${total} more ${total === 1 ? "trader" : "traders"}`;
+  const text = overflowLabel(people);
   const shown = total > 99 ? "99" : String(total);
   return <Popover.Root onOpenChange={(open) => {
     onOpenChange(open);
@@ -416,10 +429,10 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
       delay={80}
       className={styles.more}
       aria-label={`+${shown}, ${text}${dev ? ", includes Dev" : ""}`}
-      {...dyn({ left: x - size / 2, top: y - size / 2, height: size, width: moreWidth(total, size) })}
+      {...dyn({ left: x - (touch ? width : size) / 2, top: y - size / 2, height: size, width })}
     >{dev ? <span className={styles.groupDev}>Dev+</span> : `+${shown}`}</Popover.Trigger>
     <PopoverSurface positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
-      <Popover.Title className={styles.cardName}>{cardTotal} more {cardTotal === 1 ? "trader" : "traders"}</Popover.Title>
+      <Popover.Title className={styles.cardName}>{rows ? overflowLabel(rows.map(row => row.person)) : text}</Popover.Title>
       <ul className={styles.cardPeople} aria-label="Traders">
         {rows?.map(({ person, who }) => {
           const count = person.buys + person.sells;
@@ -431,6 +444,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
                 <span className={styles.groupProfileName}>{who.name}</span>
               </ButtonLink>}
               {person.address !== null && <TraderWallet address={person.address} />}
+              <time dateTime={new Date(person.lastMs).toISOString()}>{tradeTime(person.lastMs)}</time>
               {person.labels.length > 0 && <span className={styles.cardLabels}>
                 {person.labels.map(label => WALLET_LABELS[label].name).join(" · ")}
               </span>}

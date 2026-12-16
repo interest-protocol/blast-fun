@@ -84,7 +84,7 @@ function TraderRow({ trader, rank, hidden }: Readonly<{ trader: Trader; rank: nu
   const direction = sign === "−" ? "down" : "up";
   const amount = (usd: string) => hidden ? HIDDEN_AMOUNT : readableUsd(usd);
   return <li>
-    <Link className={styles.row} href={actor.path} prefetch={false}>
+    <Link data-ui-row="" className={styles.row} href={actor.path} prefetch={false}>
       <span className={styles.rank}>{rank}</span>
       <span className={styles.person}>
         <span className={styles.avatar}><AvatarBall name={actor.callsign} src={actor.avatar_url} tone={buyerTone(actor.callsign)} size="xs" decorative /></span>

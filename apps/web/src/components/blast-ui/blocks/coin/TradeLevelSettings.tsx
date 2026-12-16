@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { InfoIcon, PeopleIcon } from "../../Icons.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
@@ -8,6 +8,7 @@ import { KitPopover, KitPopoverTrigger, KitPopoverPanel } from "../../kit/KitPop
 import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader, KitSheetClose } from "../../kit/KitSheet.tsx";
 import { Switch } from "../../kit/Switch.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
+import { SignalGlyph, type SignalName } from "./SignalGlyph.tsx";
 import styles from "./TradeLevelSettings.module.css";
 
 type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string }>;
@@ -17,16 +18,32 @@ type Filter = Toggle & Readonly<{ paused?: boolean; pause?: () => void }>;
 type Group = Filter & Readonly<{ wallets?: number; levels: readonly Average[] }>;
 type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boolean; profitable?: number }>;
 
-function Choice({ title, hint, setting, count, info, highlight }: { highlight?: (group: string | null) => void; title: string; hint: string; setting: Toggle; count?: number; info: boolean }) {
+type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Wallet bubbles";
+
+function KeyPair({ title }: Readonly<{ title: ChoiceTitle }>) {
+  if (title === "Trade markers") return <span className={styles.arrows} aria-hidden="true">
+    <svg viewBox="0 0 16 16"><path d="M8 14V2M3 7l5-5 5 5" /></svg>
+    <svg viewBox="0 0 16 16"><path d="M8 2v12m5-5-5 5-5-5" /></svg>
+  </span>;
+  if (title === "Wallet bubbles" || title === "Average entry & exit") {
+    return <span className={title === "Wallet bubbles" ? styles.wallets : styles.lines} aria-hidden="true" />;
+  }
+  return <span className={styles.signs} aria-hidden="true">
+    <SignalGlyph name={title} side="buy" /><SignalGlyph name={title} side="sell" />
+  </span>;
+}
+
+function Choice({ title, hint, setting, count, info, highlight }: { highlight?: (group: string | null) => void; title: ChoiceTitle; hint: string; setting: Toggle; count?: number; info: boolean }) {
+  const id = useId();
   if (info) return <div className={styles.definition}>
     <strong>{title}{setting.on && count !== undefined && <span className={styles.tally}> · {count} {count === 1 ? "wallet" : "wallets"}</span>}</strong>
     <span>{hint}</span>
   </div>;
   const pick = () => highlight?.(title === "Smart Money" ? "Smart" : title === "Top Traders" ? "Top 10%" : "Large");
   const clear = () => highlight?.(null);
-  return <div className={styles.choice} onPointerEnter={pick} onPointerLeave={clear} onFocus={pick} onBlur={clear}>
-    <strong>{title}</strong>
-    <Switch aria-label={title} aria-description={hint} checked={setting.on} onCheckedChange={setting.toggle} />
+  return <div data-ui-row="" className={styles.choice} onPointerEnter={pick} onPointerLeave={clear} onFocus={pick} onBlur={clear}>
+    <label htmlFor={id}><strong>{title}</strong><KeyPair title={title} /></label>
+    <Switch id={id} aria-label={title} aria-description={hint} checked={setting.on} onCheckedChange={setting.toggle} />
   </div>;
 }
 
@@ -43,9 +60,9 @@ function SummaryRow({ levels, loading, ready }: { levels: readonly Average[]; lo
 function Traders({ groups, info, highlight }: { highlight?: Levels["setFocus"]; groups: Groups; info: boolean }) {
   const { smart, top, loading } = groups;
   return <>
-    <Choice info={info} title="Smart Money" highlight={highlight} setting={smart} count={smart.wallets} hint="Profitable across Blast" />
+    <Choice info={info} title="Smart Money" highlight={highlight} setting={smart} count={smart.wallets} hint="Diamond · Profitable across Blast" />
     {info && smart.on && <SummaryRow levels={smart.levels} loading={loading} ready={smart.wallets !== undefined} />}
-    <Choice info={info} title="Top Traders" highlight={highlight} setting={top} count={top.wallets} hint="Top 10% by profit on this coin" />
+    <Choice info={info} title="Top Traders" highlight={highlight} setting={top} count={top.wallets} hint="Crown · Top 10% by profit on this coin" />
     {info && top.on && <SummaryRow levels={top.levels} loading={loading} ready={top.wallets !== undefined} />}
 
   </>;
@@ -55,10 +72,10 @@ type Levels = Filter & Readonly<{ averages?: Toggle; setFocus?: (group: string |
 
 /** Trade averages and markers in the Traders popover and phone sheet. */
 export function TradeLevelSettings({ on, toggle, result, pending, groups, setFocus, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
-  if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint={"Recent buys and sells.\n● Smart Money · ◆ Top Traders · ■ Large trades"} />;
+  if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. Dots show other groups on this candle. A plus means more trades." />;
   return <div className={styles.tradeLevels}>
     {groups && <Traders groups={groups} info={info} highlight={setFocus} />}
-    <Choice info={info} title="Large trades" highlight={setFocus} setting={{ on, toggle }} hint="Top 10% by size, at least two per side. Based on the latest 100 eligible swaps in this pool." />
+    <Choice info={info} title="Large trades" highlight={setFocus} setting={{ on, toggle }} hint="Whale tail · Top 10% by size, at least two per side. Based on the latest 100 eligible swaps in this pool." />
     {info && on && <SummaryRow levels={result?.levels ?? []} loading={pending} ready={!!result} />}
     {info && on && result && <span>Last {result.sample} trades</span>}
   </div>;
@@ -137,8 +154,8 @@ function TraderChoices({ info, dev, levels, wallets, allVenues }: Readonly<{
   info: boolean; allVenues?: boolean; dev?: Toggle; wallets: Toggle; levels: Levels | null;
 }>) {
   return <div className={styles.controls}>
-    <h3>Who</h3>
-    {dev && <Choice info={info} title="Developer" hint="Creator buys and sells, vesting and transfers" setting={dev} />}
+    <h3>Who{!info && <span className={styles.key} aria-hidden="true"><span>Buy</span><span>Sell</span></span>}</h3>
+    {dev && <Choice info={info} title="Developer" hint="Helmet · Creator buys and sells, vesting and transfers" setting={dev} />}
     {levels && <TradeLevelSettings {...levels} info={info} />}
     <h3>Display</h3>
     {info && levels && <div className={styles.definition}><span>Choose a group to show its trades. Switch between markers and averages to see the same groups.</span></div>}

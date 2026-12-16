@@ -825,6 +825,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --blast-font-interface: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --blast-space-1: 0.25rem;
   --blast-space-2: 0.5rem;
+  --row-inset: var(--blast-space-2);
+  --disclosure-gap: var(--blast-space-2);
   --blast-space-3: 0.75rem;
   --blast-space-4: 1rem;
   --blast-space-6: 1.5rem;
@@ -987,6 +989,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --ink-tint-16: color-mix(in srgb, var(--ink) 16%, transparent);
   --ink-tint-24: color-mix(in srgb, var(--ink) 24%, transparent);
   --ink-tint-6: color-mix(in srgb, var(--ink) 6%, transparent);
+  --row-hover: var(--ink-tint-6);
   --ink-tint-8: color-mix(in srgb, var(--ink) 8%, transparent);
   --ink-tint-9: color-mix(in srgb, var(--ink) 9%, transparent);
   --lp-accent: var(--ink);
@@ -1305,4 +1308,22 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --podium-first: var(--series-4);
   --podium-second: var(--series-1);
   --podium-third: var(--pink-accent);
+}
+
+/* Only opt in the surface that owns the highlight. Its secondary controls keep their hit areas. */
+[data-blast-ui] [data-ui-row] :is(button:not([role="switch"]), a) { --control-hover: transparent; }
+[data-blast-ui] [data-ui-row] :is(button, a):focus-visible,
+[data-blast-ui] [data-ui-row]:focus-visible {
+  outline: .125rem solid var(--focus-color);
+  outline-offset: -.125rem;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] [data-ui-row]:hover { background-color: var(--row-hover); }
+  [data-blast-ui] [data-ui-row] :is(button:not([role="switch"]), a):hover {
+    color: var(--pink-text);
+    background-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-blast-ui] [data-ui-row] { transition: background-color var(--t1) var(--ease-std); }
 }

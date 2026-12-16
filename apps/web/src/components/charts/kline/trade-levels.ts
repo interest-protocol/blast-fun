@@ -4,7 +4,7 @@ import { numberDecimal, readableUsdWhole } from "#web/lib/market-format.ts";
 import { poolPrices } from "../candle-data.ts";
 import { chartNumber } from "../chart-price.ts";
 
-export type Trade = Pick<PoolTrade, "kind" | "price" | "cursor" | "side" | "quoteAmount" | "memeAmount" | "coinSwapAlternate"> & Partial<Pick<PoolTrade, "timestampMs">>;
+export type Trade = Pick<PoolTrade, "kind" | "price" | "cursor" | "side" | "quoteAmount" | "memeAmount" | "coinSwapAlternate"> & Partial<Pick<PoolTrade, "timestampMs" | "trader">>;
 export const LEVEL_WINDOW = 100;
 type Side = "buy" | "sell";
 export type TradeLevel = Readonly<{
@@ -12,7 +12,7 @@ export type TradeLevel = Readonly<{
   group?: "Smart" | "Top 10%";
   hideLine?: boolean;
   dim?: boolean;
-  marks?: readonly { timestampMs: number; value: number }[];
+  marks?: readonly { timestampMs: number; value: number; trader?: string | null }[];
 }>;
 export type LevelMarket = Readonly<{
   memeDecimals: number | null;
@@ -34,9 +34,9 @@ function average(side: Side, trades: Trade[], market: LevelMarket): TradeLevel[]
   const tokens = top.reduce((total, row) => total + row.memeAmount, 0n);
   const average = scaledLevel(side, count, quote, tokens, market);
   if (!market.showMarks) return average;
-  const marks = top.flatMap(({ timestampMs, quoteAmount, memeAmount }) =>
+  const marks = top.flatMap(({ timestampMs, trader, quoteAmount, memeAmount }) =>
     timestampMs === undefined ? [] : scaledLevel(side, 1, quoteAmount, memeAmount, market)
-      .map(({ value }) => ({ timestampMs, value })));
+      .map(({ value }) => ({ timestampMs, value, ...(trader && { trader }) })));
   return average.map(level => ({ ...level, marks }));
 }
 

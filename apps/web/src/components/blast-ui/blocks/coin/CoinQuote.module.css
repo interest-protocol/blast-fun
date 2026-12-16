@@ -33,9 +33,9 @@
 .minimum, .singleLine { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .minimum { font-weight: 600; }
 .summary { display: flex; align-items: center; min-block-size: 2.75rem; }
-.summary .toggle { flex: 1; min-block-size: 2.75rem; color: var(--muted); font-size: .8125rem; }
+.summary .toggle { --control-height: 2.75rem; flex: 1; min-block-size: 2.75rem; color: var(--muted); font-size: .8125rem; }
 .summary:not([data-alert]) { padding-inline: var(--blast-space-1); }
 .summary[data-alert] .toggle { flex: 0 0 2.75rem; padding-inline: var(--blast-space-2); }
 .summary[data-alert] > :first-child { flex: 1; min-inline-size: 0; }
 
-.details .facts { padding-block-end: var(--blast-space-2); }
+.details .facts { padding-block: var(--disclosure-gap) var(--blast-space-2); }

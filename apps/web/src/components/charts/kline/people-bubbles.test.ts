@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -197,12 +197,37 @@ test("no two bubbles ever overlap, rings and +N included, however the trades fal
   }
 });
 
+test("six own-wallet trades on a short touch plot share a reachable overflow button", () => {
+  const people = Array.from({ length: 6 }, (_, index) => person(ME, index, { own: true }));
+  const shown = layoutBubbles(people, p => ({ ...place(p), x: 90 }), 320, 245, 44, { topInset: 32, stackLimit: 1 });
+  const centers = shown.map(b => b.y).sort((a, b) => a - b);
+  assert.equal(centers.length, 4);
+  assert.ok(centers.every((y, i) => y >= 54 && y <= 223 && (!i || y - centers[i - 1] >= 50)));
+  assert.equal(shown.flatMap(b => b.kind === "more" ? b.people : [b.person]).length, 6);
+});
+
+test("a covered wallet returns on resize and the dev control has its own row", () => {
+  const people = [person(A, 0)];
+  const options = { topInset: 32, pins: [{ x: 26, y: 58, hit: 44 }] };
+  assert.deepEqual(layoutBubbles(people, place, 320, 100, 44, options), []);
+  assert.equal(layoutBubbles(people, place, 320, 250, 44, options).length, 1);
+  assert.equal(tradeMarkerInset(32, 1, 200, 44), 100);
+  assert.equal(tradeMarkerInset(56, 1, 160, 44), 116);
+  assert.equal(tradeMarkerInset(32, 0, 200, 44), 32);
+});
+
 test("a bar that fills the plot still fans its stack out on the plot instead of piling up", () => {
   // No room over the high or under the low: the stack hangs from the top edge, each bubble on its own spot.
   const tall = [person(A, 0, { high: 39.5, low: 0.5 }), person(B, 0, { high: 39.5, low: 0.5 }), person(C, 0, { high: 39.5, low: 0.5 })];
   const ys = layoutBubbles(tall, place, 1_000, 400, SIZE).map((bubble) => bubble.y);
   assert.equal(new Set(ys).size, 3);
   assert.ok(ys.every((y) => y >= 12 && y <= 388), ys.join());
+  const protectedStack = layoutBubbles(tall, place, 1_000, 400, SIZE, {
+    topInset: 32, pins: [{ x: 16, y: 76, hit: 44 }],
+  });
+  assert.equal(protectedStack.length, 1);
+  assert.equal(protectedStack[0].kind, "more");
+  assert.ok(Math.abs(protectedStack[0].y - 76) >= 22 + SIZE / 2);
   // A bar dragged above the plot still fans its stack out.
   const off = [person(A, 0, { high: 90, low: 60 }), person(B, 0, { high: 90, low: 60 }), person(C, 0, { high: 90, low: 60 })];
   assert.equal(new Set(layoutBubbles(off, place, 1_000, 400, SIZE).map((bubble) => bubble.y)).size, 3);

@@ -1,0 +1,5 @@
+.glyph { flex: none; inline-size: 2rem; block-size: 2rem; }
+:is(.glyph,.extra)[data-signal="Developer"] { color: var(--series-2); }
+:is(.glyph,.extra)[data-signal="Smart Money"] { color: var(--series-3); }
+:is(.glyph,.extra)[data-signal="Top Traders"] { color: var(--series-4); }
+:is(.glyph,.extra)[data-signal="Large trades"] { color: var(--series-1); }

@@ -177,13 +177,22 @@ const clearance = (size: number) => size * GAP + RING + size / 2;
 /** Px above the highest price the chart keeps free, so one bubble and its gap fit over the top bar. */
 export const bubbleHeadroom = (size: number) => Math.ceil(clearance(size) + size / 2) + 4;
 
+/** Protect the 44px developer control and, where space allows, its row of event pins. */
+export function tradeMarkerInset(top: number, events: number, bottom: number, hit: number) {
+  return events ? top + Math.min(68, Math.max(48, bottom - top - hit)) : top;
+}
+
 /** What the chart draws under the bubbles: candles, each bar's high to low. */
 export type DrawnPrice = Readonly<{
   /** Px at the top of the price pane that bubbles keep clear of. */
   topInset?: number;
   stackLimit?: number;
+  /** Keep the visual gap independent of an enlarged touch target. */
+  faceSize?: number;
   /** The bars on screen, in px: candles' high and low. */
   spans?: readonly BarSpan[];
+  /** Interactive signal targets stay reachable even when a candle fills the pane. */
+  pins?: readonly { x: number; y: number; hit?: number }[];
   /** Half a drawn candle's width in px, so a wide candle beside a column counts as under it. */
   halfBar?: number;
 }>;
@@ -193,9 +202,8 @@ export type DrawnPrice = Readonly<{
  * closer than one `bubblePitch` (zoomed out), and no two bubbles, rings included,
  * overlap: columns keep a pitch apart, a column moves just clear of a wide "+N" before it
  * while it stays over its own traders and otherwise joins that column, and a column
- * stacks one pitch per bubble (only the viewer's own bubbles, which never fold, can
- * outgrow a short plot). Each column sits over its own traders. A column shows up to `STACK_LIMIT` people, the
- * viewer's own first and always, then tagged wallets, then the newest, and folds the
+ * stacks one pitch per bubble (overflow folds into one group on a short plot). Each column sits over its own traders. A column shows up to `STACK_LIMIT` people, the
+ * viewer’s own first, then tagged wallets, then the newest, and folds the
  * rest into one "+N". Every column floats one bubble height (`GAP`) over the highest
  * price drawn under it, its own bars' and any of `drawn.spans` within reach, and stacks up from there; a column with no room above goes the
  * same gap under the lowest price instead. Nothing goes above `drawn.topInset` px.
@@ -254,12 +262,34 @@ function placeColumns(columns: readonly (readonly Placed[])[], size: number, sta
 const rightEdge = (stack: readonly Bubble[], size: number) =>
   Math.max(...stack.map((bubble) => bubble.x - size / 2 + (bubble.kind === "more" ? moreWidth(bubble.people.length, size) : size)));
 
+function signalSpace(pins: NonNullable<DrawnPrice["pins"]>, x: number, size: number, count: number) {
+  const left = x - size / 2 - RING;
+  const right = left + moreWidth(count, size) + 2 * RING;
+  const bands = pins.map(pin => ({ ...pin, r: (pin.hit ?? 28) / 2 }))
+    .filter(pin => pin.x + pin.r > left && pin.x - pin.r < right);
+  const gap = size / 2 + RING + SPACING;
+  const edges = bands.map(p => ({ above: p.y - p.r - gap, below: p.y + p.r + gap })).sort((a, b) => a.above - b.above);
+  return {
+    above: Math.min(...edges.map(p => p.above)),
+    below: Math.max(...edges.map(p => p.below)),
+    firstFree(top: number, bottom: number, stack: number) {
+      let start = top;
+      for (const edge of edges) {
+        if (start + stack <= edge.above) break;
+        start = Math.max(start, edge.below);
+      }
+      if (start + stack <= bottom) return start;
+      return null;
+    },
+  };
+}
+
 /**
  * One column's bubbles: the ranked people that fit, then a "+N" for the rest. Where the
  * whole stack has no room over or under the price, more of it folds into the "+N" until
- * it fits with its gap; the viewer's own bubbles always show.
+ * it fits with its gap; the viewer’s own bubbles have priority when the column fits.
  */
-function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, spans = [], halfBar = 0 }: DrawnPrice): Bubble[] {
+function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], halfBar = 0 }: DrawnPrice): Bubble[] {
   const ranked = [...placed].sort((a, b) => priority(b.person) - priority(a.person) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
   const own = ranked.filter((entry) => entry.person.own).length;
   const roomFor = (limit: number) => Math.max(own, ranked.length > limit ? limit - 1 : limit);
@@ -271,11 +301,19 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   const ceiling = Math.min(...under.map((span) => span.top));
   const floor = Math.max(...under.map((span) => span.bottom));
   const step = bubblePitch(size);
-  const top = Math.min(topInset, height / 2) + size / 2, bottom = Math.max(top, height - size / 2);
-  const above = Math.min(ceiling - clearance(size), bottom), below = Math.max(floor + clearance(size), top);
+  const top = topInset + size / 2, bottom = height - size / 2;
+  if (top > bottom) return [];
+  const space = signalSpace(pins, x, size, ranked.length);
+  const distance = Math.max(clearance(faceSize), size / 2 + RING);
+  const above = Math.min(ceiling - distance, bottom, space.above);
+  const below = Math.max(floor + distance, top, space.below);
   // Slots that fit over the price or under it, whichever holds more.
   const fit = Math.max(above >= top ? Math.floor((above - top) / step) + 1 : 0, below <= bottom ? Math.floor((bottom - below) / step) + 1 : 0);
-  const room = roomFor(fit > own ? Math.min(stackLimit, fit) : stackLimit);
+  const limit = Number.isFinite(space.above) && !fit ? 1 : stackLimit;
+  // Leave one reachable group button for overflow, even if every trade is ours.
+  const capacity = Math.floor((bottom - top) / step) + 1;
+  const individual = ranked.length > capacity ? capacity - 1 : capacity;
+  const room = Math.min(individual, roomFor(fit > own ? Math.min(stackLimit, fit) : limit));
   const shown = ranked.slice(0, room);
   const folded = ranked.slice(room).map((entry) => entry.person);
   const slots = shown.length + (folded.length ? 1 : 0);
@@ -283,7 +321,11 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   // Over the price first, stacking up; under it, stacking down, when the top bar leaves no room;
   // otherwise from the top edge down, so the bubbles still never pile on one spot. A bar dragged
   // off the plot anchors at the edge it left by.
-  let at = (slot: number) => clamp(top + stack - slot * step, top, bottom);
+  // A full-height candle can leave no margin. Keep the fallback clear of the signal.
+  const start = space.firstFree(top, bottom, stack);
+  // Sample the column again after zooming rather than create a hidden tap target.
+  if (start === null) return [];
+  let at = (slot: number) => clamp(start + stack - slot * step, top, bottom);
   if (above - stack >= top) at = (slot) => above - slot * step;
   else if (below + stack <= bottom) at = (slot) => below + slot * step;
   const bubbles: Bubble[] = shown.map(({ person }, slot) => ({ kind: "person", key: `${person.bar}:${traderKey(person)}`, person, x, y: at(slot) }));

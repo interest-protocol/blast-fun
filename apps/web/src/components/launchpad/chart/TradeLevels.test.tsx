@@ -142,7 +142,7 @@ test("opt in once, read the routed history and clear the study with the same swi
 });
 
 const { traderLevels } = await import("./trader-groups.ts");
-const { traderMarks } = await import("../../charts/kline/trader-marks.ts");
+const { traderMarks, positionSignals } = await import("../../charts/kline/trader-marks.ts");
 const quote = "0x" + "2".padStart(64, "0") + "::sui::SUI";
 const coin = "0x" + "9".repeat(64) + "::orb::ORB";
 const flow = { venue: "blast_curve", quote, side: "buy", amount: "3", quoteAmount: "9000", fills: 3 } as const;
@@ -165,14 +165,18 @@ test("profitable groups share the candle valuation and follow the selected venue
   assert.equal(labels.length, 1);
   assert.equal(labels[0].both, true);
   const marks = traderMarks(merged, "1m", new Map([[120000, 77]]), value => value * 40, 300, 240);
-  assert.deepEqual(marks, [{ x: 77, y: 120, side: "buy", smart: true, top: true }]);
+  assert.deepEqual(marks, [{ x: 77, y: 120, side: "buy", smart: true, top: true, bucket: 120000, fills: [
+    { group: "Top Traders", side: "buy", timestampMs: 120001, trader: undefined },
+    { group: "Smart Money", side: "buy", timestampMs: 120001, trader: undefined },
+  ] }]);
 });
 
 test("the newest visible candle keeps its only matching trade while clipped and missing candles stay empty", () => {
   const trade = { side: "buy" as const, label: "buy", count: 1, value: 42, marks: [{ value: 42, timestampMs: 120001 }] };
   const draw = (x: number) => traderMarks([trade], "1m", new Map([[60000, 50], [120000, x]]), v => v, 160, 320);
   assert.deepEqual(draw(310).map(({ x, y }) => [x, y]), [[310, 42]]);
-  assert.deepEqual(draw(319), []);
+  assert.equal(draw(319).length, 1);
+  assert.deepEqual(draw(321), []);
   const shared = traderMarks([trade, { ...trade, group: "Smart" }], "1m", new Map([[120000, 180]]), v => v, 160, 320);
   assert.deepEqual(shared.map(mark => [mark.smart, mark.large]), [[true, true]]);
   assert.deepEqual(traderMarks([trade], "1m", new Map([[60000, 50]]), v => v, 160, 320), []);
@@ -187,7 +191,70 @@ test("short plots retain all lines and distinguish opposite trades at the same p
   }
   const trade = { ...levels[0], group: "Smart" as const, marks: [{ value: 42, timestampMs: 120001 }] };
   const pair = traderMarks([trade, { ...trade, side: "sell" }], "1m", new Map([[60000, 18], [120000, 20], [180000, 22]]), v => v, 79, 320);
-  assert.deepEqual(pair.map(m => [m.x, m.y, m.split]), [[20, 42, true], [20, 42, true]]);
+  const bars = [{ x: 20, high: 40, low: 44 }];
+  const placed = positionSignals(pair, bars, 0, 79, 320);
+  assert.deepEqual(placed.map(m => [m.x, m.y, m.side]), [[20, 62, "buy"], [20, 22, "sell"]]);
+  const shared = positionSignals(pair, bars, 10, 64, 320, true);
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].hit, 44);
+  assert.deepEqual(shared[0].fills.map(fill => fill.side), ["buy", "sell"]);
+  assert.deepEqual(positionSignals(pair, bars, 25, 52, 320), []);
+});
+
+test("shared candles keep every group inspectable and favour the highlighted symbol", () => {
+  const market = { ...native, quoteType: quote, curve: true, venue: "cetus" };
+  const smart = traderLevels(cohort, "Smart", market, true);
+  const top = traderLevels(cohort, "Top 10%", market, true);
+  const bars = [{ x: 65, high: 68, low: 72 }, { x: 112, high: 70, low: 74 }];
+  const positions = new Map([[120000, 65], [180000, 112]]);
+  for (const focus of [false, true]) {
+    const levels = [...smart, ...top.map(level => ({ ...level, dim: focus }))];
+    const raw = traderMarks(levels, "1m", positions, () => 70, 180, 240);
+    const marks = positionSignals(raw, bars, 32, 180, 240);
+    assert.deepEqual(marks.map(mark => mark.fills.length), [2, 2]);
+    assert.deepEqual(marks.map(mark => mark.fills[0].group), [focus ? "Smart Money" : "Top Traders", "Smart Money"]);
+    assert.deepEqual(marks.map(mark => mark.fills[0].timestampMs), [190001, 120001]);
+  }
+});
+
+test("phone touch targets can stagger a missing group without moving it to another candle", () => {
+  const market = { ...native, quoteType: quote, curve: true, venue: "cetus" };
+  const smart = traderLevels({ ...cohort, recent: cohort.recent.slice(0, 1) }, "Smart", market, true);
+  const top = traderLevels({ ...cohort, recent: cohort.recent.slice(1) }, "Top 10%", market, true);
+  const bars = [{ x: 65, high: 68, low: 72 }, { x: 96, high: 70, low: 74 }];
+  const raw = traderMarks([...smart, ...top], "1m", new Map([[120000, 65], [180000, 96]]), () => 70, 180, 240);
+  const marks = positionSignals(raw, bars, 32, 180, 240, true);
+  assert.deepEqual(marks.map(mark => mark.x).sort(), [65, 96]);
+  assert.ok(Math.abs(marks[0].y - marks[1].y) >= 44);
+  assert.equal(marks.find(mark => mark.stem)?.stem, 72);
+});
+
+test("phone signals keep both sides of one group and the full tap area at either edge", () => {
+  const trade = { side: "buy" as const, label: "buy", group: "Smart" as const, count: 1, value: 42, marks: [{ value: 42, timestampMs: 120001 }] };
+  const levels = [trade, { ...trade, side: "sell" as const, marks: [{ value: 42, timestampMs: 180001 }] }];
+  for (const x of [0, 8, 310, 319]) {
+    const nearby = x < 22 ? 38 : 280;
+    const bars = [x, nearby].map(pos => ({ x: pos, high: 70, low: 72 }));
+    const raw = traderMarks(levels, "1m", new Map([[120000, x], [180000, nearby]]), () => 70, 220, 320);
+    const pins = positionSignals(raw, bars, 32, 220, 320, true);
+    assert.deepEqual(pins.map(pin => pin.side).sort(), ["buy", "sell"]);
+    assert.ok(pins.every(pin => pin.x >= 22 && pin.x <= 298));
+    assert.ok(Math.abs(pins[0].y - pins[1].y) >= 44);
+    assert.equal(pins.find(pin => pin.side === "buy")?.anchorX, x);
+  }
+});
+
+test("repeated buys cannot exhaust the pin budget before an older sell", () => {
+  const bars = Array.from({ length: 28 }, (_, i) => ({ x: 24 + i * 36, high: 100, low: 105 }));
+  const levels = bars.map((_, i) => ({
+    side: i ? "buy" as const : "sell" as const, label: "trade", group: "Smart" as const,
+    count: 1, value: 42, marks: [{ value: 42, timestampMs: (i + 1) * 60000 }],
+  }));
+  const positions = new Map(bars.map((bar, i) => [(i + 1) * 60000, bar.x]));
+  const raw = traderMarks(levels, "1m", positions, () => 100, 220, 1024);
+  const pins = positionSignals(raw, bars, 32, 220, 1024);
+  assert.equal(pins.length, 24);
+  assert.ok(pins.some(pin => pin.side === "sell" && pin.x === 24));
 });
 
 test("six nearby prices keep distinct labels inside the mobile plot", () => {
@@ -258,7 +325,7 @@ test("wallet groups switch independently, share one request, and clear between c
 test("screen-space collisions prefer recent fills and restore detail on zoom", () => {
   const marks = [10, 11, 12, 40].map(x => ({ x, y: 80, top: false, smart: true, side: "buy" as const }));
   assert.deepEqual(spacedMarks(marks, 10).map(mark => mark.x), [40, 12]);
-  assert.equal(spacedMarks(marks.map(mark => ({ ...mark, x: mark.x * 20 })), 10).length, 4);
+  assert.equal(spacedMarks(marks.map(mark => ({ ...mark, x: mark.x * 30 })), 10).length, 4);
   assert.equal(spacedMarks(marks, 1)[0]?.x, 40);
 });
 
@@ -290,4 +357,7 @@ test("large trade markers use individual fills and never change the weighted lev
   assert.equal(line?.value, 2);
   assert.deepEqual(line.marks, [{ timestampMs: 43, value: 3 }, { timestampMs: 42, value: 1 }]);
   assert.equal(tradeLevels(tape, native).levels[0]?.marks, undefined);
+  const trader = "0x" + "3".repeat(64);
+  const enriched = tradeLevels([{ ...tape[0], trader }, tape[1]], { ...native, showMarks: true });
+  assert.deepEqual(enriched.levels[0]?.marks?.map(mark => mark.trader), [undefined, trader]);
 });

@@ -22,10 +22,14 @@ import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CA
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
+import { createSignalStore, type SignalStore } from "./signal-store.ts";
+import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import { BLAST_LEVELS } from "./level-study.ts";
-import { ChartLevels, EarlierCandlesFrom } from "./chart-coin.ts";
+import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
+import { ChartLevels, CoinPageRanges, EarlierCandlesFrom } from "./chart-coin.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
-import { bubbleHeadroom } from "./people-bubbles.ts";
+import { signalHitSize } from "./trader-marks.ts";
+import { bubbleHeadroom, tradeMarkerInset } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import { bindChartTouch } from "./chart-touch.ts";
 import styles from "./KLineCoinChart.module.css";
@@ -88,6 +92,12 @@ function readoutLayout(bars: readonly Bar[], interval: CandleInterval, showReado
   return { recent, bubbleInset, readoutSpace: bubbleInset + 16 };
 }
 
+function useFloorVolume(mobile: boolean) {
+  const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
+  const coinPage = useContext(CoinPageRanges) !== null;
+  return mobile || (stacked && coinPage);
+}
+
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
 export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
   const onInspect = useContext(ChartTouchInspection);
@@ -108,8 +118,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const { people, signals, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const precision = pricePrecision(bars, marketCap ? 0 : 2);
   const dollar = Boolean(quoteUsd);
-  const layout = mobile ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
-  const plotHeight = plotHeightFor(mobile);
+  const floorVolume = useFloorVolume(mobile);
+  const layout = floorVolume ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
+  const plotHeight = plotHeightFor(floorVolume);
   const [stepping, setStepping] = useState(false);
   // The price pane as drawn: a short phone or a tall window resizes the plot (`--kline-grow`), and the pane takes the change.
   const [pricePane, setPricePane] = useState<number | null>(null);
@@ -381,15 +392,17 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     return () => { current.removeIndicator({ id: BLAST_CONTINUITY }); };
   }, [interval, migrationAt]);
 
+  const markerTop = tradeMarkerInset(bubbleInset, signals.length, priceHeight - floor, signalHitSize(mobile));
   const levels = useContext(ChartLevels);
+  const [signalStore] = useState(createSignalStore);
   useLayoutEffect(() => {
     const current = chart.current;
     const element = host.current;
-    if (!current || !element || !levels?.length) return;
-    const extendData = { levels, interval, floor, colors: palette(element) };
+    if (!current || !element || !levels?.length) { signalStore.publish([]); return; }
+    const extendData = { levels, interval, floor, top: markerTop, touch: mobile, publish: signalStore.publish, colors: palette(element) };
     current.createIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData }, true);
     return () => { current.removeIndicator({ id: BLAST_LEVELS }); };
-  }, [levels, interval, floor, theme]);
+  }, [levels, interval, floor, theme, markerTop, mobile, signalStore]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.find((bar) => bar.timestamp === candleBucketStart(interval, migrationAt))?.timestamp;
   useLayoutEffect(() => {
@@ -424,7 +437,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
-        {hasMarkers && <PeopleBubbles signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
+        <SignalLayer store={signalStore} />
+        {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
     </div>
@@ -432,7 +446,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 }
 
 
-/** Put volume under the candles on wide charts and on the price pane's floor on phones. */
+function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
+  const inspect = useContext(ChartTouchInspection);
+  const marks = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  return marks.length ? <TraderSignals marks={marks} onInspect={inspect ?? undefined} /> : null;
+}
+
+/** Put volume under the candles on wide charts and on the price pane's floor above the stacked ticket. */
 function useChartVolume(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, layout: (typeof PANE_LAYOUT)[keyof typeof PANE_LAYOUT], theme: number) {
   useLayoutEffect(() => {
     const current = chart.current;

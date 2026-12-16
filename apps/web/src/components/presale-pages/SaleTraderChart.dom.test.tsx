@@ -188,6 +188,7 @@ test("the grouped trader marker opens wallet actions and public profiles", async
   const initialWallets = wallets();
   const initialLabel = group.getAttribute("aria-label");
   assert.match(initialLabel ?? "", /^\+10,/);
+  assert.equal(list.querySelectorAll("time[datetime]").length, 10);
   copy.focus();
   await show(trades.slice(0, -1));
   await waitFor(() => group.getAttribute("aria-label")?.startsWith("+9,"), "the live group count", 2_000);

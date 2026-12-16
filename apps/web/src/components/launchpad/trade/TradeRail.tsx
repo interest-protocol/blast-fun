@@ -471,7 +471,7 @@ function SlippageDisclosure({ bps, children }: Readonly<{ bps: bigint; children:
     <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.sellSettings} onClick={() => setOpen(!open)} variant="ghost">
       <span>{SLIPPAGE_LABEL}</span><span>{bpsPercent(bps)}</span>
     </DisclosureButton>
-    <Collapse id={id} open={open}>{children}</Collapse>
+    <Collapse id={id} open={open}><div className={swapStyles.txDetailSpace}>{children}</div></Collapse>
   </div>;
 }
 
