@@ -27,9 +27,9 @@ export function usePoolTradeTint(list: RefObject<HTMLOListElement | null>, curso
     seen.current = cursor;
     const row = list.current?.firstElementChild;
     if (!side || !row?.animate || document.hidden || row.closest("[hidden], [inert]") || behindModal(row) || prefersReducedMotion()) return;
-    const color = side === "buy" ? "var(--up)" : "var(--down)";
+    const color = side === "buy" ? "var(--up-soft)" : "var(--down-soft)";
     const animation = row.animate([
-      { backgroundColor: "color-mix(in srgb, " + color + " 14%, transparent)", offset: .2, easing: EASE_OUT },
+      { backgroundColor: color, offset: .2, easing: EASE_OUT },
       { backgroundColor: "transparent" },
     ], { duration: T4 });
     return () => animation.cancel();
