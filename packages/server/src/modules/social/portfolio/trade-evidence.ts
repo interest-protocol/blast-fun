@@ -1,3 +1,28 @@
+import { getBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { bcs } from "@mysten/sui/bcs";
+import { isSuiAddress } from "@blast/core/lib/sui/ids.ts";
+import strategy from "./strategy-vault.mainnet.json" with { type: "json" };
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+
+const mainnet = getBlastDeployment("mainnet");
+const { launchpad, cetusClmm } = mainnet.packages;
+const CURVE = `${launchpad.originalPackageId}::events`;
+const SWAP = `${cetusClmm?.originalPackageId}::pool::SwapEvent`;
+
+// The strategy vault and its venue witness are separate Move packages from
+// the SDK's launch vault. Pin their original event origins, as in Blast Infra.
+const vault = strategy.vault.originalPackageId;
+const witness = strategy.blast.originalPackageId;
+if (strategy.chainIdentifier !== mainnet.chainIdentifier || !isSuiAddress(vault) || !isSuiAddress(witness) || vault === witness) {
+  throw new Error("Invalid mainnet strategy vault deployment");
+}
+const VAULT = `${vault}::vault`;
+const strategyKey = bcs.struct("StrategyKey", { venue: bcs.string(), quote: bcs.string() }).serialize({
+  venue: `${witness.slice(2)}::blast::BlastWitness`,
+  quote: SUI_COIN_TYPE.slice(2),
+});
+const STRATEGY = `decode('${strategyKey.toHex()}', 'hex')`;
+
 // The receipt publisher proves one net buy and, optionally, one exact fee row.
 // Exclude that row before pagination or per-wallet caps. A scalar lookup keeps
 // PostgreSQL from building a hash of every wallet's fees. No match means no fee.
@@ -25,17 +50,10 @@ export const TRADE_EVIDENCE_JOIN = `${transactionEvidence("a")} ON a.kind = b.ki
 // vault owns both legs. Older indexers also inferred an opposite balance
 // trade. Only pair that exact mirror with its native event. Never infer
 // custody from a missing movement, an event name or a signer alone.
-const CURVE = "0x9c2cef371c0e80648136f7ae65378ac9476e3fdb860538d00290e6e4f975b192::events";
-const VAULT = "0x844091722d1b6f1e0a782e64a884b50fca7bc418cdc4e377e479ab149495e843::vault";
-const SWAP = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::SwapEvent";
-
 // The published SUI strategy key is two BCS TypeNames (85 and 74 bytes).
 // A position starts with vault ID, strategy key and launch ID. A pair buy
 // can convert SUI first, so its curve quote need not itself be SUI.
 // Bind Filled.tokens to Bought.meme_out_net (bytes 49-56), after fees.
-const STRATEGY = `decode('55','hex') || convert_to('d235c76addfe5f5500812bc82dd24d0f6a36db13f819b561e188e7090816d0c7::blast::BlastWitness','UTF8')
-  || decode('4a','hex') || convert_to(repeat('0',63) || '2::sui::SUI','UTF8')`;
-
 const VAULT_RECEIPT = `(
   SELECT true
   FROM (

@@ -1523,16 +1523,18 @@ test("A signed vault position stays on the tape but out of wallet PnL and Histor
       bytes.writeBigUInt64LE(BigInt(value));
       return bytes;
     };
-    for (const [name, slot] of [["PositionSold", 0], ["PositionReduced", 0], ["PositionOpened", 0], ["PositionOpened", 1]] as const) {
+    for (const [name, slot, payment] of [
+      ["PositionSold", 0, quote], ["PositionReduced", 0, quote], ["PositionOpened", 0, quote], ["PositionOpened", 1, USDC],
+    ] as const) {
       const open = name === "PositionOpened";
-      const native = { ...tradeRow(open ? "buy" : "sell", TRADED, "21", "10"), venue: "blast_curve", quote_type: quote, tx_slot: 1, event_slot: slot };
+      const native = { ...tradeRow(open ? "buy" : "sell", TRADED, "21", "10"), venue: "blast_curve", quote_type: payment, tx_slot: 1, event_slot: slot };
       const mirror = { ...native, event_slot: 4294967295, part: 1, venue: "other", kind: open ? "trade_sell" : "trade_buy" };
       await seedChainRead(admin, { activity: [native, mirror] });
       const events = [
         ...(slot ? [event("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::SwapEvent")] : []),
         open
-          ? event(curve + "::Bought<" + coin + "," + quote + ">", launch, u64(10000001), u64(23), u64(21), u64(0), u64(2), Buffer.alloc(40))
-          : event(curve + "::Sold<" + coin + "," + quote + ">", launch, u64(21), u64(0), u64(10000001), Buffer.alloc(48)),
+          ? event(curve + "::Bought<" + coin + "," + native.quote_type + ">", launch, u64(10000001), u64(23), u64(21), u64(0), u64(2), Buffer.alloc(40))
+          : event(curve + "::Sold<" + coin + "," + native.quote_type + ">", launch, u64(21), u64(0), u64(10000001), Buffer.alloc(48)),
         event(vault + "::" + name + "<" + coin + ">", id, strategy, launch, u64(open ? 1 : 10000001), Buffer.alloc(name === "PositionReduced" ? 16 : 0)),
       ];
       if (open) events.push(event(vault + "::Filled<" + coin + ">", id, Buffer.alloc(8), launch, Buffer.alloc(32), u64(10000001), u64(21), Buffer.alloc(16), strategy, Buffer.alloc(40)));

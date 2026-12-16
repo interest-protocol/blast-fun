@@ -1,0 +1,10 @@
+{
+  "chainIdentifier": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+  "source": "https://github.com/interest-protocol/blast-infra/blob/b932d5a8e2b61214053cf7b6552de5545600c668/src/sale_trades/vault_buys.rs",
+  "vault": {
+    "originalPackageId": "0x844091722d1b6f1e0a782e64a884b50fca7bc418cdc4e377e479ab149495e843"
+  },
+  "blast": {
+    "originalPackageId": "0xd235c76addfe5f5500812bc82dd24d0f6a36db13f819b561e188e7090816d0c7"
+  }
+}
