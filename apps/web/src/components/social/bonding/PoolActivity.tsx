@@ -13,13 +13,14 @@ import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/pa
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { CoinHoldersTape } from "./CoinHoldersTape.tsx";
-import type { CoinTradingActivity } from "./CoinPageParts.tsx";
+import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
+import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
 
-export function poolActivity(coinType: string, symbol: string, presaleId?: string): Omit<ComponentProps<typeof CoinTradingActivity>, "trades"> {
+export function usePoolActivity(coinType: string, symbol: string, presaleId?: string): Omit<ComponentProps<typeof CoinTradingActivity>, "trades"> {
   return {
     coin: true, lazy: !!presaleId, defaultTab: presaleId ? "holders" : "trades",
-    visitKey: "coin-activity:" + (presaleId ?? coinType),
+    visit: useListVisit<ActivityTab>(), visitKey: "coin-activity:" + (presaleId ?? coinType),
     recentTraders: true, holders: <CoinHoldersTape coinType={coinType} source={{ symbol }} />,
     holderSummary: (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} />,
     vestings: <CoinVesting coinType={coinType} />,

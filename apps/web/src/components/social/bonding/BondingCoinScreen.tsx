@@ -97,7 +97,7 @@ import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/pan
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
-import { poolActivity } from "./PoolActivity.tsx";
+import { usePoolActivity } from "./PoolActivity.tsx";
 import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
 import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
@@ -1240,6 +1240,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean;
 }>) {
+  const activity = usePoolActivity(coinType, symbol);
   const graduated = legacy && !major;
   const venue = major ? undefined : poolKey.split(":")[0];
   const quoteKey = quote.coinType === SUI_COIN_TYPE ? "sui" : quote.coinType === USDC_COIN_TYPE ? "usdc" : quote.coinType;
@@ -1272,7 +1273,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                   <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>
                 </SectionBoundary>}
                 overview={<LegacyOverview homeMarket={homeMarket} major={major} />}
-                activity={<CoinTradingActivity key={coinType} {...poolActivity(coinType, symbol)}
+                activity={<CoinTradingActivity key={coinType} {...activity}
                   trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} />} />}
               />
             </ChartMarketCapSupply>

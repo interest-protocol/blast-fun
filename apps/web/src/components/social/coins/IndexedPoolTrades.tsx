@@ -250,14 +250,24 @@ function tradeWindow(recent: TradeView, previous: Window | null, singlePool: boo
   return { ...mergeViews({ rows: recent.rows, quotes }, previous.rows), before: previous.before };
 }
 
+function reconcileWindow(recent: TradeView, previous: Window, singlePool: boolean) {
+  const head = recent.rows[0];
+  const last = previous.rows[0];
+  if (!head) return previous;
+  if (!last || compareEventCursors(head.position, last.position) > 0) return tradeWindow(recent, previous, singlePool);
+  // A swap may arrive before the fence read fills the gap behind it.
+  if (head.position !== last.position) return previous;
+  const known = new Set(previous.rows.map(row => row.position));
+  return recent.rows.some(row => !known.has(row.position)) ? tradeWindow(recent, null, false) : previous;
+}
+
 function useTradeHistory(trades: ReturnType<typeof useIndexedPoolTradeView>) {
   const requested = useContext(TradeListRequested);
   const { recent, full, poolKeys } = trades;
   const [window, setWindow] = useState<Window | null>(null);
-  const latest = recent.rows[0];
-  const last = window?.rows[0];
-  if (requested && ((!window && full) || (window && latest && (!last || compareEventCursors(latest.position, last.position) > 0)))) {
-    setWindow(tradeWindow(recent, window, poolKeys.length === 1));
+  if (requested && (window || full)) {
+    const next = window ? reconcileWindow(recent, window, poolKeys.length === 1) : tradeWindow(recent, null, poolKeys.length === 1);
+    if (next !== window) setWindow(next);
   }
   const before = window?.before;
   const history = useInfiniteQuery({

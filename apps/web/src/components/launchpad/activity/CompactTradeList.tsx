@@ -163,8 +163,9 @@ function useReadingPosition(list: RefObject<HTMLOListElement | null>, visibleRow
 
 /** Both launch types use the same motion, focus hold and row spacing. */
 export function CompactTradeList<Row extends { position: string }>({
-  visibility, entering, leaving, slide, hold, marketSide, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
+  visibility, page, entering, leaving, slide, hold, marketSide, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
 }: Readonly<{
+  page?: Readonly<{ limit: number; footer: (visible: number) => ReactNode }> | undefined;
   marketSide?: (row: Row) => "buy" | "sell";
   visibility: ReturnType<typeof useTradeVisibility<Row>>;
   /** With the switch on, the read leaves trades under $1 out of the rows, so an empty list proves nothing about them. */
@@ -200,7 +201,7 @@ export function CompactTradeList<Row extends { position: string }>({
   const animate = !held && !offset && slide && entering === firstPosition;
   useTradeSlide(list, entering, animate);
 
-  const shown = visibleRows.slice(offset);
+  const shown = visibleRows.slice(offset, page ? offset + page.limit : undefined);
   const rendered = withLeavingTrade(shown, animate ? leaving : null, allows);
   const lastFailure = useHeldFailure(failure, switching);
   const empty = emptyTrades({ switching, failed: failure !== undefined, onlySmall: onlySmall || (hideSmallTrades && allSmall), hidden: hideSmallTrades && filteredRead });
@@ -232,6 +233,7 @@ export function CompactTradeList<Row extends { position: string }>({
         </div>
       </TradeInspectContext>
     ) : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={lastFailure} emptyTitle={emptyTitle} />}
+    {page?.footer(visibleRows.length - offset)}
   </>;
 }
 

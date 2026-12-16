@@ -567,21 +567,21 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   // A page can include protocol records and filtered trades. Fill the first 25 visible
   // trades, then leave all older pages to Show more.
   // Bound automatic reads when almost the whole history is under the selected floor.
-  const buffered = history && visibility.rows.length > limit;
-  const shown = buffered ? { ...visibility, rows: visibility.rows.slice(0, limit) } : visibility;
   if (!requested) return null;
+  const page = history ? { limit, footer: (visible: number) =>
+    <PoolHistoryMore history={history} visible={visible} held={visibility.held}
+      limit={limit} reveal={() => setLimit(value => value + 25)} /> } : undefined;
   const fill = visibility.rows.length < 25 && activityCount < INITIAL_ACTIVITY_BUDGET;
   return <>
     {fill && pageMarker && <div aria-hidden="true" data-trade-page="" ref={pageMarker} className={styles.pageMarker} />}
     {!rows.length ? <EmptyState icon={<SwapIcon />} title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} /> :
-    <CompactTradeList visibility={shown} marketSide={tradeSide} entering={entering} leaving={leaving} slide={slide} hold={hold}>
+    <CompactTradeList page={page} visibility={visibility} marketSide={tradeSide} entering={entering} leaving={leaving} slide={slide} hold={hold}>
     {(row, state) => <LaunchTradeRow launchId={launchId} key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
       sellReturn={row.kind === "curve_sell" ? sellReturns[row.position] : undefined}
       profile={row.actor ? profiles[traderProfileKey({ address: row.actor, timestampMs: row.timestampMs })] ?? null : null}
     />}
     </CompactTradeList>}
-    {history && <PoolHistoryMore history={history} visible={visibility.rows.length} held={visibility.held}
-      limit={limit} reveal={() => setLimit(value => value + 25)} />}
+    {!rows.length && page?.footer(0)}
   </>;
 });
 

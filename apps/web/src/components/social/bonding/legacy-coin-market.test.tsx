@@ -344,10 +344,15 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   }
   assert.ok(!container.textContent?.includes("Show more"));
   // Simulate missing 30 swaps on reconnect. A stale tail would omit the first ten.
-  history.unshift(...Array.from({ length: 30 }, (_, i) => ({
+  const missed = Array.from({ length: 30 }, (_, i) => ({
     ...swap, volume_usd: "12", cursor: "28:" + (166 - i) + ":0:0",
-  })));
-  await act(async () => { await client.invalidateQueries({ queryKey: ["indexed-pool-trades"] }); });
+  }));
+  const refreshHead = () => act(async () => { await client.invalidateQueries({ queryKey: ["indexed-pool-trades"] }); });
+  history.unshift(missed[0]!);
+  await refreshHead();
+  await waitFor(() => count() === 77, "live swap arrives ahead of recovery", 15000);
+  history.splice(1, 0, ...missed.slice(1));
+  await refreshHead();
   await waitFor(() => count() === 100, "fill the gap after a disconnected window", 30000);
   const lastPage = [...container.querySelectorAll("button")].find(button => button.textContent === "Show more");
   assert.ok(lastPage);

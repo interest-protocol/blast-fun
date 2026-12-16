@@ -48,7 +48,7 @@ import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
-import { poolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
+import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
 import { SaleRewards } from "./SaleRewards.tsx";
 import { SaleTradePanel } from "./SaleTradePanel";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -1227,7 +1227,8 @@ function CoinPosts({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; no
 }
 
 function CoinActivity({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; nowMs: number }>) {
-  return <CoinTradingActivity {...poolActivity(detail.presale.sale_token, detail.presale.symbol, detail.presale.presale_id)}
+  const activity = usePoolActivity(detail.presale.sale_token, detail.presale.symbol, detail.presale.presale_id);
+  return <CoinTradingActivity {...activity}
     trades={<SaleTrades sale={detail.presale} />}
     posts={<CoinPosts detail={detail} nowMs={nowMs} />}
   />;
