@@ -699,7 +699,7 @@
 .tapeGroup { display: contents; }
 .holderGrid {
   display: grid;
-  grid-template-columns: 2.75rem 11.5rem 13rem 5.5rem 4.875rem 5.25rem 4.875rem minmax(0, 1fr);
+  grid-template-columns: 2.75rem 11.5rem 13rem 5.5rem 4.875rem var(--holder-metrics,) minmax(0, 1fr);
   gap: .5rem;
   align-items: center;
 }
@@ -711,26 +711,15 @@
 .cRank, .cWho, .cShare, .cValue, .cEntry, .cProfit, .cThesis { min-inline-size: 0; }
 /* Each available figure gets its own track. Keep all wide rules at low specificity
    so a phone never inherits a desktop column. */
-:where(.holdersTape[data-columns$="-quiet"]) .holderGrid {
-  grid-template-columns: 2.75rem 12rem minmax(0, 1fr) 5.5rem 4.875rem 5.25rem 4.875rem;
-}
-:where(.holdersTape:is([data-columns="entry-thesis"], [data-columns="profit-thesis"])) .holderGrid {
-  grid-template-columns: 2.75rem 11.5rem 13rem 5.5rem 4.875rem 5.25rem minmax(0, 1fr);
-}
-:where(.holdersTape:is([data-columns="entry-quiet"], [data-columns="profit-quiet"])) .holderGrid {
-  grid-template-columns: 2.75rem 12rem minmax(0, 1fr) 5.5rem 4.875rem 5.25rem;
-}
-:where(.holdersTape[data-columns="plain-thesis"]) .holderGrid {
-  grid-template-columns: 2.75rem 11.5rem 13rem 5.5rem 4.875rem minmax(0, 1fr);
-}
-:where(.holdersTape[data-columns="plain-quiet"], .tapeBones) .holderGrid {
-  grid-template-columns: 2.75rem 12rem minmax(0, 1fr) 5.5rem 4.875rem;
+.holdersTape[data-columns^="figures-"] { --holder-metrics: 5.25rem 4.875rem; }
+.holdersTape:is([data-columns^="entry-"], [data-columns^="profit-"]) { --holder-metrics: 5.25rem; }
+:where(.holdersTape[data-columns$="-quiet"], .tapeBones) .holderGrid {
+  grid-template-columns: 2.75rem 12rem minmax(0, 1fr) 5.5rem 4.875rem var(--holder-metrics,);
 }
 /* Keep the thesis legible when all the numeric columns fit but the text does not. */
 @container (48rem < width < 62rem) {
   .holdersTape[data-columns$="-thesis"] .holderGrid {
-    grid-template-columns: 2.75rem 11.5rem minmax(0, 1fr) 5.5rem 4.875rem;
-    grid-auto-columns: 5.25rem;
+    grid-template-columns: 2.75rem 11.5rem minmax(0, 1fr) 5.5rem 4.875rem var(--holder-metrics,);
   }
   .holdersTape .holderGrid .cThesis { grid-row: 2; grid-column: 2 / -1; }
   .holdersTape .tapeHead .cThesis, .holderGrid .cThesis:has(.thesisNone) { display: none; }
