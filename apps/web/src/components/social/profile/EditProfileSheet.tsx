@@ -38,6 +38,27 @@ function dataUrlOf(blob: Blob): Promise<string | null> {
 export type ProfilePreview = Pick<SocialProfileEdit, "display_name" | "bio" | "avatar_url">;
 
 type CoverChange = Extract<PictureChange, { kind: "upload" | "none" }>;
+type StagedImage = Extract<PictureChange, { kind: "upload" }>;
+
+async function stageImage(file: File, kind: "picture" | "cover"): Promise<StagedImage | string> {
+  const unreadable = "This image could not be read. Try another one.";
+  try {
+    const prepared = await preparePicture(file, PROFILE_PICTURE_MAX_BYTES, kind);
+    if (!prepared.ok) return prepared.message;
+    const preview = await dataUrlOf(prepared.blob);
+    return preview ? { kind: "upload", blob: prepared.blob, preview } : unreadable;
+  } catch {
+    return unreadable;
+  }
+}
+
+function coverView(edit: SocialProfileEdit | null, cover: CoverChange | undefined) {
+  if (edit?.cover_url === undefined || (!edit.upload_available && !edit.cover_url)) return null;
+  const url = cover?.kind === "upload" ? cover.preview : cover ? null : edit.cover_url;
+  const removal: CoverChange | undefined = edit.cover_url ? { kind: "none" } : undefined;
+  return { url, removal };
+}
+
 export type ProfileEditDraft = Readonly<{ name: string | null; picture: PictureChange; cover?: CoverChange; callsign?: string; bio?: string }>;
 type ProfileEditSaveResult = string | Readonly<{ message: string; saved: SocialProfileEdit; failed: "photo" | "cover" }> | null;
 const noToken = async () => null;
@@ -83,12 +104,18 @@ function useInitialReadyNameFocus(open: boolean, initial: SocialProfileEdit | nu
   return nameInput;
 }
 
-function profileDraftChecks(edit: SocialProfileEdit | null, name: string, callsign: string, callsignInput: ReturnType<typeof useCallsignInput>) {
+function profileDraftChecks(edit: SocialProfileEdit | null, name: string, bio: string, callsign: string, callsignInput: ReturnType<typeof useCallsignInput>) {
   const check = nameCheck(name, edit?.callsign_editable ? undefined : callsign);
   const nameChanged = edit !== null && name.trim() !== (edit.display_name ?? "");
   const callsignChanged = edit?.callsign_editable === true && callsignInput.value !== (edit.callsign ?? callsign);
   const callsignReady = edit?.callsign_editable !== true || callsignInput.ready;
-  return { check, nameChanged, callsignChanged, callsignReady };
+  const bioLength = [...bio].length;
+  const badBio = bioLength > PROFILE_BIO_MAX;
+  const bioChanged = normalizeProfileBio(bio) !== (edit?.bio ?? "");
+  const bad = edit !== null && check.state === "bad";
+  const nameMessage = edit ? check.message : "";
+  const valid = edit !== null && !bad && !badBio && callsignReady;
+  return { nameChanged, callsignChanged, bioChanged, bioLength, badBio, bad, nameMessage, valid };
 }
 
 function profileTextDraft(edit: SocialProfileEdit | null) {
@@ -150,14 +177,10 @@ function useEditSheetViewControls({
   const nameInput = useInitialReadyNameFocus(open, initial);
 
   const ready = edit !== null;
-  const { check, nameChanged, callsignChanged, callsignReady } = profileDraftChecks(edit, name, callsign, callsignInput);
-  const bioLength = [...bio].length;
-  const badBio = bioLength > PROFILE_BIO_MAX;
-  const bioChanged = normalizeProfileBio(bio) !== (edit?.bio ?? "");
+  const { nameChanged, callsignChanged, bioChanged, bioLength, badBio, bad, nameMessage, valid } = profileDraftChecks(edit, name, bio, callsign, callsignInput);
   const changed = cover !== undefined || nameChanged || picture.kind !== "keep" || callsignChanged || bioChanged;
   const { preview, canUpload, canUseSource, canRemove } = pictureView(edit, picture, avatarUrl);
-  const bad = ready && check.state === "bad";
-  const canSave = ready && changed && !bad && !badBio && callsignReady && !saving && !preparing;
+  const canSave = valid && changed && !saving && !preparing;
 
   function resetDraft() {
     if (keepDraft.current) {
@@ -185,23 +208,12 @@ function useEditSheetViewControls({
     selection.current = id;
     setPreparing(true);
     setMessage(null);
-    try {
-      const prepared = await preparePicture(chosen, PROFILE_PICTURE_MAX_BYTES, kind);
-      if (id !== selection.current) return;
-      if (!prepared.ok) {
-        setMessage(diagnosticMessage(prepared.message, { code: "invalid_request" }));
-        return;
-      }
-      const preview = await dataUrlOf(prepared.blob);
-      if (id !== selection.current) return;
-      if (!preview) throw new Error("Unreadable image");
-      const stage = kind === "cover" ? setCover : setPicture;
-      stage({ kind: "upload", blob: prepared.blob, preview });
-    } catch {
-      if (id === selection.current) setMessage(diagnosticMessage("This image could not be read. Try another one.", { code: "invalid_request" }));
-    } finally {
-      if (id === selection.current) setPreparing(false);
-    }
+    const image = await stageImage(chosen, kind);
+    if (id !== selection.current) return;
+    setPreparing(false);
+    if (typeof image === "string") setMessage(diagnosticMessage(image, { code: "invalid_request" }));
+    else if (kind === "cover") setCover(image);
+    else setPicture(image);
   }
 
   function showFailure(error: NonNullable<ProfileEditSaveResult>) {
@@ -246,14 +258,15 @@ function useEditSheetViewControls({
 
   // The avatar is a label around the file field (the gate's `label.ep-av`): a press opens the picker, and so do Enter and Space.
   const picking = !ready || saving || preparing;
-  const coverEditor = edit?.cover_url !== undefined && (canUpload || edit.cover_url) ? {
-    url: cover?.kind === "upload" ? cover.preview : cover ? null : edit.cover_url,
+  const banner = coverView(edit, cover);
+  const coverEditor = banner ? {
+    url: banner.url,
     canUpload,
     disabled: picking,
     choose: (input: HTMLInputElement) => void choose(input, "cover"),
     remove: () => {
       setMessage(null);
-      setCover(edit.cover_url ? { kind: "none" } : undefined);
+      setCover(banner.removal);
     },
   } : null;
   const openPicker = (event: KeyboardEvent<HTMLLabelElement>) => {
@@ -262,7 +275,6 @@ function useEditSheetViewControls({
     if (!picking) event.currentTarget.querySelector("input")?.click();
   };
 
-  const nameMessage = ready ? check.message : "";
   return { open, callsign, loadError, onClose, resetDraft, name, bio, setProfileText, bioLength, badBio, setPicture, message, saving, nameInput, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, callsignEditable: edit?.callsign_editable === true };
 }
 
