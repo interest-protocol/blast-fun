@@ -119,6 +119,13 @@ async function changeCallsign(social: ModuleTransaction<"social">, accountId: st
   }
 }
 
+function editableBio(input: unknown): string | null {
+  const bioInput = socialInput(socialProfileEditRequestSchema.shape.bio, input);
+  const bio = bioInput === undefined ? null : normalizeProfileBio(bioInput);
+  if (bio && /[\p{Cc}\p{Cs}]/u.test(bio)) throw new SocialRouteError("invalid_request");
+  return bio;
+}
+
 function editableCallsign(value: unknown, account: SocialAccount): string | null {
   if (value === undefined) return null;
   const callsign = normalizeSocialCallsign(socialInput(z.string(), value, "invalid_callsign"));
@@ -200,9 +207,7 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
           throw new SocialRouteError("invalid_request");
         }
         const removeCover = socialInput(socialProfileEditRequestSchema.shape.cover, body.cover) === "none";
-        const bioInput = socialInput(socialProfileEditRequestSchema.shape.bio, body.bio);
-        const bio = bioInput === undefined ? null : normalizeProfileBio(bioInput);
-        if (bio && /[\p{Cc}\p{Cs}]/u.test(bio)) throw new SocialRouteError("invalid_request");
+        const bio = editableBio(body.bio);
         let name: string | null = null;
         if (body.display_name !== undefined) {
           name = editableDisplayName(body.display_name);
