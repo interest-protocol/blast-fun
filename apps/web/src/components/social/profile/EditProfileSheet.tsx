@@ -218,7 +218,7 @@ function useEditSheetViewControls({
     setSaving(true);
     setMessage(null);
     // Name, bio and photo choices show on the page at once; a new callsign or upload waits for the server.
-    const instant = !cover && !callsignChanged && picture.kind !== "upload" && onReopen !== undefined;
+    const instant = edit === initial && !cover && !callsignChanged && picture.kind !== "upload" && onReopen !== undefined;
     if (instant) {
       keepDraft.current = true;
       onClose();
@@ -370,7 +370,10 @@ export function EditProfileSheet({
   const isOpen = useRef(open);
   const pendingSave = useRef<AbortController | null>(null);
   const pendingRename = useRef<SocialProfileEdit | null>(null);
-  useEffect(() => () => pendingSave.current?.abort(), []);
+  useEffect(() => () => {
+    pendingRename.current = null;
+    pendingSave.current?.abort();
+  }, []);
 
   function closeEditor() {
     // Switching routes unmounts the editor. Keep the retry draft until the owner leaves.
@@ -395,7 +398,7 @@ export function EditProfileSheet({
     queries.fetchQuery({ ...profileEditQuery(api.getAccessToken), staleTime: 0 }).then(
       (body) => {
         if (!live) return;
-        if (body.callsign && body.callsign !== callsign) {
+        if (body.callsign && body.callsign !== (edit?.callsign ?? callsign)) {
           setEdit(null);
           setLoadError("Your account changed. Reopen your profile to edit it.");
           return;
@@ -454,7 +457,7 @@ export function EditProfileSheet({
     const owner = () => latest?.callsign ?? callsign;
     if (Object.keys(change).length > 0) {
       const saved = await saveProfileEdit(scoped, change, owner());
-      if (signal.aborted) return null;
+      if (signal.aborted) return "Save cancelled.";
       if (saved.status === "error") return diagnosticMessage("Your profile update could not be confirmed. Check your profile and try again.", saved);
       if (saved.status !== "ok") return editRefusalMessage(saved);
       latest = saved.body;
@@ -462,13 +465,13 @@ export function EditProfileSheet({
     // Refuse invalid profile details before committing a replacement photo.
     if (draft.picture.kind === "upload") {
       const uploaded = await uploadProfilePicture(scoped, draft.picture.blob, owner());
-      if (signal.aborted) return null;
+      if (signal.aborted) return "Save cancelled.";
       if (uploaded.status !== "ok") return failedImageSave(uploaded, latest, "photo");
       latest = uploaded.body;
     }
     if (draft.cover?.kind === "upload") {
       const uploaded = await uploadProfileCover(scoped, draft.cover.blob, owner());
-      if (signal.aborted) return null;
+      if (signal.aborted) return "Save cancelled.";
       if (uploaded.status !== "ok") return failedImageSave(uploaded, latest, "cover");
       latest = uploaded.body;
     }
