@@ -317,6 +317,7 @@ test("a curve graduating reaches everyone who bought it, once, by preference", {
       activity: [
         buy(1_001, ACCOUNTS.kai.wallet),
         buy(1_002, ACCOUNTS.nadia.wallet),
+        buy(1_002, ACCOUNTS.bob.wallet),
         buy(1_003, ACCOUNTS.bob.wallet),
       ],
     });
@@ -344,13 +345,11 @@ test("the routes page, count and mark read the caller's own live notifications o
   withDatabase(async ({ admin, routes, worker }) => {
     const w = worker();
     await w.runPass();
-    const miraBig = buy(1_001, ACCOUNTS.mira.wallet, { usd_value: "2000", quote_amount: "2000000000" });
+    const miraBig = buy(1_012, ACCOUNTS.mira.wallet, { coin_type: C2, usd_value: "2000", quote_amount: "2000000000" });
     // Kai and Bob both bought it, so the graduation reaches them both; only Kai follows Mira.
-    await seedChainRead(admin, { activity: [miraBig, buy(1_002, ACCOUNTS.kai.wallet), buy(1_003, ACCOUNTS.bob.wallet)] });
-    // A graduation the pool reader reaches late: it happened before these
-    // buys, so its row lands last and carries the highest id with the oldest
-    // event time. That is the order the read rule has to survive.
-    await seedGraduation(admin, C1, 1_010, NOW - 5 * HOUR);
+    await seedChainRead(admin, { activity: [miraBig, buy(998, ACCOUNTS.kai.wallet), buy(999, ACCOUNTS.bob.wallet)] });
+    // Meridian bonds before the Sable trade. Its buyer page is written later.
+    await seedGraduation(admin, C1, 1_010, NOW - 2 * HOUR + 10 * 60_000);
     await admin.query(
       "INSERT INTO social_whys (why_id, entry_id, author_account_id, text) VALUES ($1, $2, $3, 'Been using their app for months')",
       [uuid(0x77), `a:${activityId(miraBig)}`, ACCOUNTS.mira.id],
@@ -381,11 +380,11 @@ test("the routes page, count and mark read the caller's own live notifications o
     assert.deepEqual(page.items.map((item) => item.kind).sort(), ["follow", "graduated"]);
 
     const follow = page.items.find((item) => item.kind === "follow")!;
-    assert.equal(follow.title, "Mira bought $2,000 of Meridian");
+    assert.equal(follow.title, "Mira bought $2,000 of Sable");
     assert.equal(follow.sub, "“Been using their app for months”");
     assert.deepEqual(follow.actor, { callsign: "mirachen", display_name: "Mira Chen", avatar_url: null, verified: false });
-    assert.equal(follow.href, `/coin/${L1}`);
-    assert.deepEqual(follow.coin, { coin_key: L1, coin_type: C1, name: "Meridian", symbol: "MRDN", icon_url: "https://cdn.blast.fun/mrdn.png" });
+    assert.equal(follow.href, `/coin/${L2}`);
+    assert.deepEqual(follow.coin, { coin_key: L2, coin_type: C2, name: "Sable", symbol: "SABL", icon_url: "https://cdn.blast.fun/sabl.png" });
     assert.equal(follow.presale, null);
 
     const graduated = page.items.find((item) => item.kind === "graduated")!;

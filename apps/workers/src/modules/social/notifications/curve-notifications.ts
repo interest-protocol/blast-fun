@@ -102,7 +102,7 @@ const QUEUED = "ON CONFLICT (name) DO NOTHING";
 const GRADUATED_INSERT = `${ENQUEUE}
   SELECT DISTINCT ON (curve.pool_id) 'bonded:' || curve.pool_id,
     jsonb_build_object('kind', 'graduated', 'coin', dex.coin_type, 'launch', curve.pool_id,
-      'time', dex.created_at_ms, 'through', $3::bigint, 'checkpoint', dex.created_checkpoint, 'data', jsonb_build_object('venue', dex.venue))
+      'time', dex.created_at_ms, 'checkpoint', dex.created_checkpoint, 'data', jsonb_build_object('venue', dex.venue))
   FROM chain_read_v1.pools dex
   JOIN chain_read_v1.pools curve ON curve.coin_type = dex.coin_type AND curve.venue = 'blast_curve'
   WHERE dex.venue <> 'blast_curve' AND curve.lifecycle = 'migrated' AND ${LAUNCH_ID}
@@ -129,12 +129,13 @@ const NEAR_INSERT = `${ENQUEUE}
 
 // Walk the coin/time index in raw activity pages, including repeated buys.
 // Deduplicating all historical wallets before LIMIT would rescan the coin on every pass.
-const BUYER_PAGE = `SELECT b.timestamp_ms::text AS ts, b.activity_id, b.actor,
-    (b.kind = 'trade_buy' AND b.venue = 'blast_curve') AS bought
+// Keep a millisecond together. The next page starts strictly after it, so
+// even a busy checkpoint is read only once, without an unindexed tie sort.
+const BUYER_PAGE = `SELECT b.timestamp_ms::text AS ts, b.actor,
+    (b.checkpoint <= $2::bigint AND b.kind = 'trade_buy' AND b.venue = 'blast_curve') AS bought
   FROM chain_read_v1.activity b
-  WHERE b.coin_type = $1 AND b.checkpoint <= $2::bigint AND b.timestamp_ms BETWEEN $3::bigint AND $6::bigint
-    AND (b.timestamp_ms, b.activity_id) > ($3::bigint, $4::text)
-  ORDER BY b.timestamp_ms, b.activity_id LIMIT $5::int`;
+  WHERE b.coin_type = $1 AND b.timestamp_ms > $3::bigint AND b.timestamp_ms <= $4::bigint
+  ORDER BY b.timestamp_ms FETCH FIRST ($5::int) ROWS WITH TIES`;
 
 const BUYER_INSERT = `${INSERT}
   SELECT DISTINCT o.account_id, $2::text, $3::text, $4::text, NULL::uuid, NULL::text, $5::bigint, $6::jsonb
@@ -152,8 +153,8 @@ for (const statement of [TRADES, BATCH_END, FOLLOW_INSERT, GRADUATED_INSERT, NEA
 }
 
 type Milestone = Readonly<{
-  kind: "fill" | "graduated"; coin: string; launch: string; time: number; through?: number; checkpoint: number;
-  data: Record<string, unknown>; after?: { ts: string; id: string };
+  kind: "fill" | "graduated"; coin: string; launch: string; time: number; checkpoint: number;
+  data: Record<string, unknown>; after?: string;
 }>;
 
 async function deliverMilestone(tx: ModuleTransaction<"social">, batchSize: number): Promise<number> {
@@ -166,14 +167,14 @@ async function deliverMilestone(tx: ModuleTransaction<"social">, batchSize: numb
   if (!job) return 0;
   const event = job.value;
   const key = event.kind === "fill" ? "bonding" : "graduated";
-  const page = await tx.read<{ actor: string; bought: boolean; ts: string; activity_id: string }>(BUYER_PAGE, [
-    event.coin, event.checkpoint, event.after?.ts ?? "0", event.after?.id ?? "", batchSize, event.through ?? event.time,
+  const page = await tx.read<{ actor: string; bought: boolean; ts: string }>(BUYER_PAGE, [
+    event.coin, event.checkpoint, event.after ?? "-1", event.time, batchSize,
   ]);
   const result = await tx.write("social_notifications", BUYER_INSERT, [
     page.rows.filter((row) => row.bought).map((row) => row.actor), event.kind, `${key}:${event.launch}`, event.launch, event.time, JSON.stringify(event.data),
   ]);
   const last = page.rows.at(-1);
-  const next = last && page.rows.length === batchSize ? { ...event, after: { ts: last.ts, id: last.activity_id } } : { done: true };
+  const next = last && page.rows.length >= batchSize ? { ...event, after: last.ts } : { done: true };
   await writeStepCursor(tx, job.name, next);
   return written(result);
 }
@@ -212,7 +213,7 @@ async function graduationStep(tx: ModuleTransaction<"social">, name: string, bou
     return {};
   }
   const end = Math.min(bounds.checkpoint, cursor.c + 10_000);
-  await tx.write("social_worker_state", GRADUATED_INSERT, [cursor.c, end, bounds.timestampMs]);
+  await tx.write("social_worker_state", GRADUATED_INSERT, [cursor.c, end]);
   await writeStepCursor(tx, name, { c: end });
   return {};
 }
