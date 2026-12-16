@@ -66,6 +66,34 @@ test("desktop: reaching the end of Launches loads more coins", async (t) => {
   await assertEventually(async () => (await rows.count()) >= before + 4, "four more coins in New");
 });
 
+test("desktop: Launches reserves three columns from the first visible frame on reload", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop" });
+  await row("MOON").waitFor();
+  await page.addInitScript(() => {
+    const widths: number[] = [];
+    Reflect.set(window, "__laneWidths", widths);
+    function sample() {
+      const first = document.querySelector(".lane-col")?.getBoundingClientRect();
+      if (first?.width) widths.push(first.width);
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await row("MOON").waitFor();
+  // Stacked lanes are visible too. Wait for the actual desktop grid before
+  // comparing every frame, including any painted before the CSS arrived.
+  await page.waitForFunction(() => {
+    const boxes = Array.from(document.querySelectorAll(".lane-col"), lane => lane.getBoundingClientRect());
+    return boxes.length === 3 && boxes.every((box, i) => box.width > 0 && box.top === boxes[0]!.top
+      && (i === 0 || box.left >= boxes[i - 1]!.right)) && Reflect.get(window, "__laneWidths").length > 0;
+  });
+  const widths: number[] = await page.evaluate(() => Reflect.get(window, "__laneWidths"));
+  const settled = await page.locator(".lane-col").first().evaluate((element) => element.getBoundingClientRect().width);
+  // A classic scrollbar can take a few pixels from each third.
+  assert.ok(widths.every(width => Math.abs(width - settled) <= 8), `New changed width on reload: ${widths} → ${settled}`);
+});
+
 test("desktop: Launches keeps readable lanes from compact windows to ultrawide", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true, theme: "light" });
   await row("MOON").waitFor();
