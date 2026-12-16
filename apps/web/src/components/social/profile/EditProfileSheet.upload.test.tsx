@@ -434,7 +434,7 @@ test("a confirmed rename defers navigation through a failed cover upload and ret
   fixture.coverFailure = "refused";
   await clickSave();
   assert.equal(fixture.current.callsign, "new_pilot");
-  assert.deepEqual(fixture.published, []);
+  assert.equal(fixture.published.length, 0);
   assert.equal(fixture.closes, 0);
   fixture.coverFailure = "none";
   await clickSave();
