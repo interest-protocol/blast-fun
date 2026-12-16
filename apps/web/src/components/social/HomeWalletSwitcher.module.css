@@ -18,7 +18,7 @@
 /* The menu: Home's kit menu (BlastMenu `surface="kit"`), account identity, wallets and their separate tools. */
 :global([data-blast-ui]) .picker.picker {
   inline-size: min(20rem, calc(100vw - 1rem));
-  padding: .25rem;
+  padding: .5rem;
   max-block-size: var(--available-height, calc(100dvh - 1rem));
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -80,7 +80,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 2.75rem;
   align-items: center;
-  min-block-size: 3.75rem;
+  min-block-size: 3.25rem;
 }
 .slotted { grid-template-columns: minmax(0, 1fr) 2.75rem 2.75rem; }
 .row > .copy { grid-column: 2; }
@@ -88,16 +88,19 @@
 
 :global([data-blast-ui]) .picker .choice.choice {
   align-self: stretch;
-  min-block-size: 3.75rem;
+  min-block-size: 3.25rem;
   min-inline-size: 0;
-  padding: .375rem .5rem;
+  padding: .25rem .5rem;
   gap: .5rem;
   color: var(--ink);
   transition: background-color var(--t1) var(--ease-std);
 }
-:global([data-blast-ui]) .picker .choice:not([data-disabled]):is([data-highlighted], :focus-visible, :active) {
-  background: var(--track);
+/* Opening the sheet auto-focuses the first row. Only paint an intentional interaction. */
+@media (hover: hover) and (pointer: fine) {
+  :global([data-blast-ui]) .picker .choice:not([data-disabled]):hover { background: var(--track); }
 }
+:global(html[data-blast-input="keyboard"] [data-blast-ui]) .picker .choice[data-highlighted],
+:global([data-blast-ui]) .picker .choice:not([data-disabled]):active { background: var(--track); }
 .circle {
   display: grid;
   place-items: center;
@@ -139,7 +142,7 @@
 @media (hover: hover) and (pointer: fine) {
   :global([data-blast-ui]) .picker .tool:not([data-disabled]):hover { background: rgba(var(--c-fg-rgb, 255, 255, 255), .09); color: var(--ink); }
 }
-:global([data-blast-ui]) .picker .tool:not([data-disabled]):is([data-highlighted], :focus-visible) { background: rgba(var(--c-fg-rgb, 255, 255, 255), .09); color: var(--ink); }
+:global(html[data-blast-input="keyboard"] [data-blast-ui]) .picker .tool:not([data-disabled])[data-highlighted] { background: rgba(var(--c-fg-rgb, 255, 255, 255), .09); color: var(--ink); }
 :global([data-blast-ui]) .picker .tool:not([data-disabled]):active { background: rgba(var(--c-fg-rgb, 255, 255, 255), .12); transform: scale(.92); }
 /* Matches the hover and focus rules' weight and comes after them: the check stays green under the pointer. */
 :global([data-blast-ui]) .picker .tool.tool[data-copied] { color: var(--up); }
@@ -147,8 +150,8 @@
 :global([data-blast-ui]) .picker .tool > :is(svg, span) { flex: none; inline-size: 1rem; block-size: 1rem; color: currentColor; }
 .tool > span > span { transition-duration: .15s; }
 
-/* Link a Sui wallet, under a hairline centred in a 9px gap. */
-.actionRule { block-size: 1px; margin: .25rem .5rem; background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
+/* Match the space above and below the choices. */
+.actionRule { block-size: 1px; margin: .5rem 0; background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
 :global([data-blast-ui]) .picker .action.action {
   block-size: 2.75rem;
   min-block-size: 0;

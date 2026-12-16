@@ -5,7 +5,7 @@ import type { Menu } from "@base-ui/react/menu";
 import { useQuery } from "@tanstack/react-query";
 import { getWallets } from "@wallet-standard/app";
 import clsx from "clsx";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 
 import { rotateSession } from "#web/lib/browser-session.ts";
@@ -20,6 +20,7 @@ import {
   BlastMenuTrigger,
   BlastMenuRadioGroup,
   BlastMenuRadioItem,
+  BlastMenuRadioItemIndicator,
   BlastSubmenu,
 } from "#web/components/blast-ui/BlastMenu.tsx";
 import { CopyGlyph, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
@@ -147,6 +148,7 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   const privy = usePrivySession();
   const privyAvailable = usePrivySessionMounted();
   const phone = usePhoneLayout();
+  const identityId = useId();
   const menu = useRef<Menu.Root.Actions>(null);
   const { account, linkedSession } = useSocialAccount();
   const client = useAppQueryClient();
@@ -159,20 +161,28 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
 
   if (!wallet.available) return null;
 
-  const { name, label, description, ariaLabel, title } = walletTriggerText({ active, activeWallet, user: privy.user, phone });
+  const handle = active === "privy" ? linkedXHandle(signInMethodName(privy.user), account) : null;
+  const { name, label, description, ariaLabel, title } = walletTriggerText({
+    active, activeWallet: activeWallet && handle ? { ...activeWallet, label: "@" + handle } : activeWallet, user: privy.user, phone,
+  });
 
   return (
     <BlastMenu actionsRef={menu} anchored={!phone} className={walletStyles.picker}
-      label="Wallets" placement={accountMenuPlacement} surface="kit" trigger={
+      label="Wallets" describedBy={account?.callsign ? identityId : undefined} placement={accountMenuPlacement} surface="kit" trigger={
         <BlastMenuTrigger data-header-wallet="" aria-label={ariaLabel}
           aria-description={description} className={walletStyles.trigger} title={title}
           render={<DisclosureButton leadingIcon={<ProviderMark name={name} />} size="chip">
             <span className={walletStyles.label}>{label}</span>
           </DisclosureButton>} />
       }>
+      {account && <AccountIdentity id={identityId} viewer={shellViewerOf(account)} />}
       <AccountChoices active={active} closeMenu={() => menu.current?.close()} home privyAvailable={privyAvailable} walletScope={walletScope} />
     </BlastMenu>
   );
+}
+
+function linkedXHandle(provider: string, account: ReturnType<typeof useSocialAccount>["account"]) {
+  return provider === "X" && account?.verified ? account.x_handle : null;
 }
 
 const providerMarks: Readonly<Record<string, React.ReactNode>> = {
@@ -485,11 +495,10 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   const provider = signInMethodName(privy.user);
   const choices = (
     <>
-      {home && account && <AccountIdentity viewer={shellViewerOf(account)} />}
       <BlastMenuRadioGroup value={activeValue}>
         {(active === "privy" || canUsePrivy) && (
           <AccountRow value="privy" name={provider} address={privyAddress} receiveAddress={receiveAddress}
-            xHandle={provider === "X" && account?.verified ? account.x_handle : null} {...rowProps} />
+            xHandle={linkedXHandle(provider, account)} {...rowProps} />
         )}
         {outside.map(({ address, kind, app }) => {
           const value = walletValue(address);
@@ -568,11 +577,10 @@ export function AccountRow({ value, name, address, receiveAddress = address, xHa
     value, name, address, receiveAddress, label, pending, switching: pendingValue === value, onChoose,
     intent: { onFocus: intent, onBlur: cancelIntent, onPointerEnter: e => { if (e.pointerType !== "touch") intent(); }, onPointerLeave: cancelIntent },
   };
-  const row = <WalletPick {...pick} home={home} />;
-  if (!home) return row;
+  if (!home) return <ShellAccountPick {...pick} />;
   return (
     <div className={clsx(walletStyles.row, disconnectSlot && walletStyles.slotted)}>
-      {row}
+      <HomeWalletPick {...pick} />
       {receiveAddress ? <CopyWalletAddress address={receiveAddress} name={label} /> : null}
       {onDisconnect && !disconnectHidden ? (
         <BlastMenuItem aria-label={`Disconnect ${label}`} className={clsx(kitSlots.menuItem, walletStyles.tool, walletStyles.disconnect)} closeOnClick={false}
@@ -610,13 +618,37 @@ function WalletChoice({ name, label, receiveAddress, switching }: Pick<PickProps
   );
 }
 
-function WalletPick({ home, ...props }: PickProps & Readonly<{ home: boolean }>) {
+function HomeWalletPick(props: PickProps) {
   const { value, address, receiveAddress, pending, onChoose, intent } = props;
-  const classes = home ? clsx(kitSlots.menuItem, walletStyles.choice) : clsx(styles.mitem, styles.accountChoice);
   return (
-    <BlastMenuRadioItem {...intent} className={classes} closeOnClick={false} disabled={pending}
+    <BlastMenuRadioItem {...intent} className={clsx(kitSlots.menuItem, walletStyles.choice)} closeOnClick={false} disabled={pending}
       onClick={() => onChoose(value, address ?? undefined)} title={receiveAddress ?? undefined} value={value}>
       <WalletChoice {...props} />
+    </BlastMenuRadioItem>
+  );
+}
+
+/** The V1 account submenu's pick: name over address, with a check on the account you are on. */
+function ShellAccountPick({ value, name, address, label, pending, switching, onChoose, intent }: PickProps) {
+  return (
+    <BlastMenuRadioItem {...intent} className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending}
+      onClick={() => onChoose(value, address ?? undefined)} title={address ?? undefined} value={value}>
+      <span className={styles.mtext}>
+        <b><span className="nm">{label}</span></b>
+        {address && (
+          <span className={styles.accountMenuDetails}>
+            {name !== label && <span className="nm">{name} ·</span>}
+            <span>{shortAddress(address)}</span>
+          </span>
+        )}
+      </span>
+      <span className={styles.accountChoiceStatus}>
+        {switching ? (
+          <LoadingIndicator label={`Switching to ${label}`} />
+        ) : (
+          <BlastMenuRadioItemIndicator aria-hidden="true"><CheckIcon /></BlastMenuRadioItemIndicator>
+        )}
+      </span>
     </BlastMenuRadioItem>
   );
 }

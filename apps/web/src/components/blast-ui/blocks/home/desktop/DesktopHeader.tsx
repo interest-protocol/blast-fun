@@ -207,8 +207,8 @@ function AccountMenu({
         >
           <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>
         </KitMenuTrigger>
-        <KitMenuPopup aria-label="Account" className={kitSlots.accountMenu} id={id}>
-          <AccountIdentity viewer={account.viewer} />
+        <KitMenuPopup aria-label="Account" aria-describedby={account.viewer?.callsign ? id + "-viewer" : undefined} className={kitSlots.accountMenu} id={id}>
+          <AccountIdentity id={id + "-viewer"} viewer={account.viewer} />
           {account.menu.map((item) => (
             <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>
           ))}

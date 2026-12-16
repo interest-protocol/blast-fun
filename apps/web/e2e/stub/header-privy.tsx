@@ -18,10 +18,11 @@ const signedOut: PrivyRuntime = {
 export default function HeaderPrivyFixture({ start }: PrivySessionRuntimeProps) {
   useEffect(() => {
     const alternate = document.cookie.split("; ").includes(`${ALTERNATE_COOKIE}=1`);
+    const missingSigner = document.cookie.split("; ").includes("blast_e2e_missing_signer=1");
     const user = {
       id: "did:privy:e2eheaderalternate",
-      twitter: { username: "fixture_x" },
-      linkedAccounts: document.cookie.includes("blast_e2e_missing_signer=1") ? [] : [{
+      twitter: missingSigner ? { username: "fixture_x" } : undefined,
+      linkedAccounts: missingSigner ? [] : [{
         type: "wallet", address: ALTERNATE_ADDRESS, chainType: "sui", connectorType: "embedded",
         walletClientType: "privy", imported: false, id: "local", recoveryMethod: "privy-v2",
       }],

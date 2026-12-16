@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { ShellViewer } from "../../../shell-viewer.ts";
 import { JSDOM } from "jsdom";
 
 // The menu portals into the Blast UI root (`usePortalContainer`), as in the app.
@@ -17,7 +18,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PhoneProfileMenu } = await import("./PhoneProfileMenu.tsx");
 
-async function open(props: Readonly<{ profileHref?: string; unread?: boolean; notificationsHref?: string; onSignIn?: () => void }>) {
+async function open(props: Readonly<{ viewer?: ShellViewer; profileHref?: string; unread?: boolean; notificationsHref?: string; onSignIn?: () => void }>) {
   const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
   const root = createRoot(mount);
   await act(async () => root.render(<PhoneProfileMenu notificationsHref="/notifications" onQuickBuySettings={() => undefined} open profileHref="/@kai" {...props} />));
@@ -100,4 +101,22 @@ test("switching to Settings from Claims keeps one Back step to the overview", as
   showProfileSection("");
   await back;
   assert.equal(window.location.href, "https://blast.test/@kai");
+});
+
+test("the bottom menu describes the signed-in viewer once and hides it on sign-out", async () => {
+  const viewer = { accountId: "kai", callsign: "kai", displayName: "Kai Moreno", avatarUrl: null, verified: true };
+  for (const displayName of ["   ", "kai", "@kai", "Kai Moreno"]) {
+    const { menu, root } = await open({ viewer: { ...viewer, displayName } });
+    const id = menu.getAttribute("aria-describedby");
+    assert.ok(id);
+    const identity = window.document.getElementById(id);
+    assert.ok(identity && menu.contains(identity));
+    assert.equal(identity.querySelector("strong")?.textContent, displayName === viewer.displayName ? displayName : "@kai");
+    assert.equal(identity.textContent?.split("@kai").length, 2);
+    await act(async () => root.unmount());
+  }
+  const guest = await open({ viewer, onSignIn: () => undefined });
+  assert.equal(guest.menu.getAttribute("aria-describedby"), null);
+  assert.doesNotMatch(guest.menu.textContent ?? "", /@kai/);
+  await act(async () => guest.root.unmount());
 });

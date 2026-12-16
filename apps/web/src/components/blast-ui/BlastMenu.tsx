@@ -145,6 +145,7 @@ export function BlastMenu<Payload>({
   trigger,
   anchored = false,
   label,
+  describedBy,
   id,
   className,
   placement,
@@ -162,6 +163,7 @@ export function BlastMenu<Payload>({
   anchored?: boolean;
   /** The menu's accessible name (`aria-label`). */
   label: string;
+  describedBy?: string;
   id?: string;
   /** The menu box's classes. */
   className: string;
@@ -227,6 +229,7 @@ export function BlastMenu<Payload>({
               >
                 <Menu.Popup
                   aria-label={label}
+                  aria-describedby={describedBy}
                   // The menu is named by its label, not by its trigger.
                   aria-labelledby={undefined}
                   className={clsx("k-glass-thick", surface === "kit" && menuStyles.kit, className, menuStyles.popup)}

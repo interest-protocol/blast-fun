@@ -25,6 +25,15 @@ type Frame = {
   content: number;
 };
 
+async function assertMenuIdentity(menu: Locator, callsign: string) {
+  await menu.getByText("@" + callsign, { exact: true }).waitFor();
+  const id = await menu.getAttribute("aria-describedby");
+  assert.ok(id);
+  assert.ok((await menu.locator(`[id="${id}"]`).innerText()).includes("@" + callsign));
+  await menu.getByText(VIEWER.displayName, { exact: true }).waitFor();
+  await menu.locator(`img[src="${HEADER_AVATAR}"]`).waitFor();
+}
+
 function recordHeader() {
   const frames: Frame[] = [];
   Object.defineProperty(window, "__headerFrames", { configurable: true, value: frames });
@@ -692,9 +701,7 @@ for (const frame of ["desktop", "phone"] as const) {
           assertStable(await framesOf(page), initial, { signedInReload: true });
         }
         await profile.click();
-        await page.getByRole("menu").getByText("@" + callsign, { exact: true }).waitFor();
-        await page.getByRole("menu").getByText(VIEWER.displayName, { exact: true }).waitFor();
-        await page.getByRole("menu").locator(`img[src="${HEADER_AVATAR}"]`).waitFor();
+        await assertMenuIdentity(page.getByRole("menu"), callsign);
         await page.locator(`a[href="/@${callsign}"]:visible`).first().waitFor();
         await page.keyboard.press("Escape");
       }
@@ -949,9 +956,8 @@ for (const frame of ["desktop", "phone"] as const) {
     const trigger = page.locator("button[data-header-wallet]:visible");
     await trigger.click();
     const menu = page.getByRole("menu", { name: "Wallets" });
-    await menu.getByText("@" + owner.callsign, { exact: true }).waitFor();
-    await menu.getByText(owner.display_name, { exact: true }).waitFor();
-    await menu.locator(`img[src="${HEADER_AVATAR}"]`).waitFor();
+    await assertMenuIdentity(menu, owner.callsign);
+    assert.doesNotMatch(await menu.innerText(), /fixture_x/);
     const x = menu.getByRole("menuitemradio").filter({ hasText: "@pilot_x" });
     await x.getByText(shortAddress(ALTERNATE_ADDRESS), { exact: true }).waitFor();
     assert.equal(await x.getAttribute("aria-checked"), "false");
@@ -961,6 +967,13 @@ for (const frame of ["desktop", "phone"] as const) {
     await menu.getByRole("menuitem", { name: "Copied" }).waitFor();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), ALTERNATE_ADDRESS);
     assert.equal(await active.getAttribute("title"), wallet.address);
+    // A copyable address does not authorize a switch after the account changes.
+    await page.route("**/api/social/me", route => route.fulfill({ json: {
+      account: { ...owner, account_id: "00000000-0000-4000-8000-000000000022" },
+    } }));
+    await x.click();
+    await page.getByText(/Could not switch accounts/).first().waitFor();
+    await trigger.and(page.locator(`[title="${wallet.address}"]`)).waitFor();
     assert.equal(wallet.requests().length, 0);
   });
 }

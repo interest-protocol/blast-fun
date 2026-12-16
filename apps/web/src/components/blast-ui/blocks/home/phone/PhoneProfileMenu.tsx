@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import clsx from "clsx";
 import { Menu } from "@base-ui/react/menu";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
@@ -47,6 +47,7 @@ export type PhoneProfileMenuProps = Readonly<{
 /** Keep sound available to guests without exposing private profile links. */
 export function PhoneProfileMenu({ viewer, profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
   const root = usePortalContainer();
+  const identityId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [soundOpen, setSoundOpen] = useState(false);
   const blocked = pending || switchingWallet;
@@ -63,8 +64,8 @@ export function PhoneProfileMenu({ viewer, profileHref, notificationsHref, unrea
       <Menu.Portal container={container ?? root} ref={focusModal}>
         <Menu.Backdrop className={clsx("m-pm-scrim", scrimStyles.menuScrim)} />
         <Menu.Positioner className={styles.place}>
-          <Menu.Popup aria-label="Profile menu" className="k-glass-thick is-solid m-pm" data-kit="">
-            {!onSignIn && <AccountIdentity viewer={viewer} />}
+          <Menu.Popup aria-label="Profile menu" aria-describedby={!onSignIn && viewer?.callsign ? identityId : undefined} className="k-glass-thick is-solid m-pm" data-kit="">
+            {!onSignIn && <AccountIdentity id={identityId} viewer={viewer} />}
             {onSignIn ? (
               <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onSignIn}>
                 <PersonGlyph size={20} />

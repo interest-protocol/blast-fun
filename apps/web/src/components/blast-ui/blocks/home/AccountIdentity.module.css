@@ -4,7 +4,7 @@
   align-items: center;
   gap: .75rem;
   padding: .5rem .625rem .75rem;
-  margin-block-end: .25rem;
+  margin-block-end: .5rem;
   border-block-end: 1px solid var(--hair-2);
   text-align: start;
 }
