@@ -1,7 +1,7 @@
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
 import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
 
 import type { Pool } from "pg";
@@ -1380,6 +1380,10 @@ test("history pages equal-time events across linked wallets without leaking anot
       { ...tradeRow("buy", TRADED, "1000000000", "100"), actor: W.kai, tx_sender: W.kai, timestamp_ms: NOW - 2000 },
     ] });
     await admin.query(advanceWatermark(ledgerCheckpoint));
+    // A gross fee on the last row of the previous revision must never precede a corrected purchase.
+    const oldScope = createHash("sha256").update([W.kai, KAI_SECOND_WALLET].sort().join(",")).digest("hex").slice(0, 32);
+    const stale = "?before=" + encodeURIComponent(oldScope + first.next.slice(32));
+    await refused(await getHistory({ authorization: KAI }, stale), 400, "invalid_parameter");
     const cursor = "?before=" + encodeURIComponent(first.next);
     const last = await read(cursor);
     assert.equal(last.events.length, 2);
