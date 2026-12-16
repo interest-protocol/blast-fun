@@ -5,6 +5,7 @@ import {
   SOCIAL_PROFILE_ROUTE,
   isProfileCallsign,
   profileBioRequested,
+  profileCoverRequested,
 } from "@blast/core/modules/social/contracts/profiles.ts";
 import {
   SOCIAL_ME_PRESALES_ROUTE,
@@ -142,8 +143,9 @@ export function createSocialProfileRoutes(dependencies: SocialProfileRouteDepend
     profile: Object.freeze({
       GET: kit.route(spec(SOCIAL_PROFILE_ROUTE), async (context) => {
         const callsign = profileCallsignParameter(context.request, "");
+        const includeCover = profileCoverRequested(context.request);
         const includeBio = profileBioRequested(context.request);
-        const profile = await timed("social.profile", () => publicRead(context, callsign, (db) => readProfile(db, callsign, includeBio)),
+        const profile = await timed("social.profile", () => publicRead(context, callsign, (db) => readProfile(db, callsign, includeBio, includeCover)),
           { part: "identity" }, { sampleRate: 0.1 });
         return context.json(profile);
       }),

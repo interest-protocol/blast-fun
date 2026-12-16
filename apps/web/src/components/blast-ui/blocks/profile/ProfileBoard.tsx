@@ -12,6 +12,7 @@ import { GearIcon, MailIcon } from "./identity-actions.tsx";
 import { RouteLink as Link } from "../../NavigationLink.tsx";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
+import { ProfileCover } from "./ProfileCover.tsx";
 import { useBefore } from "../home/use-before.ts";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { Tile } from "../../kit/Tile.tsx";
@@ -63,10 +64,11 @@ export function ProfileMenu({ callsign, current, onOpen, warm }: Readonly<{
   );
 }
 
-/** The shared Profile cover, identity, account menu and active section. */
-export function ProfileBoard({ identity, children, label, busy = false }: Readonly<{
+/** The shared Profile identity, account menu and active section. */
+export function ProfileBoard({ identity, coverUrl, children, label, busy = false }: Readonly<{
   children: ReactNode;
   identity: ReactNode;
+  coverUrl?: string | null;
   label: string;
   /** The page is still resolving who is reading: its shapes are in place, its figures are not. */
   busy?: boolean;
@@ -74,7 +76,7 @@ export function ProfileBoard({ identity, children, label, busy = false }: Readon
   return (
     <div className={styles.kit} data-kit="" data-profile-board="">
       <article inert={busy || undefined} aria-busy={busy || undefined} aria-label={label} className={styles.wrap} onFocusCapture={revealFocus}>
-        <div className={styles.cover} aria-hidden="true" />
+        {coverUrl ? <ProfileCover key={coverUrl} url={coverUrl} /> : null}
         {identity}
         <div className={styles.content}>{children}</div>
       </article>

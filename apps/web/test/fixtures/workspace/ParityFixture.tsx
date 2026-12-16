@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppShell } from "../../../src/components/blast-ui/AppShell.tsx";
 import type { PortfolioSummaryState } from "../../../src/components/blast-ui/portfolio.ts";
+import { EditSheetView } from "#web/components/social/profile/EditProfileSheet.tsx";
 import { ProfileSkeleton } from "#web/app/(app)/(social)/crew/_profile/ProfileSkeleton.tsx";
 import { ProfileScreen } from "#web/app/(app)/(social)/crew/_profile/ProfileScreen.tsx";
 import { ConnectionRowsLoading } from "../../../src/components/social/profile/ConnectionsLoading.tsx";
@@ -266,11 +267,22 @@ function profileWallet(variant: string) {
  */
 function ProfileSurface({ surface, variant }: Readonly<{ surface: string; variant: string }>) {
   const own = surface === "own-profile";
+  const [editing, setEditing] = useState(false);
+  const [cover, setCover] = useState<string | null>(null);
+  const editor = <EditSheetView
+    open={editing} callsign="kaimoreno" onClose={() => setEditing(false)}
+    initial={{ display_name: "Kai Moreno", avatar_url: null, cover_url: cover, picture: "none", source_avatar_url: null, upload_available: true }}
+    onSave={async (draft) => {
+      if (draft.cover) setCover(draft.cover.kind === "upload" ? draft.cover.preview : null);
+      return null;
+    }}
+  />;
   const period = useFixturePeriod();
   const profile = {
     callsign: "kaimoreno",
     display_name: "Kai Moreno",
     bio: "Building Blast. Long everything that trades.",
+    cover_url: cover,
     avatar_url: null,
     x_handle: "kai_x",
     verified: true,
@@ -304,7 +316,8 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
       publicPortfolio: own ? { status: "none" } : { status: "ready", value: portfolio },
     }}
     nowMs={NOW}
-    onEdit={noop}
+    onEdit={() => setEditing(true)}
+    sheet={editor}
     onShare={noop}
     profile={profile}
   /></SignedIn>;

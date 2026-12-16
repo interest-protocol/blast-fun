@@ -22,7 +22,16 @@ const PREVIEW = "data:image/webp;base64,Zml4dHVyZQ==";
 const EDIT: SocialProfileEdit = { display_name: "Kai Moreno", picture: "upload", avatar_url: OLD_PHOTO, source_avatar_url: null, upload_available: true };
 const PROFILE = "/api/social/me/profile";
 const PICTURE = `${PROFILE}/picture`;
+const COVER = PROFILE + "/cover";
+const NEW_COVER = "https://media.blast.fun/social-covers/new.webp";
 type Failure = "none" | "refused" | "network" | "committed_lost" | "committed_unusable";
+
+function applyWrite(path: string, current: SocialProfileEdit, body: RequestInit["body"]) {
+  if (path === COVER) return { ...current, cover_url: NEW_COVER };
+  if (path === PICTURE) return { ...current, avatar_url: NEW_PHOTO };
+  const { cover, ...update } = JSON.parse(String(body));
+  return { ...current, ...update, ...(cover === "none" ? { cover_url: null } : {}) };
+}
 
 /** Real editor/query/client orchestration; only HTTP and browser image primitives are simulated. */
 async function mount(t: TestContext, { initialOpen = true, autoClose = false, profile = EDIT } = {}) {
@@ -30,8 +39,10 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, pr
     current: profile,
     readFailure: false,
     nameFailure: "none" as Failure,
+    coverFailure: "none" as Failure,
     imageFailure: "none" as Failure,
     writes: [] as string[],
+    owners: [] as (string | null)[],
     published: [] as SocialProfileEdit[],
     closes: 0,
   };
@@ -44,12 +55,11 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, pr
       return Response.json(fixture.current);
     }
     fixture.writes.push(path);
-    const failure = path === PICTURE ? fixture.imageFailure : fixture.nameFailure;
+    fixture.owners.push(new URL(String(input), "http://localhost").searchParams.get("owner"));
+    const failure = path === COVER ? fixture.coverFailure : path === PICTURE ? fixture.imageFailure : fixture.nameFailure;
     if (failure === "network") throw new TypeError("fixture connection lost");
-    if (failure === "refused") return Response.json({ error: { code: path === PICTURE ? "picture_upload_unavailable" : "blocked_term" } }, { status: 422 });
-    fixture.current = path === PICTURE
-      ? { ...fixture.current, avatar_url: NEW_PHOTO }
-      : { ...fixture.current, ...JSON.parse(String(init.body)) };
+    if (failure === "refused") return Response.json({ error: { code: path === PICTURE || path === COVER ? "picture_upload_unavailable" : "blocked_term" } }, { status: 422 });
+    fixture.current = applyWrite(path, fixture.current, init.body);
     if (failure === "committed_lost") throw new TypeError("fixture response lost after commit");
     if (failure === "committed_unusable") return Response.json({ incomplete: true });
     return Response.json(fixture.current);
@@ -363,4 +373,72 @@ test("saving a callsign with reduced motion returns focus and reopens with the a
   await act(async () => motion.finishAll());
   assert.equal(sheet().querySelector<HTMLInputElement>("#blast-callsign")!.value, "new_pilot");
   assert.deepEqual(fixture.writes, [PROFILE]);
+});
+
+async function stageCover() {
+  const file = sheet().querySelectorAll<HTMLInputElement>('input[type="file"]')[1]!;
+  await act(async () => {
+    Object.defineProperty(file, "files", { value: [new window.File(["fixture"], "wide.png", { type: "image/png" })], configurable: true });
+    file.dispatchEvent(testEvent("change", { bubbles: true }));
+  });
+  assert.match(sheet().textContent!, /Replace cover/);
+}
+
+test("a cover stays local until Save and removing it keeps the avatar", async (t) => {
+  const { fixture, render } = await mount(t, { profile: { ...EDIT, cover_url: null } });
+  assert.match(sheet().textContent!, /Add cover/);
+  await stageCover();
+  assert.deepEqual(fixture.writes, []);
+  await render(false);
+  await render(true);
+  assert.match(sheet().textContent!, /Add cover/);
+  await stageCover();
+  await clickSave();
+  assert.deepEqual(fixture.writes, [COVER]);
+  assert.equal(fixture.published.at(-1)?.cover_url, NEW_COVER);
+  await render(false);
+  await render(true);
+  await act(async () => sheet().querySelector<HTMLButtonElement>('[aria-label="Remove cover"]')!.click());
+  await clickSave();
+  assert.deepEqual(fixture.writes, [COVER, PROFILE]);
+  assert.equal(fixture.published.at(-1)?.cover_url, null);
+  assert.equal(fixture.current.avatar_url, OLD_PHOTO);
+});
+
+test("retrying a failed replacement only resends the cover after an acknowledged avatar", async (t) => {
+  const { fixture } = await mount(t, { profile: { ...EDIT, cover_url: OLD_PHOTO } });
+  await stageChanges();
+  await stageCover();
+  fixture.coverFailure = "refused";
+  await clickSave();
+  assert.deepEqual(fixture.writes, [PROFILE, PICTURE, COVER]);
+  assert.equal(fixture.published.at(-1)?.avatar_url, NEW_PHOTO);
+  assert.equal(fixture.published.at(-1)?.cover_url, OLD_PHOTO);
+  assert.match(sheet().textContent!, /your cover was not saved/);
+  fixture.coverFailure = "none";
+  await clickSave();
+  assert.deepEqual(fixture.writes, [PROFILE, PICTURE, COVER, COVER]);
+  assert.equal(fixture.published.at(-1)?.cover_url, NEW_COVER);
+});
+
+test("a confirmed rename defers navigation through a failed cover upload and retry targets the new name", async (t) => {
+  const { fixture } = await mount(t, { profile: { ...EDIT, callsign: "kaimoreno", callsign_editable: true, cover_url: null } });
+  const callsign = sheet().querySelector<HTMLInputElement>("#blast-callsign")!;
+  callsign.type = "text";
+  await act(async () => {
+    setInputValue(callsign, "new_pilot");
+    callsign.dispatchEvent(testEvent("input", { bubbles: true }));
+  });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 460)));
+  await stageCover();
+  fixture.coverFailure = "refused";
+  await clickSave();
+  assert.equal(fixture.current.callsign, "new_pilot");
+  assert.equal(fixture.published.length, 0);
+  assert.equal(fixture.closes, 0);
+  fixture.coverFailure = "none";
+  await clickSave();
+  assert.deepEqual(fixture.writes, [PROFILE, COVER, COVER]);
+  assert.deepEqual(fixture.owners, ["kaimoreno", "new_pilot", "new_pilot"]);
+  assert.equal(fixture.published.at(-1)?.cover_url, NEW_COVER);
 });

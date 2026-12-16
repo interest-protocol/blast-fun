@@ -7,6 +7,9 @@ import { blockedTerm } from "@blast/server/modules/social/accounts/creation.ts";
 import { callsignUnavailableReason, callsignRefusal, insertRefusal } from "@blast/server/modules/social/accounts/creation.ts";
 import { isSocialCallsign, normalizeSocialCallsign, SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS } from "@blast/core/modules/social/contracts/accounts.ts";
 import {
+  PROFILE_COVER_WIDTH,
+  PROFILE_COVER_HEIGHT,
+  SOCIAL_PROFILE_COVER_ROUTE,
   PROFILE_PICTURE_MAX_BYTES,
   socialProfileEditRequestSchema,
   SOCIAL_PROFILE_EDIT_READ_ROUTE,
@@ -15,7 +18,7 @@ import {
   type ProfilePictureChoice,
   type SocialProfileEdit,
 } from "@blast/core/modules/social/contracts/profile-page.ts";
-import { normalizeProfileBio, profileBioRequested } from "@blast/core/modules/social/contracts/profiles.ts";
+import { normalizeProfileBio, profileBioRequested, profileCoverRequested } from "@blast/core/modules/social/contracts/profiles.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { readSocialBody, readSocialJson, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -28,6 +31,7 @@ type EditRow = {
   callsign_editable: boolean;
   display_name: string | null;
   bio: string | null;
+  profile_cover_url: string | null;
   avatar_url: string | null;
   picture: "upload" | "none" | null;
   source_avatar_url: string | null;
@@ -40,7 +44,7 @@ type EditRow = {
  * X avatar; none for a wallet-only account).
  */
 const READ_EDIT = `
-  SELECT i.callsign, a.profile_id IS NULL AS callsign_editable, i.display_name, a.bio, i.avatar_url, a.picture,
+  SELECT i.callsign, a.profile_id IS NULL AS callsign_editable, i.display_name, a.bio, a.profile_cover_url, i.avatar_url, a.picture,
     CASE WHEN a.profile_id IS NULL THEN a.x_avatar_url ELSE COALESCE(p.avatar_reference, p.x_avatar_reference) END
       AS source_avatar_url
   FROM social_accounts a
@@ -54,8 +58,13 @@ const UPDATE_EDIT = `
     display_name = COALESCE($2::text, display_name),
     picture = CASE WHEN $3::text IS NULL THEN picture WHEN $3::text = 'none' THEN 'none' ELSE NULL END,
     picture_url = CASE WHEN $3::text IS NULL THEN picture_url ELSE NULL END,
+    profile_cover_url = CASE WHEN $5::boolean THEN NULL ELSE profile_cover_url END,
     bio = CASE WHEN $4::text IS NULL THEN bio ELSE NULLIF($4::text, '') END,
     profile_updated_at = now()
+  WHERE account_id = $1`;
+
+const UPDATE_COVER = `
+  UPDATE social_accounts SET profile_cover_url = $2, profile_updated_at = now()
   WHERE account_id = $1`;
 
 const UPDATE_PICTURE = `
@@ -78,13 +87,14 @@ export function editableDisplayName(value: unknown): string | null {
   return parsed.success ? parsed.data : null;
 }
 
-function editOf(row: EditRow, uploadAvailable: boolean, includeBio: boolean): SocialProfileEdit {
+function editOf(row: EditRow, uploadAvailable: boolean, request: Request): SocialProfileEdit {
   const picture: ProfilePictureChoice = row.picture === "upload" ? "upload" : row.picture === "none" ? "none" : "source";
   return {
     callsign: row.callsign,
     callsign_editable: row.callsign_editable,
     display_name: row.display_name,
-    ...(includeBio && row.bio !== null ? { bio: row.bio } : {}),
+    ...(profileCoverRequested(request) ? { cover_url: row.profile_cover_url } : {}),
+    ...(profileBioRequested(request) && row.bio !== null ? { bio: row.bio } : {}),
     picture,
     avatar_url: row.avatar_url,
     source_avatar_url: row.source_avatar_url,
@@ -92,10 +102,10 @@ function editOf(row: EditRow, uploadAvailable: boolean, includeBio: boolean): So
   };
 }
 
-async function readEdit(db: ReadableDatabase, accountId: string, uploadAvailable: boolean, includeBio: boolean): Promise<SocialProfileEdit> {
+async function readEdit(db: ReadableDatabase, accountId: string, uploadAvailable: boolean, request: Request): Promise<SocialProfileEdit> {
   const row = (await db.read<EditRow>(READ_EDIT, [accountId])).rows[0];
   if (!row) throw new Error("The profile edit read matched no account.");
-  return editOf(row, uploadAvailable, includeBio);
+  return editOf(row, uploadAvailable, request);
 }
 
 async function changeCallsign(social: ModuleTransaction<"social">, accountId: string, callsign: string, findBlockedTerm: BlockedTermFinder): Promise<void> {
@@ -107,6 +117,20 @@ async function changeCallsign(social: ModuleTransaction<"social">, accountId: st
   } catch (error) {
     throw insertRefusal(error) ?? error;
   }
+}
+
+// Cookies and refreshed access tokens can change between the steps of one save.
+// Legacy photo and text clients omit the guard. Covers always require it.
+function checkOwner(request: Request, account: SocialAccount, required = false) {
+  const expected = new URL(request.url).searchParams.get("owner");
+  if ((required || expected !== null) && expected !== account.callsign) throw new SocialRouteError("invalid_request");
+}
+
+function editableBio(input: unknown): string | null {
+  const bioInput = socialInput(socialProfileEditRequestSchema.shape.bio, input);
+  const bio = bioInput === undefined ? null : normalizeProfileBio(bioInput);
+  if (bio && /[\p{Cc}\p{Cs}]/u.test(bio)) throw new SocialRouteError("invalid_request");
+  return bio;
 }
 
 function editableCallsign(value: unknown, account: SocialAccount): string | null {
@@ -130,12 +154,12 @@ export type SocialProfileEditRouteDependencies = Readonly<{
  * (an X, Google, EVM, Solana or wallet-only account alike):
  *
  * - `GET /api/social/me/profile`: what the sheet shows.
- * - `PUT /api/social/me/profile` `{ callsign?, display_name?, bio?, picture? }`: bucket
+ * - `PUT /api/social/me/profile` `{ callsign?, display_name?, bio?, picture?, cover?: "none" }`: bucket
  *   `social_account_update`; closed body (`invalid_request`), the name
  *   (`invalid_display_name`, then `blocked_term`), then one update. The
  *   answer is the sheet's state after it. Only social accounts can rename
  *   callsigns; old names stay owned by that account and resolve to it.
- * - `PUT /api/social/me/profile/picture`: the image as the body (its
+ * - `PUT /api/social/me/profile/picture` or `/cover`: the image as the body (its
  *   `Content-Type`), at most 2 MiB; bucket `social_picture_upload`. Decoded
  *   and re-encoded outside any transaction (`invalid_image`), stored at its
  *   content address (`picture_upload_unavailable` without a store or when the
@@ -149,24 +173,50 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
   const spec = { auth: "account", account: "required", cache: "private" } as const;
   const label = { label: "social.profile_edit" } as const;
 
+  function imageUpload(kind: "picture" | "cover") {
+    const cover = kind === "cover";
+    const limits = cover ? { ...PROFILE_PICTURE_IMAGE, side: PROFILE_COVER_WIDTH, height: PROFILE_COVER_HEIGHT } : PROFILE_PICTURE_IMAGE;
+    return Object.freeze({
+      PUT: kit.route({ ...spec, name: cover ? SOCIAL_PROFILE_COVER_ROUTE : SOCIAL_PROFILE_PICTURE_ROUTE, bucket: "social_picture_upload" }, async (context) => {
+        checkOwner(context.request, context.account!, cover);
+        const target = store();
+        if (!target) throw new SocialRouteError("picture_upload_unavailable");
+        const declared = context.request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
+        const bytes = await readSocialBody(context.request, PROFILE_PICTURE_MAX_BYTES);
+        const accountId = context.account!.account_id;
+        const edit = await timed("social.profile_picture", async () => {
+          const sanitized = await sanitizeSquareImage(bytes, declared, limits);
+          if (!sanitized.ok) throw new SocialRouteError("invalid_image", { extra: { reason: sanitized.reason } });
+          const url = await storeSquareImage(target, cover ? "social-covers" : PROFILE_PICTURE_FOLDER, sanitized);
+          if (!url) throw new SocialRouteError("picture_upload_unavailable");
+          return context.transaction(async (social) => {
+            await social.write("social_accounts", cover ? UPDATE_COVER : UPDATE_PICTURE, [accountId, url]);
+            return readEdit(social, accountId, true, context.request);
+          }, label);
+        }, { operation: "upload", kind });
+        return context.json(edit);
+      }),
+    });
+  }
+
   return Object.freeze({
     profile: Object.freeze({
       GET: kit.route({ ...spec, name: SOCIAL_PROFILE_EDIT_READ_ROUTE, bucket: "social_me_read" }, async (context) => {
         const accountId = context.account!.account_id;
         const edit = await timed("social.profile_edit", () =>
-          context.transaction((social) => readEdit(social, accountId, store() !== null, profileBioRequested(context.request)), label),
+          context.transaction((social) => readEdit(social, accountId, store() !== null, context.request), label),
         { operation: "read" }, { sampleRate: 0.1 });
         return context.json(edit);
       }),
       PUT: kit.route({ ...spec, name: SOCIAL_PROFILE_EDIT_ROUTE, bucket: "social_account_update" }, async (context) => {
-        const body = await readSocialJson(context.request, [], ["callsign", "display_name", "bio", "picture"]);
+        const body = await readSocialJson(context.request, [], ["callsign", "display_name", "bio", "picture", "cover"]);
+        checkOwner(context.request, context.account!, body.cover !== undefined);
         const callsign = editableCallsign(body.callsign, context.account!);
         if (!socialProfileEditRequestSchema.shape.picture.safeParse(body.picture).success) {
           throw new SocialRouteError("invalid_request");
         }
-        const bioInput = socialInput(socialProfileEditRequestSchema.shape.bio, body.bio);
-        const bio = bioInput === undefined ? null : normalizeProfileBio(bioInput);
-        if (bio && /[\p{Cc}\p{Cs}]/u.test(bio)) throw new SocialRouteError("invalid_request");
+        const removeCover = socialInput(socialProfileEditRequestSchema.shape.cover, body.cover) === "none";
+        const bio = editableBio(body.bio);
         let name: string | null = null;
         if (body.display_name !== undefined) {
           name = editableDisplayName(body.display_name);
@@ -181,34 +231,16 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
         const edit = await timed("social.profile_edit", () =>
           context.transaction(async (social: ModuleTransaction<"social">) => {
             if (callsign !== null && context.account!.kind === "new") await changeCallsign(social, accountId, callsign, findBlockedTerm);
-            if (name !== null || picture !== null || bio !== null) {
-              await social.write("social_accounts", UPDATE_EDIT, [accountId, name, picture, bio]);
+            if (name !== null || picture !== null || bio !== null || removeCover) {
+              await social.write("social_accounts", UPDATE_EDIT, [accountId, name, picture, bio, removeCover]);
             }
-            return readEdit(social, accountId, store() !== null, profileBioRequested(context.request));
+            return readEdit(social, accountId, store() !== null, context.request);
           }, { ...label, isolationLevel: "READ COMMITTED" }),
-        { operation: "write", fields: [callsign !== null && "callsign", name !== null && "display_name", bio !== null && "bio", picture !== null && "picture"].filter(Boolean).join(",") || "none" });
+        { operation: "write", fields: [callsign !== null && "callsign", name !== null && "display_name", bio !== null && "bio", picture !== null && "picture", removeCover && "cover"].filter(Boolean).join(",") || "none" });
         return context.json(edit);
       }),
     }),
-    picture: Object.freeze({
-      PUT: kit.route({ ...spec, name: SOCIAL_PROFILE_PICTURE_ROUTE, bucket: "social_picture_upload" }, async (context) => {
-        const target = store();
-        if (!target) throw new SocialRouteError("picture_upload_unavailable");
-        const declared = context.request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
-        const bytes = await readSocialBody(context.request, PROFILE_PICTURE_MAX_BYTES);
-        const accountId = context.account!.account_id;
-        const edit = await timed("social.profile_picture", async () => {
-          const sanitized = await sanitizeSquareImage(bytes, declared, PROFILE_PICTURE_IMAGE);
-          if (!sanitized.ok) throw new SocialRouteError("invalid_image", { extra: { reason: sanitized.reason } });
-          const url = await storeSquareImage(target, PROFILE_PICTURE_FOLDER, sanitized);
-          if (!url) throw new SocialRouteError("picture_upload_unavailable");
-          return context.transaction(async (social) => {
-            await social.write("social_accounts", UPDATE_PICTURE, [accountId, url]);
-            return readEdit(social, accountId, true, profileBioRequested(context.request));
-          }, label);
-        }, { operation: "upload" });
-        return context.json(edit);
-      }),
-    }),
+    picture: imageUpload("picture"),
+    cover: imageUpload("cover"),
   });
 }

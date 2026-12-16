@@ -154,6 +154,7 @@ import blocksProfilePositionCards from "#web/components/blast-ui/blocks/profile/
 import blocksProfilePositionList from "#web/components/blast-ui/blocks/profile/PositionList.example.tsx";
 import blocksProfilePresaleRows from "#web/components/blast-ui/blocks/profile/PresaleRows.example.tsx";
 import blocksProfileProfileBoard from "#web/components/blast-ui/blocks/profile/ProfileBoard.example.tsx";
+import blocksProfileProfileCover from "#web/components/blast-ui/blocks/profile/ProfileCover.example.tsx";
 import blocksProfileProfileFollowView from "#web/components/blast-ui/blocks/profile/ProfileFollowView.example.tsx";
 import blocksProfileProfileRecordCard from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.example.tsx";
 import blocksProfilePublicSchedule from "#web/components/blast-ui/blocks/profile/PublicSchedule.example.tsx";
@@ -330,6 +331,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksProfilePositionList, { component: "PositionList", path: "src/components/blast-ui/blocks/profile/PositionList.tsx", layer: 3 }),
   ...withSource(blocksProfilePresaleRows, { component: "PresaleRows", path: "src/components/blast-ui/blocks/profile/PresaleRows.tsx", layer: 3 }),
   ...withSource(blocksProfileProfileBoard, { component: "ProfileBoard", path: "src/components/blast-ui/blocks/profile/ProfileBoard.tsx", layer: 3 }),
+  ...withSource(blocksProfileProfileCover, { component: "ProfileCover", path: "src/components/blast-ui/blocks/profile/ProfileCover.tsx", layer: 3 }),
   ...withSource(blocksProfileProfileFollowView, { component: "ProfileFollowView", path: "src/components/blast-ui/blocks/profile/ProfileFollowView.tsx", layer: 3 }),
   ...withSource(blocksProfileProfileRecordCard, { component: "ProfileRecordCard", path: "src/components/blast-ui/blocks/profile/ProfileRecordCard.tsx", layer: 3 }),
   ...withSource(blocksProfilePublicSchedule, { component: "PublicSchedule", path: "src/components/blast-ui/blocks/profile/PublicSchedule.tsx", layer: 3 }),

@@ -1965,14 +1965,29 @@ The list itself: the rows this page shows, then its own end.
 
 [blocks/profile/ProfileBoard.tsx](blocks/profile/ProfileBoard.tsx) · examples [blocks/profile/ProfileBoard.example.tsx](blocks/profile/ProfileBoard.example.tsx) · `/dev/ui#blocks/profile/ProfileBoard`
 
-The shared Profile cover, identity, account menu and active section.
+The shared Profile identity, account menu and active section.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `profile-board-owner` | Owner with a claim | both |
+| `profile-board-cover` | Owner with a custom cover | both |
 | `profile-board-visitor` | Public visitor | both |
 | `profile-board-private` | Private visitor with a long name | both |
 | `profile-board-busy` | Restoring profile | both |
+
+### ProfileCover
+
+[blocks/profile/ProfileCover.tsx](blocks/profile/ProfileCover.tsx) · examples [blocks/profile/ProfileCover.example.tsx](blocks/profile/ProfileCover.example.tsx) · `/dev/ui#blocks/profile/ProfileCover`
+
+A public, optional image.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `profile-custom-cover` | Public cover | both |
+| `profile-add-cover` | No cover | both |
+| `profile-replace-cover` | Replace or remove a cover | both |
+| `profile-remove-cover` | Uploads unavailable | both |
+| `profile-saving-cover` | Saving a cover | both |
 
 ### ProfileFollowView
 
