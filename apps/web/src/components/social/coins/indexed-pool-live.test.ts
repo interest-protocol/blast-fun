@@ -5,7 +5,7 @@ import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activit
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { MarketStreamHub, type MarketEventSource, type MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
-import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, withConfirmedPoolFees, type PoolTradesRead } from "./indexed-pool-live.ts";
+import { commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, withConfirmedPoolFees, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 const FIRST = `cetus:0x${"22".repeat(32)}` as VenuePoolKey;
 const SECOND = `cetus:0x${"33".repeat(32)}` as VenuePoolKey;
@@ -147,4 +147,12 @@ test("a recovery read can fill a hole behind an unchanged or advancing live edge
   assert.equal(poolWindowChange(interrupted, page(166)), "restart");
   assert.equal(poolWindowChange(interrupted, page(167)), "restart");
   assert.equal(poolWindowChange(interrupted, page(190)), "restart");
+});
+
+test("an alternate at a busy venue's page boundary still limits the recent ranking", () => {
+  const cut = commonPoolCursor([{ next: "98:2:0:0" }, { next: "102:1:0:0" }, { next: null }]);
+  assert.equal(cut, "102:1:0:0");
+  const rows = ["104:0:0:0", "102:2:0:0", "102:0:0:0", "99:0:0:0"].map(position => ({ position }));
+  assert.deepEqual(throughPoolCursor(rows, cut), rows.slice(0, 2));
+  assert.deepEqual(throughPoolCursor(rows, commonPoolCursor([{ next: null }])), rows);
 });

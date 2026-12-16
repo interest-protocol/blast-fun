@@ -29,7 +29,7 @@ type IndexedActivityProps = Readonly<{
 
 function IndexedPoolTraders({ trades, units }: IndexedActivityProps) {
   const { recent, unavailable, pending, retry } = trades;
-  const swaps = recent.rows.slice(0, POOL_TRADES_LOOKBACK);
+  const swaps = trades.rankable.slice(0, POOL_TRADES_LOOKBACK);
   if (unavailable) return <PoolTraders retry={() => void retry()} />;
   if (pending) return <PoolTraders pending />;
   const ranked = rankPoolSwaps(swaps.map(row => {

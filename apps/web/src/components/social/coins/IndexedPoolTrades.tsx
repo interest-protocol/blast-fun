@@ -23,7 +23,7 @@ import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
-import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, POOL_TRADES_LOOKBACK, withConfirmedPoolFees, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
+import { commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, POOL_TRADES_LOOKBACK, withConfirmedPoolFees, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 import { coinSwapRow, coinSwapUnits, coveredCheckpoint, type SharedCoinTape } from "./use-shared-coin-tape.ts";
 
@@ -117,7 +117,7 @@ function useSharedHistoryBackfill(client: QueryClient, poolKeys: readonly VenueP
       };
     }),
     combine: (results) => ({
-      full: results.some(result => result.data?.next),
+      boundary: commonPoolCursor(results.map(result => result.data)),
       rows: results.flatMap(result => result.data?.rows ?? []),
       pending: results.some(result => result.isPending),
       unavailable: results.some(result => result.isError),
@@ -157,7 +157,7 @@ function useHistoricalPoolTrades({ client, poolKeys, chartPoolKey, sharedLive, l
       const failed = results.find((result) => result.isError || result.data?.stale);
       const reads = results.flatMap((result) => result.data ? [result.data] : []);
       return {
-        full: reads.some(read => read.next),
+        boundary: commonPoolCursor(reads),
         chartRows: results[chartPoolIndex]?.data?.rows ?? NO_TRADES,
         isPending: results.some((result) => result.isPending),
         unavailable: failed !== undefined,
@@ -207,10 +207,12 @@ export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chart
   const pinned = withLiveRows(outsideSharedTape(fallback, data, sharedLive), outsideSharedTape(history.rows, data, sharedLive));
   const recent = shared ? { rows: withLiveRows(withConfirmedPoolFees(shared.rows, fallback), pinned), quotes: shared.quotes } : { rows: pinned };
   const unavailable = sharedLive ? history.unavailable : query.unavailable;
+  const boundary = sharedLive ? history.boundary : query.boundary;
   return {
     recent,
     poolKeys,
-    full: recent.rows.length >= POOL_TRADES_LOOKBACK || (sharedLive ? history.full : query.full),
+    rankable: throughPoolCursor(recent.rows, boundary),
+    full: recent.rows.length >= POOL_TRADES_LOOKBACK || !!boundary,
     chartRows,
     historyHead: pinned[0] ?? null,
     unavailable,
@@ -225,8 +227,8 @@ export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chart
 async function olderPoolPage(pools: readonly VenuePoolKey[], before: string | undefined, signal: AbortSignal) {
   const reads = await Promise.all(pools.map(pool => readRecentPoolTrades(pool, signal, null, before, 50)));
   if (reads.some(read => read.stale)) throw new PublicError(UNAVAILABLE, { code: "service_unavailable" });
-  const next = reads.flatMap(read => read.next ? [read.next] : []).sort((a, b) => compareEventCursors(b, a))[0];
-  const rows = reads.flatMap(read => read.rows).filter(row => !next || compareEventCursors(row.position, next) >= 0);
+  const next = commonPoolCursor(reads);
+  const rows = throughPoolCursor(reads.flatMap(read => read.rows), next);
   return { rows, next, scanned: Math.max(...reads.map(read => read.next ? 50 : read.rows.length)) };
 }
 
