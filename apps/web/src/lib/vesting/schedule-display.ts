@@ -71,8 +71,8 @@ const releaseDay = new Intl.DateTimeFormat("en-GB", {
 export function unlockDate(ms: bigint) {
   if (ms > MAX_DATE_MS) return { day: vestingDate(ms), clock: "" };
   const date = new Date(Number(ms));
-  const clock = date.toISOString().split("T")[1]!.replace(/:00\.000Z$/, "").replace(/(?:\.000)?Z$/, "");
-  return { day: releaseDay.format(date), clock: clock + " UTC" };
+  const timestamp = vestingDate(ms);
+  return { day: releaseDay.format(date), clock: timestamp.slice(timestamp.indexOf(" ") + 1) };
 }
 
 /** Only promise a repeating payout when every step actually unlocks tokens. */
