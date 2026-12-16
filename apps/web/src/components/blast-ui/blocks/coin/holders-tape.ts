@@ -1,7 +1,8 @@
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { PublicPost, ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
-import { qty, servedText, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
+import { atLeastPow10, exactDecimal, fixedExact, shortFloorExact } from "@blast/core/lib/exact-amount.ts";
+import { servedText, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
 import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 
@@ -9,9 +10,11 @@ import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 export function compactBalance(amount: string) {
-  const value = Number(amount.replaceAll(",", ""));
-  if (value > 0 && value < 0.005) return "≈0";
-  return value > 0 && value < 0.01 ? "<0.01" : qty(value);
+  const value = exactDecimal(amount.replaceAll(",", ""));
+  if (!value) return amount;
+  if (atLeastPow10(value, 3)) return shortFloorExact(value);
+  if (value.n > BigInt(0) && !atLeastPow10(value, -2)) return fixedExact(value, 2) === "0.00" ? "≈0" : "<0.01";
+  return fixedExact(value, 2, "floor").replace(/\.?0{1,2}$/, "");
 }
 
 export type MarketCapSupply = Readonly<{ atoms: bigint | string; decimals: number }>;
@@ -28,6 +31,7 @@ export type HolderRow = Readonly<{
   path: string | null;
   verified: boolean;
   share: string | null;
+  concentrated: boolean;
   value: string | null;
   /** Verified average fill price × the circulating supply used on the chart. */
   averageEntry: string | null;
@@ -166,6 +170,7 @@ export function holderRows(holders: readonly HomeHolderPosition[], supply: Marke
     ...holderWho(holder, names, stale),
     rank: index + 1,
     share: holderShare(holder),
+    concentrated: (holder.share_bps ?? 0) >= 1000,
     value: holder.value_usd === null ? null : servedText(holder.value_usd, holder.balance, readableUsd(holder.value_usd)),
     averageEntry: entryCap(holder.average_buy_usd),
     profit: holder.basis_complete ? holderProfit(holder.pnl_multiple, holder.pnl_usd, holder.basis_usd) : null,

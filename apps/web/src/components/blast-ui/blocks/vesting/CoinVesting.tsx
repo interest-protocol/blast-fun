@@ -1,6 +1,10 @@
 "use client";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
-import { coinSummary, type DirectoryRow } from "#web/lib/vesting/directory.ts";
+import type { ReactNode } from "react";
+import { PendingPanel } from "../../PendingPanel.tsx";
+import { EmptyState } from "../../EmptyState.tsx";
+import { VestedWallets } from "../coin/vested-wallets.ts";
+import { lockedRecipients, coinSummary, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
@@ -82,5 +86,25 @@ export function CoinSchedules({ wallet, ...figures }: Figures & { wallet: string
   return <>
     <CoinVestingSummary {...figures} />
     <VestingList rows={figures.rows} now={figures.now} wallet={wallet} onCoin />
+  </>;
+}
+
+export function VestingPanel({ open, children, wallet, error, pending, moreFailed, loading, retry, more, ...figures }: Figures & Readonly<{
+  open?: () => void; children?: ReactNode; wallet: string | null; error?: boolean; pending?: boolean;
+  moreFailed?: boolean; loading?: boolean; retry?: () => void; more?: () => void;
+}>) {
+  const { rows, now } = figures;
+  if (open) return <VestedWallets.Provider value={lockedRecipients(error ? [] : rows, now)}>
+    {!error && <CoinVestingSummary {...figures} open={open} />}
+    {children}
+  </VestedWallets.Provider>;
+  if (error && !moreFailed) return <EmptyState title="Vestings unavailable" action={<KitButton onClick={retry}>Retry</KitButton>} />;
+  if (pending) return <PendingPanel label="Loading vestings" />;
+  if (!rows.length) return <EmptyState title="No Blast vestings" />;
+  return <>
+    <CoinSchedules {...figures} wallet={wallet} />
+    {figures.partial && <KitButton size="lg" loading={!!loading} loadingLabel="Loading schedules" onClick={more}>
+      {moreFailed ? "Retry loading more" : "Load more"}
+    </KitButton>}
   </>;
 }

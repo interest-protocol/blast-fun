@@ -7,7 +7,7 @@ import type { MarketStreamHub, MarketStreamState } from "#web/components/launchp
 export const POOL_TRADES_LOOKBACK = 20;
 
 /** One pool's newest swaps and the checkpoint the read answered at (null when it did not say). */
-export type PoolTradesRead = Readonly<{ stale: boolean; rows: readonly ActivityRow[]; checkpoint: number | null }>;
+export type PoolTradesRead = Readonly<{ next?: string | null; stale: boolean; rows: readonly ActivityRow[]; checkpoint: number | null }>;
 
 export const poolTradesKey = (poolKey: string) => ["indexed-pool-trades", poolKey] as const;
 

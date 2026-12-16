@@ -212,7 +212,8 @@ function usePositions(
   return walletPositions(snapshot.data.pages, ranking.data, source, fresh, accounts);
 }
 
-export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coinType, source?: WalletSource | null) {
+export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coinType, options?: WalletSource | { symbol: string } | null) {
+  const source = options && "launchId" in options ? options : null;
   // Opening the account view must obtain current sharing permissions before rendering any row.
   const [{ accounts, visit }, select] = useState({ accounts: false, visit: 0 });
   const setAccounts = (next: boolean) => select(previous => ({ accounts: next, visit: previous.visit + Number(next) }));
@@ -235,7 +236,7 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const tags = useHolderTags(source, inView);
   const launcher = launcherPage(ranking.pages, ranking.data?.holders ?? [], source?.dev?.address);
   const dev = useDevHolding(source, coinType, inView, snapshot, launcher);
-  const common = { symbol: source?.symbol, dev, tags, mode, supply, suiNames, observe, theses };
+  const common = { symbol: options?.symbol, dev, tags, mode, supply, suiNames, observe, theses };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);
   const data = page && { holders, as_of: page.as_of, decimals: ranking.data?.decimals ?? legacy.decimals };

@@ -25,15 +25,19 @@ export function FeeSummary({ units, creator, pool }: FeeTotals) {
       <strong>{amount}</strong>{" "}<span title={symbol}>{symbol}</span>
     </span>;
   }
-  const meme = creator.meme.outstanding + (pool?.meme.outstanding ?? ZERO);
-  const quote = creator.quote.outstanding + (pool?.quote.outstanding ?? ZERO);
-  return <dl className={styles.feeSummary}>
-    <div>
-      <dt>Available</dt>
+  function total(field: "outstanding" | "claimed", label: string) {
+    const meme = creator.meme[field] + (pool?.meme[field] ?? ZERO);
+    const quote = creator.quote[field] + (pool?.quote[field] ?? ZERO);
+    return <div>
+      <dt>{label}</dt>
       <dd>
         {(quote > ZERO || meme === ZERO) && balance("quote", quote)}
         {meme > ZERO && balance("meme", meme)}
       </dd>
-    </div>
+    </div>;
+  }
+  return <dl className={styles.feeSummary}>
+    {total("outstanding", "Available")}
+    {total("claimed", "Total claimed")}
   </dl>;
 }

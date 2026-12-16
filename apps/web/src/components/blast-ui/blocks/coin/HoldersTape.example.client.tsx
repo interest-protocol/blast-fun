@@ -10,7 +10,7 @@ export function HoldersPanelExample({ children }: Readonly<{ children: ReactNode
   return <div className={styles.activityPanel} data-activity-panel="holders">{children}</div>;
 }
 
-type Props = Pick<ComponentProps<typeof HoldersTape>, "holders" | "tags" | "supply" | "stale"> & { vested?: string };
+type Props = Pick<ComponentProps<typeof HoldersTape>, "holders" | "decimals" | "symbol" | "tags" | "supply" | "stale"> & { vested?: string };
 
 export function HoldersExample({ vested, ...props }: Props) {
   const table = <HoldersTape {...props} emptyNote="No holders reported." />;
