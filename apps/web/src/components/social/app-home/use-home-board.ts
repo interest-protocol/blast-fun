@@ -1,5 +1,6 @@
 "use client";
 
+import { SHELL_PHONE_QUERY as PHONE_QUERY } from "#web/components/blast-ui/nav.ts";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { modalOpen } from "#web/components/ui-libraries/modal-focus.ts";
 import { claimCue, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
@@ -200,8 +201,6 @@ export type HomeBoardInput = Readonly<{
   trackTrades?: boolean;
 }>;
 
-/** The phone layout's width bound (one lane at a time); matches the Home CSS. */
-const PHONE_QUERY = "(max-width: 760px)";
 const phone = {
   subscribe(listener: () => void) {
     const query = window.matchMedia?.(PHONE_QUERY);

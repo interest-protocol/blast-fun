@@ -7,6 +7,7 @@ import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social
 import type { HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { tabMarketStream, type MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 
+import { finishHomeStart } from "#web/lib/live-stream/home-start.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { laneMotion } from "./lane-motion.ts";
 import { extendTrail, laneHealth, laneStat, resumedTrail, statKey, type Arrival, type LaneViews, type StreamHealth, type Trail } from "./app-home-live";
@@ -152,6 +153,8 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
         },
       },
     });
+    // Subscribe first so the hub replays the current snapshot without leaving the lane.
+    finishHomeStart();
     return () => {
       generation.abort();
       document.removeEventListener("visibilitychange", reset);

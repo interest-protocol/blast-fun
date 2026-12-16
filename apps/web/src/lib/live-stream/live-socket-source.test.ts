@@ -6,6 +6,7 @@ import {
   LIVE_OFF_MS,
   LIVE_PROTOCOL,
   fetchLiveTicket,
+  prepareLiveTicket,
   liveMarketSource,
   liveSourceState,
   type LiveGrant,
@@ -416,3 +417,43 @@ test("a late Retry-After still applies to the tab without notifying the closed s
   await settle();
   assert.deepEqual(next.events, [["refused", "119000"]]);
 });
+
+test("a late first source cannot reuse a grant across suspension", async t => {
+  let now = 1_000;
+  t.mock.method(Date, "now", () => now);
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ url: GRANT.url, ticket: `t${++requests}.${"a".repeat(43)}` }));
+  const take = prepareLiveTicket(liveSourceState());
+  await settle();
+  now += 90_000;
+  assert.equal((await take())?.ticket, `t2.${"a".repeat(43)}`);
+  assert.equal(requests, 2);
+});
+
+for (const [status, delay] of [[204, LIVE_OFF_MS], [429, 120_000]] as const) {
+  test(`unclaimed ${status} waits only until the original cooldown expires`, async t => {
+    let now = 1_000;
+    t.mock.method(Date, "now", () => now);
+    t.mock.method(Math, "random", () => 0);
+    let requests = 0;
+    t.mock.method(globalThis, "fetch", async () => ++requests === 1
+      ? new Response(null, { status, headers: { "Retry-After": "120" } })
+      : Response.json({ url: GRANT.url, ticket: `t.${"a".repeat(43)}` }));
+    const tab = harness(() => take(), false, () => 0);
+    const take = prepareLiveTicket(tab.state);
+    await settle();
+    assert.equal(tab.state.offUntil, now + delay);
+    tab.advance(delay - 250);
+    now += delay - 250;
+    const early = tab.open();
+    await settle();
+    assert.deepEqual(early.events, [["refused", "250"]]);
+    assert.equal(requests, 1);
+    tab.advance(251);
+    now += 251;
+    tab.open();
+    await settle();
+    assert.equal(requests, 2);
+    assert.equal(tab.sockets.length, 1);
+  });
+}
