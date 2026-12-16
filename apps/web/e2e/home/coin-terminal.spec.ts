@@ -264,6 +264,9 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
     }
     await route.fulfill({ json: result });
   });
+  const leader = "0x" + "1".padStart(64, "0");
+  await page.route(url => url.pathname.endsWith("/smart-money") && url.searchParams.has("leaderboard"),
+    route => route.fulfill({ json: { asOfMs: Date.now(), wallets: [{ wallet: leader, smart: true }] } }));
   let denyAccountRead = false;
   const limits: number[] = [];
   await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.has("holder_wallet"), async route => {
@@ -281,12 +284,33 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   const more = holders.getByRole("button", { name: "Show more", exact: true });
   await holders.getByRole("radio", { name: "Wallets · 279" }).waitFor({ timeout: 30_000 });
   await rows.nth(99).waitFor({ state: "attached" });
+  await rows.first().scrollIntoViewIfNeeded();
+  const smart = rows.first().getByRole("button", { name: "Smart Money" });
+  if (frame === "phone") await smart.locator('[data-wallet-label="smart-money"] svg').waitFor();
+  await smart.click();
+  const tags = page.getByRole("dialog", { name: "Wallet tags" });
+  await tags.waitFor();
+  assert.match(await tags.innerText(), /Smart Money[\s\S]*net realized profit/);
+  await page.keyboard.press("Escape");
+  assert.equal(await rows.getByRole("button", { name: "Smart Money" }).count(), 1);
   const firstRank = rows.first().getByRole("button", { name: "Holder 1 details" });
   assert.equal(await firstRank.count(), 0, "balances need no disclosure");
   if (frame === "phone") {
-    const balance = rows.first().getByText("Balance", { exact: true });
-    await balance.waitFor();
-    assert.ok((await balance.boundingBox())!.y > (await rows.first().getByRole("button", { name: /Copy address/ }).boundingBox())!.y);
+    const geometry = await rows.evaluateAll(items => items.slice(0, 3).map(item => {
+      const row = item.getBoundingClientRect();
+      const copy = item.querySelector("td:nth-child(2) button")!.getBoundingClientRect();
+      return [row.height, copy.top - row.top, copy.left - row.left];
+    }));
+    assert.deepEqual(geometry[0], geometry[1], "a Smart Money tag never shifts the wallet or stretches its row");
+    assert.deepEqual(geometry[1], geometry[2]);
+    const position = rows.first().getByRole("button", { name: /Inspect full Balance/ });
+    assert.match(await position.innerText(), /≈0/);
+    await position.click();
+    const exact = page.getByRole("dialog", { name: "Balance", exact: true });
+    await exact.waitFor();
+    assert.match(await exact.innerText(), /0\.000001/);
+    await page.keyboard.press("Escape");
+    assert.equal(await holders.getByText("One row per wallet.").count(), 0);
   } else {
     await holders.getByRole("columnheader", { name: "Balance" }).waitFor();
   }
@@ -320,7 +344,7 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   await holders.evaluate(e => { e.scrollTop = 0; });
   const reads = limits.length;
   const accounts = holders.getByRole("radio", { name: /^Accounts/ });
-  await holders.getByRole("radio", { name: frame === "phone" ? "Accounts · 3" : "Accounts · Top 50" }).waitFor();
+  await holders.getByRole("radio", { name: frame === "phone" ? "Accounts · 3" : "Accounts", exact: true }).waitFor();
   const target = await accounts.boundingBox();
   await accounts.click();
   await holders.getByRole("radio", { name: "Accounts", checked: true }).waitFor();
@@ -334,7 +358,7 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   await more.click();
   await rows.nth(99).waitFor({ state: "attached" });
   assert.equal(await rows.count(), 100);
-  await holders.getByRole("radio", { name: "Accounts · Top 100" }).waitFor();
+  await holders.getByRole("radio", { name: "Accounts", exact: true }).waitFor();
   assert.deepEqual([...new Set(limits)], [50, 100]);
   assert.equal(await holders.getByText("Showing the top 100 accounts", { exact: true }).count(), 1);
   await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });

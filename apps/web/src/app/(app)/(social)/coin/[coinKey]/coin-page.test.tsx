@@ -461,7 +461,8 @@ test("WP2: the server reads keyed blast-infra; the browser's market slots are ha
   }
   // Wallet cursors validate the same public deployment as the chart. The relay owns its origin and key.
   const holders = terminal.props.holders.props;
-  assert.deepEqual(Object.keys(holders).sort(), ["market", "page"]);
+  assert.deepEqual(Object.keys(holders).sort(), ["holderNode", "initialActivity", "market", "page"]);
+  if (holders.holderNode) assert.deepEqual(Object.keys(holders.holderNode).sort(), ["baseUrl", "network"]);
   assert.deepEqual(Object.keys(holders.market as object), ["expected"]);
   assert.deepEqual(holders.market, terminal.props.chart.props.market);
 });

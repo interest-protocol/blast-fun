@@ -340,7 +340,9 @@ function MarketTradeRow({ side, trader, profile, figures, sellReturn, wallet = n
     <KitButton variant="text" className={styles.tradeSummary} aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
       <b data-side={side}>{side === "sell" ? "Sell" : "Buy"}</b>
       <span className="sr">{profile ? `@${profile.callsign}` : wallet ? `Wallet ending ${wallet.slice(-4)}` : "Unknown"}</span>
-      <span className={styles.tradeValue} title={figures.value}>{figures.value}</span>
+      <span className={styles.tradeValue} title={figures.value}>{figures.value}
+        {figures.cap && <span className={styles.fillCap}> at {figures.cap} MC</span>}
+      </span>
       <ControlChevron />
     </KitButton>
     {figures.href

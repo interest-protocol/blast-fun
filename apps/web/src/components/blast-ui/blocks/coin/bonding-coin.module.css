@@ -85,7 +85,7 @@
 }
 .historyEnd:empty { display: none; }
 .activityPanel {
-  container-type: inline-size;
+  container: coin-activity / inline-size;
   margin-top: .5rem;
   max-block-size: min(30rem, 65dvh);
   overflow-y: auto;
@@ -684,6 +684,7 @@
   .holderModes .modePicker button svg { display: none; }
 }
 .holderModes > span { color: var(--ink-2); font-size: .8125rem; }
+.holderModes .modePicker button { touch-action: manipulation; user-select: none; }
 .holderModes button[aria-checked="false"] svg { visibility: hidden; }
 .holderModes button svg { width: .875rem; height: .875rem; color: var(--pink-text); }
 .holdersTape { display: grid; border-collapse: collapse; }
@@ -703,12 +704,12 @@
 .tapeHead th { padding: 0; font-weight: inherit; text-align: start; }
 .tapeRow :where(td) { padding: 0; }
 /*
- * 48px on desktop, with room for a 44px address control in each 56px phone row.
+ * 48px on desktop. Phone rows reserve two lines, even when only the first is populated.
  */
 .tapeRow { min-block-size: 3rem; padding-inline: var(--row-inset); font-size: .9375rem; border-radius: var(--rd-m); }
 .tapeRow .rank { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tapeRow .holderCopy { flex: none; margin-inline-start: -.25rem; }
-.tapeRow .who button > span:first-child { order: 1; flex: none; color: var(--ink-2); }
+.tapeRow .who button:not(.walletTags) > span:first-child { order: 1; flex: none; color: var(--ink-2); }
 .tapeRow .who { min-inline-size: 0; display: flex; align-items: center; gap: .5rem; }
 /* Keep long figures inside their columns. */
 .tapeRow .num { font-variant-numeric: tabular-nums; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -782,7 +783,7 @@
   font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
 }
 .balance { min-inline-size: 0; margin-inline-start: auto; text-align: end; }
-.balance > span:first-child, .compactBalance, .extraDetails { display: none; }
+.balance > span:first-child, .extraDetails, .mobilePosition, .entryLine { display: none; }
 .holderDetails .explorer { flex: none; color: var(--ink-2); }
 .holderGrid .holderDetails .explorer::before { content: none; }
 .holderDetails .explorer:is(:hover, :focus-visible) { color: var(--pink-text); }
@@ -825,9 +826,9 @@
   .extraDetails { display: contents; }
   .holderDetails .explorer { min-block-size: 2.75rem; min-inline-size: 2.75rem; }
   .tapeRow .who, .tapeRow .holderName { gap: .25rem; }
-  .tapeRow .who button:not(.holderCopy) { min-inline-size: 0; justify-content: flex-start; }
-  .tapeRow .who button:not(.holderCopy) > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
-  .tapeRow .who button:not(.holderCopy) > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tapeRow .who button:not(.holderCopy, .walletTags) { min-inline-size: 0; justify-content: flex-start; }
+  .tapeRow .who button:not(.holderCopy, .walletTags) > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
+  .tapeRow .who button:not(.holderCopy, .walletTags) > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .tapeRow { font-size: .8125rem; min-block-size: 3.5rem; }
 }
 /* The simple wallet list fits inline sooner than the full account ranking. */
@@ -848,10 +849,9 @@
 }
 @container (max-width: 24rem) {
   .holderGrid { grid-template-columns: 2.75rem minmax(0, 1fr) 3.25rem 3.75rem; }
-  .walletMark { display: none; }
   .tapeRow .holderName > :first-child { display: none; }
 }
-/* Phone rows pair identity and balance with value and share, keeping the explorer independent. */
+/* On phones a position is one tap target. The full balance opens without changing row height. */
 @container coin-activity (width < 34rem) {
   .holderGrid.tapeHead {
     position: absolute;
@@ -862,8 +862,8 @@
     overflow: hidden;
   }
   .holderGrid.tapeRow {
-    grid-template-columns: 2.75rem minmax(0, 1fr) minmax(4rem, auto) 2.75rem;
-    grid-template-rows: 2.75rem minmax(2.75rem, auto);
+    grid-template-columns: 2.5rem minmax(0, 1fr) minmax(4.75rem, max-content) 2.75rem;
+    min-block-size: 4.5rem;
     gap: 0 .25rem;
     padding: 0;
     font-size: .9375rem;
@@ -871,38 +871,76 @@
     border-radius: 0;
     box-shadow: inset 0 -1px var(--board-tint-6);
   }
-  .holderGrid .cRank { grid-area: 1 / 1 / 3; justify-self: center; }
-  .holderGrid:not([data-has-thesis]) .rank button, .holderGrid .exactBalance { display: none; }
+  .holderGrid .cRank { grid-area: 1 / 1; justify-self: center; }
+  .holderGrid:not([data-has-thesis]) .rank button,
+  .holdersTape .holderGrid :is(.balance, .cShare, .cValue) { display: none; }
   .holderGrid:not([data-has-thesis]) .rank > span { display: block; }
   .holderGrid .rank button { inline-size: 2.75rem; padding: 0; }
-  .holderGrid .cWho { grid-area: 1 / 2; }
-  .holderGrid .who button:not(.holderCopy) { color: var(--ink); font-weight: 600; }
-  .holderGrid .who button:not(.holderCopy):not(:active) { background: transparent; }
-  .holderGrid .cValue { grid-area: 1 / 3; font-weight: 600; }
-  .holderGrid .cShare { grid-area: 2 / 3; padding-block-end: .75rem; color: var(--ink-2); font-size: .8125rem; }
+  .holderGrid .cWho {
+    grid-area: 1 / 2;
+    position: relative;
+    flex-wrap: nowrap;
+    block-size: 4.25rem;
+    padding-block-end: 1.5rem;
+  }
+  .holderGrid .who button:not(.holderCopy, .walletTags) { color: var(--ink); font-weight: 600; }
+  .holderGrid .who button:not(.holderCopy, .walletTags):not(:active) { background: transparent; }
   .holderGrid .holderDetails[data-expanded] { display: contents; }
-  .holderGrid .explorer { grid-area: 1 / 4 / 3; }
-  .holderGrid .balance, .tapeBones .tapeRow .balanceHead {
-    grid-area: 2 / 2;
-    display: flex;
-    gap: .25rem;
-    align-items: baseline;
-    padding: 0 0 .75rem .25rem;
-    color: var(--ink-2);
-    font-size: .8125rem;
+  .holderGrid .explorer { grid-area: 1 / 4; }
+  .holderGrid :is(.cRank, .explorer) { margin-block-end: 1.5rem; }
+  .holderGrid .mobilePosition, .tapeBones .tapeRow .balanceHead {
+    grid-area: 1 / 3;
+    justify-self: end;
+    display: block;
+    max-inline-size: 6.25rem;
+    color: var(--ink);
+    text-align: end;
     font-variant-numeric: tabular-nums;
   }
-  .holderGrid .compactBalance { display: inline-flex; min-inline-size: 0; }
-  .compactBalance button { padding: 0; text-decoration: underline dotted; text-underline-offset: .1875rem; }
-  .holderGrid .compactBalance button::after { inset-block: -.375rem auto; block-size: 2.75rem; }
-  .holderGrid .extraDetails { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .25rem .75rem; padding-block-end: .75rem; font-size: .8125rem; }
-  .holderGrid .extraDetails strong { color: var(--ink); font-weight: 500; }
+  .mobilePosition button {
+    min-block-size: 2.75rem;
+    min-inline-size: 3rem;
+    justify-content: flex-end;
+    align-items: center;
+    text-align: end;
+    padding: 0;
+  }
+  .mobilePosition button:active { color: var(--pink-text); }
+  .mobilePosition button > span { display: grid; min-inline-size: 0; grid-template-rows: 1.25rem 1.25rem; gap: .25rem; }
+  .mobilePosition strong { font-weight: 600; }
+  .mobilePosition button > span > span { color: var(--ink-2); font-size: .8125rem; line-height: 1.25rem; }
+  .mobilePosition button > span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .holderGrid .entryLine {
+    position: absolute;
+    inset-inline-start: .25rem;
+    inset-block-end: .5rem;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    block-size: 1.5rem;
+    max-inline-size: calc(100% - .25rem);
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: .8125rem;
+    color: var(--ink-2);
+    line-height: 1.25rem;
+  }
+  .mobilePosition button [data-dir="up"] { color: var(--up); }
+  .mobilePosition button [data-dir="down"] { color: var(--down); }
+  .holderGrid .extraDetails { display: none; }
+  .holderGrid .who :global([data-ui-size]) {
+    --control-pad-start: .25rem;
+    --control-pad-end: .25rem;
+    margin-inline: 0;
+  }
   .holderGrid .holderThesis { padding: .25rem .25rem 1rem; }
-  .holderGrid .walletMark { display: none; }
 }
 @container coin-activity (width < 21rem) {
-  .holderGrid.tapeRow { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(3.5rem, auto) 2.75rem; font-size: .875rem; }
-  .holderGrid .who { --address-start-display: none; }
+  .holderGrid.tapeRow { grid-template-columns: 2rem minmax(0, 1fr) 4.75rem 2.75rem; column-gap: .125rem; font-size: .875rem; }
+  .holderGrid .mobilePosition { max-inline-size: 4.75rem; }
+  .holderGrid .who button:not(.holderCopy, .walletTags) { font-size: .8125rem; letter-spacing: -.015em; }
+  .holderGrid .mobilePosition button > span > span { font-size: .75rem; }
+  .holderGrid .rank button { inline-size: 2rem; }
 }
 /* The tape's pending bars: one line tall, so a row measures the same before and after its figures land. */
 .bone { block-size: .9375rem; inline-size: 100%; }
@@ -1157,9 +1195,8 @@
     box-shadow: none;
   }
   .page[data-coin-page] .activityPanel {
-    container-name: coin-activity;
     max-block-size: min(30rem, 61dvh);
-    margin-block-start: .75rem;
+    margin-block-start: .25rem;
   }
   .page[data-coin-page] .activityPanel[data-activity-panel="trades"] { margin-inline: 0; padding-inline: 0; }
   .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"] {
@@ -1175,9 +1212,23 @@
     min-inline-size: 2.75rem;
     font-size: .9375rem;
   }
-  .holderModes .modePicker { inline-size: 100%; }
-  .holderModes { padding-block: .75rem; }
-  .holderModes .modePicker button { min-block-size: 2.5rem; }
+  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"][aria-selected="false"] { color: var(--muted); }
+  .holderModes .modePicker[role="radiogroup"] {
+    inline-size: 100%;
+    --r: var(--rd-m);
+    background: var(--board-tint-4-5);
+    box-shadow: none;
+  }
+  .holderModes .modePicker[role="radiogroup"] > button,
+  .holderModes .modePicker[role="radiogroup"] > :global(.k-thumb) { height: 2.75rem; }
+  .holderModes .modePicker[role="radiogroup"] > button { font-size: .875rem; padding-inline: .25rem; }
+  .holderModes .modePicker[role="radiogroup"] > :global(.k-thumb) {
+    background-color: var(--board-tint-9-5);
+    background-image: linear-gradient(to bottom, var(--board-tint-4-5), transparent);
+    box-shadow: inset 0 1px var(--board-tint-9-5), inset 0 0 0 1px var(--board-tint-5);
+  }
+  .holderModes { padding-block: .5rem .25rem; }
+  .holderModes > span { display: none; }
 }
 @media (max-width: 389px) {
   .page[data-coin-page] .card:has(> .activityPanel) [role="tab"] { font-size: .875rem; }
@@ -1454,7 +1505,6 @@
 .holderName { min-inline-size: 0; font-weight: 600; display: inline-flex; gap: .5rem; align-items: center; min-block-size: 2.75rem; }
 .holderName > span, .holderName > svg, .holderName > img { flex: none; }
 .holderName > span:not(:first-child) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
-.walletMark { flex: none; color: var(--muted); inline-size: 1.25rem; block-size: 1.25rem; }
 .tradeDock > button:only-child { grid-column: 1 / -1; }
 .aboutCover { margin-block-end: 1rem; }
 .detailPanel { container-type: inline-size; }
@@ -1523,6 +1573,66 @@
   .card .vestingTabs { gap: .5rem; justify-content: space-between; }
   .card .vestingTabs [role="tab"] { font-size: .875rem; }
 }
+.walletTags .vested span { display: none; }
+@container (min-width: 34rem) {
+  .holdersTape:is([data-columns="plain"], .tapeBones) .holderGrid {
+    grid-template-columns: 2.75rem clamp(13.5rem, 30cqi, 16rem) minmax(0, 1fr) 4rem 5rem;
+  }
+}
+@container (44rem < width <= 51rem) {
+  .holdersTape:is([data-columns="plain"], .tapeBones) .holderGrid {
+    grid-template-columns: 2.75rem 17rem minmax(0, 1fr) 4rem 5rem;
+    --smart-label: inline-flex;
+    --smart-icon: none;
+  }
+}
+@container (width > 51rem) {
+  .holdersTape:is([data-columns], .tapeBones) .holderGrid {
+    grid-template-columns: 2.75rem 18rem minmax(0, 1fr) 4rem 5rem var(--t-holder-metrics,);
+    --smart-label: inline-flex;
+    --smart-icon: none;
+  }
+}
+@container (max-width: 46rem) {
+  .holderGrid .who[data-tagged] { gap: .25rem; }
+}
+.walletTags {
+  display: inline-flex;
+  flex: none;
+  gap: .125rem;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 2rem;
+  min-block-size: 2.75rem;
+  background: transparent;
+  border: 0;
+  padding: 0 .125rem;
+  font-size: .875rem;
+  cursor: pointer;
+}
+.walletTags:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; border-radius: var(--rd-s); }
+.holderGrid .walletTags [data-wallet-label="whale"] { color: var(--series-1); }
+@container (34rem <= width <= 51rem) {
+  .holdersTape:not([data-columns="plain"]) .who:is([data-tagged="3"], [data-tagged="2"]:has(.vested)) { --address-start-display: none; }
+}
+@container coin-activity (width < 34rem) {
+  .holderGrid .holderName > :first-child { display: inline-flex; }
+  .holderGrid .holderCopy { order: 1; margin-inline-start: 0; }
+  .holderGrid .who[data-tagged] { gap: .25rem; }
+  .holderGrid .walletTags { padding: 0; touch-action: manipulation; }
+  .holderGrid .walletTags > :not(:first-child) { display: none; }
+  .holderGrid .walletTags:active { opacity: .72; }
+  /* A ranking with no entry or return column needs only one line throughout. */
+  .holdersTape[data-columns="plain"] .holderGrid.tapeRow { min-block-size: 4rem; }
+  .holdersTape[data-columns="plain"] .cWho { block-size: 3rem; padding-block-end: 0; }
+  .holdersTape[data-columns="plain"] :is(.cRank, .explorer) { margin-block-end: 0; }
+  .holdersTape[data-columns="plain"] .mobilePosition button > span { grid-template-rows: auto; gap: 0; }
+}
+@container coin-activity (width < 21rem) {
+  .holderGrid .who[data-tagged] { gap: 0; }
+  .holderGrid .who[data-tagged] :global([data-ui-size]) { --control-pad-end: 0; }
+  .holderGrid .holderName { gap: .25rem; }
+}
 .vested { display: inline-flex; gap: .125rem; align-items: center; flex: none; color: var(--pink-text); font-size: .75rem; }
 .vested svg { width: .9375rem; height: .9375rem; }
 @container (max-width: 46rem) {
@@ -1572,4 +1682,29 @@
    first paint while the client is still resolving the viewport. */
 @media (max-width: 760px) {
   .page[data-coin-page] .terminalHeader > .headerMetadata:not(:has(.mobileDetails)) { display: none; }
+}
+
+.devHolding, .devHolding > div {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-inline-size: 0;
+}
+.devHolding {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  padding: .25rem var(--row-inset);
+  color: var(--ink-2);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.devHolding strong, .devHolding [data-inspect-value] { color: var(--ink); font-weight: 600; }
+.devHolding strong { white-space: nowrap; }
+.devHolding > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devHolding > div:last-child { min-block-size: 2rem; }
+@container (max-width: 32rem) {
+  .devHolding > div { inline-size: 100%; }
+  .devHolding > div:first-child { justify-content: space-between; }
+  .devHolding > div:last-child strong { margin-inline-start: auto; }
 }

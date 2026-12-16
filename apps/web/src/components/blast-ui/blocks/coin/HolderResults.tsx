@@ -1,3 +1,8 @@
+import { atomsGrouped, HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
+import { CopyAddress } from "../../CopyAddress.tsx";
+import { useShellPrefs } from "../../use-shell-prefs.ts";
+import { InspectValue } from "../../InspectValue.tsx";
+import { compactBalance, holderShare } from "./holders-tape.ts";
 import { CheckIcon } from "../../Icons.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { HistoryMore } from "./HistoryMore.tsx";
@@ -6,11 +11,30 @@ import { SpinnerRow } from "../../kit/Spinner.tsx";
 import styles from "./bonding-coin.module.css";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HoldersSkeleton } from "./HoldersSkeleton.tsx";
-import type { HolderThesis, MarketCapSupply } from "./holders-tape.ts";
+import type { HolderTag, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
 import { HoldersTape } from "./HoldersTape.tsx";
 
-export function HolderResults({ mode, ...props }: HolderResultsProps) {
+type DevHolding = Readonly<{ address: string; symbol: string; balance: bigint; decimals: number; share: number | null }>;
+
+function DevBalance({ dev }: Readonly<{ dev: DevHolding }>) {
+  const { amountsHidden } = useShellPrefs();
+  const amount = atomsGrouped(dev.balance, dev.decimals);
+  return <div className={styles.devHolding}>
+    <div><strong>Dev holding</strong>
+      <CopyAddress inline name={shortAddress(dev.address)} value={dev.address} copyLabel="Copy dev wallet address" />
+    </div>
+    <div>{amountsHidden ? HIDDEN_AMOUNT : <InspectValue label="Dev balance" value={amount} openOnHover>
+      {compactBalance(amount)}
+    </InspectValue>}
+      <span>{dev.symbol}</span>
+      {dev.share !== null && <strong>{holderShare({ share_bps: dev.share })}</strong>}
+    </div>
+  </div>;
+}
+
+export function HolderResults({ mode, dev, ...props }: HolderResultsProps) {
   return <>
+    {dev && dev.balance > BigInt(0) && <DevBalance dev={dev} />}
     {mode && <div className={styles.holderModes}>
       <Seg aria-label="Group holders by" size="md" className={styles.modePicker}
         items={[
@@ -18,7 +42,7 @@ export function HolderResults({ mode, ...props }: HolderResultsProps) {
           { value: "accounts", label: mode.accountCount ? `Accounts · ${mode.accountCount}` : "Accounts", icon: <CheckIcon /> },
         ]}
         value={mode.accounts ? "accounts" : "wallets"} onValueChange={value => mode.setAccounts(value === "accounts")} />
-      <span>{mode.accounts ? "Wallets linked to one account are combined." : "One row per wallet."}</span>
+      {mode.accounts && <span>Wallets linked to one account are combined.</span>}
     </div>}
     <Ranking key={mode?.accounts ? "accounts" : "holders"} {...props} />
   </>;
@@ -35,13 +59,13 @@ function RankingNote({ rankLimit, spans, isError, changed }: Pick<HolderResultsP
   return spans ? <p className={styles.tapeEmpty}>Balances may have changed while you scrolled.</p> : null;
 }
 
-function Ranking({ theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
+function Ranking({ symbol, tags, theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
   const recovery = retry && <KitButton variant="text" onClick={retry}>Retry</KitButton>;
   if (isPending) return <HoldersSkeleton />;
   // Only a first-read failure replaces the table. Preserve a previous snapshot across retries.
   if (!data) return <p role="status">Holders could not load. {recovery}</p>;
   return <>
-    <HoldersTape decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} theses={theses} stale={isError}
+    <HoldersTape symbol={symbol} tags={tags} decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} theses={theses} stale={isError}
     emptyNote="No holders reported." />
     <RankingNote rankLimit={rankLimit} spans={spans} isError={isError} changed={changed} />
     {!isError && !changed &&
@@ -53,6 +77,7 @@ function Ranking({ theses, spans, changed, data, supply, suiNames, isPending, is
 }
 
 type HolderResultsProps = Readonly<{
+  dev?: DevHolding;
   spans?: boolean;
   changed?: boolean;
   mode?: { accounts: boolean; setAccounts: (accounts: boolean) => void; count?: string; accountCount?: string };
@@ -68,5 +93,7 @@ type HolderResultsProps = Readonly<{
   loadingMore?: boolean;
   moreFailed?: boolean;
   supply?: MarketCapSupply | null;
+  symbol?: string;
+  tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, number>>;
   theses?: ReadonlyMap<string, HolderThesis>;
 }>;

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { FIXTURE_ALPHA_THESES } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
-import { mergeHolderPages } from "./holder-pages.ts";
-import { holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { launcherPage, currentAccountRows, publicWalletPositions, currentWalletRead, indexedDevBalance, newestDevBalance, devAccountBalance, devPosition, devWalletBalance, mergeHolderPages } from "./holder-pages.ts";
+import { compactBalance, holderPosition, holderTags, holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 const holderRows = (rows: readonly HomeHolderPosition[]) =>
@@ -139,7 +139,7 @@ test("rows are ranked in the read's order and carry a bar fraction", () => {
 
 test("a share under a tenth of a percent never reads as zero", () => {
   const [row] = holderRows([holder({ share_bps: 3 })]);
-  assert.equal(row.share, "<0.1%");
+  assert.equal(row.share, "0.03%");
 });
 
 test("a read with no share draws no bar rather than an empty one", () => {
@@ -203,8 +203,8 @@ test("average market cap uses the chart supply and stays unknown without it", ()
  * thing that is not true. Live today HEAR's eighth holder is 1 basis point, one trade from zero.
  */
 test("a floored share reads as smaller than we show, not as a dash and not as none", () => {
-  assert.equal(holderRows([holder({ share_bps: 0 })])[0]?.share, "<0.01%");
-  assert.equal(holderRows([holder({ share_bps: 1 })])[0]?.share, "<0.1%");
+  assert.equal(holderRows([holder({ share_bps: 0 })])[0]?.share, "≈0%");
+  assert.equal(holderRows([holder({ share_bps: 1 })])[0]?.share, "0.01%");
   // Genuinely unanswered is still a dash, because then we really do not know.
   assert.equal(holderRows([holder({ share_bps: null })])[0]?.share, null);
 });
@@ -227,4 +227,128 @@ test("a numeric column can appear independently and remains stable between reads
 test("sameColumns prevents redundant writes on each poll", () => {
   assert.equal(sameColumns({ entry: true, profit: true }, { entry: true, profit: true }), true);
   assert.equal(sameColumns({ entry: true, profit: true }, { entry: true, profit: false }), false);
+});
+
+test("only classified public wallets get tags, with one icon per signal", () => {
+  const tags = holderTags([{ wallet: null, smart: true }, { wallet: "a", smart: true }, { wallet: "b", smart: false }], [
+    { actor: "a", timestampMs: 30, labels: ["whale", "sniper"] }, { actor: "a", timestampMs: 20, labels: ["whale"] }, { actor: null, timestampMs: 10, labels: ["sniper"] },
+    { actor: "c", timestampMs: 40, labels: ["sniper"] }, { actor: "d", timestampMs: 50 },
+  ]);
+  assert.deepEqual([...tags], [["a", new Map([["smart-money", 0], ["whale", 30], ["sniper", 30]])], ["c", new Map([["sniper", 40]])]]);
+});
+
+test("only a measured positive launcher balance is pinned, regardless of the current rank", () => {
+  const dev = { address: "dev", symbol: "AUG" };
+  const holders = [{ address: "other", balance: 90n, shareBps: 900n }, { address: "dev", balance: 25n, shareBps: 250n }];
+  assert.equal(devWalletBalance("dev", { holders, nextCursor: "more" }), 25n);
+  assert.equal(devWalletBalance("dev", { holders: [], nextCursor: null }), 0n);
+  const offPage = devWalletBalance("dev", { holders: holders.slice(0, 1), nextCursor: "more" });
+  assert.equal(offPage, undefined);
+  for (const balance of [null, undefined, 0n]) assert.equal(devPosition(dev, balance, 6, "1000"), undefined);
+  assert.deepEqual(devPosition(dev, offPage ?? 25n, 6, "1000"), { ...dev, decimals: 6, balance: 25n, share: 250 });
+  assert.equal(devPosition(dev, 1n, 6, "1000000000000000000")?.share, 0);
+  assert.equal(devPosition(dev, 1n, 6, null)?.share, null);
+});
+
+test("only reuse account balances with an exact public single wallet", () => {
+  const grouped = holder({
+    actor: { type: "account", callsign: "mara", display_name: "Mara", avatar_url: null, x_handle: null, path: "/@mara", verified: true },
+  });
+  assert.equal(devAccountBalance("mara", [grouped]), undefined);
+  assert.equal(publicWalletPositions([grouped]).size, 0);
+  assert.equal(publicWalletPositions([{ ...grouped, holder_wallet: "dev" }]).get("dev")?.actor, grouped.actor);
+  assert.equal(devAccountBalance("dev", [{ ...grouped, holder_wallet: "other" }]), undefined);
+  assert.equal(devAccountBalance("dev", [{ ...grouped, holder_wallet: "dev" }]), 1000n);
+  assert.equal(devAccountBalance("dev", [holder({ actor: { type: "address", address: "dev", short: "dev" }, balance: "0" })]), 0n);
+});
+
+test("a later checkpoint or direct zero wins across pagination and view switches", () => {
+  const first = { holderCount: 1n, heldSupply: 25n, holders: [{ address: "dev", balance: 25n, shareBps: 250n }], nextCursor: "next", as_of: { checkpoint: 1, timestamp_ms: 10 } };
+  const second = { ...first, holders: [], nextCursor: null };
+  const position = indexedDevBalance("dev", [first, second]);
+  assert.deepEqual(position, { at: 10, balance: 25n });
+  assert.equal(indexedDevBalance("dev", [first, { ...second, as_of: { checkpoint: 2, timestamp_ms: 20 } }]), undefined);
+  const pageTwo = indexedDevBalance("dev", [{ ...first, holders: [] }, { ...second, holders: first.holders }]);
+  assert.deepEqual(pageTwo, position);
+  const sold = { balance: 0n, at: 15 };
+  assert.equal(newestDevBalance(position, sold), 0n);
+  const oldPositive = { ...sold, balance: 25n };
+  assert.equal(newestDevBalance({ at: 20, balance: 0n }, oldPositive), 0n);
+  assert.equal(newestDevBalance(undefined, oldPositive, 20), null);
+  assert.equal(newestDevBalance(position, oldPositive, 20), null);
+  assert.equal(newestDevBalance({ at: 20, balance: 7n }, sold), 7n);
+  assert.equal(newestDevBalance(undefined, null), null);
+});
+
+test("wallet evidence excludes expired, invalid and future observations", () => {
+  for (const time of [0, null, undefined, NaN, Infinity, 101, 80]) assert.equal(currentWalletRead(time, 100, 20), false);
+  assert.equal(currentWalletRead(81, 100, 20), true);
+  assert.equal(currentWalletRead(100, 100, 20), true);
+});
+
+test("tiny positive mobile balances show an approximation while zero stays exact", () => {
+  assert.equal(compactBalance("0.001"), "≈0");
+  assert.equal(compactBalance("0.000001"), "≈0");
+  assert.equal(compactBalance("0"), "0");
+  assert.equal(compactBalance("0.01"), "0.01");
+});
+
+test("mobile position reserves the percentage for a verified return", () => {
+  const row = { value: "$2.81K", share: "3.07%", profit: null };
+  assert.deepEqual(holderPosition(row, "2.5M QSUI"), { primary: "$2.81K", secondary: null });
+  assert.deepEqual(holderPosition({ ...row, value: null }, "2.5M QSUI"), { primary: "2.5M QSUI", secondary: null });
+  assert.deepEqual(holderPosition({ ...row, profit: { text: "−10%", direction: "down" } }, "2.5M QSUI"), { primary: "$2.81K", secondary: "−10%" });
+  assert.deepEqual(holderPosition({ ...row, value: null }, "≈0 QSUI"), { primary: "≈0 QSUI", secondary: null });
+});
+
+test("a full same-checkpoint chain can replace a previously positive launcher balance with zero", () => {
+  const base = { holderCount: 2n, heldSupply: 50n, as_of: { checkpoint: 2, timestamp_ms: 20 } };
+  const first = { ...base, holders: [{ address: "a", balance: 30n, shareBps: 6000n }], nextCursor: "next" };
+  const last = { ...base, holders: [{ address: "b", balance: 20n, shareBps: 4000n }], nextCursor: null };
+  const result = indexedDevBalance("dev", [first, last]);
+  assert.equal(newestDevBalance(result, { at: 15, balance: 25n }), 0n);
+  assert.equal(indexedDevBalance("dev", [first]), undefined);
+  assert.equal(indexedDevBalance("dev", [first, { ...last, heldSupply: 51n }]), undefined);
+  assert.equal(indexedDevBalance("dev", [first, { ...last, holders: first.holders }]), undefined);
+});
+
+test("returns expire per account page while identity and average entry survive", () => {
+  const page = (address: string, price_as_of_ms: number) => ({ dataUpdatedAt: 200_000, data: {
+    price_as_of_ms, as_of: { timestamp_ms: 200_000 }, holders: [holder({ actor: { type: "address", address, short: address } })],
+  } });
+  const [expired, fresh] = currentAccountRows([page("a", 1), page("b", 199_000)], 200_000);
+  assert.deepEqual([expired.value_usd, expired.pnl_usd, expired.pnl_multiple], [null, null, null]);
+  assert.equal(expired.average_entry_usd, fresh.average_entry_usd);
+  assert.equal(fresh.value_usd, "1200.00");
+});
+
+test("fresh launcher evidence survives pagination but an expired public association does not", () => {
+  const named = holder({ holder_wallet: "dev", actor: {
+    type: "account", callsign: "mara", display_name: null, avatar_url: null, x_handle: null, path: "/@mara", verified: false,
+  } });
+  const page = (row: HomeHolderPosition) => ({ dataUpdatedAt: 10, data: {
+    holders: [row], price_as_of_ms: 10, as_of: { timestamp_ms: 10 },
+  } });
+  const pages = [page(named), page(holder())];
+  assert.equal(launcherPage(pages, currentAccountRows(pages, 20), "dev"), pages[0].data);
+  const expired = currentAccountRows(pages, 200_000);
+  assert.equal(expired[0].holder_wallet, undefined);
+  assert.equal(launcherPage(pages, expired, "dev"), undefined);
+});
+
+test("dev balance follows the newest disclosed wallet across address and account pages", () => {
+  const page = (row: HomeHolderPosition, at: number) => ({ dataUpdatedAt: 50 - at, data: {
+    holders: [row], price_as_of_ms: at, as_of: { timestamp_ms: at },
+  } });
+  const raw = page(holder({ balance: "100", actor: { type: "address", address: "dev", short: "dev" } }), 10);
+  const named = page(holder({ balance: "40", holder_wallet: "dev", actor: {
+    type: "account", callsign: "mara", display_name: null, avatar_url: null, x_handle: null, path: "/@mara", verified: false,
+  } }), 20);
+  for (const pages of [[raw, named], [named, raw]]) {
+    const latest = launcherPage(pages, currentAccountRows(pages, 30), "dev");
+    assert.deepEqual(indexedDevBalance("dev", [], latest), { at: 20, balance: 40n });
+  }
+  const withheld = page(holder({ actor: named.data.holders[0]!.actor }), 25);
+  const pages = [raw, named, withheld];
+  assert.equal(launcherPage(pages, currentAccountRows(pages, 30), "dev"), raw.data);
 });

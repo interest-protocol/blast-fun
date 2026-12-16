@@ -1,5 +1,10 @@
-import { useSyncExternalStore } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
+import { pollInterval } from "#web/lib/query/polling.ts";
+import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
+import type { PageOutcome } from "#web/components/launchpad/activity/activity-model.ts";
+import { pricedPosition, publicWalletPositions, currentWalletRead, indexedDevBalance, newestDevBalance, devPosition } from "./holder-pages.ts";
+import { useState, useSyncExternalStore } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
@@ -11,7 +16,58 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 
-export type WalletSource = Readonly<{ launchId: string; expected: ExpectedDeployment | null; supply: string | null; decimals?: number }>;
+export type WalletSource = Readonly<{
+  launchId: string;
+  symbol?: string;
+  initialActivity?: Promise<PageOutcome<ActivityRow> | undefined>;
+  expected: ExpectedDeployment | null;
+  supply: string | null;
+  decimals?: number;
+  dev?: { address: string; symbol: string; node?: Pick<SigningChainConfig, "network" | "baseUrl"> | null };
+}>;
+
+async function readLauncherBalance(node: Pick<SigningChainConfig, "network" | "baseUrl">, owner: string, coinType: string, signal: AbortSignal) {
+  const { SuiGrpcClient } = await import("@mysten/sui/grpc");
+  const client = new SuiGrpcClient({ ...node, format: "text" });
+  const at = Date.now();
+  const { balance } = await client.core.getBalance({ owner, coinType, signal });
+  return { at, balance: BigInt(balance.balance) };
+}
+
+// Keep the evidence timestamp across view changes even when a refresh drops the row.
+// An older positive cache entry must never reappear after a verified sale.
+function useLastVerifiedAt(key: string, at: number) {
+  const [last, remember] = useState({ key, at });
+  if (last.key !== key || at > last.at) {
+    remember({ key, at });
+    return at;
+  }
+  return last.at;
+}
+
+export function useDevHolding(
+  source: WalletSource | null | undefined, coin: string, visible: boolean,
+  snapshot: ReturnType<typeof useWalletHolders>, accounts?: Parameters<typeof indexedDevBalance>[2],
+) {
+  const dev = source?.dev;
+  const node = dev?.node;
+  const pages = snapshot.isError ? undefined : snapshot.data?.pages;
+  const indexed = dev && indexedDevBalance(dev.address, pages ?? [], accounts);
+  const fresh = useWalletReadFresh(indexed?.at);
+  const verified = useLastVerifiedAt(coin + "/" + dev?.address, fresh && indexed ? indexed.at : 0);
+  // Read exactly one public balance when the dev is outside the snapshot window.
+  const wallet = useQuery({
+    queryKey: [...queryKeys.public, "launcher-balance", coin, dev?.address, node?.network, node?.baseUrl],
+    enabled: visible && !!node && (!fresh || indexed?.at !== verified),
+    queryFn: ({ signal }) => node && dev ? readLauncherBalance(node, dev.address, coin, signal) : null,
+    retry: false, staleTime: 0, gcTime: 0, refetchInterval: query => pollInterval(60_000, query),
+  }, useAppQueryClient());
+  const rpcFresh = useWalletReadFresh(wallet.data?.at);
+  const rpc = rpcFresh && !wallet.isError ? wallet.data : null;
+  const floor = Math.max(verified, rpcFresh ? wallet.data?.at ?? 0 : 0);
+  const balance = newestDevBalance(fresh ? indexed : undefined, rpc, floor);
+  return dev && devPosition(dev, balance, source.decimals, source.supply);
+}
 
 async function walletPage(source: WalletSource, coin: string, cursor: string | null, signal: AbortSignal) {
   const deps = browserMarketDependencies(source.expected, (url, init) => fetch(url, {
@@ -26,24 +82,30 @@ async function walletPage(source: WalletSource, coin: string, cursor: string | n
 }
 
 // Only expiry needs a render. A ticking wall clock would redraw every loaded row each second.
-export function useWalletPriceFresh(asOf: number | null | undefined) {
+export function useWalletReadFresh(asOf: number | null | undefined) {
   const expiry = asOf == null ? 0 : asOf + PORTFOLIO_PRICE_MAX_AGE_MS;
   return useSyncExternalStore(notify => {
     const delay = expiry - Date.now();
-    if (delay <= 0) return () => {};
+    if (delay <= 0 || delay > PORTFOLIO_PRICE_MAX_AGE_MS) return () => {};
     const timer = window.setTimeout(notify, delay + 1);
     return () => window.clearTimeout(timer);
-  }, () => Date.now() < expiry, () => false);
+  }, () => currentWalletRead(asOf, Date.now(), PORTFOLIO_PRICE_MAX_AGE_MS), () => false);
 }
 
 // A social row can aggregate several wallets. Never attach identities by matching ranks or balances.
-export function walletPositions(pages: readonly HolderFacts[], market: HomeHoldersPage | undefined, source: WalletSource, fresh: boolean) {
+export function walletPositions(pages: readonly HolderFacts[], market: HomeHoldersPage | undefined, source: WalletSource, fresh: boolean, accounts?: HomeHoldersPage) {
+  const known = publicWalletPositions(accounts?.holders ?? []);
   const total = source.supply ? BigInt(source.supply) : null;
   const price = fresh
     ? exactDecimal(market?.price_usd) : null;
   const rows = new Map<string, HomeHolderPosition>();
   for (const { address, balance } of pages.flatMap(page => page.holders)) {
     if (rows.has(address)) continue;
+    const match = known.get(address);
+    if (match?.balance === balance.toString()) {
+      rows.set(address, pricedPosition(match, fresh));
+      continue;
+    }
     const quantity = exactAtoms(balance, market?.decimals ?? source.decimals);
     rows.set(address, {
       actor: { type: "address", address, short: shortAddress(address) },

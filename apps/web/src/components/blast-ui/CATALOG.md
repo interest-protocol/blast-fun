@@ -1051,6 +1051,7 @@ Holder balances and public wallet actions with one expandable published thesis p
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `coin-holders-signals` | Tagged and untagged positions | both |
 | `coin-holders` | Accounted position | both |
 | `coin-holders-vested` | Locked recipient | both |
 | `coin-holders-stale` | Previous snapshot | both |
@@ -1126,6 +1127,14 @@ Trade averages and markers in the Traders popover and phone sheet.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-signals-inspect` | Inspect overlapping groups and opposite trades | both |
+
+### WalletLabelIcon
+
+[blocks/coin/WalletLabelIcon.tsx](blocks/coin/WalletLabelIcon.tsx) · examples [blocks/coin/WalletLabelIcon.example.tsx](blocks/coin/WalletLabelIcon.example.tsx) · `/dev/ui#blocks/coin/WalletLabelIcon`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-wallet-tags` | Wallet labels | both |
 
 ### AccountIdentity
 
