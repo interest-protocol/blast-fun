@@ -137,7 +137,7 @@ function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {
     return () => observer.disconnect();
   }, []);
   const title = STANCE_LABELS[thesis.stance] + " thesis";
-  const body = <div className={styles.fullThesis} tabIndex={0}>{thesis.text}</div>;
+  const body = <div className={styles.fullThesis} role="region" aria-label="Thesis text" tabIndex={0}>{thesis.text}</div>;
   return <div className={styles.thesisPreview}>
     <span key={thesis.text} ref={measure} className={styles.thesisLines}>{thesis.text}</span>
     {(clipped || reading) && <KitSheet
