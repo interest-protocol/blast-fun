@@ -1165,11 +1165,10 @@
   .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"] {
     min-block-size: 3.25rem;
     margin: 0;
-    gap: .875rem;
+    gap: .75rem;
     overflow-x: auto;
     scrollbar-width: none;
     justify-content: space-between;
-    box-shadow: inset 0 -1px var(--track);
   }
   .page[data-coin-page] .card:has(> .activityPanel) [role="tab"] {
     flex: none;
@@ -1184,7 +1183,7 @@
   .page[data-coin-page] .card:has(> .activityPanel) [role="tab"] { font-size: .875rem; }
 }
 @media (max-width: 359px) {
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"] { gap: .375rem; }
+  .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"] { gap: .25rem; }
   .page[data-coin-page] .card:has(> .activityPanel) [role="tab"] { font-size: .8125rem; }
 }
 .page[data-coin-page] .checkRows {
