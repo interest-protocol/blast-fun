@@ -23,12 +23,20 @@ async function levelHistory(pool: string, expected: ExpectedDeployment | null, s
   return { trades: read.data.value.trades, checkpoint: read.provenance.checkpoint };
 }
 
+function initialDisplay(saved: string | null, savedAverages: string | null, legacySmart: string | null, legacyTop: string | null) {
+  const migrated = savedAverages === "" && [saved, legacySmart, legacyTop].includes("on");
+  // Older charts could save selected filters with both outputs off. Recover their markers.
+  const selected = saved === "on" || [legacySmart, legacyTop].some(choice => !choice || choice === "on");
+  const restore = selected && !migrated && savedAverages !== "on";
+  return { migrated, restore };
+}
+
 export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket & Readonly<{
   coin?: string | null;
   pool: string | null;
   expected: ExpectedDeployment | null;
 }>) {
-  const { quoteUsd, quoteDecimals, memeDecimals, marketCap } = market;
+  const { quoteUsd, quoteDecimals, memeDecimals, marketCap, quoteType } = market;
   const saved = useChartPreference("large-trades");
   const [focus, setFocus] = useState<string | null>(null);
   const savedAverages = useChartPreference("average-levels");
@@ -36,10 +44,7 @@ export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket
   // Older switches displayed lines automatically. Keep that choice until the first display edit.
   const legacySmart = useChartPreference("smart-money");
   const legacyTop = useChartPreference("top-traders");
-  const migrated = savedAverages === "" && [saved, legacySmart, legacyTop].includes("on");
-  // Older charts could save selected filters with both outputs off. Recover their markers.
-  const selected = saved === "on" || [legacySmart, legacyTop].some(choice => !choice || choice === "on");
-  const restore = selected && !migrated && savedAverages !== "on";
+  const { migrated, restore } = initialDisplay(saved, savedAverages, legacySmart, legacyTop);
   const groups = useTraderGroups(pool && coin ? coin : null, market, restore);
   const averages = {
     on: show ?? (savedAverages === "on" || migrated || (!groups && saved === "on")),
@@ -65,7 +70,7 @@ export function useTradeLevels({ pool, expected, coin, ...market }: TraderMarket
     };
   }
   const priced = canPriceLevels(market);
-  const settings = groups && { ...groups, priced: priced && !!market.quoteType,
+  const settings = groups && { ...groups, priced: priced && !!quoteType,
     smart: { ...groups.smart, toggle: rememberDisplay(groups.smart.toggle) },
     top: { ...groups.top, toggle: rememberDisplay(groups.top.toggle) },
   };
