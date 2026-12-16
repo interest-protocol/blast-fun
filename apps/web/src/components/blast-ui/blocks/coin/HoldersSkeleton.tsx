@@ -13,7 +13,7 @@ const ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
  * rows land. Each bar carries the cell class its figure will, so the columns that fold away narrow -- and
  * the row the phone stacks instead -- do the same here as they will once the read lands.
  *
- * Balance sits beside Holder on wide tables and moves to the disclosure on narrow tables.
+ * Balance sits beside Holder on wide tables and sits beneath the name on phones.
  */
 export function HoldersSkeleton() {
   return <SkeletonRegion className={clsx(styles.holdersTape, styles.tapeBones)} label="Holders are loading">

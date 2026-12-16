@@ -451,3 +451,35 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
 }
 
 .connection { display: block; color: var(--muted); font-size: .75rem; padding-block: .25rem; }
+
+/* Only the coin page pairs the wallet with its timestamp. Other activity lists retain their columns. */
+@container coin-activity (width < 33rem) {
+  .tradeViewport[data-market-table] .tradeList { margin-inline: 0; }
+  .tradeColumns { background: var(--bg); padding-inline: 0 .25rem; }
+  .tradeViewport[data-market-table] .tradeRow {
+    grid-template-columns: 2.75rem minmax(0, 1fr) 0 minmax(4rem, max-content) 1.25rem 2.75rem;
+    grid-template-rows: 2.75rem 2.75rem auto;
+    padding-inline: 0;
+    box-shadow: inset 0 -1px var(--board-tint-6);
+    border-radius: 0;
+  }
+  .tradeViewport[data-market-table] .tradeRow:not(:has(> a:not(.tradeAge))) {
+    grid-template-columns: 2.75rem minmax(0, 1fr) 0 minmax(4rem, max-content) 1.25rem 0;
+  }
+  .tradeWallet { grid-area: 1 / 2; align-self: center; }
+  .tradeWallet .traderCopy { font-size: .9375rem; }
+  .tradeAge { grid-area: 2 / 2; padding: 0 0 .75rem .25rem; justify-self: start; justify-content: start; align-items: center; min-block-size: 2.75rem; }
+  .tradeSummary b[data-side] { align-self: center; font-size: .875rem; line-height: 1.25rem; }
+  .tradeSummary .tradeValue { padding-block-start: .375rem; font-size: .875rem; line-height: 1.25rem; }
+  .tradeWallet[data-wallet-only] .traderCopy > span:last-child > span {
+    direction: ltr; font-family: inherit; max-inline-size: 100%; text-overflow: ellipsis;
+  }
+}
+@container coin-activity (width < 24rem) {
+  .tradeWallet { --address-start-display: none; }
+}
+@container coin-activity (width < 21rem) {
+  .tradeIdentity .traderFace, .tradeIdentity .defaultAvatar { display: none; }
+  .tradeWallet, .tradeAge { grid-column: 1 / 3; }
+  .tradeWallet .traderCopy { font-size: .875rem; }
+}

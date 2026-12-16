@@ -2,6 +2,7 @@
 
 import { IconButtonLink } from "../../kit/IconButton.tsx";
 import type { HolderThesis, MarketCapSupply } from "./holders-tape.ts";
+import { InspectValue } from "../../InspectValue.tsx";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
@@ -10,7 +11,7 @@ import { KitButton } from "../../kit/KitButton.tsx";
 import { LockIcon } from "../../kit/icons.tsx";
 import { VestedWallets } from "./vested-wallets.ts";
 import { useCallback, useContext, useState } from "react";
-import { atomsGrouped, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { atomsGrouped, HIDDEN_AMOUNT, qty } from "@blast/core/web/format.ts";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
 import Link from "next/link";
@@ -123,8 +124,8 @@ function HolderRowView({ row, columns, hidden, observe, balance, decimals, thesi
 
 function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {
   const phone = usePhoneLayout();
-  // A rotation can make the preview fit. Keep the reader and its scroll position until dismissal.
-  const [reader, setReader] = useState<"sheet" | "dialog" | null>(null);
+  // A rotation can make the preview fit. Keep the reader mounted until dismissal.
+  const [reading, setReading] = useState(false);
   const [clipped, setClipped] = useState(false);
   // Measure the rendered lines. Keep their width independent of the trigger, even on resize.
   const measure = useCallback((node: HTMLSpanElement | null) => {
@@ -139,12 +140,12 @@ function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {
   const body = <div className={styles.fullThesis} tabIndex={0}>{thesis.text}</div>;
   return <div className={styles.thesisPreview}>
     <span key={thesis.text} ref={measure} className={styles.thesisLines}>{thesis.text}</span>
-    {(clipped || reader) && <KitSheet
-      onOpenChange={open => { if (open) setReader(phone ? "sheet" : "dialog"); }}
-      onOpenChangeComplete={open => { if (!open) setReader(null); }}
+    {(clipped || reading) && <KitSheet
+      onOpenChange={open => { if (open) setReading(true); }}
+      onOpenChangeComplete={open => { if (!open) setReading(false); }}
     >
       <KitSheetTrigger aria-label="Read full thesis" render={<KitButton variant="text" className={styles.readThesis} />} />
-      {(reader ? reader === "sheet" : phone) ? <KitSheetPopup>
+      {phone ? <KitSheetPopup>
         <KitSheetHeader title={title} />
         {body}
       </KitSheetPopup> : <KitDialogPopup wide>
@@ -164,18 +165,30 @@ function HolderMetrics({ columns, row, hidden }: Readonly<{ columns: TapeColumns
   </>;
 }
 
+function CompactBalance({ amount }: Readonly<{ amount: string }>) {
+  const value = Number(amount.replaceAll(",", ""));
+  if (value > 0 && value < 0.01) return <>{"<0.01"}</>;
+  return <>{qty(value)}</>;
+}
+
 function HolderDetails({ row, open, hidden, balance, decimals }: Readonly<{ row: HolderRow; open: boolean; hidden: boolean; balance: string; decimals?: number }>) {
   const explorer = useWalletExplorer(row.address);
   const amount = hidden ? HIDDEN_AMOUNT : decimals === undefined ? balance + " base units" : atomsGrouped(BigInt(balance), decimals);
+  const compact = !hidden && decimals !== undefined && amount.length > 10;
   return <td className={styles.holderDetails} data-expanded={open}>
     {explorer && <IconButtonLink size="xs" tone="plain" className={styles.explorer} href={explorer.url}
       aria-label={explorer.label} title={explorer.name} target="_blank" rel="noopener noreferrer">
       <ExternalIcon />
     </IconButtonLink>}
-    <span className={styles.balance}><span>Balance </span>{amount}</span>
-    {open && <div className={styles.extraDetails}>
-      {!hidden && row.averageEntry && <span>Avg MC <strong>{row.averageEntry}</strong></span>}
-      {!hidden && row.profit && <span>Profit <strong>{row.profit.text}</strong></span>}
+    <span className={styles.balance}><span>Balance </span>{compact ? <>
+      <span className={styles.exactBalance}>{amount}</span>
+      <span className={styles.compactBalance}><InspectValue label="Balance" value={amount}>
+        <CompactBalance amount={amount} />
+      </InspectValue></span>
+    </> : amount}</span>
+    {!hidden && (row.averageEntry || row.profit) && <div className={styles.extraDetails}>
+      {row.averageEntry && <span>Avg MC <strong>{row.averageEntry}</strong></span>}
+      {row.profit && <span>Profit <strong>{row.profit.text}</strong></span>}
     </div>}
   </td>;
 }

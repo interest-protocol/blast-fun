@@ -95,6 +95,11 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     const chart = page.locator('[class*="marketChart"]').first();
     assert.equal(await chart.evaluate(e => getComputedStyle(e, "::before").backgroundImage), "none");
+    if (frame === "phone") {
+      assert.equal(await activity.evaluate(e => getComputedStyle(e).backgroundImage), "none");
+      assert.ok(await panel.evaluate(e => e.scrollWidth <= e.clientWidth), "trade controls stay within the phone");
+      assert.ok(await activity.getByRole("tablist").evaluate(e => e.scrollWidth <= e.clientWidth));
+    }
     const box = await panel.boundingBox();
     assert.ok(box && box.height <= 480);
     await activity.evaluate(e => e.scrollIntoView({ block: "center" }));
@@ -261,13 +266,13 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   await holders.getByRole("radio", { name: "Wallets · 279" }).waitFor({ timeout: 30_000 });
   await rows.nth(99).waitFor({ state: "attached" });
   const firstRank = rows.first().getByRole("button", { name: "Holder 1 details" });
+  assert.equal(await firstRank.count(), 0, "balances need no disclosure");
   if (frame === "phone") {
-    assert.equal((await firstRank.innerText()).trim(), "1");
-    await firstRank.click();
-    assert.equal(await firstRank.getAttribute("aria-expanded"), "true");
+    const balance = rows.first().getByText("Balance", { exact: true });
+    await balance.waitFor();
+    assert.ok((await balance.boundingBox())!.y > (await rows.first().getByRole("button", { name: /Copy address/ }).boundingBox())!.y);
   } else {
     await holders.getByRole("columnheader", { name: "Balance" }).waitFor();
-    assert.equal(await firstRank.count(), 0, "wide rows need no disclosure");
   }
   const explorer = rows.first().getByRole("link", { name: /View wallet/ });
   const explorerBox = (await explorer.boundingBox())!;
@@ -275,7 +280,6 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   assert.equal((await explorer.innerText()).trim(), "", "the explorer is icon-only");
   assert.ok(row.y + row.height - explorerBox.y - explorerBox.height >= 7.5, "details sit inside the row highlight");
   assert.ok(explorerBox.height >= (frame === "phone" ? 43.5 : 31.5), "the explorer link has a usable target");
-  if (frame === "phone") await firstRank.click();
   await more.click();
   const retry = holders.getByRole("button", { name: "Retry" });
   await retry.waitFor();

@@ -5,7 +5,7 @@
 .retry { flex-wrap: wrap; }
 .row, .columns { display: grid; align-items: center; gap: .75rem; grid-template-columns: 1.625rem minmax(0, 1fr) 5.5rem 5.5rem 5.75rem 6rem; padding-inline: .5rem; }
 .row { min-block-size: 3rem; color: inherit; border-radius: var(--rd-m); }
-.columns, .rank, .summary, .multiple, .coverage { font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
+.columns, .rank, .multiple, .coverage { font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
 .columns { min-block-size: 2.5rem; }
 .columns span:nth-child(n+3), .amount, .result { text-align: end; }
 .amount { color: var(--ink-2); }
@@ -16,16 +16,26 @@
 .result strong { font-weight: 600; }
 .result [data-dir="up"] { color: var(--up); }
 .result [data-dir="down"] { color: var(--down); }
-.summary, .multiple { display: none; }
+.multiple { display: none; }
 .coverage { margin: .75rem 0 0; text-align: center; text-wrap: balance; }
+.figures { display: contents; }
+.amount > span { position: absolute; clip-path: inset(50%); inline-size: 1px; overflow: hidden; }
 @container (width < 41rem) {
-  .columns, .avatar, .amount { display: none; }
-  .row { grid-template-columns: 1.375rem minmax(0, 1fr) auto; padding: .5rem var(--row-inset); gap: .75rem; }
-  .person, .result { display: grid; grid-template-columns: minmax(0, 1fr); gap: .125rem; }
-  .summary, .multiple { display: block; }
-  .summary { text-wrap: pretty; }
-}
-@container (width < 19rem) {
-  .row { grid-template-columns: 1rem minmax(0, 1fr) auto; gap: .5rem; }
-  .result strong { font-size: .8125rem; }
+  .columns, .avatar { display: none; }
+  .row {
+    grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+    gap: .5rem .25rem;
+    padding: .875rem 0;
+    border-radius: 0;
+    box-shadow: inset 0 -1px var(--board-tint-6);
+  }
+  .rank { text-align: center; }
+  .person { grid-area: 1 / 2; }
+  .result { grid-area: 1 / 3; display: flex; align-items: baseline; justify-content: flex-end; gap: .375rem; white-space: nowrap; }
+  .multiple { display: block; }
+  .figures { grid-area: 2 / 2 / 3 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; }
+  .amount { text-align: start; font-size: .875rem; overflow-wrap: anywhere; }
+  .amount:nth-child(2) { text-align: center; }
+  .amount:last-child { text-align: end; }
+  .amount > span { position: static; clip-path: none; inline-size: auto; display: block; color: var(--muted); font-size: .8125rem; }
 }

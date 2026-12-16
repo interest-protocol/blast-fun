@@ -5,6 +5,8 @@
   text-align: start;
 }
 
+.addressStart { display: var(--address-start-display, inline); }
+
 .value {
   font: inherit;
 }
