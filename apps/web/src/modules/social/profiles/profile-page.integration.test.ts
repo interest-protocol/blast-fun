@@ -101,7 +101,7 @@ type Fixture = Readonly<{
   story: FeedStory;
   get: Get;
   editGet: Get;
-  editPut: (body: unknown, headers?: Record<string, string>) => Promise<Response>;
+  editPut: (body: unknown, headers?: Record<string, string>, owner?: string) => Promise<Response>;
   cover: (bytes: Uint8Array, headers?: Record<string, string>) => Promise<Response>;
   picture: (bytes: Uint8Array, type: string, headers?: Record<string, string>) => Promise<Response>;
   follow: (callsign: string, authorization: string) => Promise<Response>;
@@ -226,10 +226,10 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
         return routes.profile.GET(req, testClient());
       },
       editGet: (path, headers = {}) => edit.profile.GET(request(path, { headers }), testClient()),
-      editPut: (body, headers = {}) =>
-        edit.profile.PUT(request("/api/social/me/profile", { method: "PUT", body: JSON.stringify(body), headers: { "content-type": "application/json", ...headers } }), testClient()),
+      editPut: (body, headers = {}, owner = "") =>
+        edit.profile.PUT(request("/api/social/me/profile" + (owner ? "?owner=" + owner : ""), { method: "PUT", body: JSON.stringify(body), headers: { "content-type": "application/json", ...headers } }), testClient()),
       cover: (bytes, headers = {}) =>
-        edit.cover.PUT(request("/api/social/me/profile/cover?include_cover=1", { method: "PUT", body: Buffer.from(bytes), headers: { "content-type": "image/png", ...headers } }), testClient()),
+        edit.cover.PUT(request("/api/social/me/profile/cover?include_cover=1&owner=kai", { method: "PUT", body: Buffer.from(bytes), headers: { "content-type": "image/png", ...headers } }), testClient()),
       picture: (bytes, type, headers = {}) =>
         edit.picture.PUT(request("/api/social/me/profile/picture", { method: "PUT", body: Buffer.from(bytes), headers: { "content-type": type, ...headers } }), testClient()),
       follow: (callsign, authorization) =>
@@ -694,6 +694,9 @@ test("covers are account-scoped, public by opt-in and independent of the avatar"
     assert.equal((await state()).cover_url, null);
     const bytes = await png(600, 160);
     await refused(await cover(bytes), 401, "unauthorized");
+    await refused(await cover(bytes, { authorization: bearer("did:privy:quinn") }), 400, "invalid_request");
+    await refused(await editPut({ cover: "none" }, owner, "quinn"), 400, "invalid_request");
+    assert.equal(storedImages.size, 0);
     await refused(await cover(bytes, { ...owner, origin: "https://evil.example" }), 403, "origin_invalid");
     await refused(await cover(Buffer.from("invalid"), owner), 422, "invalid_image");
     await refused(await editPut({ cover: "https://example.org/i" }, owner), 400, "invalid_request");
@@ -715,7 +718,7 @@ test("covers are account-scoped, public by opt-in and independent of the avatar"
     const replacement = await upload(await sharp(bytes).negate().png().toBuffer());
     assert.notEqual(replacement.cover_url, first.cover_url);
     assert.equal((await profile("kai")).cover_url, replacement.cover_url);
-    await ok(await editPut({ cover: "none" }, owner), "profile-edit-response", "private, no-store");
+    await ok(await editPut({ cover: "none" }, owner, "kai"), "profile-edit-response", "private, no-store");
     assert.equal((await profile("kai")).cover_url, null);
     assert.equal((await state()).cover_url, null);
   });

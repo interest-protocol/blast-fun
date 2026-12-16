@@ -119,6 +119,13 @@ async function changeCallsign(social: ModuleTransaction<"social">, accountId: st
   }
 }
 
+// Cookies and refreshed access tokens can change between the steps of one save.
+// Legacy photo and text clients omit the guard. Covers always require it.
+function checkOwner(request: Request, account: SocialAccount, required = false) {
+  const expected = new URL(request.url).searchParams.get("owner");
+  if ((required || expected !== null) && expected !== account.callsign) throw new SocialRouteError("invalid_request");
+}
+
 function editableBio(input: unknown): string | null {
   const bioInput = socialInput(socialProfileEditRequestSchema.shape.bio, input);
   const bio = bioInput === undefined ? null : normalizeProfileBio(bioInput);
@@ -171,6 +178,7 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
     const limits = cover ? { ...PROFILE_PICTURE_IMAGE, side: PROFILE_COVER_WIDTH, height: PROFILE_COVER_HEIGHT } : PROFILE_PICTURE_IMAGE;
     return Object.freeze({
       PUT: kit.route({ ...spec, name: cover ? SOCIAL_PROFILE_COVER_ROUTE : SOCIAL_PROFILE_PICTURE_ROUTE, bucket: "social_picture_upload" }, async (context) => {
+        checkOwner(context.request, context.account!, cover);
         const target = store();
         if (!target) throw new SocialRouteError("picture_upload_unavailable");
         const declared = context.request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
@@ -202,6 +210,7 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
       }),
       PUT: kit.route({ ...spec, name: SOCIAL_PROFILE_EDIT_ROUTE, bucket: "social_account_update" }, async (context) => {
         const body = await readSocialJson(context.request, [], ["callsign", "display_name", "bio", "picture", "cover"]);
+        checkOwner(context.request, context.account!, body.cover !== undefined);
         const callsign = editableCallsign(body.callsign, context.account!);
         if (!socialProfileEditRequestSchema.shape.picture.safeParse(body.picture).success) {
           throw new SocialRouteError("invalid_request");
