@@ -34,6 +34,7 @@ import { CopyControl } from "#web/components/blast-ui/kit/CopyControl";
 import { ExternalIcon, XLogo } from "#web/components/blast-ui/Icons";
 import { SplitBar } from "#web/components/blast-ui/SplitBar";
 import { Seg } from "#web/components/blast-ui/kit/Seg";
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { EmptyState } from "#web/components/blast-ui/EmptyState";
 import { circulation, details, publicX } from "./feed";
 import { sales, money, compactPnl, nameOf, type Player } from "./scores";
@@ -462,6 +463,7 @@ export function History({
         <h2>{outcomeTitle(filter, !!page?.next)}</h2>
         <Seg
           size="lg"
+          className={toolbar.control}
           aria-label="Trade outcome"
           items={[
             { value: "wins", label: "Wins" },
