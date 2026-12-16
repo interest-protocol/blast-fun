@@ -279,9 +279,9 @@ function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
     if (props.inline) setReceipt(null);
     props.onClose();
   };
-  useEffect(() => {
-    if (props.inline && !props.open) setReceipt(null);
-  }, [props.inline, props.open]);
+  useTradeSideRequest(() => {
+    if (props.inline) setReceipt(null);
+  });
   const draft = props.trading.walletAddress === props.walletDraft?.address ? props.walletDraft : undefined;
   return receipt
     ? <CommitReceipt receipt={receipt} onDone={finish} titleId={props.titleId} />

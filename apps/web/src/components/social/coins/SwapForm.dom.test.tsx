@@ -530,8 +530,11 @@ for (const outcome of ["pending", "unknown", "failed", "confirmed", "traded"] as
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
     await pressTrade(button, client);
-    assert.equal(button.disabled, true);
-    if (outcome !== "traded") {
+    if (outcome === "traded") {
+      assert.equal(button.getAttribute("aria-disabled"), "true");
+      assert.equal(button.textContent, "Successful");
+    } else {
+      assert.equal(button.disabled, true);
       assert.equal(button.textContent, "Swapping…");
       assert.equal(container.querySelector('[id$="-cost"]')!.textContent, "Waiting for your wallet. Check it before you trade again.");
       assert.doesNotMatch(container.textContent!, /Successful|Swap successful/);
