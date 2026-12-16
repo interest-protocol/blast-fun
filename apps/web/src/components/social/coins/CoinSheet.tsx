@@ -263,6 +263,10 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
   return { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock: { applied, restore } };
 }
 
+function usePickerDock(dock: ReturnType<typeof useCoinSteps>["dock"], canBack: boolean, pending: boolean) {
+  useTradeSideRequest(canBack && !pending ? dock.restore : null, dock.applied);
+}
+
 function opensPurchase(props: Pick<CoinSheetProps, "first" | "wallet" | "extraCoins">): boolean {
   const out = props.first.kind === "trade" ? props.first.out : null;
   const coins = [...(props.extraCoins ?? []), ...(props.wallet.status === "ready" ? props.wallet.coins : [])];
@@ -367,7 +371,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const shown = availableCoinScreen(screen, [...coins, ...picked, ...extraCoins]);
   const selected = tradeView(trade, [...coins, ...extraCoins, ...picked], coinOf);
   const { inCoin, outCoin, purchasePending, onPendingChange } = useTradeCoins(selected.inCoin, selected.outCoin, props.open && screen.kind === "trade");
-  useTradeSideRequest(canBack && !purchasePending ? dock.restore : null, dock.applied);
+  usePickerDock(dock, canBack, purchasePending);
   const { field } = selected;
   const withdrawPicker = (): ReactNode => {
     const list = coins.filter((coin) => !balanceKnown || coin.atoms > ZERO_ATOMS || coinPriority(coin.coinType) < PREFERRED_COINS.length);
