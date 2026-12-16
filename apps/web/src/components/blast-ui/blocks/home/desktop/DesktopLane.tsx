@@ -165,7 +165,7 @@ export function LaneFiltersPopover({ lane, title, filter, onFilterChange, hidden
       <KitPopover onOpenChange={onOpenChange} open={open}>
         <KitPopoverTrigger render={place === "lane"
           ? <IconButton aria-label={label} className={kitSlots.laneFilter} dot={on} size="xs" title="Filters" tone="muted"><FiltersIcon /></IconButton>
-          : <IconButton aria-label={label} className={kitSlots.filterButton} dot={on} title="Filters" tone="raised"><FiltersIcon /></IconButton>} />
+          : <IconButton aria-label={label} className={kitSlots.filterButton} tone="matte" dot={on} title="Filters"><FiltersIcon /></IconButton>} />
         <KitPopoverPopup aria-label={`Filters for ${title}`} className={kitSlots.lanePopup}>
           <LaneFilters filter={filter} hidden={hidden} lane={lane} on={on} onChange={onFilterChange} />
         </KitPopoverPopup>

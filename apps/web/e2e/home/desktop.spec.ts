@@ -13,7 +13,7 @@ import type { Locator, Page, Request } from "playwright-core";
 import { FEEL_SOUND_KEY } from "../../src/components/blast-feel/feel-sound-pref.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { feedItem, feedPage, FIXTURE_ADDRESS, fixturePresale } from "../../test/fixtures/social/feed-fixtures.ts";
-import { COINS, openHome } from "../lib/home.ts";
+import { COINS, openHome, waitForDesktopToolbar } from "../lib/home.ts";
 import { stub } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
 
@@ -312,6 +312,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
 
 test("desktop: a rebound Search shortcut opens the modal and Escape restores the Home shortcuts", async (t) => {
   const home = await openHome(t, { frame: "desktop", reducedMotion: true });
+  await waitForDesktopToolbar(home.page);
   await home.row("MOON").waitFor();
   const page = home.page;
   const search = page.getByRole("dialog", { name: "Search", exact: true });
@@ -529,7 +530,7 @@ test("desktop: guests can use Hotkeys, Feedback and Theme directly from the rail
   await hotkeys.waitFor();
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Blast home", "Launch", "Home", "Swap", "Leaderboard", "Search", "Hotkeys", "Send feedback", "Dark theme", "Notifications",
+    "Blast home", "Launch", "Home", "Swap", "Leaderboard", "Vesting", "Search", "Hotkeys", "Send feedback", "Dark theme", "Notifications",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await rail.getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
@@ -576,6 +577,7 @@ test("desktop: signed-in traders can open Hotkeys from the rail by keyboard", as
 
 test("desktop: tab order moves by keys and is saved", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
+  await waitForDesktopToolbar(home.page);
   await home.row("MOON").waitFor();
   const page = home.page;
   const pop = await openPopover(page, page.getByRole("button", { name: "Tabs", exact: true }), "Tabs");
@@ -588,6 +590,7 @@ test("desktop: tab order moves by keys and is saved", async (t) => {
   const moved = async () => (last = await order()).startsWith("Trending Launches");
   await assertEventually(moved, () => `Trending first; tabs are ${last}`);
   await page.reload({ waitUntil: "domcontentloaded" });
+  await waitForDesktopToolbar(home.page);
   await page.getByRole("tab").first().waitFor();
   await assertEventually(moved, () => `Trending first after a reload; tabs are ${last}`);
 
@@ -608,11 +611,45 @@ test("desktop: tab order moves by keys and is saved", async (t) => {
 
 test("desktop: List and Grid switch the view and the choice is kept", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
+  await waitForDesktopToolbar(home.page);
   await home.row("MOON").waitFor();
   await home.page.getByRole("radio", { name: "Grid" }).click();
   await home.page.getByRole("radio", { name: "Grid" }).and(home.page.locator('[aria-checked="true"]')).waitFor();
   await home.page.reload({ waitUntil: "domcontentloaded" });
+  await waitForDesktopToolbar(home.page);
   await home.page.getByRole("radio", { name: "Grid" }).and(home.page.locator('[aria-checked="true"]')).waitFor();
+});
+
+test("desktop: matte toolbar, aligned utilities and a single theme toggle", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  await waitForDesktopToolbar(page);
+  const theme = page.getByRole("button", { name: "Dark theme" });
+  const toolbar = page.locator(".hm-lhd");
+  await toolbar.waitFor();
+  await theme.hover();
+  await page.locator('nav[aria-label="Primary"][data-open]').waitFor();
+  const gap = await theme.locator("span > svg").evaluateAll((icons) => {
+    const [sun, moon] = icons.map(icon => icon.parentElement!.getBoundingClientRect());
+    return moon.left - sun.right;
+  });
+  assert.equal(gap, 4);
+  const items = toolbar.locator('[aria-label="Filter launches"] button, .hm-srch, .hm-view, [aria-label="Tabs"]');
+  const faces = await items.evaluateAll(nodes => nodes.map(node => {
+    const { backgroundColor, backgroundImage, boxShadow } = getComputedStyle(node);
+    return { backgroundColor, backgroundImage, boxShadow, icon: getComputedStyle(node.querySelector("svg")!).width };
+  }));
+  assert.equal(faces.length, 5);
+  assert.equal(faces[0].backgroundImage, "none");
+  assert.equal(faces[0].icon, "16px");
+  for (const face of faces) assert.deepEqual(face, faces[0]);
+
+  const center = (target: Locator) => target.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.y + rect.height / 2;
+  });
+  const guide = corner(page).getByRole("link", { name: /How Blast works/ });
+  assert.equal(await center(guide), await center(theme));
+  assert.equal(await guide.locator("svg").evaluate(icon => getComputedStyle(icon).width), "18px");
 });
 
 test("desktop: List and Grid match the Home toolbar control height and corners", async (t) => {

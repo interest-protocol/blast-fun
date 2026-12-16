@@ -8,6 +8,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## First read
+
+**Design for a one-second read.** Follow the [shared direction](../../docs/design-system/BLAST-DESIGN-SYSTEM.md#direction)
+for hierarchy, real-time feedback and Blast’s voice. Check what changed, why it
+matters and what the trader can do on both phone and desktop.
+
 ## Storybook is required for every visual change
 
 Use the shared Blast implementation in both the app and Storybook. Search the
@@ -44,21 +50,12 @@ Import controls from `#web/components/blast-ui/kit/` and consume the shared
 `blast-ui.css` theme. Add variants there. Run `npm run lint:ui` from the repo
 root before handoff. Keep compatibility imports confined to existing call sites.
 
-For UI or CSS changes and reviews, use the
-[Blast UI skill](../../.claude/skills/blast-ui/SKILL.md) for components, tokens,
-states, the lint guard, browser captures and independent review. Use the
-workspace trader-arcade skill (`.agents/skills/trader-arcade/SKILL.md` in
-blast-home) for motion, colour, sound, copy and celebration; it wins over any
-calmer wording here. Use the
-[design system](../../docs/design-system/BLAST-DESIGN-SYSTEM.md) for layout and
-other design decisions.
-
-Design meme coin flows for people who skim. Make the next tap obvious and
-show its effect immediately. Keep the interaction fast and playful. If a
-sentence only explains what a control does, cut it or show the result in the
-control. Keep blockers and real costs visible. Use compact amounts by default
-and reveal precision on demand when it matters. Always calculate and validate
-in exact base units. Show UI changes with a visual before and after.
+Use the [Blast UI skill](../../.claude/skills/blast-ui/SKILL.md) for the implementation
+and review steps. The [design system](../../docs/design-system/BLAST-DESIGN-SYSTEM.md)
+owns web design decisions. Use the Trader Arcade checks for live activity and
+emotional feedback. The [live figure rules](../../docs/design-system/BLAST-DESIGN-SYSTEM.md#trading-surfaces-and-live-figures)
+are available in a standalone checkout. Keep exact amounts in base units.
+Show the same task before and after.
 
 Use up/down chevrons only when a tap reveals or hides content or opens a
 picker. Reserve left/right chevrons for navigation. For missing fields,

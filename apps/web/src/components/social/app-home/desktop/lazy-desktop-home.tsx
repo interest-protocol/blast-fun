@@ -6,6 +6,8 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 // The server sends all three lanes before the lazy component loads. Ship their
 // grid and compact breakpoint with Home so the first paint has the final widths.
 import "./DesktopHome.module.css";
+// Keep the search, filters and view switch aligned before the desktop chunk arrives.
+import "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.module.css";
 
 // React retains a failed import. Reload the document on explicit retry so
 // the browser can request the desktop bundle again after a connection loss.

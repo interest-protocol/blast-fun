@@ -21,10 +21,10 @@ export function DesktopCorner({ soundKey, links, status }: DesktopCornerProps) {
   return (
     <div aria-label="Sound and links" className={styles.corner} data-desktop-corner="" role="group">
       <AudioMenu dock shortcut={soundKey ? keyShortcuts(soundKey) : undefined} />
-      <IconButtonLink aria-label="X, opens in a new tab" href={links.x} rel="noopener noreferrer" size="xs" target="_blank" title="X" tone="muted"><XIcon /></IconButtonLink>
-      <IconButtonLink aria-label="Telegram, opens in a new tab" href={links.telegram} rel="noopener noreferrer" size="xs" target="_blank" title="Telegram" tone="muted"><TelegramIcon /></IconButtonLink>
-      <IconButtonLink aria-label="Docs, opens in a new tab" href={links.docs} rel="noopener noreferrer" size="xs" target="_blank" title="Docs" tone="muted"><DocsIcon /></IconButtonLink>
-      <IconButtonLink aria-label="How Blast works, opens in a new tab" href={links.map} rel="noopener noreferrer" size="xs" target="_blank" title="How Blast works" tone="muted"><MapIcon /></IconButtonLink>
+      <IconButtonLink aria-label="X, opens in a new tab" href={links.x} rel="noopener noreferrer" target="_blank" title="X" tone="muted"><XIcon /></IconButtonLink>
+      <IconButtonLink aria-label="Telegram, opens in a new tab" href={links.telegram} rel="noopener noreferrer" target="_blank" title="Telegram" tone="muted"><TelegramIcon /></IconButtonLink>
+      <IconButtonLink aria-label="Docs, opens in a new tab" href={links.docs} rel="noopener noreferrer" target="_blank" title="Docs" tone="muted"><DocsIcon /></IconButtonLink>
+      <IconButtonLink aria-label="How Blast works, opens in a new tab" href={links.map} rel="noopener noreferrer" target="_blank" title="How Blast works" tone="muted"><MapIcon /></IconButtonLink>
       {status}
     </div>
   );

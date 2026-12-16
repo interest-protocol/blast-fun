@@ -1,6 +1,8 @@
 # How V2 web builds interfaces
 
-Status: **proposed** (2026-12-02). Planning only; nothing here is built yet.
+Historical architecture proposal from 2026-12-02. Use the
+[current design system](BLAST-DESIGN-SYSTEM.md#direction) for web decisions
+and [Storybook](STORYBOOK.md) for implementation and verification.
 Owner of the decision: Jose. Scope: the V2 pages in `apps/web`, starting with
 Home and the coin page. V1 pages keep working and are not rewritten.
 
@@ -30,7 +32,7 @@ sheets and boxes.
 | New layer | **Blocks**: trading parts (coin row, coin card, quick buy, live figure, bonding ring) in `blast-ui/blocks/`. |
 | Promotion | A page part moves to blocks when a second page needs it, or a planned V2 page will. First: Home coin row and Quick buy. |
 | Discovery | A generated catalog (`blast-ui/CATALOG.md`) listing every component and block, checked by `npm run lint`. Agents read it first. |
-| Skills | `blast-ui` owns *which part*; `trader-arcade` owns *how it feels*. Remove "calm/restrained" wording that conflicts. |
+| Skills | Apply the web design system through shared components and event checks. |
 
 The sections below give the reasons, the reference evidence and the steps.
 
@@ -81,11 +83,7 @@ What is missing:
    Few parts carry `data-slot` (11 lines in non-test `.tsx` files).
 4. **No index an agent can read.** The skill's table covers about 20 parts;
    the other 40 components are found only by reading the folder.
-5. **Conflicting voice.** `BLAST-DESIGN-SYSTEM.md` opens with "calm financial
-   product hierarchy … restrained rounded groups", and the `blast-ui` skill
-   asks for "restrained" feedback, while `trader-arcade` (Jose, 2026-11-28)
-   asks for loud, live, bullish screens and wins.
-6. **No record of what a PR used.** PRs do not say which UI skills were
+5. **No record of what a PR used.** PRs do not say which UI skills were
    loaded or which shared parts were reused or added.
 
 ## 2. How the reference libraries are built
@@ -361,7 +359,7 @@ paths change where a moved helper had V1 callers.
 | # | PR | Done when |
 | --- | --- | --- |
 | 1 | This plan | Merged after Fable review and Jose's go |
-| 1b | The skill and design-doc wording changes (section 6) | Skills say find-before-build and trader-arcade precedence |
+| 1b | The skill and design-doc wording changes (section 6) | Skills point to the shared direction and component catalog |
 | 2 | Catalog script, `CATALOG.md`, staleness check in `npm run lint`, new PR template | `npm run lint` fails on a stale catalog; new PRs show both lines |
 | 3 | Split the pure route helpers out of `coin-home/home-model`; promote `CoinRow`, `CoinCard`, `BondingRing`, `LiveFigure`, `Change` | Home looks and moves the same at 390 and 1414 px; Home tests pass; no `app-home` import of another screen folder for these parts |
 | 4 | Promote `QuickBuyButton` and `QuickBuyMenu` | Same as 3; the coin page can import them |
@@ -378,47 +376,10 @@ redesigned into V2 it adopts the blocks then.
 
 ## 6. Skill and doc changes
 
-### `blast-ui` skill (`.claude/skills/blast-ui/SKILL.md`)
-
-1. **Add step 0, "Find before you build".** Open `blast-ui/CATALOG.md`.
-   Reuse a component or block. If a part you need exists in another screen
-   folder, promote it (section 4) in the same PR instead of copying it.
-2. **Replace the library table** with a pointer to the catalog plus the few
-   "Never" lines that the lint cannot catch. Do this in PR 2, together with
-   the catalog; PR 1b keeps the table, so agents never point at a missing
-   file.
-3. **Precedence line** near the top: "How a screen *feels* (motion, colour,
-   sound, celebration, copy) follows `trader-arcade`. Where this skill or
-   `BLAST-DESIGN-SYSTEM.md` says calm, quiet or restrained, that applies to
-   the frame (layout, navigation, labels), not to live market events."
-4. **Remove "restrained"** from the benchmark gate sentence, and the
-   competitor product names in that same paragraph (workspace rule), ("Utility actions
-   use consistent hover and press feedback with visible keyboard focus").
-5. **Layer rules** in one short list: imports go down, blocks do not fetch,
-   blocks own their effects, variants not overrides.
-6. **PR record step:** list loaded UI skills and shared parts used, added or
-   promoted.
-
-### `trader-arcade` skill (workspace `.agents/skills/trader-arcade`)
-
-1. In `references/heat.md` "Website building blocks", point at
-   `blast-ui/CATALOG.md` and the `blocks/` paths once promoted, instead of
-   page-folder paths that move.
-2. Add one rule to `SKILL.md` "Six checks", section 3 (Heat): "An effect lives in the block that shows
-   the event, so every screen gets it. Add or change an effect in the block,
-   not on one page."
-3. Keep line 14's "Components and tokens come from the repo's own UI
-   standard", and add: "In `apps/web` that standard is `blast-ui`; read its
-   `CATALOG.md` before adding any element."
-
-### `BLAST-DESIGN-SYSTEM.md`
-
-Rewrite the opening "Direction" paragraph: a plain, still frame and a loud,
-live game, with a link to `trader-arcade` for the game and to this file for
-the layers. Mark the older "calm", "restrained" and "restraint" lines ("Direction",
-the Emil skill note in "Approved direction and provenance", the restraint
-rules near the owner exceptions, and "Shared control material") as
-frame-only.
+The [design system](BLAST-DESIGN-SYSTEM.md#direction) owns web design.
+The [Blast UI skill](../../.claude/skills/blast-ui/SKILL.md) describes the workflow.
+Trader Arcade checks how real events feel. The [web audio policy](../social/audio.md)
+governs playback.
 
 ## 7. How we will check it worked
 
