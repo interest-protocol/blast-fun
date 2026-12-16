@@ -1,6 +1,6 @@
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { privyAccountReadProofSchema, socialMeResponseSchema } from "@blast/core/modules/social/contracts/me.ts";
-import { readWalletSessionToken } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
+import { readWalletSessionToken } from "@blast/core/modules/social/wallet-sign-in/session-cookies.ts";
 
 import { selectedAccountSession } from "#web/components/social/account-selection.ts";
 import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";

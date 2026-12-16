@@ -44,3 +44,21 @@ test("shell queries share the contracts' validator", async () => {
     hooks.deregister();
   }
 });
+
+test("checking for a wallet cookie does not initialize PostgreSQL", async () => {
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      const resolved = next(specifier, context);
+      assert.notEqual(specifier, "pg");
+      assert.doesNotMatch(resolved.url, /\/modules\/database\//);
+      return resolved;
+    },
+  });
+  try {
+    const { readHeaderSession } = await import("../modules/social/accounts/header-session.ts");
+    const result = await readHeaderSession(new Request("https://blast.fun/"), () => assert.fail("unexpected account read"), false);
+    assert.equal(result?.session.signedIn, false);
+  } finally {
+    hooks.deregister();
+  }
+});
