@@ -14,7 +14,8 @@ export function useUnlocks() {
   const read = useWalletSchedules(wallet);
   const rows = wallet && !read.isError && read.data?.wallet === wallet ? read.data.schedules : [];
   const now = useReleaseClock(rows, read.dataUpdatedAt, "alerts");
-  return { rows: rows.filter(row => payable(row, wallet ?? null, now)), now };
+  const pending = identity.isPending || (read.isFetching && !read.isFetchedAfterMount);
+  return { pending, rows: rows.filter(row => payable(row, wallet ?? null, now)), now };
 }
 
 function milestone(row: DirectoryRow, now: bigint) {

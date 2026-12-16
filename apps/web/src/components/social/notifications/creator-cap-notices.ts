@@ -20,12 +20,26 @@ import { useCreatorInbox } from "../claim/use-creator-inbox";
 import type { PendingCreatorClaim } from "#web/modules/launchpad-contract/browser-rewards.ts";
 import { readAccountCreatorClaimsPage, readWalletCreatorClaimsPage, type RewardsPage } from "../launch-rewards/launch-rewards-client";
 
-function currentClaims(query: UseQueryResult<RewardsPage<PendingCreatorClaim>>) {
-  return query.isSuccess && !query.isFetching && query.data.kind === "rows" ? query.data.rows : [];
+function currentClaims(query: ClaimsQuery | null) {
+  return query?.isSuccess && !query.isFetching && query.data.kind === "rows" ? query.data.rows : [];
+}
+
+// A background check of a known empty result should not bring the loader back.
+function checkingClaims(query: UseQueryResult<RewardsPage<PendingCreatorClaim>>) {
+  return query.isFetching && (!query.isFetchedAfterMount || (query.data?.kind === "rows" && query.data.rows.length > 0));
 }
 
 function assignedClaims(account: ReturnType<typeof useCreatorInbox>) {
   return account.status === "ready" ? account.assigned?.state.rows ?? [] : [];
+}
+
+type ClaimsQuery = UseQueryResult<RewardsPage<PendingCreatorClaim>>;
+
+// An empty history is inconclusive while a live reminder can still arrive.
+function checkingReminders(account: ReturnType<typeof useCreatorInbox>, wallet: ClaimsQuery | null, commitment: ClaimsQuery | null) {
+  return account.checkingOnOpen || account.status === "loading" ||
+    (account.status === "ready" && account.assigned?.state.status === "loading") ||
+    (wallet !== null && checkingClaims(wallet)) || (commitment !== null && checkingClaims(commitment));
 }
 
 /** A single reminder opens the full, paginated list. Never infer ownership from a launch or linked wallet. */
@@ -58,15 +72,14 @@ export function useCreatorCapNotices(accountId: string | null, inbox: boolean) {
     queryFn: () => readAccountCreatorClaimsPage(commitment!, null, browserMarketDependencies(null)),
   }, client);
   const scope = JSON.stringify([accountId, walletIdentityScope(viewer), wallet]);
-  if (!active || identity.isError || identity.isPending) return { coins: [], scope, setup: false };
-  const rows = [
-    ...(wallet ? currentClaims(byWallet) : []),
-    ...(commitment ? currentClaims(byAccount) : []),
-    ...assignedClaims(account),
-  ];
+  if (!active || identity.isError || identity.isPending) return { coins: [], scope, setup: false, pending: active && identity.isPending };
+  const walletQuery = wallet ? byWallet : null;
+  const accountQuery = commitment ? byAccount : null;
+  const rows = [...currentClaims(walletQuery), ...currentClaims(accountQuery), ...assignedClaims(account)];
   const coins = [...new Map(rows.map(row => [row.launchId, row])).values()]
     .filter(row => claims.view("creator-caps:" + row.launchId).state !== "done");
-  return { coins, scope, setup: !wallet };
+  const pending = checkingReminders(account, walletQuery, accountQuery);
+  return { coins, scope, setup: !wallet, pending };
 }
 
 /** Like vesting, this is a live entitlement, not an unread event that can outlive its claim. */
