@@ -97,8 +97,8 @@ test("the stream follows only this pool, carries its recovery checkpoint and uns
   assert.equal(stop, 1);
 });
 
-function Study({ pool }: Readonly<{ pool: string }>) {
-  const levels = useTradeLevels({ ...native, expected: null, pool });
+function Study({ pool, priced = true }: Readonly<{ pool: string; priced?: boolean }>) {
+  const levels = useTradeLevels({ ...native, memeDecimals: priced ? native.memeDecimals : null, expected: null, pool });
   return levels && <ChartLevels value={levels.result?.levels ?? null}><TradeLevelSettings {...levels} /><Values /></ChartLevels>;
 }
 
@@ -130,6 +130,10 @@ test("opt in once, read the routed history and clear the study with the same swi
     await act(async () => settleQueries(client));
     assert.deepEqual(paths, ["/api/launchpad/market/pools/" + pool.replace(":", "/") + "/trades?limit=100"]);
     assert.equal(host.querySelector("output")?.textContent, "buy,sell", host.textContent ?? "");
+    assert.match(toggle.getAttribute("aria-description") ?? "", /Avg buy .*\(\d+ trades\).*Last \d+ trades/);
+    await act(async () => root.render(withQueryClient(client, <Study pool={pool} priced={false} />)));
+    assert.match(toggle.getAttribute("aria-description") ?? "", /Averages unavailable/);
+    assert.doesNotMatch(toggle.getAttribute("aria-description") ?? "", /No qualifying|Last 0/);
     await act(async () => toggle.click());
     assert.equal(host.querySelector("output")?.textContent, "");
     assert.equal(localStorage.getItem("blast.coin-chart.large-trades"), "off");

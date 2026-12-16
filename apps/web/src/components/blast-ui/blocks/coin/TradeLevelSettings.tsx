@@ -17,7 +17,7 @@ type Summary = Readonly<{ sample: number; levels: readonly Average[] }>;
 type Toggle = Readonly<{ on: boolean; toggle: (value: boolean) => void }>;
 type Filter = Toggle & Readonly<{ paused?: boolean; pause?: () => void }>;
 type Group = Filter & Readonly<{ wallets?: number; levels: readonly Average[] }>;
-type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boolean; profitable?: number }>;
+type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boolean; priced?: boolean; profitable?: number }>;
 
 type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Wallet bubbles";
 
@@ -59,10 +59,14 @@ function levelMessage({ levels, loading, ready }: LevelStatus) {
   return levels.length ? null : "No qualifying trades yet";
 }
 
+function tradeCount(count: number) {
+  return count + (count === 1 ? " trade" : " trades");
+}
+
 function describeLevels(status: LevelStatus) {
   const message = levelMessage(status);
-  const details = message ? [message] : status.levels.map(level => "Avg " + level.side + " " + level.label);
-  if (!status.loading && status.sample !== undefined) details.push("Last " + status.sample + (status.sample === 1 ? " trade" : " trades"));
+  const details = message ? [message] : status.levels.map(level => "Avg " + level.side + " " + level.label + " (" + tradeCount(level.count) + ")");
+  if (!status.loading && status.sample) details.push("Last " + tradeCount(status.sample));
   return details.join(" · ");
 }
 
@@ -90,16 +94,16 @@ function SummaryRow(status: LevelStatus) {
   const message = levelMessage(status);
   return <div role="status" className={styles.summary}>
     {status.loading ? <SkeletonBox className={styles.levelLoading} /> : message ? <span>{message}</span> :
-      status.levels.map(level => <span key={level.side} title={level.count + (level.count === 1 ? " trade" : " trades")}>
+      status.levels.map(level => <span key={level.side} title={tradeCount(level.count)}>
         Avg {level.side} <strong>{level.label}</strong>
       </span>)}
   </div>;
 }
 
 function Traders({ groups, info, highlight }: { highlight?: Levels["setFocus"]; groups: Groups; info: boolean }) {
-  const { smart, top, loading } = groups;
-  const smartStatus = { levels: smart.levels, loading, ready: smart.wallets !== undefined };
-  const topStatus = { levels: top.levels, loading, ready: top.wallets !== undefined };
+  const { smart, top, loading, priced = true } = groups;
+  const smartStatus = { levels: smart.levels, loading, ready: priced && smart.wallets !== undefined };
+  const topStatus = { levels: top.levels, loading, ready: priced && top.wallets !== undefined };
   return <>
     <Choice info={info} title="Smart Money" highlight={highlight} setting={smart} status={smartStatus} count={smart.wallets} hint="Diamond · Profitable across Blast" />
     {info && smart.on && <SummaryRow {...smartStatus} />}
@@ -119,7 +123,7 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, setFoc
     {groups && <Traders groups={groups} info={info} highlight={setFocus} />}
     <Choice info={info} title="Large trades" status={status} highlight={setFocus} setting={{ on, toggle }} hint="Whale tail · Top 10% by size, at least two per side. Based on the latest 100 eligible swaps in this pool." />
     {info && on && <SummaryRow {...status} />}
-    {info && on && result && <span>Last {result.sample} trades</span>}
+    {info && on && !pending && !!result?.sample && <span>Last {tradeCount(result.sample)}</span>}
   </div>;
 }
 
