@@ -10,7 +10,7 @@ import { APP_HOME_DEFAULT_PREFS } from "./app-home-model";
 import { POSTS_SEEN_KEY, UNREAD_POSTS_GAP_MS } from "./posts/unread-posts.ts";
 
 const { document, window } = installTestDom();
-const { act, Profiler } = await import("react");
+const { act, Profiler, Suspense } = await import("react");
 const { renderToString } = await import("react-dom/server");
 const { createRoot, hydrateRoot } = await import("react-dom/client");
 const reactUrl = import.meta.resolve("react");
@@ -33,6 +33,10 @@ const hooks = registerHooks({
       const name = specifier === "./PhoneHome" ? "PhoneHome" : "DesktopHome";
       const stub = `import { createElement as h, useLayoutEffect } from ${JSON.stringify(reactUrl)};
         export function ${name}({ home, unreadPosts }) {
+          if ("${name}" === "DesktopHome" && document.pendingDesktop) {
+            document.dispatchEvent(new Event("wait-DesktopHome"));
+            throw document.pendingDesktop;
+          }
           useLayoutEffect(() => { document.dispatchEvent(new Event("mount-${name}")); }, []);
           return h("section", { "data-frame": "${name}", "data-dot": unreadPosts, key: home.tab },
             ...["launches", "trending", "posts"].map((tab) =>
@@ -78,6 +82,44 @@ for (const phoneOnly of [false, true]) for (const width of ["phone", "desktop"])
     container.remove();
     document.removeEventListener("mount-PhoneHome", mounted);
     document.removeEventListener("mount-DesktopHome", mounted);
+    delete document.body.dataset.width;
+  }
+});
+
+test("a desktop chunk still in flight keeps the streamed rows visible through hydration", async () => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const home = <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
+    <Suspense fallback={<p>Waiting for Home</p>}>
+      <AppHomeScreen phoneOnly={false} initial={null} initialPrefs={APP_HOME_DEFAULT_PREFS} nowMs={1_764_800_000_000} seeds={null} trading={false} />
+    </Suspense>
+  </PresetPrefsProvider>;
+  document.body.dataset.width = "desktop";
+  const pending = Promise.withResolvers<void>();
+  let waiting = false;
+  const suspend = () => { waiting = true; };
+  document.addEventListener("wait-DesktopHome", suspend);
+  const errors: unknown[] = [];
+  let root: ReturnType<typeof hydrateRoot> | undefined;
+  try {
+    container.innerHTML = renderToString(home);
+    const frame = container.querySelector('[data-frame="DesktopHome"]');
+    assert.ok(frame);
+    Reflect.set(document, "pendingDesktop", pending.promise);
+    await act(async () => { root = hydrateRoot(container, home, { onRecoverableError: error => errors.push(error) }); });
+    assert.ok(waiting);
+    assert.ok(!container.querySelector("p"), "page fallback replaced the rows");
+    assert.ok(container.querySelector('[data-frame="DesktopHome"]') === frame);
+    assert.ok(!frame.closest('[hidden], [style*="display: none"]'));
+    Reflect.deleteProperty(document, "pendingDesktop");
+    await act(async () => pending.resolve());
+    assert.equal(container.querySelectorAll("[data-frame]").length, 1);
+    assert.ok(container.querySelector("[data-frame]") === frame);
+    assert.deepEqual(errors, []);
+  } finally {
+    document.removeEventListener("wait-DesktopHome", suspend);
+    Reflect.deleteProperty(document, "pendingDesktop");
+    await act(async () => { pending.resolve(); root?.unmount(); });
+    container.remove();
     delete document.body.dataset.width;
   }
 });
