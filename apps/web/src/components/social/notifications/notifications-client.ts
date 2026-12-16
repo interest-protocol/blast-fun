@@ -28,8 +28,8 @@ export function fetchNotifications(
   cursor: string | null = null,
 ): Promise<ApiResult<SocialNotificationPage>> {
   const path = cursor
-    ? `${SOCIAL_NOTIFICATIONS_PATH}?cursor=${encodeURIComponent(cursor)}`
-    : SOCIAL_NOTIFICATIONS_PATH;
+    ? `${SOCIAL_NOTIFICATIONS_PATH}?curves=1&cursor=${encodeURIComponent(cursor)}`
+    : `${SOCIAL_NOTIFICATIONS_PATH}?curves=1`;
   return callSocialApi(options, path, { method: "GET" }, socialNotificationWirePageSchema);
 }
 
@@ -38,7 +38,7 @@ export function fetchUnreadCount(
 ): Promise<ApiResult<SocialNotificationUnread>> {
   return callSocialApi(
     options,
-    SOCIAL_NOTIFICATIONS_UNREAD_PATH,
+    `${SOCIAL_NOTIFICATIONS_UNREAD_PATH}?curves=1`,
     { method: "GET" },
     socialNotificationUnreadSchema,
   );
@@ -50,7 +50,7 @@ export function fetchUnreadNewest(
 ): Promise<ApiResult<SocialNotificationUnread & Partial<SocialNotificationUnreadNewest>>> {
   return callSocialApi(
     options,
-    `${SOCIAL_NOTIFICATIONS_UNREAD_PATH}?${NOTIFICATION_UNREAD_NEWEST_PARAMETER}=1`,
+    `${SOCIAL_NOTIFICATIONS_UNREAD_PATH}?${NOTIFICATION_UNREAD_NEWEST_PARAMETER}=1&curves=1`,
     { method: "GET" },
     socialNotificationUnreadResultSchema,
   );
@@ -62,7 +62,7 @@ export function markNotificationsSeen(
 ): Promise<ApiResult<SocialNotificationUnread>> {
   return callSocialApi(
     options,
-    SOCIAL_NOTIFICATIONS_READ_ALL_PATH,
+    `${SOCIAL_NOTIFICATIONS_READ_ALL_PATH}?curves=1`,
     { method: "POST", body: { through } },
     socialNotificationUnreadSchema,
   );

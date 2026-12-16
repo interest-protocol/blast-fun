@@ -11,21 +11,13 @@ import {
  * canonical UI) and the pure rules behind its controls.
  */
 
-/**
- * The notification switches, with their title.
- *
- * Only the ones that decide something (Jose, 2026-12-11). V2 writes two
- * kinds, so six of the eight stored switches moved nothing at all and
- * `funded` had quietly become the graduation switch under its old sale
- * wording. The stored columns all stay — a reader's old choices are not ours
- * to discard, and a kind that comes back finds its switch waiting — but a
- * switch nobody can act on does not belong on the screen.
- */
+// Keep the stored keys so existing notification preferences carry over.
 export const NOTIFICATION_ROWS: readonly Readonly<{ key: NotificationPreferenceKey; title: string }>[] = [
   // `FEATURE-MAP-R3.md` §7 (R3-05): "When someone you follow commits" became this.
   { key: "people_you_follow", title: "People you follow" },
+  { key: "almost_full", title: "Near bonding (90%)" },
   // Stored as `funded`: the curve filling is what finishes a launch now.
-  { key: "funded", title: "Graduations" },
+  { key: "funded", title: "Coin bonded" },
 ];
 // Every shown switch is a stored one; the stored set may be larger.
 for (const row of NOTIFICATION_ROWS) {

@@ -53,9 +53,7 @@ type BadgeTone = "ink" | "pink" | "info" | "warn" | "up";
 /**
  * Each kind's status badge. The live kinds: a buy by somebody the reader
  * follows is the bolt Blast buys everywhere, a coin graduating and a call
- * going up are the price-up arrow. The presale kinds are no longer written
- * (V2 has no presales) and only reach here from rows still inside the
- * retention window.
+ * going up are the price-up arrow. A near-bond alert shares the clock with sale milestones.
  */
 function kindBadge(notification: Pick<SocialNotification, "kind" | "title">): Readonly<{ glyph: keyof typeof BADGE_PATHS; tone: BadgeTone }> {
   switch (notification.kind) {
@@ -261,7 +259,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       {mode === "empty" && !props.creatorCaps && !props.unlocks ? (
         <EmptyState compact icon={<BellIcon />} title="No notifications yet"
           action={<KitButton onClick={() => run("openSearch", "people")} size="lg" variant="primary">Find traders</KitButton>}>
-          Follow traders to hear about their buys.
+          Follow traders to hear about their buys and sells.
         </EmptyState>
       ) : null}
       {mode === "error" ? (
