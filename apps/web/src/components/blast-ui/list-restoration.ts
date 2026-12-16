@@ -330,7 +330,7 @@ export function saveListContent<T>(identity: string, value: T): void {
 }
 
 /** Keep this above any keyed market that can remount during a router refresh. */
-export type ListVisit<T> = { current: { identity: string; entry: string | number; pathname: string; value: T } | null };
+export type ListVisit<T> = { current: { identity: string; entry: string; pathname: string; value: T } | null };
 export function useListVisit<T>(): ListVisit<T> {
   return useRef<ListVisit<T>["current"]>(null);
 }
@@ -374,7 +374,9 @@ export function useListContent<T>(
   // Never reuse a choice for a new history entry, even if its URL is identical.
   useLayoutEffect(() => {
     if (!visitRef || identity === null) return;
-    const entry = window.navigation?.currentEntry?.key ?? window.history.length;
+    // After Back, a new link can replace a forward entry without increasing history.length.
+    // On older browsers only recover at the original URL. Chart changes explicitly carry the choice.
+    const entry = window.navigation?.currentEntry?.key ?? window.history.length + ":" + window.location.href;
     const pathname = window.location.pathname;
     const previous = visitRef.current;
     const same = previous?.identity === identity && previous.entry === entry && previous.pathname === pathname;

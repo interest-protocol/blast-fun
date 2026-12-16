@@ -117,8 +117,9 @@ test("a refresh and reload keep Trades, while Back to a fresh visit opens Holder
   saveListContent(identity, "trades");
   await act(async () => root.render(<Coin market="pool" key="reload" />));
   assert.equal(container.textContent, "trades");
-  window.history.pushState({}, "");
-  window.history.pushState({}, "");
+  const before = window.history.length;
+  window.history.pushState({}, "", "/coin/example?interval=15m");
+  assert.equal(window.history.length, before);
   await act(async () => root.render(<Coin market="pool" key="reload" />));
   assert.equal(container.textContent, "holders");
 });
