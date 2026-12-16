@@ -21,7 +21,7 @@ import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
-import { ChevronIcon, ExternalIcon, VerifiedBadge, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ChevronIcon, ExternalIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { STANCE_LABELS } from "./thesis-stance.ts";
 import { compactBalance, holderPosition, holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
@@ -129,7 +129,7 @@ function HolderRowView({ symbol, row, tags, columns, hidden, observe, balance, d
 }
 
 const tagInfo = {
-  "smart-money": ["Smart Money", "Profitable on Blast’s public leaderboard."],
+  "smart-money": ["Smart Money", "Top 50 on Blast’s public leaderboard by net realized profit."],
   whale: ["Whale", "A trade met Blast’s size or holding threshold."],
   sniper: ["Sniper", "Bought in the first 60 seconds of public trading."],
 } as const;
@@ -244,7 +244,7 @@ function HolderName({ row }: Readonly<{ row: HolderRow }>) {
   if (row.path === null && row.address !== null) {
     // "Copy address", not "Copy 0xab…cd": `CopyAddress` already reads the name first, so naming it
     // again in the action made the button announce the same address twice in a row.
-    return <><WalletIcon className={styles.walletMark} /><CopyAddress value={row.address} name={row.name} copyLabel="Copy address" inline /></>;
+    return <CopyAddress value={row.address} name={row.name} copyLabel="Copy address" inline />;
   }
   const name = <><AvatarBall name={row.key} src={row.avatar} tone={buyerTone(row.key)} size="xs" decorative /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
   const address = row.address;

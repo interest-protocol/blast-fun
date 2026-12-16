@@ -2,7 +2,7 @@ import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/sign
 import { pollInterval } from "#web/lib/query/polling.ts";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { PageOutcome } from "#web/components/launchpad/activity/activity-model.ts";
-import { publicWalletPositions, currentWalletRead, indexedDevBalance, newestDevBalance, devPosition } from "./holder-pages.ts";
+import { pricedPosition, publicWalletPositions, currentWalletRead, indexedDevBalance, newestDevBalance, devPosition } from "./holder-pages.ts";
 import { useState, useSyncExternalStore } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -93,10 +93,6 @@ export function useWalletReadFresh(asOf: number | null | undefined) {
 }
 
 // A social row can aggregate several wallets. Never attach identities by matching ranks or balances.
-function pricedPosition(match: HomeHolderPosition, fresh: boolean) {
-  return fresh ? match : { ...match, value_usd: null, pnl_usd: null, pnl_multiple: null };
-}
-
 export function walletPositions(pages: readonly HolderFacts[], market: HomeHoldersPage | undefined, source: WalletSource, fresh: boolean, accounts?: HomeHoldersPage) {
   const known = publicWalletPositions(accounts?.holders ?? []);
   const total = source.supply ? BigInt(source.supply) : null;

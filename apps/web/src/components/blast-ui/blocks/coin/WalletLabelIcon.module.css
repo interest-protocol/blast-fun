@@ -11,12 +11,20 @@
 }
 .icon[data-wallet-label="sniper"] { color: var(--warn); }
 .icon[data-wallet-label="whale"] { color: var(--ink); }
-.icon[data-wallet-label="smart-money"] {
-  background: var(--pink-soft);
-  color: var(--pink-text);
-  font-size: .75rem;
-  font-weight: 650;
-  line-height: 1.25rem;
-  padding-inline: .25rem;
-  border-radius: var(--rd-s);
+.icon[data-wallet-label="smart-money"] { color: var(--pink-text); }
+.icon[data-wallet-label="smart-money"] svg { inline-size: 2rem; block-size: 1.5rem; }
+.smartLabel { display: none; }
+@container holder-identity (width >= 17rem) {
+  .icon[data-wallet-label="smart-money"] svg { display: none; }
+  .smartLabel {
+    display: inline-flex;
+    color: var(--pink-text);
+    background: var(--pink-soft);
+    border-radius: var(--rd-s);
+    padding: .25rem .5rem;
+    font-weight: 600;
+    font-size: .8125rem;
+    line-height: 1rem;
+    white-space: nowrap;
+  }
 }

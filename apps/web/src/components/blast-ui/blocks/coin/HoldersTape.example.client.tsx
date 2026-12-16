@@ -7,7 +7,7 @@ import { VestedWallets } from "./vested-wallets.ts";
 
 // The table adapts its columns to the trading panel's container width.
 export function HoldersPanelExample({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className={styles.page} data-coin-page=""><div className={styles.activityPanel} data-activity-panel="holders">{children}</div></div>;
+  return <div className={styles.activityPanel} data-activity-panel="holders">{children}</div>;
 }
 
 type Props = Pick<ComponentProps<typeof HoldersTape>, "holders" | "tags" | "supply" | "stale"> & { vested?: string };

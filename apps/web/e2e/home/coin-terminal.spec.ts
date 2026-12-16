@@ -286,8 +286,11 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   await rows.nth(99).waitFor({ state: "attached" });
   await rows.first().scrollIntoViewIfNeeded();
   const smart = rows.first().getByRole("button", { name: "Smart Money" });
+  if (frame === "phone") await smart.locator('[data-wallet-label="smart-money"] svg').waitFor();
   await smart.click();
-  await page.getByRole("dialog", { name: "Wallet tags" }).waitFor();
+  const tags = page.getByRole("dialog", { name: "Wallet tags" });
+  await tags.waitFor();
+  assert.match(await tags.innerText(), /Smart Money[\s\S]*net realized profit/);
   await page.keyboard.press("Escape");
   assert.equal(await rows.getByRole("button", { name: "Smart Money" }).count(), 1);
   const firstRank = rows.first().getByRole("button", { name: "Holder 1 details" });
@@ -303,7 +306,7 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
     const position = rows.first().getByRole("button", { name: /Inspect full Balance/ });
     assert.match(await position.innerText(), /≈0/);
     await position.click();
-    const exact = page.getByRole("dialog", { name: "Full Balance" });
+    const exact = page.getByRole("dialog", { name: "Balance", exact: true });
     await exact.waitFor();
     assert.match(await exact.innerText(), /0\.000001/);
     await page.keyboard.press("Escape");

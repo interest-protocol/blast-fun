@@ -10,7 +10,9 @@ import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { useQueries, useQuery, type Query } from "@tanstack/react-query";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
-import { holderKey, mergeHolderPages } from "./holder-pages.ts";
+import { holderKey, currentAccountRows } from "./holder-pages.ts";
+import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
+import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
@@ -74,8 +76,14 @@ function useAccounts(coinType: string, visible: ReadonlySet<string> | null, list
   const next = nextPage(last.data, ranks.at(-1)!);
   const legacy = !!first.data && first.data.next_rank === undefined;
   const failed = active.find(page => page.isError);
+  // A page outside the viewport stops polling. Expire its quote independently.
+  const now = useBoundaryClock(clock => {
+    const expiries = active.flatMap(({ data }) => data?.price_as_of_ms ? [data.price_as_of_ms + PORTFOLIO_PRICE_MAX_AGE_MS] : []);
+    const next = expiries.filter(at => at > clock);
+    return next.length ? Math.min(...next) : null;
+  }, Math.max(...active.map(page => page.dataUpdatedAt)));
   return {
-    data: first.data && { ...first.data, holders: mergeHolderPages(active) },
+    data: first.data && { ...first.data, holders: currentAccountRows(active, now) },
     legacy,
     accountPage: singleAccountPage(active),
     accountCount: accountCount(first.data?.holders.length, top && !!last.data),

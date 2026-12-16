@@ -1,3 +1,4 @@
+import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 import type { HolderFacts } from "#web/modules/launchpad-contract/browser-holders.ts";
 import type { HomeHoldersPage, HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
@@ -41,8 +42,16 @@ export function devWalletBalance(address: string, page?: Pick<HolderFacts, "hold
   return row?.balance ?? (page?.nextCursor === null ? 0n : undefined);
 }
 
-type Snapshot = Pick<HolderFacts, "holders" | "nextCursor"> & { as_of: { checkpoint: number; timestamp_ms: number } };
+type Snapshot = Pick<HolderFacts, "holders" | "nextCursor" | "holderCount" | "heldSupply"> & { as_of: { checkpoint: number; timestamp_ms: number } };
 type Sample = { at: number; balance: bigint };
+
+// Only a reconciled, complete cursor chain can establish absence beyond page one.
+function coversAllWallets(pages: readonly Snapshot[]) {
+  const end = pages.at(-1);
+  if (!end || end.nextCursor !== null) return false;
+  const rows = new Map(pages.flatMap(page => page.holders.map(row => [row.address, row.balance] as const)));
+  return BigInt(rows.size) === end.holderCount && [...rows.values()].reduce((sum, balance) => sum + balance, 0n) === end.heldSupply;
+}
 
 export function indexedDevBalance(address: string, pages: readonly Snapshot[], accounts?: Pick<HomeHoldersPage, "holders" | "as_of">): Sample | undefined {
   const first = pages[0];
@@ -54,7 +63,7 @@ export function indexedDevBalance(address: string, pages: readonly Snapshot[], a
   // A changing cursor window can omit a sale. Ask the node instead of reviving an older row.
   if (!first || pages.some(p => p.as_of.checkpoint !== first.as_of.checkpoint)) return;
   const match = pages.find(page => page.holders.some(row => row.address === address));
-  const balance = devWalletBalance(address, match ?? first);
+  const balance = match ? devWalletBalance(address, match) : coversAllWallets(pages) ? 0n : undefined;
   if (balance !== undefined) return { at: first.as_of.timestamp_ms, balance };
 }
 
@@ -82,4 +91,21 @@ export function publicWalletPositions(holders: readonly HomeHolderPosition[]) {
     if (address) positions.set(address, row);
   }
   return positions;
+}
+
+export function pricedPosition(row: HomeHolderPosition, fresh: boolean) {
+  return fresh ? row : { ...row, value_usd: null, pnl_usd: null, pnl_multiple: null };
+}
+
+type RankingPage = { data?: Pick<HomeHoldersPage, "holders" | "price_as_of_ms">; dataUpdatedAt: number };
+
+export function currentAccountRows(pages: readonly RankingPage[], now: number) {
+  return mergeHolderPages(pages.map(({ data, dataUpdatedAt }) => {
+    const at = data?.price_as_of_ms;
+    const fresh = currentWalletRead(at, now, PORTFOLIO_PRICE_MAX_AGE_MS);
+    return {
+      dataUpdatedAt,
+      data: data && { holders: data.holders.map(row => pricedPosition(row, fresh)) },
+    };
+  }));
 }

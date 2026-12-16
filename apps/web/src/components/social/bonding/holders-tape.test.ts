@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { FIXTURE_ALPHA_THESES } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
-import { publicWalletPositions, currentWalletRead, indexedDevBalance, newestDevBalance, devAccountBalance, devPosition, devWalletBalance, mergeHolderPages } from "./holder-pages.ts";
+import { currentAccountRows, publicWalletPositions, currentWalletRead, indexedDevBalance, newestDevBalance, devAccountBalance, devPosition, devWalletBalance, mergeHolderPages } from "./holder-pages.ts";
 import { compactBalance, holderPosition, holderTags, holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
@@ -263,7 +263,7 @@ test("only reuse account balances with an exact public single wallet", () => {
 });
 
 test("a later checkpoint or direct zero wins across pagination and view switches", () => {
-  const first = { holders: [{ address: "dev", balance: 25n, shareBps: 250n }], nextCursor: "next", as_of: { checkpoint: 1, timestamp_ms: 10 } };
+  const first = { holderCount: 1n, heldSupply: 25n, holders: [{ address: "dev", balance: 25n, shareBps: 250n }], nextCursor: "next", as_of: { checkpoint: 1, timestamp_ms: 10 } };
   const second = { ...first, holders: [], nextCursor: null };
   const position = indexedDevBalance("dev", [first, second]);
   assert.deepEqual(position, { at: 10, balance: 25n });
@@ -299,4 +299,25 @@ test("mobile position reserves the percentage for a verified return", () => {
   assert.deepEqual(holderPosition({ ...row, value: null }, "2.5M QSUI"), { primary: "2.5M QSUI", secondary: null });
   assert.deepEqual(holderPosition({ ...row, profit: { text: "−10%", direction: "down" } }, "2.5M QSUI"), { primary: "$2.81K", secondary: "−10%" });
   assert.deepEqual(holderPosition({ ...row, value: null }, "≈0 QSUI"), { primary: "≈0 QSUI", secondary: null });
+});
+
+test("a full same-checkpoint chain can replace a previously positive launcher balance with zero", () => {
+  const base = { holderCount: 2n, heldSupply: 50n, as_of: { checkpoint: 2, timestamp_ms: 20 } };
+  const first = { ...base, holders: [{ address: "a", balance: 30n, shareBps: 6000n }], nextCursor: "next" };
+  const last = { ...base, holders: [{ address: "b", balance: 20n, shareBps: 4000n }], nextCursor: null };
+  const result = indexedDevBalance("dev", [first, last]);
+  assert.equal(newestDevBalance(result, { at: 15, balance: 25n }), 0n);
+  assert.equal(indexedDevBalance("dev", [first]), undefined);
+  assert.equal(indexedDevBalance("dev", [first, { ...last, heldSupply: 51n }]), undefined);
+  assert.equal(indexedDevBalance("dev", [first, { ...last, holders: first.holders }]), undefined);
+});
+
+test("returns expire per account page while identity and average entry survive", () => {
+  const page = (address: string, price_as_of_ms: number) => ({ dataUpdatedAt: 200_000, data: {
+    price_as_of_ms, holders: [holder({ actor: { type: "address", address, short: address } })],
+  } });
+  const [expired, fresh] = currentAccountRows([page("a", 1), page("b", 199_000)], 200_000);
+  assert.deepEqual([expired.value_usd, expired.pnl_usd, expired.pnl_multiple], [null, null, null]);
+  assert.equal(expired.average_entry_usd, fresh.average_entry_usd);
+  assert.equal(fresh.value_usd, "1200.00");
 });
