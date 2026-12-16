@@ -273,6 +273,17 @@ function opensPurchase(props: Pick<CoinSheetProps, "first" | "wallet" | "extraCo
   return coins.some(coin => coin.key === out && coin.presale?.inPresale === true);
 }
 
+/** The session key owns a single handoff. A hidden ticket drops its wallet read, not its form. */
+function useSessionDraft({ trading, walletDraft, holdingsOwner, inline }: CoinSheetProps) {
+  const match = walletDraft && trading.walletAddress === walletDraft.address;
+  const [resumed, setResumed] = useState<{ owner: CoinSheetProps["holdingsOwner"]; address: string } | null>(null);
+  if (!inline) return { draft: match ? walletDraft : undefined, resumed: Boolean(match) };
+  if (!resumed && match) setResumed({ owner: holdingsOwner, address: walletDraft.address });
+  const sameOwner = resumed && resumed.owner === holdingsOwner;
+  const sameWallet = sameOwner && (trading.walletAddress == null || trading.walletAddress === resumed.address);
+  return { draft: match && sameWallet ? walletDraft : undefined, resumed: Boolean(sameOwner) };
+}
+
 function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const [receipt, setReceipt] = useState<ContributionReceipt | null>(null);
   const finish = () => {
@@ -282,10 +293,10 @@ function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   useTradeSideRequest(() => {
     if (props.inline) setReceipt(null);
   });
-  const draft = props.trading.walletAddress === props.walletDraft?.address ? props.walletDraft : undefined;
+  const { draft, resumed } = useSessionDraft(props);
   return receipt
     ? <CommitReceipt receipt={receipt} onDone={finish} titleId={props.titleId} />
-    : <CoinSheetForm key={`${props.holdingsOwner ?? "visitor"}:${draft ? "resumed" : ""}`} {...props} walletDraft={draft} onConfirmed={setReceipt} />;
+    : <CoinSheetForm key={`${props.holdingsOwner ?? "visitor"}:${resumed ? "resumed" : ""}`} {...props} walletDraft={draft} onConfirmed={setReceipt} />;
 }
 
 /**

@@ -502,6 +502,39 @@ test("selecting a different coin restores focus to the same picker trigger on bo
 });
 
 
+test("a resumed inline ticket retains its edited amount across wallet loading without replaying the draft", async t => {
+  const container = dom.document.createElement("div");
+  dom.document.body.appendChild(container);
+  const root = createRoot(container);
+  const client = createTestQueryClient();
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  const render = (open: boolean, owner = "pilot") => act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign={owner}>
+      <CoinSheet first={{ kind: "trade", key: "usdc", out: "sui" }} session={1} inline open={open} holdingsOwner={owner}
+        walletDraft={{ address: "0x1", amount: "12" }}
+        wallet={open ? { status: "ready", address: "0x1", fee: "sponsored", coins: FIXTURE_COINS } : { status: "loading" }}
+        trading={{ signedIn: true, walletAddress: open ? "0x1" : null, onSignIn: () => undefined, listCoins: async () => [],
+          requestQuote: async () => ({ status: "error" }), trade: async () => ({ status: "pending" }) }}
+        onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false} />
+    </SocialViewerProvider>,
+  )));
+  const input = () => container.querySelector<HTMLInputElement>("[data-coin-focus]")!;
+  await render(true);
+  const ticket = input();
+  assert.equal(ticket.value, "12");
+  await act(async () => { setInputValue(ticket, "25"); ticket.dispatchEvent(testEvent("input")); });
+  await render(false);
+  await render(true);
+  assert.ok(input() === ticket, "the same form retains its pending lock");
+  assert.equal(input().value, "25");
+  await render(true, "second");
+  assert.equal(input().value, "", "a different owner cannot consume the old handoff");
+});
+
 for (const outcome of ["pending", "unknown", "failed", "confirmed", "traded"] as const) test(`reopening a docked trade checks settlement without sending twice (${outcome})`, async () => {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;
