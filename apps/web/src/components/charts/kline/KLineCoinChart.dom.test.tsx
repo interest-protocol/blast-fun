@@ -204,6 +204,7 @@ test("a shared candle only shows arrows for the group on the pin", async t => {
   assert.ok(container.querySelector('[aria-label^="Smart Money · Buy, Top Traders · Sell"]'));
   const sell = () => container.querySelector('[data-signal="Smart Money"] [stroke="var(--coin-chart-down)"]');
   assert.equal(sell(), null);
+  assert.ok(container.querySelector('circle[data-signal="Top Traders"]'));
   await show("Smart Money");
   assert.ok(sell());
 });

@@ -1,4 +1,4 @@
-.layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
 .marker {
   position: absolute;
   translate: -50% -50%;

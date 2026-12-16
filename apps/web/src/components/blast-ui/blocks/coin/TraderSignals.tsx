@@ -31,8 +31,8 @@ function Signal({ mark, onInspect }: Readonly<{ mark: SignalMark; onInspect?: ()
     <KitPopoverTrigger openOnHover className={styles.marker} data-dim={mark.dim}
       aria-label={title + " · " + tradeTime(fills[0].timestampMs)}
       style={hydrated ? { left: x, top: y, width: hit, height: hit } : undefined}>
-      <SignalGlyph name={primary.group} side={both ? "both" : primary.side} />
-      {fills.length > 1 && <span aria-hidden="true">+</span>}
+      <SignalGlyph name={primary.group} others={groups.slice(1)} side={both ? "both" : primary.side} />
+      {groups.length === 1 && fills.length > 1 && <span aria-hidden="true">+</span>}
     </KitPopoverTrigger>
     <KitPopoverNote label={title}>
       <div className={styles.inspector}>

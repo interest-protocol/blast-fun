@@ -72,7 +72,7 @@ type Levels = Filter & Readonly<{ averages?: Toggle; setFocus?: (group: string |
 
 /** Trade averages and markers in the Traders popover and phone sheet. */
 export function TradeLevelSettings({ on, toggle, result, pending, groups, setFocus, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
-  if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. A plus shows more signals on the same candle." />;
+  if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. Dots show other groups on this candle. A plus means more trades." />;
   return <div className={styles.tradeLevels}>
     {groups && <Traders groups={groups} info={info} highlight={setFocus} />}
     <Choice info={info} title="Large trades" highlight={setFocus} setting={{ on, toggle }} hint="Whale tail · Top 10% by size, at least two per side. Based on the latest 100 eligible swaps in this pool." />

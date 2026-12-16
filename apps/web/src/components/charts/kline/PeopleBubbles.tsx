@@ -208,11 +208,6 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       // Never snap a non-trade event across a compressed gap.
       const pinMap = new Map<number, boolean>();
       const visible = visibleSpans(target);
-      // Reserve the signal footprint just like a wick when stacking wallet buttons.
-      for (const { x, y, hit = 28 } of signalStore?.getSnapshot() ?? []) {
-        const r = hit / 2;
-        for (const offset of [-r, -r / 2, 0, r / 2, r]) visible.push({ x: x + offset, top: y - r, bottom: y + r });
-      }
       if (interval && signals.length) {
         const { realFrom, realTo } = target.getVisibleRange();
         const bars = target.getDataList().slice(Math.max(0, realFrom - 1), Math.max(0, realTo + 1));
@@ -224,7 +219,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
         }
       }
       const pins = [...pinMap].map(([x, vest]) => ({ x, vest }));
-      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, bubble, { topInset: topInset + (signals.length ? 68 : 0), stackLimit: size.width < 460 || target.getBarSpace().halfGapBar < 3 ? 1 : undefined, spans: visible, halfBar: target.getBarSpace().halfGapBar }) });
+      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, bubble, { topInset: topInset + (signals.length ? 68 : 0), stackLimit: size.width < 460 || target.getBarSpace().halfGapBar < 3 ? 1 : undefined, spans: visible, pins: signalStore?.getSnapshot(), halfBar: target.getBarSpace().halfGapBar }) });
     };
     const request = () => { if (!frame) frame = requestAnimationFrame(place); };
     // A drag that starts on the chart keeps following the pointer outside it, as the chart does.

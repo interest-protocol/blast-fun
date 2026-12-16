@@ -25,10 +25,12 @@ function Arrow({ sell }: Readonly<{ sell?: boolean }>) {
   </g>;
 }
 
-export function SignalGlyph({ name, side }: Readonly<{ name: SignalName; side: Side }>) {
+export function SignalGlyph({ name, side, others }: Readonly<{ name: SignalName; side: Side; others?: readonly SignalName[] }>) {
   return <svg className={styles.glyph} data-signal={name} aria-hidden="true" viewBox="0 0 32 32">
     <circle cx="13" cy="16" r="12" fill="currentColor" stroke="var(--card)" strokeWidth="1.75" />
     <g fill="var(--card)" transform="translate(-.6 4) scale(.91)"><Emblem name={name} /></g>
+    {others?.map((group, i) => <circle key={group} className={styles.extra} data-signal={group}
+      cx={6 + i * 9} cy="26" r="5" fill="currentColor" stroke="var(--card)" strokeWidth="1.5" />)}
     {side !== "sell" && <Arrow />}
     {side !== "buy" && <Arrow sell />}
   </svg>;

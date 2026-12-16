@@ -203,6 +203,12 @@ test("a bar that fills the plot still fans its stack out on the plot instead of 
   const ys = layoutBubbles(tall, place, 1_000, 400, SIZE).map((bubble) => bubble.y);
   assert.equal(new Set(ys).size, 3);
   assert.ok(ys.every((y) => y >= 12 && y <= 388), ys.join());
+  const protectedStack = layoutBubbles(tall, place, 1_000, 400, SIZE, {
+    topInset: 32, pins: [{ x: 16, y: 76, hit: 44 }],
+  });
+  assert.equal(protectedStack.length, 1);
+  assert.equal(protectedStack[0].kind, "more");
+  assert.ok(Math.abs(protectedStack[0].y - 76) >= 22 + SIZE / 2);
   // A bar dragged above the plot still fans its stack out.
   const off = [person(A, 0, { high: 90, low: 60 }), person(B, 0, { high: 90, low: 60 }), person(C, 0, { high: 90, low: 60 })];
   assert.equal(new Set(layoutBubbles(off, place, 1_000, 400, SIZE).map((bubble) => bubble.y)).size, 3);
