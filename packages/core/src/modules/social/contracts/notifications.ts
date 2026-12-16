@@ -120,7 +120,7 @@ export const socialNotificationPageSchema = z
       .array(
         z.strictObject({
           id: z.string().regex(/^[1-9][0-9]{0,18}$/),
-          kind: z.enum(["fill", "follow", "claim", "funded", "soon", "unlock", "call_up"]),
+          kind: z.enum(NOTIFICATION_KINDS),
           title: z
             .string()
             .min(1)
