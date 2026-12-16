@@ -20,7 +20,7 @@ function fixture(count: number, publicCount = count) {
   const walletAccounts: string[] = [];
   const query = async (sql: string, values: readonly unknown[] = []): Promise<QueryResultRow[]> => {
     if (sql.includes("FROM chain_read_v1.blast_pnl_period")) return [{ first_checkpoint: "1", market_checkpoint: "1", presale_checkpoint: "1" }];
-    if (sql.includes("blast_pnl_receipt_movements")) {
+    if (sql.includes("blast_pnl_receipt_movements") && typeof values[0] === "string") {
       receiptReads++;
       const owners = JSON.parse(values[0] as string) as { owner_key: string; wallets: string[] }[];
       return owners.flatMap(({ owner_key, wallets }) => [
