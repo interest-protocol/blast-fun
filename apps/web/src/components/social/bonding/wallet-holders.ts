@@ -2,8 +2,8 @@ import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/sign
 import { pollInterval } from "#web/lib/query/polling.ts";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { PageOutcome } from "#web/components/launchpad/activity/activity-model.ts";
-import { indexedDevBalance, newestDevBalance, devPosition } from "./holder-pages.ts";
-import { useSyncExternalStore } from "react";
+import { currentWalletRead, indexedDevBalance, newestDevBalance, devPosition } from "./holder-pages.ts";
+import { useState, useSyncExternalStore } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
@@ -32,6 +32,17 @@ async function readLauncherBalance(node: Pick<SigningChainConfig, "network" | "b
   return BigInt(balance.balance);
 }
 
+// Keep the evidence timestamp across view changes even when a refresh drops the row.
+// An older positive cache entry must never reappear after a verified sale.
+function useLastVerifiedAt(key: string, at: number) {
+  const [last, remember] = useState({ key, at });
+  if (last.key !== key || at > last.at) {
+    remember({ key, at });
+    return at;
+  }
+  return last.at;
+}
+
 export function useDevHolding(
   source: WalletSource | null | undefined, coin: string, visible: boolean,
   snapshot: ReturnType<typeof useWalletHolders>, accounts?: HomeHoldersPage,
@@ -41,15 +52,16 @@ export function useDevHolding(
   const pages = snapshot.isError ? undefined : snapshot.data?.pages;
   const indexed = dev && indexedDevBalance(dev.address, pages ?? [], accounts);
   const fresh = useWalletReadFresh(indexed?.at);
+  const verified = useLastVerifiedAt(coin + "/" + dev?.address, fresh && indexed ? indexed.at : 0);
   // Read exactly one public balance when the dev is outside the snapshot window.
   const wallet = useQuery({
     queryKey: [...queryKeys.public, "launcher-balance", coin, dev?.address, node?.network, node?.baseUrl],
-    enabled: visible && !!node && !fresh,
+    enabled: visible && !!node && (!fresh || indexed?.at !== verified),
     queryFn: ({ signal }) => node && dev ? readLauncherBalance(node, dev.address, coin, signal) : null,
     retry: false, staleTime: 0, gcTime: 0, refetchInterval: query => pollInterval(60_000, query),
   }, useAppQueryClient());
-  const current = useWalletReadFresh(Math.max(indexed?.at ?? 0, wallet.dataUpdatedAt));
-  const balance = current ? newestDevBalance(indexed, wallet) : null;
+  const rpcFresh = useWalletReadFresh(wallet.dataUpdatedAt);
+  const balance = fresh || rpcFresh ? newestDevBalance(fresh ? indexed : undefined, wallet, verified) : null;
   return dev && devPosition(dev, balance, source.decimals, source.supply);
 }
 
@@ -70,10 +82,10 @@ export function useWalletReadFresh(asOf: number | null | undefined) {
   const expiry = asOf == null ? 0 : asOf + PORTFOLIO_PRICE_MAX_AGE_MS;
   return useSyncExternalStore(notify => {
     const delay = expiry - Date.now();
-    if (delay <= 0) return () => {};
+    if (delay <= 0 || delay > PORTFOLIO_PRICE_MAX_AGE_MS) return () => {};
     const timer = window.setTimeout(notify, delay + 1);
     return () => window.clearTimeout(timer);
-  }, () => Date.now() < expiry, () => false);
+  }, () => currentWalletRead(asOf, Date.now(), PORTFOLIO_PRICE_MAX_AGE_MS), () => false);
 }
 
 // A social row can aggregate several wallets. Never attach identities by matching ranks or balances.

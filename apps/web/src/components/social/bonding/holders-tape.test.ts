@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { FIXTURE_ALPHA_THESES } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
-import { indexedDevBalance, newestDevBalance, devAccountBalance, devPosition, devWalletBalance, mergeHolderPages } from "./holder-pages.ts";
+import { currentWalletRead, indexedDevBalance, newestDevBalance, devAccountBalance, devPosition, devWalletBalance, mergeHolderPages } from "./holder-pages.ts";
 import { holderTags, holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
@@ -266,8 +266,20 @@ test("a later checkpoint or direct zero wins across pagination and view switches
   const position = indexedDevBalance("dev", [first, second]);
   assert.deepEqual(position, { at: 10, balance: 25n });
   assert.equal(indexedDevBalance("dev", [first, { ...second, as_of: { checkpoint: 2, timestamp_ms: 20 } }]), undefined);
+  const pageTwo = indexedDevBalance("dev", [{ ...first, holders: [] }, { ...second, holders: first.holders }]);
+  assert.deepEqual(pageTwo, position);
   const sold = { data: 0n, dataUpdatedAt: 15, isError: false };
   assert.equal(newestDevBalance(position, sold), 0n);
+  const oldPositive = { ...sold, data: 25n };
+  assert.equal(newestDevBalance({ at: 20, balance: 0n }, oldPositive), 0n);
+  assert.equal(newestDevBalance(undefined, oldPositive, 20), null);
+  assert.equal(newestDevBalance(position, oldPositive, 20), null);
   assert.equal(newestDevBalance({ at: 20, balance: 7n }, sold), 7n);
   assert.equal(newestDevBalance(position, { ...sold, isError: true }), null);
+});
+
+test("wallet evidence excludes expired, invalid and future observations", () => {
+  for (const time of [0, null, undefined, NaN, Infinity, 101, 80]) assert.equal(currentWalletRead(time, 100, 20), false);
+  assert.equal(currentWalletRead(81, 100, 20), true);
+  assert.equal(currentWalletRead(100, 100, 20), true);
 });

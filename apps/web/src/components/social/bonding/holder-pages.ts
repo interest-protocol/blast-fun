@@ -53,13 +53,19 @@ export function indexedDevBalance(address: string, pages: readonly Snapshot[], a
   }
   // A changing cursor window can omit a sale. Ask the node instead of reviving an older row.
   if (!first || pages.some(p => p.as_of.checkpoint !== first.as_of.checkpoint)) return;
-  const balance = devWalletBalance(address, first);
+  const match = pages.find(page => page.holders.some(row => row.address === address));
+  const balance = devWalletBalance(address, match ?? first);
   if (balance !== undefined) return { at: first.as_of.timestamp_ms, balance };
 }
 
-export function newestDevBalance(indexed: Sample | undefined, rpc: { dataUpdatedAt: number; data?: bigint | null; isError: boolean }) {
-  if (indexed && indexed.at > rpc.dataUpdatedAt) return indexed.balance;
+export function newestDevBalance(indexed: Sample | undefined, rpc: { dataUpdatedAt: number; data?: bigint | null; isError: boolean }, lastVerifiedAt = 0) {
+  if (Math.max(indexed?.at ?? 0, rpc.dataUpdatedAt) < lastVerifiedAt) return null;
+  if (indexed && indexed.at >= rpc.dataUpdatedAt) return indexed.balance;
   return rpc.isError ? null : rpc.data;
+}
+
+export function currentWalletRead(asOf: number | null | undefined, now: number, maxAge: number) {
+  return asOf != null && asOf > 0 && asOf <= now && now - asOf < maxAge;
 }
 
 export function devPosition(dev: { address: string; symbol: string }, balance: bigint | null | undefined, decimals: number | undefined, total: string | null) {
