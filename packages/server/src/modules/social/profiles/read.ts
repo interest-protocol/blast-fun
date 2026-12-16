@@ -20,6 +20,7 @@ type ProfileRow = Readonly<{
   callsign: string;
   display_name: string | null;
   bio: string | null;
+  profile_cover_url: string | null;
   avatar_url: string | null;
   x_handle: string | null;
   verified: boolean;
@@ -33,7 +34,7 @@ type ProfileRow = Readonly<{
  * (0059: a unique-index lookup per branch), then the identity by account id,
  * so no branch computes every account's callsign (UI-07's flag on T-018).
  */
-const PROFILE_SQL = `SELECT i.account_id::text AS account_id, i.callsign, i.display_name, a.bio, i.avatar_url, i.x_handle,
+const PROFILE_SQL = `SELECT i.account_id::text AS account_id, i.callsign, i.display_name, a.bio, a.profile_cover_url, i.avatar_url, i.x_handle,
     i.verified, a.privacy = 'private' AS private, a.portfolio_public AND a.privacy = 'public' AS portfolio_public
   FROM social_account_callsigns c
   JOIN social_accounts a ON a.account_id = c.account_id
@@ -93,12 +94,13 @@ function asOfOrUnavailable(asOf: AsOf | null): AsOf {
  * `private` is the account's own setting; whether an item names the account
  * stays the read model's decision.
  */
-export async function readProfile(db: ReadableDatabase, callsign: string, includeBio = false): Promise<SocialProfile | null> {
+export async function readProfile(db: ReadableDatabase, callsign: string, includeBio = false, includeCover = false): Promise<SocialProfile | null> {
   const [row, asOf] = await Promise.all([profileRow(db, callsign), readAsOf(db)]);
   if (!row) return null;
   return {
     callsign: row.callsign,
     display_name: row.display_name,
+    ...(includeCover ? { cover_url: row.profile_cover_url } : {}),
     ...(includeBio && row.bio !== null ? { bio: row.bio } : {}),
     avatar_url: row.avatar_url,
     x_handle: row.x_handle,
