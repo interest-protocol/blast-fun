@@ -67,6 +67,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
 
   try {
     const { default: Page } = await import("./page.tsx");
+    state.headers = { "sec-ch-ua-mobile": "?1" };
     const streamed = await Page({ searchParams: Promise.resolve({ positions: ["1", "0"], ref: "a&b" }) });
     assert.equal(streamed.type, Suspense);
     const html = renderToStaticMarkup(streamed.props.fallback);
@@ -78,7 +79,13 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     const plain = await Page({ searchParams: Promise.resolve({ nojs: "1" }) });
     assert.equal(plain.type, streamed.props.children.type, "no-script requests bypass the boundary even on cold starts");
     assert.equal((await Page({})).type, Suspense, "concurrent cold requests can still stream");
-    assert.equal(state.finished.length, 2);
+    state.headers = {};
+    const desktop = await Page({});
+    assert.equal(desktop.type, plain.type, "cold dual-layout requests keep the board outside the page fallback");
+    state.headers = { "sec-ch-viewport-width": "761", "sec-ch-ua-mobile": "?1" };
+    assert.equal((await Page({})).type, plain.type, "landscape desktop markup also stays inline");
+    state.headers = {};
+    assert.equal(state.finished.length, 4);
     for (const finish of state.finished.splice(0)) finish();
 
     // Warm visits receive the same board inline, without a reveal script.

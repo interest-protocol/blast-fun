@@ -22,7 +22,7 @@ const SEED_BUDGET_MS = 1_000;
 
 const requestNow = cache((): number => Date.now());
 
-// On a cold server the frame gives CSS a head start. Once warm, sending the
+// On a cold server the phone frame gives CSS a head start. Once warm, sending the
 // board inline avoids React's reveal delay (~300 ms on throttled Chromium).
 // Snapshot this hint per render. Only the boolean survives across requests.
 let servedHome = false;
@@ -33,7 +33,7 @@ function markHomeServed() {
 }
 
 /**
- * With the social feed enabled, `/` rewrites here. The shared frame can stream
+ * With the social feed enabled, `/` rewrites here. The phone frame can stream
  * while the server reads the saved tab and its first rows. Launches receives
  * the board directly. Trending and Posts hydrate the browser query cache.
  * Following stays a browser read. If a read fails or exceeds the budget,
@@ -41,10 +41,16 @@ function markHomeServed() {
  */
 export default async function SocialHomePage({ searchParams }: Readonly<{ searchParams?: ReferralSearchParams }>) {
   await connection();
-  const params = await searchParams;
-  const board = <HomeBoard params={params} />;
+  const [params, requestHeaders] = await Promise.all([searchParams, headers()]);
+  const phoneOnly = phoneDocument(requestHeaders);
+  const board = <HomeBoard params={params} phoneOnly={phoneOnly} />;
   if (params?.nojs === "1" || !isColdHome()) return board;
   after(markHomeServed);
+
+  // A streamed boundary can hide already visible lanes when the desktop
+  // bundle suspends during hydration. Keep dual-layout documents inline
+  // until delayed desktop scripts no longer bring back the page fallback.
+  if (!phoneOnly) return board;
 
   // A streamed boundary needs React's reveal script. Only browsers without
   // scripting follow this same-origin reload to a complete, unstreamed board.
@@ -61,8 +67,8 @@ export default async function SocialHomePage({ searchParams }: Readonly<{ search
   return <Suspense fallback={fallback}>{board}</Suspense>;
 }
 
-async function HomeBoard({ params }: Readonly<{ params: Awaited<ReferralSearchParams> | undefined }>) {
-  const [jar, requestHeaders] = await Promise.all([cookies(), headers()]);
+async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<ReferralSearchParams> | undefined; phoneOnly: boolean }>) {
+  const jar = await cookies();
   const saved = parseAppHomePrefs(jar.get(APP_HOME_PREFS_COOKIE)?.value);
   // An old Following link opens Trending with the Following chip on, for this visit: a link never
   // overwrites the saved choice (the next press saves the screen as it then is, and drops the link).
@@ -77,7 +83,7 @@ async function HomeBoard({ params }: Readonly<{ params: Awaited<ReferralSearchPa
       ? launchBoard(personal)
       : otherBoard(prefs),
   ]);
-  return <AppHomeScreen {...board} publicLaunches={!personal && prefs.tab === "launches"} initialPrefs={prefs} phoneOnly={phoneDocument(requestHeaders)} trading={trading} />;
+  return <AppHomeScreen {...board} publicLaunches={!personal && prefs.tab === "launches"} initialPrefs={prefs} phoneOnly={phoneOnly} trading={trading} />;
 }
 
 async function launchBoard(personal: boolean) {
