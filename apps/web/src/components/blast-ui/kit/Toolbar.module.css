@@ -16,7 +16,9 @@
   border-radius: var(--rd-m);
 }
 [data-blast-ui] .action:global(.k-ib) { --ic: 1rem; color: var(--ink-2); }
-[data-blast-ui] .action:global(.k-ib)::before { display: none; }
+/* The toolbar paints hover once, including on labelled triggers. */
+[data-blast-ui] .action:global(.k-ib)::before,
+[data-blast-ui] .action:global(.k-btn)::before { display: none; }
 [data-blast-ui] .filter.filter {
   background: var(--toolbar-sheen) var(--seg-track);
   box-shadow: inset 0 0 0 1px var(--seg-edge);

@@ -274,7 +274,7 @@ function TradeRow({
           <KitDialogTrigger
             render={
               <KitButton
-                size="xl"
+                className={toolbar.action}
                 aria-label={"Open " + t.symbol + " trade card"}
               />
             }

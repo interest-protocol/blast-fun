@@ -260,7 +260,7 @@ async function checkPodium(page) {
       getComputedStyle(b, '::before').opacity === '0',
     [await target.elementHandle(), await other.elementHandle()]);
   }
-  for (const width of [320, 360, 1440]) {
+  const checkStandings = async width => {
     await page.setViewportSize({ width, height: 900 });
     const columns = await page.locator('[data-place]').evaluateAll(nodes =>
       nodes.filter(node => Number(node.dataset.place) >= 4).map(row => [
@@ -271,7 +271,11 @@ async function checkPodium(page) {
       ]));
     assert.ok(columns.length >= 3, 'Compare named and unnamed traders');
     for (const column of columns) assert.deepEqual(column, columns[0], 'Misaligned standings');
-  }
+  };
+  // Each measurement uses the same page after resizing.
+  await checkStandings(320);
+  await checkStandings(360);
+  await checkStandings(1440);
 }
 
 export async function checkMarketStory(page, id) {
