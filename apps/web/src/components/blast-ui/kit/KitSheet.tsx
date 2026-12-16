@@ -10,8 +10,10 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { instantFeedback } from "../feedback-motion.ts";
 import { springHome } from "../sheet-gesture-model.ts";
 import { bindSheetGesture, springSheetHome } from "../sheet-gesture.ts";
+import { bindSheetViewport } from "../sheet-viewport.ts";
 import { liveTranslateY } from "../sheet-motion.ts";
 import { BackIcon, CloseIcon } from "./icons-overlay.tsx";
+import { dialogClasses, hiddenWhile } from "./dialog-parts.ts";
 import styles from "./KitSheet.module.css";
 import scrimStyles from "./overlay-scrim.module.css";
 
@@ -20,16 +22,6 @@ const PHONE = "(max-width: 760px)";
 
 function isPhone() {
   return window.matchMedia(PHONE).matches;
-}
-
-/**
- * kit.css slides `.k-sheet` and fades `.k-scrim` by `aria-hidden="true"`
- * (reduced motion: a short fade). Base UI renders the first frame as
- * `starting` and keeps the parts mounted while `ending`, so marking both
- * phases hidden plays the board's rise and fall.
- */
-function hiddenWhile(state: Readonly<{ transitionStatus?: string }>) {
-  return state.transitionStatus === "starting" || state.transitionStatus === "ending" ? true : undefined;
 }
 
 /** The root's actions, so the pull-down closes through Base UI and `onOpenChange` hears it like any dismissal. */
@@ -59,6 +51,8 @@ export type KitSheetHandle = ReturnType<typeof useKitSheetHandle>;
 type KitSheetPopupProps = Readonly<{
   /** `.menu`: a list of rows edge to edge (8 px padding, no gap). */
   variant?: "menu";
+  /** One keyboard-aware form across rotation. Switching layout preserves the active field and selection. */
+  formLayout?: "sheet" | "wideDialog";
   className?: string;
   /** The sheet's content after the handle: usually {@link KitSheetHeader}, a body and `.k-actions`. */
   children: ReactNode;
@@ -74,7 +68,8 @@ type KitSheetPopupProps = Readonly<{
  * `sheet-gesture.ts`); a pull past half its height closes it and the kit's
  * own transition carries it out from where the finger left it.
  */
-export function KitSheetPopup({ variant, className, children, container: own, ...popup }: KitSheetPopupProps) {
+export function KitSheetPopup({ variant, formLayout, className, children, container: own, ...popup }: KitSheetPopupProps) {
+  const desktop = formLayout === "wideDialog";
   const root = usePortalContainer();
   const container = own ?? root;
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
@@ -82,7 +77,14 @@ export function KitSheetPopup({ variant, className, children, container: own, ..
   const actions = use(SheetActions);
 
   useEffect(() => {
-    if (sheet === null || scrim === null) return;
+    // Switching headers removes a focused Close button. Keep focus in the modal.
+    if (formLayout && sheet?.hasAttribute("data-open") && document.activeElement === document.body) {
+      sheet.focus({ preventScroll: true });
+    }
+  }, [formLayout, sheet]);
+
+  useEffect(() => {
+    if (desktop || sheet === null || scrim === null) return;
     return bindSheetGesture({
       sheet,
       scrim,
@@ -104,29 +106,35 @@ export function KitSheetPopup({ variant, className, children, container: own, ..
         });
       },
     });
-  }, [sheet, scrim, actions]);
+  }, [desktop, sheet, scrim, actions]);
 
   return (
     <Dialog.Portal container={container} ref={focusModal}>
       <Dialog.Backdrop
-        className={clsx("k-scrim fixed", scrimStyles.scrim)}
+        className={clsx("k-scrim fixed", desktop && "strong", scrimStyles.scrim)}
         data-kit=""
         ref={setScrim}
         render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
       />
-      <Dialog.Viewport className={styles.viewport} data-kit="">
+      <Dialog.Viewport className={styles.viewport} data-kit="" ref={formLayout ? followVisualViewport : undefined}>
         <Dialog.Popup
           {...popup}
-          className={clsx("k-glass-thick k-sheet", variant, className)}
+          className={desktop
+            ? dialogClasses({ wide: true, className: clsx(styles.formDialog, className) })
+            : clsx("k-glass-thick k-sheet", variant, className)}
           ref={setSheet}
           render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
         >
-          <span aria-hidden="true" className="k-grab" />
+          {!desktop && <span aria-hidden="true" className="k-grab" />}
           {children}
         </Dialog.Popup>
       </Dialog.Viewport>
     </Dialog.Portal>
   );
+}
+
+function followVisualViewport(node: HTMLDivElement | null) {
+  if (node && window.visualViewport) return bindSheetViewport(node, window.visualViewport);
 }
 
 type KitSheetHeaderProps = Readonly<{

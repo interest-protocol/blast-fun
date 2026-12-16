@@ -13,6 +13,7 @@ import coinTypeTag from "#web/components/blast-ui/CoinTypeTag.example.tsx";
 import copyAddress from "#web/components/blast-ui/CopyAddress.example.tsx";
 import disclosure from "#web/components/blast-ui/Disclosure.example.tsx";
 import emptyState from "#web/components/blast-ui/EmptyState.example.tsx";
+import feedbackSheet from "#web/components/blast-ui/FeedbackSheet.example.tsx";
 import headerAccountSlots from "#web/components/blast-ui/HeaderAccountSlots.example.tsx";
 import icons from "#web/components/blast-ui/Icons.example.tsx";
 import linkWalletMenuItem from "#web/components/blast-ui/LinkWalletMenuItem.example.tsx";
@@ -193,6 +194,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(copyAddress, { component: "CopyAddress", path: "src/components/blast-ui/CopyAddress.tsx", layer: 2 }),
   ...withSource(disclosure, { component: "Disclosure", path: "src/components/blast-ui/Disclosure.tsx", layer: 2 }),
   ...withSource(emptyState, { component: "EmptyState", path: "src/components/blast-ui/EmptyState.tsx", layer: 2 }),
+  ...withSource(feedbackSheet, { component: "FeedbackSheet", path: "src/components/blast-ui/FeedbackSheet.tsx", layer: 2 }),
   ...withSource(headerAccountSlots, { component: "HeaderAccountSlots", path: "src/components/blast-ui/HeaderAccountSlots.tsx", layer: 2 }),
   ...withSource(icons, { component: "Icons", path: "src/components/blast-ui/Icons.tsx", layer: 2 }),
   ...withSource(linkWalletMenuItem, { component: "LinkWalletMenuItem", path: "src/components/blast-ui/LinkWalletMenuItem.tsx", layer: 2 }),

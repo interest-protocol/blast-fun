@@ -19,3 +19,10 @@
 .title > svg {
   flex: 0 0 auto;
 }
+
+/* Center against the visual viewport so a landscape keyboard leaves Send in reach. */
+.viewport > .formDialog.formDialog {
+  position: absolute;
+  max-height: calc(100% - var(--blast-space-4) * 2);
+  overscroll-behavior: contain;
+}

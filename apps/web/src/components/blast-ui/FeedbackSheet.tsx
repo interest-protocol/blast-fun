@@ -1,20 +1,22 @@
 "use client";
 
 import { FEEDBACK_MESSAGE_LIMIT, type FeedbackKind } from "@blast/core/web/contracts/feedback.ts";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { diagnosticMessage, responseError } from "#web/lib/errors.ts";
-import { Button } from "./Button";
 import { DiagnosticText } from "./DiagnosticText";
 import styles from "./FeedbackSheet.module.css";
-import { Segmented, type SegmentedOption } from "./Segmented";
-import { Sheet, SheetClose, SheetHeading } from "./Sheet";
-import { TextArea } from "./TextField";
+import { TextArea } from "./kit/FormFields.tsx";
+import { KitButton } from "./kit/KitButton.tsx";
+import { KitDialogHeader } from "./kit/KitDialog.tsx";
+import { KitSheet, KitSheetHeader, KitSheetPopup } from "./kit/KitSheet.tsx";
+import { Seg, type SegItem } from "./kit/Seg.tsx";
+import { usePhoneLayout } from "./use-shell-prefs.ts";
 
-const KINDS: readonly SegmentedOption<FeedbackKind>[] = [
-  ["feature_request", "Feature request"],
-  ["feedback", "Feedback"],
+const KINDS: readonly SegItem<FeedbackKind>[] = [
+  { value: "feature_request", label: "Feature request" },
+  { value: "feedback", label: "Feedback" },
 ];
 const EMPTY_DRAFT: Readonly<{ kind: FeedbackKind; message: string; sent: boolean }> = {
   kind: "feature_request",
@@ -23,35 +25,24 @@ const EMPTY_DRAFT: Readonly<{ kind: FeedbackKind; message: string; sent: boolean
 };
 
 export function FeedbackSheet({ open, onClose }: Readonly<{ open: boolean; onClose: () => void }>) {
-  const titleId = useId();
-  const messageId = useId();
-  const field = useRef<HTMLTextAreaElement>(null);
-  const closed = useRef(!open);
+  const [wasOpen, setWasOpen] = useState(open);
   const submissionId = useRef<string | null>(null);
   const [draft, setDraft] = useState(EMPTY_DRAFT);
-  const { kind, message, sent } = draft;
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (open) closed.current = false;
-  }, [open]);
+  // Keep the confirmation through exit, even if a quick reopen interrupts the animation.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open && draft.sent) setDraft(EMPTY_DRAFT);
+  }
 
   function clearAttempt() {
     submissionId.current = null;
     setError("");
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (sending) return;
-    const text = message.trim();
-    if (!text) {
-      field.current?.setCustomValidity("Write a short message.");
-      field.current?.reportValidity();
-      return;
-    }
-
+  async function submit(text: string) {
     setSending(true);
     setError("");
     try {
@@ -60,13 +51,12 @@ export function FeedbackSheet({ open, onClose }: Readonly<{ open: boolean; onClo
       const response = await gatedFetch("/api/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, kind, message: text }),
+        body: JSON.stringify({ id, kind: draft.kind, message: text }),
         signal: AbortSignal.timeout(15_000),
       });
       if (response.status === 204) {
         submissionId.current = null;
-        const showConfirmation = !closed.current;
-        setDraft((current) => showConfirmation ? { ...current, sent: true } : EMPTY_DRAFT);
+        setDraft({ ...EMPTY_DRAFT, sent: true });
       } else {
         const copy = response.status === 429
           ? "You’ve sent several messages. Wait a moment and try again."
@@ -80,61 +70,94 @@ export function FeedbackSheet({ open, onClose }: Readonly<{ open: boolean; onClo
     setSending(false);
   }
 
-  function resetAfterClose() {
-    closed.current = true;
-    setDraft((current) => current.sent ? EMPTY_DRAFT : current);
+  return <FeedbackSheetView
+    open={open}
+    onClose={onClose}
+    draft={draft}
+    sending={sending}
+    error={error}
+    onEdit={(next) => { setDraft(next); clearAttempt(); }}
+    onSend={submit}
+  />;
+}
+
+type FeedbackViewProps = Readonly<{
+  open: boolean;
+  onClose: () => void;
+  draft: typeof EMPTY_DRAFT;
+  sending: boolean;
+  error: string;
+  onEdit: (next: typeof EMPTY_DRAFT) => void;
+  onSend: (text: string) => void;
+}>;
+
+export function FeedbackSheetView({ open, onClose, draft, sending, error, onEdit, onSend }: FeedbackViewProps) {
+  const phone = usePhoneLayout();
+  const messageId = useId();
+  const field = useRef<HTMLTextAreaElement>(null);
+  const { kind, message, sent } = draft;
+  const title = sent ? <span role="status">Thanks, we got it.</span> : "Send feedback";
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending) return;
+    const text = message.trim();
+    if (!text) {
+      field.current?.setCustomValidity("Write a short message.");
+      field.current?.reportValidity();
+      return;
+    }
+    onSend(text);
   }
 
+  const body = sent ? (
+    <KitButton ref={focusDone} block size="lg" variant="primary" onClick={onClose}>Done</KitButton>
+  ) : (
+    <form action="/api/feedback" method="post" aria-label="Send feedback" className={styles.form} onSubmit={submit}>
+      <Seg
+        aria-label="Message type"
+        items={KINDS}
+        value={kind}
+        disabled={sending}
+        onValueChange={(next) => onEdit({ ...draft, kind: next })}
+        size={phone ? "md" : "lg"}
+      />
+      <div className={styles.field}>
+        <div className={styles.caption}>
+          <label htmlFor={messageId}>Message</label>
+          <span id={`${messageId}-count`} className={styles.count}>{message.length} / {FEEDBACK_MESSAGE_LIMIT}</span>
+        </div>
+        <TextArea
+          id={messageId}
+          aria-describedby={`${messageId}-count`}
+          name="message"
+          ref={field}
+          value={message}
+          onChange={(event) => {
+            event.currentTarget.setCustomValidity("");
+            onEdit({ ...draft, message: event.currentTarget.value });
+          }}
+          placeholder={kind === "feature_request" ? "What would you like to see in Blast?" : "What would you like us to know?"}
+          maxLength={FEEDBACK_MESSAGE_LIMIT}
+          readOnly={sending}
+          required
+          rows={4}
+        />
+        {error ? <p className={styles.error} role="alert"><DiagnosticText message={error} /></p> : null}
+      </div>
+      <KitButton block loading={sending} loadingLabel="Sending feedback" size="lg" type="submit" variant="primary">
+        Send
+      </KitButton>
+    </form>
+  );
+
   return (
-    <Sheet labelledBy={titleId} open={open} onRequestClose={onClose} onClosed={resetAfterClose}>
-      <SheetClose onClick={onClose} />
-      {sent ? (
-        <>
-          <div role="status">
-            <SheetHeading id={titleId} title="Thanks, we got it." />
-          </div>
-          <Button ref={focusDone} size="lg" variant="primary" onClick={onClose}>Done</Button>
-        </>
-      ) : (
-        <>
-          <SheetHeading id={titleId} title="Send feedback" />
-          <form action="/api/feedback" method="post" aria-labelledby={titleId} className={styles.form} onSubmit={submit}>
-            <Segmented
-              label="Message type"
-              options={KINDS}
-              value={kind}
-              disabled={sending}
-              onChange={(next) => { setDraft({ ...draft, kind: next }); clearAttempt(); }}
-              size="touch"
-              stretch
-            />
-            <div className={styles.field}>
-              <label htmlFor={messageId}>Message</label>
-              <TextArea
-                id={messageId}
-                name="message"
-                ref={field}
-                value={message}
-                onChange={(event) => {
-                  event.currentTarget.setCustomValidity("");
-                  setDraft({ ...draft, message: event.currentTarget.value });
-                  clearAttempt();
-                }}
-                placeholder={kind === "feature_request" ? "What would you like to see in Blast?" : "What would you like us to know?"}
-                maxLength={FEEDBACK_MESSAGE_LIMIT}
-                readOnly={sending}
-                required
-                rows={4}
-              />
-              {error ? <p className={styles.error} role="alert"><DiagnosticText message={error} /></p> : null}
-            </div>
-            <Button loading={sending} loadingLabel="Sending feedback" size="lg" type="submit" variant="primary">
-              Send
-            </Button>
-          </form>
-        </>
-      )}
-    </Sheet>
+    <KitSheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <KitSheetPopup formLayout={phone ? "sheet" : "wideDialog"}>
+        {phone ? <KitSheetHeader title={title} /> : <KitDialogHeader title={title} />}
+        {body}
+      </KitSheetPopup>
+    </KitSheet>
   );
 }
 

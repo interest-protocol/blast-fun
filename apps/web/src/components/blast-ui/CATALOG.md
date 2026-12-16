@@ -153,6 +153,18 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `empty-failure` | Failure | both |
 | `empty-home-reload` | Home reload | both |
 
+### FeedbackSheet
+
+[FeedbackSheet.tsx](FeedbackSheet.tsx) · examples [FeedbackSheet.example.tsx](FeedbackSheet.example.tsx) · `/dev/ui#FeedbackSheet`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `feedback-request` | Feature request | both |
+| `feedback-message` | Feedback draft | both |
+| `feedback-sending` | Sending | both |
+| `feedback-error` | Failed send and retry | both |
+| `feedback-sent` | Confirmation | both |
+
 ### HeaderAccountSlots
 
 [HeaderAccountSlots.tsx](HeaderAccountSlots.tsx) · examples [HeaderAccountSlots.example.tsx](HeaderAccountSlots.example.tsx) · `/dev/ui#HeaderAccountSlots`
