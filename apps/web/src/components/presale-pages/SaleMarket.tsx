@@ -45,6 +45,7 @@ import { SalePriceChart, type MarketExtras } from "./SalePriceChart";
 import { formatChange, formatMove, liveDayMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
 import { useChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { CompactChartLoading } from "#web/components/launchpad/chart/ChartView.tsx";
+import { allChartInterval, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
@@ -460,6 +461,10 @@ export function SaleMarket({
   const client = useAppQueryClient();
   const listening = useLiveListening();
   const refetchInterval = marketPoll(listening);
+  // Size the first read to this launch once. Live clock ticks must not reset a chosen window.
+  const [opening] = useState<ChartControls>(() => ({
+    range: "all", interval: allChartInterval(sale.launched_ms ?? sale.end_ms, nowMs),
+  }));
   const query = useQuery(
     {
       // Market details carry the day's volume by Home's rule, the same read Home's watchlist makes.
@@ -525,10 +530,10 @@ export function SaleMarket({
       listening={listening}
       chart={(extras, content) => {
         if (market?.pool) return <PooledSaleChart key={`${market.pool.venue}:${market.pool.id}`} sale={sale} market={market}
-          pool={market.pool} extras={extras} activity={lastTrade} content={content} />;
+          pool={market.pool} opening={opening} extras={extras} activity={lastTrade} content={content} />;
         const pending = marketQuery.isPending && isMigratorVenue(sale.venue);
-        const price = <MarketPriceRow price={NO_VALUE} cap={null} reserveCurrency={sale.quote_symbol} activity={lastTrade} timing={{ pending }} />;
-        const chart = pending ? <CompactChartLoading controls={POOL_CHART_CONTROLS} />
+        const price = <MarketPriceRow coinHeader={!!content} price={NO_VALUE} cap={null} reserveCurrency={sale.quote_symbol} activity={lastTrade} timing={{ pending }} />;
+        const chart = pending ? <CompactChartLoading controls={opening} />
           : <SalePriceChart embedded={!!content} sale={sale} trade={null} enabled={!marketQuery.isPending} windows={windows} note={extras.note} />;
         if (content) return <CoinTerminal {...content} price={price} foot={null} chart={chart} returns={{}} />;
         return pending ? <div className={coinStyles.market} data-sale-market=""><ChartCard head={price}>{chart}</ChartCard></div> : chart;
@@ -539,9 +544,8 @@ export function SaleMarket({
   );
 }
 
-const POOL_CHART_CONTROLS = { range: "all", interval: "4h" } as const;
-
-function PooledSaleChart({ sale, market, pool, extras, activity, content }: Readonly<{
+function PooledSaleChart({ sale, market, pool, extras, activity, content, opening }: Readonly<{
+  opening: ChartControls;
   content?: TerminalContent;
   sale: SocialPresaleDetail["presale"];
   market: HomeCoinMarket;
@@ -566,7 +570,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity, content }: Read
         symbol={sale.symbol}
         decimals={market.decimals}
         quote={market.quote}
-        initialControls={POOL_CHART_CONTROLS}
+        initialControls={opening}
         live
         price={read?.price != null ? read : null}
         uncovered={uncharted}
@@ -636,7 +640,7 @@ function SaleChartCard({ market, move, activity, showCurrency, children, content
     "1h": market.windows["1h"]?.change_bps, "6h": market.change_6h_bps,
     "24h": headline.dayMove?.bps, "7d": market.change_7d_bps, all: market.change_launch_bps,
   };
-  const price = <PresaleMarketPrice market={market} headline={headline} activity={activity} showCurrency={showCurrency} />;
+  const price = <PresaleMarketPrice coinHeader={!!content} market={market} headline={headline} activity={activity} showCurrency={showCurrency} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;
   if (content) return <ChartCoin value={market.coin_type}>
     <CoinTerminal {...content} price={price} foot={foot} returns={returns} chart={children} />
@@ -648,7 +652,8 @@ function SaleChartCard({ market, move, activity, showCurrency, children, content
   </div>;
 }
 
-function PresaleMarketPrice({ market, headline, activity, showCurrency }: Readonly<{
+function PresaleMarketPrice({ market, headline, activity, showCurrency, coinHeader }: Readonly<{
+  coinHeader: boolean;
   market: HomeCoinMarket; headline: SaleHeadline; activity: ReactNode; showCurrency: boolean;
 }>) {
   const { currency, live, last, prices, caps, leads, priceEmpty, change } = headline;
@@ -663,7 +668,7 @@ function PresaleMarketPrice({ market, headline, activity, showCurrency }: Readon
   // While the rate is read on a page with a supply, the market cap leads as a dash.
   const tradeId = shown?.quiet ? null : shown?.cursor ?? null;
   const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId);
-  return <MarketPriceRow showCurrency={showCurrency} priceNamesUnit={shown != null}
+  return <MarketPriceRow coinHeader={coinHeader} showCurrency={showCurrency} priceNamesUnit={shown != null}
     activity={activity}
     timing={timing}
     price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={tradeId} /> : NO_VALUE}

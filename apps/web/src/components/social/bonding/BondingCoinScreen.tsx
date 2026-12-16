@@ -104,7 +104,8 @@ import { PendingPanel } from "../../blast-ui/PendingPanel.tsx";
 import { CoinVestingSummary, CoinSchedules } from "../../blast-ui/blocks/vesting/CoinVesting.tsx";
 import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
 import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
-import { CoinTerminal, CoinTradePlacement } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
+import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
+import { CoinTradePlacement, CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { coinMarketFacts, windowPressure, ABSENT, type ActivityTab, ChecksPanel, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
@@ -1274,7 +1275,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
           </div>
         </CoinPriceCurrencyProvider>
       </WalletTradesProvider>
-      {trade == null ? null : <CoinTradePlacement execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol} />}
+      {trade == null ? null : <CoinTradePlacement sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol} />}
       <LegacyMarketDetails market={discovery.market} decimals={decimals} symbol={symbol} />
     </div>
   </div>;
@@ -1367,7 +1368,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
             />
           </CoinPriceCurrencyProvider>
         ) : null}
-        <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol}
+        <CoinTradePlacement sheet={TradeSheet} execution={slot("execution")} symbol={view.identity.symbol}
           checks={<>
             <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
             {showMarket && fees}

@@ -15,6 +15,7 @@ import { PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
 import { Button, ButtonLink, DisclosureButton, DisclosureSummary, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { CoinCover, CoinIdentityHeader, CoinTradingActivity } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
@@ -1330,7 +1331,7 @@ function TradingSale(props: TradingProps) {
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
-      {supported && <CoinTradePlacement execution={<SaleTradePanel sale={sale} />} symbol={sale.symbol} />}
+      {supported && <CoinTradePlacement sheet={TradeSheet} execution={<SaleTradePanel sale={sale} />} symbol={sale.symbol} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
         <PresaleDetails {...props} metadata={details.metadata} />
       </div>

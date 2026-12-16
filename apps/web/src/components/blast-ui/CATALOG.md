@@ -1121,16 +1121,6 @@ Trade averages and markers in the Traders popover and phone sheet.
 | `coin-levels-off` | Choose a group to show markers | both |
 | `coin-levels-sparse` | Trader guide with buys only | both |
 
-### TradeSheet
-
-[blocks/coin/TradeSheet.tsx](blocks/coin/TradeSheet.tsx) · examples [blocks/coin/TradeSheet.example.tsx](blocks/coin/TradeSheet.example.tsx) · `/dev/ui#blocks/coin/TradeSheet`
-
-A coin's trade rail in a sheet (the coin page's phone Trade, Home's Buy): its title, a close button and the rail's dock.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `coin-trade-sheet` | Phone trade sheet | both |
-
 ### TradeUnavailableNotice
 
 [blocks/coin/TradeUnavailableNotice.tsx](blocks/coin/TradeUnavailableNotice.tsx) · examples [blocks/coin/TradeUnavailableNotice.example.tsx](blocks/coin/TradeUnavailableNotice.example.tsx) · `/dev/ui#blocks/coin/TradeUnavailableNotice`

@@ -1,4 +1,5 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
+import { ExampleSheet } from "./CoinTerminal.example.client.tsx";
 import { ChartCard, CoinTerminal, CoinTradePlacement } from "./CoinTerminal.tsx";
 import styles from "./bonding-coin.module.css";
 
@@ -11,7 +12,7 @@ const examples: KitExample[] = [
         <CoinTerminal identity="Quantum Sui" metadata="Graduated" price="$48.4K" chart="Market cap"
           overview="24h volume $8,140" activity="686 holders" foot={null} returns={{}} />
       </div>
-      <CoinTradePlacement execution="Trade QSUI" symbol="QSUI" />
+      <CoinTradePlacement sheet={ExampleSheet} execution="Trade QSUI" symbol="QSUI" />
     </div> },
 ];
 

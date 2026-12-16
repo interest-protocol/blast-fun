@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
@@ -10,7 +10,6 @@ import { CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosit
 import { createPortal } from "react-dom";
 import { CoinTradeRequest, CoinTradeVisibility, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { TradeSheet } from "./TradeSheet.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import styles from "./bonding-coin.module.css";
 
@@ -57,7 +56,11 @@ export function CoinTerminal({ identity, metadata, price, foot, chart, returns, 
   </>;
 }
 
-export function CoinTradePlacement({ execution, checks, symbol }: Readonly<{ execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
+export type CoinSheetProps = Readonly<{ open: boolean; title: string; onClose: () => void; children: ReactNode }>;
+
+export function CoinTradePlacement({ execution, checks, symbol, sheet: TradeSheet }: Readonly<{
+  execution: ReactNode; checks?: ReactNode; symbol: string | null; sheet: ComponentType<CoinSheetProps>;
+}>) {
   const phone = usePhoneLayout();
   const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
   const docked = phone || stacked;
