@@ -2166,6 +2166,16 @@ Open an existing public detail without connecting a wallet.
 | --- | --- | --- |
 | `vesting-creation-summary` | Scheduled releases | both |
 
+### OneTimeRelease
+
+[blocks/vesting/OneTimeRelease.tsx](blocks/vesting/OneTimeRelease.tsx) · examples [blocks/vesting/OneTimeRelease.example.tsx](blocks/vesting/OneTimeRelease.example.tsx) · `/dev/ui#blocks/vesting/OneTimeRelease`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `vesting-single-locked` | One-time release | both |
+| `vesting-single-ready` | Unlocked | both |
+| `vesting-single-claimed` | Fully claimed | both |
+
 ### ReviewDisclosure
 
 [blocks/vesting/ReviewDisclosure.tsx](blocks/vesting/ReviewDisclosure.tsx) · examples [blocks/vesting/ReviewDisclosure.example.tsx](blocks/vesting/ReviewDisclosure.example.tsx) · `/dev/ui#blocks/vesting/ReviewDisclosure`
@@ -2206,6 +2216,8 @@ Export only public facts.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `vesting-card-single` | One-time release | both |
+| `vesting-card-unlocked` | One-time unlock to a recipient | both |
 | `vesting-card` | Public schedule | both |
 | `vesting-card-share` | Open share preview | both |
 | `vesting-card-risk` | Cancelable lock | both |

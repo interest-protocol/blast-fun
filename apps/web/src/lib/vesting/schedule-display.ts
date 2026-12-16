@@ -56,10 +56,29 @@ export function singleLinearRelease(terms: Extract<VestingTerms, { kind: "linear
   return count === 1n || BigInt(total) === 1n || BigInt(terms.cliff_ms) === count * BigInt(terms.period_ms);
 }
 
+/** Classify the original contract, even when a longer schedule has just one payment left. */
+export function oneTimeRelease({ terms, total }: Pick<PublicVesting, "terms" | "total">): bigint | null {
+  const single = terms.kind === "linear"
+    ? singleLinearRelease(terms, total)
+    : terms.checkpoints?.length === 1;
+  return single ? scheduleBounds(terms)![1] : null;
+}
+
+const releaseDay = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+});
+
+export function unlockDate(ms: bigint) {
+  if (ms > MAX_DATE_MS) return { day: vestingDate(ms), clock: "" };
+  const date = new Date(Number(ms));
+  const clock = date.toISOString().split("T")[1]!.replace(/:00\.000Z$/, "").replace(/(?:\.000)?Z$/, "");
+  return { day: releaseDay.format(date), clock: clock + " UTC" };
+}
+
 /** Only promise a repeating payout when every step actually unlocks tokens. */
 export function scheduleCadence({ terms, total }: Pick<PublicVesting, "terms" | "total">): string {
+  if (oneTimeRelease({ terms, total }) !== null) return "Single release";
   if (terms.kind === "linear") {
-    if (singleLinearRelease(terms, total)) return "Single release";
     if (isContinuousLinear(terms)) return "Continuous";
     const count = BigInt(terms.periods);
     const interval = releaseInterval(terms.period_ms);
@@ -68,7 +87,6 @@ export function scheduleCadence({ terms, total }: Pick<PublicVesting, "terms" | 
     return `Every ${interval}`;
   }
   const points = terms.checkpoints;
-  if (points?.length === 1) return "Single release";
   if (!points || points.length < 3) return "Custom dates";
   const first = BigInt(points[0]!.timestamp_ms);
   const step = BigInt(points[1]!.timestamp_ms) - first;

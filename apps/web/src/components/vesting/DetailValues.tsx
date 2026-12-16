@@ -25,11 +25,12 @@ export function TokenAmount({
   decimals: number | null;
   symbol: string;
   label: string;
-  compact?: boolean | "gain";
+  compact?: boolean | "gain" | "short";
 }>) {
   const exact = exactAmount(value, decimals);
   const short =
     compact === "gain" ? "+" + compactVestingAmount(value, decimals)
+    : compact === "short" ? compactVestingAmount(value, decimals)
     : compact ? compactAmount(value, decimals) : exact;
   const text = (
     <span className={styles.token}>
@@ -69,10 +70,10 @@ export function Identifier({
   compact?: boolean;
 }>) {
   const short = compact ? (isWallet ? "You" : value.slice(0, 4) + "…" + value.slice(-3)) : value.includes("::")
-    ? `${value.slice(0, 8)}…::${value.split("::").slice(-2).join("::")}`
+    ? `${value.slice(0, 4)}…::${value.split("::").slice(-2).join("::")}`
     : `${value.slice(0, 8)}…${value.slice(-6)}`;
   return (
-    <span className={styles.identifier}>
+    <span className={styles.identifier} data-coin-type={value.includes("::") || undefined}>
       <InspectValue value={value} label={label}>
         <span className={styles.shortIdentifier}>{short}</span>
       </InspectValue>

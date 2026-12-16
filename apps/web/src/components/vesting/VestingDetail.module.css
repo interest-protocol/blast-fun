@@ -472,8 +472,6 @@
   .header > div:first-child { flex-basis: 9rem; gap: .5rem; }
   .header p { margin-top: .25rem; }
   .headerActions { gap: .5rem; }
-  .headerActions [data-compact-action] { width: 2.75rem; padding-inline: 0; }
-  .headerActions [data-compact-action] > span { display: none; }
   .page :is(.claimPane, .timing, .management, .chartCard, .settlement) { padding: 1rem; }
   .page .technical { padding-inline: 1rem; }
   .overview, .overviewTop, .context { gap: .75rem; }
@@ -579,4 +577,32 @@
   .payout .symbol { font-size: .875rem; }
   .beneficiary .identifier > button + button { display: none; }
   .beneficiary .shortIdentifier { text-decoration: underline solid var(--muted); text-underline-offset: .25em; }
+}
+
+.single { grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); }
+.single .claimPane { background: var(--card); justify-content: center; }
+.single .claim { margin-top: 0; }
+.single .claim h3 { font-size: 1rem; }
+.single .claimAmount { font-size: 2rem; }
+.single .claim > button { margin-top: .75rem; min-height: 2.75rem; }
+.single .numeric { white-space: normal; overflow-wrap: anywhere; }
+.single .symbol { font-size: .55em; }
+.self {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem;
+  margin-top: 1rem;
+  padding: .25rem .75rem;
+  border-radius: var(--rd-f);
+  background: var(--raised);
+  color: var(--ink-2);
+  font: 550 .875rem/1.4 var(--font);
+}
+.identifier[data-coin-type] { flex-wrap: nowrap; }
+.technical dl > div { min-width: 0; }
+@media (max-width: 760px) {
+  .single { grid-template-columns: minmax(0, 1fr); }
+  .self { font-size: .8125rem; }
 }
