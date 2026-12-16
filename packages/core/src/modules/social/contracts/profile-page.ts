@@ -61,6 +61,10 @@ export const SOCIAL_PROFILE_EDIT_READ_ROUTE = "GET /api/social/me/profile";
 export const SOCIAL_PROFILE_EDIT_ROUTE = "PUT /api/social/me/profile";
 export const SOCIAL_PROFILE_PICTURE_ROUTE = "PUT /api/social/me/profile/picture";
 export const SOCIAL_PROFILE_EDIT_PATH = "/api/social/me/profile";
+export const SOCIAL_PROFILE_COVER_PATH = "/api/social/me/profile/cover";
+export const SOCIAL_PROFILE_COVER_ROUTE = "PUT /api/social/me/profile/cover";
+export const PROFILE_COVER_WIDTH = 1200;
+export const PROFILE_COVER_HEIGHT = 240;
 export const SOCIAL_PROFILE_PICTURE_PATH = "/api/social/me/profile/picture";
 
 /** At most this many calls are listed (an account backs few presales; the list is not paged). */
@@ -169,6 +173,7 @@ export type ProfilePictureChoice = (typeof PROFILE_PICTURE_CHOICES)[number];
 
 export const socialProfileEditSchema = z.strictObject({
   display_name: nullableProfileText,
+  cover_url: nullableProfileText.optional().meta({ description: "Public cover when requested with ?include_cover=1. Null means no cover." }),
   bio: profileBioSchema.optional().meta({ description: "Present when set and requested with ?include_bio=1." }),
   picture: z.enum(PROFILE_PICTURE_CHOICES),
   avatar_url: nullableProfileText,
@@ -178,7 +183,7 @@ export const socialProfileEditSchema = z.strictObject({
   callsign_editable: z.boolean().optional(),
 }).meta({
   title: "Social profile edit state",
-  description: "GET and PUT /api/social/me/profile, PUT /api/social/me/profile/picture 200 (private, no-store): what the edit sheet shows.",
+  description: "GET and PUT /api/social/me/profile, PUT /api/social/me/profile/picture or /cover 200 (private, no-store): what the edit sheet shows.",
 });
 
 export type SocialProfileEdit = Readonly<z.infer<typeof socialProfileEditSchema>>;
@@ -187,11 +192,12 @@ export type SocialProfileEdit = Readonly<z.infer<typeof socialProfileEditSchema>
 export const socialProfileEditRequestSchema = z.strictObject({
   display_name: z.string().min(1).refine((text) => [...text].length <= 200).meta({ maxLength: 200 }).optional(),
   bio: z.union([profileBioSchema, z.literal("")]).optional(),
+  cover: z.literal("none").optional(),
   picture: z.enum(["source", "none"]).optional(),
   callsign: z.string().optional(),
 }).meta({
   title: "Social profile edit request",
-  description: "PUT /api/social/me/profile: display_name, bio (empty clears it), picture, and callsign (new social accounts only). Callsigns are unique across current and previous social identities, Mission Control and reserved names.",
+  description: "PUT /api/social/me/profile: display_name, bio (empty clears it), picture, cover (none clears it), and callsign (new social accounts only). Callsigns are unique across current and previous social identities, Mission Control and reserved names.",
 });
 
 export type SocialProfileEditRequest = Readonly<z.infer<typeof socialProfileEditRequestSchema>>;

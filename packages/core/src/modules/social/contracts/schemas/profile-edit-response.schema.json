@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://blast-v2.invalid/social/contracts/profile-edit-response.schema.json",
   "title": "Social profile edit state",
-  "description": "GET and PUT /api/social/me/profile, PUT /api/social/me/profile/picture 200 (private, no-store): what the edit sheet shows.",
+  "description": "GET and PUT /api/social/me/profile, PUT /api/social/me/profile/picture or /cover 200 (private, no-store): what the edit sheet shows.",
   "type": "object",
   "properties": {
     "display_name": {
@@ -58,6 +58,18 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 160
+    },
+    "cover_url": {
+      "description": "Public cover when requested with ?include_cover=1. Null means no cover.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "minLength": 1
+        }
+      ]
     }
   },
   "required": [

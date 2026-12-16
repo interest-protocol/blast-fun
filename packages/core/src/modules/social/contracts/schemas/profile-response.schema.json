@@ -60,6 +60,18 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 160
+    },
+    "cover_url": {
+      "description": "Public cover when requested with ?include_cover=1. Null means no cover.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "minLength": 1
+        }
+      ]
     }
   },
   "required": [
