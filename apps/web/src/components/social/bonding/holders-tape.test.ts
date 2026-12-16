@@ -335,3 +335,20 @@ test("fresh launcher evidence survives pagination but an expired public associat
   assert.equal(expired[0].holder_wallet, undefined);
   assert.equal(launcherPage(pages, expired, "dev"), undefined);
 });
+
+test("dev balance follows the newest disclosed wallet across address and account pages", () => {
+  const page = (row: HomeHolderPosition, at: number) => ({ dataUpdatedAt: 50 - at, data: {
+    holders: [row], price_as_of_ms: at, as_of: { timestamp_ms: at },
+  } });
+  const raw = page(holder({ balance: "100", actor: { type: "address", address: "dev", short: "dev" } }), 10);
+  const named = page(holder({ balance: "40", holder_wallet: "dev", actor: {
+    type: "account", callsign: "mara", display_name: null, avatar_url: null, x_handle: null, path: "/@mara", verified: false,
+  } }), 20);
+  for (const pages of [[raw, named], [named, raw]]) {
+    const latest = launcherPage(pages, currentAccountRows(pages, 30), "dev");
+    assert.deepEqual(indexedDevBalance("dev", [], latest), { at: 20, balance: 40n });
+  }
+  const withheld = page(holder({ actor: named.data.holders[0]!.actor }), 25);
+  const pages = [raw, named, withheld];
+  assert.equal(launcherPage(pages, currentAccountRows(pages, 30), "dev"), raw.data);
+});

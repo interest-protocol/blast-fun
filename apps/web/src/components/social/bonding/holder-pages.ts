@@ -29,10 +29,13 @@ export function mergeHolderPages(pages: readonly { data?: Pick<HomeHoldersPage, 
   return [...latest.values()].sort((a, b) => a.rank - b.rank).map(item => item.row);
 }
 
+// The API withholds holder_wallet for grouped and private accounts.
+function exactWallet({ actor, holder_wallet }: HomeHolderPosition) {
+  return actor.type === "address" ? actor.address : holder_wallet;
+}
+
 export function devAccountBalance(address: string, holders: readonly HomeHolderPosition[]) {
-  // The API withholds holder_wallet for grouped and private accounts.
-  const match = holders.find(({ actor, holder_wallet }) =>
-    (actor.type === "address" ? actor.address : holder_wallet) === address);
+  const match = holders.find(row => exactWallet(row) === address);
   return match ? BigInt(match.balance) : undefined;
 }
 
@@ -87,7 +90,7 @@ export function devPosition(dev: { address: string; symbol: string }, balance: b
 export function publicWalletPositions(holders: readonly HomeHolderPosition[]) {
   const positions = new Map<string, HomeHolderPosition>();
   for (const row of holders) {
-    const address = row.actor.type === "address" ? row.actor.address : row.holder_wallet;
+    const address = exactWallet(row);
     if (address) positions.set(address, row);
   }
   return positions;
@@ -112,10 +115,16 @@ function publicPosition(row: HomeHolderPosition, current: boolean) {
 
 export function launcherPage(pages: readonly RankingPage[], rows: readonly HomeHolderPosition[], address?: string) {
   if (!address) return;
-  const balance = devAccountBalance(address, rows);
-  if (balance === undefined) return;
-  const matches = pages.flatMap(({ data, isError }) => data && !isError && devAccountBalance(address, data.holders) === balance ? [data] : []);
-  return matches.sort((a, b) => b.as_of.timestamp_ms - a.as_of.timestamp_ms)[0];
+  // The same wallet can change from an address to a named account between reads.
+  // Check disclosure per identity, then compare chain timestamps across identities.
+  const allowed = new Set(rows.filter(row => exactWallet(row) === address).map(holderKey));
+  let newest: RankingPage["data"];
+  for (const { data, isError } of pages) {
+    if (!data || isError || (newest && data.as_of.timestamp_ms <= newest.as_of.timestamp_ms)) continue;
+    const match = data.holders.find(row => exactWallet(row) === address);
+    if (match && allowed.has(holderKey(match))) newest = data;
+  }
+  return newest;
 }
 
 export function currentAccountRows(pages: readonly RankingPage[], now: number) {
