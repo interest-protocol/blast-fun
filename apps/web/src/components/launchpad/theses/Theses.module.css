@@ -6,12 +6,14 @@
  */
 
 .theses,
-.composer {
+.composer,
+.editor {
   display: grid;
   gap: 12px;
   min-width: 0;
 }
 
+.posts:not(:first-child) { margin-block-start: .75rem; }
 .write { justify-self: start; }
 .firstPost {
   display: flex;
@@ -27,6 +29,22 @@
   max-height: calc(100dvh - 16px);
   overflow-y: auto;
   padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+/* Let the fields scroll between the header and actions. On very short screens
+   keep one scroll area for the entire dialog, including feedback and retry. */
+@media (min-height: 30rem) {
+  .composer[data-modal] {
+    min-block-size: 0;
+    grid-template-rows: minmax(10rem, 1fr);
+  }
+  .composer[data-modal] .editor {
+    overflow-y: auto;
+    align-content: start;
+    padding: .25rem;
+    margin: -.25rem;
+    scroll-padding-block: var(--row-inset);
+  }
 }
 
 .linkInput { display: flex; gap: 8px; }

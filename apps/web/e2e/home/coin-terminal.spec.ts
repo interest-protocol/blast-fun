@@ -45,7 +45,12 @@ for (const frame of ["phone", "desktop"] as const) {
     await consent.click();
     await page.getByText("Wallet public", { exact: true }).waitFor();
     await consent.click();
-    await button(/^Post thesis$/).click({ trial: true });
+    const post = button(/^Post thesis$/);
+    const footer = (await post.boundingBox())!;
+    const expanded = (await dialog.boundingBox())!;
+    assert.ok(footer.y >= expanded.y && footer.y + footer.height <= expanded.y + expanded.height,
+      "the actions stay in the dialog while evidence and disclosure are expanded");
+    await post.click({ trial: true });
     await button(/Remove link 1/).click();
     assert.equal(await link.count(), 0);
     await button(/^Cancel$/).click();
@@ -184,6 +189,11 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   assert.equal((await firstRank.innerText()).trim(), "1");
   await firstRank.click();
   assert.equal(await firstRank.getAttribute("aria-expanded"), "true");
+  const explorer = rows.first().getByRole("link", { name: /View wallet/ });
+  const explorerBox = (await explorer.boundingBox())!;
+  const row = (await rows.first().boundingBox())!;
+  assert.ok(row.y + row.height - explorerBox.y - explorerBox.height >= 7.5, "details sit inside the row highlight");
+  assert.ok(explorerBox.height >= (frame === "phone" ? 43.5 : 31.5), "the explorer link has a usable target");
   await firstRank.click();
   await more.click();
   const retry = holders.getByRole("button", { name: "Retry" });

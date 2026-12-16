@@ -1,3 +1,5 @@
+import { ComposerForm } from '#web/components/launchpad/theses/ComposerForm.tsx';
+import { EMPTY_DRAFT } from '#web/components/launchpad/theses/theses-model.ts';
 import { ChartPriceStatus } from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.tsx";
 import { FeeSummary } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
@@ -153,6 +155,14 @@ export const CoinActivityTabs = {
   argTypes: { tab: { control: 'select', options: ['holders', 'trades', 'top', 'posts'] } },
   render: args => <div style={{maxWidth:840}}><CoinActivity {...args} /></div>,
 };
+
+function ThesisDraft() {
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
+  return <ComposerForm symbol="PICO" draft={draft} onChange={setDraft} creator={false}
+    signer="wallet" pending={null} problems={[]} result={null} onPost={() => {}} />;
+}
+
+export const CoinThesisComposer = { render: () => <ThesisDraft /> };
 
 const creatorFees = {
   meme: { accrued: 461200000000n, claimed: 10000000000n, outstanding: 451200000000n },
