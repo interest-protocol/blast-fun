@@ -1274,6 +1274,12 @@ function PresaleRecord({ detail, viewerEntry, me, nowMs }: TradingProps) {
   </>;
 }
 
+function initialPresaleTab(entry: SocialPresaleViewerEntry | null, historyLink: boolean) {
+  const mine = entry?.mine;
+  if (historyLink || !mine || mine.claimed || mine.claim_wallet_claimed || mine.claim_wallet_participated === false) return "history";
+  return BigInt(mine.claimable_tokens ?? "0") > 0n || BigInt(mine.refund_atoms ?? "0") > 0n ? "allocation" : "history";
+}
+
 function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | null }) {
   const { detail, metadata, claims, viewerEntry, position } = props;
   const { presale: sale, terms } = detail;
@@ -1297,10 +1303,7 @@ function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | n
     <RulesCard detail={detail} />
     {!personal && buyers}
   </> });
-  const mine = viewerEntry?.mine;
-  const awaitingClaim = mine && !mine.claimed && !mine.claim_wallet_claimed && mine.claim_wallet_participated !== false
-    && (BigInt(mine.claimable_tokens ?? "0") > 0n || BigInt(mine.refund_atoms ?? "0") > 0n);
-  const preferred = selected ?? (awaitingClaim && !historyLink ? "allocation" : "history");
+  const preferred = selected ?? initialPresaleTab(viewerEntry, historyLink);
   const active = tabs.some(tab => tab.value === preferred) ? preferred : "history";
   return <section className={coinStyles.card} data-coin-surface="" aria-label="Coin details">
     {aboutArtwork(sale, metadata?.cover, false)}
