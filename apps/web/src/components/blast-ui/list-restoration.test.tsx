@@ -76,6 +76,41 @@ test("history entries restore multiple expansions, loaded pages, focus and a nes
   assert.deepEqual(savedList<typeof first>("catalog:reader")?.value, second);
 });
 
+test("a refresh and reload keep Trades, while Back to a fresh visit opens Holders", async t => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    window.history.replaceState(null, "", "/");
+  });
+  const identity = "coin-activity:example";
+  function Coin() {
+    const [tab, setTab] = useState("holders");
+    useListContent(identity, tab, setTab, { restoreOnMount: true, visitDefault: "holders" });
+    return <span>{tab}</span>;
+  }
+
+  window.history.replaceState({}, "", "/coin/example");
+  window.history.pushState({}, "");
+  saveListContent(identity, "trades");
+  await act(async () => root.render(<Coin />));
+  assert.equal(container.textContent, "trades");
+  window.history.replaceState({ __NA: true }, "");
+  await act(async () => root.render(<Coin />));
+  assert.deepEqual(window.history.state, { __NA: true, blastListContent: { [identity]: "trades" } });
+  await act(async () => root.render(<Coin key="reload" />));
+  assert.equal(container.textContent, "trades");
+
+  await act(async () => {
+    window.history.back();
+    await new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
+  });
+  assert.equal(container.textContent, "holders");
+  assert.equal(window.history.state.blastListContent, undefined);
+});
+
 test("a router refresh keeps the list origin without giving it to another entry for the same coin", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);

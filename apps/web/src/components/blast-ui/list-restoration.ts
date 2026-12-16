@@ -333,8 +333,9 @@ export function useListContent<T>(
   identity: string | null,
   value: T,
   restore: (value: T) => void,
-  { restoreOnMount = false } = {},
+  { restoreOnMount = false, visitDefault }: { restoreOnMount?: boolean; visitDefault?: T } = {},
 ): void {
+  const remembered = useRef<{ identity: string; entry?: string; pathname: string; value: T } | null>(null);
   const current = useRef({ value, restore });
   useLayoutEffect(() => { current.current = { value, restore }; });
   useLayoutEffect(() => {
@@ -343,9 +344,11 @@ export function useListContent<T>(
       saveListContent(identity, current.current.value);
     };
     const back = () => {
+      remembered.current = null;
       restoreTraversedLists();
       const saved = savedListContent<T>(identity);
       if (saved !== undefined) current.current.restore(saved);
+      else if (visitDefault !== undefined) current.current.restore(visitDefault);
     };
     if (restoreTraversedLists() || restoreOnMount) back();
     window.addEventListener("blast:capture-content", capture);
@@ -356,7 +359,27 @@ export function useListContent<T>(
       window.removeEventListener(LIST_TRAVERSAL_EVENT, back);
       window.removeEventListener("popstate", back);
     };
-  }, [identity, restoreOnMount]);
+  }, [identity, restoreOnMount, visitDefault]);
+
+  // A router refresh may replace history.state. Recover visit-specific choices only
+  // on the same entry. A traversal above always starts from its own saved state.
+  useLayoutEffect(() => {
+    if (identity === null || visitDefault === undefined) {
+      remembered.current = null;
+      return;
+    }
+    const entry = window.navigation?.currentEntry?.key;
+    const pathname = window.location.pathname;
+    const saved = savedListContent<T>(identity);
+    const previous = remembered.current;
+    if (saved !== undefined) {
+      remembered.current = { identity, entry, pathname, value: saved };
+    } else if (previous?.identity === identity && previous.entry === entry && previous.pathname === pathname) {
+      saveListContent(identity, previous.value);
+    } else {
+      remembered.current = null;
+    }
+  });
 }
 
 /** The destination entry keeps its own contextual Back link, including browsers without Navigation API. */

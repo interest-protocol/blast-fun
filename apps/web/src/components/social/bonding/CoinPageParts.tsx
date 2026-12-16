@@ -529,7 +529,7 @@ export function CoinTradingActivity({ trades, holders, posts, top, vestings, hol
   // Keep the tab through a remount or reload of this visit. A new entry uses the route default.
   useListContent(visitKey, tab, saved => {
     if (tabs.some(([key]) => key === saved)) activate(saved);
-  }, { restoreOnMount: true });
+  }, { restoreOnMount: true, visitDefault: defaultTab });
   return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
     {coin ? <UnderlineTabs<ActivityTab> label="Trading activity" className={vestings ? styles.vestingTabs : undefined} instant panelGroup={id}
       tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
