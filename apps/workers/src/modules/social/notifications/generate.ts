@@ -1,3 +1,4 @@
+import { curveNotificationSteps } from "./curve-notifications.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts";
@@ -449,6 +450,7 @@ async function callsStep(tx: ModuleTransaction<"social">, name: string, bounds: 
 export function notificationSteps(config: NotificationStepsConfig): readonly SocialWorkerStep[] {
   let lastRetentionMs = Number.NEGATIVE_INFINITY;
   return Object.freeze([
+    ...curveNotificationSteps(config),
     { name: "notify-activity", pipeline: "presale", run: (tx, bounds) => activityStep(tx, "notify-activity", bounds!, config) },
     { name: "notify-lifecycle", pipeline: "presale", run: (tx, bounds) => lifecycleStep(tx, "notify-lifecycle", bounds!) },
     { name: "notify-clock", pipeline: "presale", run: (tx, bounds) => clockStep(tx, "notify-clock", bounds!, config) },

@@ -672,6 +672,8 @@ test("UI-13: 0064 keeps one notification per recipient and source; only a follow
     await assert.rejects(insert("x:1", "mention", null), { code: "23514" });
     const indexes = await rows<{ indexname: string }>(admin, "SELECT indexname FROM pg_indexes WHERE tablename = 'social_notifications' ORDER BY 1");
     assert.deepEqual(indexes.map((row) => row.indexname), [
+      "social_notifications_curve_unread_idx",
+      "social_notifications_legacy_unread_idx",
       "social_notifications_page_idx",
       "social_notifications_pkey",
       "social_notifications_retention_idx",
