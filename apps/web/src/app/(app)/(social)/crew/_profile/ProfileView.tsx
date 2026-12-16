@@ -119,6 +119,7 @@ export function ProfileView({
         sheet={
           own ? (
             <EditProfileSheet
+              key={profile.callsign}
               api={api}
               avatarUrl={shown.avatar_url}
               callsign={profile.callsign}

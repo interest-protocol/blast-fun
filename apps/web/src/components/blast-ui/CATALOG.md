@@ -1980,6 +1980,7 @@ A public, optional image.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `profile-custom-cover` | Public cover | both |
 | `profile-add-cover` | No cover | both |
 | `profile-replace-cover` | Replace or remove a cover | both |
 | `profile-remove-cover` | Uploads unavailable | both |

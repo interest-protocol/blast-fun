@@ -26,6 +26,13 @@ const COVER = PROFILE + "/cover";
 const NEW_COVER = "https://media.blast.fun/social-covers/new.webp";
 type Failure = "none" | "refused" | "network" | "committed_lost" | "committed_unusable";
 
+function applyWrite(path: string, current: SocialProfileEdit, body: RequestInit["body"]) {
+  if (path === COVER) return { ...current, cover_url: NEW_COVER };
+  if (path === PICTURE) return { ...current, avatar_url: NEW_PHOTO };
+  const { cover, ...update } = JSON.parse(String(body));
+  return { ...current, ...update, ...(cover === "none" ? { cover_url: null } : {}) };
+}
+
 /** Real editor/query/client orchestration; only HTTP and browser image primitives are simulated. */
 async function mount(t: TestContext, { initialOpen = true, autoClose = false, profile = EDIT } = {}) {
   const fixture = {
@@ -35,6 +42,7 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, pr
     coverFailure: "none" as Failure,
     imageFailure: "none" as Failure,
     writes: [] as string[],
+    owners: [] as (string | null)[],
     published: [] as SocialProfileEdit[],
     closes: 0,
   };
@@ -47,15 +55,11 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, pr
       return Response.json(fixture.current);
     }
     fixture.writes.push(path);
+    fixture.owners.push(new URL(String(input), "http://localhost").searchParams.get("owner"));
     const failure = path === COVER ? fixture.coverFailure : path === PICTURE ? fixture.imageFailure : fixture.nameFailure;
     if (failure === "network") throw new TypeError("fixture connection lost");
     if (failure === "refused") return Response.json({ error: { code: path === PICTURE || path === COVER ? "picture_upload_unavailable" : "blocked_term" } }, { status: 422 });
-    if (path === COVER) fixture.current = { ...fixture.current, cover_url: NEW_COVER };
-    else if (path === PICTURE) fixture.current = { ...fixture.current, avatar_url: NEW_PHOTO };
-    else {
-      const { cover, ...update } = JSON.parse(String(init.body));
-      fixture.current = { ...fixture.current, ...update, ...(cover === "none" ? { cover_url: null } : {}) };
-    }
+    fixture.current = applyWrite(path, fixture.current, init.body);
     if (failure === "committed_lost") throw new TypeError("fixture response lost after commit");
     if (failure === "committed_unusable") return Response.json({ incomplete: true });
     return Response.json(fixture.current);
@@ -414,5 +418,27 @@ test("retrying a failed replacement only resends the cover after an acknowledged
   fixture.coverFailure = "none";
   await clickSave();
   assert.deepEqual(fixture.writes, [PROFILE, PICTURE, COVER, COVER]);
+  assert.equal(fixture.published.at(-1)?.cover_url, NEW_COVER);
+});
+
+test("a confirmed rename defers navigation through a failed cover upload and retry targets the new name", async (t) => {
+  const { fixture } = await mount(t, { profile: { ...EDIT, callsign: "kaimoreno", callsign_editable: true, cover_url: null } });
+  const callsign = sheet().querySelector<HTMLInputElement>("#blast-callsign")!;
+  callsign.type = "text";
+  await act(async () => {
+    setInputValue(callsign, "new_pilot");
+    callsign.dispatchEvent(testEvent("input", { bubbles: true }));
+  });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 460)));
+  await stageCover();
+  fixture.coverFailure = "refused";
+  await clickSave();
+  assert.equal(fixture.current.callsign, "new_pilot");
+  assert.deepEqual(fixture.published, []);
+  assert.equal(fixture.closes, 0);
+  fixture.coverFailure = "none";
+  await clickSave();
+  assert.deepEqual(fixture.writes, [PROFILE, COVER, COVER]);
+  assert.deepEqual(fixture.owners, ["kaimoreno", "new_pilot", "new_pilot"]);
   assert.equal(fixture.published.at(-1)?.cover_url, NEW_COVER);
 });

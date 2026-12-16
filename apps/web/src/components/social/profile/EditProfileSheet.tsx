@@ -125,9 +125,9 @@ function useEditSheetViewControls({
   const [picture, setPicture] = useState<PictureChange>({ kind: "keep" });
   const [cover, setCover] = useState<CoverChange>();
   const [preparing, setPreparing] = useState(false);
-  const selection = useRef(0);
+  const selection = useRef<symbol | null>(null);
   useEffect(() => {
-    return () => { selection.current++; };
+    return () => { selection.current = null; };
   }, [initial, open]);
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -164,7 +164,7 @@ function useEditSheetViewControls({
       keepDraft.current = false;
       return;
     }
-    selection.current++;
+    selection.current = null;
     setTextDraft(profileTextDraft(edit));
     setPicture({ kind: "keep" });
     setCover(undefined);
@@ -181,7 +181,8 @@ function useEditSheetViewControls({
     const chosen = input.files?.[0];
     input.value = "";
     if (!chosen) return;
-    const id = ++selection.current;
+    const id = Symbol();
+    selection.current = id;
     setPreparing(true);
     setMessage(null);
     try {
@@ -203,6 +204,15 @@ function useEditSheetViewControls({
     }
   }
 
+  function showFailure(error: NonNullable<ProfileEditSaveResult>) {
+    if (typeof error === "string") return setMessage(error);
+    // Retry only writes the server has yet to confirm.
+    setAcknowledged(error.saved);
+    if (error.failed === "cover") setPicture({ kind: "keep" });
+    if (cover?.kind === "none") setCover(undefined);
+    setMessage(error.message);
+  }
+
   async function save() {
     if (!canSave) return;
     setSaving(true);
@@ -222,17 +232,7 @@ function useEditSheetViewControls({
         ...(bioChanged ? { bio } : {}),
       });
       if (instant && error !== null) onReopen();
-      if (error !== null) {
-        if (typeof error === "string") setMessage(error);
-        else {
-          // Advance the saved comparison without discarding the entered text or staged photo.
-          setAcknowledged(error.saved);
-          if (error.failed === "cover") setPicture({ kind: "keep" });
-          if (cover?.kind === "none") setCover(undefined);
-          setMessage(error.message);
-        }
-        return;
-      }
+      if (error !== null) return showFailure(error);
       if (!instant) onClose();
     })().catch((error: unknown) => {
       if (instant) onReopen();
@@ -330,6 +330,16 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
   );
 }
 
+function profileChanges(draft: ProfileEditDraft): SocialProfileEditRequest {
+  return {
+    ...(draft.callsign !== undefined ? { callsign: draft.callsign } : {}),
+    ...(draft.name !== null ? { display_name: draft.name } : {}),
+    ...(draft.bio !== undefined ? { bio: draft.bio } : {}),
+    ...(draft.cover?.kind === "none" ? { cover: "none" } : {}),
+    ...(draft.picture.kind === "source" || draft.picture.kind === "none" ? { picture: draft.picture.kind } : {}),
+  };
+}
+
 /** The edit sheet wired to `GET`/`PUT /api/social/me/profile` and the picture upload. */
 export function EditProfileSheet({
   open,
@@ -358,6 +368,19 @@ export function EditProfileSheet({
   /** The sheet reopens after a refusal: keep the draft and its answer instead of reading again. */
   const reopening = useRef(false);
   const isOpen = useRef(open);
+  const pendingSave = useRef<AbortController | null>(null);
+  const pendingRename = useRef<SocialProfileEdit | null>(null);
+  useEffect(() => () => pendingSave.current?.abort(), []);
+
+  function closeEditor() {
+    // Switching routes unmounts the editor. Keep the retry draft until the owner leaves.
+    if (pendingRename.current) {
+      onSaved(pendingRename.current);
+      pendingRename.current = null;
+    }
+    onClose();
+  }
+
   useEffect(() => {
     isOpen.current = open;
   }, [open]);
@@ -372,6 +395,11 @@ export function EditProfileSheet({
     queries.fetchQuery({ ...profileEditQuery(api.getAccessToken), staleTime: 0 }).then(
       (body) => {
         if (!live) return;
+        if (body.callsign && body.callsign !== callsign) {
+          setEdit(null);
+          setLoadError("Your account changed. Reopen your profile to edit it.");
+          return;
+        }
         setLoadError(null);
         setEdit(body);
       },
@@ -391,7 +419,11 @@ export function EditProfileSheet({
       ? diagnosticMessage(`Your ${failed} update could not be confirmed. Check your profile before trying again.`, result)
       : editRefusalMessage(result);
     queries.setQueryData(queryKeys.me.profileEdit(), latest);
-    onSaved(latest);
+    if (latest.callsign && latest.callsign !== callsign && isOpen.current) pendingRename.current = latest;
+    else {
+      pendingRename.current = null;
+      onSaved(latest);
+    }
     // Advance acknowledged details independently from the opening snapshot, which resets drafts.
     return { saved: latest, failed, message: diagnosticMessage(result.status === "error"
       ? `Your profile details were saved, but your ${failed} update could not be confirmed. Check your profile before trying again.`
@@ -399,7 +431,7 @@ export function EditProfileSheet({
   }
 
   async function save(draft: ProfileEditDraft): Promise<ProfileEditSaveResult> {
-    const instant = !draft.cover && onPreview !== undefined && onReopen !== undefined && draft.callsign === undefined && draft.picture.kind !== "upload";
+    const instant = !pendingRename.current && !draft.cover && onPreview !== undefined && onReopen !== undefined && draft.callsign === undefined && draft.picture.kind !== "upload";
     if (instant && edit) {
       onPreview({
         display_name: draft.name !== null ? draft.name.trim() || null : edit.display_name,
@@ -413,34 +445,37 @@ export function EditProfileSheet({
   }
 
   async function saveDraft(draft: ProfileEditDraft): Promise<ProfileEditSaveResult> {
-    let latest = edit;
-    const change: SocialProfileEditRequest = {
-      ...(draft.callsign !== undefined ? { callsign: draft.callsign } : {}),
-      ...(draft.name !== null ? { display_name: draft.name } : {}),
-      ...(draft.bio !== undefined ? { bio: draft.bio } : {}),
-      ...(draft.cover?.kind === "none" ? { cover: "none" } : {}),
-      ...(draft.picture.kind === "source" || draft.picture.kind === "none" ? { picture: draft.picture.kind } : {}),
-    };
+    pendingSave.current?.abort();
+    pendingSave.current = new AbortController();
+    const signal = pendingSave.current.signal;
+    const scoped = { ...api, signal };
+    let latest = pendingRename.current ?? edit;
+    const change = profileChanges(draft);
+    const owner = () => latest?.callsign ?? callsign;
     if (Object.keys(change).length > 0) {
-      const saved = await saveProfileEdit(api, change);
+      const saved = await saveProfileEdit(scoped, change, owner());
+      if (signal.aborted) return null;
       if (saved.status === "error") return diagnosticMessage("Your profile update could not be confirmed. Check your profile and try again.", saved);
       if (saved.status !== "ok") return editRefusalMessage(saved);
       latest = saved.body;
     }
     // Refuse invalid profile details before committing a replacement photo.
     if (draft.picture.kind === "upload") {
-      const uploaded = await uploadProfilePicture(api, draft.picture.blob);
+      const uploaded = await uploadProfilePicture(scoped, draft.picture.blob, owner());
+      if (signal.aborted) return null;
       if (uploaded.status !== "ok") return failedImageSave(uploaded, latest, "photo");
       latest = uploaded.body;
     }
     if (draft.cover?.kind === "upload") {
-      const uploaded = await uploadProfileCover(api, draft.cover.blob);
+      const uploaded = await uploadProfileCover(scoped, draft.cover.blob, owner());
+      if (signal.aborted) return null;
       if (uploaded.status !== "ok") return failedImageSave(uploaded, latest, "cover");
       latest = uploaded.body;
     }
     if (latest) {
       // The save's answer is the editor's read now (OA-38); the account avatar's `me` is refreshed by the page.
       queries.setQueryData(queryKeys.me.profileEdit(), latest);
+      pendingRename.current = null;
       setEdit(latest);
       onSaved(latest);
     }
@@ -452,7 +487,7 @@ export function EditProfileSheet({
     if (!isOpen.current) reopening.current = true;
     onReopen();
   } : undefined;
-  return <EditSheetView avatarUrl={avatarUrl} callsign={edit?.callsign ?? callsign} getAccessToken={api.getAccessToken} initial={edit} loadError={loadError} onClose={onClose} onReopen={reopen} onSave={save} open={open} />;
+  return <EditSheetView avatarUrl={avatarUrl} callsign={edit?.callsign ?? callsign} getAccessToken={api.getAccessToken} initial={edit} loadError={loadError} onClose={closeEditor} onReopen={reopen} onSave={save} open={open} />;
 }
 
 function ProfilePictureEditor({ canUpload, callsign, preview, openPicker, picking, choose, ready, canUseSource, canRemove, saving, setPicture }: Pick<ReturnType<typeof useEditSheetViewControls>, "canUpload" | "callsign" | "preview" | "openPicker" | "picking" | "choose" | "ready" | "canUseSource" | "canRemove" | "saving" | "setPicture">) {

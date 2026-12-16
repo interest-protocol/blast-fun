@@ -269,6 +269,14 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
   const own = surface === "own-profile";
   const [editing, setEditing] = useState(false);
   const [cover, setCover] = useState<string | null>(null);
+  const editor = <EditSheetView
+    open={editing} callsign="kaimoreno" onClose={() => setEditing(false)}
+    initial={{ display_name: "Kai Moreno", avatar_url: null, cover_url: cover, picture: "none", source_avatar_url: null, upload_available: true }}
+    onSave={async (draft) => {
+      if (draft.cover) setCover(draft.cover.kind === "upload" ? draft.cover.preview : null);
+      return null;
+    }}
+  />;
   const period = useFixturePeriod();
   const profile = {
     callsign: "kaimoreno",
@@ -309,14 +317,7 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
     }}
     nowMs={NOW}
     onEdit={() => setEditing(true)}
-    sheet={own && editing ? <EditSheetView
-      open callsign={profile.callsign} onClose={() => setEditing(false)}
-      initial={{ ...profile, picture: "none", source_avatar_url: null, upload_available: true }}
-      onSave={async (draft) => {
-        if (draft.cover) setCover(draft.cover.kind === "upload" ? draft.cover.preview : null);
-        return null;
-      }}
-    /> : null}
+    sheet={editor}
     onShare={noop}
     profile={profile}
   /></SignedIn>;

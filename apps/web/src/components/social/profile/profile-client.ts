@@ -72,16 +72,20 @@ export function fetchProfileEdit(options: SocialApiOptions): Promise<ApiResult<S
   return callSocialApi(options, withProfileDetails(SOCIAL_PROFILE_EDIT_PATH), { method: "GET" }, socialProfileEditSchema);
 }
 
+function editPath(path: string, owner?: string) {
+  return withProfileDetails(path) + (owner ? "&owner=" + encodeURIComponent(owner) : "");
+}
+
 /** `PUT /api/social/me/profile`. */
-export function saveProfileEdit(options: SocialApiOptions, change: SocialProfileEditRequest): Promise<ApiResult<SocialProfileEdit>> {
-  return callSocialApi(options, withProfileDetails(SOCIAL_PROFILE_EDIT_PATH), { method: "PUT", body: change }, socialProfileEditSchema);
+export function saveProfileEdit(options: SocialApiOptions, change: SocialProfileEditRequest, owner?: string): Promise<ApiResult<SocialProfileEdit>> {
+  return callSocialApi(options, editPath(SOCIAL_PROFILE_EDIT_PATH, owner), { method: "PUT", body: change }, socialProfileEditSchema);
 }
 
 /** `PUT /api/social/me/profile/picture` with the prepared image. */
-export function uploadProfilePicture(options: SocialApiOptions, image: Blob): Promise<ApiResult<SocialProfileEdit>> {
-  return callSocialApi(options, withProfileDetails(SOCIAL_PROFILE_PICTURE_PATH), { method: "PUT", raw: image }, socialProfileEditSchema);
+export function uploadProfilePicture(options: SocialApiOptions, image: Blob, owner?: string): Promise<ApiResult<SocialProfileEdit>> {
+  return callSocialApi(options, editPath(SOCIAL_PROFILE_PICTURE_PATH, owner), { method: "PUT", raw: image }, socialProfileEditSchema);
 }
 
-export function uploadProfileCover(options: SocialApiOptions, image: Blob): Promise<ApiResult<SocialProfileEdit>> {
-  return callSocialApi(options, withProfileDetails(SOCIAL_PROFILE_COVER_PATH), { method: "PUT", raw: image }, socialProfileEditSchema);
+export function uploadProfileCover(options: SocialApiOptions, image: Blob, owner: string): Promise<ApiResult<SocialProfileEdit>> {
+  return callSocialApi(options, editPath(SOCIAL_PROFILE_COVER_PATH, owner), { method: "PUT", raw: image }, socialProfileEditSchema);
 }
