@@ -33,6 +33,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.curve_sell_returns",
   "chain_read_v1.blast_pnl_activity",
   "chain_read_v1.blast_pnl_buy_evidence",
+  "chain_read_v1.blast_pnl_trade_evidence",
   "chain_read_v1.blast_pnl_inventory",
   "chain_read_v1.blast_pnl_period",
   "chain_read_v1.blast_pnl_receipt_coverage",
@@ -669,6 +670,15 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE VIEW chain_read_v1.blast_pnl_buy_evidence AS SELECT * FROM blast_infra_fixture.pnl_buy_evidence;
   ALTER VIEW chain_read_v1.blast_pnl_buy_evidence OWNER TO blast_indexer;
   GRANT SELECT ON chain_read_v1.blast_pnl_buy_evidence TO blast_web, blast_watcher, blast_social, blast_replica;
+  CREATE TABLE blast_infra_fixture.pnl_historical_fills (
+    LIKE blast_infra_fixture.pnl_buy_evidence INCLUDING INDEXES, kind TEXT NOT NULL
+  );
+  ALTER TABLE blast_infra_fixture.pnl_historical_fills OWNER TO blast_indexer;
+  CREATE VIEW chain_read_v1.blast_pnl_trade_evidence AS
+    SELECT b.*, 'trade_buy'::text AS kind FROM chain_read_v1.blast_pnl_buy_evidence b
+    UNION ALL SELECT * FROM blast_infra_fixture.pnl_historical_fills;
+  ALTER VIEW chain_read_v1.blast_pnl_trade_evidence OWNER TO blast_indexer;
+  GRANT SELECT ON chain_read_v1.blast_pnl_trade_evidence TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE TABLE blast_infra_fixture.pnl_receipt_movements (
     owner TEXT NOT NULL, coin_type TEXT NOT NULL, checkpoint BIGINT NOT NULL, tx_slot BIGINT NOT NULL,
     timestamp_ms BIGINT NOT NULL, digest TEXT NOT NULL, counterparty TEXT, received NUMERIC NOT NULL, sent NUMERIC NOT NULL, custody_ambiguous BOOLEAN NOT NULL
@@ -868,7 +878,7 @@ export async function seedTradeReceipts(admin: Pool, through = 100000): Promise<
   await admin.query(advanceWatermark(through, 0, "presale"));
   await admin.query("UPDATE blast_infra_fixture.wallet_sync SET checkpoint=$1", [through]);
   await admin.query(`TRUNCATE blast_infra_fixture.pnl_receipt_wallets, blast_infra_fixture.pnl_receipt_movements, blast_infra_fixture.pnl_receipt_coverage,
-    blast_infra_fixture.pnl_buy_evidence, blast_infra_fixture.pnl_receipt_settlements;
+    blast_infra_fixture.pnl_buy_evidence, blast_infra_fixture.pnl_historical_fills, blast_infra_fixture.pnl_receipt_settlements;
     INSERT INTO blast_infra_fixture.pnl_receipt_movements
       SELECT a.actor, coalesce(p.sale_token, a.coin_type), a.checkpoint, a.tx_slot, a.timestamp_ms, a.digest, NULL,
         CASE WHEN a.kind IN ('trade_buy','presale_claim') THEN a.coin_amount ELSE 0 END,
