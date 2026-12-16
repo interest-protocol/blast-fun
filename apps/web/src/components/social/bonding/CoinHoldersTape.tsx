@@ -26,6 +26,12 @@ function nextPage(page: Awaited<ReturnType<typeof fetchCoinHolders>> | undefined
   return page.next_rank && page.next_rank > current ? page.next_rank : null;
 }
 
+// A full legacy page establishes only the top N, even if a refresh or wider read fails.
+function accountCount(size: number | undefined, wide: boolean) {
+  if (size === undefined) return undefined;
+  return size === (wide ? HOME_HOLDERS_MAX : BATCH) ? "Top " + size : String(size);
+}
+
 function useAccounts(coinType: string, visible: ReadonlySet<string> | null, listening: boolean, visit: number, accounts: boolean) {
   const client = useAppQueryClient();
   const [ranks, setRanks] = useState<Page[]>([0]);
@@ -55,10 +61,12 @@ function useAccounts(coinType: string, visible: ReadonlySet<string> | null, list
   const active = top && (last.data || !pages[0]?.data) ? [last] : pages;
   const first = active[0]!;
   const next = nextPage(last.data, ranks.at(-1)!);
+  const legacy = !!first.data && first.data.next_rank === undefined;
   const failed = active.find(page => page.isError);
   return {
     data: first.data && { ...first.data, holders: mergeHolderPages(active) },
-    legacy: !!first.data && first.data.next_rank === undefined,
+    legacy,
+    accountCount: accountCount(first.data?.holders.length, top && !!last.data),
     isPending: first.isPending, isError: !!failed,
     retry: failed && (() => void failed.refetch()),
     rankLimit: top && last.data?.holders.length === HOME_HOLDERS_MAX ? HOME_HOLDERS_MAX : undefined,
@@ -122,7 +130,10 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
     : ranking.data?.holders ?? [];
   const supply = useContext(ChartMarketCapSupply);
   const suiNames = useHolderNames(holders, visible, ranking.isError);
-  const mode = legacy ? { accounts, setAccounts, count: native?.at(-1)?.holderCount.toLocaleString("en-US") } : undefined;
+  const mode = legacy ? {
+    accounts, setAccounts, count: native?.at(-1)?.holderCount.toLocaleString("en-US"),
+    accountCount: ranking.accountCount,
+  } : undefined;
   const common = { mode, supply, suiNames, observe };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);

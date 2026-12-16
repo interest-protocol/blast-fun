@@ -1,6 +1,6 @@
 "use client";
 
-import { shortAddress } from "@blast/core/lib/format.ts";
+import { IconButtonLink } from "../../kit/IconButton.tsx";
 import type { MarketCapSupply } from "./holders-tape.ts";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -16,7 +16,7 @@ import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
-import { ChevronIcon, VerifiedBadge, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ChevronIcon, ExternalIcon, VerifiedBadge, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { RocketIcon } from "#web/components/blast-ui/blocks/home/posts/post-icons.tsx";
 import { holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
@@ -78,6 +78,7 @@ export function HoldersTape({ holders, decimals, nowMs, supply, suiNames, emptyN
         {/* "#" is a glyph, not a word: the column is called Rank where it is read aloud. */}
         <th className={styles.cRank} scope="col"><span aria-hidden="true">#</span><span className="sr">Rank</span></th>
         <th className={styles.cWho} scope="col">Holder</th>
+        <th className={clsx(styles.balanceHead, styles.toEnd)} scope="col">Balance</th>
         <th className={clsx(styles.cShare, styles.toEnd)} scope="col" title="Share of supply">Share</th>
         <th className={clsx(styles.cValue, styles.toEnd)} scope="col">Value</th>
         {columns.entry ? <th className={clsx(styles.cEntry, styles.toEnd)} scope="col" title="Average buy price × current circulating supply" aria-label="Estimated average buy market cap">Avg MC</th> : null}
@@ -101,6 +102,7 @@ function HolderRowView({ row, columns, hidden, observe, balance, decimals }: Rea
   const [open, setOpen] = useState(false);
   return <tr data-ui-row="" ref={observe} data-stat={row.key} className={clsx(styles.holderGrid, styles.tapeRow)}>
     <td className={clsx(styles.cRank, styles.rank)}>
+      <span>{row.rank}</span>
       <KitButton variant="text" size="lg" aria-expanded={open} aria-label={`Holder ${row.rank} details`} onClick={() => setOpen(!open)}>
         {row.rank}<ChevronIcon aria-hidden="true" />
       </KitButton>
@@ -108,12 +110,12 @@ function HolderRowView({ row, columns, hidden, observe, balance, decimals }: Rea
     <td className={clsx(styles.cWho, styles.who)}><HolderName row={row} />
       {row.address && vested.has(row.address) && <span className={styles.vested} title="Receives locked tokens"><LockIcon /><span>Vested</span></span>}
     </td>
+    <HolderDetails open={open} row={row} hidden={hidden} balance={balance} decimals={decimals} />
     <td className={clsx(styles.cShare, styles.num, styles.toEnd)}>{row.share ?? dash}</td>
     {/* A figure the read did not answer is a dash, never a zero: a holder whose value is unknown
         has not been measured at nothing. */}
     <td className={clsx(styles.cValue, styles.num, styles.toEnd)}><LiveFigureCue tradeId={balance} value={balance}>{hidden ? HIDDEN_AMOUNT : row.value ?? dash}</LiveFigureCue></td>
     <HolderMetrics columns={columns} row={row} hidden={hidden} />
-    {open && <HolderDetails row={row} hidden={hidden} balance={balance} decimals={decimals} />}
   </tr>;
 }
 
@@ -127,17 +129,21 @@ function HolderMetrics({ columns, row, hidden }: Readonly<{ columns: TapeColumns
   </>;
 }
 
-function HolderDetails({ row, hidden, balance, decimals }: Readonly<{ row: HolderRow; hidden: boolean; balance: string; decimals?: number }>) {
+function HolderDetails({ row, open, hidden, balance, decimals }: Readonly<{ row: HolderRow; open: boolean; hidden: boolean; balance: string; decimals?: number }>) {
   const explorer = useWalletExplorer(row.address);
-  return <td className={styles.holderDetails}>
-      {!hidden && <span>Balance <strong>{decimals === undefined ? balance + " base units" : atomsGrouped(BigInt(balance), decimals)}</strong></span>}
+  const amount = hidden ? HIDDEN_AMOUNT : decimals === undefined ? balance + " base units" : atomsGrouped(BigInt(balance), decimals);
+  return <td className={styles.holderDetails} data-expanded={open}>
+    {explorer && <IconButtonLink size="xs" tone="plain" className={styles.explorer} href={explorer.url}
+      aria-label={explorer.label} title={explorer.name} target="_blank" rel="noopener noreferrer">
+      <ExternalIcon />
+    </IconButtonLink>}
+    <span className={styles.balance}><span>Balance </span>{amount}</span>
+    {open && <div className={styles.extraDetails}>
       {!hidden && row.averageEntry && <span>Avg MC <strong>{row.averageEntry}</strong></span>}
       {!hidden && row.profit && <span>Profit <strong>{row.profit.text}</strong></span>}
       {row.thesis && <HolderThesis row={row} />}
-      {explorer && row.address && <a href={explorer.url} target="_blank" rel="noopener noreferrer">
-        View wallet on {explorer.name}&nbsp;↗<span className="sr"> {shortAddress(row.address)}</span>
-      </a>}
-    </td>;
+    </div>}
+  </td>;
 }
 
 const dash = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;

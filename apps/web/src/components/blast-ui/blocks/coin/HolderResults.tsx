@@ -12,10 +12,10 @@ import { HoldersTape } from "./HoldersTape.tsx";
 export function HolderResults({ mode, ...props }: HolderResultsProps) {
   return <>
     {mode && <div className={styles.holderModes}>
-      <Seg aria-label="Group holders by" size="md" fit
+      <Seg aria-label="Group holders by" size="md" className={styles.modePicker}
         items={[
           { value: "wallets", label: mode.count ? `Wallets · ${mode.count}` : "Wallets", icon: <CheckIcon /> },
-          { value: "accounts", label: "Accounts", icon: <CheckIcon /> },
+          { value: "accounts", label: mode.accountCount ? `Accounts · ${mode.accountCount}` : "Accounts", icon: <CheckIcon /> },
         ]}
         value={mode.accounts ? "accounts" : "wallets"} onValueChange={value => mode.setAccounts(value === "accounts")} />
       <span>{mode.accounts ? "Wallets linked to one account are combined." : "One row per wallet."}</span>
@@ -55,7 +55,7 @@ function Ranking({ spans, changed, data, supply, suiNames, isPending, isError, o
 type HolderResultsProps = Readonly<{
   spans?: boolean;
   changed?: boolean;
-  mode?: { accounts: boolean; setAccounts: (accounts: boolean) => void; count?: string };
+  mode?: { accounts: boolean; setAccounts: (accounts: boolean) => void; count?: string; accountCount?: string };
   data: (Pick<HomeHoldersPage, "holders" | "as_of"> & { decimals?: number }) | undefined;
   suiNames?: ReadonlyMap<string, string>;
   isPending: boolean;

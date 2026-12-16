@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Spinner } from "../../kit/Spinner.tsx";
 import styles from "./bonding-coin.module.css";
 
 /** Keep an opening refresh out of the plot layout. Real failures still get the visible notice. */
@@ -9,7 +10,7 @@ export function ChartPriceStatus({ state, children, className, switching }: Read
   className?: string;
 }>) {
   if (switching) return <div className={className} role="status" data-interval-pending="">
-    Showing {switching.from} · Loading {switching.to}…
+    <Spinner />Showing {switching.from} · Loading {switching.to}…
   </div>;
   const updating = state === "refreshing";
   return <div className={className} data-plot-status="" role="status"

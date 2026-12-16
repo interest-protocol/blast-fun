@@ -202,10 +202,24 @@
   box-sizing: border-box;
   max-inline-size: calc(100% - 1rem);
   position: absolute;
-  inset-block-start: .5rem;
-  inset-inline-start: .5rem;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  translate: -50% -50%;
+  inline-size: max-content;
+  padding: .5rem .75rem;
+  gap: .5rem;
+  color: var(--ink);
   z-index: 2;
   pointer-events: none;
+}
+
+/* Leave the range picker clear on short screens. */
+@media (width > 760px) {
+  .alertCard.intervalStatus { inset-inline-start: .75rem; translate: 0 -50%; }
+}
+.intervalStatus svg { color: var(--pink-text); }
+@media (prefers-reduced-motion: reduce) {
+  .alertCard.intervalStatus svg { display: none; }
 }
 
 .source {

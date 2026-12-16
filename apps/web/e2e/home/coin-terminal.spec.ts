@@ -10,6 +10,19 @@ import { COINS, openHome, stub } from "../lib/home.ts";
 
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
 
+test("hovering each trader icon explains its direction without toggling the overlay", async t => {
+  const { page } = await openHome(t, { frame: "desktop", path });
+  await page.getByRole("button", { name: /^Traders/ }).first().click();
+  const smart = page.getByRole("switch", { name: "Smart Money" });
+  const checked = await smart.getAttribute("aria-checked");
+  const pair = page.locator("label").filter({ hasText: "Smart Money" });
+  for (const side of ["buy", "sell"]) {
+    await pair.locator(`[data-side="${side}"]`).hover();
+    await page.getByText("Smart Money " + side, { exact: true }).waitFor();
+    assert.equal(await smart.getAttribute("aria-checked"), checked);
+  }
+});
+
 for (const frame of ["phone", "desktop"] as const) {
   test(frame + " thesis editor validates evidence and keeps cancelled drafts", async t => {
     const { page } = await openHome(t, { frame, path, signedIn: true, reducedMotion: true });
@@ -194,15 +207,21 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   await holders.getByRole("radio", { name: "Wallets · 279" }).waitFor({ timeout: 30_000 });
   await rows.nth(99).waitFor({ state: "attached" });
   const firstRank = rows.first().getByRole("button", { name: "Holder 1 details" });
-  assert.equal((await firstRank.innerText()).trim(), "1");
-  await firstRank.click();
-  assert.equal(await firstRank.getAttribute("aria-expanded"), "true");
+  if (frame === "phone") {
+    assert.equal((await firstRank.innerText()).trim(), "1");
+    await firstRank.click();
+    assert.equal(await firstRank.getAttribute("aria-expanded"), "true");
+  } else {
+    await holders.getByRole("columnheader", { name: "Balance" }).waitFor();
+    assert.equal(await firstRank.count(), 0, "wide rows need no disclosure");
+  }
   const explorer = rows.first().getByRole("link", { name: /View wallet/ });
   const explorerBox = (await explorer.boundingBox())!;
   const row = (await rows.first().boundingBox())!;
+  assert.equal((await explorer.innerText()).trim(), "", "the explorer is icon-only");
   assert.ok(row.y + row.height - explorerBox.y - explorerBox.height >= 7.5, "details sit inside the row highlight");
   assert.ok(explorerBox.height >= (frame === "phone" ? 43.5 : 31.5), "the explorer link has a usable target");
-  await firstRank.click();
+  if (frame === "phone") await firstRank.click();
   await more.click();
   const retry = holders.getByRole("button", { name: "Retry" });
   await retry.waitFor();
@@ -226,7 +245,8 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   assert.equal(await holders.getByText("Showing the top 100 accounts").count(), 0);
   await holders.evaluate(e => { e.scrollTop = 0; });
   const reads = limits.length;
-  const accounts = holders.getByRole("radio", { name: "Accounts" });
+  const accounts = holders.getByRole("radio", { name: /^Accounts/ });
+  await holders.getByRole("radio", { name: frame === "phone" ? "Accounts · 3" : "Accounts · Top 50" }).waitFor();
   const target = await accounts.boundingBox();
   await accounts.click();
   await holders.getByRole("radio", { name: "Accounts", checked: true }).waitFor();
@@ -240,6 +260,7 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   await more.click();
   await rows.nth(99).waitFor({ state: "attached" });
   assert.equal(await rows.count(), 100);
+  await holders.getByRole("radio", { name: "Accounts · Top 100" }).waitFor();
   assert.deepEqual([...new Set(limits)], [50, 100]);
   assert.equal(await holders.getByText("Showing the top 100 accounts", { exact: true }).count(), 1);
   await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });

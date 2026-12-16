@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { InfoIcon, PeopleIcon } from "../../Icons.tsx";
+import { HoverTip } from "../../kit/HoverTip.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverTrigger, KitPopoverPanel } from "../../kit/KitPopover.tsx";
@@ -20,30 +21,53 @@ type Groups = Readonly<{ smart: Group; top: Group; marks: Toggle; loading: boole
 
 type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Wallet bubbles";
 
+const keyNames: Record<ChoiceTitle, readonly [string, string]> = {
+  Developer: ["Developer buy", "Developer sell"],
+  "Smart Money": ["Smart Money buy", "Smart Money sell"],
+  "Top Traders": ["Top trader buy", "Top trader sell"],
+  "Large trades": ["Whale buy", "Whale sell"],
+  "Wallet bubbles": ["Buying wallet", "Selling wallet"],
+  "Trade markers": ["Buy marker", "Sell marker"],
+  "Average entry & exit": ["Average entry", "Average exit"],
+};
+
 function KeyPair({ title }: Readonly<{ title: ChoiceTitle }>) {
-  if (title === "Trade markers") return <span className={styles.arrows} aria-hidden="true">
-    <svg viewBox="0 0 16 16"><path d="M8 14V2M3 7l5-5 5 5" /></svg>
-    <svg viewBox="0 0 16 16"><path d="M8 2v12m5-5-5 5-5-5" /></svg>
-  </span>;
-  if (title === "Wallet bubbles" || title === "Average entry & exit") {
-    return <span className={title === "Wallet bubbles" ? styles.wallets : styles.lines} aria-hidden="true" />;
-  }
   return <span className={styles.signs} aria-hidden="true">
-    <SignalGlyph name={title} side="buy" /><SignalGlyph name={title} side="sell" />
+    {keyNames[title].map((say, index) => <HoverTip inPanel key={say} say={say}>
+      <span className={styles.sign} data-side={index ? "sell" : "buy"}>
+        <KeySymbol title={title} side={index ? "sell" : "buy"} />
+      </span>
+    </HoverTip>)}
   </span>;
 }
 
-function Choice({ title, hint, setting, count, info, highlight }: { highlight?: (group: string | null) => void; title: ChoiceTitle; hint: string; setting: Toggle; count?: number; info: boolean }) {
+function KeySymbol({ title, side }: Readonly<{ title: ChoiceTitle; side: "buy" | "sell" }>) {
+  if (title === "Trade markers") return <svg className={styles.arrow} viewBox="0 0 16 16">
+    <path d={side === "buy" ? "M8 14V2M3 7l5-5 5 5" : "M8 2v12m5-5-5 5-5-5"} />
+  </svg>;
+  if (title === "Wallet bubbles" || title === "Average entry & exit") {
+    return <span className={title === "Wallet bubbles" ? styles.wallet : styles.line} />;
+  }
+  return <SignalGlyph name={title} side={side} />;
+}
+
+function Choice({ title, hint, setting, count, info, highlight, levels }: { levels?: readonly Average[]; highlight?: (group: string | null) => void; title: ChoiceTitle; hint: string; setting: Toggle; count?: number; info: boolean }) {
   const id = useId();
   if (info) return <div className={styles.definition}>
     <strong>{title}{setting.on && count !== undefined && <span className={styles.tally}> · {count} {count === 1 ? "wallet" : "wallets"}</span>}</strong>
     <span>{hint}</span>
   </div>;
+  const detail = [hint];
+  if (setting.on && count !== undefined) detail.push(count + (count === 1 ? " wallet" : " wallets"));
+  if (setting.on && levels) for (const level of levels) detail.push("Avg " + level.side + " " + level.label);
+  const description = detail.join(" · ");
   const pick = () => highlight?.(title === "Smart Money" ? "Smart" : title === "Top Traders" ? "Top 10%" : "Large");
   const clear = () => highlight?.(null);
   return <div data-ui-row="" className={styles.choice} onPointerEnter={pick} onPointerLeave={clear} onFocus={pick} onBlur={clear}>
-    <label htmlFor={id}><strong>{title}</strong><KeyPair title={title} /></label>
-    <Switch id={id} aria-label={title} aria-description={hint} checked={setting.on} onCheckedChange={setting.toggle} />
+    <label htmlFor={id}><HoverTip inPanel say={title} hint={description}><strong>{title}</strong></HoverTip><KeyPair title={title} /></label>
+    <HoverTip inPanel say={keyNames[title].join(" · ")} hint={description}>
+      <Switch id={id} aria-label={title} aria-description={description} checked={setting.on} onCheckedChange={setting.toggle} />
+    </HoverTip>
   </div>;
 }
 
@@ -60,9 +84,9 @@ function SummaryRow({ levels, loading, ready }: { levels: readonly Average[]; lo
 function Traders({ groups, info, highlight }: { highlight?: Levels["setFocus"]; groups: Groups; info: boolean }) {
   const { smart, top, loading } = groups;
   return <>
-    <Choice info={info} title="Smart Money" highlight={highlight} setting={smart} count={smart.wallets} hint="Diamond · Profitable across Blast" />
+    <Choice info={info} title="Smart Money" highlight={highlight} setting={smart} levels={smart.levels} count={smart.wallets} hint="Diamond · Profitable across Blast" />
     {info && smart.on && <SummaryRow levels={smart.levels} loading={loading} ready={smart.wallets !== undefined} />}
-    <Choice info={info} title="Top Traders" highlight={highlight} setting={top} count={top.wallets} hint="Crown · Top 10% by profit on this coin" />
+    <Choice info={info} title="Top Traders" highlight={highlight} setting={top} levels={top.levels} count={top.wallets} hint="Crown · Top 10% by profit on this coin" />
     {info && top.on && <SummaryRow levels={top.levels} loading={loading} ready={top.wallets !== undefined} />}
 
   </>;
@@ -75,7 +99,7 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, setFoc
   if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. Dots show other groups on this candle. A plus means more trades." />;
   return <div className={styles.tradeLevels}>
     {groups && <Traders groups={groups} info={info} highlight={setFocus} />}
-    <Choice info={info} title="Large trades" highlight={setFocus} setting={{ on, toggle }} hint="Whale tail · Top 10% by size, at least two per side. Based on the latest 100 eligible swaps in this pool." />
+    <Choice info={info} title="Large trades" levels={result?.levels} highlight={setFocus} setting={{ on, toggle }} hint="Whale tail · Top 10% by size, at least two per side. Based on the latest 100 eligible swaps in this pool." />
     {info && on && <SummaryRow levels={result?.levels ?? []} loading={pending} ready={!!result} />}
     {info && on && result && <span>Last {result.sample} trades</span>}
   </div>;
@@ -123,7 +147,8 @@ export function TradersMenu({ phone, className, dev, wallets, levels, allVenues 
   const [info, setInfo] = useState(false);
   const linked = linkedDisplays(levels);
   const title = info ? "Trader guide" : "Traders";
-  const action = <KitButton variant="text" size="lg" className={styles.info}
+  // Keep the tap guide for the phone sheet and wide touchscreens without hover.
+  const action = <KitButton variant="text" size="lg" className={styles.info} data-touch-guide={!phone && !info || undefined}
     aria-label={info ? "Back to switches" : "Trader info"} onClick={() => { levels?.setFocus?.(null); setInfo(!info); }}>
     {info ? "Back" : <InfoIcon />}
   </KitButton>;
