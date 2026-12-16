@@ -4,7 +4,7 @@ import type { LoadMoreRows } from "#web/components/blast-ui/use-appended-rows-re
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
 import type { QueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
@@ -39,8 +39,8 @@ const NO_NOTIFICATION_ID = 0n;
 function cachedNotifications(client: QueryClient, accountId: string | null): Loaded | null {
   if (!accountId) return null;
   const page = client.getQueryData<SocialNotificationPage>(queryKeys.me.notifications.page(accountId, null));
-  // Reuse visible rows, but confirm an empty inbox on each visit.
-  return page?.items.length ? {
+  // Only fully read history can be reused without replaying an old New marker.
+  return page?.items.length && page.unread_count === 0 ? {
     accountId, status: "ready", items: page.items, cursor: page.next_cursor,
     firstPageCount: page.items.length, firstPageCursor: page.next_cursor,
   } : null;
@@ -167,6 +167,27 @@ function NotificationVisit({ account, status }: Pick<UseSocialAccount, "account"
     return markRead;
   }, [accountId, client]);
 
+  const current = useMemo(() => {
+    if (loaded?.accountId === accountId) return loaded;
+    // The bell knows something arrived, but only this visit's first page has the rows.
+    return unread.count > 0 ? null : cachedNotifications(client, accountId);
+  }, [accountId, client, loaded, unread.count]);
+
+  const showReadFailure = useEffectEvent((owner: string) => {
+    const error = client.getQueryState(queryKeys.me.notifications.page(owner, null))?.error;
+    if (current?.items.length) {
+      // A failed first read leaves cached history visible. The next count change must retry it.
+      if (serverCount.current === null) serverCount.current = unread.count;
+      toast(publicErrorMessage(error, "Notifications couldn’t refresh. Try again later."));
+      return;
+    }
+    setLoaded({
+      accountId: owner, status: "error",
+      message: publicErrorMessage(error, "Your notifications could not load. Try again."),
+      items: [], cursor: null, firstPageCount: 0, firstPageCursor: null,
+    });
+  });
+
   useEffect(() => {
     const source = tokens.current;
     if (!accountId || !source) return;
@@ -194,16 +215,10 @@ function NotificationVisit({ account, status }: Pick<UseSocialAccount, "account"
         });
         return;
       }
-      const previous = client.getQueryData<SocialNotificationPage>(queryKeys.me.notifications.page(accountId, null));
-      if (previous?.items.length) toast(publicErrorMessage(client.getQueryState(queryKeys.me.notifications.page(accountId, null))?.error, "Notifications couldn’t refresh. Try again later."));
-      else setLoaded({
-        accountId, status: "error",
-        message: publicErrorMessage(client.getQueryState(queryKeys.me.notifications.page(accountId, null))?.error, "Your notifications could not load. Try again."),
-        items: [], cursor: null, firstPageCount: 0, firstPageCursor: null,
-      });
+      showReadFailure(accountId);
     });
     return () => controller.abort();
-  }, [accountId, acknowledgeVisible, client, generation, setUnread, toast]);
+  }, [accountId, acknowledgeVisible, client, generation, setUnread]);
 
   // The shell found a different count (new notifications, or read elsewhere): read the first page again.
   // Not while the seen write is in flight: a count read before it landed would put the badge back.
@@ -213,8 +228,6 @@ function NotificationVisit({ account, status }: Pick<UseSocialAccount, "account"
       setGeneration((value) => value + 1);
     }
   }, [unread.count, seeing]);
-
-  const current = useMemo(() => loaded?.accountId === accountId ? loaded : cachedNotifications(client, accountId), [accountId, client, loaded]);
 
   useEffect(() => {
     if (!loaded || loaded.accountId !== accountId || loaded.status !== "ready" || seeing) return;
