@@ -11,8 +11,8 @@ for (const view of ["list", "grid"] as const) {
     await moon.waitFor();
     await home.live();
     assert.equal(await page.getByRole("button", { name: /^(Pause|Resume) ranking$/ }).count(), 0);
+    await waitForDesktopToolbar(page);
     if (view === "grid") {
-      await waitForDesktopToolbar(page);
       await page.getByRole("radio", { name: "Grid" }).click();
       await page.locator(".gc:visible").first().waitFor();
     }
@@ -227,11 +227,12 @@ test("desktop: enlarged text keeps Home tabs and controls inside the toolbar", a
       }).map(button => button.getAttribute("aria-label") ?? button.textContent);
     });
     assert.deepEqual(outside, [], `toolbar at ${width}px`);
-    // A classic vertical scrollbar takes space out of the layout viewport.
-    const { scroll, client } = await page.evaluate(() => ({
-      scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth,
-    }));
-    assert.equal(scroll, client, `horizontal overflow at ${width}px`);
+    // The stable scrollbar gutter can narrow the root box even before the page scrolls.
+    const overflow = await page.evaluate(() => {
+      const root = document.documentElement;
+      return root.scrollWidth - Math.round(root.getBoundingClientRect().width);
+    });
+    assert.ok(overflow <= 0, `horizontal overflow of ${overflow}px at ${width}px`);
   }
 });
 
