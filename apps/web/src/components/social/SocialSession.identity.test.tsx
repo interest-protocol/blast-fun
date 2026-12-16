@@ -673,9 +673,12 @@ async function withHandleSync(
   }
 }
 
-for (const unavailable of [false, true]) test(unavailable
-  ? "a failed ownership lookup and repeated sign-out failures cannot resume X"
-  : "a selected Slush session signs out a foreign X account and never resumes it", async () => {
+for (const [status, description] of [
+  [503, "a failed ownership lookup and repeated sign-out failures cannot resume X"],
+  [401, "a rejected inactive X session is logged out and cannot be refreshed into view"],
+  [200, "a selected Slush session signs out a foreign X account and never resumes it"],
+] as const) test(description, async () => {
+  const unavailable = status === 503;
   // X is signed in to account A; Slush runs account B in this tab. An unlink of B's Slush ended B's wallet session.
   const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
   let logouts = 0;
@@ -696,7 +699,7 @@ for (const unavailable of [false, true]) test(unavailable
     methods.push(`${init?.method ?? "GET"} ${String(url)}`);
     if (String(url).endsWith("x-handle")) return Response.json({ updated: false });
     const token = new Headers(init?.headers).get("authorization");
-    if (token && unavailable) return new Response(null, { status: 503 });
+    if (token && status !== 200) return new Response(null, { status });
     if (init?.method === "DELETE") {
       document.cookie = "__Host-blast_wallet_hint=; Max-Age=0; Path=/; Secure";
       return Response.json({ signed_in: false });

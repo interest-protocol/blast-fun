@@ -46,11 +46,11 @@ export function useLinkedSession(current: UseSocialAccount) {
         signal,
       });
       if (stale()) return false;
-      if (other.status === "signed_out") {
-        if (!walletSelected) refresh();
+      if (other.status === "signed_out" && !walletSelected) {
+        refresh();
         return false;
       }
-      if (other.status !== "ready") throw new Error("Account unavailable");
+      if (other.status !== "ready" && other.status !== "signed_out") throw new Error("Account unavailable");
       if (other.account?.account_id === owner) return true;
       // Only end the inactive credential. Wallet DELETE revokes the server session.
       await endInactive();

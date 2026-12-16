@@ -372,7 +372,10 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     const sameViewer = captureViewer();
     const activate = wallet.activateVerified;
     const sessionIdentity = session === "wallet" ? "wallet" : privy.user?.id;
-    if (!sessionIdentity || !activate) return settle();
+    if (!sessionIdentity || !activate) {
+      settle();
+      return reportSwitchFailure();
+    }
     const candidate = { address: expected, sessionIdentity, client: warmup.take(expected, sessionIdentity) };
     const outgoing = active === "wallet" ? walletRead.data?.address : privyAddress;
     if (outgoing && user && viewer.sessionIdentity && account?.wallets.some(row => row.address === outgoing)) {

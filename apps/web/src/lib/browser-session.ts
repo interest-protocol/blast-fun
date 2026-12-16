@@ -3,9 +3,10 @@
 export const SESSION_VERSION = "blast_session_version";
 export const SESSION_HEADER = "x-blast-session-version";
 
-/** First-party endpoints that accept the Blast wallet session cookie. */
+/** Account and presale requests can also carry browser-wide Privy tokens. */
 export function usesBrowserSession(path: string | null) {
-  return path?.startsWith("/api/social/") || path?.startsWith("/api/presale/sponsor") || path === "/api/analytics/activity";
+  return path?.startsWith("/api/social/") || path?.startsWith("/api/presale/")
+    || path?.startsWith("/api/account/") || path === "/api/analytics/activity";
 }
 
 export function sessionVersion(cookie: string): string {

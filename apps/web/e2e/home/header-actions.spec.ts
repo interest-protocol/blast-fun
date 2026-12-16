@@ -638,7 +638,6 @@ for (const frame of ["desktop", "phone"] as const) {
 
 const token = `Bearer ${ALTERNATE_TOKEN}`;
 
-
 async function alternateBalances(route: Route) {
   const url = new URL(route.request().url());
   if (url.searchParams.get("wallet") !== ALTERNATE_ADDRESS) return route.fallback();

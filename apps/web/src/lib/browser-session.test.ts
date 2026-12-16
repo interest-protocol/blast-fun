@@ -26,16 +26,19 @@ test("an older tab never adopts a replacement cookie on its next social request"
     return new Response(null, { status: staleSession(headers, init?.method ?? "GET") ? 401 : 200 });
   });
   try {
+    const routes = ["/api/social/me", "/api/presale/sponsor", "/api/presale/sponsor/test/execute",
+      "/api/analytics/activity", "/api/account/settings", "/api/presale/allowlists"];
     tab(first);
     assert.equal(documentVersion(), "");
     tab(second);
     rotateSession();
     assert.equal((await send("/api/social/me", { method: "DELETE" })).status, 200);
+    for (const route of routes) assert.equal((await send(route, { method: "POST" })).status, 200);
     tab(first);
     assert.equal(sessionChanged(), true);
     rotateSession();
     assert.equal((await send("/api/social/me")).status, 401);
-    for (const route of ["/api/social/me", "/api/presale/sponsor", "/api/presale/sponsor/test/execute", "/api/analytics/activity"]) {
+    for (const route of routes) {
       assert.equal((await send(route, { method: "POST" })).status, 401);
     }
     tab(second);

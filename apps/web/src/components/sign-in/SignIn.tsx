@@ -1,6 +1,6 @@
 "use client";
 
-import { rotateSession } from "#web/lib/browser-session.ts";
+import { rotateSession, sessionChanged } from "#web/lib/browser-session.ts";
 import Link from "next/link";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { SIGN_IN_DRAFT_EVENT } from "#web/components/social/sign-in-draft.ts";
@@ -250,6 +250,13 @@ function writeAttempt(method: ReturnType<typeof storedAttempt>, switchToPrivy = 
   }
 }
 
+async function newPrivyLogin(load: Parameters<typeof startPrivy>[0], selection: AccountSession | null) {
+  const privy = await startPrivy(load);
+  if (sessionChanged()) throw new Error("Session changed");
+  if (selection === "wallet" && privy.authenticated) await privy.logout();
+  return privy;
+}
+
 /**
  * Runs the methods against the one Privy session. X and Google use Privy's
  * OAuth without its modal: the page goes to the provider and comes back
@@ -260,7 +267,7 @@ function writeAttempt(method: ReturnType<typeof storedAttempt>, switchToPrivy = 
 function useSignInFlow(
   onReturn: (signedIn: boolean) => void,
 ): SignInFlow {
-  const { load } = usePrivySession();
+  const { load, logout } = usePrivySession();
   const viewer = useSocialViewer();
   const wallet = useWalletSession();
   const [state, setState] = useState<SignInState>(SIGN_IN_IDLE);
@@ -270,6 +277,7 @@ function useSignInFlow(
   });
 
   const finish = useCallback((method: SignInMethod, target?: AccountSession) => {
+    if (sessionChanged()) return;
     if (target) {
       if (!switchAccountSession(target)) {
         setState({ status: "failed", method });
@@ -282,6 +290,14 @@ function useSignInFlow(
     setState(SIGN_IN_IDLE);
     live.current.onReturn(true);
   }, [wallet]);
+
+  // An old SDK session is never proof of a new sign-in.
+  function rejectResume(method: PrivySignInMethod, target?: AccountSession) {
+    if (!target) return;
+    if (!sessionChanged()) void logout().catch(() => undefined);
+    setState({ status: "failed", method });
+    live.current.onReturn(false);
+  }
 
   // Only answer Privy wallet logins this sheet started.
   const walletLoginOpen = useRef(false);
@@ -297,7 +313,9 @@ function useSignInFlow(
       if (event.kind === "oauth-error") {
         setState(oauthErrorState(attempt.method, event.code));
         live.current.onReturn(false);
-      } else if (!event.wasAlreadyAuthenticated || target) {
+      } else if (event.wasAlreadyAuthenticated) {
+        rejectResume(attempt.method, target);
+      } else {
         finish(attempt.method, target);
       }
       return;
@@ -309,7 +327,10 @@ function useSignInFlow(
     if (event.kind === "login-error") {
       walletLoginOpen.current = false;
       setState(walletLoginErrorState(event.code));
-    } else if (event.wasAlreadyAuthenticated ? target !== undefined : event.loginMethod === "siwe" || event.loginMethod === "siws") {
+    } else if (event.wasAlreadyAuthenticated) {
+      walletLoginOpen.current = false;
+      rejectResume("wallet", target);
+    } else if (event.loginMethod === "siwe" || event.loginMethod === "siws") {
       walletLoginOpen.current = false;
       finish("wallet", target);
     }
@@ -345,7 +366,7 @@ function useSignInFlow(
         // Privy's SDK loads with the first sign-in; the pressed method waits up to 15 s for it to start.
         let privy;
         try {
-          privy = await startPrivy(load);
+          privy = await newPrivyLogin(load, wallet.selection);
         } catch {
           failPrivyAttempt(generation, { status: "stalled" });
           return;

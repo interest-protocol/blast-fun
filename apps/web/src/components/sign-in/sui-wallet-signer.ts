@@ -200,7 +200,7 @@ export async function forgetWalletConnection(): Promise<void> {
   await kit.disconnectWallet();
 }
 
-const UNKNOWN_WALLET_APP = "Choose Connect wallet to reconnect this address.";
+const UNKNOWN_WALLET_APP = "Log out and sign in with the wallet for this address.";
 
 /** Our own words for a wallet that cannot sign for the address here; safe to show as is (a wallet's own errors are not). */
 export class WalletAccountError extends Error {
