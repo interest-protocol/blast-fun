@@ -1,6 +1,7 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { httpsProjectUrl, poolCoinMetadata } from "@blast/core/modules/launchpad-coin/pool-coin-metadata.ts";
 import {
+  APP_HOME_BONDING_MIN_BPS,
   APP_HOME_COLUMN_ROWS,
   APP_HOME_COLUMNS,
   compareBondingProgress,
@@ -39,14 +40,12 @@ import { readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
 import { readProTraders } from "./pro-traders.ts";
 
 /**
- * The base each column reads: Discover's New (the newest `HOME_NEW_LIMIT`
- * launches of the last `HOME_NEW_SPAN_MS`), the app Home's own Graduating
- * base (`APP_GRADUATING_BASE`), and Discover's whole list.
+ * Launches reads its own New and Bonding bases and Discover's whole list.
  */
 export type AppHomeBases = Readonly<{ new: HomeDiscoverBase; graduating: HomeDiscoverBase; all: HomeDiscoverBase }>;
 type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 
-/** Select New by launch age and Bonding by positive curve fill. Each can show the same live coin. */
+/** Resolve stages before filtering or taking the first page of each column. */
 export function appHomeColumns(
   bases: Readonly<{ new: ColumnBase; graduating: ColumnBase; all: ColumnBase }>,
   window: HomeWindow,
@@ -75,11 +74,19 @@ export function appHomeColumns(
   // Separately cached bases can still contain a curve after its coin has migrated.
   const moved = new Set(bases.all.candidates.filter(({ facts }) => isGraduated(facts)).map(({ facts }) => facts.coin_type));
   const filling = (candidate: Candidate) => !moved.has(candidate.facts.coin_type);
-  const fresh = bases.new.candidates.filter((candidate) =>
-    candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null && filling(candidate));
-  const bonding = bases.graduating.candidates.filter((candidate) =>
-    (candidate.facts.curve_lifecycle === "live" || candidate.facts.curve_lifecycle === "migration_ready")
-    && (candidate.progressBps ?? 0) > 0 && filling(candidate));
+  // The two cached bases can straddle a buy or sell. Use the newer market cut,
+  // breaking ties toward Bonding. Migration readiness never reverses.
+  const newerNew = bases.new.bounds.marketCheckpoint > bases.graduating.bounds.marketCheckpoint;
+  const early = bases.new.candidates.filter((candidate) =>
+    candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null && candidate.progressBps < APP_HOME_BONDING_MIN_BPS
+    && filling(candidate));
+  const below = new Set(early.map((candidate) => candidate.facts.coin_type));
+  const bonding = bases.graduating.candidates.filter((candidate) => filling(candidate) &&
+    (candidate.facts.curve_lifecycle === "migration_ready" ||
+      (candidate.facts.curve_lifecycle === "live" && (candidate.progressBps ?? 0) >= APP_HOME_BONDING_MIN_BPS
+        && !(newerNew && below.has(candidate.facts.coin_type)))));
+  const bondingTypes = new Set(bonding.map((candidate) => candidate.facts.coin_type));
+  const fresh = early.filter((candidate) => !bondingTypes.has(candidate.facts.coin_type));
   return {
     new: pageOf(filters.new ? fresh.filter(matches("new", bases.new)) : fresh, "newest", null, APP_HOME_COLUMN_ROWS).page,
     graduating: (filters.graduating ? bonding.filter(matches("graduating", bases.graduating)) : bonding)

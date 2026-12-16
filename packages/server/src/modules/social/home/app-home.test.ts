@@ -15,7 +15,7 @@ import { parseHomeQuery } from "@blast/server/modules/social/home/rank.ts";
 import { parseThreadQuery } from "@blast/server/modules/social/home/thread.ts";
 import { parseTradersQuery } from "@blast/server/modules/social/home/traders.ts";
 
-const bounds = { clockMs: 10_000_000 };
+const bounds = { clockMs: 10_000_000, marketCheckpoint: 1 };
 const active = { breadth: 1, activity: 1, recency: 1, volume: 1 };
 const facts = { presale_id: null, tracked_pool_only: false, verified_team: false, venue: "cetus", pool_id: "0xpool" };
 const curve = (coinType: string, progressBps: number | null, launchedMs: number, over: Partial<Candidate> = {}) => ({
@@ -34,10 +34,10 @@ test("New ranks live curves by launch time and Bonding by fill", () => {
   // 25 live curves launched in order, followed by one with higher fill.
   const fresh = Array.from({ length: 25 }, (_, index) => curve(`new-${index + 1}`, 100 * index, index + 1));
   const columns = appHomeColumns({
-    new: base([...fresh, curve("recent", 4_500, 99), curve("unknown-target", null, 98), curve("ready", 10_000, 97)]),
+    new: base([...fresh, curve("recent", 5_000, 99), curve("unknown-target", null, 98), curve("ready", 10_000, 97)]),
     graduating: base([
-      curve("older", 3_999, 1),
-      curve("recent", 4_500, 99),
+      curve("older", 7_000, 1),
+      curve("recent", 5_000, 99),
       curve("ready", 10_000, 2),
       curve("almost", 9_900, 3),
     ]),
@@ -49,26 +49,26 @@ test("New ranks live curves by launch time and Bonding by fill", () => {
       traded("catalog", 95, { tracked_pool_only: true, curve_lifecycle: null }),
     ]),
   }, "1h");
-  assert.deepEqual(names(columns.new), ["recent", ...Array.from({ length: 19 }, (_, index) => `new-${25 - index}`)]);
-  assert.deepEqual(names(columns.graduating), ["ready", "almost", "recent", "older"]);
+  assert.deepEqual(names(columns.new), Array.from({ length: 20 }, (_, index) => `new-${25 - index}`));
+  assert.deepEqual(names(columns.graduating), ["ready", "almost", "older", "recent"]);
   assert.deepEqual(names(columns.graduated), ["high", "low"]);
 });
 
-test("Bonding ranks eligible positive progress independently of New", () => {
+test("49.99% belongs to New, 50% belongs to Bonding, and unknown progress is excluded", () => {
   const columns = appHomeColumns({
-    new: base([curve("youngest", 100, 9), curve("older", 3_000, 1)]),
-    graduating: base([curve("zero", 0, 3), curve("fullest", 3_500, 2), curve("older", 3_000, 1)]),
+    new: base([curve("youngest", 4_999, 9), curve("older", 5_000, 1), curve("unknown", null, 2)]),
+    graduating: base([curve("zero", 0, 3), curve("fullest", 6_000, 2), curve("older", 5_000, 1), curve("youngest", 4_999, 9)]),
     all: base([]),
   }, "1h");
   assert.deepEqual(names(columns.graduating), ["fullest", "older"]);
-  assert.deepEqual(names(columns.new), ["youngest", "older"]);
+  assert.deepEqual(names(columns.new), ["youngest"]);
 });
 
 test("Bonding keeps quiet curves ahead of less-filled curves", () => {
   const day = bounds.clockMs - 86_400_000;
   const read = (window: "24h" | "1h") => names(appHomeColumns({
     new: base([]),
-    graduating: base([curve("traded-today", 4_500, 2), curve("quiet", 5_500, 1, { lastTradeMs: day - 1 }), curve("never", 2_000, 4)]),
+    graduating: base([curve("traded-today", 5_400, 2), curve("quiet", 5_500, 1, { lastTradeMs: day - 1 }), curve("never", 5_100, 4)]),
     all: base([]),
   }, window).graduating);
   assert.deepEqual(read("24h"), ["quiet", "traded-today", "never"]);
@@ -78,33 +78,47 @@ test("Bonding keeps quiet curves ahead of less-filled curves", () => {
 test("Bonding breaks equal fill by coin type", () => {
   const columns = appHomeColumns({
     new: base([]),
-    graduating: base([curve("b", 500, 2, { marketCapUsd: 200_000 }), curve("a", 500, 1, { marketCapUsd: 1_000 })]),
+    graduating: base([curve("b", 5_000, 2, { marketCapUsd: 200_000 }), curve("a", 5_000, 1, { marketCapUsd: 1_000 })]),
     all: base([]),
   }, "24h");
   assert.deepEqual(names(columns.graduating), ["a", "b"]);
 });
 
-test("separately refreshed bases can show the same live coin", () => {
+test("Bonding wins across separately refreshed bases even when filtered out", () => {
   const columns = appHomeColumns({
-    new: base([curve("crossing", 3_999, 50)]),
-    graduating: base([curve("crossing", 4_000, 50), curve("moved", 9_900, 3)]),
+    new: base([curve("crossing", 4_999, 50)]),
+    graduating: base([curve("crossing", 5_000, 50), curve("moved", 9_900, 3)]),
     all: base([traded("moved", 90)]),
   }, "1h");
   assert.deepEqual(names(columns.graduated), ["moved"]);
   assert.deepEqual(names(columns.graduating), ["crossing"]);
-  assert.deepEqual(names(columns.new), ["crossing"]);
+  assert.deepEqual(names(columns.new), []);
+  const filtered = appHomeColumns({
+    new: base([curve("crossing", 4_999, 50)]), graduating: base([curve("crossing", 5_000, 50)]), all: base([]),
+  }, "24h", { graduating: { progress_bps: 7_500 } });
+  assert.deepEqual(filtered, { new: [], graduating: [], graduated: [] });
 });
 
-test("a coin outside Bonding’s top 20 can still appear in New", () => {
+test("a newer sell below 50% wins over stale Bonding but never reverses migration readiness", () => {
+  const columns = appHomeColumns({
+    new: { candidates: [curve("sold", 4_999, 1), curve("ready", 1, 2)], bounds: { ...bounds, marketCheckpoint: 2 } } as never,
+    graduating: base([curve("sold", 5_000, 1), curve("ready", 10_000, 2)]),
+    all: base([]),
+  }, "24h");
+  assert.deepEqual(names(columns.new), ["sold"]);
+  assert.deepEqual(names(columns.graduating), ["ready"]);
+});
+
+test("Bonding overflow never spills into New", () => {
   const full = Array.from({ length: 20 }, (_, index) => curve(`full-${index}`, 9_000 - index, index + 100));
   const columns = appHomeColumns({
-    new: base([curve("fresh", 100, 1), curve("lagging", 4_000, 2)]),
-    graduating: base([...full, curve("lagging", 4_000, 2)]),
+    new: base([curve("fresh", 100, 1), curve("lagging", 5_000, 2)]),
+    graduating: base([...full, curve("lagging", 5_000, 2)]),
     all: base([]),
   }, "1h");
   assert.equal(columns.graduating.length, 20);
   assert.equal(names(columns.graduating).includes("lagging"), false);
-  assert.deepEqual(names(columns.new), ["lagging", "fresh"]);
+  assert.deepEqual(names(columns.new), ["fresh"]);
 });
 
 test("a graduated coin whose cached curve row still reads live (cache skew) is in neither Graduating nor New", () => {

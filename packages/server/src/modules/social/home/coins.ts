@@ -1370,13 +1370,12 @@ const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || isNewBase(sta
  * The app Home's Graduating column reads its own base: the live curves and
  * those ready to migrate nearest their target, fullest first, twice
  * `APP_HOME_COLUMN_ROWS` of them (`homeClosestCurveSources` with `progress`),
- * with Graduating's filters but not its traded-first order. No progress floor:
- * the column lists the fullest curves there are, as Discover's Graduating does.
+ * with the App Home progress floor and no traded-first boost.
  */
 export const APP_GRADUATING_BASE = "app_graduating";
 /** A Discover stage, or the app Home's Graduating base. */
-export type HomeBaseStage = HomeStage | typeof APP_GRADUATING_BASE | "app_new_filtered" | "app_graduating_filtered";
-const isNewBase = (stage: HomeBaseStage) => stage === "new" || stage === "app_new_filtered";
+export type HomeBaseStage = HomeStage | typeof APP_GRADUATING_BASE | "app_new" | "app_new_filtered" | "app_graduating_filtered";
+const isNewBase = (stage: HomeBaseStage) => stage === "new" || stage === "app_new" || stage === "app_new_filtered";
 /** Presales, and live curves traded in the window, join the whole list only: the Graduating curves never hold one. */
 const basePresales = (stage: HomeBaseStage, context: HomeReadContext) => baseSetOf(stage) === "all" && Boolean(context.includePresales);
 
@@ -1408,7 +1407,8 @@ function discoverScope(window: HomeTrendingWindow, stage: HomeBaseStage, context
     ...(stage === APP_GRADUATING_BASE ? { progress: { limit: 2 * APP_HOME_COLUMN_ROWS } } : {}),
     ...(stage === "app_graduating_filtered" ? { progress: { limit: null } } : {}),
     // New's widest age: the age filter then narrows the same base (`passesFilters`).
-    ...(isNewBase(stage) ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS, allRecent: stage === "app_new_filtered" } } : {}),
+    ...(stage === "new" ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS } } : {}),
+    ...(stage === "app_new" || stage === "app_new_filtered" ? { appNew: { filtered: stage === "app_new_filtered" } } : {}),
     ...(basePresales(stage, context) ? {
       presales: { clockMs: bounds.clockMs, fromMs: span.fromMs },
       // Live curves join Trending only once traded in the window, so the per-coin reads stay off the idle thousand (#71).

@@ -2630,6 +2630,7 @@ test("App Home: Bonding ranks by fill, New by launch date, and rows carry links 
       coinsByPercent.set(percent, await curve(`e${percent}`, `D${percent}`, percent, 2 * DAY, percent === 95 ? { description: 'Ninety-five || {"website":"https://d95.example/","twitter":"https://x.com/d95"}' } : {}));
     }
     await curve("e01", "READY", 1, 3 * DAY, { lifecycle: "migration_ready" });
+    const old = await curve("e04", "OLD1", 1, 30 * DAY);
     // D90's creator published its launch draft with links: read on the primary, the replica role cannot.
     await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, coin_type, published_launch_id, published_at)
       VALUES (gen_random_uuid(), $1, 1, '{"site":"","x_handle":"d90team","telegram":"d90chat"}', $2, $3, now())`, [A.maya, coinsByPercent.get(90), hex("e900")]);
@@ -2645,8 +2646,8 @@ test("App Home: Bonding ranks by fill, New by launch date, and rows carry links 
     await launched(coinsByPercent.get(99)!, W.mayaA, `blast_curve:${hex("e990")}`, 2 * DAY);
     await launched(coinsByPercent.get(80)!, W.priv, `blast_curve:${hex("e800")}`, 2 * DAY);
     await launched(coinsByPercent.get(75)!, W.late, `blast_curve:${hex("e750")}`, 2 * DAY);
-    // A curve at 45 % traded a minute ago: fill alone orders the column, so it trails every dormant curve.
-    const traded = await curve("e45", "T45", 45, DAY);
+    // A curve at 50 % traded a minute ago: fill alone orders the column, so it trails every dormant curve.
+    const traded = await curve("e45", "T50", 50, DAY);
     await seedChainRead(admin, {
       activity: [
         ...low.map((coin, i) => trade(coin, now - 10 * MINUTE, 49_000 + i)),
@@ -2664,6 +2665,7 @@ test("App Home: Bonding ranks by fill, New by launch date, and rows carry links 
         { coin_type: traded, checkpoint: 99_999, timestamp_ms: now, holders: 42 },
         { coin_type: orbit, checkpoint: 49_502, timestamp_ms: now - MINUTE, holders: 41 },
         { coin_type: low[0]!, checkpoint: 49_502, timestamp_ms: now - MINUTE, holders: 1 },
+        { coin_type: old, checkpoint: 49_503, timestamp_ms: now - MINUTE, holders: 249 },
         { coin_type: low[104]!, checkpoint: 49_503, timestamp_ms: now - MINUTE, holders: 250 },
       ],
     });
@@ -2675,7 +2677,7 @@ test("App Home: Bonding ranks by fill, New by launch date, and rows carry links 
     const launchRows = Object.values(withHistory.columns).flat();
     const counts = (symbol: string) => launchRows.find((coin) => coin.symbol === symbol)?.holder_baseline_5m;
     const orbitBaseline = { holders: 41, holders_at_start: 42, market_checkpoint: withHistory.as_of!.checkpoint, as_of_ms: now, valid_until_ms: now + 4 * MINUTE };
-    assert.deepEqual(counts("T45"), { ...orbitBaseline, holders: 5, holders_at_start: 0, valid_until_ms: now + MINUTE });
+    assert.deepEqual(counts("T50"), { ...orbitBaseline, holders: 5, holders_at_start: 0, valid_until_ms: now + MINUTE });
     assert.deepEqual(counts("ORBIT"), orbitBaseline);
     const orbitTrending = trending.coins.find((coin) => coin.symbol === "ORBIT");
     assert.deepEqual(orbitTrending?.holder_baseline_5m, orbitBaseline);
@@ -2689,16 +2691,13 @@ test("App Home: Bonding ranks by fill, New by launch date, and rows carry links 
     assert.ok(Object.values(page.columns).flat().every((coin) => coin.holder_baseline_5m === undefined));
     assert.equal(page.window, "1h");
     const symbolsOf = (column: keyof AppHome["columns"]) => page.columns[column].map((coin) => coin.symbol);
-    const full = ["READY", ...dormant.map((percent) => `D${percent}`), "T45"];
+    const full = ["READY", ...dormant.map((percent) => `D${percent}`), "T50"];
     assert.deepEqual(symbolsOf("graduating").slice(0, full.length), full);
-    assert.deepEqual(page.columns.graduating.slice(0, full.length).map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), 4_500]);
+    assert.deepEqual(page.columns.graduating.slice(0, full.length).map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), 5_000]);
     assert.deepEqual(symbolsOf("new"), Array.from({ length: APP_HOME_COLUMN_ROWS }, (_, i) => `LOW${i}`));
-    // Both lanes can list the same low curve.
-    const rest = symbolsOf("graduating").slice(full.length);
-    assert.ok(rest.length > 0 && page.columns.graduating.length <= APP_HOME_COLUMN_ROWS, `low curves fill Graduating: ${rest.join(", ")}`);
-    assert.ok(rest.every((symbol) => /^LOW[0-9]+$/.test(symbol)), `only low curves follow the full ones: ${rest.join(", ")}`);
-    assert.ok(page.columns.graduating.slice(full.length).every((coin) => coin.progress_bps === 1_000), "the low curves read 10 %");
-    assert.ok(rest.some((symbol) => symbolsOf("new").includes(symbol)), "New and Bonding can both show the same curve");
+    assert.deepEqual(symbolsOf("graduating"), full, "below 50% stays out of Bonding even with space left");
+    const types = Object.values(page.columns).flat().map((coin) => coin.coin_type);
+    assert.equal(new Set(types).size, types.length);
     assert.ok(page.columns.graduated.length > 0 && page.columns.graduated.every((coin) => coin.lifecycle === "migrated"), "Graduated holds migrated coins only");
     const row = (symbol: string) => page.columns.graduating.find((coin) => coin.symbol === symbol)!;
     assert.deepEqual(row("D95").links, { x: "https://x.com/d95", telegram: null, website: "https://d95.example/" });
@@ -2713,7 +2712,7 @@ test("App Home: Bonding ranks by fill, New by launch date, and rows carry links 
     assert.ok(page.columns.graduating.every((coin) => coin.pro_traders === undefined || coin.pro_traders === 0), "no pro trader holds a fixture curve");
     assert.equal(row("D99").last_trade_ms, now - 3 * HOUR, "the coin's latest trade, not the window's");
     assert.equal(row("D90").last_trade_ms, null);
-    assert.equal(row("T45").last_trade_ms, now - MINUTE);
+    assert.equal(row("T50").last_trade_ms, now - MINUTE);
     assert.equal(page.columns.new[0]?.last_trade_ms, now - 10 * MINUTE);
     // Every window reads; a window off the list is refused.
     assert.ok(Object.values(page.columns).flat().every((coin) => coin.activity.window === "1h"), "each row's activity is the page's window");
@@ -2724,7 +2723,9 @@ test("App Home: Bonding ranks by fill, New by launch date, and rows carry links 
     }
     const filtered = await ok<AppHome>(await appHome("?window=24h&new_min_holders=250&new_age_minutes=120&graduating_min_holders=5&graduating_progress_bps=4000"), "app-home");
     assert.deepEqual(filtered.columns.new.map((coin) => coin.symbol), ["LOW104"], "server can find a match past New's original 100 candidates");
-    assert.deepEqual(filtered.columns.graduating.map((coin) => coin.symbol), ["T45"]);
+    assert.deepEqual(filtered.columns.graduating.map((coin) => coin.symbol), ["T50"]);
+    const older = await ok<AppHome>(await appHome("?window=24h&new_min_holders=249"), "app-home");
+    assert.deepEqual(older.columns.new.map((coin) => coin.symbol), ["LOW104", "OLD1"], "a month-old 1% coin ranks below newer launches");
     const excluded = await ok<AppHome>(await appHome("?window=24h&new_min_holders=251&graduating_min_holders=42&graduating_progress_bps=4000"), "app-home");
     assert.deepEqual(excluded.columns.new, [], "a different filter key gets a different result");
     assert.deepEqual(excluded.columns.graduating, [], "the uncommitted count of 42 cannot match");

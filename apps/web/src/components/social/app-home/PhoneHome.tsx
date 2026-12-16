@@ -7,6 +7,7 @@ import { initialListContent, useListContent } from "#web/components/blast-ui/lis
 import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 
+import { phoneHomeLanes } from "#web/lib/live-stream/home-start.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
@@ -329,7 +330,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
 }>) {
   const lane = home.lane;
   const { choices } = home;
-  const followed = useMemo(() => streaming ? [lane] : [], [streaming, lane]);
+  const followed = useMemo(() => streaming ? phoneHomeLanes(lane) : [], [streaming, lane]);
   const { read, board, live, stats, staleLaneBoard, priceStatus, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);

@@ -3,6 +3,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PUBLIC_PRESALES, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { APP_HOME_BONDING_MIN_BPS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_NEW_LIMIT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { HOME_DUST_USD } from "@blast/server/modules/social/home/rank.ts";
@@ -109,7 +110,7 @@ export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;
  * columns as `homeCoinSources`, plus `recently_traded`.
  *
  * App Home's Bonding call sets `tradedIn` to false and ranks all eligible
- * curves by positive fill. The default board reads twice its 20 rows to allow for
+ * curves at or above the Bonding threshold by fill. The default board reads twice its 20 rows to allow for
  * the market-cap dust check after the facts read. Coin type breaks ties at the
  * cutoff and in the board's final order.
  */
@@ -129,10 +130,25 @@ export const homeClosestCurveSources = (tradedIn: string, testQuote: string, pro
       CASE WHEN lp.lifecycle='migration_ready' THEN 1 ELSE lp.quote_reserve / nullif(lp.graduation_target, 0) END AS filled`)}) c
     WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
     ORDER BY c.sale_token,c.created_checkpoint,c.pool_id) c
-  ${progress ? `WHERE floor(c.filled * 10000) > 0
+  ${progress ? `WHERE floor(c.filled * 10000) >= ${APP_HOME_BONDING_MIN_BPS}
   ORDER BY least(10000, floor(c.filled * 10000)) DESC,c.sale_token COLLATE "C"
   ${progress.limit === null ? "" : `LIMIT ${Math.trunc(progress.limit)}`}`
     : `ORDER BY c.recently_traded DESC,c.filled DESC NULLS LAST,c.sale_token LIMIT ${HOME_CLOSEST_CURVES}`})`;
+
+/** Launches New has no age cutoff. Select the stage before limiting the expensive per-coin reads. */
+export const appNewCurveSources = (testQuote: string, filtered: boolean) => `(SELECT n.* FROM (
+  SELECT DISTINCT ON (c.sale_token) c.sale_token AS source_id,NULL::text AS presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
+    c.sale_decimals,'migrated'::text AS lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,
+    NULL::bigint AS start_ms,NULL::bigint AS end_ms,NULL::numeric AS raise_target,NULL::numeric AS total_commitments,NULL::bigint AS participants,
+    c.tracked_pool_only,c.launched_ms
+  FROM (${liveCurves(`
+      AND lp.lifecycle='live' AND lp.quote_type IS DISTINCT FROM ${testQuote}
+      AND lp.graduation_target > 0 AND lp.quote_reserve * 10000 < lp.graduation_target * ${APP_HOME_BONDING_MIN_BPS}`,
+    ",lp.created_at_ms AS launched_ms")}) c
+  WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
+  ORDER BY c.sale_token,c.created_checkpoint,c.pool_id) n
+  ORDER BY n.launched_ms DESC NULLS LAST,n.source_id
+  ${filtered ? "" : `LIMIT ${HOME_NEW_LIMIT}`})`;
 
 /**
  * Discover's New list (`stage=new`): the coins launched after `from` (a

@@ -386,7 +386,7 @@ export function openDevHomePublisherSource(url: URL | undefined, createPool = cr
       async (tx) => {
         const replica = tx.forModule("social");
         const read = context(signal);
-        const fresh = await readHomeDiscoverBase(replica, window, "new", read);
+        const fresh = await readHomeDiscoverBase(replica, window, "app_new", read);
         const graduating = await readHomeDiscoverBase(replica, window, APP_GRADUATING_BASE, read);
         const all = await readHomeDiscoverBase(replica, window, "all", read);
         // The creators' own links come from their launch drafts, read through the replica's published-links view

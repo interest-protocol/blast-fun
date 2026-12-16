@@ -195,7 +195,7 @@ export type HomeBoardInput = Readonly<{
   initial: AppHomeRead | null;
   initialAt: number;
   nowMs: number;
-  /** The lanes to stream: one on a phone, all three wider, none before the width is known. */
+  /** The lanes to stream: both curve lanes or Graduated on a phone, all three wider, none before the width is known. */
   followed: readonly AppHomeColumn[];
   tradeHistory?: HomeTradeHistory;
   trackTrades?: boolean;

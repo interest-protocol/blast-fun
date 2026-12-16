@@ -10,18 +10,16 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HO
  * The app Home (`GET /api/app/home?window=5m|1h|6h|24h`, default `1h`): three
  * columns of Blast coins, at most `APP_HOME_COLUMN_ROWS` each.
  *
- * - `new`: live curves with known progress, newest launch first. Its default
- *   source is Discover's newest `HOME_NEW_LIMIT` launches within seven days.
- * - `graduating` (Bonding): live and migration-ready curves with positive
- *   progress, fullest first. Launch age and recent trades do not affect rank.
- *   A live coin can appear in both New and Bonding.
+ * - `new`: live curves below 50%, newest launch first, with no age cutoff.
+ * - `graduating` (Bonding): curves at or above 50% and those ready
+ *   to migrate, fullest first. Sells can return a live curve to New.
+ *   Membership is exclusive, before filtering or limiting any column.
  * - `graduated`: coins that graduated on Blast and trade on a DEX, by the
  *   Trending score (`sort=relevant`) for the window.
  *
  * The curve lanes exclude opening rounds, unknown targets, test-SUI curves,
  * and coins that already migrated. Bonding also applies the existing dust
- * checks. Its default source reads 40 candidates plus ties in fill at the
- * cutoff before the market-cap dust check and shows up to 20.
+ * checks. Its default source reads 40 candidates before the market-cap dust check and shows up to 20.
  *
  * No presale not trading yet appears; a coin whose presale finished and
  * migrated is a normal coin in `graduated`. Each row is a Discover
@@ -57,6 +55,7 @@ export const DEV_HOME_BOARD_MAX_BYTES = 524_288;
 export const APP_HOME_DEFAULT_WINDOW: HomeWindow = "1h";
 export const APP_HOME_LAUNCHES_WINDOW = "24h" satisfies HomeWindow;
 export const APP_HOME_COLUMN_ROWS = 20;
+export const APP_HOME_BONDING_MIN_BPS = 5_000;
 export const APP_HOME_COLUMNS = ["new", "graduating", "graduated"] as const;
 export type AppHomeColumn = (typeof APP_HOME_COLUMNS)[number];
 

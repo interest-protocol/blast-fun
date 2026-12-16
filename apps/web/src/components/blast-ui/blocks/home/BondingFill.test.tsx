@@ -31,6 +31,11 @@ test("the track in the card body matches the displayed bonding value", async () 
   }
 });
 
+test("the last basis point below Bonding still reads below 50%", async () => {
+  assert.deepEqual(await cardAt(49.99), { drawn: 49, said: 49 });
+  assert.deepEqual(await cardAt(50), { drawn: 50, said: 50 });
+});
+
 test("only a curve that has actually filled reads as finished, and it does", async () => {
   // A coin whose curve is complete waits in Graduating with progress 100 until it migrates
   // (`advanceLifecycle` sets 10,000 bps for migration_ready too). It has to be distinguishable

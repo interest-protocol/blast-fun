@@ -129,10 +129,10 @@ test("a Following list shows its rows once every page is in, or a later page fai
   assert.equal(followingSettled(read(2), true), true, "a failed later page keeps the rows read so far");
 });
 
-test("following column: filling under 40 % is New, past it or ready is Graduating, migrated is Graduated", () => {
+test("following column: below 50% is New, at 50% or ready is Bonding, migrated is Graduated", () => {
   const [low, high, ready, migrated] = followingRows([
-    coin("1"),
-    coin("2", { curve: { lifecycle: "live", progress_bps: 4_000, quote_remaining: "1" } }),
+    coin("1", { curve: { lifecycle: "live", progress_bps: 4_999, quote_remaining: "1" } }),
+    coin("2", { curve: { lifecycle: "live", progress_bps: 5_000, quote_remaining: "1" } }),
     coin("3", { curve: { lifecycle: "migration_ready", progress_bps: 10_000, quote_remaining: "0" } }),
     coin("4", { lifecycle: "migrated", curve: null }),
   ]);

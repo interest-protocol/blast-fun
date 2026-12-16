@@ -74,7 +74,7 @@ export function LiveRowExample({ coin }: Readonly<{ coin: DesktopCoin }>) {
 /** What each empty lane says, matching the words Home itself uses (`DesktopHomeLists`). */
 const LANE_EMPTY: Readonly<Record<DesktopLaneKey, string>> = {
   new: "New launches land here live",
-  graduating: "Coins past 40% land here live",
+  graduating: "Coins at 50% or more appear here",
   graduated: "Graduations land here live",
 };
 
