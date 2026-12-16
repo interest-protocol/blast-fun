@@ -1,4 +1,15 @@
+import { formatVestingAmount } from "@blast/core/modules/vesting/model.ts";
 import { groupedExact, shortFloorExact } from "@blast/core/lib/exact-amount.ts";
+
+export function exactAmount(
+  value: bigint | string,
+  decimals: number | null,
+): string {
+  const raw = formatVestingAmount(value, decimals);
+  const [whole, fraction] = raw.replace(/ atoms$/, "").split(".");
+  const grouped = whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${grouped}${fraction ? `.${fraction}` : ""}${decimals === null ? " atoms" : ""}`;
+}
 
 /** Display only; transaction amounts and editable inputs retain their exact atoms. */
 export function displayVestingAmount(

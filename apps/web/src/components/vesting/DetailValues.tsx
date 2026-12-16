@@ -25,12 +25,11 @@ export function TokenAmount({
   decimals: number | null;
   symbol: string;
   label: string;
-  compact?: boolean | "gain" | "short";
+  compact?: boolean | "gain";
 }>) {
   const exact = exactAmount(value, decimals);
   const short =
     compact === "gain" ? "+" + compactVestingAmount(value, decimals)
-    : compact === "short" ? compactVestingAmount(value, decimals)
     : compact ? compactAmount(value, decimals) : exact;
   const text = (
     <span className={styles.token}>
