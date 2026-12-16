@@ -90,9 +90,14 @@
   line-height: 1;
   cursor: pointer;
 }
-/* On touch, each mark takes a tap a little past its edge, to about 24 px. */
-@media (pointer: coarse) {
-  .bubble::before, .more::before { content: ""; position: absolute; inset: -.1875rem; border-radius: inherit; }
+/* Match the space reserved by useBubbleLayout without enlarging the face. */
+@media (max-width: 760px), (pointer: coarse) {
+  .bubble::before, .more::before {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 1.375rem);
+    border-radius: 50%;
+  }
 }
 .more:active { opacity: .75; }
 .more:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }

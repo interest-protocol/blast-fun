@@ -32,6 +32,7 @@ import { SocialAccountContext } from "#web/components/social/use-social-account.
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
 import { visibleTrades, includeCreatorTrades, barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import styles from "./PeopleBubbles.module.css";
 
@@ -189,6 +190,7 @@ function useSeenTraderProfiles(enabled: boolean): ReadonlyMap<string, SeenProfil
  * action for that, so a drag over the plot counts).
  */
 function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void, signals: DevEvents, interval?: CandleInterval, signalStore?: SignalStore) {
+  const touch = useMobileChartLayout();
   const [layout, setLayout] = useState<{ bubbles: readonly Bubble[]; size: number; pins: { x: number; vest: boolean }[] }>({ bubbles: [], size: 20, pins: [] });
   const latest = useRef({ people, topInset, signals, interval });
   const schedule = useRef<() => void>(() => {});
@@ -219,7 +221,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
         }
       }
       const pins = [...pinMap].map(([x, vest]) => ({ x, vest }));
-      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, bubble, { topInset: topInset + (signals.length ? 68 : 0), stackLimit: size.width < 460 || target.getBarSpace().halfGapBar < 3 ? 1 : undefined, spans: visible, pins: signalStore?.getSnapshot(), halfBar: target.getBarSpace().halfGapBar }) });
+      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset: topInset + (signals.length ? 68 : 0), stackLimit: size.width < 460 || target.getBarSpace().halfGapBar < 3 ? 1 : undefined, spans: visible, pins: signalStore?.getSnapshot(), halfBar: target.getBarSpace().halfGapBar }) });
     };
     const request = () => { if (!frame) frame = requestAnimationFrame(place); };
     // A drag that starts on the chart keeps following the pointer outside it, as the chart does.
@@ -268,7 +270,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       for (const action of actions) current?.unsubscribeAction(action, request);
       schedule.current = () => {};
     };
-  }, [chart, layer, subscribePriceRange, signalStore]);
+  }, [chart, layer, subscribePriceRange, signalStore, touch]);
   useEffect(() => {
     latest.current = { people, topInset, signals, interval };
     // Wait a frame so the chart has drawn the new bars and axis first.
@@ -407,6 +409,8 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
   // Keep the wallet under the pointer stable while live trades change the group.
   const [rows, setRows] = useState<readonly { person: Person; who: ReturnType<typeof personIdentity> }[] | null>(null);
   const total = people.length;
+  const width = moreWidth(total, size);
+  const touch = useMobileChartLayout();
   const cardTotal = rows?.length ?? total;
   const dev = people.some(person => person.labels.includes("deployer"));
   const text = `${total} more ${total === 1 ? "trader" : "traders"}`;
@@ -420,7 +424,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
       delay={80}
       className={styles.more}
       aria-label={`+${shown}, ${text}${dev ? ", includes Dev" : ""}`}
-      {...dyn({ left: x - size / 2, top: y - size / 2, height: size, width: moreWidth(total, size) })}
+      {...dyn({ left: x - (touch ? width : size) / 2, top: y - size / 2, height: size, width })}
     >{dev ? <span className={styles.groupDev}>Dev+</span> : `+${shown}`}</Popover.Trigger>
     <PopoverSurface positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
       <Popover.Title className={styles.cardName}>{cardTotal} more {cardTotal === 1 ? "trader" : "traders"}</Popover.Title>

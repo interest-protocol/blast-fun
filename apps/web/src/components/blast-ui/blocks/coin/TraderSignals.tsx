@@ -26,15 +26,16 @@ function Signal({ mark, onInspect }: Readonly<{ mark: SignalMark; onInspect?: ()
   const primary = fills[0];
   const both = fills.some(fill => fill.group === primary.group && fill.side !== primary.side);
   const groups = [...new Set(fills.map(fill => fill.group))];
-  const title = [...new Set(fills.map(fill => fill.group + " · " + (fill.side === "buy" ? "Buy" : "Sell")))].join(", ");
+  const trades = [...new Set(fills.map(fill => fill.group + " · " + (fill.side === "buy" ? "Buy" : "Sell")))];
+  const label = [trades[0] + " · " + tradeTime(primary.timestampMs), ...trades.slice(1)].join(", ");
   return <KitPopover onOpenChange={open => { if (open) onInspect?.(); }}>
     <KitPopoverTrigger openOnHover className={styles.marker} data-dim={mark.dim}
-      aria-label={title + " · " + tradeTime(fills[0].timestampMs)}
+      aria-label={label}
       style={hydrated ? { left: x, top: y, width: hit, height: hit } : undefined}>
       <SignalGlyph name={primary.group} others={groups.slice(1)} side={both ? "both" : primary.side} />
       {groups.length === 1 && fills.length > 1 && <span aria-hidden="true">+</span>}
     </KitPopoverTrigger>
-    <KitPopoverNote label={title}>
+    <KitPopoverNote label={trades.join(", ")}>
       <div className={styles.inspector} role="region" aria-label="Trades on this candle" tabIndex={0}>
         {groups.map(name => <Breakdown key={name} fills={fills.filter(fill => fill.group === name)} />)}
       </div>

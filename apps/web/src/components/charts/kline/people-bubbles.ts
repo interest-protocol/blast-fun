@@ -182,6 +182,8 @@ export type DrawnPrice = Readonly<{
   /** Px at the top of the price pane that bubbles keep clear of. */
   topInset?: number;
   stackLimit?: number;
+  /** Keep the visual gap independent of an enlarged touch target. */
+  faceSize?: number;
   /** The bars on screen, in px: candles' high and low. */
   spans?: readonly BarSpan[];
   /** Interactive signal targets stay reachable even when a candle fills the pane. */
@@ -282,7 +284,7 @@ function signalSpace(pins: NonNullable<DrawnPrice["pins"]>, x: number, size: num
  * whole stack has no room over or under the price, more of it folds into the "+N" until
  * it fits with its gap; the viewer's own bubbles always show.
  */
-function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, spans = [], pins = [], halfBar = 0 }: DrawnPrice): Bubble[] {
+function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], halfBar = 0 }: DrawnPrice): Bubble[] {
   const ranked = [...placed].sort((a, b) => priority(b.person) - priority(a.person) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
   const own = ranked.filter((entry) => entry.person.own).length;
   const roomFor = (limit: number) => Math.max(own, ranked.length > limit ? limit - 1 : limit);
@@ -296,8 +298,9 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   const step = bubblePitch(size);
   const top = Math.min(topInset, height / 2) + size / 2, bottom = Math.max(top, height - size / 2);
   const space = signalSpace(pins, x, size, ranked.length);
-  const above = Math.min(ceiling - clearance(size), bottom, space.above);
-  const below = Math.max(floor + clearance(size), top, space.below);
+  const distance = Math.max(clearance(faceSize), size / 2 + RING);
+  const above = Math.min(ceiling - distance, bottom, space.above);
+  const below = Math.max(floor + distance, top, space.below);
   // Slots that fit over the price or under it, whichever holds more.
   const fit = Math.max(above >= top ? Math.floor((above - top) / step) + 1 : 0, below <= bottom ? Math.floor((bottom - below) / step) + 1 : 0);
   const limit = Number.isFinite(space.above) && !fit ? 1 : stackLimit;
