@@ -24,6 +24,8 @@ import { useSocialAccountSession, type SocialAccountSessionStatus } from "./use-
 export type PrivyAccountSeed = PrivyAccountReadProof & Readonly<{ account: SocialMeAccount }>;
 
 export type UseSocialAccount = SocialAccountState & Readonly<{
+  /** Only a second credential verified for this account can fund or switch. */
+  linkedSession?: boolean;
   /** Session provenance; absent in older injected contexts, which cannot confirm a workspace guest. */
   sessionStatus?: SocialAccountSessionStatus;
   /** Auth principal is available before me resolves; wallet hint changes keep this identity. */

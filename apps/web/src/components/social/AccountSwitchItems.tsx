@@ -8,6 +8,8 @@ import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 
+import { rotateSession } from "#web/lib/browser-session.ts";
+import { LinkWalletMenuItem } from "#web/components/blast-ui/LinkWalletMenuItem.tsx";
 import { usePrivySession } from "#web/components/auth/privy-session.ts";
 import styles from "#web/components/blast-ui/AppShell.module.css";
 import {
@@ -17,11 +19,10 @@ import {
   BlastMenuRadioGroup,
   BlastMenuRadioItem,
   BlastMenuRadioItemIndicator,
-  BlastMenuSeparator,
   BlastSubmenu,
 } from "#web/components/blast-ui/BlastMenu.tsx";
 import { CopyGlyph, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
-import { CheckIcon, DisconnectIcon, GoogleLogo, HelmetMark, MahaloLogo, NightlyLogo, PlusIcon, ScallopLogo, SlushLogo, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, DisconnectIcon, GoogleLogo, HelmetMark, MahaloLogo, NightlyLogo, ScallopLogo, SlushLogo, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { MENU_PHONE_QUERY } from "#web/components/blast-ui/menu-motion.ts";
 import { accountMenuPlacement } from "#web/components/blast-ui/menu-placement.ts";
@@ -43,6 +44,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import {
   hasOutsideWallet,
+  listsWallet,
   LIVE_WALLET,
   signInMethodName,
   useRowSuiName,
@@ -62,6 +64,7 @@ import {
   walletEndPending,
   type AccountSession,
 } from "./account-selection";
+import { readSocialAccount } from "./social-account-client";
 import { fetchWalletIdentity } from "./coins/coins-client";
 import { openLinkedWallet } from "./settings/settings-client";
 import { withdrawalSwitchBlock, type WithdrawalSwitchBlock } from "./coins/withdraw-attempt";
@@ -144,13 +147,13 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   const privyAvailable = usePrivySessionMounted();
   const phone = usePhoneLayout();
   const menu = useRef<Menu.Root.Actions>(null);
-  const { account } = useSocialAccount();
+  const { account, linkedSession } = useSocialAccount();
   const client = useAppQueryClient();
   const active = viewerSession(viewer) === "wallet" ? "wallet" : "privy";
   const walletScope = walletIdentityScope({ sessionIdentity: "wallet", callsign: active === "wallet" ? viewer.callsign : null });
   // The menu mounts its rows on open: the live wallet session's address is read now, so they open settled.
   // Waits for the viewer to settle, so the read runs once under its final key.
-  useQuery({ ...walletIdentityQuery(walletScope, walletCookie), enabled: wallet.active && !viewer.sessionPending, refetchOnWindowFocus: false }, client);
+  useQuery({ ...walletIdentityQuery(walletScope, walletCookie), enabled: wallet.active && (active === "wallet" || linkedSession === true) && !viewer.sessionPending, refetchOnWindowFocus: false }, client);
   usePreloadWalletSigner(privy.authenticated && hasOutsideWallet(account?.wallets));
 
   if (!wallet.available) return null;
@@ -216,6 +219,31 @@ export function ProviderMark({ name }: Readonly<{ name: string }>) {
   );
 }
 
+function useWalletMenuRows({ active, account, privy, canUsePrivy, walletActive, walletRead }: Readonly<{
+  active: AccountSession;
+  account: ReturnType<typeof useSocialAccount>["account"];
+  privy: ReturnType<typeof usePrivySession>;
+  canUsePrivy: boolean;
+  walletActive: boolean;
+  walletRead: { data?: { address: string | null }; isPending: boolean };
+}>) {
+  const embedded = account?.wallets.filter(({ kind }) => kind === "embedded");
+  const primary = embedded?.length === 1 ? embedded[0]?.address : undefined;
+  const privyAddress = primary ? findEmbeddedSuiWallet(privy.user, primary)?.address : undefined;
+  const resolveExternal = useExternalWalletApp(canUsePrivy && !!account?.wallets.some(({ kind }) => kind === "external"));
+  const rows = walletMenuRows({
+    active,
+    walletActive,
+    readAddress: walletRead.data?.address,
+    readPending: walletRead.isPending,
+    privySignedIn: canUsePrivy,
+    resolveExternal: resolveExternal ?? (() => null),
+    wallets: account?.wallets ?? [],
+    privyAddress,
+  });
+  return { ...rows, privyAddress };
+}
+
 function AccountChoices({ active, closeMenu, home = false, privyAvailable, walletScope }: Readonly<{
   active: AccountSession;
   closeMenu: () => void;
@@ -227,7 +255,8 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   const viewer = useSocialViewer();
   const privy = usePrivySession();
   const wallet = useWalletSession();
-  const { account, refresh } = useSocialAccount();
+  const { account, refresh, linkedSession } = useSocialAccount();
+  const canUsePrivy = privy.authenticated && (active === "privy" || linkedSession === true);
   const client = useAppQueryClient();
   const run = useShellActions();
   const shellToast = useToast();
@@ -245,20 +274,10 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   const pending = useAccountSwitchPending();
 
   const walletQuery = walletIdentityQuery(walletScope, walletCookie);
-  const walletRead = useQuery({ ...walletQuery, enabled: wallet.active, refetchOnWindowFocus: false }, client);
-  const embedded = account?.wallets.filter(({ kind }) => kind === "embedded");
-  const primary = embedded?.length === 1 ? embedded[0]?.address : undefined;
-  const privyAddress = primary ? findEmbeddedSuiWallet(privy.user, primary)?.address : undefined;
-  const resolveExternal = useExternalWalletApp(privy.authenticated && !!account?.wallets.some(({ kind }) => kind === "external"));
-  const { liveValue, activeValue, outside, sessionLoading, placeholderRow, disconnectSlot } = walletMenuRows({
-    active,
-    walletActive: wallet.active,
-    readAddress: walletRead.data?.address,
-    readPending: walletRead.isPending,
-    privySignedIn: privy.authenticated,
-    resolveExternal: resolveExternal ?? (() => null),
-    wallets: account?.wallets ?? [],
-    privyAddress,
+  const walletActive = wallet.active && (active === "wallet" || linkedSession === true);
+  const walletRead = useQuery({ ...walletQuery, enabled: walletActive, refetchOnWindowFocus: false }, client);
+  const { privyAddress, liveValue, activeValue, outside, sessionLoading, placeholderRow, disconnectSlot } = useWalletMenuRows({
+    active, account, privy, canUsePrivy, walletActive, walletRead,
   });
   // Disconnect hides while Privy loads: until then a wallet-only sign-out and a switch to X look alike.
   const privyLoading = privyAvailable && !privy.ready;
@@ -307,16 +326,10 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     return false;
   }
 
-  function signIn(session: AccountSession) {
-    if (accountSwitchPending() || reportWithdrawalBlock()) {
-      return;
-    }
-    if (!wallet.keepAccount(active)) {
-      reportSwitchFailure();
-      return;
-    }
+  function linkWallet() {
+    if (!account || accountSwitchPending() || reportWithdrawalBlock()) return;
     closeMenu();
-    run("openAccountSignIn", session);
+    run("openWalletLink");
   }
 
   function choose(value: RowValue, address: string | undefined) {
@@ -324,26 +337,51 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
       return;
     }
     if (value === "privy" || value === liveValue) {
-      verifyAndSwitch(value, value === "privy" ? "privy" : "wallet", address);
-    } else if (address && privy.authenticated) {
+      if (!linkedSession || !account) return reportSwitchFailure();
+      if (value === "privy" && !address) return void resumeLinkedPrivy(account.account_id);
+      if (!address || !listsWallet(account.wallets, address)) return reportSwitchFailure();
+      verifyAndSwitch(value, value === "privy" ? "privy" : "wallet", address, account.account_id);
+    } else if (address && canUsePrivy) {
       void openLinked(value, address);
     }
   }
 
+  // The account can predate its embedded wallet. Recheck the X owner and
+  // reload without a balance preview when there's no verified address yet.
+  async function resumeLinkedPrivy(owner: string) {
+    const sameViewer = captureViewer();
+    setPendingValue("privy");
+    setAccountSwitchVerifying(true);
+    try {
+      await verifyAccountSwitch(async signal => {
+        const target = await readSocialAccount({ getAccessToken: () => requirePrivyAccessToken(privy.getAccessToken), signal });
+        if (target.account?.account_id !== owner) throw new SwitchWalletChanged();
+      });
+      if (sameViewer()) switchTo("privy");
+      else settle();
+    } catch {
+      settle();
+      if (sameViewer()) reportSwitchFailure();
+    }
+  }
+
   /** A session this browser already holds: verify it before replacing the account scope. */
-  function verifyAndSwitch(value: RowValue, session: AccountSession, expected?: string) {
+  function verifyAndSwitch(value: RowValue, session: AccountSession, expected: string, accountId: string) {
     setPendingValue(value);
     const getAccessToken = session === "wallet" ? walletCookie : switchTokenSource(() => requirePrivyAccessToken(privy.getAccessToken));
     const sameViewer = captureViewer();
     const activate = wallet.activateVerified;
     const sessionIdentity = session === "wallet" ? "wallet" : privy.user?.id;
-    const candidate = activate && expected && sessionIdentity
-      ? { address: expected, sessionIdentity, client: warmup.take(expected, sessionIdentity) } : undefined;
+    if (!sessionIdentity || !activate) {
+      settle();
+      return reportSwitchFailure();
+    }
+    const candidate = { address: expected, sessionIdentity, client: warmup.take(expected, sessionIdentity) };
     const outgoing = active === "wallet" ? walletRead.data?.address : privyAddress;
-    if (candidate && outgoing && user && viewer.sessionIdentity && account?.wallets.some(row => row.address === outgoing)) {
+    if (outgoing && user && viewer.sessionIdentity && account?.wallets.some(row => row.address === outgoing)) {
       rememberWallet(client, candidate.client, user, viewer.sessionIdentity, outgoing);
     }
-    setAccountSwitchVerifying(true, candidate && viewer.sessionIdentity && account ? {
+    setAccountSwitchVerifying(true, viewer.sessionIdentity && account ? {
       ...previewWallet(client, user, candidate.sessionIdentity, candidate.address),
       source: client, sourceSession: viewer.sessionIdentity, sourceAccount: account.account_id,
       target: candidate.client, user,
@@ -355,24 +393,24 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     }
     const verified = verifyAccountSwitch((signal) => {
       const identity = verifyIdentity(signal);
-      return candidate ? stageWalletReads(client, candidate, getAccessToken, signal, identity) : identity.then(() => undefined);
+      return stageWalletReads(client, candidate, getAccessToken, signal, identity, accountId);
     });
     void verified.then(() => {
       if (!sameViewer()) {
-        candidate?.client.clear();
+        candidate.client.clear();
         return settle();
       }
-      if (!switchTo(session, activate && ((selection) => activate(selection, candidate)))) candidate?.client.clear();
+      if (!switchTo(session, (selection) => activate(selection, candidate))) candidate.client.clear();
     }).catch((cause: unknown) => {
-      candidate?.client.clear();
+      candidate.client.clear();
       settle();
       if (!sameViewer()) return;
-      if (candidate && user) client.removeQueries({ queryKey: queryKeys.me.walletPreview(user, candidate.sessionIdentity, candidate.address) });
+      if (user) client.removeQueries({ queryKey: queryKeys.me.walletPreview(user, candidate.sessionIdentity, candidate.address) });
       // Another tab may have replaced the wallet cookie before either GET.
       if (session === "wallet" && cause instanceof SwitchWalletChanged) void walletRead.refetch();
       if (session === "wallet" && cause instanceof PublicError && cause.httpStatus === 401) {
         wallet.refresh();
-        signIn("wallet");
+        reportSwitchFailure();
         return;
       }
       reportSwitchFailure();
@@ -389,7 +427,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     const sameViewer = captureViewer();
     const connected = await connectLinkedWallet(address, outside.find((row) => row.address === address)?.kind ?? null);
     // A withdrawal may have started during the connect popup: check again before the server replaces the cookie.
-    if (connected !== "ok" || reportWithdrawalBlock()) {
+    if (connected !== "ok" || !sameViewer() || reportWithdrawalBlock()) {
       settle();
       if (!sameViewer()) return;
       if (connected === "unavailable") {
@@ -415,7 +453,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     if (privyLoading || walletEndPending() || accountSwitchPending() || reportWithdrawalBlock()) {
       return;
     }
-    if (active === "wallet" && !privy.authenticated) {
+    if (active === "wallet" && !canUsePrivy) {
       closeMenu();
       void viewer.signOut?.().catch(() => notifyError(DISCONNECT_FAILED));
       return;
@@ -424,6 +462,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
       setWalletEnding(true);
       const ended = await endSession(wallet.end);
       setWalletEnding(false);
+      if (ended) rotateSession();
       if (!ended) notifyError(DISCONNECT_FAILED);
       else if (user && walletRead.data?.address) {
         client.removeQueries({ queryKey: queryKeys.me.walletPreview(user, "wallet", walletRead.data.address) });
@@ -444,7 +483,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   const choices = (
     <>
       <BlastMenuRadioGroup value={activeValue}>
-        {(privy.authenticated || active === "privy") && (
+        {(active === "privy" || canUsePrivy) && (
           <AccountRow value="privy" name={signInMethodName(privy.user)} address={privyAddress} {...rowProps} />
         )}
         {outside.map(({ address, kind, app }) => {
@@ -458,8 +497,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
           <AccountRow value={LIVE_WALLET} name={walletSessionName(null)} onDisconnect={disconnect} {...rowProps} />
         )}
       </BlastMenuRadioGroup>
-      <AccountActions active={active} home={home} pending={pending || ending} privyReady={privyAvailable && privy.ready}
-        privySignedIn={privy.authenticated} onSignIn={signIn} />
+      <LinkWalletMenuItem home={home ? walletStyles : undefined} pending={pending || ending || !account} onLink={linkWallet} />
     </>
   );
 
@@ -472,38 +510,6 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     >
       {choices}
     </BlastSubmenu>
-  );
-}
-
-function AccountActions({ active, home, pending, privyReady, privySignedIn, onSignIn }: Readonly<{
-  active: AccountSession;
-  home: boolean;
-  pending: boolean;
-  privyReady: boolean;
-  privySignedIn: boolean;
-  onSignIn: (session: AccountSession) => void;
-}>) {
-  const choice = home ? "mm-i" : clsx(styles.mitem, styles.accountChoice);
-  const addAccount = active === "wallet" && privyReady && !privySignedIn;
-  if (home) {
-    // Home's menu ends in one action under a hairline: add a Blast account to a wallet-only sign-in, else connect a wallet.
-    return (
-      <>
-        <BlastMenuSeparator className={walletStyles.actionRule} />
-        <BlastMenuItem className={clsx(choice, walletStyles.action)} closeOnClick={false} disabled={pending} onClick={() => onSignIn(addAccount ? "privy" : "wallet")}>
-          <PlusIcon /> {addAccount ? "Add Blast account" : "Connect wallet"}
-        </BlastMenuItem>
-      </>
-    );
-  }
-  return (
-    <>
-      {addAccount && (
-        <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("privy")}>Add Blast account</BlastMenuItem>
-      )}
-      {/* Offered beside "Add Blast account" too: connecting is also how a linked wallet this browser cannot name gets its app. */}
-      <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>Connect wallet</BlastMenuItem>
-    </>
   );
 }
 

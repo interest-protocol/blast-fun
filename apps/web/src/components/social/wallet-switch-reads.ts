@@ -5,6 +5,7 @@ import { makeQueryClient } from "#web/lib/query/client.ts";
 import { PublicError } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 
+import { listsWallet } from "./account-wallets";
 import { portfolioQuery, walletIdentityScope } from "./queries";
 import { readSocialAccount } from "./social-account-client";
 import type { SwitchCandidate } from "./WalletSession";
@@ -41,6 +42,7 @@ export async function stageWalletReads(
   getAccessToken: () => Promise<string | null>,
   signal: AbortSignal,
   identity: Promise<{ wallet: SocialWallet; verifiedAt: number }>,
+  accountId: string,
 ) {
   warmWalletSummary(current, { address, client, sessionIdentity }, getAccessToken);
   // fetchSocialAccount can create an account. Defer that path until after activation.
@@ -50,13 +52,12 @@ export async function stageWalletReads(
   const signer = sessionIdentity === "wallet" ? "wallet" : "privy";
   if (verified.wallet.address !== address || verified.wallet.signer !== signer) throw new SwitchWalletChanged();
   // On first use, the identity lookup itself may save the embedded wallet mapping.
-  const listed = (state: typeof first) => state.account?.wallets.some((wallet) => wallet.address === address);
+  const listed = (state: typeof first) => state.account && listsWallet(state.account.wallets, address);
   const state = sessionIdentity !== "wallet" && first.account && !listed(first) ? await read() : first;
   signal.throwIfAborted();
   if (state.status === "signed_out") throw new PublicError("Sign in again.", { httpStatus: 401 });
   if (state.status !== "ready") throw new Error("Account unavailable");
-  if (!state.account) return;
-  if (!listed(state)) throw new SwitchWalletChanged();
+  if (state.account?.account_id !== accountId || !listed(state)) throw new SwitchWalletChanged();
   client.setQueryData(queryKeys.me.account(sessionIdentity), state);
   const scope = walletIdentityScope({ sessionIdentity, callsign: state.account.callsign });
   client.setQueryData(queryKeys.me.walletIdentity(scope), verified.wallet, { updatedAt: verified.verifiedAt });

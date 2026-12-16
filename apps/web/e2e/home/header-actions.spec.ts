@@ -637,7 +637,6 @@ for (const frame of ["desktop", "phone"] as const) {
 }
 
 const token = `Bearer ${ALTERNATE_TOKEN}`;
-const alternateCallsign = "alt_trader";
 
 async function alternateBalances(route: Route) {
   const url = new URL(route.request().url());
@@ -661,11 +660,7 @@ for (const frame of ["desktop", "phone"] as const) {
       await page.route("**/api/social/me/portfolio?*", alternateBalances);
       const directAddress = wallet.address;
       const direct = viewerAccount();
-      const alternate = socialMeResponseSchema.parse({ account: {
-        ...direct, account_id: "00000000-0000-4000-8000-000000000022",
-        callsign: alternateCallsign, display_name: "Alternate account",
-        wallets: [{ ...direct.wallets[0], address: ALTERNATE_ADDRESS, kind: "embedded" }],
-      } });
+      const alternate = socialMeResponseSchema.parse({ account: direct });
       let holdAccount: Promise<void> | undefined;
       await page.route("**/api/social/me", async (route) => {
         await holdAccount;
@@ -688,7 +683,7 @@ for (const frame of ["desktop", "phone"] as const) {
         await walletTrigger.click();
       }
       async function verifySelection(target: "privy" | "wallet") {
-        const callsign = target === "privy" ? alternateCallsign : VIEWER.callsign;
+        const callsign = VIEWER.callsign;
         const address = target === "privy" ? ALTERNATE_ADDRESS : directAddress;
         await walletTrigger.and(page.locator(`[title="${address}"]`)).waitFor();
         if (target === "privy") {
@@ -823,16 +818,13 @@ for (const frame of ["desktop", "phone"] as const) {
 }
 
 // Run against the same stub and viewport before and after a switch change. Never use a real wallet.
-test("benchmark wallet switching on Home", { skip: process.env.E2E_WALLET_BENCH !== "1" }, async (t) => {
+test("benchmark wallet switching on Home", { skip: process.env.E2E_WALLET_BENCH !== "1" || process.env.E2E_HEADER_SIGN_IN !== "1" }, async (t) => {
   const { page, wallet } = await openHome(t, {
     frame: "desktop", path: "/", signedIn: true, reducedMotion: true,
     cookies: { "privy-session": "e2e", [ALTERNATE_COOKIE]: "1", blast_active_account: "wallet" },
   });
   const direct = viewerAccount();
-  const alternate = socialMeResponseSchema.parse({ account: {
-    ...direct, account_id: "00000000-0000-4000-8000-000000000022", callsign: alternateCallsign,
-    wallets: [{ ...direct.wallets[0], address: ALTERNATE_ADDRESS, kind: "embedded" }],
-  } });
+  const alternate = socialMeResponseSchema.parse({ account: direct });
   const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   const trigger = page.locator("button[data-header-wallet]:visible");
   await trigger.waitFor({ timeout: 60_000 });
@@ -894,3 +886,50 @@ test("benchmark wallet switching on Home", { skip: process.env.E2E_WALLET_BENCH 
   }
   assert.equal(wallet.requests().length, 0);
 });
+
+for (const frame of ["desktop", "phone"] as const) {
+  for (const selected of ["privy", "wallet"] as const) {
+    test(`${frame}: ${selected} excludes a foreign wallet login`, { skip: process.env.E2E_HEADER_SIGN_IN !== "1" }, async (t) => {
+      const { page, context, wallet } = await openHome(t, { frame, signedIn: true, reducedMotion: true,
+        cookies: { "privy-session": "e2e", [ALTERNATE_COOKIE]: "1", blast_active_account: "wallet" } });
+      await page.route("**/api/social/me/portfolio?*", alternateBalances);
+      const direct = viewerAccount();
+      await page.route("**/api/social/me", async route => {
+        if ((await route.request().allHeaders()).authorization !== token) return route.fallback();
+        await route.fulfill({ json: { account: { ...direct, account_id: "00000000-0000-4000-8000-000000000022",
+          callsign: "other_trader", wallets: direct.wallets.filter(row => row.kind === "embedded") } } });
+      });
+      await page.route("**/api/social/me/wallet?identity=1", async route => {
+        if ((await route.request().allHeaders()).authorization !== token) return route.fallback();
+        await route.fulfill({ json: { address: ALTERNATE_ADDRESS, signer: "privy", fee: "sponsored", coins: null, as_of_ms: Date.now() } });
+      });
+      await context.addCookies([{ name: "blast_active_account", value: selected, url: page.url() }]);
+      const checked = page.waitForResponse(async response => selected === "privy"
+        ? response.request().method() === "DELETE" && response.url().endsWith("/api/social/sign-in/session") && response.ok()
+        : new URL(response.url()).pathname === "/api/social/me" && (await response.request().allHeaders()).authorization === token,
+      { timeout: 45_000 });
+      await page.reload();
+      await checked;
+      if (selected === "privy") assert.equal((await context.cookies()).some(cookie => cookie.name === "__Host-blast_wallet"), false);
+      await page.locator("button[data-header-wallet]:visible").click({ timeout: 30_000 });
+      const rows = page.getByRole("menuitemradio");
+      await rows.first().waitFor();
+      assert.equal(await rows.count(), 1);
+      assert.equal(await rows.first().getAttribute("title"), selected === "privy" ? ALTERNATE_ADDRESS : VIEWER.address);
+      await page.getByRole("menuitem", { name: "Link a Sui wallet" }).click();
+      await page.getByRole("dialog").getByText("Link a Sui wallet", { exact: true }).waitFor();
+      const pick = page.getByRole("dialog").getByRole("button", { name: VIEWER.walletName });
+      await pick.waitFor({ timeout: 30_000 });
+      if (selected === "privy") {
+        await page.route("**/api/social/me/wallets/challenge", route => route.fulfill({
+          status: 409, json: { error: { code: "wallet_taken", message: "Already linked" } },
+        }));
+        const challenge = page.waitForRequest("**/api/social/me/wallets/challenge");
+        await pick.click();
+        assert.equal((await (await challenge).allHeaders()).authorization, token);
+        await page.getByText(/That wallet belongs to another Blast account/).first().waitFor();
+      }
+      assert.equal(wallet.requests().length, 0);
+    });
+  }
+}

@@ -174,7 +174,7 @@ test("production SocialSession publishes a new principal during a held then refu
   }
 });
 
-test("the shared client reads and acts as the chosen account while both sign-ins remain live", async () => {
+test("an expired secondary credential cannot take over the selected account", async () => {
   const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
   let getPrivyToken = true;
   Object.assign(globalThis, {
@@ -195,6 +195,7 @@ test("the shared client reads and acts as the chosen account while both sign-ins
   let viewer!: ReturnType<typeof useSocialViewer>;
   let current!: ReturnType<typeof useSocialAccount>;
   let walletExpired = false;
+  let revocations = 0;
 
   document.cookie = "__Host-blast_wallet_hint=1; Path=/; Secure";
   const reads: (string | null)[] = [];
@@ -204,6 +205,13 @@ test("the shared client reads and acts as the chosen account while both sign-ins
     }
     const token = new Headers(init?.headers).get("authorization");
     reads.push(token);
+    if (init?.method === "DELETE") {
+      assert.equal(token, null);
+      assert.equal(String(url), "/api/social/sign-in/session");
+      revocations++;
+      document.cookie = "__Host-blast_wallet_hint=; Max-Age=0; Path=/; Secure";
+      return Response.json({ signed_in: false });
+    }
     if (!token && walletExpired) {
       document.cookie = "__Host-blast_wallet_hint=; Max-Age=0; Path=/; Secure";
       return Response.json({ error: { code: "unauthorized" } }, { status: 401 });
@@ -243,8 +251,9 @@ test("the shared client reads and acts as the chosen account while both sign-ins
     await act(async () => current.refresh());
     await waitFor(() => !viewer.signedIn, "the selected Slush session to expire");
     await act(async () => {});
-    assert.ok(reads.every((token) => token === null), "Slush expiry does not select Privy");
+    assert.equal(reads.at(-1), null, "Slush expiry does not select Privy");
 
+    walletExpired = false;
     document.cookie = "__Host-blast_wallet_hint=1; Path=/; Secure";
     await act(async () => {
       assert.equal(rememberAccountSession("privy"), true);
@@ -252,7 +261,9 @@ test("the shared client reads and acts as the chosen account while both sign-ins
     });
     await waitFor(() => viewer.callsign === "privy_pilot", "the selected Privy account");
     assert.deepEqual((await socialRequestAuth(viewer.getAccessToken))?.headers, { authorization: "Bearer principal-A" });
-    assert.match(document.cookie, /__Host-blast_wallet_hint=1/);
+    await waitFor(() => !document.cookie.includes("__Host-blast_wallet_hint"), "foreign wallet cookie cleared");
+    assert.equal(revocations, 1);
+    assert.ok(!current.linkedSession);
     getPrivyToken = false;
     assert.equal(await socialRequestAuth(viewer.getAccessToken), null, "a missing Privy token cannot authenticate as Slush");
   } finally {
@@ -418,7 +429,7 @@ for (const scenario of ["match", "mismatch", "expired", "in flight", "cached", "
       if (scenario === "wallet") {
         await waitFor(() => account.status === "ready", "the selected wallet account");
         assert.deepEqual(account.account, networkAccount);
-        assert.deepEqual(reads, [""]);
+        assert.deepEqual(reads, ["", `Bearer ${privySeedDid}`]);
         assert.equal(client.getQueryData(queryKeys.me.account(privySeedDid)), undefined);
         return;
       }
@@ -662,7 +673,12 @@ async function withHandleSync(
   }
 }
 
-test("leaving an unlinked wallet session keeps the browser's X sign-in to another account and sends no sign-out", async () => {
+for (const [status, description] of [
+  [503, "a failed ownership lookup and repeated sign-out failures cannot resume X"],
+  [401, "a rejected inactive X session is logged out and cannot be refreshed into view"],
+  [200, "a selected Slush session signs out a foreign X account and never resumes it"],
+] as const) test(description, async () => {
+  const unavailable = status === 503;
   // X is signed in to account A; Slush runs account B in this tab. An unlink of B's Slush ended B's wallet session.
   const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
   let logouts = 0;
@@ -670,7 +686,7 @@ test("leaving an unlinked wallet session keeps the browser's X sign-in to anothe
     window: dom.window,
     document: dom.window.document,
     IS_REACT_ACT_ENVIRONMENT: true,
-    t013Privy: { ...privy, user: { id: "principal-A" }, logout: async () => { logouts += 1; } },
+    t013Privy: { ...privy, user: { id: "principal-A" }, logout: async () => { logouts += 1; if (unavailable) throw new Error("logout unavailable"); } },
   });
   const { rememberAccountSession, selectedAccountSession } = await import("./account-selection");
   const root = createRoot(document.getElementById("mount")!);
@@ -683,6 +699,11 @@ test("leaving an unlinked wallet session keeps the browser's X sign-in to anothe
     methods.push(`${init?.method ?? "GET"} ${String(url)}`);
     if (String(url).endsWith("x-handle")) return Response.json({ updated: false });
     const token = new Headers(init?.headers).get("authorization");
+    if (token && status !== 200) return new Response(null, { status });
+    if (init?.method === "DELETE") {
+      document.cookie = "__Host-blast_wallet_hint=; Max-Age=0; Path=/; Secure";
+      return Response.json({ signed_in: false });
+    }
     return Response.json({
       account: {
         account_id: token ? ACCOUNT_A : ACCOUNT_B,
@@ -707,12 +728,77 @@ test("leaving an unlinked wallet session keeps the browser's X sign-in to anothe
     assert.equal(rememberAccountSession("wallet"), true);
     await act(async () => root.render(<QueryProvider client={client}><SocialSession initialSelection="wallet"><Probe /></SocialSession></QueryProvider>));
     await waitFor(() => viewer.callsign === "slush_pilot", "the Slush account");
+    if (unavailable) {
+      await waitFor(() => methods.filter(method => method === "GET /api/social/me").length >= 2, "ownership lookup");
+      await act(async () => { await viewer.leaveWallet!(); });
+      assert.equal(selectedAccountSession(document.cookie), "wallet");
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await act(async () => { await assert.rejects(viewer.signOut!(), /logout unavailable/); });
+        assert.equal(selectedAccountSession(document.cookie), "wallet");
+        assert.equal(viewer.signedIn, false);
+      }
+      return;
+    }
+    await waitFor(() => logouts === 1, "foreign X logout");
     methods.length = 0;
     // jsdom does not navigate on reload; the choice it leaves behind is what the reloaded tab opens.
     await act(async () => { await viewer.leaveWallet!(); });
-    assert.equal(selectedAccountSession(document.cookie), "privy", "the tab reloads into the X account");
-    assert.equal(logouts, 0, "X stays signed in");
+    assert.equal(selectedAccountSession(document.cookie), "wallet", "the ended wallet stays selected so the tab cannot resume the other account");
+    assert.equal(logouts, 1);
     assert.deepEqual(methods.filter((call) => call.startsWith("DELETE")), [], "no wallet sign-out that could end another tab's wallet");
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    globalThis.fetch = original;
+    dom.window.close();
+    Reflect.deleteProperty(globalThis, "t013Privy");
+  }
+});
+
+test("a same-account session stays hidden through a failed lookup, recovers, and signs out both providers even on partial failure", async () => {
+  const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
+  let logouts = 0;
+  Object.assign(globalThis, {
+    window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true,
+    t013Privy: { ...privy, user: { id: "principal-A" }, logout: async () => { logouts += 1; } },
+  });
+  document.cookie = "__Host-blast_wallet_hint=1; Path=/; Secure";
+  const root = createRoot(document.getElementById("mount")!);
+  const client = new QueryClient();
+  const original = globalThis.fetch;
+  let checks = 0;
+  let deletes = 0;
+  let current!: ReturnType<typeof useSocialAccount>;
+  let viewer!: ReturnType<typeof useSocialViewer>;
+  function Probe() {
+    current = useSocialAccount();
+    viewer = useSocialViewer();
+    return null;
+  }
+  globalThis.fetch = async (url, init) => {
+    if (init?.method === "DELETE") {
+      deletes++;
+      return new Response(null, { status: 503 });
+    }
+    if (String(url).endsWith("x-handle")) return Response.json({ updated: false });
+    if (!new Headers(init?.headers).has("authorization") && ++checks === 1) return new Response(null, { status: 503 });
+    return Response.json({ account: {
+      account_id: ACCOUNT_A, kind: "new", callsign: "same_pilot", display_name: null, avatar_url: null,
+      x_handle: null, verified: false, onboarding: { shown: true, completed: true },
+      privacy: "public", sharing_since_ms: null, wallets: [],
+    } });
+  };
+  try {
+    await act(async () => root.render(<QueryProvider client={client}><SocialSession><Probe /></SocialSession></QueryProvider>));
+    await waitFor(() => checks === 1, "the failed ownership check");
+    assert.ok(!current.linkedSession);
+    await waitFor(() => current.linkedSession, "the recovered same-owner pair");
+    assert.equal(checks, 2);
+    assert.equal(logouts, 0);
+    await act(async () => { await assert.rejects(viewer.signOut!(), /wallet session did not end/); });
+    assert.equal(deletes, 1);
+    assert.equal(logouts, 1);
+    assert.ok(document.cookie.includes("blast_active_account=privy"), "the failed wallet logout cannot activate the wallet");
   } finally {
     await act(async () => root.unmount());
     client.clear();

@@ -301,7 +301,7 @@ test("a linked outside wallet this browser cannot name is never asked of Slush; 
   nightly.change([], [new ReadonlyWalletAccount({ address, chains, features, publicKey })]);
 
   assert.equal(externalWalletApp(address), null);
-  await assert.rejects(suiSigningAccount(address, "external"), /Choose Connect wallet/);
+  await assert.rejects(suiSigningAccount(address, "external"), /sign in with the wallet for this address/);
   assert.equal(slush.connects(), 0);
   assert.equal(nightly.connects(), 0);
 

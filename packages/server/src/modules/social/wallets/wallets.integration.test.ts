@@ -746,7 +746,7 @@ test("an X account unlinking its only listed wallet keeps the account and its X 
   }));
 
 test("opening a wallet refuses unlisted, embedded and other accounts' wallets, wallet-session callers and other sites", { skip }, () =>
-  withDatabase(async ({ admin, routes }) => {
+  withDatabase(async ({ admin, routes, web }) => {
     const mine = wallet("5b1");
     const theirs = wallet("5b2");
     const embedded = wallet("5b3");
@@ -772,6 +772,12 @@ test("opening a wallet refuses unlisted, embedded and other accounts' wallets, w
     await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($1, $2, 'external', now())", [other, KAI.id]);
     await refusal(await routes.session.POST(...switchRequest(other, { cookie: `${SOCIAL_WALLET_SESSION_COOKIE}=${walletToken}` })), 400, "invalid_request");
     assert.equal((await admin.query("SELECT 1 FROM social_wallet_sessions WHERE wallet_address = $1", [other])).rowCount, 0);
+    const previous = { ...bearer, cookie: `${SOCIAL_WALLET_SESSION_COOKIE}=${walletToken}` };
+    await refusal(await routes.session.POST(...switchRequest(theirs, previous)), 409, "wallet_unlink_changed");
+    assert.equal((await liveWalletSession(web, walletToken, new Date()))?.address, mine);
+    const next = sessionToken(await routes.session.POST(...switchRequest(other, previous)));
+    assert.equal(await liveWalletSession(web, walletToken, new Date()), null);
+    assert.equal((await liveWalletSession(web, next, new Date()))?.address, other);
   }));
 
 test("a wallet session whose wallet left the account while it waited on the lock cannot change the account's wallets", { skip }, () =>

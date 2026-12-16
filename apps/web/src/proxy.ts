@@ -1,3 +1,4 @@
+import { staleSession, usesBrowserSession } from "#web/lib/browser-session.ts";
 import { referralCallsign, REFERRAL_COOKIE, REFERRAL_MAX_AGE } from "@blast/core/modules/social/referrals/contracts.ts";
 import { NextResponse, userAgent, type NextRequest, type ProxyConfig } from "next/server";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
@@ -146,6 +147,10 @@ function blastProxy(request: NextRequest) {
       new NextResponse(refusal.body, { status: refusal.status, headers: refusal.headers }),
       randomNonce(),
     );
+  }
+  if (usesBrowserSession(request.nextUrl.pathname) && staleSession(request.headers, request.method)) {
+    const refusal = publicErrorResponse("unauthorized", "Session changed. Reload Blast.", 401, { headers: { "Cache-Control": "private, no-store" } });
+    return applyBrowserSecurity(new NextResponse(refusal.body, { status: 401, headers: refusal.headers }), randomNonce());
   }
   const response = routeRequest(request, randomNonce());
   const cookie = gate.kind === "page" ? pageGateCookie(request, { gate: webConfig().gate }) : null;

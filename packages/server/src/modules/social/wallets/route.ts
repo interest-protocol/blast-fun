@@ -29,6 +29,7 @@ import { SOCIAL_WALLET_SESSION_TTL_MS } from "@blast/core/modules/social/contrac
 import {
   createWalletSession,
   createWalletSessionToken,
+  readWalletSessionToken,
   walletSessionCookies,
 } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -208,7 +209,7 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
               recordMetric("social.wallet_sign_in", { step: "switch", outcome: "not_linked" });
               throw new SocialRouteError("wallet_unlink_changed");
             }
-            return createWalletSession(social, { token, address, challengeId: randomUUID(), now: new Date() });
+            return createWalletSession(social, { token, previousToken: readWalletSessionToken(context.request), address, challengeId: randomUUID(), now: new Date() });
           }, { label: "social.wallet_switch" });
           recordMetric("social.wallet_sign_in", { step: "switch", outcome: "created" });
           const answer: SocialWalletSwitched = { expires_at_ms: session.expiresAt.getTime() };

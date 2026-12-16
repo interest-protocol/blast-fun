@@ -1059,6 +1059,8 @@
     grid-template-columns: var(--rail) minmax(0, 1fr) 0px;
   }
   .shell.shell[data-home-header] .main { padding: 0; }
+  /* Reserve the same gutters as the header while the wallet switch remounts Home. */
+  .shell :global([data-desktop-home] .gut) { padding-inline: var(--home-gutter-left) var(--home-gutter-right); }
   .shell > .deskHeader > :global(.bar) {
     margin-inline-start: calc(-1 * var(--lead));
   }

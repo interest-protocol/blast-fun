@@ -115,11 +115,12 @@ test("the real SocialSession mount is default-off and consumes its one settled a
     current = useSocialAccount();
     return <span>{current.status}</span>;
   }
+  let selectedWallet = false;
   async function render() {
     await act(async () => {
       root.render(
         <QueryProvider client={client}>
-          <SocialSession>
+          <SocialSession key={String(selectedWallet)} initialSelection={selectedWallet ? "wallet" : null}>
             <Probe />
           </SocialSession>
         </QueryProvider>,
@@ -197,6 +198,14 @@ test("the real SocialSession mount is default-off and consumes its one settled a
     readyAccount = null;
     const beforeWalletReads = reads;
     privy.authenticated = false;
+    await render();
+    await nextTask();
+    assert.equal(current.status, "signed_out", "ending X cannot silently switch activity to a wallet cookie");
+    assert.equal(reads, beforeWalletReads);
+    assert.equal(requests.length, 1);
+    // A separate explicit wallet sign-in opens a new document.
+    selectedWallet = true;
+    document.cookie = "blast_active_account=wallet; Path=/; Secure";
     await render();
     await waitFor(() => reads > beforeWalletReads, "wallet's canonical account lookup", 3_000);
     await settle("00000000-0000-4000-8000-000000000003");
