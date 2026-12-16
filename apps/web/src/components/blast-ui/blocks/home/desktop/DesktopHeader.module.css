@@ -104,6 +104,7 @@
 }
 .pending > :last-child { background: transparent; min-inline-size: 0; }
 [data-blast-ui] .panel.panel:global(.am) {
+  --layer-fill: var(--glass-ground-tint-94);
   inline-size: min(20rem, 100vw - 2rem);
   padding: .5rem;
   max-block-size: calc(100dvh - 4.5rem);
@@ -114,7 +115,7 @@
   --control-pad-start: .75rem;
   --control-pad-end: .75rem;
   --control-gap: .75rem;
-  font-size: .875rem;
+  font-size: .9375rem;
   color: var(--ink);
 }
 .wallets [data-ui-label] > :first-child { flex: none; }

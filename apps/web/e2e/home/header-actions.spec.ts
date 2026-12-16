@@ -168,10 +168,6 @@ const signIn = '[data-header-sign-in]:visible';
 const account = 'button[data-header-profile]:visible';
 const profilePhoto = (page: Page) => page.locator(`[data-header-profile]:visible img[src="${HEADER_AVATAR}"]`).first();
 
-async function expandWallets(page: Page) {
-  await page.getByRole("menuitem", { name: /^Wallets/, expanded: false }).click();
-}
-
 async function escapeTo(page: Page, opener: Locator) {
   await page.keyboard.press("Escape");
   await opener.and(page.locator(":focus-visible")).waitFor();
@@ -423,16 +419,13 @@ test("Home: keyboard menus restore focus and a long wallet label stays in its sl
   assert.equal(await wallet.and(page.locator(account)).count(), 1);
   await wallet.press("Enter");
   const menu = page.getByRole("menu", { name: "Account", exact: true });
-  const disclosure = menu.getByRole("menuitem", { name: /^Wallets/ });
-  await disclosure.and(page.locator(":focus")).waitFor();
-  assert.equal(await menu.getByRole("menuitemradio").count(), 0);
-  await disclosure.press("Enter");
-  await menu.getByRole("menuitemradio", { checked: true }).waitFor();
+  await menu.getByRole("menuitemradio", { checked: true }).and(page.locator(":focus")).waitFor();
+  assert.equal(await menu.getByRole("menuitem", { name: /^Wallets/ }).count(), 0);
   await page.keyboard.press("ArrowDown");
-  await menu.getByRole("menuitemradio").first().and(page.locator(":focus")).waitFor();
+  await menu.getByRole("menuitem", { name: /^Copy .* address/ }).and(page.locator(":focus")).waitFor();
   await escapeTo(page, wallet);
   await wallet.locator("[data-ui-leading]").click();
-  await menu.getByRole("menuitem", { name: /^Wallets/, expanded: false }).waitFor();
+  await menu.getByRole("menuitemradio", { checked: true }).waitFor();
   await escapeTo(page, wallet);
 
   const label = wallet.locator("[data-ui-label] > span").first();
@@ -699,7 +692,6 @@ for (const frame of ["desktop", "phone"] as const) {
       async function openChoices() {
         await walletTrigger.waitFor({ timeout: 30_000 });
         await walletTrigger.click();
-        if (frame === "desktop") await expandWallets(page);
       }
       async function verifySelection(target: "privy" | "wallet") {
         const callsign = VIEWER.callsign;
@@ -871,7 +863,6 @@ test("benchmark wallet switching on Home", { skip: process.env.E2E_WALLET_BENCH 
   });
   for (let i = 0; i < 10; i++) {
     await trigger.click();
-    await expandWallets(page);
     const address = i % 2 ? wallet.address : ALTERNATE_ADDRESS;
     const row = page.getByRole("menuitemradio").and(page.locator(`[title="${address}"]`));
     await row.waitFor();
@@ -933,7 +924,6 @@ for (const frame of ["desktop", "phone"] as const) {
       await checked;
       if (selected === "privy") assert.equal((await context.cookies()).some(cookie => cookie.name === "__Host-blast_wallet"), false);
       await page.locator("button[data-header-wallet]:visible").click({ timeout: 30_000 });
-      if (frame === "desktop") await expandWallets(page);
       const rows = page.getByRole("menuitemradio");
       await rows.first().waitFor();
       assert.equal(await rows.count(), 1);
@@ -967,10 +957,6 @@ for (const frame of ["desktop", "phone"] as const) {
     await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
     const trigger = page.locator("button[data-header-wallet]:visible");
     await trigger.click({ timeout: 30_000 });
-    if (frame === "desktop") {
-      await page.getByRole("menuitem", { name: /^Wallets \(2\)/ }).waitFor();
-      await expandWallets(page);
-    }
     const menu = page.getByRole("menu", { name: frame === "desktop" ? "Account" : "Wallets" });
     await assertMenuIdentity(menu, owner.callsign);
     assert.doesNotMatch(await menu.innerText(), /fixture_x/);
@@ -991,5 +977,48 @@ for (const frame of ["desktop", "phone"] as const) {
     await page.getByText(/Could not switch wallets/).first().waitFor();
     await trigger.and(page.locator(`[title="${wallet.address}"]`)).waitFor();
     assert.equal(wallet.requests().length, 0);
+  });
+}
+
+for (const count of [3, 4]) {
+  test(`desktop: account menu with ${count} wallets`, { skip: process.env.E2E_HEADER_SIGN_IN !== "1" }, async (t) => {
+    const { page } = await openHome(t, {
+      frame: "desktop", signedIn: true, reducedMotion: true,
+      cookies: { "privy-session": "e2e", [ALTERNATE_COOKIE]: "1", blast_active_account: "wallet" },
+    });
+    const owner = viewerAccount();
+    const extra = ["c", "d"].slice(0, count - 2).map(digit => ({
+      address: "0x" + digit.repeat(64), kind: "slush", linked_at_ms: Date.now(),
+    }));
+    await page.route("**/api/social/me", route => route.fulfill({ json: {
+      account: { ...owner, wallets: [...owner.wallets, ...extra] },
+    } }));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const button = page.locator("button[data-header-wallet]:visible");
+    await button.press("Enter", { timeout: 30_000 });
+    const menu = page.getByRole("menu", { name: "Account" });
+    const disclosure = menu.getByRole("menuitem", { name: /^Wallets/ });
+    const rows = menu.getByRole("menuitemradio");
+    if (count === 4) {
+      await disclosure.and(page.locator(":focus")).waitFor();
+      assert.equal(await rows.count(), 0);
+      assert.doesNotMatch(await disclosure.innerText(), /\(4\)/);
+      await disclosure.press("Enter");
+    } else {
+      await menu.getByRole("menuitemradio", { checked: true }).and(page.locator(":focus")).waitFor();
+      assert.equal(await disclosure.count(), 0);
+    }
+    await rows.nth(count - 1).waitFor();
+    assert.equal(await rows.count(), count);
+    const last = await rows.last().boundingBox();
+    const link = await menu.getByRole("menuitem", { name: "Link a Sui wallet" }).boundingBox();
+    assert.ok(last && link && Math.abs(link.y - last.y - last.height) <= 1, "Link sits directly below the last wallet");
+    assert.ok(last.height >= 44 && link.height >= 44, "the compact rows keep full touch targets");
+    if (count === 4) {
+      await disclosure.press("Enter");
+      await rows.first().waitFor({ state: "hidden" });
+    }
+    await menu.getByRole("menuitem", { name: "Profile" }).waitFor();
+    await escapeTo(page, button);
   });
 }

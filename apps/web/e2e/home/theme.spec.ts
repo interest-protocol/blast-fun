@@ -232,8 +232,8 @@ for (const theme of ["dark", "light"] as const) {
     await page.getByRole("button", { name: /^Account, active wallet:/ }).click();
     const menu = page.getByRole("menu", { name: "Account" });
     await menu.waitFor();
-    await page.keyboard.press("ArrowDown");
-    const item = menu.locator(":focus");
+    await page.keyboard.press("Home");
+    const item = menu.getByRole("menuitemradio").first().and(page.locator(":focus"));
     const focused = await rowOnSurface(item);
     assert.ok(focused, "a row inside the glass menu has focus");
     assert.match(focused.backdrop, /blur/);

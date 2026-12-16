@@ -1078,9 +1078,9 @@ test("desktop: the account menu only holds account actions and feedback opens fr
   const menu = home.page.getByRole("menu", { name: "Account" });
   await menu.waitFor();
   assert.match(await menu.getByRole("menuitem", { name: "Profile" }).getAttribute("href") ?? "", /^\/@/);
-  const [first, ...rest] = await menu.getByRole("menuitem").allInnerTexts();
-  assert.match(first ?? "", /^Wallets/);
-  assert.deepEqual(rest, ["Profile", "Quick Buy Settings", "Log out"]);
+  await menu.getByRole("menuitemradio", { checked: true }).waitFor();
+  const actions = await menu.getByRole("menuitem").allInnerTexts();
+  assert.deepEqual(actions.filter(Boolean), ["Link a Sui wallet", "Profile", "Quick Buy Settings", "Log out"]);
   assert.equal(await menu.getByRole("menuitem", { name: "Vesting" }).count(), 0);
   assert.equal(await home.page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Your profile" }).count(), 0);
   await home.page.keyboard.press("Escape");
