@@ -280,7 +280,9 @@ function useTradeHistory(trades: ReturnType<typeof useIndexedPoolTradeView>) {
   const pages = history.data?.pages;
   const older = useMemo(() => pages?.flatMap(page => page.rows) ?? [], [pages]);
   const scanned = pages?.reduce((sum, page) => sum + page.scanned, 0) ?? 0;
-  return { history, onReading, scanned, view: window ? mergeViews({ rows: recent.rows, quotes: new Map([...window.quotes ?? [], ...recent.quotes ?? []]) },
+  const anchor = window?.rows[0]?.position;
+  const rows = reading && anchor ? recent.rows.filter(row => compareEventCursors(row.position, anchor) > 0) : recent.rows;
+  return { history, onReading, scanned, view: window ? mergeViews({ rows, quotes: new Map([...window.quotes ?? [], ...recent.quotes ?? []]) },
     [...older, ...window.rows]) : recent };
 }
 

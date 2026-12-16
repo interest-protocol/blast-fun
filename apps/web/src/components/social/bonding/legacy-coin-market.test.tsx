@@ -256,15 +256,18 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   };
   const provenance = { network: "mainnet", deployment_fingerprint: null, checkpoint: 28, timestamp_ms: 1790338175000, observed_ms: 1790338175000, lag_ms: 0 };
   // Even when 60 small trades occupy the head and most of the next page, fill 25 visible rows.
+  const wallet = (id: number) => "0x" + id.toString(16).padStart(64, "0");
   const history = Array.from({ length: 86 }, (_, i) => ({
-    ...swap, volume_usd: i < 60 ? "0.12" : "12", cursor: "28:" + (86 - i) + ":0:0",
+    ...swap, trader: wallet(86 - i), volume_usd: i < 60 ? "0.12" : "12", cursor: "28:" + (86 - i) + ":0:0",
   }));
   let paging = false;
+  const boundaries: string[] = [];
   let reply = Response.json({ trades: [], provenance });
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), window.location.origin);
     if (paging && url.pathname.endsWith("/trades")) {
       const cursor = url.searchParams.get("before");
+      if (cursor) boundaries.push(cursor);
       const start = cursor ? history.findIndex(row => row.cursor === cursor) + 1 : 0;
       assert.ok(!cursor || start > 0);
       return Response.json({ trades: history.slice(start, start + Number(url.searchParams.get("limit"))), provenance });
@@ -346,24 +349,41 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   panel.scrollTop = 300;
   await act(async () => { panel.dispatchEvent(new window.Event("scroll")); });
   const missed = Array.from({ length: 30 }, (_, i) => ({
-    ...swap, volume_usd: "12", cursor: "28:" + (116 - i) + ":0:0",
+    ...swap, trader: wallet(116 - i), volume_usd: "12", cursor: "28:" + (116 - i) + ":0:0",
   }));
   const refreshHead = () => act(async () => { await client.invalidateQueries({ queryKey: ["indexed-pool-trades"] }); });
-  history.unshift(missed[0]!, ...missed.slice(11));
+  history.unshift(missed[0]!, ...missed.slice(10, 26), ...missed.slice(27));
   await refreshHead();
   const latest = await waitFor(() => [...container.querySelectorAll("button")].find(button =>
     button.textContent?.includes("20 new trades")), "retain the reading position");
   assert.equal(count(), 26);
   await act(async () => { latest.click(); });
   await waitFor(() => count() === 46, "page across the disconnected window");
-  // The restored head still has cursor 116. Read below it again for the missing ten.
-  history.splice(1, 0, ...missed.slice(1, 11));
+  // Same newest cursor. Nine late swaps appear in the new head, but swap
+  // 90 is outside its 20 rows and requires a fresh read below cursor 116.
+  const identities = () => [...panel.querySelectorAll('ol[aria-label="Recent trades"] li')]
+    .map(row => row.textContent?.match(/Wallet ending ([0-9a-f]{4})/)?.[1]);
+  const expected = () => history.filter(row => row.volume_usd === "12").map(row => row.trader.slice(-4));
+  const loaded = expected();
+  assert.deepEqual(identities(), loaded);
+  const reads = () => boundaries.filter(cursor => cursor === missed[0]!.cursor).length;
+  const priorReads = reads();
+  assert.ok(priorReads);
+  panel.scrollTop = 300;
+  await act(async () => { panel.dispatchEvent(new window.Event("scroll")); });
+  history.splice(0, 20, ...missed);
   await refreshHead();
+  await waitFor(() => container.querySelector('[aria-label="Chart trades"]')?.textContent?.includes(missed[1]!.cursor), "chart receives late swaps");
+  assert.deepEqual(identities(), loaded);
+  panel.scrollTop = 0;
+  await act(async () => { panel.dispatchEvent(new window.Event("scroll")); });
+  await waitFor(() => reads() > priorReads, "reread the same cursor after recovery");
   await waitFor(() => count() === 50, "fill the gap after a disconnected window");
   const lastPage = [...container.querySelectorAll("button")].find(button => button.textContent === "Show more");
   assert.ok(lastPage);
   await act(async () => { lastPage.click(); });
   await waitFor(() => count() === 56, "all trades after reconnect");
+  assert.deepEqual(identities(), expected());
 });
 
 test("the SUI page renders its chart, trades from both pools priced in USDC, and the swap", async (t) => {
