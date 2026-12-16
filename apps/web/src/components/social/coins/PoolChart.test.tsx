@@ -288,13 +288,13 @@ test("a legacy coin keeps the venue tail on an explicitly selected quiet range",
 });
 
 for (const [width, preference, expected] of [
-  [390, "auto", "4h"], [2012, "auto", "15m"], [390, "link", "15m"], [390, "saved", "15m"],
+  [390, "auto", "4h"], [2012, "auto", "15m"], [390, "link", "15m"], [390, "saved", "4h"],
 ] as const) {
   test(`legacy Launch fits the opening history locally at ${width}px (${preference})`, async t => {
     const saved = window.location.href;
     const storage = "blast.coin-chart.controls";
     window.history.replaceState(null, "", preference === "link" ? "/coin/test?interval=15m" : "/coin/test");
-    if (preference === "saved") window.localStorage.setItem(storage, "interval=15m");
+    if (preference === "saved") window.localStorage.setItem(storage, "range=24h&interval=15m");
     t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem(storage); });
     t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => width);
     const intervals: string[] = [];

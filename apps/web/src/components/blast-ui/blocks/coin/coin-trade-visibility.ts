@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useRef } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, type RefObject } from "react";
 
 /** A retained coin-page trade panel may be mounted while its mobile sheet is closed. */
 export const CoinTradeVisibility = createContext(true);
@@ -9,12 +9,13 @@ export type TradeSideRequest = Readonly<{ side: "buy" | "sell" }>;
 export const CoinTradeRequest = createContext<TradeSideRequest | null>(null);
 
 /** Apply a dock press once, even when the form mounts late. Manual changes then belong to the trader. */
-export function useTradeSideRequest(select: (side: TradeSideRequest["side"]) => void) {
+export function useTradeSideRequest(select: ((side: TradeSideRequest["side"]) => void) | null, retained?: RefObject<TradeSideRequest | null>) {
   const request = useContext(CoinTradeRequest);
-  const applied = useRef<TradeSideRequest | null>(null);
+  const local = useRef<TradeSideRequest | null>(null);
+  const applied = retained ?? local;
   useLayoutEffect(() => {
-    if (!request || applied.current === request) return;
+    if (!select || !request || applied.current === request) return;
     applied.current = request;
     select(request.side);
-  }, [request, select]);
+  }, [applied, request, select]);
 }

@@ -57,6 +57,7 @@ import { KnowCheckIcon, StarIcon, SwapIcon } from "./CoinPickerIcons";
 import { qrMatrix } from "#web/lib/qr.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
+import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
 import { useCommitKit } from "../feed-ui/shell-bridge";
 import { CommitReceipt } from "../commit/CommitReceipt";
@@ -245,7 +246,21 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
     if (side === "out" && coin.presale?.inPresale) go({ kind: "trade", key: next.pair.in, out: coin.key }, { ...nextTrade, field: EMPTY_TRADE_AMOUNT });
     else back(nextTrade);
   };
-  return { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus };
+  // Picker navigation unmounts the swap. Consume a dock press once across that whole trip.
+  const applied = useRef<TradeSideRequest | null>(null);
+  const restore = (side: TradeSideRequest["side"]) => {
+    const initial = initialTrade(props.first);
+    if (!props.inline || !initial.focus) return;
+    const { pair, focus } = initial;
+    const reverse = (pair.in === focus) !== (side === "sell");
+    setTrade({ ...initial, pair: reverse ? { in: pair.out, out: pair.in } : pair, field: EMPTY_TRADE_AMOUNT });
+    if (canBack) {
+      setStack(current => current.slice(0, 1));
+      setReturnFocus(null);
+      props.onScreen?.(props.first);
+    }
+  };
+  return { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock: { applied, restore } };
 }
 
 function opensPurchase(props: Pick<CoinSheetProps, "first" | "wallet" | "extraCoins">): boolean {
@@ -306,7 +321,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const browser = (mode: string) => ({ state: browsers[mode] ?? EMPTY_COIN_BROWSER, onState: (state: CoinBrowserState) => setBrowsers(current => ({ ...current, [mode]: state })) });
   const hidden = useShellPrefs().amountsHidden;
   const { hasOther } = useAccountWallets();
-  const { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus } = useCoinSteps(props, opensPurchase(props));
+  const { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock } = useCoinSteps(props, opensPurchase(props));
   const extraCoins = props.extraCoins ?? [];
   const [purchaseDrafts, setPurchaseDrafts] = useState<Readonly<Record<string, CommitDraft>>>({});
   const savePurchaseDraft = useCallback((draft: CommitDraft) => {
@@ -352,6 +367,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const shown = availableCoinScreen(screen, [...coins, ...picked, ...extraCoins]);
   const selected = tradeView(trade, [...coins, ...extraCoins, ...picked], coinOf);
   const { inCoin, outCoin, purchasePending, onPendingChange } = useTradeCoins(selected.inCoin, selected.outCoin, props.open && screen.kind === "trade");
+  useTradeSideRequest(canBack && !purchasePending ? dock.restore : null, dock.applied);
   const { field } = selected;
   const withdrawPicker = (): ReactNode => {
     const list = coins.filter((coin) => !balanceKnown || coin.atoms > ZERO_ATOMS || coinPriority(coin.coinType) < PREFERRED_COINS.length);
@@ -493,6 +509,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
         <SwapForm
           active={props.open}
           persistent={props.inline}
+          dock={props.inline ? dock : undefined}
           detail={trade.detail}
           field={field}
           focus={trade.focus}

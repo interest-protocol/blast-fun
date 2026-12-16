@@ -300,6 +300,29 @@ test("a mobile Sell request selects the graduated coin once and never overrides 
   assert.equal(side("Sell")?.getAttribute("aria-checked"), "true");
 });
 
+test("a new dock press restores the page coin after a manual replacement or a closed picker", async t => {
+  const { render } = await mount(t, { inline: "graduated" });
+  const panel = document.querySelector("[data-inline-trade]")!;
+  const pick = (side: string) => panel.querySelector<HTMLButtonElement>(`[data-coin-pick="${side}"]`)!;
+  await waitFor(() => pick("out"), "inline swap");
+  const buy = { side: "buy" } as const;
+  await render(buy);
+  await act(async () => pick("out").click());
+  const sui = [...panel.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent.includes("SUI") && !button.textContent.includes("USDC"));
+  assert.ok(sui);
+  await act(async () => sui.click());
+  await render(buy);
+  assert.match(pick("out").textContent, /SUI/, "manual choice lasts through the current sheet");
+  await render(null);
+  await render({ side: "sell" });
+  assert.match(pick("in").textContent, /GRAD/);
+  assert.match(pick("out").textContent, /USDC/);
+  await act(async () => pick("in").click());
+  await render(null);
+  await render({ side: "buy" });
+  assert.match(pick("out").textContent, /GRAD/);
+});
+
 test("a graduated page uses the shared swap with both coin pickers, Buy and Sell, and independent shell actions", async (t) => {
   const { click } = await mount(t, { inline: "graduated" });
   const panel = document.querySelector("[data-inline-trade]")!;

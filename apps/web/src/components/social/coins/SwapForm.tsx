@@ -1,5 +1,5 @@
 "use client";
-import { useTradeSideRequest } from "./coin-trade-visibility.ts";
+import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { CoinQuote } from "#web/components/blast-ui/blocks/coin/CoinQuote.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
@@ -334,11 +334,13 @@ export function useSwapFormControls({
   hidden,
   focusAmount = true,
   persistent = false,
+  dock,
   draftSurface,
   slippageBps,
 }: Readonly<{
   active: boolean;
   persistent?: boolean;
+  dock?: Readonly<{ applied: RefObject<TradeSideRequest | null>; restore: (side: TradeSideRequest["side"]) => void }>;
   inCoin: WalletCoinView;
   outCoin: WalletCoinView;
   field: TradeAmount;
@@ -439,12 +441,12 @@ export function useSwapFormControls({
 
   useTradeSideRequest(side => {
     const { direction } = swapDirection(inCoin, outCoin, focus, persistent);
-    if (direction && direction !== side && !locked) {
-      setFailure(null);
-      setFee(null);
-      onFlip(flippedField(null, outCoin.decimals));
-    }
-  });
+    if (locked || direction === side || !persistent) return;
+    setFailure(null);
+    setFee(null);
+    if (direction) onFlip(flippedField(null, outCoin.decimals));
+    else dock?.restore(side);
+  }, dock?.applied);
 
   const flip = () => {
     const out = quote !== null && quote.out_coin === outCoin.coinType && quote.amount_out !== null ? BigInt(quote.amount_out) : null;
