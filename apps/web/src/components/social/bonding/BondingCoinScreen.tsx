@@ -1455,7 +1455,7 @@ function TradingActivity({ page, coinType, slots, slot, anchored }: Readonly<{
   slot: (name: keyof TerminalSlots) => ReactNode;
   anchored: boolean;
 }>) {
-  return <CoinTradingActivity coin key={page.launchId}
+  return <CoinTradingActivity coin key={page.launchId} visitKey={anchored ? null : "coin-activity:" + page.launchId}
     holders={slot("holders")}
     holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} open={open}>{holders}</CoinVesting> : undefined}
     vestings={coinType ? <CoinVesting coinType={coinType} /> : null}

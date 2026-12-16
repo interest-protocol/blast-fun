@@ -124,7 +124,7 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
     const url = new URL(window.location.href);
     for (const [key, value] of new URLSearchParams(chartSearch(next))) url.searchParams.set(key, value);
     // The chart controls change the URL within the same coin entry.
-    window.history.replaceState(listOriginHistoryState(), "", url);
+    window.history.replaceState({ ...listOriginHistoryState(), blastListContent: window.history.state?.blastListContent }, "", url);
     return next;
   }
   // Legacy pools restore one fixed interval. Native Launch adapts its saved starting point.

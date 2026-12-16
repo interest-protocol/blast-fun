@@ -330,7 +330,7 @@ export function saveListContent<T>(identity: string, value: T): void {
 }
 
 export function useListContent<T>(
-  identity: string,
+  identity: string | null,
   value: T,
   restore: (value: T) => void,
   { restoreOnMount = false } = {},
@@ -338,6 +338,7 @@ export function useListContent<T>(
   const current = useRef({ value, restore });
   useLayoutEffect(() => { current.current = { value, restore }; });
   useLayoutEffect(() => {
+    if (identity === null) return;
     const capture = () => {
       saveListContent(identity, current.current.value);
     };
