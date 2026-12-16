@@ -350,6 +350,19 @@ function usePendingSwap(active: boolean, pending: PendingSwap | null, settled: (
   }, [active, pending]);
 }
 
+function useConfirmedReset(successful: boolean, active: boolean, docked: boolean, clearDraft: () => void) {
+  const reset = useEffectEvent(clearDraft);
+  useEffect(() => {
+    if (!successful) return;
+    if (!active) {
+      if (docked) reset();
+      return;
+    }
+    const timer = setTimeout(() => reset(), SWAP_SUCCESS_MS);
+    return () => clearTimeout(timer);
+  }, [successful, active, docked]);
+}
+
 export function useSwapFormControls({
   active,
   inCoin: selectedCoin,
@@ -439,17 +452,7 @@ export function useSwapFormControls({
     refreshBalance(outCoin.coinType);
     if (status === "failed") setFailure({ key: null, message: "Swap failed on Sui. No swap was made." });
   });
-  const reset = useEffectEvent(clearDraft);
-  const docked = dock !== undefined;
-  useEffect(() => {
-    if (!successful) return;
-    if (!active) {
-      if (docked) reset();
-      return;
-    }
-    const timer = setTimeout(() => reset(), SWAP_SUCCESS_MS);
-    return () => clearTimeout(timer);
-  }, [successful, active, docked]);
+  useConfirmedReset(successful, active, dock !== undefined, clearDraft);
 
   useEffect(() => {
     if (!focusAmount) return;

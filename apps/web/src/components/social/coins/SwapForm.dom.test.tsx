@@ -502,7 +502,7 @@ test("selecting a different coin restores focus to the same picker trigger on bo
 });
 
 
-for (const outcome of ["pending", "failed", "confirmed", "traded"] as const) test(`reopening a docked trade checks settlement without sending twice (${outcome})`, async () => {
+for (const outcome of ["pending", "unknown", "failed", "confirmed", "traded"] as const) test(`reopening a docked trade checks settlement without sending twice (${outcome})`, async () => {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;
   const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
@@ -519,8 +519,12 @@ for (const outcome of ["pending", "failed", "confirmed", "traded"] as const) tes
       inCoin={inCoin} outCoin={outCoin} field={typedAmount("100", inCoin.decimals)}
       onField={next => { reset = next.typed === ""; }} detail={false} onDetail={() => undefined}
       onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
-      trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => { trades += 1; if (outcome === "traded") return { status: "traded" };
-        return { status: "pending", recheck: async () => closed ? outcome : "pending" }; } }}
+      trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => {
+          trades += 1;
+          if (outcome === "traded") return { status: "traded" };
+          if (outcome === "unknown") return { status: "pending" };
+          return { status: "pending", recheck: async () => closed ? outcome : "pending" };
+        } }}
     />)));
     await render(true);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
@@ -538,8 +542,9 @@ for (const outcome of ["pending", "failed", "confirmed", "traded"] as const) tes
     closed = true;
     await render(true);
     assert.equal(trades, 1);
-    assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, outcome === "pending");
-    assert.equal(reset, outcome !== "pending");
+    const unresolved = outcome === "pending" || outcome === "unknown";
+    assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, unresolved);
+    assert.equal(reset, !unresolved);
   } finally {
     await act(async () => root.unmount());
     client.clear();
