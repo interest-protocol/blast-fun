@@ -41,7 +41,9 @@ function page(params: URLSearchParams, hash: string, market: string, presale: st
 /** Bounded newest-first scan per verified actor. The same coin keeps its identity after graduation. */
 export async function accountHistory(db: ReadableDatabase, addresses: readonly string[], params: URLSearchParams) {
   const wallets = [...new Set(addresses)].sort();
-  const hash = createHash("sha256").update(wallets.join(",")).digest("hex").slice(0, 32);
+  // Reject pre-repair exports. Historical corrections run with these readers
+  // offline and require a new version before resuming. Forward buys share the receipt cut.
+  const hash = createHash("sha256").update("net-buys-v1:").update(wallets.join(",")).digest("hex").slice(0, 32);
   const { rows: [high] } = await db.read<Bounds>(
     `SELECT market_checkpoint::text AS market, presale_checkpoint::text AS presale,
       (SELECT through_checkpoint::text FROM chain_read_v1.blast_pnl_receipt_coverage LIMIT 1) AS receipts
