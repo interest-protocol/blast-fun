@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { Suspense, use, useState, useTransition } from "react";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import type { PnlCard } from "./pnl-card.ts";
@@ -15,7 +16,7 @@ export function PnlCardButton({ snapshot, coin = false, label }: Readonly<{ labe
     start(() => setCard(result));
   }
   return <>
-    <KitButton aria-label={label} aria-haspopup="dialog" disabled={!renderDialog} onClick={open} size="sm" status={pending ? "busy" : "idle"} variant={coin ? undefined : "line"}>
+    <KitButton className={toolbar.action} aria-label={label} aria-haspopup="dialog" disabled={!renderDialog} onClick={open} size="sm" status={pending ? "busy" : "idle"} variant={coin ? undefined : "line"}>
       {coin ? "Coin card" : "PnL card"}
     </KitButton>
     <Suspense fallback={null}>

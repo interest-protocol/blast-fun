@@ -8,7 +8,7 @@
 .identity > * { grid-column: 1 / -1; }
 .portrait { grid-area: 1 / 1; place-self: start; }
 .acts { grid-area: 1 / 2; display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; margin-block-start: .5rem; }
-.identity .doors { display: flex; flex-wrap: wrap; border-radius: var(--rd-f); padding: .25rem; margin-block-start: 1rem; }
+.identity .doors { display: flex; flex-wrap: wrap; background: var(--card); border-radius: var(--rd-l); padding: .25rem; margin-block-start: 1rem; }
 .identity .doors a {
   flex: 1 1 auto;
   flex-direction: column;
@@ -26,10 +26,55 @@
 @media (forced-colors: active) {
   .doors a[aria-current] { outline: .125rem solid Highlight; outline-offset: -.125rem; }
 }
-@container profile (max-width: 21rem) {
-  .identity .doors { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .identity .doors a { font-size: .75rem; padding-inline: 0; }
-  .identity .acts { grid-area: auto / 1 / auto / -1; }
+.phoneMenu { display: none; }
+@container profile (width < 46rem) {
+  .phoneMenu { display: grid; gap: .5rem; }
+  .phoneMenu nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; }
+  .phoneMenu nav:first-child { padding: .25rem; border-radius: var(--rd-l); background: var(--card); }
+  .wrap .phoneMenu nav a { min-height: 2.75rem; padding-inline: .25rem; color: var(--muted); font-size: .875rem; }
+  .wrap .phoneMenu nav a[aria-current] { color: var(--pink-text); font-weight: 700; }
+  .wrap .phoneMenu nav:first-child a[aria-current] { background: var(--pink-soft); }
+  @media (forced-colors: active) {
+    .wrap .phoneMenu nav a[aria-current] { outline: .125rem solid Highlight; outline-offset: -.125rem; }
+  }
+  .identity .doors, .wrap:has(.phoneMenu):has([aria-label="Profile tools"]) .identity { display: none; }
+  .identity { grid-template-columns: auto minmax(0,1fr); column-gap: .75rem; align-items: center; }
+  .portrait { align-self: center; }
+  .identity .who { grid-area: 1 / 2; margin: 0; }
+  .identity .acts { grid-area: auto / 1 / auto / -1; margin: 0; }
+  .identity .stats { gap: 0 .5rem; }
+  .identity .stats a { min-height: 2.75rem; padding-inline: 0; }
+  .wrap .content > section[aria-label="Profile tools"] { scroll-margin-block-start: 9rem; }
+}
+/* Home's lane selector sits one gap above the shell bar. Keep the contextual
+   links at the top of each section and reserve the last row for scrolling. */
+@media (max-width: 760px) {
+  @container profile (width < 46rem) {
+    .wrap:has(> .phoneMenu) { padding-block-end: 4rem; }
+    .phoneMenu { display: contents; }
+    .phoneMenu::before {
+      content: "";
+      position: fixed;
+      pointer-events: none;
+      z-index: 34;
+      inset: auto 0 0;
+      height: calc(var(--shell-phone-nav-height, 0px) + 5.5rem);
+      background: linear-gradient(180deg, var(--ground-fade-0), var(--ground-fade-90) 1.5rem, var(--bg) 2rem);
+    }
+    .wrap .phoneMenu nav:first-child {
+      position: fixed;
+      z-index: 35;
+      inset-inline: max(.75rem, env(safe-area-inset-left, 0px)) max(.75rem, env(safe-area-inset-right, 0px));
+      bottom: calc(var(--shell-phone-nav-height, 0px) + .5rem);
+      border-radius: var(--rd-f);
+      background: var(--c-seg-track);
+      box-shadow: inset 0 0 0 1px var(--c-seg-edge);
+    }
+    .wrap .phoneMenu nav:first-child a { border-radius: var(--rd-f); }
+    .wrap:has(> .phoneMenu) :is(.content, .identity) :is(a, button, summary, input, select, [tabindex]) {
+      scroll-margin-block-end: calc(var(--shell-phone-nav-height, 0px) + 4.5rem);
+    }
+  }
 }
 @container profile (min-width: 46rem) {
   .wrap { grid-template-columns: clamp(14rem, 26%, 17rem) minmax(0, 1fr); column-gap: 4%; }
@@ -67,32 +112,36 @@
 
 
 @media (max-width: 47.5rem) {
-  .kit .claim { padding: .5rem; }
+  .kit .claim { padding: .5rem .5rem .5rem 1rem; }
+  .kit .claim a, .kit .recTop button[aria-haspopup="dialog"] { min-height: 2.75rem; }
   .name { font-size: 1.3125rem; }
 }
 
 /* ---------- the record ---------- */
 .record { min-width: 0; }
-.recTop { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
-.recTop > :first-child { min-width: 0; }
+.record .recTop {
+  position: relative; isolation: isolate; min-height: 0;
+  padding: 1rem; border-radius: var(--rd-l);
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.recordArt { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: var(--rd-l); z-index: -1; }
+.recTop > div { min-width: 0; }
 .recTop > button { flex-shrink: 0; }
-.lab { text-wrap: balance; font-size: 0.8125rem; color: var(--muted); }
+.lab { font-size: .8125rem; color: var(--on-art-muted); }
 .big { margin-top: 0.125rem; font-family: var(--display); font-size: 2.5rem; font-weight: 700; line-height: 2.75rem; letter-spacing: -0.03125rem; font-variant-numeric: tabular-nums; }
-.big[data-tone="up"] { color: var(--up); }
-.big[data-tone="down"] { color: var(--down); }
-.second { margin-top: 0.25rem; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.big[data-tone="up"] { color: var(--on-art-up); }
+.big[data-tone="down"] { color: var(--on-art-down); }
+.second { margin-top: 0.25rem; font-size: 0.8125rem; color: var(--on-art-muted); font-variant-numeric: tabular-nums; }
 /* The row may wrap between the two figures, never inside one: a split amount is unreadable. */
-.second b { display: inline-block; max-width: 100%; text-wrap: balance; color: var(--ink-2); font-weight: 600; }
+.second b { display: inline-block; max-width: 100%; color: var(--on-art-muted); font-weight: 500; }
 .note { margin: 0.5rem 0 0; font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
 
-/* "To claim $32.00", with its one action; drawn only when something is owed. The board's ground is
-   4% white, which is dark-only; `--chip` is the same well in both themes. */
-.claim { box-sizing: border-box; display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; margin-top: 0.5rem; padding: 0 0.75rem; border-radius: var(--rd-l); font-size: 0.9375rem; font-weight: 500; color: var(--ink); background: var(--chip); }
+/* Only shown when something is owed. */
+.claim { box-sizing: border-box; display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; margin-top: 0.5rem; padding: 0 0.75rem; border-radius: var(--rd-l); font-size: 0.9375rem; font-weight: 500; color: var(--ink); background: var(--card); }
 .claim b { font-variant-numeric: tabular-nums; }
 .claimSpace { flex: 1 1 8rem; overflow-wrap: anywhere; }
 
 @media (max-width: 47.5rem) {
-  .big { font-size: 2rem; }
+  .big { font-size: 2.25rem; }
 }
 
 /* ---------- the sections ---------- */
@@ -103,15 +152,16 @@
 .row { display: flex; align-items: center; gap: 0.75rem; min-height: 4rem; padding: 0 0.75rem; border-radius: var(--rd-l); }
 @media (hover: hover) and (pointer: fine) { .row:hover { background: var(--chip); } }
 .rowMain { flex: 1 1 min(4rem, 32%); min-width: 0; min-height: 4rem; display: flex; flex-direction: column; justify-content: center; color: inherit; text-decoration: none; }
-.rowMain b { font-size: 0.9375rem; font-weight: 600; overflow-wrap: anywhere; }
-.rowMain > span { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.fig { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rowMain b { color: var(--ink); line-height: 1.25rem; font-size: 0.9375rem; font-weight: 600; overflow-wrap: anywhere; }
+.rowMain b:only-child { min-height: 2.5rem; }
+.rowMain > span { line-height: 1.25rem; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fig { min-height: 2.5rem; flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fig > b, .fig > .explain { font-size: 0.9375rem; font-weight: 600; line-height: 1.25rem; }
-.fig > span { font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
+.fig > span { font-size: 0.8125rem; line-height: 1.25rem; }
 /* Gain unavailable on a priced position. */
-.explain { min-width: 2.75rem; min-height: 1.5rem; text-align: right; cursor: help; color: inherit; text-decoration: underline dotted; text-underline-offset: 0.1875rem; }
+.explain { min-width: 2.75rem; min-height: 2.75rem; display: flex; align-items: flex-start; justify-content: flex-end; padding-block-start: .125rem; text-align: right; cursor: help; color: inherit; text-decoration: underline dotted; text-underline-offset: 0.1875rem; }
 .none { color: var(--muted); font-weight: 500; }
-.rowAct { flex: 0 0 auto; display: flex; align-items: center; }
+.rowAct { flex: 0 0 4rem; display: flex; justify-content: flex-end; align-items: center; }
 
 /* The list's own end: "Show more", and the small balances the board folds away. */
 .listEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3.25rem; }

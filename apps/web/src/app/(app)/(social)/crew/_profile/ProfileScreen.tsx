@@ -1,23 +1,26 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
 
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { copyProfileLink } from "#web/components/social/profile/share-profile.tsx";
 import { personName } from "@blast/core/web/format.ts";
 import clsx from "clsx";
-import { lazy, use, type ReactNode } from "react";
+import { lazy, use, useState, type ReactNode } from "react";
 
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
 import hoverTipStyles from "#web/components/blast-ui/kit/HoverTip.module.css";
 import { VERIFIED_CHECK_PATH } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
-import { EyeIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
+import { DotsIcon, EyeIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { HistoryIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
 import { PenIcon, ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
-import { ProfileBoard, ProfileIdentity, ProfileMenu } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ProfileBoard, ProfileIdentity, ProfileMenu, ProfilePhoneMenu } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { ProfileCrewCard } from "#web/components/social/profile/ProfileCrewCard.tsx";
 import { ProfileTools } from "./ProfileTools.tsx";
 import { openProfileTool, useProfileTool } from "#web/components/social/profile/profile-tool.ts";
@@ -63,19 +66,35 @@ export type ProfileScreenData = Readonly<{
 }>;
 
 /** Your own card acts on itself; on someone else's, Follow takes Edit's place. */
-function Actions({ preview, own, callsign, onEdit, onShare }: Readonly<{
+function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonly<{
+  onPreview?: () => void;
   preview?: boolean;
   own: boolean;
   callsign: string;
   onEdit: () => void;
   onShare: () => void;
 }>) {
+  const [open, setOpen] = useState(false);
   return (
     <>
+      {own ? <div className={styles.phoneActions}>
+        <KitButtonLink className={toolbar.action} id="phone-history" href="#history" onClick={openProfileTool} size="sm" variant="text" icon={<HistoryIcon />}>History</KitButtonLink>
+        <KitButton className={toolbar.action} icon={<ShareIcon />} onClick={onShare} size="sm" variant="text">Share</KitButton>
+        <KitPopover open={open} onOpenChange={setOpen}>
+          <KitPopoverTrigger className={clsx(styles.more, toolbar.action)} aria-label="Profile actions"><DotsIcon /></KitPopoverTrigger>
+          <KitPopoverPanel title="Profile actions">
+            <div className={styles.moreActions}>
+              <KitButton start icon={<PenIcon />} variant="text" onClick={() => { setOpen(false); onEdit(); }}>Edit profile</KitButton>
+              {onPreview ? <KitButton start icon={<EyeIcon />} variant="text" onClick={() => { setOpen(false); onPreview(); }}>View as public</KitButton> : null}
+              <CopyButton label="Copy profile link" onCopy={() => copyProfileLink(callsign)} size="md">Copy profile link</CopyButton>
+            </div>
+          </KitPopoverPanel>
+        </KitPopover>
+      </div> : null}
       {own
-        ? <KitButton aria-label="Edit profile" icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
+        ? <KitButton className={toolbar.action} aria-label="Edit profile" icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
         : preview ? null : <ProfileFollow callsign={callsign} />}
-      <KitButton icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
+      <KitButton className={toolbar.action} icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
       <CopyButton label="Copy profile link" onCopy={() => copyProfileLink(callsign)} size="chip" />
     </>
   );
@@ -107,7 +126,7 @@ function ProfileStats({ own, loading, preview, profile, onPreview }: Readonly<{
     <ProfileConnectionCounts inline own={own} profile={profile} />
     {loading && own ? <span><SkeletonText>Portfolio hidden</SkeletonText></span> : null}
     {loading || preview ? null : <ActivityStatus own={own} profile={profile} />}
-    {own && (loading || onPreview) ? <KitButton size="sm" variant="text" icon={<EyeIcon />} onClick={onPreview}>View as public</KitButton> : null}
+    {own && (loading || onPreview) ? <KitButton className={styles.desktopPreview} size="sm" variant="text" icon={<EyeIcon />} onClick={onPreview}>View as public</KitButton> : null}
   </>;
 }
 
@@ -119,7 +138,7 @@ function Identity({ preview, onPreview, tool, loading, onEdit, onShare, own, pro
   const name = personName(profile);
   return (
       <ProfileIdentity
-        actions={<Actions preview={preview} callsign={profile.callsign} onEdit={onEdit} onShare={onShare} own={own} />}
+        actions={<Actions onPreview={onPreview} preview={preview} callsign={profile.callsign} onEdit={onEdit} onShare={onShare} own={own} />}
         avatar={<AvatarBall decorative name={name || profile.callsign} size="xl" src={profile.avatar_url} toneKey={profile.callsign} />}
         bio={profile.bio}
         doors={own ? <ProfileMenu callsign={profile.callsign} current={tool} onOpen={openProfileTool} warm={warm} /> : null}
@@ -160,8 +179,9 @@ export function ProfileScreen({
   const name = personName(profile);
   const closed = profile.private && !own;
   const tool = useProfileTool(own && !loading);
+  const warm = use(WarmAccountSettingsContext);
   return (
-    <ProfileBoard busy={loading} coverUrl={tool ? null : profile.cover_url} identity={<Identity preview={data.preview} onPreview={data.onPreview} tool={tool} loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
+    <ProfileBoard phoneMenu={own ? <ProfilePhoneMenu callsign={profile.callsign} current={tool} onOpen={openProfileTool} warm={warm} /> : null} busy={loading} coverUrl={tool ? null : profile.cover_url} identity={<Identity preview={data.preview} onPreview={data.onPreview} tool={tool} loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
       {!loading && !tool && !closed ? <ProfileCrewCard key={profile.callsign} callsign={profile.callsign} own={own} /> : null}
       {tool ? <ProfileTools tool={tool} nowMs={nowMs} /> : null}
       {closed ? (

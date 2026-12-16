@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useQuery } from "@tanstack/react-query";
 
 import {
@@ -68,7 +69,7 @@ export default function ValueHistory({ scope, token }: Readonly<{ scope: string;
   return <section aria-label="Portfolio value history">
     <div className={styles.profilePair}>
       <b>Linked wallets · Value history</b>
-      <Seg aria-label="Value history range" items={PERIODS} size="lg" fit value={range} onValueChange={setRange} />
+      <Seg className={toolbar.control} aria-label="Value history range" items={PERIODS} size="lg" fit value={range} onValueChange={setRange} />
     </div>
     <div className={styles.profilePair}>Daily balances include transfers and rewards.</div>
     {read.status === "loading" ? <PendingPanel label="Reading daily balances" /> : null}

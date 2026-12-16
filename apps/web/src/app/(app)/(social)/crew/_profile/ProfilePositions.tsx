@@ -10,7 +10,7 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { encodeTradeAction } from "#web/components/social/coins/swap-model.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
-import { ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ProfileListEnd, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { Portfolio } from "#web/components/social/app-home/portfolio/index.ts";
@@ -35,7 +35,7 @@ export function OwnPositions(props: OwnerHoldings) {
   const { portfolio } = props;
   return <>
     {portfolio?.state?.status === "ready" ? <ProfileBalance summary={portfolio.state.summary} address={portfolio.address} hidden={portfolio.hidden} /> : null}
-    {portfolio?.address ? <ProfileListNote><CopyAddress label="Active wallet" copyLabel="Copy active wallet address" value={portfolio.address} /></ProfileListNote> : null}
+    {portfolio?.address ? <ProfileListEnd><CopyAddress label="Active wallet" copyLabel="Copy active wallet address" value={portfolio.address} /></ProfileListEnd> : null}
     <WalletPositions {...props} />
   </>;
 }

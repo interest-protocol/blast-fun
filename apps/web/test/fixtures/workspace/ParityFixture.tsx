@@ -78,6 +78,7 @@ const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body
 const FIXTURE_WALLET = `0x${"a1".repeat(32)}`;
 function profileFixtureRead(url: URL) {
   if (url.pathname.endsWith("/connections")) {
+    if (new URLSearchParams(window.location.search).get("variant") === "trader" && !url.searchParams.has("tab")) return json({ followers: 1284, following: 64 });
     const accounts = new URLSearchParams(window.location.search).get("surface") === "connections-follow" ? [{ callsign: "nova", display_name: "Nova", avatar_url: null, verified: false, private: false }] : [];
     return json(url.searchParams.has("tab") ? { accounts, next_cursor: null } : { followers: accounts.length, following: 0 });
   }
@@ -90,7 +91,7 @@ function authenticatedFixtureRead(path: string, init?: RequestInit) {
   if (!paths.includes(path)) return null;
   if (variant === "data-pending") return new Promise<Response>(() => {});
   if (variant === "error") return Promise.resolve(Response.json({ error: { code: "service_unavailable" } }, { status: 503 }));
-  if (path.endsWith("viewer-state")) return json({ reactions: {}, follows: { accounts: { nova: true }, presales: {} }, backers: {} });
+  if (path.endsWith("viewer-state")) return json({ reactions: {}, follows: { accounts: { nova: true }, presales: {} }, backers: {}, follows_you: {} });
   if (path.endsWith("watchlist/keys")) return json({ keys: variant === "populated" ? SALE_COINS.coins.map(coin => coin.presale_id) : [] });
   if (path.endsWith("invitees")) return json({ invitees: variant === "populated" ? INVITEES : [], next_cursor: null });
   if (path.endsWith("referrals")) return json({ invited: 0, volume_usd: "0.00", unvalued_trades: 0, accounting: { assets: [], share_bps: 6000, as_of_ms: Date.UTC(2026, 9, 29, 16), pending_events: 0 } });
@@ -144,10 +145,10 @@ const firstParams = typeof window === "undefined" ? null : new URLSearchParams(w
 const param = (name: string, fallback: string) => () => firstParams?.get(name) ?? fallback;
 const getAccessToken = async () => "fixture-token";
 /** A signed-in viewer for the surfaces that need one: a stand-in token, no server session. */
-function SignedIn({ children }: Readonly<{ children: ReactNode }>) {
+function SignedIn({ children, visiting = false }: Readonly<{ children: ReactNode; visiting?: boolean }>) {
   // The ⚡ preset is the shell's, and the shell wraps every route: the profile's own positions read it.
   return (
-    <SocialViewerProvider signedIn sessionPending={false} callsign="kaimoreno" getAccessToken={getAccessToken}>
+    <SocialViewerProvider signedIn sessionPending={false} callsign={visiting ? "nova" : "kaimoreno"} getAccessToken={getAccessToken}>
       <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>{children}</PresetPrefsProvider>
     </SocialViewerProvider>
   );
@@ -260,6 +261,38 @@ function profileWallet(variant: string) {
   };
 }
 
+function profilePnl(variant: string) {
+  const mixed = variant === "mixed";
+  return {
+    ...PROFILE_PNL,
+    ...(mixed && { history_complete: false, totals: { realized_usd: null, unrealized_usd: null, total_usd: null } }),
+    assets: [...PROFILE_PNL.assets.map((item) => item.symbol === "KSTL"
+      ? { ...item, coin_type: proofCoinTypes.KSTL, tracked_balance: "649500000000000", icon_url: null, invested_usd: "400.00", open_trade: { invested_usd: "400.00", realized_usd: "120.00", bought: true, prices: [1.8e-13, 2.4e-13, 2.2e-13, 4.1e-13] } }
+      : { ...item, coin_type: proofCoinTypes.LUMN, invested_usd: "500.00", last_closed_trade: { invested_usd: "500.00", realized_usd: "-250.00", bought: true, prices: [10, 9.5, 8, 8.2, 6, 6.7, 5] } }),
+      ...(mixed ? [
+        { ...PROFILE_PNL.assets[0]!, icon_url: null, symbol: "SABLE", coin_type: "0xc::coin::SABLE", presale_id: "0x" + "c".repeat(64), basis_usd: null, realized_usd: "12.40", unrealized_usd: null, total_usd: null },
+        { ...PROFILE_PNL.assets[1]!, symbol: "BLUB", coin_type: "0xd::coin::BLUB", presale_id: "0x" + "d".repeat(64), realized_usd: "0.00", total_usd: "0.00" },
+        { ...PROFILE_PNL.assets[1]!, symbol: "NOVA", coin_type: "0xe::coin::NOVA", presale_id: "0x" + "e".repeat(64), basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null },
+        { ...PROFILE_PNL.assets[1]!, symbol: "OHM", coin_type: "0xf::coin::OHM", presale_id: "0x" + "f".repeat(64), realized_usd: "1426.95", total_usd: "1426.95" },
+      ] : []),
+    ],
+  };
+}
+
+function fixtureProfile(variant: string, cover: string | null, own: boolean) {
+  return {
+    callsign: "kaimoreno",
+    display_name: "Kai Moreno",
+    bio: "Building Blast. Long everything that trades.",
+    cover_url: cover,
+    avatar_url: variant === "trader" ? "https://i.blast.test/kai.jpg" : null,
+    x_handle: "kai_x",
+    verified: variant !== "mixed",
+    private: variant === "private",
+    portfolio_public: !own,
+  };
+}
+
 /**
  * The profile board: `own-profile` is the viewer's own (Edit, Share, account navigation and the claim
  * row), `profile` is a visitor's view of the same account with its public portfolio, so the
@@ -278,26 +311,11 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
     }}
   />;
   const period = useFixturePeriod();
-  const profile = {
-    callsign: "kaimoreno",
-    display_name: "Kai Moreno",
-    bio: "Building Blast. Long everything that trades.",
-    cover_url: cover,
-    avatar_url: null,
-    x_handle: "kai_x",
-    verified: true,
-    private: variant === "private",
-    portfolio_public: !own,
-  };
+  const profile = fixtureProfile(variant, cover, own);
   if (variant === "loading") return <SignedIn><ProfileSkeleton callsign={profile.callsign} nowMs={NOW} own={own} profile={profile} /></SignedIn>;
   const portfolio = profileWallet(variant);
-  const pnl = {
-    ...PROFILE_PNL,
-    assets: PROFILE_PNL.assets.map((item) => item.symbol === "KSTL"
-      ? { ...item, coin_type: proofCoinTypes.KSTL, tracked_balance: "649500000000000", icon_url: null, invested_usd: "400.00", open_trade: { invested_usd: "400.00", realized_usd: "120.00", bought: true, prices: [1.8e-13, 2.4e-13, 2.2e-13, 4.1e-13] } }
-      : { ...item, coin_type: proofCoinTypes.LUMN, invested_usd: "500.00", last_closed_trade: { invested_usd: "500.00", realized_usd: "-250.00", bought: true, prices: [10, 9.5, 8, 8.2, 6, 6.7, 5] } }),
-  };
-  return <SignedIn><ProfileScreen
+  const pnl = profilePnl(variant);
+  return <SignedIn visiting={!own}><ProfileScreen
     data={{
       own,
       onPreview: own ? noop : undefined,

@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useQuery } from "@tanstack/react-query";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
@@ -186,7 +187,7 @@ function VisitorPreview({ callsign, nowMs, exit }: Readonly<{ callsign: string; 
   const publicData = useVisitorRecord(callsign, reading);
   const hidden = useAmountsHidden();
   return <>
-    <KitButton size="sm" variant="line" onClick={exit}>Exit preview</KitButton>
+    <KitButton className={toolbar.action} size="sm" variant="line" onClick={exit}>Exit preview</KitButton>
     {identity.isPending ? <PendingPanel label="Reading public profile" /> : null}
     {identity.isError ? <KitButton size="sm" onClick={() => void identity.refetch()}>Retry public profile</KitButton> : null}
     {profile ? <SocialViewerProvider signedIn={false}><ProfileScreen profile={profile} nowMs={nowMs} data={{

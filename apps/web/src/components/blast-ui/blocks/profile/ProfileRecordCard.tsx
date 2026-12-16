@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
@@ -99,7 +100,7 @@ function headline({ waiting, total }: ReturnType<typeof recordState>) {
 function periodControls(period: Period | undefined, share: ReturnType<typeof cardAction>) {
   if (!period) return null;
   return <div className={styles.range}>
-    <Seg aria-label="Trading PnL period" items={ranges} size="lg" fit value={period.range} onValueChange={period.setRange} />
+    <Seg className={toolbar.control} aria-label="Trading PnL period" items={ranges} size="lg" fit value={period.range} onValueChange={period.setRange} />
     {share}
   </div>;
 }

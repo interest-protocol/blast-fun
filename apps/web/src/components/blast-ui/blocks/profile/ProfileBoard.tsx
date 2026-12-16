@@ -12,6 +12,7 @@ import { GearIcon, MailIcon } from "./identity-actions.tsx";
 import { RouteLink as Link } from "../../NavigationLink.tsx";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
+import { recordArt } from "./pnl-art.ts";
 import { ProfileCover } from "./ProfileCover.tsx";
 import { useBefore } from "../home/use-before.ts";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
@@ -38,14 +39,36 @@ const destinations = [
   ["Settings", "#settings", GearIcon],
 ] as const;
 
-export function ProfileMenu({ callsign, current, onOpen, warm }: Readonly<{
+type MenuProps = Readonly<{
   callsign: string;
   current: ReturnType<typeof currentProfileTool>;
   onOpen?: MouseEventHandler<HTMLAnchorElement>;
   warm?: () => void;
-}>) {
+}>;
+
+/** The grouped phone links keep the same deep links and browser history as the desktop menu. */
+export function ProfilePhoneMenu({ callsign, current, onOpen, warm }: MenuProps) {
+  const rewards = current === "#claims" || current === "#vesting";
+  const account = current === "#settings" || current === "#invites";
+  const links = destinations.filter(([, hash]) => rewards ? hash === "#claims" || hash === "#vesting"
+    : account && (hash === "#invites" || hash === "#settings"));
+  return <div className={styles.phoneMenu}>
+    <nav aria-label="Profile navigation">
+      <KitButtonLink id="phone-profile" size="sm" variant="text" href={profilePath(callsign)} onClick={onOpen} aria-current={!account && !rewards ? "location" : undefined}>Profile</KitButtonLink>
+      <KitButtonLink id="phone-rewards" size="sm" variant="text" href={rewards ? current : "#claims"} onClick={onOpen} aria-current={rewards ? "location" : undefined}>Rewards</KitButtonLink>
+      <KitButtonLink id="phone-account" size="sm" variant="text" href={account ? current : "#settings"} onClick={onOpen} onPointerEnter={warm} onFocus={warm} aria-current={account ? "location" : undefined}>Account</KitButtonLink>
+    </nav>
+    {links.length ? <nav aria-label={account ? "Account" : "Rewards"}>
+      {links.map(([label, hash, Icon]) => <KitButtonLink key={label} id={"phone-" + label.toLowerCase()}
+        size="sm" variant="text" href={hash ?? profilePath(callsign)} onClick={onOpen} icon={<Icon />}
+        aria-current={current === hash ? "page" : undefined}>{label}</KitButtonLink>)}
+    </nav> : null}
+  </div>;
+}
+
+export function ProfileMenu({ callsign, current, onOpen, warm }: MenuProps) {
   return (
-    <nav aria-label="Account" className={clsx(styles.doors, "k-glass-thick")}>
+    <nav aria-label="Account" className={styles.doors}>
       {destinations.map(([label, hash, Icon]) => (
         <KitButtonLink
           key={label}
@@ -65,9 +88,10 @@ export function ProfileMenu({ callsign, current, onOpen, warm }: Readonly<{
 }
 
 /** The shared Profile identity, account menu and active section. */
-export function ProfileBoard({ identity, coverUrl, children, label, busy = false }: Readonly<{
+export function ProfileBoard({ identity, coverUrl, children, label, busy = false, phoneMenu }: Readonly<{
   children: ReactNode;
   identity: ReactNode;
+  phoneMenu?: ReactNode;
   coverUrl?: string | null;
   label: string;
   /** The page is still resolving who is reading: its shapes are in place, its figures are not. */
@@ -76,6 +100,7 @@ export function ProfileBoard({ identity, coverUrl, children, label, busy = false
   return (
     <div className={styles.kit} data-kit="" data-profile-board="">
       <article inert={busy || undefined} aria-busy={busy || undefined} aria-label={label} className={styles.wrap} onFocusCapture={revealFocus}>
+        {phoneMenu}
         {coverUrl ? <ProfileCover key={coverUrl} url={coverUrl} /> : null}
         {identity}
         <div className={styles.content}>{children}</div>
@@ -150,14 +175,17 @@ export function ProfileRecord({
 }>) {
   return (
     <section className={styles.record} aria-label="Trading record">
-      <div className={styles.recTop}>
+      <div className={clsx(styles.recTop, "k-on-art")}>
+        {/* Local vector artwork, with the text rendered separately for accessibility. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img alt="" className={styles.recordArt} src={recordArt} />
         <div>
           <div className={styles.lab}>{label}</div>
           {amount != null ? <div className={styles.big} data-tone={tone ?? undefined}>{amount}</div> : null}
+          {second ? <div className={styles.second}>{second}</div> : null}
         </div>
         {range ?? action}
       </div>
-      {second ? <div className={styles.second}>{second}</div> : null}
       {note ? <p className={styles.note}>{note}</p> : null}
       {claim}
       {details}

@@ -1,4 +1,5 @@
-import { ProfileBoard, ProfileMenu, ProfileIdentity, ProfileRecord, ProfileClaimRow, ProfileSections, ProfilePositionRow, ProfileListEnd, ProfileListNote } from "./ProfileBoard.tsx";
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
+import { ProfileBoard, ProfileMenu, ProfilePhoneMenu, ProfileIdentity, ProfileRecord, ProfileClaimRow, ProfileSections, ProfilePositionRow, ProfileListEnd, ProfileListNote } from "./ProfileBoard.tsx";
 import { AvatarBall } from "../../kit/AvatarBall.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { EyeIcon } from "../../Icons.tsx";
@@ -7,9 +8,9 @@ import { PenIcon, ShareIcon } from "./identity-actions.tsx";
 import { EXAMPLE_AVATAR } from "../home/example-avatar.ts";
 
 const avatar = <AvatarBall decorative name="Kai" size="xl" toneKey="kai" />;
-const share = <KitButton icon={<ShareIcon />} size="sm" variant="text">Share</KitButton>;
+const share = <KitButton icon={<ShareIcon />} className={toolbar.action} size="sm" variant="line">Share</KitButton>;
 const owner = <ProfileIdentity avatar={avatar} handle="kai" name="Kai" bio="Early on Sui" stats={<>128 followers · 12 following<span>Portfolio public</span><KitButton size="sm" variant="text" icon={<EyeIcon />}>View as public</KitButton></>}
-  actions={<><KitButton icon={<PenIcon />} size="sm" variant="line">Edit</KitButton>{share}</>}
+  actions={<><KitButton icon={<PenIcon />} className={toolbar.action} size="sm" variant="line">Edit</KitButton>{share}</>}
   doors={<ProfileMenu callsign="kai" current={null} />} />;
 const gain = <ProfileRecord label="Trading PnL" amount="+$18.40" tone="up" second="Realized +$21.00 · Unrealized −$2.60"
   claim={<ProfileClaimRow total="$32.00" action={<KitButton size="sm">Claims</KitButton>} />} />;
@@ -17,11 +18,11 @@ const holding = <ProfilePositionRow coin={{ key: "kite", symbol: "KITE", name: "
 import type { KitExample } from "../../kit/catalog/example.ts";
 
 const examples: KitExample[] = [
-  { id: "profile-board-owner", title: "Owner with a claim", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" identity={owner}>{gain}<ProfileSections tabs="Portfolio" filter="Active wallet" /><div className="k-card list">{holding}<ProfileListEnd>One position</ProfileListEnd></div></ProfileBoard> },
-  { id: "profile-board-cover", title: "Owner with a custom cover", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" identity={owner} coverUrl={EXAMPLE_AVATAR}>{gain}</ProfileBoard> },
+  { id: "profile-board-owner", title: "Owner with a claim", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={<ProfilePhoneMenu callsign="kai" current={null} />} identity={owner}>{gain}<ProfileSections tabs="Portfolio" filter="Active wallet" /><div className="k-card list">{holding}<ProfileListEnd>One position</ProfileListEnd></div></ProfileBoard> },
+  { id: "profile-board-cover", title: "Owner with a custom cover", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={<ProfilePhoneMenu callsign="kai" current={null} />} identity={owner} coverUrl={EXAMPLE_AVATAR}>{gain}</ProfileBoard> },
   { id: "profile-board-visitor", title: "Public visitor", frame: "both", height: 620, render: () => <ProfileBoard label="Kai" identity={<ProfileIdentity avatar={avatar} handle="kai" name="Kai" actions={share} />}><ProfileRecord label="Trading PnL" amount="−$18.40" tone="down" /><ProfileListNote>No other coins.</ProfileListNote></ProfileBoard> },
   { id: "profile-board-private", title: "Private visitor with a long name", frame: "both", height: 520, render: () => <ProfileBoard label="Private profile" identity={<ProfileIdentity avatar={avatar} handle="verylonghandle1234" name="The longest name in this trading group" actions={share} />}><ProfileListNote>This account is private</ProfileListNote></ProfileBoard> },
-  { id: "profile-board-busy", title: "Restoring profile", frame: "both", height: 640, render: () => <ProfileBoard busy label="Loading profile" identity={owner}><ProfileRecord label="Trading PnL" amount={null} /><ProfileListNote>Reading positions…</ProfileListNote></ProfileBoard> },
+  { id: "profile-board-busy", title: "Restoring profile", frame: "both", height: 640, render: () => <ProfileBoard busy label="Loading profile" phoneMenu={<ProfilePhoneMenu callsign="kai" current={null} />} identity={owner}><ProfileRecord label="Trading PnL" amount={null} /><ProfileListNote>Reading positions…</ProfileListNote></ProfileBoard> },
 ];
 
 export default examples;
