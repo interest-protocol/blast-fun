@@ -1,7 +1,7 @@
 "use client";
 
 import { initialNavigation } from "#web/lib/first-tap.ts";
-import { Activity, Suspense, use, useDeferredValue, useEffect, useState, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
+import { Activity, Suspense, use, useEffect, useState, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
 
 import type { DehydratedState } from "@tanstack/react-query";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -89,11 +89,6 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
       <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
     </Activity>
   );
-  // A synchronous width update can hide the streamed board behind Home's
-  // fallback while DesktopHome is downloading. Keep the server tree for that
-  // handoff only. Drop it immediately on phones and never defer live updates.
-  const firstDesktop = useDeferredValue(onPhone === null && !phoneOnly ? desktop : null);
-  const wide = onPhone === false ? firstDesktop ?? desktop : desktop;
   return <HomeQuickBuy ref={buy} store={home.quickBuys}>
     <HomeReceiptDock />
     <div className={styles.history} data-start-lane={publicLaunches ? initialPrefs.lane : undefined} ref={list}>
@@ -107,7 +102,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
       <div className={styles.wideTree}>
         {/* A phone can open in landscape. Never expose the narrow kit above
             its breakpoint while the desktop code loads. */}
-        {phoneOnly ? <Suspense fallback={<WidePending />}>{desktop}</Suspense> : wide}
+        {phoneOnly ? <Suspense fallback={<WidePending />}>{desktop}</Suspense> : desktop}
       </div>
     </div>
   </HomeQuickBuy>;
