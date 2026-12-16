@@ -3,7 +3,7 @@
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
-import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
+import { CoinMetadataRow, CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 
 import { claimCue, detailCoins, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
@@ -44,7 +44,6 @@ import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
 import { traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { loadTraderProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { PostFollow } from "#web/components/social/post/PostFollow.tsx";
-import { IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
@@ -69,7 +68,7 @@ import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { GlobeIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCurveRecovery } from "./use-curve-recovery.ts";
@@ -821,13 +820,9 @@ function useLaunchAuthor(address: string | null, timestampMs: number | undefined
 }
 
 function CoinActions({ links, callsign }: Readonly<{ links: LaunchPageDetails["links"]; callsign?: string | null }>) {
-  if (!links.length && !callsign) return null;
-  return <span className={styles.coinActions}>
-    {links.map(({ label, url }) => <IconButtonLink className={styles.projectLink} key={label} aria-label={label} title={label} href={url} target="_blank" rel="noopener noreferrer" size="sm">
-      {label === "X" ? <XLogo /> : label === "Telegram" ? <TelegramIcon /> : <GlobeIcon />}
-    </IconButtonLink>)}
+  return <CoinProjectLinks links={links}>
     {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
-  </span>;
+  </CoinProjectLinks>;
 }
 
 function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {

@@ -1,10 +1,36 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { BookIcon, DocIcon, ExternalIcon, GlobeIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
+import { IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
 import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
 import styles from "./bonding-coin.module.css";
+
+function projectLinkIcon(label: string) {
+  switch (label) {
+    case "Website": return <GlobeIcon />;
+    case "Docs": return <BookIcon />;
+    case "Audit": return <DocIcon />;
+    case "X": return <XLogo />;
+    case "Telegram": return <TelegramIcon />;
+    default: return <ExternalIcon />;
+  }
+}
+
+export function CoinProjectLinks({ links, children }: Readonly<{
+  links: readonly Readonly<{ label: string; url: string }>[];
+  children?: ReactNode;
+}>) {
+  if (!links.length && !children) return null;
+  return <span className={styles.coinActions}>
+    {links.map(({ label, url }) => <IconButtonLink className={styles.projectLink} key={label} aria-label={label} title={label} href={url} target="_blank" rel="noopener noreferrer" size="sm">
+      {projectLinkIcon(label)}
+    </IconButtonLink>)}
+    {children}
+  </span>;
+}
 
 export function CoinMetadataRow({ metadata, stats, showCurrency = false }: Readonly<{
   metadata: ReactNode; stats?: ReactNode; showCurrency?: boolean;

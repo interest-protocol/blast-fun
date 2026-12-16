@@ -175,6 +175,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-creator-icons` | Creator and claim | both |
+| `coin-resource-icons` | Website, docs and audit | both |
 
 ### LinkWalletMenuItem
 
@@ -940,6 +941,7 @@ Reserve the market and execution columns without a quote, account or action.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-details` | Token details | both |
+| `coin-project-links` | Project links | both |
 
 ### CoinPosition
 

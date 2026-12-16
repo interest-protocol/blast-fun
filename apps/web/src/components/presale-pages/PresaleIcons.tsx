@@ -49,12 +49,7 @@ export const ShieldIcon = (p: P) => (
     <path d="m9 12 2 2 4-4" />
   </Line>
 );
-export const DocIcon = (p: P) => (
-  <Line {...p}>
-    <path d="M7 3h7l5 5v13H7z" />
-    <path d="M14 3v5h5M10 13h6M10 17h6" />
-  </Line>
-);
+export { DocIcon } from "#web/components/blast-ui/Icons.tsx";
 export const RocketIcon = (p: P) => (
   <Line {...p}>
     <path d="M14.5 4.5c2.5-1 4.5-1 5-.5s.5 2.5-.5 5L13 15.5 8.5 11z" />

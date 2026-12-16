@@ -85,6 +85,8 @@
 }
 .historyEnd:empty { display: none; }
 .activityPanel {
+  /* Keep absolutely positioned row content inside this scrollport. */
+  position: relative;
   container: coin-activity / inline-size;
   margin-top: .5rem;
   max-block-size: min(30rem, 65dvh);
@@ -361,7 +363,7 @@
     padding: .75rem 0 .5rem;
     border-start-start-radius: var(--rd-l); border-start-end-radius: var(--rd-l);
   }
-  .page:has(.tradeDock) { padding-bottom: 6rem; }
+  .page:has(.tradeDock) { padding-bottom: 4rem; }
   .tradeDock button { width: 100%; }
 }
 @media (max-width: 360px) {

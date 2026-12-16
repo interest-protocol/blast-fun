@@ -91,6 +91,8 @@
 .deskDock { display: contents; }
 @media not all and (max-width: 760px) {
   .shell > .topbar { display: none; }
+  /* Coin pages reserve their own bottom space, including the tablet trade dock. */
+  .main:has(:global([data-coin-page]:not([data-sale-page]))) { padding-bottom: 0; }
 }
 @media (max-width: 760px) {
   .deskHeader, .deskDock { display: none; }
