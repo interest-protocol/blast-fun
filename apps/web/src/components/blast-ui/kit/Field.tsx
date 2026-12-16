@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "./Toolbar.module.css";
 import clsx from "clsx";
 import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
 
@@ -274,6 +275,7 @@ type AccessibleName = { "aria-label": string } | { "aria-labelledby": string };
 
 export type PresetsProps<V extends string> = AccessibleName & {
   options: readonly PresetOption<V>[];
+  surface?: "toolbar";
   /** The preset matching the typed amount, if any. */
   value?: V;
   onPick: (value: V) => void;
@@ -290,6 +292,7 @@ export type PresetsProps<V extends string> = AccessibleName & {
  */
 export function Presets<V extends string>({
   options,
+  surface,
   value,
   onPick,
   num = false,
@@ -309,7 +312,8 @@ export function Presets<V extends string>({
           aria-disabled={disabled || option.off || undefined}
           aria-label={option["aria-label"]}
           aria-pressed={option.value === value}
-          className={clsx("k-preset", num && "num")}
+          className={clsx("k-preset", num && "num", surface === "toolbar" && toolbar.filter)}
+          disabled={surface === "toolbar" && (disabled || option.off)}
           key={option.value}
           onClick={() => { if (!disabled && !option.off) onPick(option.value); }}
           type="button"

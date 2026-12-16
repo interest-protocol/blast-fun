@@ -1,3 +1,4 @@
+import { CoinFollow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import { venueRoute } from "./coin-view";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -28,6 +29,18 @@ import { CoinTheses } from "../theses/CoinTheses";
 import type { ThesesPosting } from "../theses/theses-model";
 import { coinTerminalSlots } from "./TerminalCoinSlots";
 import type { ActivityOptions, CoinActionSlots, ThesesSlot } from "./CoinSlots";
+
+test("coin follow announces the visible action for accounts and presales", () => {
+  for (const callsign of [undefined, "nova"]) {
+    for (const following of [false, true]) {
+      const html = renderToStaticMarkup(<CoinFollow following={following} callsign={callsign} onToggle={() => {}} />);
+      const action = following ? "Unfollow" : "Follow";
+      assert.ok(html.includes(`aria-label="${action}${callsign ? " @nova" : ""}"`));
+      assert.ok(html.includes(`aria-pressed="${following}"`));
+      assert.ok(html.includes(`>${action}<`));
+    }
+  }
+});
 
 const NOW = 1_790_235_061_630;
 const ROUTE: RecordedRoute = { venue: "bluefin", tickSpacing: 60, feeRate: 3000n, supported: true, reason: null };

@@ -528,7 +528,7 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .tradeBody[data-inline-direction] .validationSlot .status { text-align: start; font-size: .8125rem; line-height: 1.4; }
 .tradeBody[data-inline-direction] .validationSlot { padding-inline-start: .875rem; }
 .tradeBody[data-inline-direction] .amtOut .amtRow > button { padding-inline: .375rem; }
-:is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .swapPair .amt:not(.amtOut):not(:focus-within) {
+.tradeBody[data-inline-direction] .swapPair .amt:not(.amtOut):not(:focus-within) {
   box-shadow: inset 0 0 0 1px var(--hair-2);
 }
 
@@ -542,7 +542,7 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 @media (min-width: 761px) and (pointer: fine) {
   :is(.tradeBody[data-inline-direction], :global([data-coin-trade]) .tradeBody) { --trade-gap: .5rem; }
   :is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .swapPair { gap: .875rem; }
-  :is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .amt .preset {
+  .tradeBody[data-inline-direction] .amt .preset {
     --control-height: 2rem;
     --control-pad-start: .25rem;
     --control-pad-end: .25rem;

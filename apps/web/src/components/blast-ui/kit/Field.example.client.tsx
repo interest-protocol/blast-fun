@@ -14,6 +14,11 @@ const shares = [
 
 type Share = (typeof shares)[number]["value"];
 
+export function TradePresetsExample() {
+  const [share, setShare] = useState<Share | undefined>("50");
+  return <Presets surface="toolbar" aria-label="Amount presets" options={shares} value={share} onPick={setShare} />;
+}
+
 export function SendExample() {
   const [share, setShare] = useState<Share | undefined>("50");
   return (

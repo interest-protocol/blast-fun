@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useState, type ReactNode } from "react";
 import { BookIcon, DocIcon, ExternalIcon, GlobeIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
 import { IconButtonLink } from "../../kit/IconButton.tsx";
@@ -19,13 +20,24 @@ function projectLinkIcon(label: string) {
   }
 }
 
+/** Keep the same target when the account or presale follow state changes. */
+export function CoinFollow({ following, callsign, onToggle }: Readonly<{
+  following: boolean; callsign?: string; onToggle: () => void;
+}>) {
+  const action = following ? "Unfollow" : "Follow";
+  return <KitButton className={toolbar.filter} data-feel-follow="" aria-label={callsign ? `${action} @${callsign}` : action} aria-pressed={following}
+    title={action} onClick={onToggle}>
+    {action}
+  </KitButton>;
+}
+
 export function CoinProjectLinks({ links, children }: Readonly<{
   links: readonly Readonly<{ label: string; url: string }>[];
   children?: ReactNode;
 }>) {
   if (!links.length && !children) return null;
   return <span className={styles.coinActions}>
-    {links.map(({ label, url }) => <IconButtonLink className={styles.projectLink} key={label} aria-label={label} title={label} href={url} target="_blank" rel="noopener noreferrer" size="sm">
+    {links.map(({ label, url }) => <IconButtonLink className={styles.projectLink} key={label} aria-label={label} title={label} href={url} target="_blank" rel="noopener noreferrer" size="md">
       {projectLinkIcon(label)}
     </IconButtonLink>)}
     {children}

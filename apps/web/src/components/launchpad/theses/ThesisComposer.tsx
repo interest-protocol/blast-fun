@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -27,7 +28,7 @@ export function ThesisComposer(props: Props) {
     enabled: active,
   }, useAppQueryClient());
   if (gate.sessionPending || viewer.signingOut || (active && query.isPending)) return <span role="status">Checking wallet…</span>;
-  if (!active) return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in to post a thesis</KitButtonLink>;
+  if (!active) return <KitButtonLink className={toolbar.action} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in to post a thesis</KitButtonLink>;
   const wallet = query.data;
   if (query.isError || !wallet?.address || !wallet.signer || !signers.kinds.includes(wallet.signer)) {
     return <KitButton onClick={() => void query.refetch()} disabled={query.isFetching}>Retry wallet check</KitButton>;

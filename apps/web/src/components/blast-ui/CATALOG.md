@@ -507,6 +507,7 @@ The shared trigger owns the chevron for menus, panels and quote details.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `field-trade-presets` | Toolbar amount presets | both |
 | `field-range-desktop` | Labelled fields (Min and Max) | desktop |
 | `field-search-desktop` | Field with icon and hotkey (search) | desktop |
 | `field-amount-send` | Amount with presets (send) | phone |
@@ -534,6 +535,8 @@ The shared trigger owns the chevron for menus, panels and quote details.
 | `fields-invalid` | Invalid | both |
 | `fields-textarea` | Description | both |
 | `fields-inline` | Price currency | both |
+| `fields-toolbar` | Chart currency | both |
+| `fields-well` | Chart interval | both |
 | `fields-select` | Currency | both |
 | `fields-file` | Upload | both |
 | `fields-radio` | Select one | both |
