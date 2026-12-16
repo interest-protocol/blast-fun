@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
 import { sparkOf, usePrice } from "#web/components/social/prices/price-client.ts";
 
@@ -74,7 +75,7 @@ export default function ProfilePresales({ preview, callsign, nowMs, own }: Reado
   if (!own) return <RecordList preview={preview} callsign={callsign} nowMs={nowMs} own={own} />;
   return <>
     <div className={styles.profilePair}>
-      <Seg aria-label="Your presales" items={VIEWS} fit value={view} onValueChange={setView} />
+      <Seg className={toolbar.control} aria-label="Your presales" items={VIEWS} fit value={view} onValueChange={setView} />
     </div>
     {view === "created" ? <Created /> : null}
     {view === "record" ? <RecordList callsign={callsign} nowMs={nowMs} own={own} /> : null}

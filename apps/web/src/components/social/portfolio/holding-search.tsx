@@ -1,10 +1,12 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
+import clsx from "clsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 
 import { usePortfolioState } from "./use-portfolio-state";
 import styles from "#web/components/blast-ui/blocks/profile/Claims.module.css";
@@ -24,10 +26,10 @@ export function useHoldingSearch<Item>(items: readonly Item[], text: (item: Item
   const current = Math.min(page, pages);
   const shown = items.length > PAGE_SIZE || search;
   const searchNode = shown ? <div className={styles.holdingSearch}>
-    <FieldGroup className={styles.coinSearch}>
+    <FieldBox size="md" className={clsx(styles.coinSearch, toolbar.control)}>
       <SearchIcon />
-      <TextField aria-label="Search holdings" autoComplete="off" maxLength={200} onChange={event => { setControls({ search: event.target.value, page: 1 }); }} placeholder="Search name or ticker" type="search" value={search} />
-    </FieldGroup>
+      <FieldBoxInput aria-label="Search holdings" autoComplete="off" maxLength={200} onChange={event => { setControls({ search: event.target.value, page: 1 }); }} placeholder="Search name or ticker" type="search" value={search} />
+    </FieldBox>
     {search.trim() && (matching.length === 0
       ? <EmptyState compact icon={<SearchIcon />} role="status" title="No matching holdings" action={<Button onClick={() => setControls({ search: "", page: 1 })}>Clear search</Button>} />
       : <p className={styles.holdingMeta} role="status">{matching.length} {matching.length === 1 ? "holding" : "holdings"}</p>)}

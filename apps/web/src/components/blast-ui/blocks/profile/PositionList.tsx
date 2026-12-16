@@ -1,8 +1,10 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useMemo, useState, type ReactNode } from "react";
-import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ProfileListEnd, ProfileListNote, ProfilePositionRow } from "./ProfileBoard.tsx";
 import type { DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
@@ -43,10 +45,13 @@ export function PositionList({ coins, action, empty, hideSmallBalances, onHideSm
   const page = visible.slice(0, shown);
   return (
     <>
-      <TextField aria-label="Search positions" type="search" placeholder="Search positions" value={query} onChange={(event) => {
-        setQuery(event.target.value);
-        setShown(PAGE);
-      }} />
+      <FieldBox size="md" className={toolbar.control}>
+        <SearchIcon />
+        <FieldBoxInput aria-label="Search positions" type="search" placeholder="Search positions" value={query} onChange={(event) => {
+          setQuery(event.target.value);
+          setShown(PAGE);
+        }} />
+      </FieldBox>
       {!page.length && query ? <ProfileListNote>No matching positions.</ProfileListNote> : null}
       {page.map((coin) => <ProfilePositionRow action={action?.(coin)} coin={coin} holding={coin.amount} key={coin.key} />)}
       {visible.length > shown || showSmall ? (

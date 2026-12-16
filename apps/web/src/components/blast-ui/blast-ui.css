@@ -1346,6 +1346,14 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --c-ink: var(--on-art);
   --c-muted: var(--on-art-muted);
   --c-fg-rgb: 255, 255, 255;
+  --toolbar-well: var(--c-seg-track);
+  --toolbar-selected: var(--c-selection);
+  --toolbar-action: var(--c-selection);
+  --toolbar-hover: var(--c-seg-edge);
+  --ink: var(--on-art);
+  --ink-2: var(--on-art);
+  --muted: var(--on-art-muted);
+  --seg-edge: var(--c-seg-edge);
   --c-seg-track: #151519;
   --c-seg-edge: #26262c;
   --c-selection: #29292f;

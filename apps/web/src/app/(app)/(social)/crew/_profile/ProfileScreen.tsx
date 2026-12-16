@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
 
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
@@ -77,10 +78,10 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
   return (
     <>
       {own ? <div className={styles.phoneActions}>
-        <KitButtonLink id="phone-history" href="#history" onClick={openProfileTool} size="sm" variant="text" icon={<HistoryIcon />}>History</KitButtonLink>
-        <KitButton icon={<ShareIcon />} onClick={onShare} size="sm" variant="text">Share</KitButton>
+        <KitButtonLink className={toolbar.action} id="phone-history" href="#history" onClick={openProfileTool} size="sm" variant="text" icon={<HistoryIcon />}>History</KitButtonLink>
+        <KitButton className={toolbar.action} icon={<ShareIcon />} onClick={onShare} size="sm" variant="text">Share</KitButton>
         <KitPopover open={open} onOpenChange={setOpen}>
-          <KitPopoverTrigger className={styles.more} aria-label="Profile actions"><DotsIcon /></KitPopoverTrigger>
+          <KitPopoverTrigger className={clsx(styles.more, toolbar.action)} aria-label="Profile actions"><DotsIcon /></KitPopoverTrigger>
           <KitPopoverPanel title="Profile actions">
             <div className={styles.moreActions}>
               <KitButton start icon={<PenIcon />} variant="text" onClick={() => { setOpen(false); onEdit(); }}>Edit profile</KitButton>
@@ -91,9 +92,9 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
         </KitPopover>
       </div> : null}
       {own
-        ? <KitButton aria-label="Edit profile" icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
+        ? <KitButton className={toolbar.action} aria-label="Edit profile" icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
         : preview ? null : <ProfileFollow callsign={callsign} />}
-      <KitButton icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
+      <KitButton className={toolbar.action} icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
       <CopyButton label="Copy profile link" onCopy={() => copyProfileLink(callsign)} size="chip" />
     </>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { useId, useState } from "react";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
@@ -64,7 +65,7 @@ export function AssetResults({ assets, complete, owner }: Readonly<{ owner?: str
     <summary>PnL by coin</summary>
     {open ? <>
       <div className={styles.profilePair}>
-        <Seg aria-label="PnL positions" items={FILTERS} size="lg" fit value={filter} onValueChange={setFilter} />
+        <Seg className={toolbar.control} aria-label="PnL positions" items={FILTERS} size="lg" fit value={filter} onValueChange={setFilter} />
         <span>Since launch</span>
       </div>
       {!rows.length ? <div className={styles.profilePair}>No matching trades.</div> : null}

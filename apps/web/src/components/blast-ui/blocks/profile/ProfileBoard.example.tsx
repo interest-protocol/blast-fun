@@ -1,3 +1,4 @@
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { ProfileBoard, ProfileMenu, ProfilePhoneMenu, ProfileIdentity, ProfileRecord, ProfileClaimRow, ProfileSections, ProfilePositionRow, ProfileListEnd, ProfileListNote } from "./ProfileBoard.tsx";
 import { AvatarBall } from "../../kit/AvatarBall.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
@@ -7,9 +8,9 @@ import { PenIcon, ShareIcon } from "./identity-actions.tsx";
 import { EXAMPLE_AVATAR } from "../home/example-avatar.ts";
 
 const avatar = <AvatarBall decorative name="Kai" size="xl" toneKey="kai" />;
-const share = <KitButton icon={<ShareIcon />} size="sm" variant="text">Share</KitButton>;
+const share = <KitButton icon={<ShareIcon />} className={toolbar.action} size="sm" variant="line">Share</KitButton>;
 const owner = <ProfileIdentity avatar={avatar} handle="kai" name="Kai" bio="Early on Sui" stats={<>128 followers · 12 following<span>Portfolio public</span><KitButton size="sm" variant="text" icon={<EyeIcon />}>View as public</KitButton></>}
-  actions={<><KitButton icon={<PenIcon />} size="sm" variant="line">Edit</KitButton>{share}</>}
+  actions={<><KitButton icon={<PenIcon />} className={toolbar.action} size="sm" variant="line">Edit</KitButton>{share}</>}
   doors={<ProfileMenu callsign="kai" current={null} />} />;
 const gain = <ProfileRecord label="Trading PnL" amount="+$18.40" tone="up" second="Realized +$21.00 · Unrealized −$2.60"
   claim={<ProfileClaimRow total="$32.00" action={<KitButton size="sm">Claims</KitButton>} />} />;

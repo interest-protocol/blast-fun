@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
@@ -13,7 +14,7 @@ import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx"
 import { useEffect, useState } from "react";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PeopleIcon, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { PublicError, diagnosticMessage } from "#web/lib/errors.ts";
@@ -58,10 +59,10 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
       }} />
       {!hidden && counts.isError ? <KitButton className={styles.retryCounts} onClick={() => void counts.refetch()} size="sm" variant="text">Retry counts</KitButton> : null}
       {hidden ? <EmptyState icon={<PeopleIcon />} title="These connections are private">Only the account owner can view this list.</EmptyState> : <>
-        <FieldGroup className={styles.search}>
+        <FieldBox size="md" className={clsx(styles.search, toolbar.control)}>
           <SearchIcon />
-          <TextField aria-label={`Search ${activeTab}`} type="search" placeholder={`Search ${activeTab}`} maxLength={80} value={search} onChange={(event) => setSearch(event.target.value)} />
-        </FieldGroup>
+          <FieldBoxInput aria-label={`Search ${activeTab}`} type="search" placeholder={`Search ${activeTab}`} maxLength={80} value={search} onChange={(event) => setSearch(event.target.value)} />
+        </FieldBox>
         <ConnectionList key={`${profile.callsign}:${viewer.signedIn ? viewer.callsign : "visitor"}:${activeTab}:${listVisit}`} clear={() => { setSearch(""); setQuery(""); }} query={query} tab={activeTab} q={q} searching={search.trim() !== q} count={q ? undefined : counts.data?.[activeTab]} ownProfile={own} />
       </>}
     </section>

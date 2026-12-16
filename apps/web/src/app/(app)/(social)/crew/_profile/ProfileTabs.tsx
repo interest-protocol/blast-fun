@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { lazy, Suspense, useSyncExternalStore } from "react";
 
 import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -64,7 +65,7 @@ export function ProfileTabs({ trades, preview, callsign, holdings, nowMs, own, l
   return (
     <>
       <ProfileSections
-        tabs={<SegTabs aria-label="Profile sections" fit items={items} onValueChange={select} value={tab} />}
+        tabs={<SegTabs className={toolbar.control} aria-label="Profile sections" fit items={items} onValueChange={select} value={tab} />}
       />
       <section aria-labelledby={`profile-tab-${tab}`} id={PANEL} role="tabpanel" tabIndex={0}>
         <SectionContent trades={trades} preview={preview} callsign={callsign} holdings={holdings} loading={loading} nowMs={nowMs} own={own} tab={tab} />

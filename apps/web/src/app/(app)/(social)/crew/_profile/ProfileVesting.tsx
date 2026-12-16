@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useState } from "react";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -46,7 +47,7 @@ function MyVestings({ wallet }: Readonly<{ wallet: string }>) {
       <KitButtonLink href="/vesting/new" size="sm" variant="primary" icon={<PlusIcon />}>Create</KitButtonLink>
     </>} />
     <div className={styles.wallet}><CopyAddress label="Active wallet" copyLabel="Copy active wallet address" value={wallet} /></div>
-    <Seg aria-label="My schedules" items={filters} value={filter} onValueChange={setFilter} />
+    <Seg className={toolbar.control} aria-label="My schedules" items={filters} value={filter} onValueChange={setFilter} />
     {read.isError ? <ClaimsLoadError title="Schedules unavailable" retry={() => void read.refetch()} /> :
       !body ? <PendingPanel label="Loading vestings" /> :
       !rows.length ? <EmptyState title={empty[filter]} /> :

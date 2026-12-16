@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { shortAddress } from "@blast/core/web/format.ts";
@@ -152,8 +153,8 @@ export function ProfileBalance({ summary, hidden, address }: Readonly<{ summary:
       <div className={styles.profilePair}>
         <b>Active wallet</b>
         <KitButton size="sm" variant="text" onClick={() => setShellPref("amountsHidden", !hidden)}>{hidden ? "Show amounts" : "Hide amounts"}</KitButton>
-        <KitButton size="sm" variant="line" onClick={() => run("openWithdraw")}>Withdraw</KitButton>
-        <KitButton size="sm" variant="line" onClick={() => run("openDeposit")}>Deposit</KitButton>
+        <KitButton className={toolbar.action} size="sm" variant="line" onClick={() => run("openWithdraw")}>Withdraw</KitButton>
+        <KitButton className={toolbar.action} size="sm" variant="line" onClick={() => run("openDeposit")}>Deposit</KitButton>
       </div>
       {!hidden ? <WalletDetails summary={summary} address={address} /> : null}
     </> : null}

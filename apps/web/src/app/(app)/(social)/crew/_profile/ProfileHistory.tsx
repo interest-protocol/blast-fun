@@ -1,5 +1,6 @@
 "use client";
 
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { HistoryRow } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
 
@@ -55,7 +56,7 @@ function ExportHistory() {
   }
   return <ProfileListEnd>
     {failure ? <span role="alert"><DiagnosticText message={failure} /></span> : null}
-    <KitButton disabled={running} onClick={() => void save()} size="sm" variant="line">
+    <KitButton disabled={running} onClick={() => void save()} className={toolbar.action} size="sm" variant="line">
       {running ? "Preparing CSV…" : "Export CSV"}
     </KitButton>
   </ProfileListEnd>;
