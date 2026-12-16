@@ -204,7 +204,7 @@ async function drain(worker: SocialWorker): Promise<number> {
     const report = await worker.runPass();
     assert.equal(report.outcome, "ok");
     total += report.counts.notifications_written;
-    if (report.counts.notifications_written === 0 && index > 0) return total;
+    if (report.counts.notifications_written === 0 && index > 2) return total;
   }
   return total;
 }
@@ -423,10 +423,11 @@ test("buyers hear once at 90%, followers see sells, and a private actor disappea
     assert.deepEqual(await stored(admin), []);
     await admin.query("UPDATE pools SET quote_reserve = 900 WHERE coin_type = $1", [C1]);
     const sale = buy(1004, ACCOUNTS.mira.wallet, { kind: "trade_sell" });
-    await seedChainRead(admin, { activity: [buy(1003, kai.wallet), sale] });
+    // A trade ahead of the current watermark does not suppress this live observation.
+    await seedChainRead(admin, { activity: [buy(1003, kai.wallet), sale, buy(1005, kai.wallet)] });
     await admin.query(advanceWatermark(1004, 2 * HOUR, "market"));
     await drain(w);
-    await seedChainRead(admin, { activity: [buy(1005, kai.wallet)] });
+    assert.equal((await stored(admin)).filter(row => row.kind === "fill").length, 1);
     await admin.query(advanceWatermark(1005, 2 * HOUR, "market"));
     await drain(w);
     await w.release();

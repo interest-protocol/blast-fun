@@ -114,31 +114,27 @@ const GRADUATED_INSERT = `${ENQUEUE}
   ORDER BY curve.pool_id, dex.created_checkpoint, dex.pool_key
   ${QUEUED}`;
 
-// A snapshot reflects the latest trade, including sells and dust. Wait until
-// that trade is in our batch. Only follower notifications apply the dust rule.
+// Use the current live reserve when this coin appears in the batch. Waiting
+// for the last trade of a busy curve could suppress the alert until it bonds.
+// Timestamp this observation at the market cut, not at an older triggering buy.
 const NEAR_INSERT = `${ENQUEUE}
-  WITH candidates AS MATERIALIZED (
-    SELECT DISTINCT ON (t.coin_type) t.*
-    FROM (${TRADES}) t
-    ORDER BY t.coin_type, t.checkpoint DESC, t.tx_slot DESC, t.event_slot DESC, t.part DESC
-  )
   SELECT 'near:' || c.launch_id, jsonb_build_object('kind', 'fill', 'coin', c.coin_type,
-    'launch', c.launch_id, 'time', c.timestamp_ms, 'checkpoint', c.checkpoint,
+    'launch', c.launch_id, 'time', $11::bigint, 'checkpoint', $2::bigint,
     'data', jsonb_build_object('progress', floor(curve.quote_reserve * 100 / NULLIF(curve.graduation_target, 0))::int))
-  FROM candidates c
+  FROM (SELECT DISTINCT t.launch_id, t.coin_type FROM (${TRADES}) t) c
   JOIN chain_read_v1.pools curve ON curve.pool_key = 'blast_curve:' || c.launch_id
   WHERE curve.lifecycle = 'live' AND curve.graduation_target > 0
     AND curve.quote_reserve * 10 >= curve.graduation_target * 9 AND curve.quote_reserve < curve.graduation_target
-    AND NOT EXISTS (SELECT 1 FROM chain_read_v1.activity later
-      WHERE later.coin_type = c.coin_type AND later.venue = 'blast_curve' AND later.kind IN ('trade_buy', 'trade_sell')
-        AND (later.checkpoint, later.tx_slot, later.event_slot, later.part) > (c.checkpoint, c.tx_slot, c.event_slot, c.part))
   ${QUEUED}`;
 
-const BUYER_PAGE = `SELECT DISTINCT b.actor
+// Walk the coin/time index in raw activity pages, including repeated buys.
+// Deduplicating all historical wallets before LIMIT would rescan the coin on every pass.
+const BUYER_PAGE = `SELECT b.timestamp_ms::text AS ts, b.activity_id, b.actor,
+    (b.kind = 'trade_buy' AND b.venue = 'blast_curve') AS bought
   FROM chain_read_v1.activity b
-  WHERE b.coin_type = $1 AND b.kind = 'trade_buy' AND b.venue = 'blast_curve'
-    AND b.checkpoint <= $2::bigint AND b.actor > $3
-  ORDER BY b.actor LIMIT $4::int`;
+  WHERE b.coin_type = $1 AND b.checkpoint <= $2::bigint AND b.timestamp_ms >= $3::bigint
+    AND (b.timestamp_ms, b.activity_id) > ($3::bigint, $4::text)
+  ORDER BY b.timestamp_ms, b.activity_id LIMIT $5::int`;
 
 const BUYER_INSERT = `${INSERT}
   SELECT DISTINCT o.account_id, $2::text, $3::text, $4::text, NULL::uuid, NULL::text, $5::bigint, $6::jsonb
@@ -157,7 +153,7 @@ for (const statement of [TRADES, BATCH_END, FOLLOW_INSERT, GRADUATED_INSERT, NEA
 
 type Milestone = Readonly<{
   kind: "fill" | "graduated"; coin: string; launch: string; time: number; checkpoint: number;
-  data: Record<string, unknown>; after?: string;
+  data: Record<string, unknown>; after?: { ts: string; id: string };
 }>;
 
 async function deliverMilestone(tx: ModuleTransaction<"social">, batchSize: number): Promise<number> {
@@ -170,11 +166,14 @@ async function deliverMilestone(tx: ModuleTransaction<"social">, batchSize: numb
   if (!job) return 0;
   const event = job.value;
   const key = event.kind === "fill" ? "bonding" : "graduated";
-  const page = await tx.read<{ actor: string }>(BUYER_PAGE, [event.coin, event.checkpoint, event.after ?? "", batchSize]);
-  const result = await tx.write("social_notifications", BUYER_INSERT, [
-    page.rows.map((row) => row.actor), event.kind, `${key}:${event.launch}`, event.launch, event.time, JSON.stringify(event.data),
+  const page = await tx.read<{ actor: string; bought: boolean; ts: string; activity_id: string }>(BUYER_PAGE, [
+    event.coin, event.checkpoint, event.after?.ts ?? "0", event.after?.id ?? "", batchSize,
   ]);
-  const next = page.rows.length < batchSize ? { done: true } : { ...event, after: page.rows.at(-1)!.actor };
+  const result = await tx.write("social_notifications", BUYER_INSERT, [
+    page.rows.filter((row) => row.bought).map((row) => row.actor), event.kind, `${key}:${event.launch}`, event.launch, event.time, JSON.stringify(event.data),
+  ]);
+  const last = page.rows.at(-1);
+  const next = last && page.rows.length === batchSize ? { ...event, after: { ts: last.ts, id: last.activity_id } } : { done: true };
   await writeStepCursor(tx, job.name, next);
   return written(result);
 }
@@ -200,7 +199,7 @@ async function activityStep(
   const end: ActivityCursor = last ? { c: Number(last.c), t: last.t, e: last.e, p: last.p, ts: Number(last.ts) } : atBound;
   const range = [...from, end.c, end.t, end.e, end.p];
   const follows = await tx.write("social_notifications", FOLLOW_INSERT, range);
-  await tx.write("social_worker_state", NEAR_INSERT, range);
+  await tx.write("social_worker_state", NEAR_INSERT, [...range, bounds.timestampMs]);
   await writeStepCursor(tx, name, end);
   return { notifications_written: written(follows) };
 }
