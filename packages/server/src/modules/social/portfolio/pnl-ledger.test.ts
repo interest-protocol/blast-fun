@@ -32,7 +32,7 @@ function indexedActivity(history: readonly StoredRow[], unchanged?: string[], ch
         counts.period++;
         return { rows: [{ first_checkpoint: "100", market_checkpoint: "150", presale_checkpoint: "150", unchanged, receipt: "149", receipt_ms: "11000" }] as unknown as Row[], rowCount: 1, command: "SELECT", oid: 0, fields: [] };
       }
-      if (sql.includes("blast_pnl_receipt_movements")) {
+      if (sql.includes("blast_pnl_receipt_movements") && typeof values[0] === "string") {
         counts.receipts++;
         return { rows: [] as Row[], rowCount: 0, command: "SELECT", oid: 0, fields: [] };
       }

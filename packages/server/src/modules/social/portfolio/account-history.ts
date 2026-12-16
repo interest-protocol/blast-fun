@@ -4,7 +4,7 @@ import { accountHistorySchema, HISTORY_LIMIT, type HistoryEvent } from "@blast/c
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { decodeActivityCursor } from "../activity/read.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { TRADE_EVIDENCE_JOIN, EXCLUDE_BUY_FEE } from "./trade-evidence.ts";
+import { TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY } from "./trade-evidence.ts";
 
 // Preserve the app's hidden-sale policy. A curve pool identifies its launch
 // even before display metadata arrives, including after graduation.
@@ -43,7 +43,7 @@ export async function accountHistory(db: ReadableDatabase, addresses: readonly s
   const wallets = [...new Set(addresses)].sort();
   // Reject pre-repair exports. Historical corrections run with these readers
   // offline and require a new version before resuming. Forward trades share the receipt cut.
-  const hash = createHash("sha256").update("net-trades-v2:").update(wallets.join(",")).digest("hex").slice(0, 32);
+  const hash = createHash("sha256").update("wallet-trades-v3:").update(wallets.join(",")).digest("hex").slice(0, 32);
   const { rows: [high] } = await db.read<Bounds>(
     `SELECT market_checkpoint::text AS market, presale_checkpoint::text AS presale,
       (SELECT through_checkpoint::text FROM chain_read_v1.blast_pnl_receipt_coverage LIMIT 1) AS receipts
@@ -86,7 +86,7 @@ export async function accountHistory(db: ReadableDatabase, addresses: readonly s
       JOIN history_identifiers c ON c.lookup = coalesce(a.presale_id, a.coin_type)
       WHERE a.actor = w.address AND a.kind IN ('trade_buy','trade_sell','presale_commit','presale_claim')
         AND a.checkpoint <= CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN $2::bigint ELSE $3::bigint END
-        AND (a.checkpoint > $5::bigint OR ${EXCLUDE_BUY_FEE})
+        AND (a.checkpoint > $5::bigint OR ${WALLET_ACTIVITY})
       `)}
       UNION ALL
       ${bounded(`SELECT concat_ws(':','reward',p.round_id,p.index), p.beneficiary, p.timestamp_ms, p.checkpoint,

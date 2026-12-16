@@ -5,7 +5,7 @@ import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blas
 import { ACCOUNTING_COMPLETE_SQL, ACCOUNTING_FLOW_JOIN_SQL, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "./cost-basis.ts";
 import { mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "./pnl-balance-ledger.ts";
 import { readWalletHoldings, type WalletHoldings } from "./wallet-holdings.ts";
-import { TRADE_EVIDENCE_JOIN, EXCLUDE_BUY_FEE, transactionEvidence } from "./trade-evidence.ts";
+import { TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY, transactionEvidence } from "./trade-evidence.ts";
 
 type LedgerRow = Omit<PnlActivity, "asset_id"> & { asset_id: string | null; coin_type: string | null; presale_origin: boolean; missing_curve: boolean };
 type BalanceRow = PnlBalanceChange & { owner: string };
@@ -59,7 +59,7 @@ CROSS JOIN LATERAL (
 async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart?: string) {
   // Acquisition history can predate the trading period. It still needs complete receipt
   // coverage. Never count the period's synthetic openings alongside the original trades.
-  const columns = "digest, checkpoint, tx_slot, event_slot, part, timestamp_ms, kind, actor, presale_id, coin_type, quote_amount, coin_amount, quote_refund, usd_value";
+  const columns = "venue, quote_type, digest, checkpoint, tx_slot, event_slot, part, timestamp_ms, kind, actor, presale_id, coin_type, quote_amount, coin_amount, quote_refund, usd_value";
   const source = basisStart ? `(
       SELECT ${columns}, ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
       FROM chain_read_v1.activity r ${ACCOUNTING_FLOW_JOIN_SQL}
@@ -83,7 +83,7 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart?
     FROM unnest((SELECT $1::text[]), (SELECT $2::text[]), (SELECT $5::bigint[])) AS w(owner_key, address, cut)
     CROSS JOIN LATERAL (
       SELECT * FROM ${source} a
-      WHERE a.actor = w.address AND a.kind = ANY($3::text[]) AND a.checkpoint <= w.cut AND ${EXCLUDE_BUY_FEE}
+      WHERE a.actor = w.address AND a.kind = ANY($3::text[]) AND a.checkpoint <= w.cut AND ${WALLET_ACTIVITY}
       ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
       LIMIT $4
     ) a
