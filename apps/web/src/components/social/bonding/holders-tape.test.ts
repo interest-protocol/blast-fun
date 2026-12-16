@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { FIXTURE_ALPHA_THESES } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
-import { currentWalletRead, indexedDevBalance, newestDevBalance, devAccountBalance, devPosition, devWalletBalance, mergeHolderPages } from "./holder-pages.ts";
-import { holderTags, holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { publicWalletPositions, currentWalletRead, indexedDevBalance, newestDevBalance, devAccountBalance, devPosition, devWalletBalance, mergeHolderPages } from "./holder-pages.ts";
+import { compactBalance, holderPosition, holderTags, holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 const holderRows = (rows: readonly HomeHolderPosition[]) =>
@@ -139,7 +139,7 @@ test("rows are ranked in the read's order and carry a bar fraction", () => {
 
 test("a share under a tenth of a percent never reads as zero", () => {
   const [row] = holderRows([holder({ share_bps: 3 })]);
-  assert.equal(row.share, "<0.1%");
+  assert.equal(row.share, "0.03%");
 });
 
 test("a read with no share draws no bar rather than an empty one", () => {
@@ -203,8 +203,8 @@ test("average market cap uses the chart supply and stays unknown without it", ()
  * thing that is not true. Live today HEAR's eighth holder is 1 basis point, one trade from zero.
  */
 test("a floored share reads as smaller than we show, not as a dash and not as none", () => {
-  assert.equal(holderRows([holder({ share_bps: 0 })])[0]?.share, "<0.01%");
-  assert.equal(holderRows([holder({ share_bps: 1 })])[0]?.share, "<0.1%");
+  assert.equal(holderRows([holder({ share_bps: 0 })])[0]?.share, "≈0%");
+  assert.equal(holderRows([holder({ share_bps: 1 })])[0]?.share, "0.01%");
   // Genuinely unanswered is still a dash, because then we really do not know.
   assert.equal(holderRows([holder({ share_bps: null })])[0]?.share, null);
 });
@@ -255,6 +255,8 @@ test("only reuse account balances with an exact public single wallet", () => {
     actor: { type: "account", callsign: "mara", display_name: "Mara", avatar_url: null, x_handle: null, path: "/@mara", verified: true },
   });
   assert.equal(devAccountBalance("mara", [grouped]), undefined);
+  assert.equal(publicWalletPositions([grouped]).size, 0);
+  assert.equal(publicWalletPositions([{ ...grouped, holder_wallet: "dev" }]).get("dev")?.actor, grouped.actor);
   assert.equal(devAccountBalance("dev", [{ ...grouped, holder_wallet: "other" }]), undefined);
   assert.equal(devAccountBalance("dev", [{ ...grouped, holder_wallet: "dev" }]), 1000n);
   assert.equal(devAccountBalance("dev", [holder({ actor: { type: "address", address: "dev", short: "dev" }, balance: "0" })]), 0n);
@@ -268,18 +270,33 @@ test("a later checkpoint or direct zero wins across pagination and view switches
   assert.equal(indexedDevBalance("dev", [first, { ...second, as_of: { checkpoint: 2, timestamp_ms: 20 } }]), undefined);
   const pageTwo = indexedDevBalance("dev", [{ ...first, holders: [] }, { ...second, holders: first.holders }]);
   assert.deepEqual(pageTwo, position);
-  const sold = { data: 0n, dataUpdatedAt: 15, isError: false };
+  const sold = { balance: 0n, at: 15 };
   assert.equal(newestDevBalance(position, sold), 0n);
-  const oldPositive = { ...sold, data: 25n };
+  const oldPositive = { ...sold, balance: 25n };
   assert.equal(newestDevBalance({ at: 20, balance: 0n }, oldPositive), 0n);
   assert.equal(newestDevBalance(undefined, oldPositive, 20), null);
   assert.equal(newestDevBalance(position, oldPositive, 20), null);
   assert.equal(newestDevBalance({ at: 20, balance: 7n }, sold), 7n);
-  assert.equal(newestDevBalance(position, { ...sold, isError: true }), null);
+  assert.equal(newestDevBalance(undefined, null), null);
 });
 
 test("wallet evidence excludes expired, invalid and future observations", () => {
   for (const time of [0, null, undefined, NaN, Infinity, 101, 80]) assert.equal(currentWalletRead(time, 100, 20), false);
   assert.equal(currentWalletRead(81, 100, 20), true);
   assert.equal(currentWalletRead(100, 100, 20), true);
+});
+
+test("tiny positive mobile balances show an approximation while zero stays exact", () => {
+  assert.equal(compactBalance("0.001"), "≈0");
+  assert.equal(compactBalance("0.000001"), "≈0");
+  assert.equal(compactBalance("0"), "0");
+  assert.equal(compactBalance("0.01"), "0.01");
+});
+
+test("mobile position reserves the percentage for a verified return", () => {
+  const row = { value: "$2.81K", share: "3.07%", profit: null };
+  assert.deepEqual(holderPosition(row, "2.5M QSUI"), { primary: "$2.81K", secondary: null });
+  assert.deepEqual(holderPosition({ ...row, value: null }, "2.5M QSUI"), { primary: "2.5M QSUI", secondary: null });
+  assert.deepEqual(holderPosition({ ...row, profit: { text: "−10%", direction: "down" } }, "2.5M QSUI"), { primary: "$2.81K", secondary: "−10%" });
+  assert.deepEqual(holderPosition({ ...row, value: null }, "≈0 QSUI"), { primary: "≈0 QSUI", secondary: null });
 });

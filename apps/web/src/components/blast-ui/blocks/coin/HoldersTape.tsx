@@ -23,13 +23,14 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { ChevronIcon, ExternalIcon, VerifiedBadge, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { STANCE_LABELS } from "./thesis-stance.ts";
-import { compactBalance, holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
+import { compactBalance, holderPosition, holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import styles from "./bonding-coin.module.css";
 
 /** Holder balances and public wallet actions with one expandable published thesis per wallet. */
-export function HoldersTape({ tags, holders, decimals, theses, supply, suiNames, emptyNote, observe, stale = false }: Readonly<{
+export function HoldersTape({ symbol, tags, holders, decimals, theses, supply, suiNames, emptyNote, observe, stale = false }: Readonly<{
   observe?: (node: HTMLElement | null) => void;
+  symbol?: string;
   tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, number>>;
   decimals?: number;
   holders: readonly HomeHolderPosition[];
@@ -84,7 +85,7 @@ export function HoldersTape({ tags, holders, decimals, theses, supply, suiNames,
       {rows.map(row => {
         const thesis = row.address && !stale ? theses?.get(row.address) : undefined;
         const open = expanded === row.key;
-        return <HolderRowView key={row.key} row={row} tags={row.address && !stale ? tags?.get(row.address) : undefined} columns={columns} hidden={amountsHidden} observe={observe}
+        return <HolderRowView key={row.key} symbol={symbol} row={row} tags={row.address && !stale ? tags?.get(row.address) : undefined} columns={columns} hidden={amountsHidden} observe={observe}
           decimals={decimals} balance={holders[row.rank - 1]!.balance} thesis={thesis} open={open}
           toggle={() => setExpanded(open ? null : row.key)} />;
       })}
@@ -96,8 +97,8 @@ function columnsAttribute({ entry, profit }: TapeColumns): string {
   return entry ? (profit ? "figures" : "entry") : (profit ? "profit" : "plain");
 }
 
-function HolderRowView({ row, tags, columns, hidden, observe, balance, decimals, thesis, open, toggle }: Readonly<{
-  balance: string; decimals?: number; observe?: (node: HTMLElement | null) => void; hidden: boolean;
+function HolderRowView({ symbol, row, tags, columns, hidden, observe, balance, decimals, thesis, open, toggle }: Readonly<{
+  symbol?: string; balance: string; decimals?: number; observe?: (node: HTMLElement | null) => void; hidden: boolean;
   row: HolderRow; tags?: ReadonlyMap<HolderTag, number>; columns: TapeColumns; thesis?: HolderThesis; open: boolean; toggle: () => void;
 }>) {
   const vested = useContext(VestedWallets);
@@ -112,8 +113,9 @@ function HolderRowView({ row, tags, columns, hidden, observe, balance, decimals,
     </td>
     <td className={clsx(styles.cWho, styles.who)} data-tagged={tags?.size || undefined}><HolderName row={row} />
       <WalletTags tags={tags} locked={locked} />
+      {!hidden && row.averageEntry && <span className={styles.entryLine}>Avg entry {row.averageEntry} MC</span>}
     </td>
-    <HolderDetails open={open} row={row} hidden={hidden} balance={balance} decimals={decimals} />
+    <HolderDetails symbol={symbol} open={open} row={row} hidden={hidden} balance={balance} decimals={decimals} />
     <td className={clsx(styles.cShare, styles.num, styles.toEnd)}>{row.share ?? dash}</td>
     {/* A figure the read did not answer is a dash, never a zero: a holder whose value is unknown
         has not been measured at nothing. */}
@@ -200,21 +202,29 @@ function HolderMetrics({ columns, row, hidden }: Readonly<{ columns: TapeColumns
   </>;
 }
 
-function HolderDetails({ row, open, hidden, balance, decimals }: Readonly<{ row: HolderRow; open: boolean; hidden: boolean; balance: string; decimals?: number }>) {
+function MobilePosition({ row, amount, symbol, decimals }: Readonly<{ row: HolderRow; amount: string; symbol?: string; decimals?: number }>) {
+  const unit = decimals === undefined ? "" : symbol;
+  const quantity = decimals === undefined ? amount : compactBalance(amount);
+  const display = unit ? quantity + " " + unit : quantity;
+  const { primary, secondary } = holderPosition(row, display);
+  const description = [row.value, row.averageEntry && "Avg entry " + row.averageEntry + " MC", row.share && row.share + " of supply", row.profit && "Return " + row.profit.text].filter(Boolean).join(" · ");
+  return <InspectValue label="Balance" value={unit ? amount + " " + unit : amount} copyValue={amount} description={description}>
+    <span><strong>{primary}</strong>{secondary && <span data-dir={row.profit?.direction}>{secondary}</span>}</span>
+  </InspectValue>;
+}
+
+function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonly<{ symbol?: string; row: HolderRow; open: boolean; hidden: boolean; balance: string; decimals?: number }>) {
   const explorer = useWalletExplorer(row.address);
   const amount = hidden ? HIDDEN_AMOUNT : decimals === undefined ? balance + " base units" : atomsGrouped(BigInt(balance), decimals);
-  const compact = !hidden && decimals !== undefined && amount.length > 10;
   return <td className={styles.holderDetails} data-expanded={open}>
     {explorer && <IconButtonLink size="xs" tone="plain" className={styles.explorer} href={explorer.url}
       aria-label={explorer.label} title={explorer.name} target="_blank" rel="noopener noreferrer">
       <ExternalIcon />
     </IconButtonLink>}
-    <span className={styles.balance}><span>Balance </span>{compact ? <>
-      <span className={styles.exactBalance}>{amount}</span>
-      <span className={styles.compactBalance}><InspectValue label="Balance" value={amount}>
-        {compactBalance(amount)}
-      </InspectValue></span>
-    </> : amount}</span>
+    <span className={styles.balance}><span>Balance </span>{amount}</span>
+    <span className={styles.mobilePosition}>
+      {hidden ? <span>{HIDDEN_AMOUNT}</span> : <MobilePosition row={row} symbol={symbol} decimals={decimals} amount={amount} />}
+    </span>
     {!hidden && (row.averageEntry || row.profit) && <div className={styles.extraDetails}>
       {row.averageEntry && <span>Avg MC <strong>{row.averageEntry}</strong></span>}
       {row.profit && <span>Profit <strong>{row.profit.text}</strong></span>}

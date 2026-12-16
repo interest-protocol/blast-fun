@@ -135,7 +135,7 @@ function CoinHoldersSlot({ page, market, initialActivity, holderNode }: Readonly
     const supply = sectionData(page.coin)?.supply.toString() ?? sectionData(page.curve)?.launch.economics.inputs.currencySupply?.toString() ?? null;
     const launcher = sectionData(page.coin)?.launcher;
     return <CoinHoldersTape key={coinType} coinType={coinType} source={market && {
-      launchId: page.launchId, expected: market.expected, initialActivity, supply, decimals: memeDecimals ?? undefined,
+      launchId: page.launchId, expected: market.expected, initialActivity, symbol, supply, decimals: memeDecimals ?? undefined,
       dev: launcher ? { address: launcher, symbol, node: holderNode } : undefined,
     }} />;
   }

@@ -10,6 +10,7 @@ import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.t
 
 export function compactBalance(amount: string) {
   const value = Number(amount.replaceAll(",", ""));
+  if (value > 0 && value < 0.005) return "≈0";
   return value > 0 && value < 0.01 ? "<0.01" : qty(value);
 }
 
@@ -141,26 +142,19 @@ function holderWho({ actor, holder_wallet }: HomeHolderPosition, names?: Readonl
   };
 }
 
-/**
- * The tape's rows from the holders read, in the read's own order (largest first).
- *
- * Only complete remaining basis can support profit. The server verifies buys independently.
- */
-/**
- * A holder's share, where zero does not mean none.
- *
- * The server floors `share_bps`, so anybody holding less than a hundredth of a percent arrives as
- * `0` -- and they are in the top eight, so they hold something by definition. A dash there says
- * "we do not know", which is the one thing that is not true: we know it is small. The shared
- * `shareText` reads an exact count, where zero really is none, so the two cannot be the same
- * function; this is the floored reading and that is the counted one.
- *
- * Live today, HEAR's top eight run 3516, 167, 131, 2 and 1 basis points. One basis point is one
- * trade from zero, which is why this is written before anybody has seen it.
- */
-export function holderShare(holder: Pick<HomeHolderPosition, "share_bps">): string | null {
-  if (holder.share_bps === null) return null;
-  return holder.share_bps === 0 ? "<0.01%" : shareText(holder.share_bps);
+/** A positive holding below one basis point floors to zero in the snapshot. */
+export function holderShare({ share_bps: bps }: Pick<HomeHolderPosition, "share_bps">): string | null {
+  if (bps === null) return null;
+  if (bps === 0) return "≈0%";
+  return bps > 0 && bps < 10 ? (bps / 100).toFixed(2) + "%" : shareText(bps);
+}
+
+/** Only a signed return belongs beside the position. Supply stays in the balance inspector. */
+export function holderPosition(row: Pick<HolderRow, "value" | "profit">, quantity: string) {
+  return {
+    primary: row.value ?? quantity,
+    secondary: row.profit?.text ?? null,
+  };
 }
 
 export function holderRows(holders: readonly HomeHolderPosition[], supply: MarketCapSupply | null | undefined, names?: ReadonlyMap<string, string>, stale = false): readonly HolderRow[] {

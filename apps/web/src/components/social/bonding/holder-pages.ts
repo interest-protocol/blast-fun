@@ -58,10 +58,9 @@ export function indexedDevBalance(address: string, pages: readonly Snapshot[], a
   if (balance !== undefined) return { at: first.as_of.timestamp_ms, balance };
 }
 
-export function newestDevBalance(indexed: Sample | undefined, rpc: { dataUpdatedAt: number; data?: bigint | null; isError: boolean }, lastVerifiedAt = 0) {
-  if (Math.max(indexed?.at ?? 0, rpc.dataUpdatedAt) < lastVerifiedAt) return null;
-  if (indexed && indexed.at >= rpc.dataUpdatedAt) return indexed.balance;
-  return rpc.isError ? null : rpc.data;
+export function newestDevBalance(indexed: Sample | undefined, rpc?: Sample | null, lastVerifiedAt = 0) {
+  const latest = rpc && rpc.at > (indexed?.at ?? 0) ? rpc : indexed;
+  return latest && latest.at >= lastVerifiedAt ? latest.balance : null;
 }
 
 export function currentWalletRead(asOf: number | null | undefined, now: number, maxAge: number) {
@@ -73,4 +72,14 @@ export function devPosition(dev: { address: string; symbol: string }, balance: b
   const supply = total && BigInt(total);
   const share = supply && supply >= balance ? Number(balance * 10_000n / supply) : null;
   return { address: dev.address, symbol: dev.symbol, balance, decimals, share };
+}
+
+/** Only server-authorized, single-wallet positions can explain a native row. */
+export function publicWalletPositions(holders: readonly HomeHolderPosition[]) {
+  const positions = new Map<string, HomeHolderPosition>();
+  for (const row of holders) {
+    const address = row.actor.type === "address" ? row.actor.address : row.holder_wallet;
+    if (address) positions.set(address, row);
+  }
+  return positions;
 }

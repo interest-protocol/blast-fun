@@ -42,7 +42,7 @@ export function HolderResults({ mode, dev, ...props }: HolderResultsProps) {
           { value: "accounts", label: mode.accountCount ? `Accounts · ${mode.accountCount}` : "Accounts", icon: <CheckIcon /> },
         ]}
         value={mode.accounts ? "accounts" : "wallets"} onValueChange={value => mode.setAccounts(value === "accounts")} />
-      <span>{mode.accounts ? "Wallets linked to one account are combined." : "One row per wallet."}</span>
+      {mode.accounts && <span>Wallets linked to one account are combined.</span>}
     </div>}
     <Ranking key={mode?.accounts ? "accounts" : "holders"} {...props} />
   </>;
@@ -59,13 +59,13 @@ function RankingNote({ rankLimit, spans, isError, changed }: Pick<HolderResultsP
   return spans ? <p className={styles.tapeEmpty}>Balances may have changed while you scrolled.</p> : null;
 }
 
-function Ranking({ tags, theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
+function Ranking({ symbol, tags, theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
   const recovery = retry && <KitButton variant="text" onClick={retry}>Retry</KitButton>;
   if (isPending) return <HoldersSkeleton />;
   // Only a first-read failure replaces the table. Preserve a previous snapshot across retries.
   if (!data) return <p role="status">Holders could not load. {recovery}</p>;
   return <>
-    <HoldersTape tags={tags} decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} theses={theses} stale={isError}
+    <HoldersTape symbol={symbol} tags={tags} decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} theses={theses} stale={isError}
     emptyNote="No holders reported." />
     <RankingNote rankLimit={rankLimit} spans={spans} isError={isError} changed={changed} />
     {!isError && !changed &&
@@ -93,6 +93,7 @@ type HolderResultsProps = Readonly<{
   loadingMore?: boolean;
   moreFailed?: boolean;
   supply?: MarketCapSupply | null;
+  symbol?: string;
   tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, number>>;
   theses?: ReadonlyMap<string, HolderThesis>;
 }>;

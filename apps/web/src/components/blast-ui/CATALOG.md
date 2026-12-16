@@ -1051,6 +1051,7 @@ Holder balances and public wallet actions with one expandable published thesis p
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `coin-holders-signals` | Tagged and untagged positions | both |
 | `coin-holders` | Accounted position | both |
 | `coin-holders-vested` | Locked recipient | both |
 | `coin-holders-stale` | Previous snapshot | both |

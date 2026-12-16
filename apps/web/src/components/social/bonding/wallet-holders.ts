@@ -2,7 +2,7 @@ import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/sign
 import { pollInterval } from "#web/lib/query/polling.ts";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { PageOutcome } from "#web/components/launchpad/activity/activity-model.ts";
-import { currentWalletRead, indexedDevBalance, newestDevBalance, devPosition } from "./holder-pages.ts";
+import { publicWalletPositions, currentWalletRead, indexedDevBalance, newestDevBalance, devPosition } from "./holder-pages.ts";
 import { useState, useSyncExternalStore } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -18,6 +18,7 @@ import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 
 export type WalletSource = Readonly<{
   launchId: string;
+  symbol?: string;
   initialActivity?: Promise<PageOutcome<ActivityRow> | undefined>;
   expected: ExpectedDeployment | null;
   supply: string | null;
@@ -28,8 +29,9 @@ export type WalletSource = Readonly<{
 async function readLauncherBalance(node: Pick<SigningChainConfig, "network" | "baseUrl">, owner: string, coinType: string, signal: AbortSignal) {
   const { SuiGrpcClient } = await import("@mysten/sui/grpc");
   const client = new SuiGrpcClient({ ...node, format: "text" });
+  const at = Date.now();
   const { balance } = await client.core.getBalance({ owner, coinType, signal });
-  return BigInt(balance.balance);
+  return { at, balance: BigInt(balance.balance) };
 }
 
 // Keep the evidence timestamp across view changes even when a refresh drops the row.
@@ -60,8 +62,10 @@ export function useDevHolding(
     queryFn: ({ signal }) => node && dev ? readLauncherBalance(node, dev.address, coin, signal) : null,
     retry: false, staleTime: 0, gcTime: 0, refetchInterval: query => pollInterval(60_000, query),
   }, useAppQueryClient());
-  const rpcFresh = useWalletReadFresh(wallet.dataUpdatedAt);
-  const balance = fresh || rpcFresh ? newestDevBalance(fresh ? indexed : undefined, wallet, verified) : null;
+  const rpcFresh = useWalletReadFresh(wallet.data?.at);
+  const rpc = rpcFresh && !wallet.isError ? wallet.data : null;
+  const floor = Math.max(verified, rpcFresh ? wallet.data?.at ?? 0 : 0);
+  const balance = newestDevBalance(fresh ? indexed : undefined, rpc, floor);
   return dev && devPosition(dev, balance, source.decimals, source.supply);
 }
 
@@ -89,13 +93,23 @@ export function useWalletReadFresh(asOf: number | null | undefined) {
 }
 
 // A social row can aggregate several wallets. Never attach identities by matching ranks or balances.
-export function walletPositions(pages: readonly HolderFacts[], market: HomeHoldersPage | undefined, source: WalletSource, fresh: boolean) {
+function pricedPosition(match: HomeHolderPosition, fresh: boolean) {
+  return fresh ? match : { ...match, value_usd: null, pnl_usd: null, pnl_multiple: null };
+}
+
+export function walletPositions(pages: readonly HolderFacts[], market: HomeHoldersPage | undefined, source: WalletSource, fresh: boolean, accounts?: HomeHoldersPage) {
+  const known = publicWalletPositions(accounts?.holders ?? []);
   const total = source.supply ? BigInt(source.supply) : null;
   const price = fresh
     ? exactDecimal(market?.price_usd) : null;
   const rows = new Map<string, HomeHolderPosition>();
   for (const { address, balance } of pages.flatMap(page => page.holders)) {
     if (rows.has(address)) continue;
+    const match = known.get(address);
+    if (match?.balance === balance.toString()) {
+      rows.set(address, pricedPosition(match, fresh));
+      continue;
+    }
     const quantity = exactAtoms(balance, market?.decimals ?? source.decimals);
     rows.set(address, {
       actor: { type: "address", address, short: shortAddress(address) },

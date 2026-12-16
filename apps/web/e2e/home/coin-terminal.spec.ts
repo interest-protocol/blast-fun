@@ -293,9 +293,21 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   const firstRank = rows.first().getByRole("button", { name: "Holder 1 details" });
   assert.equal(await firstRank.count(), 0, "balances need no disclosure");
   if (frame === "phone") {
-    const balance = rows.first().getByText("Balance", { exact: true });
-    await balance.waitFor();
-    assert.ok((await balance.boundingBox())!.y > (await rows.first().getByRole("button", { name: /Copy address/ }).boundingBox())!.y);
+    const geometry = await rows.evaluateAll(items => items.slice(0, 3).map(item => {
+      const row = item.getBoundingClientRect();
+      const copy = item.querySelector("td:nth-child(2) button")!.getBoundingClientRect();
+      return [row.height, copy.top - row.top, copy.left - row.left];
+    }));
+    assert.deepEqual(geometry[0], geometry[1], "a Smart Money tag never shifts the wallet or stretches its row");
+    assert.deepEqual(geometry[1], geometry[2]);
+    const position = rows.first().getByRole("button", { name: /Inspect full Balance/ });
+    assert.match(await position.innerText(), /≈0/);
+    await position.click();
+    const exact = page.getByRole("dialog", { name: "Full Balance" });
+    await exact.waitFor();
+    assert.match(await exact.innerText(), /0\.000001/);
+    await page.keyboard.press("Escape");
+    assert.equal(await holders.getByText("One row per wallet.").count(), 0);
   } else {
     await holders.getByRole("columnheader", { name: "Balance" }).waitFor();
   }
@@ -329,7 +341,7 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   await holders.evaluate(e => { e.scrollTop = 0; });
   const reads = limits.length;
   const accounts = holders.getByRole("radio", { name: /^Accounts/ });
-  await holders.getByRole("radio", { name: frame === "phone" ? "Accounts · 3" : "Accounts · Top 50" }).waitFor();
+  await holders.getByRole("radio", { name: frame === "phone" ? "Accounts · 3" : "Accounts", exact: true }).waitFor();
   const target = await accounts.boundingBox();
   await accounts.click();
   await holders.getByRole("radio", { name: "Accounts", checked: true }).waitFor();
@@ -343,7 +355,7 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   await more.click();
   await rows.nth(99).waitFor({ state: "attached" });
   assert.equal(await rows.count(), 100);
-  await holders.getByRole("radio", { name: "Accounts · Top 100" }).waitFor();
+  await holders.getByRole("radio", { name: "Accounts", exact: true }).waitFor();
   assert.deepEqual([...new Set(limits)], [50, 100]);
   assert.equal(await holders.getByText("Showing the top 100 accounts", { exact: true }).count(), 1);
   await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });

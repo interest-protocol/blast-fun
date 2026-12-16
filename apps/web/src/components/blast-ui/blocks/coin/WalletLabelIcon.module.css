@@ -5,9 +5,18 @@
   border-radius: var(--rd-xs);
   font-size: .875em;
   font-weight: 650;
-  line-height: 1.25;
+  line-height: 1rem;
   background: var(--raised);
   color: var(--ink);
 }
 .icon[data-wallet-label="sniper"] { color: var(--warn); }
 .icon[data-wallet-label="whale"] { color: var(--ink); }
+.icon[data-wallet-label="smart-money"] {
+  background: var(--pink-soft);
+  color: var(--pink-text);
+  font-size: .75rem;
+  font-weight: 650;
+  line-height: 1.25rem;
+  padding-inline: .25rem;
+  border-radius: var(--rd-s);
+}

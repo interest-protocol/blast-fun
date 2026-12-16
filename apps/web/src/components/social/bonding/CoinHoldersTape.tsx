@@ -36,7 +36,7 @@ function nextPage(page: Awaited<ReturnType<typeof fetchCoinHolders>> | undefined
 // A full legacy page establishes only the top N, even if a refresh or wider read fails.
 function accountCount(size: number | undefined, wide: boolean) {
   if (size === undefined) return undefined;
-  return size === (wide ? HOME_HOLDERS_MAX : BATCH) ? "Top " + size : String(size);
+  return size === (wide ? HOME_HOLDERS_MAX : BATCH) ? undefined : String(size);
 }
 
 function singleAccountPage<T>(pages: readonly { data?: T; isError: boolean }[]) {
@@ -162,7 +162,9 @@ async function classifiedTrades(source: WalletSource, firstRead: boolean) {
     && Math.abs(Date.now() - seed.provenance.timestampMs) < 30_000;
   const page = valid ? seed : await readActivityPage(source.launchId, null, browserMarketDependencies(source.expected));
   if (page.kind !== "rows" || page.lagging) return null;
-  return { rows: page.rows, asOfMs: page.provenance.timestampMs };
+  const now = Date.now();
+  const rows = page.rows.filter(row => row.timestampMs > 0 && row.timestampMs <= now);
+  return { rows, asOfMs: page.provenance.timestampMs };
 }
 
 function useHolderTags(source: WalletSource | null | undefined, visible: boolean) {
@@ -189,6 +191,17 @@ function useHolderTags(source: WalletSource | null | undefined, visible: boolean
   return useMemo(() => holderTags(wallets, rows), [wallets, rows]);
 }
 
+function usePositions(
+  source: WalletSource | null | undefined, showWallets: boolean,
+  ranking: ReturnType<typeof useAccounts>, snapshot: ReturnType<typeof useWalletHolders>,
+) {
+  const fresh = useWalletReadFresh(showWallets ? ranking.data?.price_as_of_ms : null);
+  const current = useWalletReadFresh(ranking.accountPage?.as_of.timestamp_ms);
+  const accounts = current && !snapshot.isError ? ranking.accountPage : undefined;
+  if (!source || !showWallets || !snapshot.data) return ranking.data?.holders ?? [];
+  return walletPositions(snapshot.data.pages, ranking.data, source, fresh, accounts);
+}
+
 export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coinType, source?: WalletSource | null) {
   // Opening the account view must obtain current sharing permissions before rendering any row.
   const [{ accounts, visit }, select] = useState({ accounts: false, visit: 0 });
@@ -200,10 +213,7 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const showWallets = !!legacy && !accounts;
   const snapshot = useWalletHolders(source ?? null, coinType, showWallets, listening);
   const native = snapshot.data?.pages;
-  const fresh = useWalletReadFresh(showWallets ? ranking.data?.price_as_of_ms : null);
-  const holders = showWallets && native
-    ? walletPositions(native, ranking.data, legacy, fresh)
-    : ranking.data?.holders ?? [];
+  const holders = usePositions(legacy, showWallets, ranking, snapshot);
   const supply = useContext(ChartMarketCapSupply);
   const suiNames = useHolderNames(holders, visible, ranking.isError);
   const mode = legacy ? {
@@ -214,7 +224,7 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const theses = useHolderTheses(source?.launchId, inView);
   const tags = useHolderTags(source, inView);
   const dev = useDevHolding(source, coinType, inView, snapshot, ranking.accountPage);
-  const common = { dev, tags, mode, supply, suiNames, observe, theses };
+  const common = { symbol: source?.symbol, dev, tags, mode, supply, suiNames, observe, theses };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);
   const data = page && { holders, as_of: page.as_of, decimals: ranking.data?.decimals ?? legacy.decimals };

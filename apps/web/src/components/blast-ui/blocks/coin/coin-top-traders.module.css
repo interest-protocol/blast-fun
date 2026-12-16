@@ -38,3 +38,31 @@
   .amount:last-child { text-align: end; }
   .amount > span { position: static; clip-path: none; inline-size: auto; display: block; color: var(--muted); font-size: .8125rem; }
 }
+@container (width < 34rem) {
+  .row {
+    grid-template-columns: 2.5rem minmax(0, 1fr) minmax(0, max-content);
+    grid-template-rows: 1.5rem 1.25rem;
+    gap: 0 .25rem;
+    padding: 0;
+    min-block-size: 4.5rem;
+    align-content: center;
+  }
+  .rank { grid-area: 1 / 1; }
+  .avatar { display: flex; }
+  .figures { grid-area: 2 / 2; display: block; min-inline-size: 0; padding-inline-start: 2rem; }
+  .amount:not(:first-child) { display: none; }
+  .amount:first-child {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: .8125rem;
+  }
+  .amount > span { display: inline; }
+  .result { grid-area: 1 / 3 / 3; display: grid; justify-items: end; gap: .25rem; }
+}
+@container (width < 21rem) {
+  .row { grid-template-columns: 2rem minmax(0, 1fr) minmax(0, max-content); font-size: .875rem; }
+  .avatar { display: none; }
+  .figures { padding-inline-start: 0; }
+}

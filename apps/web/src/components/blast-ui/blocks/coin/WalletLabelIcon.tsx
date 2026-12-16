@@ -2,6 +2,7 @@ import type { IndexedTradeLabel } from "@blast/core/modules/launchpad-contract/a
 import styles from "./WalletLabelIcon.module.css";
 
 export function WalletLabelIcon({ label }: Readonly<{ label: IndexedTradeLabel | "deployer" | "smart-money" }>) {
+  if (label === "smart-money") return <span className={styles.icon} data-wallet-label={label} aria-hidden="true">SM</span>;
   return <span className={styles.icon} data-wallet-label={label} aria-hidden="true">
     {label === "deployer" ? "Dev" : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       {label === "whale" && <>
@@ -11,9 +12,6 @@ export function WalletLabelIcon({ label }: Readonly<{ label: IndexedTradeLabel |
       {label === "sniper" && <>
         <circle cx="12" cy="12" r="8" /><path d="M12 1v6m0 10v6M1 12h6m10 0h6" />
         <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
-      </>}
-      {label === "smart-money" && <>
-        <path d="m2 9 5-6h10l5 6-10 12L2 9Zm0 0h20M7 3l5 18 5-18" />
       </>}
     </svg>}
   </span>;

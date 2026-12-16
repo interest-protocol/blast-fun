@@ -15,7 +15,17 @@ export const holder = {
     pnl_multiple: "3.0000",
 } as const;
 
+const profile = {
+  ...holder,
+  actor: { type: "account", callsign: "Jose", path: "/@Jose", display_name: null, avatar_url: null, x_handle: null, verified: false },
+  holder_wallet: "0x" + "b".repeat(64),
+  basis_usd: "27200.00", value_usd: "40800.00", pnl_usd: "13600.00", pnl_multiple: "1.5000",
+} as const;
+
 const examples: KitExample[] = [
+  { id: "coin-holders-signals", title: "Tagged and untagged positions", frame: "both", render: () => <HoldersExample
+    supply={{ atoms: "1000000000", decimals: 0 }} tags={new Map([[profile.holder_wallet, new Map([["smart-money", 0]])]])}
+    holders={[profile, holder]} /> },
   { id: "coin-holders", title: "Accounted position", frame: "both", render: () => <HoldersExample supply={{ atoms: "1000000000", decimals: 0 }} holders={[holder]} /> },
   { id: "coin-holders-vested", title: "Locked recipient", frame: "both", render: () => <HoldersExample vested={holder.actor.address} tags={new Map([[holder.actor.address, new Map([["smart-money", 0], ["whale", 1766000000000], ["sniper", 1765000000000]])]])} holders={[holder]} /> },
   { id: "coin-holders-stale", title: "Previous snapshot", frame: "both", render: () => <HoldersExample supply={{ atoms: "1000000000", decimals: 0 }} holders={[holder]} stale /> },
