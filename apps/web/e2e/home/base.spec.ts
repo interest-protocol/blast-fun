@@ -740,6 +740,7 @@ for (const frame of FRAMES) {
     const moon = home.row("MOON");
     await moon.waitFor();
     await home.live();
+    if (frame === "desktop") await waitForDesktopToolbar(home.page);
     const original = await moon.elementHandle();
     assert.ok(original);
     const moving = waitForRowSlide(home.page, original);
