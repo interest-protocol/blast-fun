@@ -45,6 +45,11 @@ const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const NOW = Date.now();
 
+// Fixture activity is timestamped from NOW. Keep the watermark anchored to the
+// same clock even if setting up a fresh database takes over a minute.
+const marketCut = (checkpoint: number) => advanceWatermark(checkpoint,
+  Date.now() - NOW + 2 * HOUR - (checkpoint - 1000) * 60_000, "market");
+
 /** Two Blast curve coins: their curve pool's id is the launch, and the coin's page. */
 const L1 = hex("1a0c4");
 const L2 = hex("2b1d5");
@@ -153,7 +158,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
     await seedCurveCoin(admin, C1, L1, "Meridian", "MRDN");
     await seedCurveCoin(admin, C2, L2, "Sable", "SABL");
     // The market pipeline starts at checkpoint 1,000, two hours behind.
-    await admin.query(advanceWatermark(1_000, 2 * HOUR, "market"));
+    await admin.query(marketCut(1_000));
     const accounts = new PostgresSocialAccounts(() => web);
     let trading = true;
     const kit = createSocialRouteKit({
@@ -172,7 +177,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
         selection: { network: FIXTURE_NETWORK, deployment: FIXTURE_FINGERPRINT },
         pool: watcher,
         steps: notificationSteps({ batchSize: 2, retentionDays: 90, unlockLeadDays: 7, participantMilestones: async () => [] }),
-        config: { intervalMs: 50, maxBackoffMs: 400, leaseTtlMs: 30_000 },
+        config: { intervalMs: 50, maxBackoffMs: 400, leaseTtlMs: 60_000 },
         holder: `00000000-0000-4000-8000-${holder.toString(16).padStart(12, "0")}`,
         log,
         alerts: createSocialAlerts({ webhookUrl: null, log }),
@@ -418,17 +423,17 @@ test("buyers hear once at 90%, followers see sells, and a private actor disappea
     await admin.query("UPDATE social_notification_preferences SET almost_full = false WHERE account_id = $1", [ACCOUNTS.nadia.id]);
     await admin.query(`UPDATE pools SET params = '{"graduation_target":"1000"}', quote_reserve = 899 WHERE coin_type = $1`, [C1]);
     await seedChainRead(admin, { activity: [buy(1001, kai.wallet), buy(1002, ACCOUNTS.nadia.wallet)] });
-    await admin.query(advanceWatermark(1002, 2 * HOUR, "market"));
+    await admin.query(marketCut(1002));
     await drain(w);
     assert.deepEqual(await stored(admin), []);
     await admin.query("UPDATE pools SET quote_reserve = 900 WHERE coin_type = $1", [C1]);
     const sale = buy(1004, ACCOUNTS.mira.wallet, { kind: "trade_sell" });
     // A trade ahead of the current watermark does not suppress this live observation.
     await seedChainRead(admin, { activity: [buy(1003, kai.wallet), sale, buy(1005, kai.wallet)] });
-    await admin.query(advanceWatermark(1004, 2 * HOUR, "market"));
+    await admin.query(marketCut(1004));
     await drain(w);
     assert.equal((await stored(admin)).filter(row => row.kind === "fill").length, 1);
-    await admin.query(advanceWatermark(1005, 2 * HOUR, "market"));
+    await admin.query(marketCut(1005));
     await drain(w);
     await w.release();
     assert.deepEqual(keysOf(await stored(admin)), [`kai|bonding:${L1}`, `kai|follow:${activityId(sale)}`]);
