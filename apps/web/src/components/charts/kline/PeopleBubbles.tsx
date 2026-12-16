@@ -31,7 +31,7 @@ import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/com
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { visibleTrades, includeCreatorTrades, barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { visibleTrades, tradeMarkerInset, includeCreatorTrades, barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import styles from "./PeopleBubbles.module.css";
@@ -221,7 +221,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
         }
       }
       const pins = [...pinMap].map(([x, vest]) => ({ x, vest }));
-      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset: topInset + (signals.length ? 68 : 0), stackLimit: size.width < 460 || target.getBarSpace().halfGapBar < 3 ? 1 : undefined, spans: visible, pins: signalStore?.getSnapshot(), halfBar: target.getBarSpace().halfGapBar }) });
+      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset: tradeMarkerInset(topInset, signals.length, size.height, touch ? 44 : bubble), stackLimit: size.width < 460 || target.getBarSpace().halfGapBar < 3 ? 1 : undefined, spans: visible, pins: signalStore?.getSnapshot(), halfBar: target.getBarSpace().halfGapBar }) });
     };
     const request = () => { if (!frame) frame = requestAnimationFrame(place); };
     // A drag that starts on the chart keeps following the pointer outside it, as the chart does.

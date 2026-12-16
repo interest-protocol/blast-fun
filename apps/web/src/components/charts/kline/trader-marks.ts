@@ -62,6 +62,8 @@ function combineSides(pin: SignalMark, other: SignalMark) {
   if (!other.dim) delete pin.dim;
 }
 
+export const signalHitSize = (touch: boolean) => touch ? 44 : 28;
+
 function insetPin(mark: SignalMark, bar: Wick, y: number, hit: number, width: number) {
   const x = Math.max(hit / 2, Math.min(mark.x, width - hit / 2));
   const pin: SignalMark = { ...mark, x, y, hit, fills: mark.fills.slice() };
@@ -75,7 +77,7 @@ function insetPin(mark: SignalMark, bar: Wick, y: number, hit: number, width: nu
 // Pin to the source candle. Opposite sides share one inspector if both targets
 // cannot fit between the readout and the volume pane.
 export function positionSignals(marks: SignalMark[], bars: readonly Wick[], top: number, bottom: number, width: number, touch = false) {
-  const hit = touch ? 44 : 28;
+  const hit = signalHitSize(touch);
   if (bottom - top < hit || width < hit) return [];
   const edges = new Map(bars.map(bar => [bar.x, bar]));
   const candidates: SignalMark[] = [];

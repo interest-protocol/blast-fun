@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -195,6 +195,16 @@ test("no two bubbles ever overlap, rings and +N included, however the trades fal
       assert.ok(x >= Math.max(size / 2 + 4, Math.min(...xs)) && x <= Math.max(size / 2 + 4, Math.max(...xs)), `round ${round}: column at ${x} is off its traders (${Math.min(...xs)}–${Math.max(...xs)})`);
     }
   }
+});
+
+test("a covered wallet returns on resize and the dev control has its own row", () => {
+  const people = [person(A, 0)];
+  const options = { topInset: 32, pins: [{ x: 26, y: 58, hit: 44 }] };
+  assert.deepEqual(layoutBubbles(people, place, 320, 100, 44, options), []);
+  assert.equal(layoutBubbles(people, place, 320, 250, 44, options).length, 1);
+  assert.equal(tradeMarkerInset(32, 1, 200, 44), 100);
+  assert.equal(tradeMarkerInset(56, 1, 160, 44), 116);
+  assert.equal(tradeMarkerInset(32, 0, 200, 44), 32);
 });
 
 test("a bar that fills the plot still fans its stack out on the plot instead of piling up", () => {

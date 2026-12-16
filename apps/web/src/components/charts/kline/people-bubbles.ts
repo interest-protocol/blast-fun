@@ -177,6 +177,11 @@ const clearance = (size: number) => size * GAP + RING + size / 2;
 /** Px above the highest price the chart keeps free, so one bubble and its gap fit over the top bar. */
 export const bubbleHeadroom = (size: number) => Math.ceil(clearance(size) + size / 2) + 4;
 
+/** Protect the 44px developer control and, where space allows, its row of event pins. */
+export function tradeMarkerInset(top: number, events: number, bottom: number, hit: number) {
+  return events ? top + Math.min(68, Math.max(48, bottom - top - hit)) : top;
+}
+
 /** What the chart draws under the bubbles: candles, each bar's high to low. */
 export type DrawnPrice = Readonly<{
   /** Px at the top of the price pane that bubbles keep clear of. */
@@ -199,7 +204,7 @@ export type DrawnPrice = Readonly<{
  * while it stays over its own traders and otherwise joins that column, and a column
  * stacks one pitch per bubble (only the viewer's own bubbles, which never fold, can
  * outgrow a short plot). Each column sits over its own traders. A column shows up to `STACK_LIMIT` people, the
- * viewer's own first and always, then tagged wallets, then the newest, and folds the
+ * viewer’s own first, then tagged wallets, then the newest, and folds the
  * rest into one "+N". Every column floats one bubble height (`GAP`) over the highest
  * price drawn under it, its own bars' and any of `drawn.spans` within reach, and stacks up from there; a column with no room above goes the
  * same gap under the lowest price instead. Nothing goes above `drawn.topInset` px.
@@ -274,7 +279,8 @@ function signalSpace(pins: NonNullable<DrawnPrice["pins"]>, x: number, size: num
         if (start + stack <= edge.above) break;
         start = Math.max(start, edge.below);
       }
-      return start + stack <= bottom ? start : top;
+      if (start + stack <= bottom || !edges.length) return start;
+      return null;
     },
   };
 }
@@ -282,7 +288,7 @@ function signalSpace(pins: NonNullable<DrawnPrice["pins"]>, x: number, size: num
 /**
  * One column's bubbles: the ranked people that fit, then a "+N" for the rest. Where the
  * whole stack has no room over or under the price, more of it folds into the "+N" until
- * it fits with its gap; the viewer's own bubbles always show.
+ * it fits with its gap; the viewer’s own bubbles have priority when the column fits.
  */
 function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], halfBar = 0 }: DrawnPrice): Bubble[] {
   const ranked = [...placed].sort((a, b) => priority(b.person) - priority(a.person) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
@@ -296,7 +302,8 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   const ceiling = Math.min(...under.map((span) => span.top));
   const floor = Math.max(...under.map((span) => span.bottom));
   const step = bubblePitch(size);
-  const top = Math.min(topInset, height / 2) + size / 2, bottom = Math.max(top, height - size / 2);
+  const top = topInset + size / 2, bottom = height - size / 2;
+  if (top > bottom) return [];
   const space = signalSpace(pins, x, size, ranked.length);
   const distance = Math.max(clearance(faceSize), size / 2 + RING);
   const above = Math.min(ceiling - distance, bottom, space.above);
@@ -314,6 +321,8 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   // off the plot anchors at the edge it left by.
   // A full-height candle can leave no margin. Keep the fallback clear of the signal.
   const start = space.firstFree(top, bottom, stack);
+  // Sample the column again after zooming rather than create a hidden tap target.
+  if (start === null) return [];
   let at = (slot: number) => clamp(start + stack - slot * step, top, bottom);
   if (above - stack >= top) at = (slot) => above - slot * step;
   else if (below + stack <= bottom) at = (slot) => below + slot * step;
