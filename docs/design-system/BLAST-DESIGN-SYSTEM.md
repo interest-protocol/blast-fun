@@ -34,6 +34,20 @@ Skills help apply these rules. Dated boards, proposals, audits and comparisons
 record their original context. Update this document when a design decision
 changes and remove superseded instructions from the skills.
 
+## Hover and focus in nested controls
+
+Highlight the topmost action under the pointer. Match its visible shape and
+keep the feedback inside its surface. A row can reveal actions on hover and
+keep them visible while the pointer crosses into them. Only highlight the
+row while its own link is the target. Leave the parent, artwork and siblings
+at rest when a separate action takes over. Preserve selected and busy states.
+
+For grouped controls on dark artwork, use `IconButton tone="overlay"`.
+Keep the full 44px target with a circular inset highlight and focus ring.
+Check both themes in the browser. Move from the background to each control,
+across the seam and back out. Check press, keyboard focus and touch as well.
+Watch the surrounding pixels and check that targets stay in place.
+
 ## Building a page on dev
 
 Use [Blast UI](../../apps/web/src/components/blast-ui/kit/) for controls and

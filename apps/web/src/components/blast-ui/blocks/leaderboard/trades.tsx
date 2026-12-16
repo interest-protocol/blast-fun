@@ -104,6 +104,7 @@ function Trader({
           <strong className={styles.gain}>
             {p.buys} {p.buys === 1 ? "buy" : "buys"}
           </strong>
+          <span className={styles.detailCount}>{p.buys + p.sells} trades</span>
           <strong className={styles.loss}>
             {p.sells} {p.sells === 1 ? "sell" : "sells"}
           </strong>

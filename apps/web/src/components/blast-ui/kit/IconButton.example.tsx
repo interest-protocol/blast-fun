@@ -27,6 +27,22 @@ const examples: KitExample[] = [
     ),
   },
   {
+    id: "iconbutton-overlay",
+    title: "Circular controls on dark artwork",
+    frame: "both",
+    height: 100,
+    render: () => (
+      <div className={styles.overlay}>
+        <IconButton size="lg" tone="overlay" aria-label="Sound">
+          <SoundIcon />
+        </IconButton>
+        <IconButtonLink size="lg" tone="overlay" aria-label="Notifications" href="/notifications">
+          <BellIcon />
+        </IconButtonLink>
+      </div>
+    ),
+  },
+  {
     id: "iconbutton-matte-desktop",
     title: "Matte Home toolbar",
     frame: "desktop",

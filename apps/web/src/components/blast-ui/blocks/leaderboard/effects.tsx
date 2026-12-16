@@ -43,6 +43,7 @@ export function Effects({ children }: { children: React.ReactNode }) {
           <div className={styles.effectTools}>
             <IconButton
               size="lg"
+              tone="overlay"
               aria-label={
                 pause ? "Play podium animation" : "Pause podium animation"
               }
@@ -63,6 +64,7 @@ export function Effects({ children }: { children: React.ReactNode }) {
             {hydrated && typeof AudioContext !== "undefined" && (
               <IconButton
                 size="lg"
+                tone="overlay"
                 aria-label={
                   audio
                     ? "Mute music and fireworks"

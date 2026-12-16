@@ -266,7 +266,8 @@ function Standings({
                           </span>
                         </b>
                         <span className={styles.mini}>
-                          {p.buys + p.sells} trades <RecordLine p={p} />
+                          <span className={styles.tradeCount}>{p.buys + p.sells} trades</span>
+                          <RecordLine p={p} />
                         </span>
                       </div>
                     </div>

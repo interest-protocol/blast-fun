@@ -16,9 +16,9 @@ type AccessibleName = { "aria-label": string } | { "aria-labelledby": string };
 type IconButtonLook = {
   /** `xs` 32, `sm` 36, `md` 40 (the default), `lg` 44 px. */
   size?: "xs" | "sm" | "md" | "lg";
-  /** `matte`: toolbar face with a 16px glyph, `raised`: lifted action, `muted`: grey glyph (desktop bottom bar); `plain`: glyph only. */
-  tone?: "plain" | "raised" | "muted" | "matte";
-  /** `.sq`: a rounded square instead of a circle. */
+  /** `matte`: toolbar face with a 16px glyph, `raised`: lifted action, `muted`: grey glyph (desktop bottom bar); `plain`: glyph only, `overlay`: circular feedback on dark artwork. */
+  tone?: "plain" | "raised" | "muted" | "matte" | "overlay";
+  /** `.sq`: explicit rounded square for toolbar controls. */
   square?: boolean;
   /** `.hit`: a phone control under 44 px grows its tap area to 44 px tall. */
   hit?: boolean;

@@ -13,7 +13,28 @@ import styles from "./Leaderboard.module.css";
 // The catalog reads its registry on the server. Keep loaders and the example
 // owner inside the client boundary, just as the real screen does.
 const loaders = {
-  podium: async () => sample,
+  podium: async () => ({
+    ...sample,
+    wallets: [
+      ...players.slice(0, 3),
+      {
+        ...players[3]!,
+        wallet: "0x" + "ac75dc80".repeat(8),
+        buys: 73,
+        sells: 52,
+        wins: 38,
+        losses: 14,
+      },
+      { ...players[4]!, realizedUsd: "9854.65" },
+      {
+        ...players[4]!,
+        wallet: "0x" + "6".repeat(64),
+        callsign: "solstice",
+        realizedUsd: "1230.75",
+      },
+      { ...players[4]!, wallet: "0x" + "7".repeat(64) },
+    ],
+  }),
   pending: () => new Promise<SmartMoneyPage>(() => {}),
   empty: async () => ({ ...sample, wallets: [] }),
   retry: async () => {
@@ -23,7 +44,7 @@ const loaders = {
 
 const exampleNames = new Map([
   [players[1]!.wallet, "long-leaderboard-name.sui"],
-  [players[3]!.wallet, "blezzed.sui"],
+  [players[4]!.wallet, "blezzed.sui"],
 ]);
 
 export function ExampleBoard({ state }: { state: keyof typeof loaders }) {

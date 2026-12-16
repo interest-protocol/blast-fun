@@ -223,7 +223,62 @@ async function checkBondSummary(page) {
   await checkAt(430);
 }
 
+async function checkNestedAction(page, parent, link) {
+  const row = page.locator(parent).first();
+  const surface = parent === '.k-qb' ? row.locator('.lr2') : row;
+  const paint = async node => {
+    const transitions = node.getAnimations().filter(a => a instanceof CSSTransition);
+    await Promise.allSettled(transitions.map(a => a.finished));
+    const style = getComputedStyle(node);
+    return style.backgroundColor + ' ' + style.boxShadow;
+  };
+  await page.mouse.move(1, 1);
+  const rest = await surface.evaluate(paint);
+  await row.locator(link).first().hover();
+  await page.waitForFunction(([node, expected]) => {
+    const style = getComputedStyle(node);
+    return style.backgroundColor + ' ' + style.boxShadow !== expected;
+  }, [await surface.elementHandle(), rest]);
+  const buy = row.locator('.k-qbuy').first();
+  await buy.hover();
+  assert.equal(await surface.evaluate(paint), rest, parent + ' also lights up under Buy');
+  assert.ok(await buy.evaluate(node => node.matches(':hover')), 'Buy disappeared under the pointer');
+}
+
+async function checkPodium(page) {
+  const play = page.getByRole('button', { name: /podium animation/ });
+  const sound = page.getByRole('button', { name: /music and fireworks/ });
+  for (const [target, other] of [[play, sound], [sound, play]]) {
+    await target.hover();
+    const [size, radius, inset] = await target.evaluate(node => {
+      const face = getComputedStyle(node, '::before');
+      return [node.offsetWidth, face.borderRadius, face.top];
+    });
+    assert.deepEqual([size, radius, inset], [44, '50%', '4px']);
+    await page.waitForFunction(([a, b]) =>
+      getComputedStyle(a, '::before').opacity === '1' &&
+      getComputedStyle(b, '::before').opacity === '0',
+    [await target.elementHandle(), await other.elementHandle()]);
+  }
+  for (const width of [320, 360, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const columns = await page.locator('[data-place]').evaluateAll(nodes =>
+      nodes.filter(node => Number(node.dataset.place) >= 4).map(row => [
+        row.children[1].getBoundingClientRect().left,
+        Math.round(row.children[1].querySelector('b').getBoundingClientRect().top - row.getBoundingClientRect().top),
+        row.querySelector('strong').getBoundingClientRect().right,
+        row.querySelector('button').getBoundingClientRect().left,
+      ]));
+    assert.ok(columns.length >= 3, 'Compare named and unnamed traders');
+    for (const column of columns) assert.deepEqual(column, columns[0], 'Misaligned standings');
+  }
+}
+
 export async function checkMarketStory(page, id) {
+  if (id === 'blocks-leaderboard-leaderboard--story-leaderboard-podium') return checkPodium(page);
+  if (id === 'blocks-home-desktop-desktopcoinrow--story-desktop-coin-row-moon') return checkNestedAction(page, '.k-qb', '.lr2-lnk');
+  if (id === 'blocks-home-desktop-desktopcoincard--story-desktop-coin-card-grid') return checkNestedAction(page, '.gc', '.gc-a');
+  if (id === 'blocks-home-desktop-desktoptrending--story-desktop-trending-board') return checkNestedAction(page, '.tr-r', '.tr-a');
   if (id === 'blocks-coin-bondsummary--story-coin-bond-remaining') return checkBondSummary(page);
   if (id === 'blocks-home-desktop-desktoptabs--story-desktop-tabs') return checkViewSwitch(page);
   if (id === 'foundations--home') {

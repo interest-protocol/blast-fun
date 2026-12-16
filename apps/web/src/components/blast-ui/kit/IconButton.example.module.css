@@ -16,3 +16,11 @@
   justify-content: flex-end;
   padding: 6px 16px 0;
 }
+
+.overlay {
+  display: flex;
+  width: fit-content;
+  margin: 1rem;
+  border-radius: 62.4375rem;
+  background: var(--art-ground);
+}
