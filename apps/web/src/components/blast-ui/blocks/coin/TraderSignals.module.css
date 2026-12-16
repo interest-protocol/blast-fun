@@ -16,7 +16,7 @@
 }
 .marker > svg { inline-size: 100%; block-size: 100%; max-inline-size: 2rem; max-block-size: 2rem; }
 .marker[data-dim] { opacity: .25; }
-.marker:focus-visible, .marker[data-popup-open] { outline: .125rem solid var(--focus-color); background: var(--card); }
+.marker:focus-visible, .marker[data-popup-open] { outline: .125rem solid var(--focus-color); }
 .marker > span {
   position: absolute;
   inset: auto auto calc(50% - 1rem) calc(50% - 1rem);
