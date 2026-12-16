@@ -16,6 +16,24 @@
   for contracts, handlers and Layer wiring. Import Effect modules directly.
   Give runtime errors a stable name, tag or code ([errors](docs/errors.md#backend-convention)).
 
+## Frontend design
+
+**Design for a one-second read.** This is the first rule for every Blast
+frontend change and review.
+
+- Decide what the user should understand first, second, and third. Use size,
+  weight, spacing, and contrast to guide the eye in that order.
+- Match the homepage’s matte surfaces. Give each color a consistent meaning
+  across screens.
+- Keep comparable values in the same columns. Reserve space so missing data
+  or an optional badge never shifts neighboring values or actions.
+- Put secondary facts behind a tap. Use a tappable badge with a tooltip for
+  a short detail or a separate tab for more information. Keep the primary
+  action, costs, and blockers visible.
+
+Check the result at a glance on mobile and desktop. Compare rows with and
+without data and badges side by side.
+
 ## Customer-facing interaction quality
 
 Every change a customer sees represents Blast. Design the moments between states alongside the screens themselves. Use the shared typography, spacing and motion tokens so the next action feels like part of the same product. Give immediate feedback, keep a stable point of reference, and use brief movement to explain what changed. A retry or dismissal must respond even midway through an animation. Follow [Apple’s motion guidance](https://developer.apple.com/design/human-interface-guidelines/motion).

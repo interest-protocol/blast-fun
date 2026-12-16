@@ -10,6 +10,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Interface quality
 
+Start every frontend change and review with the [one-second read](../../AGENTS.md#frontend-design).
+
 Follow the [customer-facing interaction guidance](../../AGENTS.md#customer-facing-interaction-quality) when shipping a change of state.
 
 For UI or CSS changes and reviews, use the
