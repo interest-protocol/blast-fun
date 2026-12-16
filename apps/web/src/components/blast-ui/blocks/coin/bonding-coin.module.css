@@ -84,6 +84,8 @@
   box-shadow: 0 -.5rem .75rem var(--bg);
 }
 .historyEnd:empty { display: none; }
+/* The fade should not shorten when the active list has fewer rows. */
+.card[data-coin-surface]:has(> .activityPanel) { --fade-end: 35rem; }
 .activityPanel {
   /* Keep absolutely positioned row content inside this scrollport. */
   position: relative;
@@ -434,6 +436,8 @@
   gap: .5rem;
   padding-block: 1rem;
 }
+.feeSummary > div + div { padding-block-start: 0; }
+.feeSummary > div + div strong { font-size: .875rem; color: var(--ink-2); }
 .feeSummary dt { font-size: .875rem; color: var(--ink-2); }
 .feeSummary dd {
   display: grid;
@@ -715,6 +719,7 @@
 .tapeRow .who { min-inline-size: 0; display: flex; align-items: center; gap: .5rem; }
 /* Keep long figures inside their columns. */
 .tapeRow .num { font-variant-numeric: tabular-nums; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tapeRow :is(.cShare, .entryLine)[data-concentrated] { color: var(--warn); font-weight: 600; }
 .tapeRow .second { color: var(--ink-2); }
 /* Two classes deep so it outranks `.tapeHead th`, which has to name the element to undo the
    user-agent sheet's centring. */
@@ -908,7 +913,7 @@
     padding: 0;
   }
   .mobilePosition button:active { color: var(--pink-text); }
-  .mobilePosition button > span { display: grid; min-inline-size: 0; grid-template-rows: 1.25rem 1.25rem; gap: .25rem; }
+  .mobilePosition > span, .mobilePosition button > span { display: grid; min-inline-size: 0; grid-template-rows: 1.25rem 1.25rem; gap: .25rem; }
   .mobilePosition strong { font-weight: 600; }
   .mobilePosition button > span > span { color: var(--ink-2); font-size: .8125rem; line-height: 1.25rem; }
   .mobilePosition button > span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -940,6 +945,7 @@
 @container coin-activity (width < 21rem) {
   .holderGrid.tapeRow { grid-template-columns: 2rem minmax(0, 1fr) 4.75rem 2.75rem; column-gap: .125rem; font-size: .875rem; }
   .holderGrid .mobilePosition { max-inline-size: 4.75rem; }
+  .mobilePosition .balanceUnit { display: none; }
   .holderGrid .who button:not(.holderCopy, .walletTags) { font-size: .8125rem; letter-spacing: -.015em; }
   .holderGrid .mobilePosition button > span > span { font-size: .75rem; }
   .holderGrid .rank button { inline-size: 2rem; }
@@ -1624,11 +1630,6 @@
   .holderGrid .walletTags { padding: 0; touch-action: manipulation; }
   .holderGrid .walletTags > :not(:first-child) { display: none; }
   .holderGrid .walletTags:active { opacity: .72; }
-  /* A ranking with no entry or return column needs only one line throughout. */
-  .holdersTape[data-columns="plain"] .holderGrid.tapeRow { min-block-size: 4rem; }
-  .holdersTape[data-columns="plain"] .cWho { block-size: 3rem; padding-block-end: 0; }
-  .holdersTape[data-columns="plain"] :is(.cRank, .explorer) { margin-block-end: 0; }
-  .holdersTape[data-columns="plain"] .mobilePosition button > span { grid-template-rows: auto; gap: 0; }
 }
 @container coin-activity (width < 21rem) {
   .holderGrid .who[data-tagged] { gap: 0; }

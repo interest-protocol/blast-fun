@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { HistoryMore } from "#web/components/blast-ui/blocks/coin/HistoryMore.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SwapIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -536,9 +536,10 @@ function tradeUnits(units: ActivityUnits, quote?: TradeQuoteUnits): ActivityUnit
   return { ...units, ...quote, quoteUsd: null };
 }
 
-export const TradeList = memo(function TradeList({ launchId, rows, availableRows, units, explorer, profileSource, next, entering, leaving, slide, hold, filter, quotes, pageMarker, activityCount = 0 }: TradeListProps & Readonly<{
+export const TradeList = memo(function TradeList({ launchId, rows, availableRows, history, units, explorer, profileSource, next, entering, leaving, slide, hold, filter, quotes, pageMarker, activityCount = 0 }: TradeListProps & Readonly<{
   rows: readonly ActivityRow[];
   availableRows?: readonly ActivityRow[];
+  history?: PoolHistory;
   pageMarker?: (node: HTMLElement | null) => void;
   activityCount?: number;
   entering?: string | null;
@@ -550,6 +551,7 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
 }>) {
   const currency = useCoinPriceCurrency();
   const ownFilter = useState(true);
+  const [limit, setLimit] = useState(25);
   const visibility = useTradeVisibility(rows, availableRows,
     (row, floor) => {
       const quote = tradeUnits(units, quotes?.get(row.position));
@@ -562,23 +564,46 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   usePublishWalletSellReturns(sellReturns);
   // Keep the chart's return markers current even before the first visit to Trades.
   const requested = useContext(TradeListRequested);
-  if (!requested) return null;
-
   // A page can include protocol records and filtered trades. Fill the first 25 visible
   // trades, then leave all older pages to Show more.
   // Bound automatic reads when almost the whole history is under the selected floor.
+  if (!requested) return null;
+  const page = history ? { limit, onReading: history.onReading, footer: (visible: number) =>
+    <PoolHistoryMore history={history} visible={visible} held={visibility.held}
+      limit={limit} reveal={() => setLimit(value => value + 25)} /> } : undefined;
   const fill = visibility.rows.length < 25 && activityCount < INITIAL_ACTIVITY_BUDGET;
   return <>
     {fill && pageMarker && <div aria-hidden="true" data-trade-page="" ref={pageMarker} className={styles.pageMarker} />}
     {!rows.length ? <EmptyState icon={<SwapIcon />} title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} /> :
-    <CompactTradeList visibility={visibility} marketSide={tradeSide} entering={entering} leaving={leaving} slide={slide} hold={hold}>
+    <CompactTradeList page={page} visibility={visibility} marketSide={tradeSide} entering={entering} leaving={leaving} slide={slide} hold={hold}>
     {(row, state) => <LaunchTradeRow launchId={launchId} key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
       sellReturn={row.kind === "curve_sell" ? sellReturns[row.position] : undefined}
       profile={row.actor ? profiles[traderProfileKey({ address: row.actor, timestampMs: row.timestampMs })] ?? null : null}
     />}
     </CompactTradeList>}
+    {!rows.length && page?.footer(0)}
   </>;
 });
+
+type PoolHistory = Readonly<{ onReading: (reading: boolean) => void; scanned: number; pending: boolean; failed: boolean; load?: () => void }>;
+
+function PoolHistoryMore({ history, visible, held, limit, reveal }: Readonly<{
+  history: PoolHistory; visible: number; held: boolean; limit: number; reveal: () => void;
+}>) {
+  const { pending, failed, scanned, load } = history;
+  const buffered = visible > limit;
+  const autoFill = !held && !pending && !failed && visible < limit && scanned < INITIAL_ACTIVITY_BUDGET + limit - 25;
+  useEffect(() => {
+    if (autoFill) load?.();
+  }, [autoFill, load]);
+  if (!buffered && !load && !pending) return null;
+  function showMore() {
+    if (!buffered) load?.();
+    if (buffered || !failed) reveal();
+  }
+  return <HistoryMore load={showMore} disabled={held && !buffered} loading={!buffered && pending}
+    retry={!buffered && failed ? "Retry older trades" : undefined} label="Loading more trades" />;
+}
 
 function tradeSide(row: ActivityRow) {
   return row.kind === "curve_sell" || row.kind === "venue_sell" ? "sell" : "buy";

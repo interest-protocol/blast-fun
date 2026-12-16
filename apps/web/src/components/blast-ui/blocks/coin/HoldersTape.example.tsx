@@ -24,8 +24,8 @@ const profile = {
 
 const examples: KitExample[] = [
   { id: "coin-holders-signals", title: "Tagged and untagged positions", frame: "both", render: () => <HoldersExample
-    supply={{ atoms: "1000000000", decimals: 0 }} tags={new Map([[profile.holder_wallet, new Map([["smart-money", 0]])]])}
-    holders={[profile, holder]} /> },
+    decimals={9} symbol="NOGAS" supply={{ atoms: "1000000000000000000", decimals: 9 }} tags={new Map([[profile.holder_wallet, new Map([["smart-money", 0]])]])}
+    holders={[{ ...profile, balance: "142001842123456789", share_bps: 1420 }, { ...holder, balance: "50000000123456789" }]} /> },
   { id: "coin-holders", title: "Accounted position", frame: "both", render: () => <HoldersExample supply={{ atoms: "1000000000", decimals: 0 }} holders={[holder]} /> },
   { id: "coin-holders-vested", title: "Locked recipient", frame: "both", render: () => <HoldersExample vested={holder.actor.address} tags={new Map([[holder.actor.address, new Map([["smart-money", 0], ["whale", 1766000000000], ["sniper", 1765000000000]])]])} holders={[holder]} /> },
   { id: "coin-holders-stale", title: "Previous snapshot", frame: "both", render: () => <HoldersExample supply={{ atoms: "1000000000", decimals: 0 }} holders={[holder]} stale /> },

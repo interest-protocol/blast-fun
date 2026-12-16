@@ -139,7 +139,7 @@ function withLeavingTrade<Row extends { position: string }>(shown: readonly Row[
   return leaving && allows(leaving) && !shown.some(row => row.position === leaving.position) ? [...shown, leaving] : shown;
 }
 
-function useReadingPosition(list: RefObject<HTMLOListElement | null>, visibleRows: readonly { position: string }[], enabled: boolean) {
+function useReadingPosition(list: RefObject<HTMLOListElement | null>, visibleRows: readonly { position: string }[], enabled: boolean, onReading?: (reading: boolean) => void) {
   const [readingFrom, setReadingFrom] = useState<string | null>(null);
   const firstPosition = visibleRows[0]?.position;
   const scrollport = useRef<HTMLElement | null>(null);
@@ -148,14 +148,17 @@ function useReadingPosition(list: RefObject<HTMLOListElement | null>, visibleRow
     if (!panel || !enabled || !firstPosition) return;
     scrollport.current = panel;
     function remember() {
-      setReadingFrom(previous => panel!.scrollTop > 24 ? previous ?? firstPosition! : null);
+      const reading = panel!.scrollTop > 24;
+      onReading?.(reading);
+      setReadingFrom(previous => reading ? previous ?? firstPosition! : null);
     }
     panel.addEventListener("scroll", remember, { passive: true });
     return () => panel.removeEventListener("scroll", remember);
-  }, [enabled, firstPosition, list]);
+  }, [enabled, firstPosition, list, onReading]);
   const offset = readingFrom ? Math.max(0, visibleRows.findIndex(row => row.position === readingFrom)) : 0;
   function showLatest() {
     if (scrollport.current) scrollport.current.scrollTop = 0;
+    onReading?.(false);
     setReadingFrom(null);
   }
   return { offset, firstPosition, showLatest };
@@ -163,8 +166,9 @@ function useReadingPosition(list: RefObject<HTMLOListElement | null>, visibleRow
 
 /** Both launch types use the same motion, focus hold and row spacing. */
 export function CompactTradeList<Row extends { position: string }>({
-  visibility, entering, leaving, slide, hold, marketSide, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
+  visibility, page, entering, leaving, slide, hold, marketSide, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
 }: Readonly<{
+  page?: Readonly<{ limit: number; onReading?: ((reading: boolean) => void) | undefined; footer: (visible: number) => ReactNode }> | undefined;
   marketSide?: (row: Row) => "buy" | "sell";
   visibility: ReturnType<typeof useTradeVisibility<Row>>;
   /** With the switch on, the read leaves trades under $1 out of the rows, so an empty list proves nothing about them. */
@@ -196,11 +200,11 @@ export function CompactTradeList<Row extends { position: string }>({
     openInspectors.current += open ? 1 : -1;
     updateHold(keyboardFocus.current || openInspectors.current > 0);
   }, [updateHold]);
-  const { offset, firstPosition, showLatest } = useReadingPosition(list, visibleRows, !!marketSide);
+  const { offset, firstPosition, showLatest } = useReadingPosition(list, visibleRows, !!marketSide, page?.onReading);
   const animate = !held && !offset && slide && entering === firstPosition;
   useTradeSlide(list, entering, animate);
 
-  const shown = visibleRows.slice(offset);
+  const shown = visibleRows.slice(offset, page ? offset + page.limit : undefined);
   const rendered = withLeavingTrade(shown, animate ? leaving : null, allows);
   const lastFailure = useHeldFailure(failure, switching);
   const empty = emptyTrades({ switching, failed: failure !== undefined, onlySmall: onlySmall || (hideSmallTrades && allSmall), hidden: hideSmallTrades && filteredRead });
@@ -232,6 +236,7 @@ export function CompactTradeList<Row extends { position: string }>({
         </div>
       </TradeInspectContext>
     ) : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={lastFailure} emptyTitle={emptyTitle} />}
+    {page?.footer(visibleRows.length - offset)}
   </>;
 }
 

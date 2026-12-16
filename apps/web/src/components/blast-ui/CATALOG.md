@@ -1100,6 +1100,15 @@ Holder balances and public wallet actions with one expandable published thesis p
 | --- | --- | --- |
 | `coin-split-loading` | Loading pool fee split | both |
 
+### PoolTraders
+
+[blocks/coin/PoolTraders.tsx](blocks/coin/PoolTraders.tsx) · examples [blocks/coin/PoolTraders.example.tsx](blocks/coin/PoolTraders.example.tsx) · `/dev/ui#blocks/coin/PoolTraders`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-pool-traders` | Indexed volume | both |
+| `coin-pool-partial` | Recent volume | both |
+
 ### PriceCurrencySelect
 
 [blocks/coin/PriceCurrencySelect.tsx](blocks/coin/PriceCurrencySelect.tsx) · examples [blocks/coin/PriceCurrencySelect.example.tsx](blocks/coin/PriceCurrencySelect.example.tsx) · `/dev/ui#blocks/coin/PriceCurrencySelect`
@@ -1162,6 +1171,15 @@ Trade averages and markers in the Traders popover and phone sheet.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-signals-inspect` | Inspect overlapping groups and opposite trades | both |
+
+### VaultRewards
+
+[blocks/coin/VaultRewards.tsx](blocks/coin/VaultRewards.tsx) · examples [blocks/coin/VaultRewards.example.tsx](blocks/coin/VaultRewards.example.tsx) · `/dev/ui#blocks/coin/VaultRewards`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-holder-rewards` | Holder rewards | both |
+| `coin-shared-rewards` | Creator and holders | both |
 
 ### WalletLabelIcon
 
@@ -2122,6 +2140,7 @@ Open an existing public detail without connecting a wallet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `vesting-empty-panel` | No vestings | both |
 | `vesting-allocation-bar` | Paid, ready and locked | both |
 | `vesting-coin-vesting` | Coin supply | both |
 | `vesting-coin-partial` | Outstanding across pages | both |

@@ -48,8 +48,8 @@ import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
-import { CoinHoldersTape } from "#web/components/social/bonding/CoinHoldersTape.tsx";
-import { CoinTopTraders } from "#web/components/social/bonding/CoinTopTraders.tsx";
+import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
+import { SaleRewards } from "./SaleRewards.tsx";
 import { SaleTradePanel } from "./SaleTradePanel";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { coinCount, wholeCount } from "#web/components/blast-ui/tween-num.ts";
@@ -1226,20 +1226,6 @@ function CoinPosts({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; no
   return <ActivityRows detail={detail} empty="No theses yet" items={query.data.pages.flatMap((page) => page.items)} now={nowMs} />;
 }
 
-function CoinActivity({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; nowMs: number }>) {
-  return <CoinTradingActivity
-    key={detail.presale.presale_id}
-    visitKey={"coin-activity:" + detail.presale.presale_id}
-    trades={<SaleTrades sale={detail.presale} />}
-    coin
-    holders={<CoinHoldersTape coinType={detail.presale.sale_token} />}
-    top={<CoinTopTraders coinType={detail.presale.sale_token} />}
-    posts={<CoinPosts detail={detail} nowMs={nowMs} />}
-    defaultTab="holders"
-    lazy
-  />;
-}
-
 /** The team's schedule once trading: in words, with its first unlock and its end. */
 function TradingVesting({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const vesting = detail.team_vesting ?? detail.vesting;
@@ -1324,8 +1310,10 @@ function TradingSale(props: TradingProps) {
   const sale = detail.presale;
   const details = useSaleDetails(sale);
   const nowMs = useAgoClock(props.nowMs);
+  const phone = usePhoneLayout();
   const supported = tradesInApp(sale.venue);
   const ticker = sale.symbol.replace(/^\$/, "");
+  const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
   const identity = <CoinIdentityHeader
     coin={{ key: sale.presale_id, coinType: sale.sale_token, iconUrl: sale.icon_url, round: false }}
     name={sale.name} symbol={ticker} status="" graduated compact metadataInChart
@@ -1338,12 +1326,14 @@ function TradingSale(props: TradingProps) {
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
             header={{ identity, metadata: <SaleCoinMetadata detail={detail} details={details} /> }}
-            activity={() => <CoinActivity detail={detail} nowMs={nowMs} />} />
+            activity={() => <CoinTradingActivity {...activity} trades={<SaleTrades sale={sale} />}
+              posts={<CoinPosts detail={detail} nowMs={nowMs} />} />} />
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
-      {supported && <CoinTradePlacement resumeWallet sheet={TradeSheet} execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
+      {supported && <CoinTradePlacement resumeWallet sheet={TradeSheet} checks={<SaleRewards coinType={sale.sale_token} source={sale} />} execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
+        {phone && supported && <SaleRewards coinType={sale.sale_token} source={sale} />}
         <PresaleDetails {...props} metadata={details.metadata} />
       </div>
     </div>

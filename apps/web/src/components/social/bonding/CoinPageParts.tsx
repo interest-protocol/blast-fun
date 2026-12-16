@@ -471,12 +471,12 @@ const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => 
  * for that screen, and a silent default is how one route drifts from another. The coin page opens
  * on Holders, including graduated presales.
  */
-export function CoinTradingActivity({ trades, holders, posts, top, vestings, holderSummary, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
+export function CoinTradingActivity({ trades, holders, posts, recentTraders, top, vestings, holderSummary, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
   visitKey?: string | null;
   visit?: ListVisit<ActivityTab>;
   vestings?: ReactNode;
   holderSummary?: (open: () => void, holders: ReactNode) => ReactNode;
-  trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
+  trades: ReactNode; holders: ReactNode; posts?: ReactNode; recentTraders?: boolean; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
 }>) {
   const phone = usePhoneLayout();
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
@@ -505,7 +505,7 @@ export function CoinTradingActivity({ trades, holders, posts, top, vestings, hol
   }, { visit });
   return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
     {coin ? <UnderlineTabs<ActivityTab> label="Trading activity" className={vestings ? styles.vestingTabs : undefined} instant panelGroup={id}
-      tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
+      tabs={tabs.map(([key]) => key)} names={recentTraders ? { ...ACTIVITY_NAMES, top: "Recent traders" } : ACTIVITY_NAMES}
       shortNames={phone ? { top: "Traders" } : undefined} tab={tab} onTab={select} />
       : <Segmented label="Trading activity" size="md" options={tabs} value={tab} onChange={select}
         stretch={phone} wrap={top != null} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />}

@@ -97,6 +97,11 @@ function columnsAttribute({ entry, profit }: TapeColumns): string {
   return entry ? (profit ? "figures" : "entry") : (profit ? "profit" : "plain");
 }
 
+function entryLabel(row: HolderRow) {
+  if (row.averageEntry && !row.concentrated) return "Avg entry " + row.averageEntry + " MC";
+  return row.share && row.share + " of supply";
+}
+
 function HolderRowView({ symbol, row, tags, columns, hidden, observe, balance, decimals, thesis, open, toggle }: Readonly<{
   symbol?: string; balance: string; decimals?: number; observe?: (node: HTMLElement | null) => void; hidden: boolean;
   row: HolderRow; tags?: ReadonlyMap<HolderTag, number>; columns: TapeColumns; thesis?: HolderThesis; open: boolean; toggle: () => void;
@@ -113,10 +118,12 @@ function HolderRowView({ symbol, row, tags, columns, hidden, observe, balance, d
     </td>
     <td className={clsx(styles.cWho, styles.who)} data-tagged={tags?.size || undefined}><HolderName row={row} />
       <WalletTags tags={tags} locked={locked} />
-      {!hidden && row.averageEntry && <span className={styles.entryLine}>Avg entry {row.averageEntry} MC</span>}
+      {!hidden && <span className={styles.entryLine} data-concentrated={row.concentrated || undefined}>
+        {entryLabel(row)}
+      </span>}
     </td>
     <HolderDetails symbol={symbol} open={open} row={row} hidden={hidden} balance={balance} decimals={decimals} />
-    <td className={clsx(styles.cShare, styles.num, styles.toEnd)}>{row.share ?? dash}</td>
+    <td data-concentrated={row.concentrated || undefined} className={clsx(styles.cShare, styles.num, styles.toEnd)}>{row.share ?? dash}</td>
     {/* A figure the read did not answer is a dash, never a zero: a holder whose value is unknown
         has not been measured at nothing. */}
     <td className={clsx(styles.cValue, styles.num, styles.toEnd)}><LiveFigureCue tradeId={balance} value={balance}>{hidden ? HIDDEN_AMOUNT : row.value ?? dash}</LiveFigureCue></td>
@@ -205,11 +212,11 @@ function HolderMetrics({ columns, row, hidden }: Readonly<{ columns: TapeColumns
 function MobilePosition({ row, amount, symbol, decimals }: Readonly<{ row: HolderRow; amount: string; symbol?: string; decimals?: number }>) {
   const unit = decimals === undefined ? "" : symbol;
   const quantity = decimals === undefined ? amount : compactBalance(amount);
-  const display = unit ? quantity + " " + unit : quantity;
-  const { primary, secondary } = holderPosition(row, display);
+  const display = unit && unit.length <= 4 && quantity.length + unit.length <= 9 ? <>{quantity}<span className={styles.balanceUnit}> {unit}</span></> : quantity;
+  const { primary, secondary } = holderPosition(row, quantity);
   const description = [row.value, row.averageEntry && "Avg entry " + row.averageEntry + " MC", row.share && row.share + " of supply", row.profit && "Return " + row.profit.text].filter(Boolean).join(" · ");
   return <InspectValue label="Balance" value={unit ? amount + " " + unit : amount} copyValue={amount} description={description}>
-    <span><strong>{primary}</strong>{secondary && <span data-dir={row.profit?.direction}>{secondary}</span>}</span>
+    <span><strong>{row.value ? primary : display}</strong>{secondary ? <span data-dir={row.profit?.direction}>{secondary}</span> : row.value && unit && <span>{display}</span>}</span>
   </InspectValue>;
 }
 
@@ -221,7 +228,11 @@ function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonl
       aria-label={explorer.label} title={explorer.name} target="_blank" rel="noopener noreferrer">
       <ExternalIcon />
     </IconButtonLink>}
-    <span className={styles.balance}><span>Balance </span>{amount}</span>
+    <span className={styles.balance}><span>Balance </span>
+      {hidden || decimals === undefined ? amount : <InspectValue label="Balance" value={symbol ? amount + " " + symbol : amount} copyValue={amount}>
+        {compactBalance(amount)}
+      </InspectValue>}
+    </span>
     <span className={styles.mobilePosition}>
       {hidden ? <span>{HIDDEN_AMOUNT}</span> : <MobilePosition row={row} symbol={symbol} decimals={decimals} amount={amount} />}
     </span>

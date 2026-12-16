@@ -5,7 +5,7 @@ import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activit
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { MarketStreamHub, type MarketEventSource, type MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
-import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, withConfirmedPoolFees, type PoolTradesRead } from "./indexed-pool-live.ts";
+import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, withConfirmedPoolFees, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 const FIRST = `cetus:0x${"22".repeat(32)}` as VenuePoolKey;
 const SECOND = `cetus:0x${"33".repeat(32)}` as VenuePoolKey;
@@ -136,4 +136,15 @@ test("a live pool has no poll while the other, not live, keeps its own; trades f
   s.source().emit("market", swap(SECOND, 14));
   assert.deepEqual(s.rows.map((row) => row.position), ["13:1:0:2", "14:1:0:2"]);
   s.stop();
+});
+
+test("a recovery read can fill a hole behind an unchanged or advancing live edge", () => {
+  const cursor = (n: number) => "28:" + n + ":0:0";
+  const page = (n: number) => Array.from({ length: 20 }, (_, i) => cursor(n - i));
+  const interrupted = [cursor(166), ...page(136)];
+  assert.equal(poolWindowChange(interrupted, interrupted.slice(0, 20)), "keep");
+  assert.equal(poolWindowChange(interrupted, [cursor(167), ...interrupted.slice(0, 19)]), "advance");
+  assert.equal(poolWindowChange(interrupted, page(166)), "restart");
+  assert.equal(poolWindowChange(interrupted, page(167)), "restart");
+  assert.equal(poolWindowChange(interrupted, page(190)), "restart");
 });

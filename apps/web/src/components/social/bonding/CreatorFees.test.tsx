@@ -141,8 +141,8 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   await act(async () => settleQueries(client));
   assert.equal(quoteRow(), "2 SUI");
   assert.equal(button(), null);
-  assert.deepEqual(totals(), ["Available2 SUI"]);
-  assert.doesNotMatch(panel()?.textContent ?? "", /Details|Total earned|Total claimed/);
+  assert.deepEqual(totals(), ["Available2 SUI", "Total claimed0 SUI"]);
+  assert.doesNotMatch(panel()?.textContent ?? "", /Details|Total earned/);
   assert.equal(panel()?.querySelector('[aria-label="Edit coin details"]'), null);
   assert.equal(eligibilityReads, 0);
   await render("launcher");
@@ -180,13 +180,13 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });
   const poolAction = () => panel()?.querySelector<HTMLButtonElement>('[data-claim="claim_launch_lp_fees"]');
   await waitFor(() => poolAction()?.textContent === "Claim 1 SUI", "pool claim after graduation");
-  assert.deepEqual(totals(), ["Available1 SUI"]);
+  assert.deepEqual(totals(), ["Available1 SUI", "Total claimed2 SUI"]);
   assert.equal(button(), poolAction(), "omit the empty source when only one withdrawal is available");
   await act(async () => poolAction()?.click());
   await waitFor(() => panel()?.querySelectorAll("button:disabled").length === 1 && quoteRow() === "0 SUI", "pool claim settles");
   assert.deepEqual(actions, ["claim_creator_caps", "claim_launch_fees", "claim_launch_lp_fees"]);
   await render("launcher");
-  assert.deepEqual(totals(), ["Available0 SUI"]);
+  assert.deepEqual(totals(), ["Available0 SUI", "Total claimed3 SUI"]);
   assert.doesNotMatch(panel()?.textContent ?? "", /curve|pool/i);
   assert.equal(button(), null, "changing wallets drops withdrawal rights");
 
@@ -195,7 +195,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   poolMeme = { accrued: 8_000_000_000n, claimed: 5_000_000_000n, outstanding: 3_000_000_000n };
   await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });
   await waitFor(() => totals()[0] === "Available2 SUI3 TEST", "aggregate rewards after refresh");
-  assert.deepEqual(totals(), ["Available2 SUI3 TEST"]);
+  assert.deepEqual(totals(), ["Available2 SUI3 TEST", "Total claimed3 SUI5 TEST"]);
   assert.doesNotMatch(panel()?.textContent ?? "", /curve|pool/i);
   await render("recipient");
   await waitFor(() => poolAction()?.textContent === "Claim 1 SUI + 3 TEST from pool", "both separate transactions");
@@ -204,7 +204,35 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   pool = { ...pool, claimed: pool.accrued, outstanding: 0n };
   await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });
   await waitFor(() => poolAction()?.textContent === "Claim 3 TEST", "only meme fees remain");
-  assert.deepEqual(totals(), ["Available3 TEST"]);
+  assert.deepEqual(totals(), ["Available3 TEST", "Total claimed5 SUI5 TEST"]);
   await render();
   assert.equal(button(), null);
+});
+
+
+test("presale rewards distinguish holder reserves from a residual creator balance", async () => {
+  const { VaultRewards } = await import("#web/components/blast-ui/blocks/coin/VaultRewards.tsx");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const sale = { symbol: "NOGAS", quote_symbol: "USDSUI", sale_decimals: 9, quote_decimals: 6 };
+  const vault = { creator: 0n, holders: 10000n, ownerMeme: 500n, ownerQuote: 15969n, rewardsMeme: 114056336922934n, rewardsQuote: 1344798n };
+  const markup = renderToStaticMarkup(<VaultRewards sale={sale} vault={vault} />);
+  assert.match(markup, /Holder rewards/);
+  assert.match(markup, /100%/);
+  assert.match(markup, /Creator balance/);
+  assert.match(markup, /0.015969 USDSUI/);
+  assert.doesNotMatch(markup, /Total claimed/);
+});
+
+test("recent traders rank only fully priced volume from both directions", async () => {
+  const { rankPoolTraders } = await import("#web/components/blast-ui/blocks/coin/pool-traders.ts");
+  const side = (usd: string, usd_complete = true) => ({
+    count: 1, tokens: null, latest_ms: 10,
+    amounts: [{ quote_type: SUI_COIN_TYPE, quote_symbol: "SUI", quote_decimals: 9, atoms: "1", usd, usd_complete }],
+  });
+  const actor = { type: "address", address: capOwner, short: "0x0000…0002" } as const;
+  const trade = { key: "a", actor, followers: null, latest_ms: 10, latest_kind: "trade_buy" as const,
+    buys: side("10"), sells: null, commits: null, claims: null, events_total: 1 };
+  const rows = rankPoolTraders([trade, { ...trade, key: "b", buys: side("8"), sells: side("3") },
+    { ...trade, key: "c", buys: side("100", false) }]);
+  assert.deepEqual(rows.map(row => [row.key, row.count]), [["b", 2], ["a", 1]]);
 });

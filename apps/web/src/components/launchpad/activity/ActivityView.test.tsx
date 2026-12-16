@@ -787,3 +787,37 @@ test("trade columns use exact USDC fills and keep events separate", () => {
   assert.match(output, /\$4(?:\.00)?.*Bought 2 FROGGY Paid 4 USDC Market cap \$25K/);
   assert.doesNotMatch(output, /Launch activity/);
 });
+
+
+test("reading a paged tape keeps the same ordered swaps when 30 new trades arrive", async t => {
+  const { document, window } = installTestDom();
+  const { act, useState } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { CompactTradeList, useTradeVisibility } = await import("./CompactTradeList.tsx");
+  const panel = document.createElement("div");
+  panel.setAttribute("data-activity-panel", "trades");
+  document.body.append(panel);
+  const root = createRoot(panel);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    panel.remove();
+  });
+  const cursors = (n: number) => Array.from({ length: n }, (_, i) => "28:" + (n - i) + ":0:0");
+  function Tape({ count }: { count: number }) {
+    const rows = cursors(count).map(position => ({ position }));
+    const visibility = useTradeVisibility(rows, undefined, () => false, useState(true));
+    return <CompactTradeList visibility={visibility} marketSide={() => "buy"} page={{ limit: 25, footer: () => null }}>
+      {row => <li key={row.position}>{row.position}</li>}
+    </CompactTradeList>;
+  }
+  await act(async () => root.render(<Tape count={50} />));
+  panel.scrollTop = 300;
+  await act(async () => { panel.dispatchEvent(new window.Event("scroll")); });
+  await act(async () => root.render(<Tape count={80} />));
+  const shown = () => [...panel.querySelectorAll("li")].map(node => node.textContent);
+  assert.deepEqual(shown(), cursors(50).slice(0, 25));
+  const latest = [...panel.querySelectorAll("button")].find(button => button.textContent?.includes("30 new trades"));
+  assert.ok(latest);
+  await act(async () => latest.click());
+  assert.deepEqual(shown(), cursors(80).slice(0, 25));
+});

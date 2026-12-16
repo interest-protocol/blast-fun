@@ -135,7 +135,9 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   assert.equal(marketOverview()?.getAttribute("data-timing-as-of"), String(homeAsOf));
   assert.equal(fdvFact()?.getAttribute("data-timing-state"), "pending");
   assert.equal(fdvFact()?.hasAttribute("data-timing-as-of"), false);
-  assert.match(container.textContent ?? "", /The Blast Bots coin\..*Total supply1,000,000,000.*Pool trading fee0\.3%/);
+  assert.match(container.textContent ?? "", /Total supply1,000,000,000.*The Blast Bots coin\./);
+  await act(async () => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(button => button.textContent === "Fees")?.click());
+  assert.match(container.textContent ?? "", /Pool trading fee0\.3%/);
 
   assert.equal(reads, 1);
   const { queryKey } = legacyCoinMarketQuery();
@@ -178,7 +180,7 @@ test("JustOneSui shows its on-chain description and project links with the share
   )));
   await act(async () => settleQueries(client));
   assert.match(container.textContent ?? "", /Current pool price—.*FDV\$240K/);
-  const about = [...container.querySelectorAll("section")].find((section) => section.querySelector("h2")?.textContent === "About");
+  const about = container.querySelector('section[aria-label="Coin details"]');
   assert.equal(about?.querySelector("p")?.textContent, "Just One Sui, the community coin of Sui");
   assert.deepEqual([...about?.querySelectorAll("a") ?? []].map((link) => [link.textContent, link.href]), [
     ["Telegram", "https://t.me/justonesuicto"],
@@ -189,7 +191,7 @@ test("JustOneSui shows its on-chain description and project links with the share
   description = 'Still a description||{"telegram":"javascript:alert(1)","twitter":"https://x.com@elsewhere.example","website":"https://"}';
   await act(async () => client.invalidateQueries({ queryKey: legacyCoinMarketQuery().queryKey }));
   await act(async () => settleQueries(client));
-  assert.equal(about?.textContent, "AboutStill a description");
+  assert.equal(about?.textContent, "Still a description");
   assert.equal(about?.querySelector("a"), null);
 });
 
@@ -253,9 +255,23 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
     volume_usd: null, price: null, inputs: null, market_cap: null,
   };
   const provenance = { network: "mainnet", deployment_fingerprint: null, checkpoint: 28, timestamp_ms: 1790338175000, observed_ms: 1790338175000, lag_ms: 0 };
+  // Even when 60 small trades occupy the head and most of the next page, fill 25 visible rows.
+  const wallet = (id: number) => "0x" + id.toString(16).padStart(64, "0");
+  const history = Array.from({ length: 86 }, (_, i) => ({
+    ...swap, trader: wallet(86 - i), volume_usd: i < 60 ? "0.12" : "12", cursor: "28:" + (86 - i) + ":0:0",
+  }));
+  let paging = false;
+  const boundaries: string[] = [];
   let reply = Response.json({ trades: [], provenance });
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), window.location.origin);
+    if (paging && url.pathname.endsWith("/trades")) {
+      const cursor = url.searchParams.get("before");
+      if (cursor) boundaries.push(cursor);
+      const start = cursor ? history.findIndex(row => row.cursor === cursor) + 1 : 0;
+      assert.ok(!cursor || start > 0);
+      return Response.json({ trades: history.slice(start, start + Number(url.searchParams.get("limit"))), provenance });
+    }
     if (url.pathname !== `/api/launchpad/market/pools/${venue}/${poolId}/trades` || url.search !== "?limit=20") return Response.json({}, { status: 404 });
     await pending.promise;
     return reply.clone();
@@ -269,8 +285,10 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   await act(async () => root.render(withQueryClient(client,
     <LegacyCoinScreen {...coin} chart={<ChartTrades />} trade={null} legacy={false} />,
   )));
+  assert.deepEqual([...container.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]')].map(tab => tab.textContent),
+    ["Holders", "Trades", "Recent traders", "Theses", "Vestings"]);
   assert.match(container.textContent ?? "", /Reading trades/);
-  assert.doesNotMatch(container.textContent ?? "", /No recent trades|Holders|Launch activity/);
+  assert.doesNotMatch(container.textContent ?? "", /No recent trades|Launch activity/);
   await act(async () => { pending.resolve(); await settleQueries(client); });
   assert.match(container.textContent ?? "", /No recent trades/);
 
@@ -317,6 +335,55 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.equal(summary.getAttribute("aria-expanded"), "true", "the open receipt holds its trade");
   await act(async () => summary.click());
   assert.match(container.textContent ?? "", /No recent trades/);
+  paging = true;
+  await refresh();
+  const count = () => container.querySelectorAll('ol[aria-label="Recent trades"] li').length;
+  await waitFor(() => count() === 25, "loaded past the live and profile limits", 10000);
+  const more = [...container.querySelectorAll("button")].find(button => button.textContent === "Show more");
+  assert.ok(more);
+  await act(async () => { more.click(); });
+  await waitFor(() => count() === 26, "page through all indexed swaps");
+  assert.ok(!container.textContent?.includes("Show more"));
+  // The reader is scrolled back when a disconnected window arrives.
+  const panel = container.querySelector<HTMLElement>('[data-activity-panel="trades"]')!;
+  panel.scrollTop = 300;
+  await act(async () => { panel.dispatchEvent(new window.Event("scroll")); });
+  const missed = Array.from({ length: 30 }, (_, i) => ({
+    ...swap, trader: wallet(116 - i), volume_usd: "12", cursor: "28:" + (116 - i) + ":0:0",
+  }));
+  const refreshHead = () => act(async () => { await client.invalidateQueries({ queryKey: ["indexed-pool-trades"] }); });
+  history.unshift(missed[0]!, ...missed.slice(10, 26), ...missed.slice(27));
+  await refreshHead();
+  const latest = await waitFor(() => [...container.querySelectorAll("button")].find(button =>
+    button.textContent?.includes("20 new trades")), "retain the reading position");
+  assert.equal(count(), 26);
+  await act(async () => { latest.click(); });
+  await waitFor(() => count() === 46, "page across the disconnected window");
+  // Same newest cursor. Nine late swaps appear in the new head, but swap
+  // 90 is outside its 20 rows and requires a fresh read below cursor 116.
+  const identities = () => [...panel.querySelectorAll('ol[aria-label="Recent trades"] li')]
+    .map(row => row.textContent?.match(/Wallet ending ([0-9a-f]{4})/)?.[1]);
+  const expected = () => history.filter(row => row.volume_usd === "12").map(row => row.trader.slice(-4));
+  const loaded = expected();
+  assert.deepEqual(identities(), loaded);
+  const reads = () => boundaries.filter(cursor => cursor === missed[0]!.cursor).length;
+  const priorReads = reads();
+  assert.ok(priorReads);
+  panel.scrollTop = 300;
+  await act(async () => { panel.dispatchEvent(new window.Event("scroll")); });
+  history.splice(0, 20, ...missed);
+  await refreshHead();
+  await waitFor(() => container.querySelector('[aria-label="Chart trades"]')?.textContent?.includes(missed[1]!.cursor), "chart receives late swaps");
+  assert.deepEqual(identities(), loaded);
+  panel.scrollTop = 0;
+  await act(async () => { panel.dispatchEvent(new window.Event("scroll")); });
+  await waitFor(() => reads() > priorReads, "reread the same cursor after recovery");
+  await waitFor(() => count() === 50, "fill the gap after a disconnected window");
+  const lastPage = [...container.querySelectorAll("button")].find(button => button.textContent === "Show more");
+  assert.ok(lastPage);
+  await act(async () => { lastPage.click(); });
+  await waitFor(() => count() === 56, "all trades after reconnect");
+  assert.deepEqual(identities(), expected());
 });
 
 test("the SUI page renders its chart, trades from both pools priced in USDC, and the swap", async (t) => {
@@ -595,7 +662,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
     ...shared(41, "1250000"), cursor: [41, 17 - index, 0, 0].join(":"),
   }));
   await snapshot(42, [shared(42, "2500000"), ...older]);
-  assert.equal(rows().length, 4);
+  assert.equal(rows().length, 19);
   assert.match(pill()?.textContent ?? "", /Sell 2\.5\sDEEP/);
   assert.equal(flashes().length, 0);
   const delayed = shared(43, "2750000", 1);
@@ -605,11 +672,12 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   const fresh = shared(44, "3250000");
   await emit({ kind: "swap", swap: fresh });
   assert.match(pill()?.textContent ?? "", /Sell 3\.25\sDEEP/);
-  assert.equal(rows().length, 4);
+  assert.equal(rows().length, 21);
   assert.equal(flashes().length, 1);
   await emit({ kind: "swap", swap: fresh });
   assert.equal(flashes().length, 1);
-  assert.equal(poolReads.length, startedReads, "live fills issue no per-trade HTTP read");
+  assert.equal(poolReads.length, startedReads + 2, "one older page per pool when the stream fills, no read per swap");
+  const historyStart = poolReads.length;
   history = { checkpoint: 46, rows: [gap, alternate, earlier] };
   const queryKey = poolTradesKey(primary);
   const cached = client.getQueryData<import("../coins/indexed-pool-live.ts").PoolTradesRead>(queryKey)!;
@@ -630,11 +698,11 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await act(async () => { retryHistory.click(); await settleQueries(client); });
   await waitFor(() => /Buy 4\.25\sSUI/.test(pill()?.textContent ?? ""), "the newest pinned gap fill reaches the pill quietly", 5_000);
   const recent = () => rows().map((row) => row.textContent).join(" ");
-  assert.equal(rows().length, 4, "the gap fill and all three previous canonical fills stay visible");
+  assert.equal(rows().length, 22, "the gap fill and previously visible canonical fills stay visible");
   assert.match(recent(), /4\.25\sSUI/);
   assert.match(recent(), /2\.5\sDEEP/);
   assert.doesNotMatch(recent(), /9\.5\sSUI/, "an alternate cursor from previously covered history stays out");
-  const pinnedReads = poolReads.slice(startedReads);
+  const pinnedReads = poolReads.slice(historyStart);
   assert.equal(behindGapReads, 2, "the reader answered successfully twice without reaching the gap");
   assert.equal(pinnedReads.filter((path) => path.endsWith("/" + primary.split(":")[1] + "/trades")).length, 4,
     "only the unresolved pool retries, including the manual retry");
@@ -646,7 +714,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await emit({ kind: "swap", swap: resumed });
   assert.match(pill()?.textContent ?? "", /Sell 3\.5\sDEEP/);
   assert.equal(flashes().length, 2, "the next genuine fill flashes once");
-  assert.equal(poolReads.length, startedReads + pinnedReads.length);
+  assert.equal(poolReads.length, historyStart + pinnedReads.length);
 
   const unfinished = { ...earlier, cursor: "47:1:2:0", quote_amount: "4400000000" };
   history = { checkpoint: 47, rows: [unfinished, markedAlternate, gap, alternate, earlier] };
@@ -764,7 +832,7 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.match(overview(), /FDV\$109\.03M/);
   // Home sends holders null for tracked coins: no figure, never 0.
   assert.doesNotMatch(overview(), /Holders/);
-  assert.match(overview(), /Volume 24h\$316K24h volume: \$316K \(priced subtotal\)/);
+  assert.match(overview(), /24h volume\$316K24h volume: \$316K \(priced subtotal\)/);
   const key = coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey;
   await act(async () => {
     client.setQueryData(key, {
@@ -852,9 +920,9 @@ for (const symbol of ["DEEP", "WAL"]) {
     );
     await send(BLAST_V1_COINS[0].coinType);
     assert.doesNotMatch(overview(), /Holders|\$11K|\$22K/);
-    assert.match(overview(), /FDV0000Volume 24h0000/);
+    assert.match(overview(), /24h volume0000.*FDV0000/);
     await send(coin.coinType);
-    assert.match(overview(), /FDV\$11K.*Holders38.*Volume 24h\$22K/);
+    assert.match(overview(), /24h volume\$22K.*Holders38.*FDV\$11K/);
   });
 }
 
