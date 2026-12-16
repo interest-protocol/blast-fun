@@ -74,8 +74,8 @@
 .retry { display: flex; gap: .25rem; align-items: center; }
 [data-blast-ui] .retry [data-header-wallet] { flex: 1; min-inline-size: 0; }
 [data-blast-ui] .trigger.trigger[data-ui-disclosure][data-ui-size="chip"] {
-  --control-pad-start: .3125rem;
-  --control-pad-end: .625rem;
+  --control-pad-start: .25rem;
+  --control-pad-end: .5rem;
   --control-height: var(--header-action-height);
   inline-size: var(--header-address-inline);
   min-inline-size: 0;
@@ -97,7 +97,7 @@
   display: flex;
   align-items: center;
   gap: .5rem;
-  padding-inline: .3125rem .625rem;
+  padding-inline: .25rem .5rem;
   block-size: 100%;
   background: var(--chip);
   border-radius: var(--rd-m);
@@ -122,7 +122,7 @@
 .current {
   display: flex;
   align-items: center;
-  gap: .375rem;
+  gap: .5rem;
   min-inline-size: 0;
   margin-inline-start: auto;
   color: var(--ink-2);
