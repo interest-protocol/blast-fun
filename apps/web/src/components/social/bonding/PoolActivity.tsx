@@ -7,7 +7,9 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { fetchHomeThread } from "../coin-home/home-client.ts";
-import { executionUsd, type ActivityUnits } from "#web/components/launchpad/activity/ActivityView.tsx";
+import { exactAtoms } from "@blast/core/web/exact-amount.ts";
+import { executionUsd } from "#web/components/launchpad/chart/last-trade-usd.ts";
+import type { ActivityUnits } from "#web/components/launchpad/activity/ActivityView.tsx";
 import type { useIndexedPoolTradeView } from "../coins/IndexedPoolTrades.tsx";
 import { POOL_TRADES_LOOKBACK } from "../coins/indexed-pool-live.ts";
 import { rankPoolSwaps, rankPoolTraders } from "#web/components/blast-ui/blocks/coin/pool-traders.ts";
@@ -28,11 +30,14 @@ type IndexedActivityProps = Readonly<{
 function IndexedPoolTraders({ trades, units }: IndexedActivityProps) {
   const { recent, unavailable, pending, retry } = trades;
   const swaps = recent.rows.slice(0, POOL_TRADES_LOOKBACK);
-  const ranked = rankPoolSwaps(swaps.map(row => ({
-    actor: row.actor, kind: row.kind, usd: executionUsd(row, recent.quotes?.get(row.position) ?? units),
-  })));
-  return <PoolTraders rows={unavailable && !swaps.length ? undefined : ranked}
-    swapCount={swaps.length} pending={pending && !swaps.length} retry={() => void retry()} />;
+  if (unavailable) return <PoolTraders retry={() => void retry()} />;
+  if (pending) return <PoolTraders pending />;
+  const ranked = rankPoolSwaps(swaps.map(row => {
+    const quote = recent.quotes?.get(row.position) ?? units;
+    const usd = executionUsd(row.volumeUsd, quote.quoteType, exactAtoms(row.amounts.quote, quote.quoteDecimals));
+    return { actor: row.actor, kind: row.kind, usd };
+  }));
+  return <PoolTraders rows={ranked} swapCount={swaps.length} />;
 }
 
 export function usePoolActivity(coinType: string, symbol: string, source: string | IndexedActivityProps): Omit<ComponentProps<typeof CoinTradingActivity>, "trades"> {

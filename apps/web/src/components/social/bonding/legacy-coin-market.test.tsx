@@ -388,7 +388,7 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.ok(recent);
   await act(async () => recent.click());
   const board = container.querySelector('[role="tabpanel"]:not([hidden])');
-  assert.match(board?.textContent ?? "", /Priced volume · Last 20 swaps/);
+  assert.match(board?.textContent ?? "", /Volume · Last 20 swaps/);
   assert.equal(board?.querySelectorAll("ol li").length, 20);
   assert.ok(board?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${wallet(116)}"]`));
 });
@@ -698,11 +698,18 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
     await pending;
     await settleQueries(client, 5_000);
   });
-  const retryHistory = await waitFor(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Try again"),
+  await waitFor(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Try again"),
     "an insufficient pinned response leaves the older-history retry available", 3_000);
   assert.ok(rows().length > 0, "confirmed trades remain on screen while the gap needs a retry");
+  const activityTab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === name)!;
+  await act(async () => activityTab("Recent traders").click());
+  const ranking = container.querySelector('[data-activity-panel="top"]');
+  assert.match(ranking?.textContent ?? "", /Traders unavailable/);
+  const retryTraders = [...ranking!.querySelectorAll("button")].find(button => button.textContent === "Retry");
+  assert.ok(retryTraders);
   refuseGapRead = false;
-  await act(async () => { retryHistory.click(); await settleQueries(client); });
+  await act(async () => { retryTraders.click(); await settleQueries(client); });
+  await act(async () => activityTab("Trades").click());
   await waitFor(() => /Buy 4\.25\sSUI/.test(pill()?.textContent ?? ""), "the newest pinned gap fill reaches the pill quietly", 5_000);
   const recent = () => rows().map((row) => row.textContent).join(" ");
   assert.equal(rows().length, 22, "the gap fill and previously visible canonical fills stay visible");

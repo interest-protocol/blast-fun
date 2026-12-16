@@ -1,10 +1,15 @@
 import { exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
-import { quotePriceType } from "@blast/core/web/contracts/create.ts";
+import { CREATE_QUOTE_TYPE, quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 
 /** A recorded dollar value, only when it is above zero: a recorded zero is an unknown, never $0. */
 export function recordedTradeUsd(recordedUsd: string | null | undefined): string | null {
   return typeof recordedUsd === "string" && (exactDecimal(recordedUsd)?.n ?? 0n) > 0n ? recordedUsd : null;
+}
+
+/** Use the fill's recorded USD or its stable quote at par. Do not reprice old swaps at today's rate. */
+export function executionUsd(recorded: string | undefined, quoteType: string | null | undefined, paid: ReturnType<typeof exactAtoms>) {
+  return recordedTradeUsd(recorded) ?? (paid?.n && quoteType && quotePriceType(quoteType) === CREATE_QUOTE_TYPE ? exactText(paid) : null);
 }
 
 /** Whether the trade's quote is a different coin from the page's, so the page's rate cannot price it. */

@@ -20,19 +20,24 @@ function Identity({ actor }: Pick<Participant, "actor">) {
 
 type Ranked = ReturnType<typeof rankPoolTraders>;
 
+function volumeScope(rows: Ranked, swapCount?: number, partial?: boolean) {
+  if (swapCount === undefined) return partial ? "24h volume · Latest participants" : "24h volume";
+  const sample = swapCount === 1 ? "Last swap" : "Last " + swapCount + " swaps";
+  const priced = rows.reduce((n, row) => n + row.count, 0);
+  return "Volume · " + sample + (priced < swapCount ? " · Fully priced wallets" : "");
+}
+
 export function PoolTraders({ rows, partial, pending, retry, swapCount }: Readonly<{
   rows?: Ranked; swapCount?: number; partial?: boolean; pending?: boolean; retry?: () => void;
 }>) {
   const { amountsHidden } = useShellPrefs();
   if (pending) return <PendingPanel label="Loading recent traders" />;
   if (!rows) return <EmptyState title="Traders unavailable" action={<KitButton onClick={retry}>Retry</KitButton>} />;
-  if (!rows.length && swapCount !== undefined) return <EmptyState title={swapCount ? "No priced wallets in recent swaps" : "No recent swaps"} />;
+  if (!rows.length && swapCount !== undefined) return <EmptyState title={swapCount ? "No fully priced wallets in recent swaps" : "No recent swaps"} />;
   if (!rows.length) return <EmptyState title={partial ? "No recent traders with fully priced volume" : "No traders with fully priced volume in 24h"} />;
   const amount = (value: Ranked[number]["total"]) => amountsHidden ? HIDDEN_AMOUNT : readableUsd(exactText(value));
   return <div className={styles.board}>
-    <div className={styles.scope}>{swapCount === undefined
-      ? partial ? "24h volume · Latest participants" : "24h volume"
-      : "Priced volume · Last " + swapCount + (swapCount === 1 ? " swap" : " swaps")}</div>
+    <div className={styles.scope}>{volumeScope(rows, swapCount, partial)}</div>
     <div className={styles.columns} aria-hidden="true">
       <span>#</span><span>Trader</span><span>Trades</span><span>Bought</span><span>Sold</span><span>Volume</span>
     </div>

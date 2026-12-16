@@ -28,10 +28,15 @@ export function rankPoolTraders(participants: readonly Participant[]) {
 // A listed market's social activity can be empty even while the indexed pools are trading.
 export function rankPoolSwaps(swaps: readonly { actor: string | null; kind: string; usd: string | null }[]) {
   const wallets = new Map<string, ReturnType<typeof rankPoolTraders>[number]>();
+  const incomplete = new Set<string>();
   const zero = exactDecimal("0")!;
   for (const { actor: address, kind, usd } of swaps) {
     const value = exactDecimal(usd);
-    if (!address || !value || value.n <= 0n || (kind !== "venue_buy" && kind !== "venue_sell")) continue;
+    if (!address || (kind !== "venue_buy" && kind !== "venue_sell")) continue;
+    if (!value || value.n <= 0n) {
+      incomplete.add(address);
+      continue;
+    }
     const previous = wallets.get(address);
     const bought = previous?.bought ?? zero;
     const sold = previous?.sold ?? zero;
@@ -43,5 +48,5 @@ export function rankPoolSwaps(swaps: readonly { actor: string | null; kind: stri
       total: addExact(previous?.total ?? zero, value),
     });
   }
-  return [...wallets.values()].sort((a, b) => compareExact(b.total, a.total));
+  return [...wallets.values()].filter(row => !incomplete.has(row.key)).sort((a, b) => compareExact(b.total, a.total));
 }
