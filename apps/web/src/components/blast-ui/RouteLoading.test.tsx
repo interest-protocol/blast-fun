@@ -47,7 +47,14 @@ test("profile loading preserves the destination's own and other-account headers 
     [...page.querySelectorAll(selector)].map((element) => element.textContent || element.getAttribute("aria-label"));
   // Keep the real destinations in place, but prevent interaction until the session resolves.
   assert.ok(own.querySelector('article[aria-busy="true"][inert]'));
-  assert.deepEqual(labels(own, "button:not([role=tab])"), ["View as public", "Edit", "Share", "Copy profile link"]);
+  assert.deepEqual(labels(own, "button:not([role=tab])"), [
+    "View as public", "Share", "Profile actions", "Edit", "Share", "Copy profile link",
+  ]);
+  const phone = 'nav[aria-label="Profile navigation"]';
+  assert.deepEqual(labels(own, phone + " a"), ["Profile", "Rewards", "Account"]);
+  assert.deepEqual(labels(own, phone + ' [aria-current="location"]'), ["Profile"]);
+  assert.equal(own.querySelector("#phone-history")?.getAttribute("href"), "#history");
+  assert.equal(other.querySelector(phone), null);
   assert.deepEqual(labels(own, '[role="tab"]'), ["Trades", "Portfolio", "Presales", "Posts"]);
   assert.deepEqual(labels(own, '[role="tab"][aria-selected="true"]'), ["Portfolio"]);
   const menu = 'nav[aria-label="Account"]';
