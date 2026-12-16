@@ -12,6 +12,7 @@ for (const view of ["list", "grid"] as const) {
     await home.live();
     assert.equal(await page.getByRole("button", { name: /^(Pause|Resume) ranking$/ }).count(), 0);
     if (view === "grid") {
+      await waitForDesktopToolbar(page);
       await page.getByRole("radio", { name: "Grid" }).click();
       await page.locator(".gc:visible").first().waitFor();
     }
@@ -214,6 +215,7 @@ test("desktop: enlarged text keeps Home tabs and controls inside the toolbar", a
   const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
   await home.row("MOON").waitFor();
   const { page } = home;
+  await waitForDesktopToolbar(page);
   await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
   for (const width of [1414, 1054, 768]) {
     await page.setViewportSize({ width, height: 900 });
@@ -225,7 +227,11 @@ test("desktop: enlarged text keeps Home tabs and controls inside the toolbar", a
       }).map(button => button.getAttribute("aria-label") ?? button.textContent);
     });
     assert.deepEqual(outside, [], `toolbar at ${width}px`);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    // A classic vertical scrollbar takes space out of the layout viewport.
+    const { scroll, client } = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth,
+    }));
+    assert.equal(scroll, client, `horizontal overflow at ${width}px`);
   }
 });
 

@@ -53,7 +53,23 @@ async function checkLaunchOverview(page) {
   }
 }
 
+async function checkGridPress(page) {
+  await page.goto(page.url() + '&globals=motion:Off', { waitUntil: 'domcontentloaded' });
+  const grid = page.locator('html[data-blast-motion="Off"] .hm-view button[aria-label="Grid"][aria-checked="true"]');
+  const transform = () => page.locator('.hm-view .k-thumb').evaluate(el => getComputedStyle(el).transform);
+  await grid.hover();
+  const baseline = await transform();
+  await page.mouse.down();
+  try {
+    if (!await grid.evaluate(el => el.matches(':active'))) throw new Error('Grid did not receive the press');
+    if (await transform() !== baseline) throw new Error('Grid selection moved during press with motion off');
+  } finally {
+    await page.mouse.up();
+  }
+}
+
 async function checkToolbarFeedback(page, id) {
+  if (id === 'blocks-home-desktop-desktoptabs--story-desktop-tabs-grid-filtered') return checkGridPress(page);
   if (id !== 'blocks-home-desktop-desktoptabs--story-desktop-tabs-held-order') return;
   const tabs = page.locator('button[aria-label="Tabs"][aria-expanded="true"]');
   await tabs.waitFor();
