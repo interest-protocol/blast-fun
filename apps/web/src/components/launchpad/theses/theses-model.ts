@@ -83,12 +83,6 @@ export const KIND_LABELS: Readonly<Record<PostKind, string>> = {
 
 export { STANCE_LABELS } from "#web/components/blast-ui/blocks/coin/thesis-stance.ts";
 
-/** Who claims the post: always its author, never Blast. */
-export function postAttribution(post: Pick<PublicPost, "kind">): string {
-  const author = post.kind === "community_thesis" ? "the author's" : "the creator's";
-  return `${KIND_LABELS[post.kind]}: ${author} own claim. Blast does not review or endorse it.`;
-}
-
 export type PostFact = Readonly<{ term: string; detail: string; full?: string; checkedAt?: string }>;
 
 /** Checked facts about the author and when they were observed, followed by the author’s disclosure. */

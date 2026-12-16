@@ -34,11 +34,10 @@ test("each post shows its kind, stance, author, text, evidence, checked facts, t
   assert.equal(html.match(/<article[^>]*tabindex="-1"/g)?.length, 3, "each post can take focus after Show more");
   assert.match(words, /Author 00000000…00a1 Creator update/);
   assert.match(words, /Liquidity plan published; migration target unchanged\./);
-  assert.match(words, /Creator update: the creator's own claim\. Blast does not review or endorse it\./);
   assert.match(words, /Creator Posted from the launch creator’s wallet\. Checked 1 Oct ’26 ?\./);
   assert.match(words, /Holding Held ALPHA when checked on 1 Oct ’26 ?\./);
   assert.match(words, /Author 00000000…00c3 Neutral/);
-  assert.match(words, /Community thesis: the author's own claim\. Blast does not review or endorse it\./);
+  assert.doesNotMatch(words, /own claim|Blast does not review or endorse/i);
   assert.match(words, /Revised 1 Oct ’26/);
   assert.doesNotMatch(words, /[Cc]heckpoint|5d2f2a/);
   assert.match(html, /<a href="https:\/\/example\.com\/alpha-plan" rel="nofollow noopener noreferrer ugc" target="_blank" referrerPolicy="no-referrer">example\.com\/alpha-plan<\/a>/);

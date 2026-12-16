@@ -11,7 +11,6 @@ import {
   evidenceLink,
   INITIAL_THESES,
   moreFocusIndex,
-  postAttribution,
   type ComposerDraft,
   postFacts,
   publishedNote,
@@ -49,12 +48,6 @@ test("labels state only checked facts with the time they were observed", () => {
   for (const fact of [...postFacts(UPDATE, "ALPHA"), ...postFacts(REVISED, "ALPHA")]) {
     assert.doesNotMatch(`${fact.term} ${fact.detail}`, /verified creator|trusted|safe|endorse|recommend|✓/i, "a fact, never an endorsement");
   }
-});
-
-test("every post is attributed to its author as a claim Blast does not endorse", () => {
-  assert.equal(postAttribution(DUPLICATE), "Community thesis: the author's own claim. Blast does not review or endorse it.");
-  assert.equal(postAttribution(UPDATE), "Creator update: the creator's own claim. Blast does not review or endorse it.");
-  assert.equal(postAttribution({ ...UPDATE, kind: "creator_thesis" }), "Creator thesis: the creator's own claim. Blast does not review or endorse it.");
 });
 
 test("an evidence link is shown only as an https link without credentials, by its host", () => {

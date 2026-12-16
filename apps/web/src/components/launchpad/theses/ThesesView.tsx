@@ -13,7 +13,7 @@ import type { ThesisListPage } from "@blast/core/modules/launchpad-social/list-c
 import type { PublicPost } from "@blast/core/modules/launchpad-social/post-contract.ts";
 
 import { DataState } from "../primitives/DataState";
-import { evidenceLink, KIND_LABELS, postAttribution, postFacts, STANCE_LABELS, type ThesesState } from "./theses-model";
+import { evidenceLink, KIND_LABELS, postFacts, STANCE_LABELS, type ThesesState } from "./theses-model";
 import styles from "./Theses.module.css";
 
 function shortId(id: string): string {
@@ -70,7 +70,6 @@ function Post({ post, symbol, observed }: Readonly<{ observed: number; post: Pub
             ))}
           </dl>
         ) : null}
-        <p className={styles.attribution}>{postAttribution(post)}</p>
         {post.createdAt !== post.postedAt && <p className={styles.meta}>Revised <DateStamp at={post.createdAt} label="revision time" /></p>}
       </article>
     </li>

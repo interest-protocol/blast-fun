@@ -52,8 +52,7 @@
 
 .note,
 .hint,
-.meta,
-.attribution {
+.meta {
   margin: 0;
   color: var(--lp-muted);
   font-size: 13px;
