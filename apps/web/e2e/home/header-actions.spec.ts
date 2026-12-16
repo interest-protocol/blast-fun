@@ -966,8 +966,11 @@ for (const frame of ["desktop", "phone"] as const) {
     await page.route("**/api/social/me", route => route.fulfill({ json: { account: owner } }));
     await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
     const trigger = page.locator("button[data-header-wallet]:visible");
-    await trigger.click();
-    if (frame === "desktop") await expandWallets(page);
+    await trigger.click({ timeout: 30_000 });
+    if (frame === "desktop") {
+      await page.getByRole("menuitem", { name: /^Wallets \(2\)/ }).waitFor();
+      await expandWallets(page);
+    }
     const menu = page.getByRole("menu", { name: frame === "desktop" ? "Account" : "Wallets" });
     await assertMenuIdentity(menu, owner.callsign);
     assert.doesNotMatch(await menu.innerText(), /fixture_x/);

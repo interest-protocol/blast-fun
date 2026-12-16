@@ -135,19 +135,21 @@ export function hasOutsideWallet(wallets: readonly SocialAccountWallet[] | undef
 }
 
 /** The header Wallets trigger's words: the sign-in's name, the shown label, and its accessible text. */
-export function walletTriggerText({ active, activeWallet, user, phone }: Readonly<{
+export function walletTriggerText({ active, activeWallet, user, phone, verifiedHandle }: Readonly<{
   active: AccountSession;
   activeWallet: Readonly<{ address: string; label: string }> | undefined;
   user: PrivySession["user"];
   phone: boolean;
+  verifiedHandle?: string | null;
 }>): Readonly<{ name: string; label: string; description: string; ariaLabel: string; title: string }> {
   const name = active === "wallet" ? walletSessionName(activeWallet?.address) : signInMethodName(user);
   if (!activeWallet) return { name, label: "Wallets", description: name, ariaLabel: "Wallets", title: name };
+  const handle = active === "privy" ? walletXHandle(name, verifiedHandle ?? null, user) : null;
   const short = phone && activeWallet.label === shortAddress(activeWallet.address);
   return {
     name,
     label: short ? `…${activeWallet.address.slice(-4)}` : activeWallet.label,
-    description: `${name} · ${activeWallet.address}`,
+    description: `${handle ? "@" + handle : name} · ${activeWallet.address}`,
     ariaLabel: `Wallets, active: ${activeWallet.label}`,
     title: activeWallet.address,
   };

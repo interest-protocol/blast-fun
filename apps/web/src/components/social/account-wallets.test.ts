@@ -69,6 +69,8 @@ test("the X wallet prefers the verified handle, then the linked username, and ne
   const user = { linkedAccounts: [{ type: "twitter_oauth", username: "connected" }] } as Parameters<typeof walletXHandle>[2];
   assert.equal(walletXHandle("X", "verified", user), "verified");
   assert.equal(walletXHandle("X", null, user), "connected");
+  const twitter = { twitter: { username: "fallback" } } as Parameters<typeof walletXHandle>[2];
+  assert.equal(walletXHandle("X", null, twitter), "fallback");
   assert.equal(walletXHandle("Google", "verified", user), null);
   assert.equal(walletXHandle("X", null, null), null);
 });

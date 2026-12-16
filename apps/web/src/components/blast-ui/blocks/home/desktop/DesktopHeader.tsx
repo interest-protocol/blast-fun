@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { BlastMenuItem } from "../../../BlastMenu.tsx";
+import { BlastMenuItem, preventMenuTypeahead } from "../../../BlastMenu.tsx";
 import { WalletIcon } from "../../../kit/icons.tsx";
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
@@ -117,6 +117,18 @@ export function DesktopHeader({
   names,
 }: DesktopHeaderProps) {
   const profile = useRef<HTMLButtonElement>(null);
+  // The wallet slot changes from a placeholder to live data while the user can already open Account.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const available = accountState === "signed-in" && !switchingWallet && !accountFailure && account;
+  if (menuOpen && !available) setMenuOpen(false);
+  const menu = available ? {
+    ...available,
+    menuOpen: available.menuOpen ?? menuOpen,
+    onMenuOpenChange(open: boolean) {
+      setMenuOpen(open);
+      available.onMenuOpenChange?.(open);
+    },
+  } : null;
   const ticker = useFocusedBuy(buy, names);
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
@@ -134,7 +146,7 @@ export function DesktopHeader({
         </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
           <ProfileAnchor value={profile}>
-            <DesktopAccount value={accountState === "signed-in" && !switchingWallet ? account : null}>
+            <DesktopAccount value={menu}>
               <div className={styles.money} data-header-account={accountState}
                 data-header-money={accountFailure || accountState === "signed-in" || accountState === "loading" ? "" : undefined}>
                 {accountFailure ? <>
@@ -187,12 +199,10 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
   const account = useContext(DesktopAccount);
   const profile = useContext(ProfileAnchor);
   const id = useId();
-  const [own, setOwn] = useState(false);
-  const shown = account?.menuOpen ?? own;
+  const shown = account?.menuOpen ?? false;
   useLandFocus(shown, id, ".mm-i");
   if (!account) return null;
   function change(open: boolean) {
-    setOwn(open);
     account?.onMenuOpenChange?.(open);
   }
   const face = (
@@ -201,7 +211,7 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
     </span>
   );
   return (
-    <KitMenu onOpenChange={change} open={shown}>
+    <KitMenu highlightItemOnHover={false} onOpenChange={change} open={shown}>
       <KitMenuTrigger ref={profile}
         aria-label={wallet ? `Account, active wallet: ${wallet.label}` : "Account"}
         aria-description={wallet?.description}
@@ -211,9 +221,10 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
         className={styles.trigger}
         render={<DisclosureButton leadingIcon={face} size="chip">
           <span className={styles.label}>{wallet?.label ?? "Account"}</span>
+          {wallet && <span aria-hidden="true" className={styles.suffix}>…{wallet.title.slice(-4)}</span>}
         </DisclosureButton>}
       />
-      <KitMenuPopup aria-label="Account" aria-describedby={account.viewer?.callsign ? id + "-viewer" : undefined} className={clsx(kitSlots.accountMenu, styles.panel)} id={id}>
+      <KitMenuPopup aria-label="Account" aria-describedby={account.viewer?.callsign ? id + "-viewer" : undefined} className={clsx(kitSlots.accountMenu, styles.panel)} id={id} onKeyDown={preventMenuTypeahead}>
         <AccountIdentity id={id + "-viewer"} viewer={account.viewer} />
         {children?.(() => change(false))}
         {account.menu.map((item) => (

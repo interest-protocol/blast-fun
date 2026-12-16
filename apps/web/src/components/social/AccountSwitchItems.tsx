@@ -97,8 +97,8 @@ const SWITCH_RATE_LIMITED = "Too many wallet switches. Wait a few minutes, then 
 const COPIED_HOLD_MS = 1_000;
 const switchNotice = { id: "account-switch", tone: "error" } as const;
 const WITHDRAWAL_SWITCH_MESSAGE: Record<WithdrawalSwitchBlock, string> = {
-  broadcasting: "Wait for your withdrawal to submit before switching accounts.",
-  receipt: "Retry your withdrawal to check its status before switching accounts. This won’t send it again.",
+  broadcasting: "Wait for your withdrawal to submit before switching wallets.",
+  receipt: "Retry your withdrawal to check its status before switching wallets. This won’t send it again.",
 };
 
 const OPEN_REFUSAL_NOTICE: ReadonlyMap<string, string> = new Map([
@@ -165,10 +165,11 @@ export function HomeWalletSwitcher({ activeWallet, desktop = false }: Readonly<{
   useQuery({ ...walletIdentityQuery(walletScope, walletCookie), enabled: wallet.active && (active === "wallet" || linkedSession === true) && !viewer.sessionPending, refetchOnWindowFocus: false }, client);
   usePreloadWalletSigner(privy.authenticated && hasOutsideWallet(account?.wallets));
 
-  const trigger = walletTriggerText({ active, activeWallet, user: privy.user, phone: !desktop && phone });
+  const trigger = walletTriggerText({ active, activeWallet, user: privy.user, phone: !desktop && phone,
+    verifiedHandle: account?.verified ? account.x_handle : null });
   if (desktop) {
     return (
-      <DesktopAccountMenu wallet={trigger}>
+      <DesktopAccountMenu wallet={activeWallet ? trigger : undefined}>
         {closeMenu => wallet.available && (
           <AccountChoices active={active} closeMenu={closeMenu} home inline privyAvailable={privyAvailable} walletScope={walletScope} />
         )}
