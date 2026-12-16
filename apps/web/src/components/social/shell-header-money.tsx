@@ -15,7 +15,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 
 import { HomeWalletSwitcher } from "./AccountSwitchItems";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
-import { SLIPPAGE_CHOICES, type QuickPay } from "./app-home/app-home-model";
+import { SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
 import { presetHandlers } from "./preset-handlers.ts";
 import { quickPercentPresets } from "./app-home/phone-home-model";
 import type { usePortfolio } from "./app-home/portfolio";

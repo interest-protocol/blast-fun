@@ -130,6 +130,9 @@ export const socialNotificationUnreadNewestSchema = socialNotificationUnreadSche
     description: `GET /api/social/me/notifications/unread?newest=1 200: the unread count (capped at ${NOTIFICATION_UNREAD_CAP}) and the highest unread notification id, or null when none is unread.`,
   });
 
+/** A backend from before `?newest=1` answers the count alone; the poll then only updates the count. */
+export const socialNotificationUnreadResultSchema = z.union([socialNotificationUnreadNewestSchema, socialNotificationUnreadSchema]);
+
 export type SocialNotificationUnreadNewest = Readonly<z.infer<typeof socialNotificationUnreadNewestSchema>>;
 
 export const socialNotificationPageSchema = z

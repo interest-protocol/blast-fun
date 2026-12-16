@@ -1,12 +1,12 @@
 import { soundChangeMark } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import {
+  presaleDetailBodySchema,
   socialPresaleListPageSchema,
   socialPresaleRowsSchema,
   socialPresaleViewerResponseSchema,
 } from "@blast/core/web/contracts/presale-schemas.ts";
 import type { ErrorDiagnostic } from "#web/lib/errors.ts";
-import { z } from "zod";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
@@ -98,8 +98,6 @@ export function featuredPresalesQuery() {
  * celebration each read their own part of it, so one request serves all
  * three; each validates what it draws.
  */
-const presaleDetailBodySchema = z.record(z.string(), z.unknown());
-
 export function fetchPresaleDetailBody(presaleId: string): Promise<Record<string, unknown>> {
   return readPresaleJson(socialPresalePath(presaleId), "The sale", presaleDetailBodySchema);
 }

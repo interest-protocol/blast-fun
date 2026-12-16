@@ -48,6 +48,10 @@ const nextConfig = (phase: string): NextConfig => ({
   devIndicators: false,
   experimental: {
     cpus: 1,
+    // A cold next start otherwise evaluates every page and image route alongside
+    // the first request. Minimal-mode servers already skip that eager pass.
+    // Drop this override when an isolated Home visit no longer loads unrelated routes.
+    preloadEntriesOnStart: false,
     // A page visited in the last 30 s opens from the router's cache instead of
     // waiting on the server again (Home and Portfolio back and forth). Live
     // reads on the pages keep their figures current.
