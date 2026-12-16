@@ -1952,7 +1952,7 @@ The list itself: the rows this page shows, then its own end.
 
 [blocks/profile/ProfileBoard.tsx](blocks/profile/ProfileBoard.tsx) · examples [blocks/profile/ProfileBoard.example.tsx](blocks/profile/ProfileBoard.example.tsx) · `/dev/ui#blocks/profile/ProfileBoard`
 
-The shared Profile cover, identity, account menu and active section.
+The shared Profile identity, account menu and active section.
 
 | Example | Title | Frame |
 | --- | --- | --- |
