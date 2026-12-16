@@ -333,6 +333,9 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
     await retry.click();
   }
   await rows.nth(278).waitFor({ state: "attached" });
+  const extraScroll = await page.locator("main").evaluate(main =>
+    document.documentElement.scrollHeight - (main.getBoundingClientRect().bottom + window.scrollY));
+  assert.ok(extraScroll <= 1, "offscreen holder rows must not extend the document beyond the coin page");
   const top = await holders.evaluate(e => e.scrollTop);
   await more.click();
   assert.ok(await holders.evaluate(e => e.scrollTop) > top, "the button also advances through loaded rows");

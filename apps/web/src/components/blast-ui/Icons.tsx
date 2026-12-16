@@ -304,6 +304,13 @@ export const MoonIcon = (p: IconProps) => (
   </LineIcon>
 );
 
+export const DocIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M7 3h7l5 5v13H7z" />
+    <path d="M14 3v5h5M10 13h6M10 17h6" />
+  </LineIcon>
+);
+
 export const BookIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <path d="M2.5 5H8a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2.5z" />
