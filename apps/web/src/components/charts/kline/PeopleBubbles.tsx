@@ -403,6 +403,12 @@ function TradeList({ trades }: Readonly<{ trades: readonly PersonTrade[] }>) {
   </ol>;
 }
 
+function overflowLabel(people: readonly Person[]) {
+  const total = people.length;
+  if (new Set(people.map(person => traderKey(person))).size < total) return total + " more entries";
+  return total + (total === 1 ? " more trader" : " more traders");
+}
+
 /** The people one column has no room for, as a "+N" that lists them on hover or tap. */
 function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubble: Extract<Bubble, { kind: "more" }>; size: number; profile: (person: Person) => TraderProfile | null }>) {
   const { positioner, onOpenChange } = useCardPosition();
@@ -411,9 +417,8 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
   const total = people.length;
   const width = moreWidth(total, size);
   const touch = useMobileChartLayout();
-  const cardTotal = rows?.length ?? total;
   const dev = people.some(person => person.labels.includes("deployer"));
-  const text = `${total} more ${total === 1 ? "trader" : "traders"}`;
+  const text = overflowLabel(people);
   const shown = total > 99 ? "99" : String(total);
   return <Popover.Root onOpenChange={(open) => {
     onOpenChange(open);
@@ -427,7 +432,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
       {...dyn({ left: x - (touch ? width : size) / 2, top: y - size / 2, height: size, width })}
     >{dev ? <span className={styles.groupDev}>Dev+</span> : `+${shown}`}</Popover.Trigger>
     <PopoverSurface positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
-      <Popover.Title className={styles.cardName}>{cardTotal} more {cardTotal === 1 ? "trader" : "traders"}</Popover.Title>
+      <Popover.Title className={styles.cardName}>{rows ? overflowLabel(rows.map(row => row.person)) : text}</Popover.Title>
       <ul className={styles.cardPeople} aria-label="Traders">
         {rows?.map(({ person, who }) => {
           const count = person.buys + person.sells;
@@ -439,6 +444,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
                 <span className={styles.groupProfileName}>{who.name}</span>
               </ButtonLink>}
               {person.address !== null && <TraderWallet address={person.address} />}
+              <time dateTime={new Date(person.lastMs).toISOString()}>{tradeTime(person.lastMs)}</time>
               {person.labels.length > 0 && <span className={styles.cardLabels}>
                 {person.labels.map(label => WALLET_LABELS[label].name).join(" · ")}
               </span>}

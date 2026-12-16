@@ -158,7 +158,7 @@
 .groupIdentity > * { max-inline-size: 100%; }
 .groupProfileName { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .groupTrade { display: grid; gap: .125rem; text-align: end; line-height: 1.2; }
-.groupTrade > span { color: var(--muted); font-size: .75rem; }
+.groupIdentity > time, .groupTrade > span { color: var(--muted); font-size: .75rem; }
 .cardTrades:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--r-inner); }
 .cardLabels { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; color: var(--ink-2); font-size: .75rem; }
 
