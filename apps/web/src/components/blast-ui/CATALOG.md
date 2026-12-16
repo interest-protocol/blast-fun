@@ -983,6 +983,16 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-returns` | Weekly and launch returns | both |
 | `coin-sparse` | Missing history | both |
 
+### CoinTerminal
+
+[blocks/coin/CoinTerminal.tsx](blocks/coin/CoinTerminal.tsx) · examples [blocks/coin/CoinTerminal.example.tsx](blocks/coin/CoinTerminal.example.tsx) · `/dev/ui#blocks/coin/CoinTerminal`
+
+Give the plot and trade controls the same space regardless of the coin's data source.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-terminal` | Listed coin with responsive trade ticket | both |
+
 ### DevSignals
 
 [blocks/coin/DevSignals.tsx](blocks/coin/DevSignals.tsx) · examples [blocks/coin/DevSignals.example.tsx](blocks/coin/DevSignals.example.tsx) · `/dev/ui#blocks/coin/DevSignals`
