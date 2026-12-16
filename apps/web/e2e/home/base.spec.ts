@@ -1277,7 +1277,7 @@ for (const frame of FRAMES) {
     await home.row("MOON").waitFor();
     await home.live({ scope: "home:new" });
     const key = await home.row("MOON").evaluate((el) => el.closest<HTMLElement>("[data-list-row]")!.dataset.listRow);
-    const lanes = () => page.locator(`[data-list-row="${key}"][data-list-lane]:not([inert])`)
+    const lanes = () => page.locator(`[data-${frame}-home] [data-list-row="${key}"][data-list-lane]:not([inert])`)
       .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-list-lane")));
     assert.deepEqual(await lanes(), ["new"]);
     // Near the top so it is in the first nine visible desktop rows.
