@@ -58,15 +58,7 @@ export function CoinTerminal({ identity, metadata, price, foot, chart, returns, 
 
 export type CoinSheetProps = Readonly<{ open: boolean; title: string; onClose: () => void; children: ReactNode }>;
 
-export function CoinTradePlacement({ execution, checks, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
-  execution: ReactNode; checks?: ReactNode; resumeWallet?: boolean; symbol: string | null; sheet: ComponentType<CoinSheetProps>;
-}>) {
-  const phone = usePhoneLayout();
-  const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
-  const docked = phone || stacked;
-  const hydrated = useHydrated();
-  const [open, setOpen] = useState(false);
-  const [request, setRequest] = useState<TradeSideRequest | null>(null);
+function useTicketHost(listen: boolean) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   // The portal stays mounted when its destination changes or the sheet closes.
   const placeExecution = useCallback((destination: HTMLElement | null) => {
@@ -80,6 +72,19 @@ export function CoinTradePlacement({ execution, checks, symbol, resumeWallet = f
   const prepareTicket = useCallback((dock: HTMLElement | null) => {
     if (dock && !host) setHost(dock.ownerDocument.createElement("div"));
   }, [host]);
+  return { host, placeExecution, prepareTicket: listen ? prepareTicket : undefined };
+}
+
+export function CoinTradePlacement({ execution, checks, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
+  execution: ReactNode; checks?: ReactNode; resumeWallet?: boolean; symbol: string | null; sheet: ComponentType<CoinSheetProps>;
+}>) {
+  const phone = usePhoneLayout();
+  const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
+  const docked = phone || stacked;
+  const hydrated = useHydrated();
+  const [open, setOpen] = useState(false);
+  const [request, setRequest] = useState<TradeSideRequest | null>(null);
+  const { host, placeExecution, prepareTicket } = useTicketHost(resumeWallet && !open);
   const resume = useCallback(() => {
     setRequest(null);
     setOpen(true);
@@ -94,7 +99,7 @@ export function CoinTradePlacement({ execution, checks, symbol, resumeWallet = f
   return <>
     {docked && (
       <>
-        <div ref={resumeWallet && !open ? prepareTicket : undefined} className={styles.tradeDock} data-coin-trade-dock="">
+        <div ref={prepareTicket} className={styles.tradeDock} data-coin-trade-dock="">
           {action("buy")}{action("sell")}
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => setOpen(false)}>
