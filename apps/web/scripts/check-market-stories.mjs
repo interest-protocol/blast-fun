@@ -278,7 +278,33 @@ async function checkPodium(page) {
   await checkStandings(1440);
 }
 
+async function checkPortfolioDrawer(page, expected) {
+  const drawer = page.locator('#pf-sheet');
+  const buys = drawer.locator('.pf-a .k-qbuy');
+  await buys.first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  assert.equal(await buys.first().innerText(), expected);
+  const fits = await buys.evaluateAll(buttons => buttons.every(button => {
+    const box = button.getBoundingClientRect();
+    const bolt = button.querySelector('svg').getBoundingClientRect();
+    const text = button.querySelector('[data-form] > span');
+    const label = text.getBoundingClientRect();
+    return label.height <= parseFloat(getComputedStyle(text).lineHeight) + 1
+      && bolt.left >= box.left + 4 && label.right <= box.right - 4
+      && button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight;
+  }));
+  assert.ok(fits, 'Portfolio Buy must contain the bolt, amount and currency on one padded line');
+  const move = drawer.locator('.k-delta').first();
+  assert.ok(await move.evaluate(change => {
+    const total = change.previousElementSibling.getBoundingClientRect();
+    const delta = change.getBoundingClientRect();
+    return total.right < delta.left && delta.top < total.bottom && total.top < delta.bottom;
+  }), 'Portfolio total and 24h change should share a line');
+}
+
 export async function checkMarketStory(page, id) {
+  if (id.endsWith('--story-desktop-portfolio-unpriced')) return checkPortfolioDrawer(page, 'Buy 0.01 SUI');
+  if (id.endsWith('--story-desktop-portfolio-long-preset')) return checkPortfolioDrawer(page, 'Buy 999999999.999999 USDC');
   if (id === 'blocks-leaderboard-leaderboard--story-leaderboard-podium') return checkPodium(page);
   if (id === 'blocks-home-desktop-desktopcoinrow--story-desktop-coin-row-moon') return checkNestedAction(page, '.k-qb', '.lr2-lnk');
   if (id === 'blocks-home-desktop-desktopcoincard--story-desktop-coin-card-grid') return checkNestedAction(page, '.gc', '.gc-a');

@@ -71,6 +71,26 @@
   filter: none;
 }
 
+.portfolio {
+  composes: pair;
+  --quick-trade-height: 2.25rem;
+  min-inline-size: 0;
+}
+/* Let long presets grow the row instead of squeezing Sell or losing the currency. */
+[data-blast-ui] .portfolio.portfolio > :global(.k-qbuy.ct-bolt) {
+  flex: 1;
+  height: auto;
+  min-block-size: var(--quick-trade-height);
+  padding: 0.25rem 0.5rem;
+  margin: 0;
+}
+.portfolio [data-form="desktop"] {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1rem;
+}
+
 .card {
   composes: pair;
   display: inline-flex;

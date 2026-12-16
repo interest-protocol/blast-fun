@@ -20,6 +20,7 @@ import { IconButton } from "../../../kit/IconButton.tsx";
 import { SwapIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
+import tradeStyles from "../../../kit/QuickTrade.module.css";
 import { QuickBuy, type QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import toolbar from "../../../kit/Toolbar.module.css";
@@ -513,13 +514,13 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
   const { buy } = coin;
   if (!buy) {
     return (
-      <span className={clsx("pf-a", styles.actions)}>
+      <span className={clsx("pf-a", tradeStyles.portfolio)}>
         {onSwap ? <KitButton aria-haspopup="dialog" aria-label={`Swap ${coin.symbol}`} icon={<SwapIcon />} onClick={() => onSwap(coin.key)} size="xs" variant="line">Swap</KitButton> : null}
       </span>
     );
   }
   return (
-    <span className={clsx("pf-a", styles.actions)}>
+    <span className={clsx("pf-a", tradeStyles.portfolio)} data-long-preset={(buy.amount?.length ?? 0) > 5 || undefined}>
       <PortfolioSell busy={coin.sellBusy} disabled={coin.sellDisabled} name={coin.name} onSell={(pct) => portfolio.onSell(coin.key, pct)} slippagePct={portfolio.sellSlippagePct} out={coin.sellOut} />
       <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} disabled={buy.disabled} form="desktop" label={buy.label}
         onClick={() => portfolio.onBuy(coin.key)} signs={buy.signs} tip={buy.tip} />

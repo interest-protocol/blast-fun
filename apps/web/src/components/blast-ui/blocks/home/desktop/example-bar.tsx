@@ -130,6 +130,7 @@ const BOARD_TODAY: DesktopMove = { amount: "0.68%", dir: "up" };
 const TODAY_MOVES = ["0.68%", "0.71%", "0.69%", "0.74%"];
 
 type Pay = "SUI" | "USDC";
+const DEFAULT_AMOUNTS = { SUI: "2", USDC: "10" };
 /** The board wallet's shares, as Home builds them: 25, 50, 75% and Max of 140.1 SUI and 1,930 USDC, each with the amount it sets. */
 const PRESETS: Readonly<Record<Pay, readonly QuickPreset[]>> = {
   SUI: [{ label: "25%", amount: "35.025" }, { label: "50%", amount: "70.05" }, { label: "75%", amount: "105.075" }, { label: "Max", amount: "140.1" }],
@@ -146,6 +147,7 @@ export type HeaderStart = Readonly<{
   open?: "portfolio" | "preset" | "shortcuts";
   /** The drawer's rows: the board's own by default; null while they load. */
   coins?: readonly DesktopPortfolioCoin[] | null;
+  initialPreset?: Readonly<{ pay: Pay; amount: string }>;
   total?: string | null;
   today?: DesktopMove | null;
   /** Replays sample buys every 3 s and moves the 24h figure every 2 s. */
@@ -159,12 +161,15 @@ export type HeaderStart = Readonly<{
 }>;
 
 /** The header as Home draws it: the live buy on the left, portfolio and balances, then you. */
-export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, wallets = "paired", open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, corner, unpriced = false }: HeaderStart) {
+export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, wallets = "paired", open: initialOpen, coins, initialPreset = { pay: "SUI", amount: DEFAULT_AMOUNTS.SUI }, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, corner, unpriced = false }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
   const [menu, setMenu] = useState(menuOpen);
   const [open, setOpen] = useState(initialOpen);
-  const [pay, setPay] = useState<Pay>("SUI");
-  const [amounts, setAmounts] = useState<Readonly<Record<Pay, string | null>>>({ SUI: "2", USDC: "10" });
+  const [pay, setPay] = useState<Pay>(initialPreset.pay);
+  const [amounts, setAmounts] = useState<Readonly<Record<Pay, string | null>>>({
+    ...DEFAULT_AMOUNTS,
+    [initialPreset.pay]: initialPreset.amount,
+  });
   const [slippage, setSlippage] = useState("1");
   const [keys, setKeys] = useState<HomeHotkeys>(DEFAULT_HOTKEYS);
   const [pending, setPending] = useState<Pending>(null);

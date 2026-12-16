@@ -38,7 +38,9 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(32.5rem, 100vw);
+  /* Sell, the gap, and Buy with up to five characters plus the currency. */
+  --t-portfolio-actions: 12.25rem;
+  width: min(calc(24.5rem + var(--t-portfolio-actions)), 100vw);
   box-sizing: border-box;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -47,6 +49,8 @@
   overflow: clip;
   transition: transform var(--t3) var(--ease-drawer), opacity var(--t2) ease-out;
 }
+/* Reserve the wider track across all holdings when the exact preset needs more digits. */
+.drawer:has(.row [data-long-preset]) { --t-portfolio-actions: 18.5rem; }
 .drawer.drawer[data-starting-style],
 .drawer.drawer[data-ending-style] { transform: translateX(100%); }
 .drawer.drawer[data-ending-style] { transition-duration: var(--t2); transition-timing-function: cubic-bezier(.4, 0, 1, 1); }
@@ -92,7 +96,7 @@
 
 /* Every block starts and ends on the gutter; the corner belongs to Close. */
 .head { padding: 0 4rem 0.5rem 1rem; }
-.hero { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; min-width: 0; }
 .big { font-size: 2rem; line-height: 2.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
 .big small { font-size: 1.25rem; font-weight: 600; color: var(--muted); }
 .today.today { margin: 0; padding: 0; font-size: 0.875rem; line-height: 1.25rem; }
@@ -132,10 +136,12 @@
 .io { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; padding: 0.5rem 1rem 0.75rem; }
 .io > * { min-width: 0; }
 
-/* One grid for the header and every row, so Value and Gain line up and never touch. */
-/* The coin takes the room the figures do not: Value and Gain are short, and a name was cut while
-   they kept spare width (Jose, 2026-12-11). Actions keep their 8 rem: Sell and the quick buy need it. */
-.th.th, .row.row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 8rem; column-gap: 0.75rem; padding-inline: 0 0.5rem; }
+/* Keep the space for Coin, Value and Gain independent of the trade preset. */
+.drawer .th.th, .drawer .row.row {
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) var(--t-portfolio-actions);
+  column-gap: 0.75rem;
+  padding-inline: 0 0.5rem;
+}
 /* The name under the ticker ends in an ellipsis rather than running under the Value column. */
 .coinName { overflow: hidden; text-overflow: ellipsis; }
 .th.th { margin-inline: 0.5rem; }
@@ -144,14 +150,6 @@
 /* Space, not a line, between cash and your coins. */
 .gap { margin-top: 0.75rem; }
 
-.actions {
-  composes: pair from "../../../kit/QuickTrade.module.css";
-  --quick-trade-height: 2.25rem;
-  min-width: 7.5rem;
-  justify-content: flex-end;
-}
-/* Keep the same padding when the no-amount Buy would use the Posts margins. */
-.actions.actions :global(.k-qbuy.ct-bolt) { padding: 0 0.75rem; margin: 0; }
 /* The loading and empty rows: one row's height (the board's `.pf-row` is 60 px tall), centred. */
 .state { min-height: 3.75rem; display: flex; align-items: center; justify-content: center; padding: 0.5rem 1rem; }
 /* A figure we cannot measure (a coin with no price, a buy made outside Blast): muted, and the cell
