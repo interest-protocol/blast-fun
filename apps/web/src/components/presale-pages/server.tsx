@@ -98,5 +98,5 @@ export async function SaleDetailPage({ presaleId }: Readonly<{ presaleId: string
 
 export async function SaleRail({ presaleId }: Readonly<{ presaleId: string }>) {
   const read = await saleOf(presaleId);
-  return read.status === "ok" ? <SaleAside detail={read.detail} nowMs={read.nowMs} /> : null;
+  return read.status === "ok" && read.detail.presale.phase !== "trading" ? <SaleAside detail={read.detail} nowMs={read.nowMs} /> : null;
 }

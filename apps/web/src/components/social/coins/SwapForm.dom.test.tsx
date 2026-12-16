@@ -502,7 +502,42 @@ test("selecting a different coin restores focus to the same picker trigger on bo
 });
 
 
-test("persistent trading holds pending execution without reporting success or sending twice", async () => {
+test("a resumed inline ticket retains its edited amount across wallet loading without replaying the draft", async t => {
+  const container = dom.document.createElement("div");
+  dom.document.body.appendChild(container);
+  const root = createRoot(container);
+  const client = createTestQueryClient();
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  const render = (open: boolean, owner = "pilot") => act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign={owner}>
+      <CoinSheet first={{ kind: "trade", key: "usdc", out: "sui" }} session={1} inline open={open} holdingsOwner={owner}
+        walletDraft={{ address: "0x1", amount: "12" }}
+        wallet={open ? { status: "ready", address: "0x1", fee: "sponsored", coins: FIXTURE_COINS } : { status: "loading" }}
+        trading={{ signedIn: true, walletAddress: open ? "0x1" : null, onSignIn: () => undefined, listCoins: async () => [],
+          requestQuote: async () => ({ status: "error" }), trade: async () => ({ status: "pending" }) }}
+        onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false} />
+    </SocialViewerProvider>,
+  )));
+  const input = () => container.querySelector<HTMLInputElement>("[data-coin-focus]")!;
+  await render(true);
+  const ticket = input();
+  assert.equal(ticket.value, "12");
+  await act(async () => { setInputValue(ticket, "25"); ticket.dispatchEvent(testEvent("input")); });
+  await render(false);
+  await render(true);
+  assert.ok(input() === ticket, "the same form retains its pending lock");
+  assert.equal(input().value, "25");
+  await render(true, "second");
+  assert.equal(input().value, "", "a different owner cannot consume the old handoff");
+  await render(true);
+  assert.equal(input().value, "", "a consumed draft cannot replay on switching back");
+});
+
+for (const outcome of ["pending", "unknown", "failed", "confirmed", "traded"] as const) test(`reopening a docked trade checks settlement without sending twice (${outcome})`, async () => {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;
   const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
@@ -511,23 +546,43 @@ test("persistent trading holds pending execution without reporting success or se
   const root = createRoot(container);
   const client = createTestQueryClient();
   let trades = 0;
+  let closed = false;
+  const dock = { applied: { current: null }, restore: () => undefined };
+  let reset = false;
   try {
-    await act(async () => root.render(withQueryClient(client, <SwapForm active persistent
+    const render = (active: boolean) => act(async () => root.render(withQueryClient(client, <SwapForm active={active} persistent dock={dock}
       inCoin={inCoin} outCoin={outCoin} field={typedAmount("100", inCoin.decimals)}
-      onField={() => undefined} detail={false} onDetail={() => undefined}
+      onField={next => { reset = next.typed === ""; }} detail={false} onDetail={() => undefined}
       onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
-      trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => { trades += 1; return { status: "pending" }; } }}
+      trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => {
+          trades += 1;
+          if (outcome === "traded") return { status: "traded" };
+          if (outcome === "unknown") return { status: "pending" };
+          return { status: "pending", recheck: async () => closed ? outcome : "pending" };
+        } }}
     />)));
+    await render(true);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
     await pressTrade(button, client);
-    assert.equal(button.disabled, true);
-    assert.equal(button.textContent, "Swapping…", "a sent trade still confirming keeps the running verb, off");
-    assert.equal(container.querySelector('[id$="-cost"]')!.textContent, "Waiting for your wallet. Check it before you trade again.");
-    assert.doesNotMatch(container.textContent!, /Successful|Swap successful/);
+    if (outcome === "traded") {
+      assert.equal(button.getAttribute("aria-disabled"), "true");
+      assert.equal(button.textContent, "Successful");
+    } else {
+      assert.equal(button.disabled, true);
+      assert.equal(button.textContent, "Swapping…");
+      assert.equal(container.querySelector('[id$="-cost"]')!.textContent, "Waiting for your wallet. Check it before you trade again.");
+      assert.doesNotMatch(container.textContent!, /Successful|Swap successful/);
+    }
     await act(async () => button.click());
-    assert.equal(trades, 1);
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, true);
+    await render(false);
+    closed = true;
+    await render(true);
+    assert.equal(trades, 1);
+    const unresolved = outcome === "pending" || outcome === "unknown";
+    assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, unresolved);
+    assert.equal(reset, !unresolved);
   } finally {
     await act(async () => root.unmount());
     client.clear();

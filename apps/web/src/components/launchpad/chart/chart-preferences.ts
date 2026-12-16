@@ -129,7 +129,7 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
   }
   // Legacy pools restore one fixed interval. Native Launch adapts its saved starting point.
   const chosen = (typeof window !== "undefined" && linkedInterval(window.location.search) !== undefined)
-    || (!live && linkedInterval(saved ?? "") !== undefined);
+    || (!live && initialRange !== "all" && linkedInterval(saved ?? "") !== undefined);
   return { controls, ready, commit, chosen, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
 }
 

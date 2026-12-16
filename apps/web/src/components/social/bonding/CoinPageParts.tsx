@@ -17,7 +17,7 @@ import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shel
 import { saveListContent, useListContent, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeListRequested } from "#web/components/launchpad/activity/trade-list-requested.ts";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
-import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
+export { ChartCard } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
@@ -285,26 +285,6 @@ export function MarketOverview({
   </section>;
 }
 
-/** One terminal header: identity, live figures and market facts, with copyable metadata below. */
-export function CoinChartHeader({ identity, price, stats, pressure, metadata, showCurrency = true }: Readonly<{
-  identity: ReactNode; price: ReactNode; stats?: ReactNode; pressure?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
-}>) {
-  return <div className={styles.terminalHeader} data-coin-chart-header="" data-unit-shown="">
-    <div className={styles.headerIdentity}>{identity}</div>
-    {metadata && <CoinMetadataRow metadata={metadata} stats={stats} showCurrency={showCurrency} />}
-    <div className={styles.headerPrice}>{price}</div>
-    {showCurrency && <div className={styles.headerCurrency}><PriceCurrencySelect /></div>}
-    {/* The facts and the bar under them share the one area, so the board's reading order holds at
-        every width and a coin with no facts row still gets its pressure. */}
-    {(stats || pressure) && <div className={styles.headerStats}>{stats}{pressure}</div>}
-  </div>;
-}
-
-/**
- * The price chart's card; `head` is the price row, so the price and the candles read as one block.
- * `foot` is a phone's line under the chart (the creator, the coin's address, the last trade), so only
- * the name, the price and the controls sit above the candles; a wider screen does not show it.
- */
 /** The window's buying against its selling, as the board draws it under the plot. */
 export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number; unpriced: number; window: string }>;
 
@@ -466,13 +446,6 @@ export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; 
   </section>;
 }
 
-export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
-  return <section className={styles.marketChart} aria-label="Price chart">
-    {head}{children}
-    {foot ? <div className={styles.chartFoot} data-chart-foot="">{foot}</div> : null}
-  </section>;
-}
-
 export type ActivityTab = "holders" | "trades" | "posts" | "top" | "vestings";
 /*
  * Holders leads and is the default at both widths (Jose, 2026-12-11, from a Fomo coin page): "who
@@ -496,8 +469,7 @@ const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => 
  *
  * `defaultTab` has no default on purpose: which destination a screen opens on is a product decision
  * for that screen, and a silent default is how one route drifts from another. The coin page opens
- * on Holders. The sale page still opens on Trades; the presale board says Holders there too, and
- * that move lands with the presale screen and its own tests rather than silently here.
+ * on Holders, including graduated presales.
  */
 export function CoinTradingActivity({ trades, holders, posts, top, vestings, holderSummary, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
   visitKey?: string | null;

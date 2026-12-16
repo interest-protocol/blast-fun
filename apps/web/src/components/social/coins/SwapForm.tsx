@@ -1,5 +1,6 @@
 "use client";
-import { useTradeSideRequest } from "./coin-trade-visibility.ts";
+import type { TradeSettlement } from "../trade/trade-kit.ts";
+import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { CoinQuote } from "#web/components/blast-ui/blocks/coin/CoinQuote.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
@@ -62,7 +63,7 @@ export type TradeAsk = Readonly<{
  */
 export type TradeOutcome =
   | Readonly<{ status: "traded" }>
-  | Readonly<{ status: "pending" }>
+  | Readonly<{ status: "pending"; recheck?: () => Promise<TradeSettlement> }>
   | TradeFeeRequired
   | Readonly<{ status: "failed"; message: string; code: string | null }>;
 
@@ -318,6 +319,55 @@ function swapButtonView(cta: ReturnType<typeof swapCta>, title: string, balanceP
   return { action: confirming ? { ...cta, label: "Confirm swap" } : cta, cost: pending ? PENDING_LINE : cta.reason ?? money };
 }
 
+type PendingSwap = Extract<TradeOutcome, { status: "pending" }>;
+
+/** Recheck only the submitted digest. A new dock press must never resend an unresolved swap. */
+function usePendingSwap(active: boolean, pending: PendingSwap | null, settled: (outcome: "confirmed" | "failed") => void) {
+  const finish = useEffectEvent(settled);
+  useEffect(() => {
+    const read = pending?.recheck;
+    if (!active || !read) return;
+    let current = true;
+    let checking = false;
+    async function check() {
+      if (!read || checking || document.visibilityState === "hidden") return;
+      checking = true;
+      const status = await read().catch(() => "pending" as const);
+      checking = false;
+      if (current && status !== "pending") {
+        current = false;
+        finish(status);
+      }
+    }
+    void check();
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      current = false;
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [active, pending]);
+}
+
+function useConfirmedReset(successful: boolean, active: boolean, docked: boolean, clearDraft: () => void) {
+  const reset = useEffectEvent(clearDraft);
+  useEffect(() => {
+    if (!successful) return;
+    if (!active) {
+      if (docked) reset();
+      return;
+    }
+    const timer = setTimeout(() => reset(), SWAP_SUCCESS_MS);
+    return () => clearTimeout(timer);
+  }, [successful, active, docked]);
+}
+
+function useDockSide(locked: boolean, dock: SwapFormProps["dock"], select: (side: TradeSideRequest["side"]) => void) {
+  // A press while a swap settles must still be handled after the form unlocks.
+  useTradeSideRequest(locked ? null : select, dock?.applied);
+}
+
 export function useSwapFormControls({
   active,
   inCoin: selectedCoin,
@@ -334,11 +384,13 @@ export function useSwapFormControls({
   hidden,
   focusAmount = true,
   persistent = false,
+  dock,
   draftSurface,
   slippageBps,
 }: Readonly<{
   active: boolean;
   persistent?: boolean;
+  dock?: Readonly<{ applied: RefObject<TradeSideRequest | null>; restore: (side: TradeSideRequest["side"]) => void }>;
   inCoin: WalletCoinView;
   outCoin: WalletCoinView;
   field: TradeAmount;
@@ -362,7 +414,8 @@ export function useSwapFormControls({
   const [busy, setBusy] = useState(false);
   const [confirmedQuote, setConfirmedQuote] = useState<SocialTradeQuote | null>(null);
   const successful = confirmedQuote !== null;
-  const [pending, setPending] = useState(false);
+  const [submitted, setSubmitted] = useState<PendingSwap | null>(null);
+  const pending = submitted !== null;
   const locked = busy || successful || pending;
   const [failure, setFailure] = useState<Failure | null>(null);
   const balance = useSwapInputBalance(trading, selectedCoin, field, active);
@@ -388,19 +441,23 @@ export function useSwapFormControls({
 
   useSuccessFocus(successful, active, scope, inputRef);
 
-  const reset = useEffectEvent(() => {
+  const clearDraft = () => {
     onField(typedAmount("", inCoin.decimals));
     onDetail(false);
     setConfirmedQuote(null);
     setFee(null);
     setFailure(null);
     keys.current.clear();
+  };
+  usePendingSwap(active, submitted, status => {
+    setSubmitted(null);
+    clearDraft();
+    estimate.invalidate();
+    refreshBalance();
+    refreshBalance(outCoin.coinType);
+    if (status === "failed") setFailure({ key: null, message: "Swap failed on Sui. No swap was made." });
   });
-  useEffect(() => {
-    if (!successful || !active) return;
-    const timer = setTimeout(() => reset(), SWAP_SUCCESS_MS);
-    return () => clearTimeout(timer);
-  }, [successful, active]);
+  useConfirmedReset(successful, active, dock !== undefined, clearDraft);
 
   useEffect(() => {
     if (!focusAmount) return;
@@ -437,13 +494,13 @@ export function useSwapFormControls({
     trading, inCoin, outCoin, atoms, enabled: balanceKnown && active, locked, waiting, surface: draftSurface,
   });
 
-  useTradeSideRequest(side => {
+  useDockSide(locked, dock, side => {
     const { direction } = swapDirection(inCoin, outCoin, focus, persistent);
-    if (direction && direction !== side && !locked) {
-      setFailure(null);
-      setFee(null);
-      onFlip(flippedField(null, outCoin.decimals));
-    }
+    if (direction === side || !persistent) return;
+    setFailure(null);
+    setFee(null);
+    if (direction) onFlip(flippedField(null, outCoin.decimals));
+    else dock?.restore(side);
   });
 
   const flip = () => {
@@ -500,7 +557,7 @@ export function useSwapFormControls({
       return;
     }
     if (outcome.status === "pending" && persistent) {
-      setPending(true);
+      setSubmitted(outcome);
       return;
     }
     if (outcome.status === "fee_required") {

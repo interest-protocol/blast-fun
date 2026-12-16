@@ -958,14 +958,6 @@
     --lead: 0rem;
     grid-template-columns: var(--rail) minmax(0, 1fr) 0rem;
   }
-  /* Graduated sales keep their ticket in the shell's aside. */
-  @media (min-width: 1220px) {
-    .shell.shell:has(:global([data-sale-page][data-coin-page])) {
-      grid-template-columns: var(--rail) minmax(0, 1fr) 21.5rem var(--home-gutter-right);
-    }
-    .shell:has(:global([data-sale-page][data-coin-page])) .asideFull { width: 100%; }
-    .shell:has(:global([data-sale-page][data-coin-page])) .main { padding-inline-end: var(--gap); }
-  }
   /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
   .shell:has(:global([data-coin-page])) { --shell-page-inline: var(--home-gutter-left); }
   .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }

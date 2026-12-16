@@ -9,7 +9,7 @@ import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { useQuery } from "@tanstack/react-query";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -43,6 +43,7 @@ import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
 import { readWalletOnce, rereadCancelled } from "./wallet-read";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
+import { CoinTradeResume } from "./coin-trade-visibility.ts";
 import { viewerSession } from "../viewer-session";
 
 /** How often an open deposit screen reads the wallet again, and for how long at most. */
@@ -153,10 +154,14 @@ function useCoinNavigationDraft(
  */
 function useCoinActionHandoff(initial: ReturnType<typeof initialCoinState>, viewer: ReturnType<typeof useSocialViewer>, open: boolean, show: ReturnType<typeof useCoinSheetState>["show"]) {
   const { inline, draftOwner } = initial;
+  const resume = useContext(CoinTradeResume);
   const surface = inline && draftOwner ? `inline:${draftOwner}` : "overlay";
   useWalletActionDraft(surface, viewerSession(viewer) === "wallet" ? "wallet" : "privy", restored => {
-    show(restored.screen, restored.coins, restored.walletDraft);
-  }, inline && open && viewer.signedIn && !viewer.sessionPending);
+    const coins = restored.coins ?? [];
+    const missing = initial.coins.filter(coin => !coins.some(saved => saved.key === coin.key));
+    show(restored.screen, [...coins, ...missing], restored.walletDraft);
+    resume?.();
+  }, inline && (open || resume !== null) && viewer.signedIn && !viewer.sessionPending);
   return surface;
 }
 
@@ -368,12 +373,13 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       walletAddress: read.wallet.address,
       acceptFee: ask.acceptFee,
       idempotencyKey: ask.idempotencyKey,
+      trackPending: inline,
     });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
     if (result.status === "pending" && !signal?.aborted) setOpen(false);
     void load(signal);
-    return { status: result.status };
+    return result.status === "pending" ? { status: result.status, recheck: result.recheck } : { status: result.status };
   };
 
   const requestQuote = useCallback<CoinSheetTrading["requestQuote"]>((body, signal) => requestTradeQuote({ ...api, signal }, body), [api]);
@@ -426,6 +432,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       <CoinSheet
         extraCoins={selectedCoin.data ? [...extraCoins, selectedCoin.data] : extraCoins}
         first={first}
+        pageTrade={inline ? initial.first : undefined}
         inline={inline}
         draftKey={coinDraftKey("trade", draftOwner)}
         onClose={() => setOpen(false)}

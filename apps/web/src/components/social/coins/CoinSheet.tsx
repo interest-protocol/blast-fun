@@ -57,6 +57,7 @@ import { KnowCheckIcon, StarIcon, SwapIcon } from "./CoinPickerIcons";
 import { qrMatrix } from "#web/lib/qr.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
+import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
 import { useCommitKit } from "../feed-ui/shell-bridge";
 import { CommitReceipt } from "../commit/CommitReceipt";
@@ -125,6 +126,7 @@ export type CoinSheetProps = Readonly<{
   open: boolean;
   /** A persistent page panel; uses the same form without dialog navigation. */
   inline?: boolean;
+  pageTrade?: CoinScreen;
   draftKey?: string;
   walletDraft?: WalletActionDraft;
   walletDraftSurface?: string;
@@ -191,7 +193,7 @@ function availableCoinScreen(screen: CoinScreen, coins: readonly WalletCoinView[
   return screen;
 }
 
-function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline" | "walletDraft"> & Readonly<{ titleId: string }>, firstIsPurchase: boolean) {
+function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline" | "walletDraft" | "pageTrade"> & Readonly<{ titleId: string }>, firstIsPurchase: boolean) {
   const { swap } = useSheet();
   const [stack, setStack] = useState<readonly Readonly<{ screen: CoinScreen; returnTrade: TradeState; returnFocus: string | null }>[]>(() => {
     const trade = initialTrade(props.first);
@@ -245,7 +247,25 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
     if (side === "out" && coin.presale?.inPresale) go({ kind: "trade", key: next.pair.in, out: coin.key }, { ...nextTrade, field: EMPTY_TRADE_AMOUNT });
     else back(nextTrade);
   };
-  return { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus };
+  // Picker navigation unmounts the swap. Consume a dock press once across that whole trip.
+  const applied = useRef<TradeSideRequest | null>(null);
+  const restore = (side: TradeSideRequest["side"]) => {
+    const initial = initialTrade(props.pageTrade ?? props.first);
+    if (!props.inline || !initial.focus) return;
+    const { pair, focus } = initial;
+    const reverse = (pair.in === focus) !== (side === "sell");
+    setTrade({ ...initial, pair: reverse ? { in: pair.out, out: pair.in } : pair, field: EMPTY_TRADE_AMOUNT });
+    if (canBack) {
+      setStack(current => current.slice(0, 1));
+      setReturnFocus(null);
+      props.onScreen?.(props.first);
+    }
+  };
+  return { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock: { applied, restore } };
+}
+
+function usePickerDock(dock: ReturnType<typeof useCoinSteps>["dock"], canBack: boolean, pending: boolean) {
+  useTradeSideRequest(canBack && !pending ? dock.restore : null, dock.applied);
 }
 
 function opensPurchase(props: Pick<CoinSheetProps, "first" | "wallet" | "extraCoins">): boolean {
@@ -254,12 +274,33 @@ function opensPurchase(props: Pick<CoinSheetProps, "first" | "wallet" | "extraCo
   return coins.some(coin => coin.key === out && coin.presale?.inPresale === true);
 }
 
+/** The session key owns a single handoff. A hidden ticket drops its wallet read, not its form. */
+function useSessionDraft({ trading, walletDraft, holdingsOwner, inline }: CoinSheetProps) {
+  const match = walletDraft && trading.walletAddress === walletDraft.address;
+  const [resumed, setResumed] = useState<{ owner: CoinSheetProps["holdingsOwner"]; address: string } | "spent" | null>(null);
+  if (!inline) return { draft: match ? walletDraft : undefined, resumed: Boolean(match) };
+  if (resumed === null && match) setResumed({ owner: holdingsOwner, address: walletDraft.address });
+  if (!resumed || resumed === "spent") return { draft: undefined, resumed: false };
+  if (resumed.owner !== holdingsOwner || (trading.walletAddress != null && trading.walletAddress !== resumed.address)) {
+    setResumed("spent");
+    return { draft: undefined, resumed: false };
+  }
+  return { draft: match ? walletDraft : undefined, resumed: true };
+}
+
 function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const [receipt, setReceipt] = useState<ContributionReceipt | null>(null);
-  const draft = props.trading.walletAddress === props.walletDraft?.address ? props.walletDraft : undefined;
+  const finish = () => {
+    if (props.inline) setReceipt(null);
+    props.onClose();
+  };
+  useTradeSideRequest(() => {
+    if (props.inline) setReceipt(null);
+  });
+  const { draft, resumed } = useSessionDraft(props);
   return receipt
-    ? <CommitReceipt receipt={receipt} onDone={props.onClose} titleId={props.titleId} />
-    : <CoinSheetForm key={`${props.holdingsOwner ?? "visitor"}:${draft ? "resumed" : ""}`} {...props} walletDraft={draft} onConfirmed={setReceipt} />;
+    ? <CommitReceipt receipt={receipt} onDone={finish} titleId={props.titleId} />
+    : <CoinSheetForm key={`${props.holdingsOwner ?? "visitor"}:${resumed ? "resumed" : ""}`} {...props} walletDraft={draft} onConfirmed={setReceipt} />;
 }
 
 /**
@@ -306,7 +347,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const browser = (mode: string) => ({ state: browsers[mode] ?? EMPTY_COIN_BROWSER, onState: (state: CoinBrowserState) => setBrowsers(current => ({ ...current, [mode]: state })) });
   const hidden = useShellPrefs().amountsHidden;
   const { hasOther } = useAccountWallets();
-  const { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus } = useCoinSteps(props, opensPurchase(props));
+  const { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock } = useCoinSteps(props, opensPurchase(props));
   const extraCoins = props.extraCoins ?? [];
   const [purchaseDrafts, setPurchaseDrafts] = useState<Readonly<Record<string, CommitDraft>>>({});
   const savePurchaseDraft = useCallback((draft: CommitDraft) => {
@@ -352,6 +393,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const shown = availableCoinScreen(screen, [...coins, ...picked, ...extraCoins]);
   const selected = tradeView(trade, [...coins, ...extraCoins, ...picked], coinOf);
   const { inCoin, outCoin, purchasePending, onPendingChange } = useTradeCoins(selected.inCoin, selected.outCoin, props.open && screen.kind === "trade");
+  usePickerDock(dock, canBack, purchasePending);
   const { field } = selected;
   const withdrawPicker = (): ReactNode => {
     const list = coins.filter((coin) => !balanceKnown || coin.atoms > ZERO_ATOMS || coinPriority(coin.coinType) < PREFERRED_COINS.length);
@@ -493,6 +535,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
         <SwapForm
           active={props.open}
           persistent={props.inline}
+          dock={props.inline ? dock : undefined}
           detail={trade.detail}
           field={field}
           focus={trade.focus}

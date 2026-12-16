@@ -98,6 +98,11 @@ test("OA-24 bars: a sale's bar wears its stage once it stops filling, on the row
     const dom = new JSDOM(html);
     try {
       const progress = dom.window.document.querySelector('[role="progressbar"][aria-label="Committed toward target"]');
+      if (stage === "trading") {
+        assert.equal(progress, null);
+        assert.ok(dom.window.document.querySelector("#coin-details"));
+        continue;
+      }
       assert.ok(progress);
       assert.equal(progress.getAttribute("data-stage"), stage);
       assert.ok(progress.getAttribute("aria-valuetext"));

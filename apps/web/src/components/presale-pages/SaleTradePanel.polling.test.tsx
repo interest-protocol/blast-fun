@@ -19,22 +19,14 @@ const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/
 const { useTradeQuoteQuery } = await import("../social/trade/trade-quote-query.ts");
 const { tradeQuoteReader } = await import("../social/trades/trades-client.ts");
 const { requestTradeQuote } = await import("../social/trades/trades-client.ts");
+const { CoinTradeVisibility } = await import("#web/components/social/coins/coin-trade-visibility.ts");
 const { SaleTradePanel } = await import("./SaleTradePanel.tsx");
 const getAccessToken = async () => null;
 
 async function mount(t: TestContext, withOverlayQuotes = false) {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_791_000_000_000 });
   const originalFetch = globalThis.fetch;
-  const originalMedia = window.matchMedia;
-  const railQuery = "(min-width: 1220px)";
-  const railEvents = new window.EventTarget();
-  const railMedia = {
-    ...originalMedia(railQuery),
-    matches: true,
-    addEventListener: railEvents.addEventListener.bind(railEvents),
-    removeEventListener: railEvents.removeEventListener.bind(railEvents),
-  };
-  window.matchMedia = (query) => query === railQuery ? railMedia : originalMedia(query);
+  let railVisible = true;
   const original = fixtureDetail("kstl");
   const detail = { ...original, presale: { ...original.presale, sale_token: FIXTURE_COINS[2]!.coinType } };
   const wallet = { address: FIXTURE_WALLET_ADDRESS, signer: "wallet", fee: "wallet", coins: null };
@@ -97,7 +89,6 @@ async function mount(t: TestContext, withOverlayQuotes = false) {
   t.after(async () => {
     await close();
     globalThis.fetch = originalFetch;
-    window.matchMedia = originalMedia;
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   });
   function OverlayQuote() {
@@ -109,7 +100,7 @@ async function mount(t: TestContext, withOverlayQuotes = false) {
     return <output aria-label="Visible market quote">{snapshot.quote?.out_coin ?? "pending"}</output>;
   }
   const render = async () => {
-    await act(async () => root.render(withQueryClient(client, <ShellActionsProvider><SocialViewerProvider signedIn callsign="pilot" getAccessToken={getAccessToken}><SaleTradePanel sale={detail.presale} />{withOverlayQuotes && !railMedia.matches ? <OverlayQuote /> : null}</SocialViewerProvider></ShellActionsProvider>)));
+    await act(async () => root.render(withQueryClient(client, <ShellActionsProvider><SocialViewerProvider signedIn callsign="pilot" getAccessToken={getAccessToken}><CoinTradeVisibility value={railVisible}><SaleTradePanel sale={detail.presale} /></CoinTradeVisibility>{withOverlayQuotes && !railVisible ? <OverlayQuote /> : null}</SocialViewerProvider></ShellActionsProvider>)));
     await flush();
   };
   await render();
@@ -139,12 +130,8 @@ async function mount(t: TestContext, withOverlayQuotes = false) {
       assert.equal(this.submit().disabled, false, this.submit().textContent ?? "submit is eligible");
     },
     async desktop(desktop: boolean) {
-      await act(async () => {
-        railMedia.matches = desktop;
-        railEvents.dispatchEvent(new window.Event("change"));
-      });
-      if (withOverlayQuotes) await render();
-      else await flush();
+      railVisible = desktop;
+      await render();
     },
     async visible(visible: boolean) {
       Object.defineProperty(document, "visibilityState", { configurable: true, value: visible ? "visible" : "hidden" });

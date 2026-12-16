@@ -903,6 +903,15 @@ Keep an opening refresh out of the plot layout.
 | `coin-price-delayed` | Delayed chart price | both |
 | `coin-price-ready` | Current chart price | both |
 
+### CoinDetailTabs
+
+[blocks/coin/CoinDetailTabs.tsx](blocks/coin/CoinDetailTabs.tsx) · examples [blocks/coin/CoinDetailTabs.example.tsx](blocks/coin/CoinDetailTabs.example.tsx) · `/dev/ui#blocks/coin/CoinDetailTabs`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-supply-tabs` | Graduated coin | both |
+| `coin-presale-tabs` | Graduated presale with buyer allocation | both |
+
 ### CoinEditForm
 
 [blocks/coin/CoinEditForm.tsx](blocks/coin/CoinEditForm.tsx) · examples [blocks/coin/CoinEditForm.example.tsx](blocks/coin/CoinEditForm.example.tsx) · `/dev/ui#blocks/coin/CoinEditForm`
@@ -974,6 +983,17 @@ Keep the three costs in the same place while the action requests a fresh price.
 | --- | --- | --- |
 | `coin-returns` | Weekly and launch returns | both |
 | `coin-sparse` | Missing history | both |
+
+### CoinTerminal
+
+[blocks/coin/CoinTerminal.tsx](blocks/coin/CoinTerminal.tsx) · examples [blocks/coin/CoinTerminal.example.tsx](blocks/coin/CoinTerminal.example.tsx) · `/dev/ui#blocks/coin/CoinTerminal`
+
+Give the plot and trade controls the same space regardless of the coin's data source.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-price-chart` | Price history pending | both |
+| `coin-terminal` | Listed coin with responsive trade ticket | both |
 
 ### DevSignals
 

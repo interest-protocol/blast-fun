@@ -130,9 +130,9 @@ test("the head preserves every sale phase, missing descriptions, long content an
   const trading = new JSDOM(renderToStaticMarkup(<SaleView detail={{ ...detail, presale: { ...detail.presale, phase: "trading", symbol: "$MRDN" } }} nowMs={FIXTURE_NOW} viewerEntry={null} />)).window.document;
   const identity = trading.querySelector("[data-coin-identity]")!;
   assert.match(identity.querySelector("h1")!.textContent!, /\$MRDN/);
-  assert.match(identity.textContent!, /Graduated/);
-  assert.ok(identity.querySelector('[aria-label$="Copy full coin address"]'));
-  assert.match(trading.querySelector(".sale-body .sale-pills")!.textContent!, /LP locked/);
+  assert.match(trading.querySelector("[data-coin-chart-header]")!.textContent!, /Graduated/);
+  assert.ok(trading.querySelector('[aria-label$="Copy full coin address"]'));
+  assert.doesNotMatch(trading.body.textContent!, /LP locked/);
   const tagline = "A long supplied description with unbroken text " + "x".repeat(120);
   const document = new JSDOM(render({ ...EMPTY_SALE_METADATA, tagline })).window.document;
   assert.equal(document.querySelector(".sale-about p")?.textContent, tagline);

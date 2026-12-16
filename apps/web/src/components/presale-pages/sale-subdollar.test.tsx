@@ -98,7 +98,7 @@ test("a trading sale's holding worth under a dollar reads in cents in the side b
   const html = renderToStaticMarkup(withQueryClient(queries,
     <SocialViewerProvider callsign="kaimoreno" signedIn><SideBox detail={detail} entry={entry} now={FIXTURE_NOW} /></SocialViewerProvider>,
   ));
-  assert.match(text(html), /Your KSTL \$0\.06 600,000 KSTL/);
+  assert.match(text(html), /Allocation 600K KSTL Current value \$0\.06/);
 });
 
 // Fails if a chart marker's tooltip says $0 for a real commit, or names a figure for an unpriced or hidden one.

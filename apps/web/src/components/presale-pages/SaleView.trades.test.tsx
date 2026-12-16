@@ -80,6 +80,12 @@ function tradePage(checkpoint: number): HomeThreadPage {
  * `reopenedSocket`: a page that stops reconnecting has to fail by name, not hang. Leave a wait here
  * unbounded and the outer timeout becomes the only bound, which is how this file would earn one back.
  */
+async function selectTrades(container: HTMLElement) {
+  const tab = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-trades"]');
+  assert.ok(tab);
+  await act(async () => tab.dispatchEvent(testEvent("click")));
+}
+
 test("confirmed presale trades update the list and headline without a read, including with Holders selected", async (t) => {
   t.mock.method(Math, "random", () => 0);
   /** The socket the page reopens, under a budget: a bare await on this promise would hang for ever. */
@@ -125,6 +131,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     const fixture = fixtureDetail("kstl");
     const detail = { ...fixture, presale: { ...fixture.presale, presale_id: ID, phase: "trading" as const } };
     await act(async () => root.render(withQueryClient(client, <SaleView detail={detail} viewerEntry={null} nowMs={FIXTURE_NOW} />)));
+    await selectTrades(container);
     await waitFor(() => streams.length === 1, "the market socket");
     const source = streams[0];
     assert.equal(source!.query.get("presale"), ID);
@@ -144,7 +151,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     const status = () => headline.querySelector('[role="status"]')?.textContent;
     assert.equal(status(), "", "history never announces a trade");
     assert.equal(chart.querySelector("[data-chart-last-trade]:not([data-chart-last-trade=\"headline\"])"), null);
-    assert.equal(container.querySelector('[data-sale-market] button[aria-label="Sound"]'), null);
+    assert.equal(container.querySelector('[data-coin-chart-header] button[aria-label="Sound"]'), null);
     const chartCues = () => animations.all.filter(({ target, timing }) =>
       target.closest("[data-solid-activity]") && timing.duration === 570);
     assert.equal(chartCues().length, 0, "history cannot flash");
@@ -199,7 +206,9 @@ test("confirmed presale trades update the list and headline without a read, incl
     assert.ok(trades);
     await act(async () => trades.dispatchEvent(testEvent("click")));
     await settle();
-    assert.equal(container.querySelector('ol[aria-label="Recent trades"] > li [data-side]')?.getAttribute("data-side"), "sell");
+    // The trade tape paces entries independently of the query cache and headline.
+    await waitFor(() => container.querySelector('ol[aria-label="Recent trades"] > li [data-side]')?.getAttribute("data-side") === "sell",
+      "the live sell at the top of Trades after switching back from Holders");
     assert.equal(chartCues().length, 1, "opening Trades cannot replay the sell cue");
 
     now += 6_000;
@@ -295,6 +304,7 @@ test("a missed sale trade catches up quietly and the next admitted trade enters 
   const fixture = fixtureDetail("kstl");
   const detail = { ...fixture, presale: { ...fixture.presale, presale_id: ID, phase: "trading" as const } };
   await act(async () => root.render(withQueryClient(client, <SaleView detail={detail} viewerEntry={null} nowMs={FIXTURE_NOW} />)));
+  await selectTrades(container);
   await act(async () => settleQueries(client));
   const enters = () => animations.all.filter(({ target, timing }) => target.matches('ol[aria-label="Recent trades"]') && timing.duration === 280).length;
   assert.match(container.querySelector('ol[aria-label="Recent trades"]')?.textContent ?? "", /0x1111…1111/);
@@ -334,6 +344,7 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
   const detail = { ...fixture, presale: { ...fixture.presale, presale_id: ID, phase: "trading" as const } };
   const view = (visit: number) => withQueryClient(client, <SaleView key={visit} detail={detail} viewerEntry={null} nowMs={FIXTURE_NOW} />);
   await act(async () => root.render(view(0)));
+  await selectTrades(container);
   await act(async () => settleQueries(client));
   const socket = live.sockets[0]!;
   await act(async () => {
@@ -344,7 +355,7 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
     container,
     client,
     /** Leaves the sale and comes back to it, with the same cache. */
-    revisit: () => act(async () => root.render(view(1))),
+    revisit: async () => { await act(async () => root.render(view(1))); await selectTrades(container); },
     settle: () => act(async () => settleQueries(client)),
     panel: () => container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden])')?.textContent ?? "",
     filter: () => container.querySelector<HTMLButtonElement>('button[role="switch"]'),

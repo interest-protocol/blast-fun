@@ -2,11 +2,11 @@
 
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
-import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useState, type MouseEvent } from "react";
 
 import { dollarsText, opensAt, qty, quoteOf, readsInCoin } from "@blast/core/web/format.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
-import { exactAtoms, groupedExact } from "@blast/core/lib/exact-amount.ts";
+import { atLeastPow10, exactAtoms, exactNumber, groupedExact, shortFloorExact, type Exact } from "@blast/core/lib/exact-amount.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -31,6 +31,7 @@ import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { TokenAmount } from "#web/components/vesting/DetailValues.tsx";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import buyerStyles from "./buyer-vesting.module.css";
+import { hasOverflowClaim } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
 import { BellIcon } from "./PresaleIcons";
 import { SaleAccessContent, SignInToCheck } from "./SaleAccess";
@@ -38,8 +39,8 @@ import type { SaleAccess } from "./sale-access";
 import { useSaleAccess } from "./use-sale-access";
 import { claimableTokenText, fundingState, n, saleMoney } from "@blast/core/modules/presale/presentation.ts";
 import { useSaleDetail, useViewerPresalesRead } from "./presales-client";
-import { BlastButton, FriendsCard, SHOW_FOLLOWING_EVENT, TokenomicsCard, type SaleCommit } from "./SaleView";
-import { SaleTradePanel } from "./SaleTradePanel";
+import { BlastButton, FriendsCard, SHOW_FOLLOWING_EVENT, type SaleCommit } from "./SaleView";
+import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { SaleTransition } from "./SaleTransition";
 
 /** Tokens a commitment buys at the presale price after the oversubscription refund, as whole tokens (both in the sale's coin). */
@@ -212,19 +213,24 @@ function TradingSideBox(context: SideBoxContext) {
   return <WalletTokenHolding {...context} />;
 }
 
+function compactTokens(value: Exact) {
+  if (atLeastPow10(value, 3)) return shortFloorExact(value);
+  if (value.n > 0n && !atLeastPow10(value, -2)) return "<0.01";
+  return groupedExact(value, Math.min(2, value.scale), "floor");
+}
+
 function WalletTokenHolding({ sale, mine, inCoin, committed, presalePrice, claims, refundToastText }: SideBoxContext) {
   if (!mine) return null;
-  const multipleValue = n(sale.multiple);
-  const mult = sale.multiple === null ? null : <b className={cx(multipleValue >= 1 ? "up" : "down")}>{multipleValue.toFixed(1)}×</b>;
   const refund = inCoin(mine.refund_usd, mine.refund_atoms);
   const indexedTokens = mine.claimed ? mine.claimed_tokens : mine.claimable_tokens;
   const tokens = indexedTokens == null ? tokensFor(committed - refund, 1, presalePrice) : n(indexedTokens) / 10 ** sale.sale_decimals;
   const exactTokens = exactAtoms(indexedTokens, sale.sale_decimals);
-  const displayTokens = exactTokens ? groupedExact(exactTokens, exactTokens.scale) : tokens === null ? null : qty(tokens);
+  const allocation = exactTokens ?? (tokens === null ? null : exactNumber(tokens));
+  const displayTokens = allocation && compactTokens(allocation);
 
   return (
     <div className={cx("card side-box")}>
-      <TradingValue sale={sale} tokens={tokens} amount={displayTokens} mult={mult} />
+      <TradingValue sale={sale} tokens={tokens} amount={displayTokens} exact={exactTokens ? groupedExact(exactTokens, exactTokens.scale) : null} />
       <WalletTokenClaim claims={claims} mine={mine} refundToastText={refundToastText} sale={sale} />
     </div>
   );
@@ -255,7 +261,7 @@ function OverflowRefundClaim({ sale, mine, claims }: Readonly<{
   claims: Claims;
 }>) {
   // A zero token allocation can still leave quote to claim on a migrated sale.
-  if (mine.claim_wallet_participated === false || mine.claim_wallet_claimed || BigInt(sale.raised_atoms) <= BigInt(sale.target_atoms)) return null;
+  if (!hasOverflowClaim(sale, mine)) return null;
   const target = { ...saleClaimTarget("claim_tokens", sale, ""), done: { title: "Claim confirmed", sub: sale.name } };
   return <ClaimButton claims={claims} label="Claim" target={target} />;
 }
@@ -290,7 +296,7 @@ function BuyerVestingStart({ sale, mine, claims, refundToastText }: Pick<SideBox
   const claimAmount = claimableTokenText(sale, mine);
   const amount = (value: string, label: string) => <TokenAmount decimals={sale.sale_decimals} label={label} symbol={sale.symbol} value={value} />;
   return <>
-    {mine.claimable_tokens === "0" ? null : <p className={cx("plain side-note")}>{claimAmount ? <>Your allocation: <b>{claimAmount}</b>. </> : null}Your claim starts vesting; any refund is paid to your wallet.</p>}
+    {mine.claimable_tokens === "0" ? null : <p className={cx("plain side-note")}>Claiming starts your vesting. Any refund goes to your wallet.</p>}
     <dl className={buyerStyles.personal}>
       <div><dt>Claimed to date</dt><dd>{mine.claim_wallet_participated || canStart ? amount("0", "Your buyer tokens claimed to date") : "Unavailable"}</dd></div>
       <div><dt>Awaiting vesting</dt><dd>{mine.claimable_tokens == null ? "Unavailable" : amount(mine.claimable_tokens, "Your buyer tokens awaiting vesting")}</dd></div>
@@ -300,19 +306,19 @@ function BuyerVestingStart({ sale, mine, claims, refundToastText }: Pick<SideBox
   </>;
 }
 
-function TradingValue({ sale, tokens, amount, mult }: Readonly<{
+function TradingValue({ sale, tokens, amount, exact }: Readonly<{
   sale: SocialPresaleDetail["presale"];
   tokens: number | null;
   amount: string | null;
-  mult: ReactNode;
+  exact: string | null;
 }>) {
   const tokenAmount = amount === null ? null : <SaleTokenAmount amount={amount} sale={sale} />;
-  const hasMarketValue = sale.price_usd !== null && tokens !== null;
-  return <>
-    <div className={cx("side-h")}><b>Your {sale.symbol}</b></div>
-    <div className={cx("cd-big num")}>{hasMarketValue ? dollarsText(tokens * n(sale.price_usd)) : tokenAmount ? <AmountFit value={`${amount} ${sale.symbol}`}>{tokenAmount}</AmountFit> : "Unavailable"}</div>
-    {hasMarketValue || mult ? <p className={cx("plain side-note")}>{hasMarketValue ? tokenAmount : null}{mult ? <>{hasMarketValue ? " · " : null}{mult} since the presale</> : null}</p> : null}
-  </>;
+  return <dl className={cx("kv")}>
+    <div><dt>Allocation</dt><dd className="num">{exact
+      ? <InspectValue label="Exact allocation" value={`${exact} ${sale.symbol}`}>{tokenAmount}</InspectValue>
+      : tokenAmount ?? "Unavailable"}</dd></div>
+    {sale.price_usd !== null && tokens !== null && <div><dt>Current value</dt><dd className="num">{dollarsText(tokens * n(sale.price_usd))}</dd></div>}
+  </dl>;
 }
 
 function FundedSideBox({ sale, mine, committed, presalePrice }: SideBoxContext) {
@@ -403,12 +409,11 @@ export function SaleAside({
   const queries = useAppQueryClient();
   const reread = useCallback(() => { setReads((count) => count + 1); void queries.invalidateQueries({ queryKey: presaleDetailQuery(detail.presale.presale_id).queryKey }); }, [queries, detail.presale.presale_id]);
   const claims = usePresaleClaims(claim ?? hostClaim, { onSettled: reread });
-  const trading = detail.presale.phase === "trading";
+  if (!compact && detail.presale.phase === "trading") return null;
   return (
     <>
       <CspStyles />
       <SaleTransition aside sale={detail.presale}>
-        {!compact && detail.presale.phase === "trading" ? <SaleTradePanel sale={detail.presale} /> : null}
         <SideBox
           claims={claims}
           commit={commit ?? hostCommit}
@@ -419,10 +424,7 @@ export function SaleAside({
           onCommitted={() => setReads((count) => count + 1)}
         />
       </SaleTransition>
-      {compact ? null : trading ? (
-        // The Coin board's column: the ticket, then the tokenomics.
-        detail.terms ? <TokenomicsCard sale={detail.presale} terms={detail.terms} /> : null
-      ) : <FriendsCard detail={detail} entry={entry} onSeeAll={() => window.dispatchEvent(new Event(SHOW_FOLLOWING_EVENT))} />}
+      {compact ? null : <FriendsCard detail={detail} entry={entry} onSeeAll={() => window.dispatchEvent(new Event(SHOW_FOLLOWING_EVENT))} />}
     </>
   );
 }

@@ -158,7 +158,11 @@ export function preferredChartControls(saved: string, search: string, initial: C
   const url = fields(search);
   const stored = fields(saved);
   const parse = live ? parseLiveChartControls : parseChartControls;
-  if (!live) return parse({ interval: url("interval"), range: url("range") }, parse({ interval: stored("interval"), range: stored("range") }, initial));
+  if (!live) {
+    // A pool that opens on its full history should not inherit another coin's time window.
+    const fallback = initial.range === "all" ? initial : parse({ interval: stored("interval"), range: stored("range") }, initial);
+    return parse({ interval: url("interval"), range: url("range") }, fallback);
+  }
   if (!livePreset && url("range") === "live") return initial;
   const savedRange = parse({ range: stored("range") }, initial).range;
   const range = parse({ range: url("range") }, { ...initial, range: savedRange }).range;
