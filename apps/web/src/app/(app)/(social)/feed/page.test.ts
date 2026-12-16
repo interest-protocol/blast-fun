@@ -94,6 +94,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     const newest = "/api/app/home?window=24h&dex_swaps=1&dex_sides=1&live_metrics=1";
     assert.deepEqual(state.requests.splice(0), [newest], "every reader shares one URL");
     assert.equal(screen(first).trading, true);
+    assert.equal(screen(first).publicLaunches, true);
     assert.deepEqual(state.metrics.splice(0), [["social.home", { outcome: "unavailable", read: "app-home" }]], "a read that answers nothing is counted");
 
     assert.equal(screen(first).phoneOnly, false);
@@ -118,6 +119,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     for (const search of [{ positions: "1" }, { followBuys: "1" }, { positions: ["1", "0"], followBuys: "1" }]) {
       const filtered = await Home({ searchParams: Promise.resolve(search) });
       assert.equal(screen(filtered).initial, null);
+      assert.equal(screen(filtered).publicLaunches, false);
       assert.deepEqual(state.requests.splice(0), [], "personal filters never paint public rows first");
     }
     await Home({ searchParams: Promise.resolve({ positions: "0" }) });
@@ -153,6 +155,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.deepEqual(pick(screen(following).initialPrefs), { tab: "trending", following: true });
     state.cookie = saved({ tab: "posts" });
     const linked = await Home({ searchParams: Promise.resolve({ tab: "following" }) });
+    assert.equal(screen(linked).publicLaunches, false);
     assert.deepEqual(state.requests.splice(0), [trendingSeed], "the link wins over the saved tab");
     assert.deepEqual(pick(screen(linked).initialPrefs), { tab: "trending", following: true });
     const v1 = await Home({ searchParams: Promise.resolve({ src: "following" }) });

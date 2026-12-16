@@ -294,11 +294,49 @@ export const browserConnectivity = {
 };
 
 let tabState: LiveSourceState | null = null;
+let firstTicket: (() => Promise<LiveGrant | null>) | undefined;
+
+/** Overlap admission with loading the hub. An unclaimed refusal starts its
+ * cooldown on receipt, even if the tab stays suspended past the deadline. */
+export function prepareLiveTicket(state: LiveSourceState) {
+  const started = Date.now();
+  let unclaimed = true;
+  const pending = fetchLiveTicket();
+  const cooldown = (ms: number) => {
+    if (!unclaimed) return; // A waiting source handles its own response.
+    unclaimed = false;
+    state.offUntil = Math.max(state.offUntil, Date.now() + spreadWait(ms, Math.random));
+  };
+  void pending.then(grant => {
+    if (!grant) cooldown(LIVE_OFF_MS);
+  }, error => {
+    if (error instanceof TicketRefusal) cooldown(Math.max(LIVE_BACKOFF_MS, error.retryMs));
+  });
+  return () => {
+    // The server grant lives for 60s. Allow for network time and clock skew.
+    const age = Date.now() - started;
+    const take = unclaimed && age >= 0 && age < 30_000;
+    unclaimed = false;
+    return take ? pending : fetchLiveTicket();
+  };
+}
+
+export function preloadLiveTicket() {
+  if (tabState || !browserConnectivity.online()) return;
+  tabState = liveSourceState();
+  firstTicket = prepareLiveTicket(tabState);
+}
+
+function claimTicket() {
+  const take = firstTicket;
+  firstTicket = undefined;
+  return take ? take() : fetchLiveTicket();
+}
 
 /** A source on the browser's socket. Every source in the tab shares one failure count and wait. */
 export function browserLiveSource(path: string, onSocket?: (socket: ReturnType<typeof browserSocket>) => void): MarketEventSource {
   return liveMarketSource(path, (tabState ??= liveSourceState()), {
-    fetchTicket: () => fetchLiveTicket(),
+    fetchTicket: claimTicket,
     openSocket: (url, protocols) => {
       const socket = browserSocket(url, protocols);
       onSocket?.(socket);

@@ -77,7 +77,7 @@ async function HomeBoard({ params }: Readonly<{ params: Awaited<ReferralSearchPa
       ? launchBoard(personal)
       : otherBoard(prefs),
   ]);
-  return <AppHomeScreen {...board} initialPrefs={prefs} phoneOnly={phoneDocument(requestHeaders)} trading={trading} />;
+  return <AppHomeScreen {...board} publicLaunches={!personal && prefs.tab === "launches"} initialPrefs={prefs} phoneOnly={phoneDocument(requestHeaders)} trading={trading} />;
 }
 
 async function launchBoard(personal: boolean) {

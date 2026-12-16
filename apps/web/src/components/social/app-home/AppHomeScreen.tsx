@@ -25,6 +25,8 @@ import styles from "./AppHomeScreen.module.css";
 export type AppHomeScreenProps = Readonly<{
   initial: AppHomeRead | null;
   initialPrefs: AppHomePrefs;
+  /** Only the public Launches document can start its lane before hydration. */
+  publicLaunches?: boolean;
   nowMs: number;
   /** Skip desktop SSR for a phone request. The live viewport always wins after hydration. */
   phoneOnly?: boolean;
@@ -65,7 +67,7 @@ export function AppHomeScreen(props: AppHomeScreenProps) {
   return <Activity mode="visible"><HomeBoard {...props} /></Activity>;
 }
 
-function HomeBoard({ initial, initialPrefs, nowMs, phoneOnly, seeds, trading }: AppHomeScreenProps) {
+function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, seeds, trading }: AppHomeScreenProps) {
   // Only delay the initial hydration, never suspend an interactive board.
   const [navigation] = useState(initialNavigation);
   if (navigation) use(navigation);
@@ -89,7 +91,7 @@ function HomeBoard({ initial, initialPrefs, nowMs, phoneOnly, seeds, trading }: 
   );
   return <HomeQuickBuy ref={buy} store={home.quickBuys}>
     <HomeReceiptDock />
-    <div className={styles.history} ref={list}>
+    <div className={styles.history} data-start-lane={publicLaunches ? initialPrefs.lane : undefined} ref={list}>
       <div className={styles.phoneTree}>
         {onPhone === false ? null : (
           <Activity mode="visible">
