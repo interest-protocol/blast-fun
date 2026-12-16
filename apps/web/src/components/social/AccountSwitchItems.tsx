@@ -161,7 +161,7 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
 
   if (!wallet.available) return null;
 
-  const handle = active === "privy" ? linkedXHandle(signInMethodName(privy.user), account) : null;
+  const handle = !phone && active === "privy" ? linkedXHandle(signInMethodName(privy.user), account) : null;
   const { name, label, description, ariaLabel, title } = walletTriggerText({
     active, activeWallet: activeWallet && handle ? { ...activeWallet, label: "@" + handle } : activeWallet, user: privy.user, phone,
   });
@@ -568,7 +568,7 @@ export function AccountRow({ value, name, address, receiveAddress = address, xHa
   knownSuiName?: string | null;
 }>) {
   const suiName = useRowSuiName(address, knownSuiName);
-  const label = xHandle ? "@" + xHandle : suiName ?? name;
+  const label = home && xHandle ? "@" + xHandle : suiName ?? name;
 
   function intent() {
     if (!pending && address) onIntent?.(value, address);

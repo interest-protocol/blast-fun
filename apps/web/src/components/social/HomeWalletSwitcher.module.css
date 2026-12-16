@@ -140,9 +140,9 @@
   transition: background-color .12s var(--ease-std), color .12s var(--ease-std), transform .12s var(--ease-std);
 }
 @media (hover: hover) and (pointer: fine) {
-  :global([data-blast-ui]) .picker .tool:not([data-disabled]):hover { background: rgba(var(--c-fg-rgb, 255, 255, 255), .09); color: var(--ink); }
+  :global([data-blast-ui]) .picker .tool:not([data-disabled]):hover { background: var(--track); color: var(--ink); }
 }
-:global(html[data-blast-input="keyboard"] [data-blast-ui]) .picker .tool:not([data-disabled])[data-highlighted] { background: rgba(var(--c-fg-rgb, 255, 255, 255), .09); color: var(--ink); }
+:global(html[data-blast-input="keyboard"] [data-blast-ui]) .picker .tool:not([data-disabled])[data-highlighted] { background: var(--track); color: var(--ink); }
 :global([data-blast-ui]) .picker .tool:not([data-disabled]):active { background: rgba(var(--c-fg-rgb, 255, 255, 255), .12); transform: scale(.92); }
 /* Matches the hover and focus rules' weight and comes after them: the check stays green under the pointer. */
 :global([data-blast-ui]) .picker .tool.tool[data-copied] { color: var(--up); }
@@ -155,7 +155,8 @@
 :global([data-blast-ui]) .picker .action.action {
   block-size: 2.75rem;
   min-block-size: 0;
-  padding: 0 .5rem 0 2.125rem;
+  padding-block: 0;
+  padding-inline: 2.125rem .5rem;
   gap: .625rem;
   font-size: .8125rem;
   font-weight: 500;
