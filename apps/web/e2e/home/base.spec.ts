@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { COINS, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { COINS, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
 
@@ -504,6 +504,7 @@ for (const frame of FRAMES) {
 
   test(`${frame}: Positions and Following toggle independently and clear back to all launches`, async (t) => {
     const home = await openHome(t, { frame, signedIn: true });
+    if (frame === "desktop") await waitForDesktopToolbar(home.page);
     const group = home.page.getByRole("group", { name: "Filter launches" });
     const positions = group.getByRole("button", { name: "Positions" });
     const following = group.getByRole("button", { name: "Following" });
@@ -654,6 +655,7 @@ for (const frame of FRAMES) {
   // Following is a chip on Trending now, not a tab (desktop.spec.ts covers it).
   test(`${frame}: the Launches, Trending and Posts tabs each open their list`, async (t) => {
     const home = await openHome(t, { frame });
+    if (frame === "desktop") await waitForDesktopToolbar(home.page);
     await home.row("MOON").waitFor();
     const list = home.page.getByRole("tablist", { name: "Home lists" });
     await home.page.evaluate(() => document.fonts.ready.then(() => undefined));

@@ -465,6 +465,11 @@ export async function expectNoDialog(page: Page): Promise<void> {
   assert.deepEqual(labels, [], "no dialog should be open");
 }
 
+/** The server paints the toolbar before it handles input. Its ref measures the row on mount. */
+export async function waitForDesktopToolbar(page: Page) {
+  await page.locator('[data-desktop-home][style*="--home-tabs-height"]').waitFor({ timeout: 30_000 });
+}
+
 /** The newest visible toast's text, waiting up to `timeout` ms for one matching `text`. */
 export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): Promise<{ text: string; type: string | null }> {
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: text }).last();

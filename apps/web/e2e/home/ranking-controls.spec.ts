@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { openHome, stub } from "../lib/home.ts";
+import { openHome, waitForDesktopToolbar, stub } from "../lib/home.ts";
 
 for (const view of ["list", "grid"] as const) {
   test(`desktop ${view}: only the hovered coin stays put while arrivals and trades stay live`, async (t) => {
@@ -144,6 +144,7 @@ test("desktop: launch filters align with the toolbar and reject an inverted rang
     const button = filters.getByRole("button", { name, exact: true });
     assert.equal(await button.evaluate(el => el.getBoundingClientRect().height), height);
   }
+  await waitForDesktopToolbar(page);
   await page.getByRole("button", { name: "Filters for New" }).click();
   const dialog = page.getByRole("dialog", { name: "Filters for New" });
   await dialog.getByLabel("Market cap at least, dollars").fill("100K");
