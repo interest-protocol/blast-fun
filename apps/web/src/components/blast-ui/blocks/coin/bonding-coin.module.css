@@ -1116,7 +1116,7 @@
     }
   }
   @container (width >= 46rem) {
-    .page[data-coin-page] .marketChart:has([data-range-tools]) .headerPrice { margin-inline-end: 17rem; }
+    .page[data-coin-page] .marketChart:has([data-range-tools]) .headerPrice { margin-inline-end: 20rem; }
   }
 
   @container (width < 46rem) {
@@ -1223,18 +1223,10 @@
   .page[data-coin-page] .card:has(> .activityPanel) [role="tab"][aria-selected="false"] { color: var(--muted); }
   .holderModes .modePicker[role="radiogroup"] {
     inline-size: 100%;
-    --r: var(--rd-m);
-    background: var(--board-tint-4-5);
-    box-shadow: none;
   }
   .holderModes .modePicker[role="radiogroup"] > button,
   .holderModes .modePicker[role="radiogroup"] > :global(.k-thumb) { height: 2.75rem; }
   .holderModes .modePicker[role="radiogroup"] > button { font-size: .875rem; padding-inline: .25rem; }
-  .holderModes .modePicker[role="radiogroup"] > :global(.k-thumb) {
-    background-color: var(--board-tint-9-5);
-    background-image: linear-gradient(to bottom, var(--board-tint-4-5), transparent);
-    box-shadow: inset 0 1px var(--board-tint-9-5), inset 0 0 0 1px var(--board-tint-5);
-  }
   .holderModes { padding-block: .5rem .25rem; }
   .holderModes > span { display: none; }
 }
@@ -1327,21 +1319,11 @@
 }
 .marketStats dt [data-inspect-value] { margin-block: -.25rem; }
 .addresses button > span:last-child { order: -1; }
-.coinActions { gap: .25rem; margin-inline-start: auto; }
+.coinActions { gap: .5rem; margin-inline-start: auto; flex-wrap: wrap; }
 .coinActions:empty, .addresses:empty { display: none; }
-.coinActions :global([data-feel-follow]) {
-  margin-inline-start: .5rem;
-  height: 2rem;
-  padding-inline: .75rem;
-  font-size: .8125rem;
-  color: var(--ink);
-  background: var(--raised);
-}
-.coinActions :global([data-feel-follow][aria-pressed="true"]) { color: var(--muted); box-shadow: none; }
+.coinActions :global([data-feel-follow]) { min-inline-size: 6rem; }
 @media (hover: hover) and (pointer: fine) {
   .addresses button:hover, .coinActions .projectLink:hover { color: var(--ink); }
-  .coinActions :global([data-feel-follow]):hover { background: var(--control-hover); opacity: 1; }
-  .coinActions :global([data-feel-follow][aria-pressed="true"]):hover { background: var(--down-soft); color: var(--down); }
 }
 .addresses button:active, .coinActions .projectLink:active { color: var(--pink-text); }
 .page[data-coin-page] .headerMetadata .projectLink { min-inline-size: 2rem; min-block-size: 2rem; }

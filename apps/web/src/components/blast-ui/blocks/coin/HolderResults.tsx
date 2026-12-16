@@ -1,3 +1,5 @@
+import clsx from "clsx";
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { atomsGrouped, HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { useShellPrefs } from "../../use-shell-prefs.ts";
@@ -36,7 +38,7 @@ export function HolderResults({ mode, dev, ...props }: HolderResultsProps) {
   return <>
     {dev && dev.balance > BigInt(0) && <DevBalance dev={dev} />}
     {mode && <div className={styles.holderModes}>
-      <Seg aria-label="Group holders by" size="md" className={styles.modePicker}
+      <Seg aria-label="Group holders by" size="md" className={clsx(styles.modePicker, toolbar.control)}
         items={[
           { value: "wallets", label: mode.count ? `Wallets · ${mode.count}` : "Wallets", icon: <CheckIcon /> },
           { value: "accounts", label: mode.accountCount ? `Accounts · ${mode.accountCount}` : "Accounts", icon: <CheckIcon /> },

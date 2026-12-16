@@ -8,6 +8,8 @@ const examples: KitExample[] = [
   { id: "fields-invalid", title: "Invalid", frame: "both", render: () => (<TextField aria-label="Ticker" aria-invalid="true" defaultValue="@@" />) },
   { id: "fields-textarea", title: "Description", frame: "both", render: () => (<TextArea aria-label="Description" placeholder="Description" />) },
   { id: "fields-inline", title: "Price currency", frame: "both", render: () => <SelectField variant="inline" size="sm" aria-label="Price currency"><option>USD</option><option>SUI</option></SelectField> },
+  { id: "fields-toolbar", title: "Chart currency", frame: "both", render: () => <SelectField variant="toolbar" aria-label="Price currency"><option>USD</option><option>SUI</option></SelectField> },
+  { id: "fields-well", title: "Chart interval", frame: "both", render: () => <SelectField variant="field" aria-label="Interval"><option>15m</option><option>1h</option></SelectField> },
   { id: "fields-select", title: "Currency", frame: "both", render: () => (<SelectField aria-label="Currency"><option>SUI</option><option>USDC</option></SelectField>) },
   { id: "fields-file", title: "Upload", frame: "both", render: () => (<FileField aria-label="Logo" disabled />) },
   { id: "fields-radio", title: "Select one", frame: "both", render: () => (<fieldset><legend>Unit</legend><label><RadioField defaultChecked name="unit" />Price</label><label><RadioField name="unit" />Market cap</label></fieldset>) },
