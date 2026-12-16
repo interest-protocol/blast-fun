@@ -784,7 +784,6 @@
 
 :global([data-blast-ui]) .presale-panel.sale-card { padding: .75rem 0 0; gap: 1.5rem; }
 :global([data-blast-ui]) .presale-panel .card { background: transparent; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
-:global([data-blast-ui]) .presale-panel .sec-title > .overlays { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
 :global([data-blast-ui]) .presale-panel .since { gap: .75rem; flex-wrap: wrap; }
 :global([data-blast-ui]) .presale-panel .since b { font-size: 1rem; }
 :global([data-blast-ui]) .presale-panel .since .mult { font-size: 1.25rem; font-weight: 650; }

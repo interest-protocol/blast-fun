@@ -115,7 +115,7 @@ test("the shared chart leads, history is open, and participants get an allocatio
   assert.match(doc.querySelector("#coin-details [role=tablist]")?.textContent ?? "", /Your KSTL/);
   assert.equal(doc.querySelectorAll("#coin-details [id^=tok-]").length, 1);
   assert.equal(doc.querySelectorAll("#coin-details [id^=money-]").length, 1);
-  assert.doesNotMatch(html, /presaleHistory|Add to watchlist|LP locked|Locked forever|Latest activity/);
+  assert.doesNotMatch(html, /presaleHistory|Add to watchlist|LP locked|Locked forever|Latest activity|My commits|Big commits|Show on chart/);
   assert.ok(doc.querySelector("#coin-trade"));
   const open = renderToStaticMarkup(<SaleView detail={fixtureDetail("mrdn")} nowMs={FIXTURE_NOW} viewerEntry={null} />);
   assert.doesNotMatch(open, /data-sale-market|id="presaleHistory"/);
@@ -131,6 +131,23 @@ test("a pending allocation opens the buyer tab with its claim action under the c
     detail={sale} nowMs={FIXTURE_NOW} viewerEntry={viewerEntry} tradingClaims={<ButtonBase>Claim tokens</ButtonBase>}
   />)));
   assert.match(doc.querySelector("#coin-details [role=tabpanel]:not([hidden])")?.textContent ?? "", /Claim tokens/);
+  client.clear();
+});
+
+test("overflow-only buyers see the refund before any refund payment is recorded", () => {
+  const client = createTestQueryClient();
+  const entry = fixtureViewerEntry("kstl");
+  const detail = { ...sale, presale: { ...sale.presale, raised_atoms: "101", target_atoms: "100" } };
+  const mine = { ...entry.mine!, claimed: false, claimable_tokens: "0", refund_atoms: "0" };
+  function visiblePanel(claimed: boolean) {
+    const viewerEntry = { ...entry, mine: { ...mine, claim_wallet_claimed: claimed } };
+    const doc = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <SaleView
+      detail={detail} nowMs={FIXTURE_NOW} viewerEntry={viewerEntry} tradingClaims={<ButtonBase>Claim refund</ButtonBase>}
+    />)));
+    return doc.querySelector("#coin-details [role=tabpanel]:not([hidden])")?.textContent ?? "";
+  }
+  assert.match(visiblePanel(false), /Claim refund/);
+  assert.doesNotMatch(visiblePanel(true), /Claim refund/);
   client.clear();
 });
 

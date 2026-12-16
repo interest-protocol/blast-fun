@@ -75,6 +75,7 @@ import { RelTag, TimeLeft, WalletAvatar } from "./bits";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { cx, presaleSlots } from "./cx";
 import { BuyerVestingCard } from "./BuyerVestingCard";
+import { hasPendingAllocation } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
 import { BellIcon, RocketIcon, ShieldIcon, StarIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
@@ -1253,13 +1254,15 @@ function TradingVesting({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
 type TradingProps = Readonly<{
   detail: SocialPresaleDetail;
   viewerEntry: SocialPresaleViewerEntry | null;
-  me: Readonly<{ avatar_url: string | null }> | null;
   claims?: ReactNode;
   position?: ReactNode;
   nowMs: number;
 }>;
 
-function PresaleRecord({ detail, viewerEntry, me, nowMs }: TradingProps) {
+const NO_MARKS: readonly ChartMark[] = [];
+const NO_OVERLAYS: ChartOverlays = { mine: false, following: false, big: false, thesis: false };
+
+function PresaleRecord({ detail, nowMs }: TradingProps) {
   const sale = detail.presale;
   const launch = nextFigure(sale);
   return <>
@@ -1270,14 +1273,12 @@ function PresaleRecord({ detail, viewerEntry, me, nowMs }: TradingProps) {
       <Row label="Backers">{sale.participants.toLocaleString("en-US")}</Row>
       {launch.at != null && <Row label={launch.label}><DateStamp at={launch.at} label="Launch time" /></Row>}
     </dl>
-    <SaleAnalytics detail={detail} viewerEntry={viewerEntry} me={me} now={nowMs} />
+    <SinceLaunch detail={detail} />
+    {detail.raise.points.length > 0 && <section className={cx("card sale-card")}>
+      <div className={cx("sec-title")}><h2>Raise</h2></div>
+      <RaiseChart detail={detail} nowMs={nowMs} marks={NO_MARKS} overlays={NO_OVERLAYS} />
+    </section>}
   </>;
-}
-
-function initialPresaleTab(entry: SocialPresaleViewerEntry | null, historyLink: boolean) {
-  const mine = entry?.mine;
-  if (historyLink || !mine || mine.claimed || mine.claim_wallet_claimed || mine.claim_wallet_participated === false) return "history";
-  return BigInt(mine.claimable_tokens ?? "0") > 0n || BigInt(mine.refund_atoms ?? "0") > 0n ? "allocation" : "history";
 }
 
 function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | null }) {
@@ -1290,7 +1291,7 @@ function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | n
   const tabs: { value: string; label: string; panel: ReactNode }[] = [
     { value: "history", label: "Presale", panel: <PresaleRecord {...props} /> },
   ];
-  if (personal) tabs.push({ value: "allocation", label: `Your ${sale.symbol.replace(/^\$/, "")}`, panel: <>{claims}{buyers}</> });
+  if (personal) tabs.push({ value: "allocation", label: `Your ${sale.symbol.replace(/^\$/, "")}`, panel: claims });
   if (terms) tabs.push({ value: "tokens", label: "Tokenomics", panel: <>
     <TokenomicsCard sale={sale} terms={terms} />
     <MoneyCard sale={sale} terms={terms} />
@@ -1301,9 +1302,9 @@ function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | n
   tabs.push({ value: "terms", label: "Terms", panel: <>
     <SaleTermsCard detail={detail} />
     <RulesCard detail={detail} />
-    {!personal && buyers}
+    {buyers}
   </> });
-  const preferred = selected ?? initialPresaleTab(viewerEntry, historyLink);
+  const preferred = selected ?? (!historyLink && hasPendingAllocation(sale, viewerEntry?.mine ?? null) ? "allocation" : "history");
   const active = tabs.some(tab => tab.value === preferred) ? preferred : "history";
   return <section className={coinStyles.card} data-coin-surface="" aria-label="Coin details">
     {aboutArtwork(sale, metadata?.cover, false)}
@@ -1324,9 +1325,10 @@ function TradingSale(props: TradingProps) {
   const details = useSaleDetails(sale);
   const nowMs = useAgoClock(props.nowMs);
   const supported = tradesInApp(sale.venue);
+  const ticker = sale.symbol.replace(/^\$/, "");
   const identity = <CoinIdentityHeader
     coin={{ key: sale.presale_id, coinType: sale.sale_token, iconUrl: sale.icon_url, round: false }}
-    name={sale.name} symbol={sale.symbol.replace(/^\$/, "")} status="" graduated compact metadataInChart
+    name={sale.name} symbol={ticker} status="" graduated compact metadataInChart
     mark={sale.verified_team ? <CoinVerifiedMark /> : null} />;
   return <div className={coinStyles.page} data-coin-page="" data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
@@ -1340,7 +1342,7 @@ function TradingSale(props: TradingProps) {
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
-      {supported && <CoinTradePlacement sheet={TradeSheet} execution={<SaleTradePanel sale={sale} />} symbol={sale.symbol} />}
+      {supported && <CoinTradePlacement sheet={TradeSheet} execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
         <PresaleDetails {...props} metadata={details.metadata} />
       </div>
@@ -1374,12 +1376,9 @@ function SaleAnalytics({ detail, viewerEntry, me, now }: Readonly<{
   // An open sale's chart runs to the current minute.
   const plotNow = Math.max(useChartClock(60_000, sale.phase === "open") ?? 0, now);
   const hasMomentum = sale.phase === "open" && detail.backers.top.length > 0;
-  const hasLaunchPrice = sale.phase === "trading" && sale.price_usd !== null &&
-    qp(quoteOf(sale), { usd: sale.presale_price_usd, quote: sale.presale_price_quote }) !== null;
   const hasRaise = detail.raise.points.length > 0;
-  if (!hasLaunchPrice && !hasMomentum && !hasRaise) return null;
+  if (!hasMomentum && !hasRaise) return null;
   const charts = <>
-    <SinceLaunch detail={detail} />
     {hasRaise ? (
       <section className={cx("card sale-card")}>
         <div className={cx("sec-title")}>
@@ -1406,7 +1405,7 @@ function SaleAnalytics({ detail, viewerEntry, me, now }: Readonly<{
     ) : null}
     {hasMomentum ? <Momentum detail={detail} /> : null}
   </>;
-  return phone && sale.phase !== "trading" ? (
+  return phone ? (
     <details className={cx("sale-disclosure")}>
       <DisclosureSummary className={cx(presaleSlots.card)}><b>{hasMomentum ? "Raise and momentum" : "Raise history"}</b></DisclosureSummary>
       {charts}
@@ -1460,7 +1459,7 @@ export function SaleView({
     return () => window.removeEventListener(SHOW_FOLLOWING_EVENT, show);
   }, []);
   if (trading) return <TradingSale key={sale.presale_id} detail={detail} claims={tradingClaims} position={position}
-    nowMs={now} viewerEntry={viewerEntry} me={me ?? null} />;
+    nowMs={now} viewerEntry={viewerEntry} />;
   const seeAll = () => window.dispatchEvent(new Event(SHOW_FOLLOWING_EVENT));
   const hasBackers = detail.backers.top.length > 0;
   const record = (<>

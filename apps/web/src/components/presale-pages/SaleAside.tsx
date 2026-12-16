@@ -31,6 +31,7 @@ import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { TokenAmount } from "#web/components/vesting/DetailValues.tsx";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import buyerStyles from "./buyer-vesting.module.css";
+import { hasOverflowClaim } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
 import { BellIcon } from "./PresaleIcons";
 import { SaleAccessContent, SignInToCheck } from "./SaleAccess";
@@ -260,7 +261,7 @@ function OverflowRefundClaim({ sale, mine, claims }: Readonly<{
   claims: Claims;
 }>) {
   // A zero token allocation can still leave quote to claim on a migrated sale.
-  if (mine.claim_wallet_participated === false || mine.claim_wallet_claimed || BigInt(sale.raised_atoms) <= BigInt(sale.target_atoms)) return null;
+  if (!hasOverflowClaim(sale, mine)) return null;
   const target = { ...saleClaimTarget("claim_tokens", sale, ""), done: { title: "Claim confirmed", sub: sale.name } };
   return <ClaimButton claims={claims} label="Claim" target={target} />;
 }
