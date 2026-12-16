@@ -10,7 +10,7 @@ import { BlastMenuItem } from "../../../BlastMenu.tsx";
 import { WalletIcon } from "../../../kit/icons.tsx";
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
-import { SkeletonRegion } from "../../../Skeleton.tsx";
+import { SkeletonBox, SkeletonRegion } from "../../../Skeleton.tsx";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
@@ -240,6 +240,19 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
   );
 }
 
+/** Reserve a row without exposing an unverified login or adding a focus target. */
+export function PendingWalletRow() {
+  return (
+    <SkeletonRegion label="Checking linked wallet" className={styles.pendingRow}>
+      <SkeletonBox className={styles.pendingMark} round />
+      <span className={styles.pendingDetails}>
+        <SkeletonBox className={styles.pendingName} />
+        <SkeletonBox className={styles.pendingAddress} />
+      </span>
+    </SkeletonRegion>
+  );
+}
+
 /** Keep the wallet tools in the same keyboard menu as Profile and Quick Buy Settings. */
 export function WalletDisclosure({ count, label, mark, children, defaultOpen = false }: Readonly<{
   count: number;
@@ -248,17 +261,17 @@ export function WalletDisclosure({ count, label, mark, children, defaultOpen = f
   children: ReactNode;
   defaultOpen?: boolean;
 }>) {
-  const [expanded, setExpanded] = useState(defaultOpen);
-  // Keep short lists direct. Longer lists fold to keep Profile and Quick Buy Settings in reach.
-  if (count <= 3) return <>{children}</>;
+  const short = count <= 3;
+  // A late linked session can grow an open list. Keep its focused row mounted until the menu closes.
+  const [expanded, setExpanded] = useState(short || defaultOpen);
   return <>
-    <BlastMenuItem aria-expanded={expanded} className={clsx(kitSlots.menuItem, styles.wallets)}
+    {!short && <BlastMenuItem aria-expanded={expanded} className={clsx(kitSlots.menuItem, styles.wallets)}
       closeOnClick={false} nativeButton onClick={() => setExpanded(open => !open)}
       render={<DisclosureButton leadingIcon={<WalletIcon />} size="chip" variant="ghost">
         <span>Wallets</span>
         <span className={styles.current}>{mark}<span className={styles.label} title={label}>{label}</span></span>
-      </DisclosureButton>} />
-    {expanded && children}
+      </DisclosureButton>} />}
+    {(short || expanded) && children}
   </>;
 }
 

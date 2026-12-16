@@ -9,7 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import { shortAddress } from "@blast/core/web/format.ts";
 
 import { rotateSession } from "#web/lib/browser-session.ts";
-import { DesktopAccountMenu, WalletDisclosure } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
+import { DesktopAccountMenu, PendingWalletRow, WalletDisclosure } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { AccountIdentity } from "#web/components/blast-ui/blocks/home/AccountIdentity.tsx";
 import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
 import { LinkWalletMenuItem } from "#web/components/blast-ui/LinkWalletMenuItem.tsx";
@@ -32,7 +32,6 @@ import { accountMenuPlacement } from "#web/components/blast-ui/menu-placement.ts
 import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import walletStyles from "./HomeWalletSwitcher.module.css";
-import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
@@ -513,25 +512,13 @@ function useWalletChoices({ active, closeMenu, home = false, privyAvailable, wal
   return { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount: !!account, pendingLink };
 }
 
-/** Reserve a row without exposing an unverified login or adding a focus target. */
-export function PendingWalletRow() {
-  return (
-    <SkeletonRegion label="Checking linked wallet" className={walletStyles.pendingRow}>
-      <SkeletonBox className={walletStyles.pendingMark} round />
-      <span className={walletStyles.details}>
-        <SkeletonBox className={walletStyles.pendingName} />
-        <SkeletonBox className={walletStyles.pendingAddress} />
-      </span>
-    </SkeletonRegion>
-  );
-}
-
-function AccountChoices(props: AccountChoicesProps) {
-  const { home, inline, active } = props;
-  const { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount, pendingLink } = useWalletChoices(props);
+function WalletRows({ choices, home, inline, active }: Pick<AccountChoicesProps, "home" | "inline" | "active"> & Readonly<{
+  choices: ReturnType<typeof useWalletChoices>;
+}>) {
+  const { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount, pendingLink } = choices;
   const { privyAddress, receiveAddress, liveValue, activeValue, outside, sessionLoading, placeholderRow } = rows;
   const reserveLink = inline && pendingLink && (active === "wallet" ? !showPrivy : outside.length === 0);
-  const choices = (
+  return (
     <>
       {reserveLink && active === "wallet" && <PendingWalletRow />}
       <BlastMenuRadioGroup value={activeValue}>
@@ -554,8 +541,14 @@ function AccountChoices(props: AccountChoicesProps) {
       <LinkWalletMenuItem home={home ? walletStyles : undefined} inline={inline} pending={rowProps.pending || !hasAccount} onLink={linkWallet} />
     </>
   );
+}
 
+function AccountChoices(props: AccountChoicesProps) {
+  const { home, inline, active } = props;
+  const wallet = useWalletChoices(props);
+  const choices = <WalletRows choices={wallet} home={home} inline={inline} active={active} />;
   if (inline) {
+    const { rows: { activeValue, outside, placeholderRow }, provider, showPrivy, xHandle } = wallet;
     const count = outside.length + Number(showPrivy) + Number(placeholderRow);
     const current = outside.find(row => walletValue(row.address) === activeValue);
     const name = active === "privy" ? provider : walletSessionName(current?.address, current?.kind, current?.app);

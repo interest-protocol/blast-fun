@@ -11,7 +11,8 @@ import { usePhoneLayout } from "./use-shell-prefs.ts";
 
 import { AccountIdentity } from "./blocks/home/AccountIdentity.tsx";
 import { LinkWalletMenuItem } from "./LinkWalletMenuItem.tsx";
-import { AccountRow, PendingWalletRow, ProviderMark } from "#web/components/social/AccountSwitchItems.tsx";
+import { PendingWalletRow } from "./blocks/home/desktop/DesktopHeader.tsx";
+import { AccountRow, ProviderMark } from "#web/components/social/AccountSwitchItems.tsx";
 import { walletValue, type RowValue } from "#web/components/social/account-wallets.ts";
 import frameStyles from "./WalletMenuFrame.module.css";
 import walletStyles from "#web/components/social/HomeWalletSwitcher.module.css";
