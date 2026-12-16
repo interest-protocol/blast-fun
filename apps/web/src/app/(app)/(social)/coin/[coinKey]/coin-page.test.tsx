@@ -3,12 +3,13 @@ import { registerHooks } from "node:module";
 import { after, before, test } from "node:test";
 import { JSDOM } from "jsdom";
 import sharp from "sharp";
-import { cloneElement, isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
+import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { prerender } from "react-dom/static";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 
+import { CoinScreenBoundary } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import {
   getAccessFallbackHTTPStatus,
   isHTTPAccessFallbackError,
@@ -148,7 +149,7 @@ before(async () => {
   CoinPage = async input => {
     const frame = route.default(input);
     const page = await (frame.props as { children: Promise<ReactElement> }).children;
-    if (page.type !== Suspense) return page;
+    if (page.type !== CoinScreenBoundary) return page;
     // Inspect the resolved terminal. Routing failures must reject before this boundary.
     const { children, fallback } = page.props as { children: Promise<typeof page>; fallback: ReactElement };
     const pending = JSDOM.fragment(renderToStaticMarkup(fallback));
@@ -249,15 +250,16 @@ test("in-app coin navigation keeps the previous screen until the terminal is rea
   try {
     tests.coinPageHeaders = { "sec-fetch-dest": "empty" };
     const refreshed = await screen();
-    assert.equal(refreshed.type, Suspense, "refresh keeps the document boundary and mounted holder rows");
-    const { children } = refreshed.props as { children: ReactElement };
+    assert.equal(refreshed.type, CoinScreenBoundary, "refresh keeps the document boundary and mounted holder rows");
+    const { children, fallback } = refreshed.props as { children: ReactElement; fallback: ReactElement | null };
+    assert.equal(fallback, null, "a cold client chunk must not replace Home with a skeleton");
     assert.ok(isValidElement(children), "the navigation boundary receives a resolved terminal");
     assert.ok(terminalOf(children));
   } finally {
     delete tests.coinPageHeaders;
   }
   const document = await screen();
-  assert.equal(document.type, Suspense);
+  assert.equal(document.type, CoinScreenBoundary);
   await (document.props as { children: Promise<ReactElement> }).children;
 });
 

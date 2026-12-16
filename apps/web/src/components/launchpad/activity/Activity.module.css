@@ -467,7 +467,7 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
     grid-template-columns: 2.75rem minmax(0, 1fr) 0 minmax(4rem, max-content) 1.25rem 0;
   }
   .tradeWallet { grid-area: 1 / 2; align-self: center; grid-template-columns: minmax(0, 1fr) auto; }
-  .tradeWallet .traderCopy { font-size: .9375rem; margin-inline: 0; justify-self: stretch; justify-content: flex-end; }
+  .tradeViewport[data-market-table] .tradeWallet .traderCopy { font-size: .9375rem; margin-inline: 0; justify-self: stretch; justify-content: flex-end; }
   .tradeAge { grid-area: 2 / 2; padding: 0 0 .75rem .5rem; justify-self: start; justify-content: start; align-items: center; min-block-size: 2.75rem; }
   .tradeSummary b[data-side] { align-self: center; font-size: .875rem; line-height: 1.25rem; }
   .tradeSummary .tradeValue { padding-block-start: .375rem; font-size: .875rem; line-height: 1.25rem; }
@@ -481,6 +481,6 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
 @container coin-activity (width < 21rem) {
   .tradeIdentity .traderFace { display: inline-flex; }
   .tradeIdentity .defaultAvatar { display: grid; }
-  .tradeWallet .traderCopy { font-size: .875rem; }
+  .tradeViewport[data-market-table] .tradeWallet .traderCopy { font-size: .875rem; }
   .tradeSummary .tradeValue { max-inline-size: 6rem; }
 }
