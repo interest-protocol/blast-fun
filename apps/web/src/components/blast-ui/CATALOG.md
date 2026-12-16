@@ -579,6 +579,7 @@ The board's icon-only action (`.k-ib`).
 | Example | Title | Frame |
 | --- | --- | --- |
 | `iconbutton-bell-phone` | Bell link, phone header | phone |
+| `iconbutton-overlay` | Circular controls on dark artwork | both |
 | `iconbutton-matte-desktop` | Matte Home toolbar | desktop |
 | `iconbutton-raised-desktop` | Raised, desktop toolbar | desktop |
 | `iconbutton-dot` | Raised with the active-filter dot | desktop |

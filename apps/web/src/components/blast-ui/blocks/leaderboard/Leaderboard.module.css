@@ -135,7 +135,7 @@
   white-space: nowrap;
 }
 .step strong {
-  font: 750 clamp(1.375rem, 3vw, 2.125rem) / 2.5rem var(--font);
+  font: 650 clamp(1.375rem, 2.25vw, 1.625rem) / 2rem var(--font);
   color: var(--up);
   letter-spacing: -0.035em;
 }
@@ -146,8 +146,8 @@
   background: linear-gradient(var(--warn-soft), var(--card) 93%);
 }
 .stand[data-place="1"] strong {
-  font-size: clamp(1.5rem, 3.8vw, 2.625rem);
-  line-height: 3rem;
+  font-size: clamp(1.5rem, 2.75vw, 2rem);
+  line-height: 2.5rem;
 }
 .step:has([aria-expanded="true"]) {
   box-shadow: inset 0 -0.1875rem var(--pink-accent);
@@ -214,7 +214,7 @@
   justify-items: end;
 }
 .score strong {
-  font: 700 1.1875rem/1.5rem var(--font);
+  font: 650 1.125rem/1.5rem var(--font);
   letter-spacing: -0.02em;
 }
 .mini {
@@ -238,10 +238,10 @@
   outline-offset: -0.1875rem;
 }
 .entry.selected {
-  background: var(--pink-soft);
+  background: var(--board-tint-9);
 }
-@media (hover: hover) {
-  .entry:hover {
+@media (hover: hover) and (pointer: fine) {
+  .entry:not(.selected):has(> button:hover) {
     background: var(--board-tint-6, var(--chip));
   }
 }
@@ -275,7 +275,7 @@
     gap: 0.25rem;
   }
   .score strong {
-    font-size: 1.0625rem;
+    font-size: 0.9375rem;
   }
   .score small {
     font-size: 0.75rem;
@@ -303,7 +303,7 @@
   }
   .step strong,
   .stand[data-place="1"] strong {
-    font-size: clamp(1.0625rem, 5vw, 1.5625rem);
+    font-size: clamp(1rem, 4.5vw, 1.25rem);
     line-height: 1.5rem;
   }
   .count {
@@ -330,10 +330,6 @@
   }
 }
 @media (max-width: 374px) {
-  .row .mini {
-    font-size: 0.6875rem;
-    gap: 0.25rem;
-  }
   .entry .identity b {
     font-size: 0.8125rem;
   }
@@ -362,8 +358,8 @@
 .page .entry > button:is(:active, :hover, :focus, [data-touch-pressed]) {
   transform: none !important;
 }
-.entry:active {
-  background: var(--pink-soft);
+.entry:has(> button:active) {
+  background: var(--board-tint-10);
 }
 .page .main :global(.k-card) {
   padding: 0;
@@ -380,16 +376,10 @@
 .page .step button {
   color: var(--ink-2);
 }
-.entry .rank {
-  margin-right: 0.5rem;
-}
 .entry .identity > span:first-child {
   margin-left: 0.25rem;
 }
 @media (max-width: 480px) {
-  .entry > .rank {
-    margin: 0 0.25rem;
-  }
   .row {
     grid-template-columns: 2.625rem minmax(0, 1fr) 6.0625rem 3rem;
   }
@@ -673,9 +663,9 @@
 .owner {
   flex-wrap: wrap;
   gap: 0.5rem;
-  font-size: 1.125rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   min-width: 0;
 }
 .ownerName {
@@ -688,14 +678,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ownerName strong {
+  font: 550 0.875rem/1.25rem var(--font);
+}
 .ownerName:has(a, span) strong {
-  font: 500 0.875rem/1rem var(--font);
+  font-weight: 500;
   color: var(--muted);
 }
 .numRank {
-  color: var(--pink-accent);
+  color: var(--muted);
   margin-inline-end: 0.25rem;
-  font: 750 1.375rem/1 var(--font);
+  font: 650 1rem/1.25rem var(--font);
 }
 .owner a,
 .coinCell > a,
@@ -721,7 +714,7 @@
   .saleTime:hover svg {
     color: var(--pink-accent);
   }
-  .page .entry:hover > button[data-ui-disclosure] {
+  .page .entry > button[data-ui-disclosure]:hover {
     color: var(--ink);
   }
 }
@@ -750,7 +743,7 @@
 }
 .tradeTools h2 {
   margin: 0;
-  font: 700 1.375rem/1.75rem var(--font);
+  font: 650 1.0625rem/1.5rem var(--font);
   letter-spacing: -0.035em;
 }
 
@@ -812,13 +805,17 @@
   gap: 0.5rem;
 }
 .trade strong {
-  font: 700 1.25rem/1.5rem var(--font);
+  font: 600 1rem/1.5rem var(--font);
   letter-spacing: -0.02em;
 }
 .trade
   :is(.coinCell b, time, .entryCost strong, .exitValue strong, .pnl strong) {
   line-height: 1.5rem;
   white-space: nowrap;
+}
+.trade .pnl strong {
+  font-size: 1.125rem;
+  font-weight: 650;
 }
 .trade small,
 .trade .pnl b {
@@ -882,7 +879,7 @@
   min-width: 0;
 }
 .cardGhost {
-  height: 3rem;
+  height: 2.5rem;
   border-radius: var(--rd-m);
 }
 .basis {
@@ -972,14 +969,14 @@
     margin-top: 1rem;
   }
   .tradeTools h2 {
-    font-size: 1.25rem;
+    font-size: 1rem;
   }
 
   .trade {
     gap: 1rem 0.5rem;
   }
   .owner {
-    font-size: 1rem;
+    font-size: 0.875rem;
   }
   .coinCell > a {
     gap: 0.5rem;
@@ -988,7 +985,7 @@
     font-size: 0.875rem;
   }
   .trade .pnl strong {
-    font-size: 1.125rem;
+    font-size: 1rem;
   }
   .trade small,
   .trade .pnl b {
@@ -996,9 +993,6 @@
   }
 }
 @container (max-width:20rem) {
-  .tradeTools h2 {
-    font-size: 1rem;
-  }
   .tradeTools {
     flex-wrap: wrap;
   }
@@ -1009,9 +1003,8 @@
   .trade .saleTime svg {
     display: none;
   }
-  .trade strong,
-  .trade .pnl strong {
-    font-size: 1rem;
+  .trade strong {
+    font-size: 0.875rem;
   }
   .coinCell {
     gap: 0.25rem;
@@ -1080,7 +1073,6 @@
   }
   .effectTools {
     inset: 0.125rem 0.125rem auto auto;
-    background: transparent;
   }
 }
 @media (max-width: 460px) {
@@ -1158,7 +1150,18 @@
     gap: 0.25rem;
   }
 }
+.detailCount {
+  display: none;
+}
 @media (max-width: 420px) {
+  .tradeCount {
+    display: none;
+  }
+  .detailCount {
+    display: inline;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
   .board .row {
     grid-template-columns: 2rem minmax(0, 1fr) 5.5rem 3rem;
     padding-inline: 0.25rem;

@@ -34,6 +34,7 @@ import { CopyControl } from "#web/components/blast-ui/kit/CopyControl";
 import { ExternalIcon, XLogo } from "#web/components/blast-ui/Icons";
 import { SplitBar } from "#web/components/blast-ui/SplitBar";
 import { Seg } from "#web/components/blast-ui/kit/Seg";
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { EmptyState } from "#web/components/blast-ui/EmptyState";
 import { circulation, details, publicX } from "./feed";
 import { sales, money, compactPnl, nameOf, type Player } from "./scores";
@@ -104,6 +105,7 @@ function Trader({
           <strong className={styles.gain}>
             {p.buys} {p.buys === 1 ? "buy" : "buys"}
           </strong>
+          <span className={styles.detailCount}>{p.buys + p.sells} trades</span>
           <strong className={styles.loss}>
             {p.sells} {p.sells === 1 ? "sell" : "sells"}
           </strong>
@@ -272,7 +274,7 @@ function TradeRow({
           <KitDialogTrigger
             render={
               <KitButton
-                size="xl"
+                className={toolbar.action}
                 aria-label={"Open " + t.symbol + " trade card"}
               />
             }
@@ -461,6 +463,7 @@ export function History({
         <h2>{outcomeTitle(filter, !!page?.next)}</h2>
         <Seg
           size="lg"
+          className={toolbar.control}
           aria-label="Trade outcome"
           items={[
             { value: "wins", label: "Wins" },
