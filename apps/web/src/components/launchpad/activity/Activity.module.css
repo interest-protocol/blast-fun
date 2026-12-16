@@ -129,18 +129,7 @@
   opacity: 0;
   pointer-events: none;
   content: "";
-}
-@media (prefers-reduced-motion: no-preference) {
-  :global(html:not([data-blast-motion="Off"])) .tradeList li[data-live-trade]::before {
-    animation: trade-tint var(--t3) var(--ease-std);
-  }
-  :global(html:not([data-blast-motion="Off"]) [data-legacy-coin]) .tradeList li[data-live-trade]::before {
-    animation: pool-fill var(--t4) var(--ease-std);
-  }
-}
-@keyframes pool-fill {
-  0%, 25% { opacity: .14; }
-  to { opacity: 0; }
+  animation: trade-tint var(--t3) var(--ease-std);
 }
 .tradeList li[data-live-trade] { position: relative; isolation: isolate; }
 .tradeList li[data-live-trade="buy"] { --trade-tint: var(--up); }

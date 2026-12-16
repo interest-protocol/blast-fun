@@ -677,14 +677,15 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await emit({ kind: "swap", swap: delayed });
   assert.equal(flashes().length, 0);
 
-  const highlighted = () => rows().filter(row => row.hasAttribute("data-live-trade"));
+  const highlighted = () => animations.all.filter(animation => animation.target.tagName === "LI" && animation.keyframes[0]?.backgroundColor);
   assert.equal(highlighted().length, 0, "snapshots and delayed trades stay quiet");
   const fresh = shared(44, "3250000");
   await emit({ kind: "swap", swap: fresh });
   assert.match(pill()?.textContent ?? "", /Sell 3\.25\sDEEP/);
   assert.equal(rows().length, 21);
   assert.equal(highlighted().length, 1);
-  assert.equal(rows()[0]?.getAttribute("data-live-trade"), "sell");
+  assert.equal(highlighted()[0]?.target, rows()[0]);
+  assert.match(String(highlighted()[0]?.keyframes[0]?.backgroundColor), /--down/);
   assert.equal(flashes().length, 1);
   await emit({ kind: "swap", swap: fresh });
   assert.equal(flashes().length, 1);
@@ -717,7 +718,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await act(async () => activityTab("Trades").click());
   await waitFor(() => /Buy 4\.25\sSUI/.test(pill()?.textContent ?? ""), "the newest pinned gap fill reaches the pill quietly", 5_000);
   const recent = () => rows().map((row) => row.textContent).join(" ");
-  assert.equal(highlighted().length, 0, "pinned gap recovery is quiet");
+  assert.equal(highlighted().length, 1, "pinned gap recovery is quiet");
   assert.equal(rows().length, 22, "the gap fill and previously visible canonical fills stay visible");
   assert.match(recent(), /4\.25\sSUI/);
   assert.match(recent(), /2\.5\sDEEP/);
@@ -734,7 +735,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await emit({ kind: "swap", swap: resumed });
   assert.match(pill()?.textContent ?? "", /Sell 3\.5\sDEEP/);
   assert.equal(flashes().length, 2, "the next genuine fill flashes once");
-  assert.equal(highlighted().length, 1, "new trade feedback resumes after a gap");
+  assert.equal(highlighted().length, 2, "new trade feedback resumes after a gap");
   assert.equal(poolReads.length, historyStart + pinnedReads.length);
 
   const unfinished = { ...earlier, cursor: "47:1:2:0", quote_amount: "4400000000" };
@@ -812,6 +813,22 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   assert.ok(primaryMarkers().includes("52:22:0:0"), "the primary HTTP fallback adds the latest pool marker");
   assert.equal(primaryMarkers().filter((cursor) => cursor === sharedPrimary.cursor).length, 1,
     "the same primary fill from HTTP backfill does not add another marker");
+
+  const select = (name: string) => act(async () => activityTab(name).click());
+  await emit({ kind: "swap", swap: shared(53, "3250000") });
+  const count = highlighted().length;
+  await select("Recent traders");
+  await select("Trades");
+  assert.equal(highlighted().length, count, "returning does not replay the last trade");
+  await select("Recent traders");
+  await emit({ kind: "swap", swap: shared(54, "3500000") });
+  await select("Trades");
+  assert.equal(highlighted().length, count, "a hidden arrival stays quiet");
+  await emit({ kind: "swap", swap: shared(55, "3750000") });
+  assert.equal(highlighted().length, count + 1, "the next visible arrival lights once");
+  window.reducedMotion = true;
+  await emit({ kind: "swap", swap: shared(56, "4000000") });
+  assert.equal(highlighted().length, count + 1, "reduced motion skips the tint");
 });
 
 test("an ecosystem coin shows Home's 24h volume and FDV on first load, before any stats frame, and no holder count Home does not know", async (t) => {

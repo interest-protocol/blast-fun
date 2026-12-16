@@ -44,8 +44,8 @@ export function PoolTraders({ rows, partial, pending, retry, swapCount }: Readon
       <span className={styles.result}>
         <strong><span className="sr">Volume </span>{amount(row.total)}</strong>
         <span className={styles.sides}>
-          {row.bought.n > 0n && <span data-leg="buy">Bought</span>}
-          {row.sold.n > 0n && <span data-leg="sell">Sold</span>}
+          {!!row.bought.n && <span data-leg="buy">Bought</span>}
+          {!!row.sold.n && <span data-leg="sell">Sold</span>}
         </span>
       </span>
     </li>)}</ol>

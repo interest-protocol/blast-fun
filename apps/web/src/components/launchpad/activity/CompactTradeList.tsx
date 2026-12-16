@@ -31,7 +31,7 @@ import { OnlySmallTrades, SmallTradesHidden, SmallTradesPending, SmallTradeSwitc
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { tradeFloor } from "./small-trades";
-import { useTradeSlide } from "./use-trade-slide";
+import { usePoolTradeTint, useTradeSlide } from "./use-trade-slide";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import styles from "./Activity.module.css";
 
@@ -201,14 +201,10 @@ export function CompactTradeList<Row extends { position: string }>({
     updateHold(keyboardFocus.current || openInspectors.current > 0);
   }, [updateHold]);
   const { offset, firstPosition, showLatest } = useReadingPosition(list, visibleRows, !!marketSide, page?.onReading);
-  // Listed pools can arrive in batches. Tint only the new visible head, never
-  // a retained trade revealed by changing tabs, filters or reading position.
-  const [arrival, setArrival] = useState({ cursor: entering, highlight: false });
-  if (page && (arrival.cursor !== entering || (arrival.highlight && (held || offset || entering !== firstPosition)))) {
-    setArrival({ cursor: entering, highlight: arrival.cursor !== entering && !held && !offset && !!entering && entering === firstPosition });
-  }
   const animate = !held && !offset && slide && entering === firstPosition;
   useTradeSlide(list, entering, animate);
+  const head = visibleRows[0];
+  usePoolTradeTint(list, page ? entering : null, !held && !offset && head && entering === firstPosition ? marketSide?.(head) : undefined);
 
   const shown = visibleRows.slice(offset, page ? offset + page.limit : undefined);
   const rendered = withLeavingTrade(shown, animate ? leaving : null, allows);
@@ -236,7 +232,7 @@ export function CompactTradeList<Row extends { position: string }>({
             }}
           >
             {rendered.map((row) => children(row, {
-              entering: row.position === entering && (!page || arrival.highlight), leaving: row === leaving,
+              entering: !page && row.position === entering, leaving: row === leaving,
             }))}
           </ol>
         </div>
