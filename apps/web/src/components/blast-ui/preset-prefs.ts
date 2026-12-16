@@ -1,4 +1,4 @@
-import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
+import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trade-slippage.ts";
 
 import { isQuickAmount } from "./blocks/home/quick-preset.ts";
 

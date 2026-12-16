@@ -7,7 +7,7 @@ import { configuredSigningChain, type SigningChainConfig } from "@blast/core/mod
 import { expectedDeployment, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { PresaleDeploymentState } from "@blast/core/modules/presale/deployment/contracts.ts";
 import { readPresaleDeploymentIdentity } from "@blast/core/modules/presale/deployment/service.ts";
-import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
+import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import { concurrencyFromEnvironment } from "@blast/server/lib/concurrency.ts";
 import { parseRelayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 

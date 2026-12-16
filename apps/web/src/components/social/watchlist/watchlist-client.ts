@@ -1,9 +1,9 @@
-import { z } from "zod";
 import {
   SOCIAL_WATCHLIST_KEYS_PATH,
   SOCIAL_WATCHLIST_PATH,
   WATCHLIST_INCLUDE_FOLLOWS,
   socialWatchlistKeysSchema,
+  socialWatchlistNoBodySchema,
   socialWatchlistPageSchema,
   socialWatchlistItemPath,
   type SocialWatchlistKeys,
@@ -17,9 +17,6 @@ import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/compo
  * call (`callSocialApi`: a Privy token or the wallet session, OA-16), never
  * cached.
  */
-
-/** A `204` has no body. */
-const noBodySchema = z.null();
 
 /** Every saved key, sales and curve coins, newest first. */
 export function fetchWatchlistKeys(options: SocialApiOptions): Promise<ApiResult<SocialWatchlistKeys>> {
@@ -43,5 +40,5 @@ export function fetchWatchlistPage(
 
 /** Stars (`on`) or unstars a presale or curve coin; both are idempotent. */
 export function setWatched(options: SocialApiOptions, presaleId: string, on: boolean): Promise<ApiResult<null>> {
-  return callSocialApi(options, socialWatchlistItemPath(presaleId), { method: on ? "PUT" : "DELETE" }, noBodySchema);
+  return callSocialApi(options, socialWatchlistItemPath(presaleId), { method: on ? "PUT" : "DELETE" }, socialWatchlistNoBodySchema);
 }

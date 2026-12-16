@@ -1,10 +1,9 @@
-import { z } from "zod";
 import {
   NOTIFICATION_UNREAD_NEWEST_PARAMETER,
   SOCIAL_NOTIFICATIONS_PATH,
   SOCIAL_NOTIFICATIONS_READ_ALL_PATH,
   SOCIAL_NOTIFICATIONS_UNREAD_PATH,
-  socialNotificationUnreadNewestSchema,
+  socialNotificationUnreadResultSchema,
   socialNotificationUnreadSchema,
   socialNotificationWirePageSchema,
   type SocialNotificationPage,
@@ -45,9 +44,6 @@ export function fetchUnreadCount(
   );
 }
 
-/** A backend from before `?newest=1` answers the count alone; the poll then only updates the count. */
-const unreadNewestOrCountSchema = z.union([socialNotificationUnreadNewestSchema, socialNotificationUnreadSchema]);
-
 /** The count and the newest unread ID: the small read a visible tab polls to spot new alerts. */
 export function fetchUnreadNewest(
   options: SocialApiOptions,
@@ -56,7 +52,7 @@ export function fetchUnreadNewest(
     options,
     `${SOCIAL_NOTIFICATIONS_UNREAD_PATH}?${NOTIFICATION_UNREAD_NEWEST_PARAMETER}=1`,
     { method: "GET" },
-    unreadNewestOrCountSchema,
+    socialNotificationUnreadResultSchema,
   );
 }
 

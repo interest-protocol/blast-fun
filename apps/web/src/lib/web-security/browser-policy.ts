@@ -1,5 +1,5 @@
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
-import { CETUS_ROUTER_ORIGIN } from "@blast/core/modules/social/trades/cetus-route.ts";
+import { CETUS_ROUTER_ORIGIN } from "@blast/core/modules/social/trades/cetus-origin.ts";
 
 const PRIVY_AUTH_ORIGIN = "https://auth.privy.io";
 const PRIVY_API_ORIGIN = "https://api.privy.io";
