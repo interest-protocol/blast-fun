@@ -161,7 +161,7 @@ export function ProfileScreen({
   const closed = profile.private && !own;
   const tool = useProfileTool(own && !loading);
   return (
-    <ProfileBoard busy={loading} identity={<Identity preview={data.preview} onPreview={data.onPreview} tool={tool} loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
+    <ProfileBoard busy={loading} coverUrl={tool ? null : profile.cover_url} identity={<Identity preview={data.preview} onPreview={data.onPreview} tool={tool} loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
       {!loading && !tool && !closed ? <ProfileCrewCard key={profile.callsign} callsign={profile.callsign} own={own} /> : null}
       {tool ? <ProfileTools tool={tool} nowMs={nowMs} /> : null}
       {closed ? (

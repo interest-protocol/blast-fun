@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://blast-v2.invalid/social/contracts/profile-edit-request.schema.json",
   "title": "Social profile edit request",
-  "description": "PUT /api/social/me/profile: display_name, bio (empty clears it), picture, and callsign (new social accounts only). Callsigns are unique across current and previous social identities, Mission Control and reserved names.",
+  "description": "PUT /api/social/me/profile: display_name, bio (empty clears it), picture, cover (none clears it), and callsign (new social accounts only). Callsigns are unique across current and previous social identities, Mission Control and reserved names.",
   "type": "object",
   "properties": {
     "display_name": {
@@ -31,6 +31,10 @@
           "const": ""
         }
       ]
+    },
+    "cover": {
+      "type": "string",
+      "const": "none"
     }
   },
   "additionalProperties": false

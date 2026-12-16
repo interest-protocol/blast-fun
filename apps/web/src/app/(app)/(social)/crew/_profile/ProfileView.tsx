@@ -35,10 +35,10 @@ const noToken = async () => null;
 function useEditedProfile(profile: ProfileScreenProfile, own: boolean): {
   confirmed: ProfileScreenProfile;
   shown: ProfileScreenProfile;
-  setEdited: (edited: Pick<SocialProfileEdit, "display_name" | "avatar_url" | "bio">) => void;
+  setEdited: (edited: Pick<SocialProfileEdit, "display_name" | "avatar_url" | "bio" | "cover_url">) => void;
   setPreview: (preview: ProfilePreview | null) => void;
 } {
-  const [edited, setEdited] = useState<Pick<SocialProfileEdit, "display_name" | "avatar_url" | "bio"> | null>(null);
+  const [edited, setEdited] = useState<Pick<SocialProfileEdit, "display_name" | "avatar_url" | "bio" | "cover_url"> | null>(null);
   const [preview, setPreview] = useState<ProfilePreview | null>(null);
   const confirmed = edited && own ? { ...profile, ...edited } : profile;
   const shown = preview && own ? { ...confirmed, ...preview } : confirmed;
@@ -126,7 +126,7 @@ export function ProfileView({
               onPreview={setPreview}
               onReopen={() => setEditing(true)}
               onSaved={(edit) => {
-                setEdited({ display_name: edit.display_name, avatar_url: edit.avatar_url, bio: edit.bio });
+                setEdited({ display_name: edit.display_name, avatar_url: edit.avatar_url, bio: edit.bio, cover_url: edit.cover_url });
                 const callsignChanged = edit.callsign && edit.callsign !== profile.callsign;
                 // Refresh the shell only for details carried by `me`.
                 if (callsignChanged || edit.display_name !== confirmed.display_name || edit.avatar_url !== confirmed.avatar_url) {

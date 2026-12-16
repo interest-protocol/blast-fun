@@ -41,6 +41,14 @@ export function withProfileBio(path: string): string {
   return path + `?${PROFILE_BIO_QUERY}=1`;
 }
 
+export function withProfileDetails(path: string): string {
+  return withProfileBio(path) + "&include_cover=1";
+}
+
+export function profileCoverRequested(request: Request): boolean {
+  return new URL(request.url).searchParams.get("include_cover") === "1";
+}
+
 export function profileBioRequested(request: Request): boolean {
   return new URL(request.url).searchParams.get(PROFILE_BIO_QUERY) === "1";
 }
@@ -56,6 +64,7 @@ export function normalizeProfileBio(value: string): string {
 export const socialProfileSchema = z.strictObject({
   callsign: socialCallsignSchema,
   display_name: nullableProfileText,
+  cover_url: nullableProfileText.optional().meta({ description: "Public cover when requested with ?include_cover=1. Null means no cover." }),
   bio: profileBioSchema.optional().meta({ description: "Present when set and requested with ?include_bio=1." }),
   avatar_url: nullableProfileText,
   x_handle: nullableProfileText,

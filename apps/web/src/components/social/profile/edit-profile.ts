@@ -1,6 +1,6 @@
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS } from "@blast/core/web/contracts/accounts.ts";
-import { PROFILE_PICTURE_TYPES } from "@blast/core/web/contracts/profile-page.ts";
+import { PROFILE_COVER_HEIGHT, PROFILE_COVER_WIDTH, PROFILE_PICTURE_TYPES } from "@blast/core/web/contracts/profile-page.ts";
 
 import type { ApiResult } from "#web/components/social/social-api.ts";
 
@@ -68,11 +68,11 @@ export type PreparedPicture = Readonly<{ ok: true; blob: Blob }> | Readonly<{ ok
 const SIDE = 512;
 
 /**
- * Makes an upload of a chosen file: the centre square, 512 pixels, as WebP
+ * Makes an upload of a chosen file: a centred square or wide crop, as WebP
  * (JPEG where the browser cannot encode WebP), so a phone photo of many
  * megabytes becomes a small file. The server decodes and re-encodes it again.
  */
-export async function preparePicture(file: File, maxBytes: number): Promise<PreparedPicture> {
+export async function preparePicture(file: File, maxBytes: number, kind: "picture" | "cover" = "picture"): Promise<PreparedPicture> {
   if (!(PROFILE_PICTURE_TYPES as readonly string[]).includes(file.type)) return { ok: false, message: "Use a PNG, JPEG or WebP image." };
   let bitmap: ImageBitmap;
   try {
@@ -84,15 +84,19 @@ export async function preparePicture(file: File, maxBytes: number): Promise<Prep
     bitmap.close();
     return { ok: false, message: "Use an image of at least 64 pixels on each side." };
   }
-  const side = Math.min(bitmap.width, bitmap.height);
+  const cover = kind === "cover";
+  const ratio = cover ? PROFILE_COVER_WIDTH / PROFILE_COVER_HEIGHT : 1;
+  const width = Math.min(bitmap.width, bitmap.height * ratio);
+  const height = width / ratio;
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = Math.min(SIDE, side);
+  canvas.width = cover ? PROFILE_COVER_WIDTH : Math.min(SIDE, width);
+  canvas.height = cover ? PROFILE_COVER_HEIGHT : canvas.width;
   const context = canvas.getContext("2d");
   if (!context) {
     bitmap.close();
     return { ok: false, message: "This image could not be read. Try another one." };
   }
-  context.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, (bitmap.width - width) / 2, (bitmap.height - height) / 2, width, height, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   const encode = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9));
   let blob = await encode("image/webp");

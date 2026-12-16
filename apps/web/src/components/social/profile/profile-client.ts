@@ -2,6 +2,7 @@ import { socialMePresalesSchema } from "@blast/core/web/contracts/me-presales.ts
 import {
   SOCIAL_ME_PRESALES_PATH,
   SOCIAL_PROFILE_EDIT_PATH,
+  SOCIAL_PROFILE_COVER_PATH,
   SOCIAL_PROFILE_PICTURE_PATH,
   socialProfileCallsSchema,
   socialProfileEditSchema,
@@ -15,7 +16,7 @@ import {
   type SocialProfileMutuals,
 } from "@blast/core/web/contracts/profile-page.ts";
 import { socialPortfolioSchema, socialPublicPortfolioPath, type SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
-import { socialProfilePath, socialProfileSchema, type SocialProfile, withProfileBio } from "@blast/core/web/contracts/profiles.ts";
+import { socialProfilePath, socialProfileSchema, type SocialProfile, withProfileDetails } from "@blast/core/web/contracts/profiles.ts";
 
 import { callSocialApi, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
 
@@ -39,7 +40,7 @@ async function publicRead<Body>(path: string, accept: SocialResponseBody<Body>, 
 
 /** Refresh public visibility on entry, including after a privacy settings change. */
 export function fetchPreviewProfile(callsign: string, signal: AbortSignal): Promise<PublicReadResult<SocialProfile>> {
-  return publicRead(withProfileBio(socialProfilePath(callsign)), socialProfileSchema, signal);
+  return publicRead(withProfileDetails(socialProfilePath(callsign)), socialProfileSchema, signal);
 }
 
 /** `GET /api/social/profiles/{callsign}/calls` (public). */
@@ -68,15 +69,19 @@ export function fetchMePresales(options: SocialApiOptions, positionsOnly = false
 
 /** `GET /api/social/me/profile`: what the edit sheet shows. */
 export function fetchProfileEdit(options: SocialApiOptions): Promise<ApiResult<SocialProfileEdit>> {
-  return callSocialApi(options, withProfileBio(SOCIAL_PROFILE_EDIT_PATH), { method: "GET" }, socialProfileEditSchema);
+  return callSocialApi(options, withProfileDetails(SOCIAL_PROFILE_EDIT_PATH), { method: "GET" }, socialProfileEditSchema);
 }
 
 /** `PUT /api/social/me/profile`. */
 export function saveProfileEdit(options: SocialApiOptions, change: SocialProfileEditRequest): Promise<ApiResult<SocialProfileEdit>> {
-  return callSocialApi(options, withProfileBio(SOCIAL_PROFILE_EDIT_PATH), { method: "PUT", body: change }, socialProfileEditSchema);
+  return callSocialApi(options, withProfileDetails(SOCIAL_PROFILE_EDIT_PATH), { method: "PUT", body: change }, socialProfileEditSchema);
 }
 
 /** `PUT /api/social/me/profile/picture` with the prepared image. */
 export function uploadProfilePicture(options: SocialApiOptions, image: Blob): Promise<ApiResult<SocialProfileEdit>> {
-  return callSocialApi(options, withProfileBio(SOCIAL_PROFILE_PICTURE_PATH), { method: "PUT", raw: image }, socialProfileEditSchema);
+  return callSocialApi(options, withProfileDetails(SOCIAL_PROFILE_PICTURE_PATH), { method: "PUT", raw: image }, socialProfileEditSchema);
+}
+
+export function uploadProfileCover(options: SocialApiOptions, image: Blob): Promise<ApiResult<SocialProfileEdit>> {
+  return callSocialApi(options, withProfileDetails(SOCIAL_PROFILE_COVER_PATH), { method: "PUT", raw: image }, socialProfileEditSchema);
 }

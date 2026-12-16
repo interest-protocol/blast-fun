@@ -18,10 +18,11 @@ import { CallsignField } from "../onboarding/CallsignField";
 import { useCallsignInput } from "../onboarding/use-callsign-input";
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
+import { ProfileCoverEditor } from "#web/components/blast-ui/blocks/profile/ProfileCover.tsx";
 import { UploadIcon } from "./ProfileIcons";
 import { Avatar } from "./parts";
 import { editRefusalMessage, nameCheck, preparePicture, type PictureChange } from "./edit-profile";
-import { saveProfileEdit, uploadProfilePicture } from "./profile-client";
+import { saveProfileEdit, uploadProfileCover, uploadProfilePicture } from "./profile-client";
 
 /** A small image as a `data:` URL, or null when it cannot be read. */
 function dataUrlOf(blob: Blob): Promise<string | null> {
@@ -36,8 +37,9 @@ function dataUrlOf(blob: Blob): Promise<string | null> {
 /** The details a save shows on the page before the server answers. */
 export type ProfilePreview = Pick<SocialProfileEdit, "display_name" | "bio" | "avatar_url">;
 
-export type ProfileEditDraft = Readonly<{ name: string | null; picture: PictureChange; callsign?: string; bio?: string }>;
-type ProfileEditSaveResult = string | Readonly<{ message: string; saved: SocialProfileEdit }> | null;
+type CoverChange = Extract<PictureChange, { kind: "upload" | "none" }>;
+export type ProfileEditDraft = Readonly<{ name: string | null; picture: PictureChange; cover?: CoverChange; callsign?: string; bio?: string }>;
+type ProfileEditSaveResult = string | Readonly<{ message: string; saved: SocialProfileEdit; failed: "photo" | "cover" }> | null;
 const noToken = async () => null;
 
 /**
@@ -121,6 +123,12 @@ function useEditSheetViewControls({
   const [seen, setSeen] = useState(initial);
   const [acknowledged, setAcknowledged] = useState(initial);
   const [picture, setPicture] = useState<PictureChange>({ kind: "keep" });
+  const [cover, setCover] = useState<CoverChange>();
+  const [preparing, setPreparing] = useState(false);
+  const selection = useRef(0);
+  useEffect(() => {
+    return () => { selection.current++; };
+  }, [initial, open]);
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   /** Set while a save that closed the sheet at once settles: the close keeps the draft for a refusal. */
@@ -134,6 +142,8 @@ function useEditSheetViewControls({
     setAcknowledged(initial);
     setTextDraft(profileTextDraft(initial));
     setPicture({ kind: "keep" });
+    setCover(undefined);
+    setPreparing(false);
     setMessage(null);
   }
 
@@ -144,18 +154,21 @@ function useEditSheetViewControls({
   const bioLength = [...bio].length;
   const badBio = bioLength > PROFILE_BIO_MAX;
   const bioChanged = normalizeProfileBio(bio) !== (edit?.bio ?? "");
-  const changed = nameChanged || picture.kind !== "keep" || callsignChanged || bioChanged;
+  const changed = cover !== undefined || nameChanged || picture.kind !== "keep" || callsignChanged || bioChanged;
   const { preview, canUpload, canUseSource, canRemove } = pictureView(edit, picture, avatarUrl);
   const bad = ready && check.state === "bad";
-  const canSave = ready && changed && !bad && !badBio && callsignReady && !saving;
+  const canSave = ready && changed && !bad && !badBio && callsignReady && !saving && !preparing;
 
   function resetDraft() {
     if (keepDraft.current) {
       keepDraft.current = false;
       return;
     }
+    selection.current++;
     setTextDraft(profileTextDraft(edit));
     setPicture({ kind: "keep" });
+    setCover(undefined);
+    setPreparing(false);
     setMessage(null);
     callsignInput.onChange(edit?.callsign ?? callsign);
   }
@@ -164,23 +177,30 @@ function useEditSheetViewControls({
     setTextDraft((draft) => ({ ...draft, [field]: value }));
   }
 
-  async function choose(input: HTMLInputElement) {
+  async function choose(input: HTMLInputElement, kind: "picture" | "cover" = "picture") {
     const chosen = input.files?.[0];
     input.value = "";
     if (!chosen) return;
+    const id = ++selection.current;
+    setPreparing(true);
     setMessage(null);
-    const prepared = await preparePicture(chosen, PROFILE_PICTURE_MAX_BYTES);
-    if (!prepared.ok) {
-      setMessage(diagnosticMessage(prepared.message, { code: "invalid_request" }));
-      return;
+    try {
+      const prepared = await preparePicture(chosen, PROFILE_PICTURE_MAX_BYTES, kind);
+      if (id !== selection.current) return;
+      if (!prepared.ok) {
+        setMessage(diagnosticMessage(prepared.message, { code: "invalid_request" }));
+        return;
+      }
+      const preview = await dataUrlOf(prepared.blob);
+      if (id !== selection.current) return;
+      if (!preview) throw new Error("Unreadable image");
+      const stage = kind === "cover" ? setCover : setPicture;
+      stage({ kind: "upload", blob: prepared.blob, preview });
+    } catch {
+      if (id === selection.current) setMessage(diagnosticMessage("This image could not be read. Try another one.", { code: "invalid_request" }));
+    } finally {
+      if (id === selection.current) setPreparing(false);
     }
-    // The preview is the prepared image as a data URL (the gate's `readAsDataURL`), which the avatar draws; an object URL it would not.
-    const preview = await dataUrlOf(prepared.blob);
-    if (preview === null) {
-      setMessage(diagnosticMessage("This image could not be read. Try another one.", { code: "invalid_request" }));
-      return;
-    }
-    setPicture({ kind: "upload", blob: prepared.blob, preview });
   }
 
   async function save() {
@@ -188,7 +208,7 @@ function useEditSheetViewControls({
     setSaving(true);
     setMessage(null);
     // Name, bio and photo choices show on the page at once; a new callsign or upload waits for the server.
-    const instant = !callsignChanged && picture.kind !== "upload" && onReopen !== undefined;
+    const instant = !cover && !callsignChanged && picture.kind !== "upload" && onReopen !== undefined;
     if (instant) {
       keepDraft.current = true;
       onClose();
@@ -197,6 +217,7 @@ function useEditSheetViewControls({
       const error = await onSave({
         name: nameChanged ? name : null,
         picture,
+        ...(cover ? { cover } : {}),
         ...(callsignChanged ? { callsign: callsignInput.value } : {}),
         ...(bioChanged ? { bio } : {}),
       });
@@ -206,6 +227,8 @@ function useEditSheetViewControls({
         else {
           // Advance the saved comparison without discarding the entered text or staged photo.
           setAcknowledged(error.saved);
+          if (error.failed === "cover") setPicture({ kind: "keep" });
+          if (cover?.kind === "none") setCover(undefined);
           setMessage(error.message);
         }
         return;
@@ -222,7 +245,17 @@ function useEditSheetViewControls({
   }
 
   // The avatar is a label around the file field (the gate's `label.ep-av`): a press opens the picker, and so do Enter and Space.
-  const picking = !ready || saving;
+  const picking = !ready || saving || preparing;
+  const coverEditor = edit?.cover_url !== undefined && (canUpload || edit.cover_url) ? {
+    url: cover?.kind === "upload" ? cover.preview : cover ? null : edit.cover_url,
+    canUpload,
+    disabled: picking,
+    choose: (input: HTMLInputElement) => void choose(input, "cover"),
+    remove: () => {
+      setMessage(null);
+      setCover(edit.cover_url ? { kind: "none" } : undefined);
+    },
+  } : null;
   const openPicker = (event: KeyboardEvent<HTMLLabelElement>) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
@@ -230,11 +263,11 @@ function useEditSheetViewControls({
   };
 
   const nameMessage = ready ? check.message : "";
-  return { open, callsign, loadError, onClose, resetDraft, name, bio, setProfileText, bioLength, badBio, setPicture, message, saving, nameInput, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, openPicker, callsignInput, nameMessage, callsignEditable: edit?.callsign_editable === true };
+  return { open, callsign, loadError, onClose, resetDraft, name, bio, setProfileText, bioLength, badBio, setPicture, message, saving, nameInput, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, callsignEditable: edit?.callsign_editable === true };
 }
 
 export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>[0]) {
-  const { open, callsign, loadError, onClose, resetDraft, name, bio, setProfileText, bioLength, badBio, setPicture, message, saving, nameInput, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, openPicker, callsignInput, callsignEditable, nameMessage } = useEditSheetViewControls(props);
+  const { open, callsign, loadError, onClose, resetDraft, name, bio, setProfileText, bioLength, badBio, setPicture, message, saving, nameInput, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, callsignEditable, nameMessage } = useEditSheetViewControls(props);
   return (
     <Sheet className={styles.epSheet} initialFocus={() => nameInput.current} labelledBy="edit-profile-title" onClosed={resetDraft} onRequestClose={onClose} open={open}>
       <SheetClose onClick={onClose} />
@@ -244,7 +277,8 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
           {loadError}
         </p>
       ) : null}
-      <ProfilePictureEditor canUpload={canUpload} callsign={callsign} preview={preview} openPicker={openPicker} picking={picking} choose={choose} ready={ready} canUseSource={canUseSource} canRemove={canRemove} saving={saving} setPicture={setPicture} />
+      <ProfilePictureEditor canUpload={canUpload} callsign={callsign} preview={preview} openPicker={openPicker} picking={picking} choose={choose} ready={ready} canUseSource={canUseSource} canRemove={canRemove} saving={picking} setPicture={setPicture} />
+      {coverEditor ? <ProfileCoverEditor {...coverEditor} /> : null}
       <div className={styles.field}>
         <label htmlFor="edit-profile-name">Display name</label>
         <FieldInput
@@ -352,20 +386,20 @@ export function EditProfileSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  function failedPhotoSave(result: Exclude<ApiResult<SocialProfileEdit>, { status: "ok" }>, latest: SocialProfileEdit | null): ProfileEditSaveResult {
+  function failedImageSave(result: Exclude<ApiResult<SocialProfileEdit>, { status: "ok" }>, latest: SocialProfileEdit | null, failed: "photo" | "cover"): ProfileEditSaveResult {
     if (latest === edit || !latest) return result.status === "error"
-      ? diagnosticMessage("Your photo update could not be confirmed. Check your profile before trying again.", result)
+      ? diagnosticMessage(`Your ${failed} update could not be confirmed. Check your profile before trying again.`, result)
       : editRefusalMessage(result);
     queries.setQueryData(queryKeys.me.profileEdit(), latest);
     onSaved(latest);
     // Advance acknowledged details independently from the opening snapshot, which resets drafts.
-    return { saved: latest, message: diagnosticMessage(result.status === "error"
-      ? "Your profile details were saved, but your photo update could not be confirmed. Check your profile before trying again."
-      : "Your profile details were saved, but your photo was not saved. Try again or choose another photo.", result) };
+    return { saved: latest, failed, message: diagnosticMessage(result.status === "error"
+      ? `Your profile details were saved, but your ${failed} update could not be confirmed. Check your profile before trying again.`
+      : `Your profile details were saved, but your ${failed} was not saved. Try again or choose another ${failed}.`, result) };
   }
 
   async function save(draft: ProfileEditDraft): Promise<ProfileEditSaveResult> {
-    const instant = onPreview !== undefined && onReopen !== undefined && draft.callsign === undefined && draft.picture.kind !== "upload";
+    const instant = !draft.cover && onPreview !== undefined && onReopen !== undefined && draft.callsign === undefined && draft.picture.kind !== "upload";
     if (instant && edit) {
       onPreview({
         display_name: draft.name !== null ? draft.name.trim() || null : edit.display_name,
@@ -384,6 +418,7 @@ export function EditProfileSheet({
       ...(draft.callsign !== undefined ? { callsign: draft.callsign } : {}),
       ...(draft.name !== null ? { display_name: draft.name } : {}),
       ...(draft.bio !== undefined ? { bio: draft.bio } : {}),
+      ...(draft.cover?.kind === "none" ? { cover: "none" } : {}),
       ...(draft.picture.kind === "source" || draft.picture.kind === "none" ? { picture: draft.picture.kind } : {}),
     };
     if (Object.keys(change).length > 0) {
@@ -395,7 +430,12 @@ export function EditProfileSheet({
     // Refuse invalid profile details before committing a replacement photo.
     if (draft.picture.kind === "upload") {
       const uploaded = await uploadProfilePicture(api, draft.picture.blob);
-      if (uploaded.status !== "ok") return failedPhotoSave(uploaded, latest);
+      if (uploaded.status !== "ok") return failedImageSave(uploaded, latest, "photo");
+      latest = uploaded.body;
+    }
+    if (draft.cover?.kind === "upload") {
+      const uploaded = await uploadProfileCover(api, draft.cover.blob);
+      if (uploaded.status !== "ok") return failedImageSave(uploaded, latest, "cover");
       latest = uploaded.body;
     }
     if (latest) {

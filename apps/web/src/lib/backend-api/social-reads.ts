@@ -1,7 +1,7 @@
 import "server-only";
 import type { SocialItemResponse } from "@blast/core/modules/social/contracts/item-routes.ts";
 import type { SocialProfileCalls } from "@blast/core/modules/social/contracts/profile-page.ts";
-import { socialProfilePath, withProfileBio, type SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
+import { socialProfilePath, withProfileDetails, type SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
 import { socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { socialFeedPageSchema, type SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
@@ -22,7 +22,7 @@ export function readPostFromBackend(entryId: string): Promise<SocialItemResponse
 }
 
 export function readProfileFromBackend(callsign: string): Promise<SocialProfile | null> {
-  return socialRead(withProfileBio(socialProfilePath(callsign)));
+  return socialRead(withProfileDetails(socialProfilePath(callsign)));
 }
 
 export function readProfileCallsFromBackend(callsign: string): Promise<SocialProfileCalls | null> {
