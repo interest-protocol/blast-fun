@@ -10,6 +10,7 @@ for (const view of ["list", "grid"] as const) {
     const moon = home.row("MOON");
     await moon.waitFor();
     await home.live();
+    await waitForDesktopToolbar(page);
     assert.equal(await page.getByRole("button", { name: /^(Pause|Resume) ranking$/ }).count(), 0);
     await waitForDesktopToolbar(page);
     if (view === "grid") {
@@ -44,6 +45,7 @@ test("desktop grid: a taller first row cannot shift the card under the pointer",
   const { page } = home;
   await home.row("MOON").waitFor();
   await home.live();
+  await waitForDesktopToolbar(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("radio", { name: "Grid" }).click();
   const target = page.locator(".gc:visible").nth(5);
@@ -70,6 +72,7 @@ test("desktop: entering a moving row holds its current visual position", async (
   const moon = home.row("MOON");
   await moon.waitFor();
   await home.live();
+  await waitForDesktopToolbar(page);
   await page.mouse.move(700, 10);
   // Slow the real rank animation so the pointer reliably enters during it.
   await moon.evaluate(node => {

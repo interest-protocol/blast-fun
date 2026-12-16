@@ -5,6 +5,7 @@ import {
   APP_HOME_COLUMN_ROWS,
   APP_HOME_COLUMNS,
   compareBondingProgress,
+  compareNewProgress,
   type AppHome,
   type AppHomeColumn,
   type AppHomeCoin,
@@ -34,7 +35,6 @@ import {
 import { fdvOf, readSupplies, supplyOf } from "./fdv.ts";
 import { readHomeRecentVolumes } from "./dex-volume.ts";
 import { heatOf, isHot, readAppHomeHeat, type HeatCounts } from "./heat.ts";
-import { pageOf } from "./rank.ts";
 import { visibleKinds, type HomeBounds } from "./sql.ts";
 import { readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
 import { readProTraders } from "./pro-traders.ts";
@@ -88,7 +88,8 @@ export function appHomeColumns(
   const bondingTypes = new Set(bonding.map((candidate) => candidate.facts.coin_type));
   const fresh = early.filter((candidate) => !bondingTypes.has(candidate.facts.coin_type));
   return {
-    new: pageOf(filters.new ? fresh.filter(matches("new", bases.new)) : fresh, "newest", null, APP_HOME_COLUMN_ROWS).page,
+    new: (filters.new ? fresh.filter(matches("new", bases.new)) : fresh)
+      .sort(compareNewProgress).slice(0, APP_HOME_COLUMN_ROWS),
     graduating: (filters.graduating ? bonding.filter(matches("graduating", bases.graduating)) : bonding)
       .sort(compareBondingProgress).slice(0, APP_HOME_COLUMN_ROWS),
     graduated,

@@ -2608,7 +2608,7 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     assert.equal((await readAppHomeMadeFor({ replica, primary }, page)).size, 0);
   }));
 
-test("App Home: Bonding ranks by fill, New by launch date, and rows carry links and the latest trade", { skip }, () =>
+test("App Home: New and Bonding rank by fill, and rows carry links and the latest trade", { skip }, () =>
   withFixture(async ({ admin, appHome, discover, now }) => {
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
     // Targets of 8,000 USDC: over the dust line.
@@ -2630,7 +2630,7 @@ test("App Home: Bonding ranks by fill, New by launch date, and rows carry links 
       coinsByPercent.set(percent, await curve(`e${percent}`, `D${percent}`, percent, 2 * DAY, percent === 95 ? { description: 'Ninety-five || {"website":"https://d95.example/","twitter":"https://x.com/d95"}' } : {}));
     }
     await curve("e01", "READY", 1, 3 * DAY, { lifecycle: "migration_ready" });
-    const old = await curve("e04", "OLD1", 1, 30 * DAY);
+    const old = await curve("e04", "OLD48", 48, 30 * DAY);
     // D90's creator published its launch draft with links: read on the primary, the replica role cannot.
     await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, coin_type, published_launch_id, published_at)
       VALUES (gen_random_uuid(), $1, 1, '{"site":"","x_handle":"d90team","telegram":"d90chat"}', $2, $3, now())`, [A.maya, coinsByPercent.get(90), hex("e900")]);
@@ -2694,7 +2694,7 @@ test("App Home: Bonding ranks by fill, New by launch date, and rows carry links 
     const full = ["READY", ...dormant.map((percent) => `D${percent}`), "T50"];
     assert.deepEqual(symbolsOf("graduating").slice(0, full.length), full);
     assert.deepEqual(page.columns.graduating.slice(0, full.length).map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), 5_000]);
-    assert.deepEqual(symbolsOf("new"), Array.from({ length: APP_HOME_COLUMN_ROWS }, (_, i) => `LOW${i}`));
+    assert.deepEqual(symbolsOf("new"), ["OLD48", ...Array.from({ length: APP_HOME_COLUMN_ROWS - 1 }, (_, i) => `LOW${i}`)]);
     assert.deepEqual(symbolsOf("graduating"), full, "below 50% stays out of Bonding even with space left");
     const types = Object.values(page.columns).flat().map((coin) => coin.coin_type);
     assert.equal(new Set(types).size, types.length);
@@ -2713,7 +2713,7 @@ test("App Home: Bonding ranks by fill, New by launch date, and rows carry links 
     assert.equal(row("D99").last_trade_ms, now - 3 * HOUR, "the coin's latest trade, not the window's");
     assert.equal(row("D90").last_trade_ms, null);
     assert.equal(row("T50").last_trade_ms, now - MINUTE);
-    assert.equal(page.columns.new[0]?.last_trade_ms, now - 10 * MINUTE);
+    assert.equal(page.columns.new[1]?.last_trade_ms, now - 10 * MINUTE);
     // Every window reads; a window off the list is refused.
     assert.ok(Object.values(page.columns).flat().every((coin) => coin.activity.window === "1h"), "each row's activity is the page's window");
     for (const window of ["5m", "6h", "24h"]) {
@@ -2725,7 +2725,7 @@ test("App Home: Bonding ranks by fill, New by launch date, and rows carry links 
     assert.deepEqual(filtered.columns.new.map((coin) => coin.symbol), ["LOW104"], "server can find a match past New's original 100 candidates");
     assert.deepEqual(filtered.columns.graduating.map((coin) => coin.symbol), ["T50"]);
     const older = await ok<AppHome>(await appHome("?window=24h&new_min_holders=249"), "app-home");
-    assert.deepEqual(older.columns.new.map((coin) => coin.symbol), ["LOW104", "OLD1"], "a month-old 1% coin ranks below newer launches");
+    assert.deepEqual(older.columns.new.map((coin) => coin.symbol), ["OLD48", "LOW104"], "a month-old 48% curve leads even after filtering");
     const excluded = await ok<AppHome>(await appHome("?window=24h&new_min_holders=251&graduating_min_holders=42&graduating_progress_bps=4000"), "app-home");
     assert.deepEqual(excluded.columns.new, [], "a different filter key gets a different result");
     assert.deepEqual(excluded.columns.graduating, [], "the uncommitted count of 42 cannot match");

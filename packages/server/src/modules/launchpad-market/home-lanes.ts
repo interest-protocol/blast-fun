@@ -4,7 +4,7 @@ import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import { coinStatsFrameSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, compareBondingProgress, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, compareBondingProgress, compareNewProgress, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneVariants,
   HOME_ROLLING_WINDOWS, homeLaneBucketsOf, homeLaneLaunchOf, homeLaneRollAt, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLanesStateKey, homeLaneStatOf, homeLaneTradeCounts,
@@ -137,6 +137,8 @@ type Lane = {
   /** Coin key (normalized type) to id. */
   ids: Map<string, number>;
   next: number;
+  /** Per-window publisher ids, including rows temporarily displaced by a launch. */
+  indexed: HomeLaneOrder;
   order: HomeLaneOrder;
   seq: number;
   loaded: boolean;
@@ -180,13 +182,14 @@ const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, st
 // Everything but the id and the numbers (JSON drops the undefined keys).
 const identity = (coin: HomeLaneCoin) => JSON.stringify({ ...coin, s: undefined, i: undefined });
 const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((window) => a[window].join() === b[window].join());
-/** Live hints re-rank the publisher's Bonding membership after a trade. */
-function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>) {
+/** Use the latest fill before taking the visible rows, including launches ahead of the read. */
+function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>, fresh: boolean) {
+  const compare = fresh ? compareNewProgress : compareBondingProgress;
   const position = (id: number) => {
     const coin = coins.get(id)!;
-    return { coinType: coin.coin, progressBps: coin.s.p };
+    return { coinType: coin.coin, progressBps: coin.s.p, launchedMs: coin.born };
   };
-  return (a: number, b: number) => compareBondingProgress(position(a), position(b));
+  return (a: number, b: number) => compare(position(a), position(b));
 }
 
 const isRolling = (window: string) => (HOME_ROLLING_WINDOWS as readonly string[]).includes(window);
@@ -243,8 +246,6 @@ export class HomeLanes {
   /** `windows` and `health` blocks the schema dropped since the last log line, logged at most once a minute. */
   #droppedBlocks = { windows: 0, health: 0 };
   #droppedLoggedAt = 0;
-  /** Graduating's numbers or coins changed since it was last ranked. */
-  #rankGraduating = false;
   /** The soonest `rollAt` of any lane's coin (`Lane.rolls`): until then a flush rolls nothing. */
   #rollAt = Number.POSITIVE_INFINITY;
 
@@ -252,7 +253,7 @@ export class HomeLanes {
     this.#onPools = onPools;
     this.#flushMs = flushMs;
     const lane = (): Lane => ({
-      coins: new Map(), ids: new Map(), next: 0, order: NO_ORDER, seq: 0, loaded: false, whole: false,
+      coins: new Map(), ids: new Map(), next: 0, indexed: NO_ORDER, order: NO_ORDER, seq: 0, loaded: false, whole: false,
       added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, launched: new Map(), newestBorn: 0, listeners: new Map(),
       rolls: new Map(), readOwned: new Map(),
     });
@@ -287,6 +288,11 @@ export class HomeLanes {
     }
     const graduated = this.#lanes.graduated;
     for (let rank = 0; rank < APP_HOME_COLUMN_ROWS; rank++) for (const window of POOL_WINDOWS) add(graduated, window, rank);
+    // A launch may briefly displace an indexed New row. Keep its updates within the spare pool budget.
+    for (const coin of this.#lanes.new.coins.values()) {
+      if (pools.size >= HOME_LANE_MAX_POOLS) break;
+      if (coin.pool) pools.add(coin.pool);
+    }
     return [...pools];
   }
 
@@ -323,8 +329,6 @@ export class HomeLanes {
 
   /** The API's lanes: coins keep their ids; new ones are added, gone ones dropped, numbers merged. */
   apply(snapshot: HomeLanesSnapshot): void {
-    const graduating = this.#lanes.graduating;
-    const { order, orderChanged } = graduating;
     // A curve can move between lanes without a new subscription. Keep only the prior
     // membership's counts, and carry them across a read only for the same live curve.
     const curves = new Map<string, HomeLaneCoin>();
@@ -334,10 +338,6 @@ export class HomeLanes {
       if (coin.s.nt > (curves.get(key)?.s.nt ?? -1)) curves.set(key, coin);
     }
     for (const name of APP_HOME_COLUMNS) this.#applyLane(this.#lanes[name], snapshot.lanes[name], snapshot.clock_ms, curves);
-    // The read ranked with its own numbers; streamed ones may be newer. Ranked now, so a tab joining
-    // before the flush and the next delta both carry the live order, and an order tabs have is not resent.
-    this.#rank(graduating);
-    if (sameOrder(graduating.order, order)) Object.assign(graduating, { order, orderChanged });
     this.#syncPools();
     const early = this.#earlyLaunches;
     this.#earlyLaunches = undefined;
@@ -494,7 +494,7 @@ export class HomeLanes {
       this.#earlyLaunches = { rows, atMs };
       return;
     }
-    const fresh: number[] = [];
+    let added = false;
     for (const row of rows.toSorted((a, b) => a.createdAtMs - b.createdAtMs)) {
       const key = keyOf(row.coinType);
       if (row.createdAtMs < lane.newestBorn || lane.ids.has(key) || this.#lanes.graduating.ids.has(key) || this.#lanes.graduated.ids.has(key)) continue;
@@ -508,15 +508,12 @@ export class HomeLanes {
       lane.launched.set(coin.i, row.createdAtMs);
       lane.added.add(coin.i);
       this.#bornAt(lane, row.createdAtMs, key);
-      fresh.unshift(coin.i);
+      added = true;
     }
-    if (!fresh.length) return;
-    const order = Object.fromEntries(HOME_WINDOWS.map((window) => [
-      window, [...fresh, ...lane.order[window]].slice(0, APP_HOME_COLUMN_ROWS),
-    ])) as Record<HomeWindow, number[]>;
-    this.#setOrder(lane, order);
+    if (!added) return;
+    this.#rank(lane);
     // A launch pushed out of every window's top 20 leaves, so New stays bounded while the API's read is late.
-    const ordered = new Set(HOME_WINDOWS.flatMap((window) => order[window]));
+    const ordered = new Set(HOME_WINDOWS.flatMap((window) => lane.order[window]));
     for (const [key, id] of lane.ids) {
       if (!lane.launched.has(id) || ordered.has(id)) continue;
       lane.ids.delete(key);
@@ -528,7 +525,7 @@ export class HomeLanes {
   /** Sends each changed lane once. Public for tests; a timer runs it while any tab listens. */
   flush(): void {
     this.#roll(Date.now());
-    if (this.#rankGraduating) this.#rank(this.#lanes.graduating);
+    this.#rankChanges();
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
       if (!lane.listeners.size) {
@@ -575,12 +572,12 @@ export class HomeLanes {
     if (!lane.loaded) lane.whole = true;
     lane.loaded = true;
     const { ids, byIndex } = this.#merge(lane, membership, clockMs, curves);
-    const kept = this.#keepLaunches(lane, ids, clockMs);
+    this.#keepLaunches(lane, ids, clockMs);
     lane.ids = ids;
-    const order = Object.fromEntries(HOME_WINDOWS.map((window) => [
-      window, [...kept, ...membership.order[window].map((index) => byIndex[index]!)].slice(0, APP_HOME_COLUMN_ROWS),
+    lane.indexed = Object.fromEntries(HOME_WINDOWS.map((window) => [
+      window, membership.order[window].map((index) => byIndex[index]!),
     ])) as Record<HomeWindow, number[]>;
-    this.#setOrder(lane, order);
+    this.#rank(lane);
     for (const [key, id] of lane.ids) this.#bornAt(lane, lane.coins.get(id)?.born ?? 0, key);
   }
 
@@ -622,20 +619,17 @@ export class HomeLanes {
     return { ids, byIndex };
   }
 
-  /** A launch the API's read predates stays (newest first) until a read after it leaves it out; other missing coins drop. */
-  #keepLaunches(lane: Lane, ids: Map<string, number>, clockMs: number): number[] {
-    const kept: number[] = [];
+  /** A launch the API's read predates stays eligible until a read after it leaves it out; other missing coins drop. */
+  #keepLaunches(lane: Lane, ids: Map<string, number>, clockMs: number): void {
     for (const [key, id] of lane.ids) {
       if (ids.has(key)) continue;
       const born = lane.launched.get(id);
       if (born !== undefined && born > clockMs) {
         ids.set(key, id);
-        kept.push(id);
       } else {
         this.#drop(lane, id);
       }
     }
-    return kept.sort((a, b) => (lane.coins.get(b)?.born ?? 0) - (lane.coins.get(a)?.born ?? 0));
   }
 
   #snapshot(name: AppHomeColumn, lane: Lane): HomeLaneFrames {
@@ -651,20 +645,23 @@ export class HomeLanes {
     lane.coins.set(coin.i, { ...coin, s: next });
     if (shown(next) === shown(coin.s)) return;
     lane.changed.add(coin.i);
-    if (lane === this.#lanes.graduating) this.#rankGraduating = true;
   }
 
-  /** Re-sorts each of the lane's windows by its newest numbers; a move goes out as an `order` delta. */
+  #rankChanges(): void {
+    for (const lane of [this.#lanes.new, this.#lanes.graduating]) {
+      if (lane.changed.size) this.#rank(lane);
+    }
+    if (this.#lanes.new.orderChanged && this.#lanes.new.launched.size) this.#syncPools();
+  }
+
+  /** Graduated keeps the publisher's order. Both curve lanes can have newer streamed progress. */
   #rank(lane: Lane): void {
-    this.#rankGraduating = false;
-    const order = progressOrder(lane.coins);
-    const ranked = Object.fromEntries(HOME_WINDOWS.map((window) => [
-      window, lane.order[window].filter((id) => lane.coins.has(id)).toSorted(order),
-    ])) as Record<HomeWindow, number[]>;
-    this.#setOrder(lane, ranked);
-  }
-
-  #setOrder(lane: Lane, order: HomeLaneOrder): void {
+    const compare = lane === this.#lanes.graduated ? undefined : progressOrder(lane.coins, lane === this.#lanes.new);
+    const order = Object.fromEntries(HOME_WINDOWS.map((window) => {
+      const ids = [...lane.indexed[window], ...lane.launched.keys()];
+      if (compare) ids.sort(compare);
+      return [window, ids.slice(0, APP_HOME_COLUMN_ROWS)];
+    })) as Record<HomeWindow, number[]>;
     if (sameOrder(order, lane.order)) return;
     lane.order = order;
     lane.orderChanged = true;

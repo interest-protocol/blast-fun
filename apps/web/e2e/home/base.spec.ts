@@ -740,6 +740,7 @@ for (const frame of FRAMES) {
     const moon = home.row("MOON");
     await moon.waitFor();
     await home.live();
+    if (frame === "desktop") await waitForDesktopToolbar(home.page);
     const original = await moon.elementHandle();
     assert.ok(original);
     const moving = waitForRowSlide(home.page, original);
@@ -1272,6 +1273,12 @@ test("phone: the lane pill switches New, Bonding and Graduated", async (t) => {
   }
 });
 
+async function above(home: Home, a: string, b: string) {
+  const first = await home.row(a).boundingBox();
+  const second = await home.row(b).boundingBox();
+  return first !== null && second !== null && first.y < second.y;
+}
+
 for (const frame of FRAMES) {
   test(`${frame}: one coin moves between New and Bonding without a duplicate`, async (t) => {
     const home = await openHome(t, { frame, reducedMotion: true, autoTicker: false });
@@ -1296,22 +1303,27 @@ for (const frame of FRAMES) {
     await home.row("MOON").waitFor();
   });
 
+  test(`${frame}: New ranks by live progress, then by launch time`, async (t) => {
+    const home = await openHome(t, { frame, reducedMotion: true, autoTicker: false });
+    await home.live({ scope: "home:new" });
+    await eventually(() => above(home, "RAD", "MOON"), "older RAD at 32% leads MOON at 24%");
+    await stub.tick({ symbol: "MOON", capPct: 0, progress: 32 });
+    await eventually(() => above(home, "MOON", "RAD"), "newer MOON wins a tie");
+    await stub.tick({ symbol: "RAD", capPct: 0, progress: 48 });
+    await eventually(() => above(home, "RAD", "MOON"), "older RAD at 48% leads again");
+  });
+
   test(`${frame}: Bonding re-ranks as curve progress falls and rises`, async (t) => {
     const home = await openHome(t, { frame, reducedMotion: true });
     await showRow(home.page, frame, "SNOW");
     await home.row("SNOW").waitFor();
     await home.row("STONE").waitFor();
     await home.live({ scope: "home:graduating" });
-    const above = async (a: string, b: string) => {
-      const first = await home.row(a).boundingBox();
-      const second = await home.row(b).boundingBox();
-      return first !== null && second !== null && first.y < second.y;
-    };
-    assert.ok(await above("SNOW", "STONE"));
+    assert.ok(await above(home, "SNOW", "STONE"));
     await stub.tick({ symbol: "SNOW", capPct: 0, progress: 90 });
-    await eventually(() => above("STONE", "SNOW"), "Snowball falls below Stone Cut after a sell");
+    await eventually(() => above(home, "STONE", "SNOW"), "Snowball falls below Stone Cut after a sell");
     await stub.tick({ symbol: "SNOW", capPct: 0, progress: 99 });
-    await eventually(() => above("SNOW", "STONE"), "Snowball moves back above Stone Cut after a buy");
+    await eventually(() => above(home, "SNOW", "STONE"), "Snowball moves back above Stone Cut after a buy");
   });
 }
 
