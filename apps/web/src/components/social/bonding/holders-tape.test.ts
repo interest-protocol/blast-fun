@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { FIXTURE_ALPHA_THESES } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 import { mergeHolderPages } from "./holder-pages.ts";
-import { holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { holderTags, holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 const holderRows = (rows: readonly HomeHolderPosition[]) =>
@@ -227,4 +227,12 @@ test("a numeric column can appear independently and remains stable between reads
 test("sameColumns prevents redundant writes on each poll", () => {
   assert.equal(sameColumns({ entry: true, profit: true }, { entry: true, profit: true }), true);
   assert.equal(sameColumns({ entry: true, profit: true }, { entry: true, profit: false }), false);
+});
+
+test("only classified public wallets get tags, with one icon per signal", () => {
+  const tags = holderTags([{ wallet: null, smart: true }, { wallet: "a", smart: true }, { wallet: "b", smart: false }], [
+    { actor: "a", labels: ["whale", "sniper"] }, { actor: "a", labels: ["whale"] }, { actor: null, labels: ["sniper"] },
+    { actor: "c", labels: ["sniper"] }, { actor: "d" },
+  ]);
+  assert.deepEqual([...tags], [["a", new Set(["smart-money", "whale", "sniper"])], ["c", new Set(["sniper"])]]);
 });

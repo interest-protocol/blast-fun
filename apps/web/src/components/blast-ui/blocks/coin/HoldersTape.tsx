@@ -1,7 +1,9 @@
 "use client";
 
 import { IconButtonLink } from "../../kit/IconButton.tsx";
-import type { HolderThesis, MarketCapSupply } from "./holders-tape.ts";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
+import { WalletLabelIcon } from "#web/components/blast-ui/blocks/coin/WalletLabelIcon.tsx";
+import type { HolderTag, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
 import { InspectValue } from "../../InspectValue.tsx";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -26,8 +28,9 @@ import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.t
 import styles from "./bonding-coin.module.css";
 
 /** Holder balances and public wallet actions with one expandable published thesis per wallet. */
-export function HoldersTape({ holders, decimals, theses, supply, suiNames, emptyNote, observe, stale = false }: Readonly<{
+export function HoldersTape({ tags, holders, decimals, theses, supply, suiNames, emptyNote, observe, stale = false }: Readonly<{
   observe?: (node: HTMLElement | null) => void;
+  tags?: ReadonlyMap<string, ReadonlySet<HolderTag>>;
   decimals?: number;
   holders: readonly HomeHolderPosition[];
   supply?: MarketCapSupply | null;
@@ -81,7 +84,7 @@ export function HoldersTape({ holders, decimals, theses, supply, suiNames, empty
       {rows.map(row => {
         const thesis = row.address && !stale ? theses?.get(row.address) : undefined;
         const open = expanded === row.key;
-        return <HolderRowView key={row.key} row={row} columns={columns} hidden={amountsHidden} observe={observe}
+        return <HolderRowView key={row.key} row={row} tags={row.address && !stale ? tags?.get(row.address) : undefined} columns={columns} hidden={amountsHidden} observe={observe}
           decimals={decimals} balance={holders[row.rank - 1]!.balance} thesis={thesis} open={open}
           toggle={() => setExpanded(open ? null : row.key)} />;
       })}
@@ -93,11 +96,12 @@ function columnsAttribute({ entry, profit }: TapeColumns): string {
   return entry ? (profit ? "figures" : "entry") : (profit ? "profit" : "plain");
 }
 
-function HolderRowView({ row, columns, hidden, observe, balance, decimals, thesis, open, toggle }: Readonly<{
+function HolderRowView({ row, tags, columns, hidden, observe, balance, decimals, thesis, open, toggle }: Readonly<{
   balance: string; decimals?: number; observe?: (node: HTMLElement | null) => void; hidden: boolean;
-  row: HolderRow; columns: TapeColumns; thesis?: HolderThesis; open: boolean; toggle: () => void;
+  row: HolderRow; tags?: ReadonlySet<HolderTag>; columns: TapeColumns; thesis?: HolderThesis; open: boolean; toggle: () => void;
 }>) {
   const vested = useContext(VestedWallets);
+  const locked = !!row.address && vested.has(row.address);
   const label = "Holder " + row.rank + (thesis ? " thesis" : " details");
   return <tr data-ui-row="" data-has-thesis={!!thesis || undefined} ref={observe} data-stat={row.key} className={clsx(styles.holderGrid, styles.tapeRow)}>
     <td className={clsx(styles.cRank, styles.rank)}>
@@ -106,8 +110,8 @@ function HolderRowView({ row, columns, hidden, observe, balance, decimals, thesi
         {row.rank}<ChevronIcon aria-hidden="true" />
       </KitButton>
     </td>
-    <td className={clsx(styles.cWho, styles.who)}><HolderName row={row} />
-      {row.address && vested.has(row.address) && <span className={styles.vested} title="Receives locked tokens"><LockIcon /><span>Vested</span></span>}
+    <td className={clsx(styles.cWho, styles.who)} data-tagged={tags?.size || undefined}><HolderName row={row} />
+      <WalletTags tags={tags} locked={locked} />
     </td>
     <HolderDetails open={open} row={row} hidden={hidden} balance={balance} decimals={decimals} />
     <td className={clsx(styles.cShare, styles.num, styles.toEnd)}>{row.share ?? dash}</td>
@@ -120,6 +124,28 @@ function HolderRowView({ row, columns, hidden, observe, balance, decimals, thesi
       <ThesisPreview key={thesis.id} thesis={thesis} />
     </td>}
   </tr>;
+}
+
+const tagInfo = {
+  "smart-money": ["Smart Money", "Profitable on Blast’s public leaderboard."],
+  whale: ["Whale", "A trade met Blast’s size or holding threshold."],
+  sniper: ["Sniper", "Bought in the first 60 seconds of public trading."],
+} as const;
+
+function WalletTags({ tags, locked }: Readonly<{ tags?: ReadonlySet<HolderTag>; locked: boolean }>) {
+  const lock = locked && <span className={styles.vested} title={tags?.size ? undefined : "Receives locked tokens"}><LockIcon /><span>Vested</span></span>;
+  if (!tags?.size) return lock;
+  const keys = [...tags];
+  const label = [...keys.map(key => tagInfo[key][0]), ...(locked ? ["Vested"] : [])].join(", ");
+  return <KitPopover>
+    <KitPopoverTrigger className={styles.walletTags} openOnHover aria-label={label}>
+      {keys.map(key => <WalletLabelIcon key={key} label={key} />)}{lock}
+    </KitPopoverTrigger>
+    <KitPopoverNote label="Wallet tags">
+      {keys.map(key => <div key={key}><strong>{tagInfo[key][0]}</strong> · {tagInfo[key][1]}</div>)}
+      {locked && <div><strong>Vested</strong> · Receives locked tokens.</div>}
+    </KitPopoverNote>
+  </KitPopover>;
 }
 
 function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {

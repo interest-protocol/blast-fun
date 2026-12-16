@@ -7,7 +7,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { useLaunchWallet } from "./wallet-trades";
 import { tradeWalletLabels, WALLET_LABELS, type WalletLabel } from "./wallet-labels";
-import { WalletLabelIcon } from "./WalletLabelIcon";
+import { WalletLabelIcon } from "#web/components/blast-ui/blocks/coin/WalletLabelIcon.tsx";
 import styles from "./Activity.module.css";
 
 export function WalletAddress({ address, row, label, children, onInspect, copyName }: Readonly<{

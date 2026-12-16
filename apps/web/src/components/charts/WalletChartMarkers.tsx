@@ -12,7 +12,7 @@ import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { EASE_OUT, T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { prefersReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { WalletLabelIcon } from "#web/components/launchpad/activity/WalletLabelIcon.tsx";
+import { WalletLabelIcon } from "#web/components/blast-ui/blocks/coin/WalletLabelIcon.tsx";
 import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.ts";
 import { loadTraderProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import type { walletMarkerBadges, WalletRipple } from "./wallet-markers";

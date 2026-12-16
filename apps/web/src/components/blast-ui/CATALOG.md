@@ -1127,6 +1127,14 @@ Trade averages and markers in the Traders popover and phone sheet.
 | --- | --- | --- |
 | `coin-signals-inspect` | Inspect overlapping groups and opposite trades | both |
 
+### WalletLabelIcon
+
+[blocks/coin/WalletLabelIcon.tsx](blocks/coin/WalletLabelIcon.tsx) · examples [blocks/coin/WalletLabelIcon.example.tsx](blocks/coin/WalletLabelIcon.example.tsx) · `/dev/ui#blocks/coin/WalletLabelIcon`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-wallet-tags` | Wallet labels | both |
+
 ### AccountIdentity
 
 [blocks/home/AccountIdentity.tsx](blocks/home/AccountIdentity.tsx) · examples [blocks/home/AccountIdentity.example.tsx](blocks/home/AccountIdentity.example.tsx) · `/dev/ui#blocks/home/AccountIdentity`

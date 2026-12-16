@@ -1,3 +1,5 @@
+import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
+import type { SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { PublicPost, ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import { servedText, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
 import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
@@ -27,6 +29,24 @@ export type HolderRow = Readonly<{
 }>;
 
 export type Profit = Readonly<{ text: string; direction: "up" | "down" | "flat" }>;
+
+export type HolderTag = "smart-money" | "whale" | "sniper";
+
+/** Positive evidence only. A trade label describes that trade, never today's wallet balance. */
+export function holderTags(scores: readonly Pick<SmartMoneyScore, "wallet" | "smart">[] = [], trades: readonly Pick<ActivityRow, "actor" | "labels">[] = []) {
+  const tags = new Map<string, Set<HolderTag>>();
+  function add(address: string, tag: HolderTag) {
+    const group = tags.get(address) ?? new Set<HolderTag>();
+    group.add(tag);
+    tags.set(address, group);
+  }
+  for (const score of scores) if (score.smart === true && score.wallet) add(score.wallet, "smart-money");
+  for (const { actor, labels } of trades) {
+    if (actor && labels?.includes("whale")) add(actor, "whale");
+    if (actor && labels?.includes("sniper")) add(actor, "sniper");
+  }
+  return tags;
+}
 
 export type HolderThesis = Readonly<{ id: string; stance: ThesisStance; text: string }>;
 

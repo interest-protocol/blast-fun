@@ -1,8 +1,7 @@
-import type { WalletLabel } from "./wallet-labels";
+import type { IndexedTradeLabel } from "@blast/core/modules/launchpad-contract/activity.ts";
 import styles from "./WalletLabelIcon.module.css";
 
-/** Smart Money is a design asset only until the index supplies a classification. */
-export function WalletLabelIcon({ label }: Readonly<{ label: WalletLabel | "smart-money" }>) {
+export function WalletLabelIcon({ label }: Readonly<{ label: IndexedTradeLabel | "deployer" | "smart-money" }>) {
   return <span className={styles.icon} data-wallet-label={label} aria-hidden="true">
     {label === "deployer" ? "Dev" : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       {label === "whale" && <>

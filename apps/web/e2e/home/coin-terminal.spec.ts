@@ -264,6 +264,9 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
     }
     await route.fulfill({ json: result });
   });
+  const leader = "0x" + "1".padStart(64, "0");
+  await page.route(url => url.pathname.endsWith("/smart-money") && url.searchParams.has("leaderboard"),
+    route => route.fulfill({ json: { wallets: [{ wallet: leader, smart: true }] } }));
   let denyAccountRead = false;
   const limits: number[] = [];
   await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.has("holder_wallet"), async route => {
@@ -281,6 +284,12 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   const more = holders.getByRole("button", { name: "Show more", exact: true });
   await holders.getByRole("radio", { name: "Wallets · 279" }).waitFor({ timeout: 30_000 });
   await rows.nth(99).waitFor({ state: "attached" });
+  await rows.first().scrollIntoViewIfNeeded();
+  const smart = rows.first().getByRole("button", { name: "Smart Money" });
+  await smart.click();
+  await page.getByRole("dialog", { name: "Wallet tags" }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await rows.getByRole("button", { name: "Smart Money" }).count(), 1);
   const firstRank = rows.first().getByRole("button", { name: "Holder 1 details" });
   assert.equal(await firstRank.count(), 0, "balances need no disclosure");
   if (frame === "phone") {

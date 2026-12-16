@@ -1,3 +1,5 @@
+import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
+import type { PageOutcome } from "#web/components/launchpad/activity/activity-model.ts";
 import { useSyncExternalStore } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -11,7 +13,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 
-export type WalletSource = Readonly<{ launchId: string; expected: ExpectedDeployment | null; supply: string | null; decimals?: number }>;
+export type WalletSource = Readonly<{ launchId: string; initialActivity?: Promise<PageOutcome<ActivityRow> | undefined>; expected: ExpectedDeployment | null; supply: string | null; decimals?: number }>;
 
 async function walletPage(source: WalletSource, coin: string, cursor: string | null, signal: AbortSignal) {
   const deps = browserMarketDependencies(source.expected, (url, init) => fetch(url, {

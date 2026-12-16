@@ -4,7 +4,7 @@ import { HOME_HOLDERS_MAX, type HomeHolderPosition } from "@blast/core/web/contr
 import { SOCIAL_LIMITS } from "@blast/core/modules/launchpad-social/limits.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { useContext, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { resolveDefaultSuiName } from "#web/lib/sui-address-input.ts";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { useQueries, useQuery, type Query } from "@tanstack/react-query";
@@ -15,7 +15,10 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { HolderResults } from "#web/components/blast-ui/blocks/coin/HolderResults.tsx";
-import { holderTheses } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { leaderboard } from "#web/components/blast-ui/blocks/leaderboard/feed.ts";
+import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
+import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
+import { holderTags, holderTheses } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { readTheses } from "#web/components/launchpad/theses/theses-client.ts";
 import { coinPanel } from "./coin-panel.tsx";
 import { useWalletHolders, useWalletPriceFresh, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
@@ -147,6 +150,29 @@ function useHolderTheses(launchId: string | undefined, visible: boolean) {
   return query.isError || query.isStale ? undefined : query.data;
 }
 
+function useHolderTags(source: WalletSource | null | undefined, visible: boolean) {
+  const client = useAppQueryClient();
+  const scores = useQuery({
+    queryKey: [...queryKeys.public, "holder-smart-money"],
+    enabled: visible,
+    queryFn: async ({ signal }) => (await leaderboard(signal)).wallets.filter(row => row.smart && row.wallet),
+    retry: false, gcTime: 0, staleTime: 60_000, refetchInterval: 60_000,
+  }, client);
+  const trades = useQuery({
+    queryKey: [...queryKeys.public, "holder-trades", source?.launchId, source?.expected?.deployment],
+    enabled: visible && !!source,
+    queryFn: async ({ queryKey }) => {
+      // Share the coin page's first activity read. Never scan trade history per holder.
+      const seed = !client.getQueryData(queryKey) && await source?.initialActivity;
+      const page = seed || await readActivityPage(source!.launchId, null, browserMarketDependencies(source!.expected));
+      return page.kind === "rows" && !page.lagging ? page.rows : [];
+    },
+    retry: false, staleTime: 60_000, refetchInterval: 60_000,
+  }, client);
+  return useMemo(() => holderTags(scores.isError ? [] : scores.data, trades.isError ? [] : trades.data),
+    [scores.data, scores.isError, trades.data, trades.isError]);
+}
+
 export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coinType, source?: WalletSource | null) {
   // Opening the account view must obtain current sharing permissions before rendering any row.
   const [{ accounts, visit }, select] = useState({ accounts: false, visit: 0 });
@@ -169,7 +195,8 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
     accountCount: ranking.accountCount,
   } : undefined;
   const theses = useHolderTheses(source?.launchId, !!visible?.size);
-  const common = { mode, supply, suiNames, observe, theses };
+  const tags = useHolderTags(source, !!visible?.size);
+  const common = { tags, mode, supply, suiNames, observe, theses };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);
   const data = page && { holders, as_of: page.as_of, decimals: ranking.data?.decimals ?? legacy.decimals };

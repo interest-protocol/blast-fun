@@ -124,14 +124,14 @@ function CoinActivityWithSeed({ seed, ...props }: ActivityProps & { seed: CoinSl
 }
 
 /** Accounts include a holder’s cost and thesis. The native snapshot pages individual wallets. */
-function CoinHoldersSlot({ page, market }: Readonly<{ page: CoinPage; market: BrowserMarket | null }>) {
+function CoinHoldersSlot({ page, market, initialActivity }: Readonly<{ page: CoinPage; market: BrowserMarket | null; initialActivity?: CoinSlotOptions["initialActivity"] }>) {
   const { coinType, memeDecimals } = coinIdentity(page);
   // Still gated on a confirmed launch, as the native snapshot was: an empty read of a coin nobody
   // has confirmed exists would draw "Nobody holds it yet", which is a claim about a coin rather
   // than an answer about its holders.
   if (page.confirmed && coinType) {
     const supply = sectionData(page.coin)?.supply.toString() ?? sectionData(page.curve)?.launch.economics.inputs.currencySupply?.toString() ?? null;
-    return <CoinHoldersTape key={coinType} coinType={coinType} source={market && { launchId: page.launchId, expected: market.expected, supply, decimals: memeDecimals ?? undefined }} />;
+    return <CoinHoldersTape key={coinType} coinType={coinType} source={market && { launchId: page.launchId, expected: market.expected, initialActivity, supply, decimals: memeDecimals ?? undefined }} />;
   }
   const reason = page.confirmed ? describeReason("coin type unknown") : "neither blast-infra nor the node confirms this launch";
   return (
@@ -235,7 +235,7 @@ export function coinScreenSlots(
     chart: <CoinChartSlot page={page} market={market} controls={chartControls} compact={options.compact} initialSnapshot={options.initialChart} />,
     theses: thesesSlot(page, options.theses),
     activity: activitySlot(page, market, activity, options.quoteLabel, options.compact, options.initialActivity),
-    holders: <CoinHoldersSlot page={page} market={market} />,
+    holders: <CoinHoldersSlot page={page} market={market} initialActivity={activity.anchor ? undefined : options.initialActivity} />,
     execution: <CoinExecution page={page} actions={actions} market={market} />,
   };
 }
