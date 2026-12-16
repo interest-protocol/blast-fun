@@ -218,8 +218,11 @@ function SocialSessionViewer({ children, accountSeed, candidate }: SessionConten
   }, [end, keepAccount, privyLogout, account.sessionIdentity, selection]);
   const viewer = socialViewerProps(privy, account, privy.walletActive);
   const delayDialog = useTransactionDelay({ ...delayAccount(account, signingOut), getAccessToken: viewer.getAccessToken });
-  const linkedSession = useLinkedSession(account);
-  const scopedAccount = useMemo(() => linkedSession ? { ...account, linkedSession } : account, [account, linkedSession]);
+  const { linkedSession, linkedSessionPending } = useLinkedSession(account);
+  const scopedAccount = useMemo(() => {
+    if (linkedSessionPending) return { ...account, linkedSessionPending };
+    return linkedSession ? { ...account, linkedSession } : account;
+  }, [account, linkedSession, linkedSessionPending]);
   const leaveWallet = useLeaveWallet(linkedSession);
   const activityEnabled = isAccountActivityEnabled();
   const activitySession = activityEnabled

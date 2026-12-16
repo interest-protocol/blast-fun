@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { headerChange, headerDollars } from "../../../header-figures.ts";
 import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
-import { DesktopWalletExample } from "./DesktopHeader.example.client.tsx";
+import { DesktopWalletExample, type DesktopWalletExampleState } from "./DesktopHeader.example.client.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { DesktopCorner } from "./DesktopCorner.tsx";
@@ -141,7 +141,7 @@ export type HeaderStart = Readonly<{
   /** Who is looking: a trader with money, a trader at $0, one whose total is still loading, or a guest. */
   who?: "ready" | "empty" | "loading" | "unavailable" | "guest";
   menuOpen?: boolean;
-  wallets?: "paired" | "collapsed" | "expanded";
+  wallets?: DesktopWalletExampleState;
   /** What starts open: the portfolio drawer, the Preset popover or Hotkeys. */
   open?: "portfolio" | "preset" | "shortcuts";
   /** The drawer's rows: the board's own by default; null while they load. */

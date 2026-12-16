@@ -32,6 +32,7 @@ import { accountMenuPlacement } from "#web/components/blast-ui/menu-placement.ts
 import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import walletStyles from "./HomeWalletSwitcher.module.css";
+import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
@@ -279,7 +280,7 @@ function useWalletChoices({ active, closeMenu, home = false, privyAvailable, wal
   const viewer = useSocialViewer();
   const privy = usePrivySession();
   const wallet = useWalletSession();
-  const { account, refresh, linkedSession } = useSocialAccount();
+  const { account, refresh, linkedSession, linkedSessionPending } = useSocialAccount();
   const canUsePrivy = privy.authenticated && (active === "privy" || linkedSession === true);
   const client = useAppQueryClient();
   const run = useShellActions();
@@ -508,15 +509,31 @@ function useWalletChoices({ active, closeMenu, home = false, privyAvailable, wal
   const provider = signInMethodName(privy.user);
   const showPrivy = active === "privy" || canUsePrivy;
   const xHandle = walletXHandle(provider, account?.verified ? account.x_handle : null, canUsePrivy ? privy.user : null);
-  return { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount: !!account };
+  const pendingLink = privyLoading || linkedSessionPending || rows.sessionLoading;
+  return { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount: !!account, pendingLink };
+}
+
+/** Reserve a row without exposing an unverified login or adding a focus target. */
+export function PendingWalletRow() {
+  return (
+    <SkeletonRegion label="Checking linked wallet" className={walletStyles.pendingRow}>
+      <SkeletonBox className={walletStyles.pendingMark} round />
+      <span className={walletStyles.details}>
+        <SkeletonBox className={walletStyles.pendingName} />
+        <SkeletonBox className={walletStyles.pendingAddress} />
+      </span>
+    </SkeletonRegion>
+  );
 }
 
 function AccountChoices(props: AccountChoicesProps) {
   const { home, inline, active } = props;
-  const { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount } = useWalletChoices(props);
+  const { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount, pendingLink } = useWalletChoices(props);
   const { privyAddress, receiveAddress, liveValue, activeValue, outside, sessionLoading, placeholderRow } = rows;
+  const reserveLink = inline && pendingLink && (active === "wallet" ? !showPrivy : outside.length === 0);
   const choices = (
     <>
+      {reserveLink && active === "wallet" && <PendingWalletRow />}
       <BlastMenuRadioGroup value={activeValue}>
         {showPrivy && (
           <AccountRow value="privy" name={provider} address={privyAddress} receiveAddress={receiveAddress}
@@ -533,6 +550,7 @@ function AccountChoices(props: AccountChoicesProps) {
           <AccountRow value={LIVE_WALLET} name={walletSessionName(null)} onDisconnect={disconnect} {...rowProps} />
         )}
       </BlastMenuRadioGroup>
+      {reserveLink && active === "privy" && <PendingWalletRow />}
       <LinkWalletMenuItem home={home ? walletStyles : undefined} inline={inline} pending={rowProps.pending || !hasAccount} onLink={linkWallet} />
     </>
   );

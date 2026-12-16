@@ -11,7 +11,7 @@ import { usePhoneLayout } from "./use-shell-prefs.ts";
 
 import { AccountIdentity } from "./blocks/home/AccountIdentity.tsx";
 import { LinkWalletMenuItem } from "./LinkWalletMenuItem.tsx";
-import { AccountRow, ProviderMark } from "#web/components/social/AccountSwitchItems.tsx";
+import { AccountRow, PendingWalletRow, ProviderMark } from "#web/components/social/AccountSwitchItems.tsx";
 import { walletValue, type RowValue } from "#web/components/social/account-wallets.ts";
 import frameStyles from "./WalletMenuFrame.module.css";
 import walletStyles from "#web/components/social/HomeWalletSwitcher.module.css";
@@ -42,6 +42,7 @@ const STATES = {
   "x-receive": { rows: [{ ...X, address: undefined }, SLUSH_LIVE], active: SLUSH.value, pending: null },
   "x-only": { rows: [X], active: X.value, pending: null },
   many: { rows: [X, SLUSH_LIVE, NIGHTLY, { ...NAMED_LIVE, disconnect: false }], active: X.value, pending: null },
+  checking: { rows: [SLUSH_LIVE], active: SLUSH.value, pending: null },
   paired: { rows: [X, SLUSH_LIVE], active: X.value, pending: null },
   "x-active": { rows: [X, SLUSH, NIGHTLY], active: X.value, pending: null },
   "slush-active": { rows: [X, SLUSH_LIVE, NIGHTLY], active: SLUSH.value, pending: null },
@@ -88,6 +89,7 @@ function WalletRows({ state, action, inline }: Readonly<{ state: WalletMenuState
   const { rows, active, pending: pendingValue } = STATES[state];
   return (
     <>
+      {state === "checking" && <PendingWalletRow />}
       <BlastMenuRadioGroup value={active}>
         {rows.map((row: FixtureRow) => (
           <AccountRow key={row.value} value={row.value} name={row.name} address={row.address} home

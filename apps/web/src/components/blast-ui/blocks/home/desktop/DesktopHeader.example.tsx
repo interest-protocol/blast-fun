@@ -61,6 +61,13 @@ const examples: KitExample[] = [
     render: () => <HomeFrameExample total={HIDDEN_AMOUNT} today={null} coins={[]} />,
   },
   {
+    id: "desktop-header-checking-wallet",
+    title: "Account menu while a linked wallet is being verified",
+    frame: "desktop",
+    height: 520,
+    render: () => <HeaderExample menuOpen wallets="checking" />,
+  },
+  {
     id: "desktop-header-menu",
     title: "Account menu with two wallets shown directly",
     frame: "desktop",
@@ -97,7 +104,7 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-header-loading",
-    title: "Header, total still loading (the stand-in holds the pill's width)",
+    title: "Header with balance and account controls waiting for the active wallet",
     frame: "desktop",
     height: 64,
     render: () => <HeaderExample who="loading" />,

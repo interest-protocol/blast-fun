@@ -127,6 +127,17 @@
 
 /* Nested wallets share the link action's scale. Keep the full 44px hit areas. */
 .inline { --wallet-row-height: 2.75rem; }
+.pendingRow {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding-inline: .5rem;
+  min-block-size: var(--wallet-row-height);
+}
+.pendingRow .pendingMark { inline-size: 1rem; block-size: 1rem; margin-inline-end: 1.375rem; }
+.pendingRow .details { gap: .375rem; }
+.pendingRow .pendingName { inline-size: 4rem; block-size: .625rem; }
+.pendingRow .pendingAddress { inline-size: 5rem; block-size: .5rem; }
 .inline .circle { inline-size: 1rem; block-size: 1rem; }
 .inline .circle > svg { width: .75rem; height: .75rem; }
 .inline .mark { inline-size: .875rem; block-size: .875rem; }
