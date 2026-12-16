@@ -9,7 +9,8 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 
-import { useAccountWallets, useWalletSuiName, walletSessionName } from "../account-wallets";
+import { readSocialAccount } from "../social-account-client";
+import { listsWallet, useAccountWallets, useWalletSuiName, walletSessionName } from "../account-wallets";
 import { walletIdentityQuery } from "../queries";
 import { switchWithWalletDraft, type WalletActionInput } from "./wallet-action-draft";
 import { walletCoinBalanceQuery } from "./use-wallet-coin-balance";
@@ -26,6 +27,15 @@ export function useSwapWalletFunding(address: string | null | undefined, coinTyp
   return { funding, qualifies, canSwitch: funding.funds !== null && qualifies(funding.funds) };
 }
 
+function linkedFundingAddress(
+  wallets: ReturnType<typeof useAccountWallets>,
+  wallet: { address: string | null; signer: string | null } | undefined,
+  activeAddress: string | null | undefined,
+) {
+  if (!wallets.account || !wallet?.address || wallet.address === activeAddress) return null;
+  return wallet.signer === wallets.otherSession && listsWallet(wallets.account.wallets, wallet.address) ? wallet.address : null;
+}
+
 /** Read just the asset the other signer would spend. Blast sponsors both sign-in types. */
 export function useOtherWalletFunds(activeAddress: string | null | undefined, coinType: string, check: boolean) {
   const client = useAppQueryClient();
@@ -36,7 +46,7 @@ export function useOtherWalletFunds(activeAddress: string | null | undefined, co
   const identity = walletIdentityQuery(wallets.otherScope, wallets.otherToken);
   const identityRead = useQuery({ ...identity, enabled, refetchOnWindowFocus: false }, client);
   const wallet = identityRead.isError ? undefined : identityRead.data;
-  const otherAddress = enabled && wallet?.address !== activeAddress ? wallet?.address : null;
+  const otherAddress = enabled ? linkedFundingAddress(wallets, wallet, activeAddress) : null;
   const query = (address: string, coin: string) => ({
     ...walletCoinBalanceQuery(address, coin, wallets.otherToken),
     gcTime: 30_000,
@@ -54,8 +64,12 @@ export function useOtherWalletFunds(activeAddress: string | null | undefined, co
     name: suiName ?? (wallets.otherSession === "privy" ? wallets.oauthName : walletSessionName(otherAddress)),
     async switchAccount(surface: string, draft: WalletActionInput, qualifies: (available: Funds) => boolean, canContinue: () => boolean) {
       if (!funds || withdrawalSwitchBlock()) return false;
-      const target = await client.fetchQuery({ ...identity, staleTime: 0 });
-      if (target.address !== funds.address) return false;
+      const [target, owner] = await Promise.all([
+        client.fetchQuery({ ...identity, staleTime: 0 }),
+        readSocialAccount({ getAccessToken: wallets.otherToken }),
+      ]);
+      if (!owner.account || owner.account.account_id !== wallets.account?.account_id || !listsWallet(owner.account.wallets, funds.address)) return false;
+      if (target.signer !== wallets.otherSession || target.address !== funds.address) return false;
       const balance = await client.fetchQuery({ ...query(funds.address, coinType), staleTime: 0 });
       return canContinue()
         && qualifies({ address: funds.address, atoms: balance.atoms })

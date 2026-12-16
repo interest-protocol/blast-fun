@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
-import { usePrivySession, type PrivySession } from "#web/components/auth/privy-session.ts";
+import type { PrivySession } from "#web/components/auth/privy-session.ts";
 import { useRestorePrivyWallet } from "#web/components/auth/privy-wallet-picker.ts";
 import type { ActivitySession } from "#web/components/analytics/account-activity.ts";
 import { AccountActivity } from "#web/components/analytics/AccountActivity.tsx";
@@ -23,6 +23,8 @@ import {
   useSocialAccountRead,
   type PrivyAccountSeed,
 } from "./use-social-account";
+import { rotateSession, sessionChanged, watchSession } from "#web/lib/browser-session.ts";
+import { useLinkedSession } from "./use-linked-session";
 import { useWalletSession, WalletSessionProvider, type SwitchCandidate } from "./WalletSession";
 import { accountSwitchPreview, subscribeAccountSwitch, setAccountSwitchVerifying, switchAccountSession, type AccountSession } from "./account-selection";
 import { useActivePrivySession } from "./use-active-privy-session";
@@ -51,6 +53,7 @@ type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccount
  * during that load; the sign-in sheet lives in the app shell (`SocialShell`).
  */
 export function SocialSession({ children, initialSelection = null, accountSeed }: SessionContent & Readonly<{ initialSelection?: AccountSession | null }>) {
+  useEffect(watchSession, []);
   const inherited = useAppQueryClient();
   const [scope, setScope] = useState<AccountScope>({ client: inherited, selection: initialSelection, generation: 0 });
   const activeClient = useRef(inherited);
@@ -189,34 +192,41 @@ function SocialSessionViewer({ children, accountSeed, candidate }: SessionConten
     });
     return () => controller.abort();
   }, [privyId, accountSettled, hasNoXLink, hasSyncedXHandle, linkedXSubject, linkedXHandle, getAccessToken, client]);
-  const { end, keepAccount } = wallet;
+  const { end, keepAccount, selection } = wallet;
   const { logout: privyLogout } = privy;
   const [signingOut, setSigningOut] = useState(false);
   const signOutInFlight = useRef<Promise<void> | null>(null);
   const logout = useCallback(() => {
     if (signOutInFlight.current) return signOutInFlight.current;
+    if (sessionChanged()) return Promise.reject(new Error("Session changed. Reload Blast."));
     setSigningOut(true);
     const attempt = (async () => {
-      const walletEnded = await end().then(() => true, () => false);
-      await privyLogout();
+      // Pin the selected login during partial failure. Never fall through to the
+      // other credential if only one provider completes sign-out.
+      if (!selection) keepAccount(account.sessionIdentity === "wallet" ? "wallet" : "privy");
+      const [walletResult, privyResult] = await Promise.allSettled([end(), privyLogout()]);
+      rotateSession();
+      if (walletResult.status === "rejected") throw walletResult.reason;
+      if (privyResult.status === "rejected") throw privyResult.reason;
       keepAccount(null);
-      if (!walletEnded) throw new Error("The wallet session did not end.");
     })().finally(() => {
       signOutInFlight.current = null;
       setSigningOut(false);
     });
     signOutInFlight.current = attempt;
     return attempt;
-  }, [end, keepAccount, privyLogout]);
+  }, [end, keepAccount, privyLogout, account.sessionIdentity, selection]);
   const viewer = socialViewerProps(privy, account, privy.walletActive);
   const delayDialog = useTransactionDelay({ ...delayAccount(account, signingOut), getAccessToken: viewer.getAccessToken });
-  const leaveWallet = useLeaveWallet();
+  const linkedSession = useLinkedSession(account);
+  const scopedAccount = useMemo(() => linkedSession ? { ...account, linkedSession } : account, [account, linkedSession]);
+  const leaveWallet = useLeaveWallet(linkedSession);
   const activityEnabled = isAccountActivityEnabled();
   const activitySession = activityEnabled
     ? settledActivitySession(account, privy, privy.walletActive)
     : null;
   return (
-    <SocialAccountContext value={account}>
+    <SocialAccountContext value={scopedAccount}>
       <SocialViewerProvider
         signingOut={signingOut}
         sessionIdentity={account.sessionIdentity}
@@ -235,19 +245,11 @@ function SocialSessionViewer({ children, accountSeed, candidate }: SessionConten
   );
 }
 
-/**
- * Leaves a wallet session the server already ended. No DELETE (it clears whichever wallet cookie the browser holds
- * by then) and no Privy logout (that sign-in can be another account's): the tab reloads into this browser's Privy
- * session, or signed out without one. A browser holds one wallet cookie, shared by its tabs; if another tab signed a
- * wallet in meanwhile, the reload opens that sign-in like any other tab would, and nothing here deletes it.
- */
-function useLeaveWallet(): LeaveWallet {
-  // This browser's Privy sign-in, not the tab's active session (which hides it while a wallet session runs).
-  const browserPrivy = usePrivySession();
-  const privySignedIn = browserPrivy.ready && browserPrivy.authenticated;
+/** An unlink already ended the wallet. Resume only a verified same-owner login. */
+function useLeaveWallet(privySignedIn: boolean): LeaveWallet {
   return useCallback(async (beforeReload) => {
     beforeReload?.(privySignedIn);
-    if (!switchAccountSession(privySignedIn ? "privy" : null)) throw new Error("The wallet session did not end.");
+    if (!switchAccountSession(privySignedIn ? "privy" : "wallet")) throw new Error("The wallet session did not end.");
   }, [privySignedIn]);
 }
 

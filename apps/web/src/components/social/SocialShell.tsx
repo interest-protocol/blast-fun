@@ -40,6 +40,8 @@ import { LiveQueries } from "./LiveQueries";
 import { TapeNames } from "./buy-alerts/TapeNames";
 import { ShellPortfolioProvider } from "./shell-portfolio-context";
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
+import { LinkWalletSheet } from "./settings/LinkWalletSheet";
+import { useWalletLink } from "./settings/use-wallet-link";
 import { WalletUnlinkHost } from "./settings/WalletUnlinkHost";
 import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
@@ -233,6 +235,7 @@ function SocialShellContent({
       overlays={
         <>
           <SignInSheet />
+          <WalletLinkHost key={`link-${watchlistViewerKey}`} />
           <WalletUnlinkHost key={watchlistViewerKey} />
           <SearchSheet />
           <CoinsOverlay />
@@ -262,4 +265,11 @@ function SocialShellContent({
     </ShellPortfolioProvider>
     </BalancesProvider>
   );
+}
+
+function WalletLinkHost() {
+  const link = useWalletLink();
+  if (!link) return null;
+  const { session, ...props } = link;
+  return <LinkWalletSheet key={session} {...props} />;
 }

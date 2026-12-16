@@ -1,5 +1,6 @@
 "use client";
 
+import { rotateSession } from "#web/lib/browser-session.ts";
 import Link from "next/link";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { SIGN_IN_DRAFT_EVENT } from "#web/components/social/sign-in-draft.ts";
@@ -17,7 +18,6 @@ import { startPrivy, usePrivyLoginEvents, usePrivySession } from "#web/component
 import { usePreparePrivyWalletPicker } from "#web/components/auth/privy-wallet-picker.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { switchAccountSession, type AccountSession } from "#web/components/social/account-selection.ts";
-import { signInMethodName } from "#web/components/social/account-wallets.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useWalletSession } from "#web/components/social/WalletSession.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -79,10 +79,6 @@ export function SignInContent({
   onMethod,
   unavailable = false,
   headingId = HEADING_ID,
-  additionalAccount,
-  resumeAccount,
-  resumeMethod,
-  onResumeAccount,
 }: Readonly<{
   state: SignInState;
   walletAvailable: boolean;
@@ -92,15 +88,10 @@ export function SignInContent({
   /** No Privy session: the methods show but cannot start. */
   unavailable?: boolean;
   headingId?: string;
-  additionalAccount?: AccountSession;
-  resumeAccount?: AccountSession;
-  resumeMethod?: string;
-  onResumeAccount?: (account: AccountSession) => void;
 }>) {
   const waiting = waitingMethod(state);
   const disabled = unavailable || methodsDisabled(state);
-  const message = signInMessage(state, additionalAccount !== undefined);
-  const title = signInTitle(additionalAccount);
+  const message = signInMessage(state);
 
   const renderMethod = (method: SignInMethod) => {
     const suiWallet = typeof method !== "string";
@@ -133,22 +124,13 @@ export function SignInContent({
       <span aria-hidden="true" className={styles.mark}>
         <HelmetMark />
       </span>
-      <SheetHeading id={headingId} title={title} />
+      <SheetHeading id={headingId} title="Join Blast" />
       <div className={styles.methods}>
-        {resumeAccount === "privy" ? (
-          <Button className={styles.method} data-sign-in-method="resume-privy" disabled={disabled} onClick={() => onResumeAccount?.("privy")} size="lg" variant="ink">
-            {resumeMethod && resumeMethod !== "Blast account" ? `Continue with ${resumeMethod}` : "Continue with Blast account"}
-          </Button>
-        ) : additionalAccount !== "wallet" && SOCIAL_SIGN_IN_METHODS.map(renderMethod)}
+        {SOCIAL_SIGN_IN_METHODS.map(renderMethod)}
         {walletAvailable ? (
           <SuiWalletOptions disabled={disabled} onRetry={onRetryWallets} renderMethod={renderMethod} wallets={suiWallets} />
         ) : null}
-        {resumeAccount !== "privy" && additionalAccount !== "wallet" && renderMethod("wallet")}
-        {resumeAccount === "wallet" && (
-          <Button className={styles.method} data-sign-in-method="resume-wallet" disabled={disabled} onClick={() => onResumeAccount?.("wallet")} size="lg" variant="secondary">
-            Continue with Sui wallet
-          </Button>
-        )}
+        {renderMethod("wallet")}
       </div>
       {message ? (
         <p className={styles.message} role={message.alert ? "alert" : "status"}>
@@ -160,16 +142,6 @@ export function SignInContent({
       </p>
     </>
   );
-}
-
-function signInTitle(additionalAccount?: AccountSession): string {
-  if (additionalAccount === "wallet") {
-    return "Connect a Sui wallet";
-  }
-  if (additionalAccount === "privy") {
-    return "Add sign-in account";
-  }
-  return "Join Blast";
 }
 
 function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly<{
@@ -254,7 +226,6 @@ type SignInFlow = Readonly<{
   state: SignInState;
   walletAvailable: boolean;
   start: (method: SignInMethod) => void;
-  resume: (account: AccountSession) => void;
   reset: () => void;
 }>;
 
@@ -287,16 +258,12 @@ function writeAttempt(method: ReturnType<typeof storedAttempt>, switchToPrivy = 
  * session (`WalletSession.tsx`, OA-16; Privy is not involved). A signed-in viewer ends any attempt.
  */
 function useSignInFlow(
-  onReturn: (outcome: Readonly<{ signedIn: boolean; additionalAccount?: AccountSession }>) => void,
-  additionalAccount?: AccountSession,
+  onReturn: (signedIn: boolean) => void,
 ): SignInFlow {
   const { load } = usePrivySession();
   const viewer = useSocialViewer();
   const wallet = useWalletSession();
   const [state, setState] = useState<SignInState>(SIGN_IN_IDLE);
-  const resume = (account: AccountSession) => {
-    if (!switchAccountSession(account)) setState({ status: "switch-failed" });
-  };
   const live = useRef({ onReturn });
   useEffect(() => {
     live.current = { onReturn };
@@ -306,13 +273,15 @@ function useSignInFlow(
     if (target) {
       if (!switchAccountSession(target)) {
         setState({ status: "failed", method });
-        live.current.onReturn({ signedIn: false, additionalAccount: target });
+        live.current.onReturn(false);
       }
       return;
     }
+    wallet.keepAccount(typeof method === "string" ? "privy" : "wallet");
+    rotateSession();
     setState(SIGN_IN_IDLE);
-    live.current.onReturn({ signedIn: true });
-  }, []);
+    live.current.onReturn(true);
+  }, [wallet]);
 
   // Only answer Privy wallet logins this sheet started.
   const walletLoginOpen = useRef(false);
@@ -327,7 +296,7 @@ function useSignInFlow(
       const target = attempt.switchToPrivy ? "privy" : undefined;
       if (event.kind === "oauth-error") {
         setState(oauthErrorState(attempt.method, event.code));
-        live.current.onReturn({ signedIn: false, additionalAccount: target });
+        live.current.onReturn(false);
       } else if (!event.wasAlreadyAuthenticated || target) {
         finish(attempt.method, target);
       }
@@ -336,7 +305,7 @@ function useSignInFlow(
     if (!walletLoginOpen.current) {
       return;
     }
-    const target = wallet.selection === "wallet" ? "privy" : additionalAccount;
+    const target = wallet.selection === "wallet" ? "privy" : undefined;
     if (event.kind === "login-error") {
       walletLoginOpen.current = false;
       setState(walletLoginErrorState(event.code));
@@ -367,7 +336,7 @@ function useSignInFlow(
             return;
           }
           if (result === "signed-in") {
-            finish(method, wallet.selection === "privy" ? "wallet" : additionalAccount);
+            finish(method, wallet.selection === "privy" ? "wallet" : undefined);
           } else {
             setState({ status: result, method });
           }
@@ -390,7 +359,7 @@ function useSignInFlow(
           return;
         }
         document.dispatchEvent(new Event(SIGN_IN_DRAFT_EVENT));
-        writeAttempt(method, additionalAccount === "privy" || wallet.selection === "wallet");
+        writeAttempt(method, wallet.selection === "wallet");
         try {
           await privy.initOAuth({ provider: PRIVY_OAUTH_PROVIDERS[method] });
         } catch {
@@ -398,7 +367,7 @@ function useSignInFlow(
         }
       })();
     },
-    [additionalAccount, failPrivyAttempt, finish, load, wallet],
+    [failPrivyAttempt, finish, load, wallet],
   );
 
   const reset = useCallback(() => {
@@ -409,7 +378,7 @@ function useSignInFlow(
   }, []);
 
   // A signed-in viewer has nothing left to wait for.
-  return { state: viewer.signedIn && !additionalAccount ? SIGN_IN_IDLE : state, walletAvailable: wallet.available, start, resume, reset };
+  return { state: viewer.signedIn ? SIGN_IN_IDLE : state, walletAvailable: wallet.available, start, reset };
 }
 
 /**
@@ -425,31 +394,22 @@ export function SignInSheet() {
 
 function PrivySignInSheet() {
   const viewer = useSocialViewer();
-  const { user } = usePrivySession();
-  const resumeAccount = useResumableAccount();
-  const [mode, setMode] = useState<"default" | AccountSession | null>(null);
-  const additionalAccount = mode === "wallet" || mode === "privy" ? mode : undefined;
-  const open = mode !== null && (additionalAccount !== undefined || !viewer.signedIn);
-  usePreparePrivyWalletPicker(open && mode !== "wallet");
-  const flow = useSignInFlow((outcome) => setMode(outcome.signedIn ? null : (outcome.additionalAccount ?? "default")), additionalAccount);
-  const showWallets = flow.walletAvailable && mode !== "privy";
+  const [requested, setRequested] = useState(false);
+  const open = requested && !viewer.signedIn;
+  usePreparePrivyWalletPicker(open);
+  const flow = useSignInFlow(signedIn => setRequested(!signedIn));
+  const showWallets = flow.walletAvailable;
   const suiWallets = useSuiSignInWallets(open && showWallets);
   const { reset } = flow;
 
   useShellAction("openSignIn", () => {
     if (viewer.signedIn) return;
     reset();
-    setMode("default");
+    setRequested(true);
   });
-  useShellAction("openAccountSignIn", (account) => {
-    if (account !== "wallet" && account !== "privy") return;
-    reset();
-    setMode(account);
-  });
-
   function close() {
     reset();
-    setMode(null);
+    setRequested(false);
   }
 
   return (
@@ -461,11 +421,7 @@ function PrivySignInSheet() {
     >
       <SheetClose onClick={close} />
       <SignInContent
-        additionalAccount={additionalAccount}
         onMethod={flow.start}
-        onResumeAccount={flow.resume}
-        resumeAccount={mode === "default" ? resumeAccount : undefined}
-        resumeMethod={signInMethodName(user)}
         onRetryWallets={suiWallets.retry}
         state={flow.state}
         suiWallets={suiWallets.wallets}
@@ -503,21 +459,8 @@ export function SignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
   );
 }
 
-function useResumableAccount(): AccountSession | undefined {
-  const privy = usePrivySession();
-  const wallet = useWalletSession();
-  if (wallet.selection === "wallet" && !wallet.active && privy.authenticated) {
-    return "privy";
-  }
-  if (wallet.selection === "privy" && privy.ready && !privy.authenticated && wallet.active) {
-    return "wallet";
-  }
-}
-
 function PrivySignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
   const viewer = useSocialViewer();
-  const { user } = usePrivySession();
-  const resumeAccount = useResumableAccount();
   usePreparePrivyWalletPicker(!viewer.signedIn);
   const flow = useSignInFlow(() => undefined);
   const suiWallets = useSuiSignInWallets(!viewer.signedIn && flow.walletAvailable);
@@ -527,9 +470,6 @@ function PrivySignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
     <SignInContent
       headingId="blast-sign-in-page-title"
       onMethod={flow.start}
-      onResumeAccount={flow.resume}
-      resumeAccount={resumeAccount}
-      resumeMethod={signInMethodName(user)}
       state={flow.state}
       onRetryWallets={suiWallets.retry}
       suiWallets={suiWallets.wallets}

@@ -176,6 +176,14 @@ The one empty, not-found and read-failure message (System board): a short title,
 | --- | --- | --- |
 | `coin-creator-icons` | Creator and claim | both |
 
+### LinkWalletMenuItem
+
+[LinkWalletMenuItem.tsx](LinkWalletMenuItem.tsx) · examples [LinkWalletMenuItem.example.tsx](LinkWalletMenuItem.example.tsx) · `/dev/ui#LinkWalletMenuItem`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-menu-link-pending` | Wallets menu while checking account ownership | both |
+
 ### LiveFigureCue
 
 [LiveFigureCue.tsx](LiveFigureCue.tsx) · examples [LiveFigureCue.example.tsx](LiveFigureCue.example.tsx) · `/dev/ui#LiveFigureCue`

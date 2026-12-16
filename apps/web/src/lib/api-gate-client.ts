@@ -1,3 +1,4 @@
+import { documentVersion, SESSION_HEADER, usesBrowserSession } from "./browser-session.ts";
 import { GATE_REFRESH_PATH, isGateRefusal } from "@blast/core/lib/web-security/api-gate-protocol.ts";
 
 /**
@@ -62,7 +63,14 @@ export function createGateAwareFetch(base: Fetch): Fetch {
       }));
 
   const wrapped: GateAwareFetch = async (input, init) => {
-    if (!gated(sameOriginPath(input))) return base(input, init);
+    const path = sameOriginPath(input);
+    if (!gated(path)) return base(input, init);
+    const version = usesBrowserSession(path) ? documentVersion() : undefined;
+    if (version !== undefined) {
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      headers.set(SESSION_HEADER, version);
+      init = { ...init, headers };
+    }
     const omitted = init?.credentials === "omit" || (init?.credentials === undefined && input instanceof Request && input.credentials === "omit");
     const sendInit: RequestInit | undefined = omitted ? { ...init, credentials: "same-origin" } : init;
     const canRetry = replayable(input, init);
@@ -99,5 +107,6 @@ const wrappers = new WeakMap<Fetch, Fetch>();
 export function installGateAwareFetch(target: { fetch: Fetch } = globalThis): void {
   if (typeof window === "undefined" && target === globalThis) return;
   if ((target.fetch as GateAwareFetch)[WRAPPED]) return;
+  documentVersion();
   target.fetch = createGateAwareFetch(target.fetch.bind(target));
 }

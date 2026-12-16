@@ -1,16 +1,14 @@
 "use client";
 
-import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
-import clsx from "clsx";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import type { Menu } from "@base-ui/react/menu";
 
-import { BlastMenu, BlastMenuItem, BlastMenuRadioGroup, BlastMenuSeparator, BlastMenuTrigger } from "./BlastMenu.tsx";
+import { BlastMenu, BlastMenuRadioGroup, BlastMenuTrigger } from "./BlastMenu.tsx";
 import { DisclosureButton } from "./Button.tsx";
-import { PlusIcon } from "./Icons.tsx";
 import { accountMenuPlacement } from "./menu-placement.ts";
 import { usePhoneLayout } from "./use-shell-prefs.ts";
 
+import { LinkWalletMenuItem } from "./LinkWalletMenuItem.tsx";
 import { AccountRow, ProviderMark } from "#web/components/social/AccountSwitchItems.tsx";
 import { walletValue, type RowValue } from "#web/components/social/account-wallets.ts";
 import frameStyles from "./WalletMenuFrame.module.css";
@@ -39,21 +37,21 @@ const NAMED_LIVE: FixtureRow = {
 
 /** The catalog's states: rows, the active row, a pending switch, and the one action at the bottom. */
 const STATES = {
-  "x-only": { rows: [X], active: X.value, pending: null, action: "connect" },
-  "x-active": { rows: [X, SLUSH, NIGHTLY], active: X.value, pending: null, action: "connect" },
-  "slush-active": { rows: [X, SLUSH_LIVE, NIGHTLY], active: SLUSH.value, pending: null, action: "connect" },
-  switching: { rows: [X, SLUSH], active: X.value, pending: SLUSH.value, action: "connect" },
-  "wallet-only": { rows: [SLUSH_LIVE], active: SLUSH.value, pending: null, action: "add-account" },
-  "long-name": { rows: [X, NAMED_LIVE, NIGHTLY], active: NAMED_LIVE.value, pending: null, action: "connect" },
-} as const satisfies Record<string, Readonly<{ rows: readonly FixtureRow[]; active: RowValue; pending: RowValue | null; action: "connect" | "add-account" }>>;
+  "x-only": { rows: [X], active: X.value, pending: null },
+  "x-active": { rows: [X, SLUSH, NIGHTLY], active: X.value, pending: null },
+  "slush-active": { rows: [X, SLUSH_LIVE, NIGHTLY], active: SLUSH.value, pending: null },
+  switching: { rows: [X, SLUSH], active: X.value, pending: SLUSH.value },
+  "wallet-only": { rows: [SLUSH_LIVE], active: SLUSH.value, pending: null },
+  "long-name": { rows: [X, NAMED_LIVE, NIGHTLY], active: NAMED_LIVE.value, pending: null },
+} as const satisfies Record<string, Readonly<{ rows: readonly FixtureRow[]; active: RowValue; pending: RowValue | null }>>;
 
 export type WalletMenuState = keyof typeof STATES;
 
 const nothing = () => undefined;
 
 /** Home's Wallets menu with sample rows (catalog only): the same rows and controls as `HomeWalletSwitcher`, no session behind them. */
-export function WalletMenuFrame({ state, header = false }: Readonly<{ state: WalletMenuState; header?: boolean }>) {
-  const { rows, active, pending: pendingValue, action } = STATES[state];
+export function WalletMenuFrame({ state, header = false, action }: Readonly<{ state: WalletMenuState; header?: boolean; action?: (classes: typeof walletStyles) => ReactNode }>) {
+  const { rows, active, pending: pendingValue } = STATES[state];
   const menu = useRef<Menu.Root.Actions>(null);
   const phone = usePhoneLayout();
   const current = rows.find((row: FixtureRow) => row.value === active);
@@ -73,10 +71,7 @@ export function WalletMenuFrame({ state, header = false }: Readonly<{ state: Wal
             disconnectSlot={rows.some((each: FixtureRow) => each.disconnect)} knownSuiName={row.suiName ?? null} />
         ))}
       </BlastMenuRadioGroup>
-      <BlastMenuSeparator className={walletStyles.actionRule} />
-      <BlastMenuItem className={clsx(kitSlots.menuItem, walletStyles.action)} closeOnClick={false} onClick={nothing}>
-        <PlusIcon /> {action === "connect" ? "Connect wallet" : "Add Blast account"}
-      </BlastMenuItem>
+      {action?.(walletStyles) ?? <LinkWalletMenuItem home={walletStyles} pending={pendingValue !== null} onLink={nothing} />}
     </BlastMenu>
   );
   if (header) return picker;

@@ -15,6 +15,7 @@ import { walletName } from "./settings/settings-model";
 import { useSocialViewer } from "./SignInGate";
 import { requirePrivyAccessToken } from "./use-active-privy-session";
 import { walletIdentityScope } from "./queries";
+import { useSocialAccount } from "./use-social-account";
 import { useWalletSession } from "./WalletSession";
 import { viewerSession } from "./viewer-session";
 
@@ -43,26 +44,21 @@ export function walletSessionName(address?: string | null, kind?: SocialWalletKi
 /** `app` is the wallet app the server recorded for the link, absent when it never did. */
 export type OutsideWalletRow = Readonly<{ address: string; kind: SocialWalletKind | null; app?: string }>;
 
-/**
- * The outside wallets the Wallets menu lists after the Privy wallet: each wallet the
- * account lists that a browser wallet signs for (never an embedded one, never the Privy
- * wallet itself), then the live wallet session's address when the list lacks it (a
- * wallet-only sign-in, or a list still loading). Addresses are canonical, each once.
- */
+export function listsWallet(wallets: readonly SocialAccountWallet[], address: string): boolean {
+  const canonical = normalizeSuiAddress(address);
+  return wallets.some(row => normalizeSuiAddress(row.address) === canonical);
+}
+
+/** Only the account's server-provided list grants membership. */
 export function outsideWalletRows(
   wallets: readonly SocialAccountWallet[],
   privyAddress: string | null | undefined,
-  sessionAddress: string | null | undefined,
 ): readonly OutsideWalletRow[] {
   const privy = privyAddress ? normalizeSuiAddress(privyAddress) : null;
   const rows = new Map<string, OutsideWalletRow>();
   for (const { address, kind, app } of wallets) {
     const canonical = normalizeSuiAddress(address);
     if (kind !== "embedded" && canonical !== privy && !rows.has(canonical)) rows.set(canonical, app ? { address: canonical, kind, app } : { address: canonical, kind });
-  }
-  if (sessionAddress) {
-    const canonical = normalizeSuiAddress(sessionAddress);
-    if (!rows.has(canonical)) rows.set(canonical, { address: canonical, kind: null });
   }
   return [...rows.values()];
 }
@@ -82,7 +78,7 @@ export type WalletMenuRows = Readonly<{
   outside: readonly OutsideWalletRow[];
   /** The live session's address is still loading: a linked row may be that session, so none opens yet. */
   sessionLoading: boolean;
-  /** The stand-in row for a live session whose address is unknown, offered only when no linked row shows. */
+  /** A generic disconnect control while the current wallet has no verified row. */
   placeholderRow: boolean;
   /** Some row has Disconnect: every row keeps its column, so copy icons and checks line up down the menu. */
   disconnectSlot: boolean;
@@ -106,7 +102,8 @@ export function walletMenuRows({ active, walletActive, readAddress, readPending,
   const walletAddress = walletActive ? readAddress : undefined;
   let liveValue: RowValue | null = null;
   if (walletActive) liveValue = walletAddress ? walletValue(walletAddress) : LIVE_WALLET;
-  const outside = outsideWalletRows(privySignedIn ? wallets : [], privyAddress, walletAddress).flatMap<OutsideWalletRow>((row) => {
+  const outside = outsideWalletRows(wallets, privyAddress).flatMap<OutsideWalletRow>((row) => {
+    if (!privySignedIn && walletValue(row.address) !== liveValue) return [];
     // A live session always keeps its Disconnect action. Other external links
     // belong in Settings until this browser knows how to open them.
     if (row.kind !== "external" || walletValue(row.address) === liveValue) return [row];
@@ -114,10 +111,10 @@ export function walletMenuRows({ active, walletActive, readAddress, readPending,
     return app ? [{ ...row, app }] : [];
   });
   const sessionUnknown = liveValue === LIVE_WALLET;
-  const placeholderRow = sessionUnknown && outside.length === 0;
+  const placeholderRow = active === "wallet" && !outside.some(row => walletValue(row.address) === liveValue);
   return {
     liveValue,
-    activeValue: active === "privy" ? "privy" : liveValue ?? LIVE_WALLET,
+    activeValue: active === "privy" ? "privy" : placeholderRow ? LIVE_WALLET : liveValue ?? LIVE_WALLET,
     outside,
     sessionLoading: sessionUnknown && readPending,
     placeholderRow,
@@ -170,6 +167,7 @@ export function useRowSuiName(address: string | null | undefined, known: string 
 /** Keep the two credentials explicit. A missing OAuth token cannot fall back to the wallet cookie. */
 export function useAccountWallets() {
   const viewer = useSocialViewer();
+  const { account, linkedSession } = useSocialAccount();
   const privy = usePrivySession();
   const wallet = useWalletSession();
   const requireToken = useCallback(() => requirePrivyAccessToken(privy.getAccessToken), [privy.getAccessToken]);
@@ -182,7 +180,8 @@ export function useAccountWallets() {
     otherSession,
     otherScope: walletIdentityScope({ sessionIdentity: otherSession === "privy" ? privy.user?.id : "wallet", callsign: null }),
     otherToken: otherSession === "privy" ? requireToken : walletCookie,
-    hasOther: viewer.signedIn && !viewer.sessionPending && (otherSession === "privy" ? privy.authenticated : wallet.active),
+    account,
+    hasOther: linkedSession === true && viewer.signedIn && !viewer.sessionPending && (otherSession === "privy" ? privy.authenticated : wallet.active),
     oauthName: signInMethodName(privy.user),
   };
 }

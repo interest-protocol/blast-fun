@@ -6,20 +6,16 @@ import { LIVE_WALLET, outsideWalletRows, walletMenuRows, walletValue } from "./a
 const address = (tag: string) => `0x${tag.padStart(64, "0")}`;
 const linked = (tag: string, kind: "embedded" | "slush" | "external") => ({ address: address(tag), kind, linked_at_ms: 1 });
 
-test("the Wallets menu lists each signable linked wallet once, never the Privy or an embedded wallet, then the live session", () => {
+test("the Wallets menu lists each signable linked wallet once, never the Privy or an embedded wallet", () => {
   const wallets = [linked("a1", "embedded"), linked("b2", "slush"), linked("c3", "external"), linked("d4", "embedded"), linked("b2", "slush")];
   // The Privy wallet may arrive in a short spelling; it still matches its canonical row.
-  assert.deepEqual(outsideWalletRows(wallets, "0xa1", null), [
+  assert.deepEqual(outsideWalletRows(wallets, "0xa1"), [
     { address: address("b2"), kind: "slush" },
     { address: address("c3"), kind: "external" },
   ]);
-  // A wallet-only session whose address the account does not list still gets its row, last.
-  assert.deepEqual(outsideWalletRows(wallets, address("a1"), "0xe5").map((row) => row.address), [address("b2"), address("c3"), address("e5")]);
-  // A live session for a listed wallet is that wallet's row, not a second one.
-  assert.deepEqual(outsideWalletRows(wallets, null, "0xb2").map((row) => row.kind), ["slush", "external"]);
-  assert.deepEqual(outsideWalletRows([], undefined, undefined), []);
+  assert.deepEqual(outsideWalletRows([], undefined), []);
   // The app the server recorded rides along, so the menu names the wallet without this browser's memory.
-  assert.deepEqual(outsideWalletRows([{ ...linked("c3", "external"), app: "Nightly" }], null, null), [{ address: address("c3"), kind: "external", app: "Nightly" }]);
+  assert.deepEqual(outsideWalletRows([{ ...linked("c3", "external"), app: "Nightly" }], null), [{ address: address("c3"), kind: "external", app: "Nightly" }]);
 });
 
 test("the Wallets menu waits on a loading session, settles on a failed read, and keeps one Disconnect column", () => {
@@ -34,6 +30,8 @@ test("the Wallets menu waits on a loading session, settles on a failed read, and
   // Alone (no Privy session lists the linked rows), the stand-in row shows and keeps the Disconnect column.
   const alone = walletMenuRows({ ...base, active: "wallet", privySignedIn: false, readAddress: undefined, readPending: false });
   assert.deepEqual([alone.activeValue, alone.outside.length, alone.placeholderRow, alone.disconnectSlot], [LIVE_WALLET, 0, true, true]);
+  const missing = walletMenuRows({ ...base, active: "wallet", privySignedIn: false, readAddress: "0xef", readPending: false });
+  assert.deepEqual([missing.activeValue, missing.outside, missing.placeholderRow, missing.disconnectSlot], [LIVE_WALLET, [], true, true]);
   // Read: the live session is its linked row, which carries Disconnect.
   const live = walletMenuRows({ ...base, readAddress: "0xb2", readPending: false });
   assert.deepEqual([live.liveValue, live.activeValue, live.disconnectSlot], [walletValue(address("b2")), "privy", true]);
@@ -53,5 +51,16 @@ test("the switcher skips unusable links, keeps the live session and restores a r
   const restored = walletMenuRows({ ...base, readAddress: "0xb2", resolveExternal: () => "Nightly" });
   assert.equal(restored.outside[0]?.app, "Nightly");
   assert.equal(wallets[0]?.app, "Old app");
-  assert.equal(walletMenuRows({ ...unknown, wallets: [linked("c3", "external")], readAddress: null }).placeholderRow, true);
+  assert.equal(walletMenuRows({ ...unknown, wallets: [linked("c3", "external")], readAddress: null }).placeholderRow, false);
+});
+
+test("an X account never offers a foreign Slush session or an unknown session placeholder", () => {
+  const base = { active: "privy" as const, privySignedIn: true, privyAddress: address("a1"),
+    wallets: [linked("a1", "embedded")], walletActive: true, readPending: false, resolveExternal: () => "Slush" };
+  for (const readAddress of ["0xe5", undefined]) {
+    const rows = walletMenuRows({ ...base, readAddress });
+    assert.deepEqual(rows.outside, []);
+    assert.equal(rows.placeholderRow, false);
+    assert.equal(rows.disconnectSlot, false);
+  }
 });

@@ -136,7 +136,7 @@ export function createSocialWalletSignInRoutes(dependencies: SocialWalletSignInD
         const token = createToken();
         const session = await context.transaction(
           (social) =>
-            createWalletSession(social, { token, address: verified.address, challengeId: verified.challengeId, now: clock() }),
+            createWalletSession(social, { token, previousToken: readWalletSessionToken(context.request), address: verified.address, challengeId: verified.challengeId, now: clock() }),
           { label: "social.wallet_session_create" },
         );
         metric("session", "created");

@@ -144,7 +144,7 @@
 :global([data-blast-ui]) .picker .tool > :is(svg, span) { flex: none; inline-size: .875rem; block-size: .875rem; color: currentColor; }
 .tool > span > span { transition-duration: .15s; }
 
-/* The one action: + Connect wallet (or Add Blast account), under a hairline centred in a 9px gap. */
+/* Link a Sui wallet, under a hairline centred in a 9px gap. */
 .actionRule { block-size: 1px; margin: .25rem .5rem; background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
 :global([data-blast-ui]) .picker .action.action {
   block-size: 2.25rem;

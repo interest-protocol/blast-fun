@@ -11,7 +11,7 @@
  * cap read from one page says nothing about another page of the same site, and a cap cannot be
  * seen at all from a window narrower than it. Body and header share max-width and auto margins,
  * so their edges stay together at every width. */
-.gut { width: 100%; max-width: var(--home-measure); margin: 0 auto; padding: 0 var(--home-gutter-right) 6rem var(--home-gutter-left); }
+.gut { width: 100%; max-width: var(--home-measure); margin: 0 auto; padding-block: 0 6rem; }
 /* Launches takes the same measure as every other tab; it only names the container the lane count reads. */
 .page[data-launches] .gut { container: launches / inline-size; }
 .lists { padding-top: 8px; }

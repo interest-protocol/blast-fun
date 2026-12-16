@@ -45,8 +45,11 @@ export const WALLET_SESSION_ACTIVE_SQL = `(
  */
 export async function createWalletSession(
   social: Social,
-  input: Readonly<{ token: string; address: string; challengeId: string; now: Date; sessionId?: string }>,
+  input: Readonly<{ token: string; address: string; challengeId: string; now: Date; sessionId?: string; previousToken?: string | null }>,
 ): Promise<WalletSession> {
+  // Revoke only the cookie being replaced, in the same transaction as the insert.
+  // A refused proof or failed insert leaves the original browser session intact.
+  if (input.previousToken) await revokeWalletSession(social, input.previousToken, input.now);
   const sessionId = input.sessionId ?? randomUUID();
   const expiresAt = new Date(input.now.getTime() + SOCIAL_WALLET_SESSION_TTL_MS);
   await social.write(

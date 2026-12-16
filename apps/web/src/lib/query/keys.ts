@@ -148,6 +148,8 @@ export const queryKeys = {
       list: (callsign: string, scope: string, tab: string, q: string) => [ROOT, "me", "connections", scope, callsign, tab, q] as const,
     },
     /** `GET /api/social/me`: the account, per signed-in identity (a Privy user id, or "wallet"). */
+    linkedSession: (owner: string | undefined, user: string | undefined, selection: string | null) =>
+      [ROOT, "me", "linked-session", owner, user, selection] as const,
     account: (identity?: string) => (identity === undefined ? ([ROOT, "me", "account"] as const) : ([ROOT, "me", "account", identity] as const)),
     /**
      * `POST /api/social/viewer-state`: the viewer-state store's per-id answers

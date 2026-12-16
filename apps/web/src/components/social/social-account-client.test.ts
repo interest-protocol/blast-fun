@@ -246,7 +246,7 @@ test("switching can overlap the summary without changing the current viewer or w
   });
   warmWalletSummary(current, candidate, async () => "target");
   const verified = verifiedIdentity(address);
-  await stageWalletReads(current, candidate, async () => "target", new AbortController().signal, Promise.resolve(verified));
+  await stageWalletReads(current, candidate, async () => "target", new AbortController().signal, Promise.resolve(verified), ACCOUNT.account_id);
   const key = queryKeys.me.walletIdentity(walletIdentityScope({ sessionIdentity: "target", callsign: account.callsign }));
   assert.equal(client.getQueryData(key), verified.wallet);
   assert.equal(client.getQueryState(key)?.dataUpdatedAt, verifiedAt);
@@ -266,14 +266,14 @@ test("switching without a balance observer only reads me and never creates an ac
   const client = new QueryClient();
   const current = new QueryClient();
   const candidate = { address: `0x${"b".repeat(64)}`, sessionIdentity: "wallet", client };
-  const read = (identity = Promise.resolve(verifiedIdentity(candidate.address, "wallet"))) => stageWalletReads(current, candidate, async () => null, new AbortController().signal, identity);
+  const read = (identity = Promise.resolve(verifiedIdentity(candidate.address, "wallet"))) => stageWalletReads(current, candidate, async () => null, new AbortController().signal, identity, ACCOUNT.account_id);
   const responses = [Response.json({ account: null }), Response.json({ account: ACCOUNT }), new Response(null, { status: 401 })];
   const calls: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
     calls.push((init?.method ?? "GET") + " " + url);
     return responses.shift();
   });
-  await read();
+  await assert.rejects(read(), SwitchWalletChanged);
   const identity = Promise.withResolvers<ReturnType<typeof verifiedIdentity>>();
   const pending = read(identity.promise);
   await new Promise<void>((resolve) => setImmediate(resolve));
@@ -291,7 +291,7 @@ test("a matching address from the wrong signer never seeds the new identity", as
   const account = { ...ACCOUNT, wallets: [{ address, kind: "external", linked_at_ms: 0 }] };
   t.mock.method(globalThis, "fetch", async () => Response.json({ account }));
   await assert.rejects(stageWalletReads(new QueryClient(), candidate, async () => null,
-    new AbortController().signal, Promise.resolve(verifiedIdentity(address, "privy"))), SwitchWalletChanged);
+    new AbortController().signal, Promise.resolve(verifiedIdentity(address, "privy")), ACCOUNT.account_id), SwitchWalletChanged);
   assert.equal(client.getQueryCache().getAll().length, 0);
 });
 
@@ -307,7 +307,7 @@ test("a cold Privy mapping is checked again only after wallet verification succe
     return Response.json({ account: saved ? linked : ACCOUNT });
   });
   const identity = Promise.withResolvers<ReturnType<typeof verifiedIdentity>>();
-  const pending = stageWalletReads(new QueryClient(), candidate, async () => "target", new AbortController().signal, identity.promise);
+  const pending = stageWalletReads(new QueryClient(), candidate, async () => "target", new AbortController().signal, identity.promise, ACCOUNT.account_id);
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.deepEqual(calls, [false]);
   saved = true;
@@ -394,4 +394,15 @@ test("menu intent is debounced, expires, and cannot lend a summary to another se
   assert.equal(signals[2]?.aborted, false);
   target.clear();
   assert.equal(signals[2]?.aborted, true);
+});
+
+test("a matching wallet cannot switch into a different Blast account", async (t) => {
+  const client = new QueryClient();
+  const address = `0x${"b".repeat(64)}`;
+  const account = { ...ACCOUNT, wallets: [{ address, kind: "external", linked_at_ms: 0 }] };
+  t.mock.method(globalThis, "fetch", async () => Response.json({ account }));
+  await assert.rejects(stageWalletReads(new QueryClient(), { address, sessionIdentity: "wallet", client },
+    async () => null, new AbortController().signal, Promise.resolve(verifiedIdentity(address, "wallet")),
+    "00000000-0000-4000-8000-000000000022"), SwitchWalletChanged);
+  assert.equal(client.getQueryCache().getAll().length, 0);
 });

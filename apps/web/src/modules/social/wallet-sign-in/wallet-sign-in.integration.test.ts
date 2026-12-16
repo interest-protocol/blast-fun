@@ -154,7 +154,7 @@ type Fixture = Readonly<{
   }>;
   clock: { now: Date };
   /** Challenge, sign and prove: answers the 201 response. */
-  signIn(signer: Signer, ip?: string): Promise<Response>;
+  signIn(signer: Signer, ip?: string, cookie?: string): Promise<Response>;
 }>;
 
 async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<void> {
@@ -204,7 +204,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       routes,
       social,
       clock,
-      async signIn(signer, ip = nextIp()) {
+      async signIn(signer, ip = nextIp(), cookie?: string) {
         const issued = await ok<SocialWalletChallengeResponse>(
           await routes.challenge.POST(...request("challenge", { body: { address: signer.toSuiAddress() }, ip })),
           200,
@@ -213,7 +213,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
         const { signature } = await signer.signPersonalMessage(new TextEncoder().encode(issued.message));
         return routes.session.POST(...request("session", {
           body: { challenge_id: issued.challenge_id, address: signer.toSuiAddress(), message: issued.message, signature },
-          ip,
+          ip, cookie,
         }));
       },
     });
@@ -243,6 +243,16 @@ async function loadAccount(fixture: Fixture, cookie: string) {
     },
   });
 }
+
+test("a replacement login invalidates this browser's previous session only", { skip }, () =>
+  withDatabase(async (fixture) => {
+    const previous = sessionCookieHeader(await fixture.signIn(syntheticSlushSigner));
+    const independent = sessionCookieHeader(await fixture.signIn(syntheticSlushSigner));
+    const next = sessionCookieHeader(await fixture.signIn(syntheticEmbeddedSigner, undefined, previous));
+    await refused(await fixture.social.me.GET(...api("/api/social/me", { cookie: previous })), 401, "unauthorized");
+    assert.deepEqual(await me(fixture, next), { account: null });
+    assert.deepEqual(await me(fixture, independent), { account: null });
+  }));
 
 test("automatic wallet onboarding: the real account client saves random defaults and completion once, including after sign-in again", { skip }, () =>
   withDatabase(async (fixture) => {

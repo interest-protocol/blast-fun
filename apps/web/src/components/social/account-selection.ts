@@ -1,3 +1,4 @@
+import { rotateSession, sessionChanged } from "#web/lib/browser-session.ts";
 import { withdrawalSwitchBlock } from "./coins/withdraw-attempt.ts";
 
 const PREFERENCE = "blast_active_account";
@@ -65,9 +66,10 @@ export function switchAccountSession(
   session: AccountSession | null,
   activate?: (session: AccountSession) => void,
 ): boolean {
-  if (withdrawalSwitchBlock() || !rememberAccountSession(session)) {
+  if (sessionChanged() || withdrawalSwitchBlock() || !rememberAccountSession(session)) {
     return false;
   }
+  rotateSession();
   accountSwitch.abort();
   if (session && activate) {
     accountSwitch = new AbortController();

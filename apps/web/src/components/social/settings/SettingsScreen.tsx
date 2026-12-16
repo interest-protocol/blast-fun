@@ -1,7 +1,6 @@
 "use client";
 
-import { accountSwitchSignal } from "../account-selection.ts";
-import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
+import { publicErrorMessage } from "#web/lib/errors.ts";
 
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { normalizeStructTag } from "@mysten/sui/utils";
@@ -21,11 +20,8 @@ import { walletCoinViews } from "../coins/coin-model";
 import { signInHref } from "../sign-in-gate";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { LinkWalletSheet, useLinkWalletSession } from "./LinkWalletSheet";
-import { runWalletLink, type LinkOutcome, type LinkWalletChoice } from "./link-wallet-flow";
 import { TOASTS } from "./settings-model";
 import { SettingsView, type SettingsMode } from "./SettingsView";
-import { loadLinkWalletDappKit, useLinkWallets } from "./use-link-wallets";
 import { useSettingsRecord, type SettingsRecord } from "./use-settings-record.ts";
 import { useSettingsSaver } from "./use-settings-saver";
 
@@ -61,11 +57,10 @@ export function SettingsScreen() {
   const run = useShellActions();
   const router = useRouter();
   const client = useAppQueryClient();
-  const link = useLinkWalletSession();
   const [loggingOut, setLoggingOut] = useState(false);
   const account = viewer.signedIn ? liveAccount : null;
   const accountId = account?.account_id ?? null;
-  const { current, setStored, retry, tokens } = useSettingsRecord(client, accountId, viewer.getAccessToken);
+  const { current, setStored, retry } = useSettingsRecord(client, accountId, viewer.getAccessToken);
   const stored = current?.status === "ready" ? current.settings : null;
   const saver = useSettingsSaver({
     accountId,
@@ -90,16 +85,6 @@ export function SettingsScreen() {
     }
   };
 
-  const linkWallets = useLinkWallets(link.session !== null);
-
-  const pickWallet = async (choice: LinkWalletChoice): Promise<LinkOutcome> => {
-    const source = tokens.current;
-    if (!source) return { status: "failed", message: diagnosticMessage("Your session ended. Sign in again, then link the wallet.", { code: "unauthorized" }) };
-    const signal = accountSwitchSignal;
-    const { dappKitWalletAdapter } = await loadLinkWalletDappKit();
-    return runWalletLink({ choice, adapter: dappKitWalletAdapter, getAccessToken: source, signal });
-  };
-
   const logOut = () => {
     if (!viewer.signOut || loggingOut) return;
     setLoggingOut(true);
@@ -117,60 +102,45 @@ export function SettingsScreen() {
   const explorer: SocialExplorer = mode === "account" && settings ? settings.explorer : device.explorer;
 
   return (
-    <>
-      <SettingsView
-        accountReady={account !== null}
-        errorMessage={current?.status === "error" ? current.message : undefined}
-        callsign={account?.callsign ?? null}
-        celebrate={device.celebrate}
-        buyAlerts={device.buyAlerts}
-        explorer={explorer}
-        loggingOut={loggingOut}
-        mode={mode}
-        onCelebrate={(on) => {
-          setDevicePref("celebrate", on);
-        }}
-        onBuyAlerts={(on) => {
-          setDevicePref("buyAlerts", on);
-        }}
-        onTransactionDelay={(on) => saver.change({ patch: { withdrawal_undo: on } })}
-        onBlastConfirmation={(on) => saver.change({ patch: { blast_mode_confirm_actions: on } })}
-        holdCoins={holdCoins}
-        onHoldCoin={(coinType) => saver.change({ patch: { commit_too_coin_type: coinType === null ? null : normalizeStructTag(coinType) } })}
-        onCopy={copy}
-        onExplorer={(next) => {
-          if (mode === "account") saver.change({ patch: { explorer: next } });
-          else setDevicePref("explorer", next);
-        }}
-        onLinkWallet={link.open}
-        onUnlinkWallet={(wallet) => run("openWalletUnlink", wallet.address)}
-        onLogOut={logOut}
-        onNotification={(key, on) => saver.change({ patch: { notifications: { [key]: on } } })}
-        onPrivate={(on) => saver.change({ patch: { private: on } })}
-        onPublicPortfolio={(on) => saver.change({ patch: { public_portfolio: on } })}
-        onRetry={() => {
-          if (!account) refresh();
-          else retry();
-        }}
-        onSignIn={() => {
-          if (!run("openSignIn")) router.push(signInHref(window.location.pathname));
-        }}
-        settings={settings}
-        wallets={account?.wallets ?? []}
-      />
-      {link.session !== null ? (
-        <LinkWalletSheet
-          key={link.session}
-          onClose={() => link.closed(link.session)}
-          onLinked={(outcome) => {
-            toast(TOASTS.linked(outcome.name));
-            refresh();
-          }}
-          onPick={pickWallet}
-          onRetry={linkWallets.retry}
-          wallets={linkWallets.wallets}
-        />
-      ) : null}
-    </>
+    <SettingsView
+      accountReady={account !== null}
+      errorMessage={current?.status === "error" ? current.message : undefined}
+      callsign={account?.callsign ?? null}
+      celebrate={device.celebrate}
+      buyAlerts={device.buyAlerts}
+      explorer={explorer}
+      loggingOut={loggingOut}
+      mode={mode}
+      onCelebrate={(on) => {
+        setDevicePref("celebrate", on);
+      }}
+      onBuyAlerts={(on) => {
+        setDevicePref("buyAlerts", on);
+      }}
+      onTransactionDelay={(on) => saver.change({ patch: { withdrawal_undo: on } })}
+      onBlastConfirmation={(on) => saver.change({ patch: { blast_mode_confirm_actions: on } })}
+      holdCoins={holdCoins}
+      onHoldCoin={(coinType) => saver.change({ patch: { commit_too_coin_type: coinType === null ? null : normalizeStructTag(coinType) } })}
+      onCopy={copy}
+      onExplorer={(next) => {
+        if (mode === "account") saver.change({ patch: { explorer: next } });
+        else setDevicePref("explorer", next);
+      }}
+      onLinkWallet={() => run("openWalletLink")}
+      onUnlinkWallet={(wallet) => run("openWalletUnlink", wallet.address)}
+      onLogOut={logOut}
+      onNotification={(key, on) => saver.change({ patch: { notifications: { [key]: on } } })}
+      onPrivate={(on) => saver.change({ patch: { private: on } })}
+      onPublicPortfolio={(on) => saver.change({ patch: { public_portfolio: on } })}
+      onRetry={() => {
+        if (!account) refresh();
+        else retry();
+      }}
+      onSignIn={() => {
+        if (!run("openSignIn")) router.push(signInHref(window.location.pathname));
+      }}
+      settings={settings}
+      wallets={account?.wallets ?? []}
+    />
   );
 }
