@@ -161,10 +161,7 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
 
   if (!wallet.available) return null;
 
-  const handle = !phone && active === "privy" ? linkedXHandle(signInMethodName(privy.user), account) : null;
-  const { name, label, description, ariaLabel, title } = walletTriggerText({
-    active, activeWallet: activeWallet && handle ? { ...activeWallet, label: "@" + handle } : activeWallet, user: privy.user, phone,
-  });
+  const { name, label, description, ariaLabel, title } = walletTriggerText({ active, activeWallet, user: privy.user, phone });
 
   return (
     <BlastMenu actionsRef={menu} anchored={!phone} className={walletStyles.picker}
@@ -567,8 +564,9 @@ export function AccountRow({ value, name, address, receiveAddress = address, xHa
   /** Catalog only: the row's SuiNS name, or null for none, in place of the live lookup (which then makes no request). */
   knownSuiName?: string | null;
 }>) {
-  const suiName = useRowSuiName(address, knownSuiName);
-  const label = home && xHandle ? "@" + xHandle : suiName ?? name;
+  const handle = home && xHandle ? "@" + xHandle : null;
+  const suiName = useRowSuiName(address, handle ? null : knownSuiName);
+  const label = handle ?? suiName ?? name;
 
   function intent() {
     if (!pending && address) onIntent?.(value, address);

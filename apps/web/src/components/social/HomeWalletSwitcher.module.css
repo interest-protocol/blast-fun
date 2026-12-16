@@ -99,7 +99,7 @@
 @media (hover: hover) and (pointer: fine) {
   :global([data-blast-ui]) .picker .choice:not([data-disabled]):hover { background: var(--track); }
 }
-:global(html[data-blast-input="keyboard"] [data-blast-ui]) .picker .choice[data-highlighted],
+:global(html[data-blast-input="keyboard"] [data-blast-ui]) .picker .choice:not([data-disabled])[data-highlighted],
 :global([data-blast-ui]) .picker .choice:not([data-disabled]):active { background: var(--track); }
 .circle {
   display: grid;
