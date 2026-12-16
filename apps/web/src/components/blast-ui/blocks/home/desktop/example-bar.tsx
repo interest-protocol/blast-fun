@@ -146,6 +146,7 @@ export type HeaderStart = Readonly<{
   open?: "portfolio" | "preset" | "shortcuts";
   /** The drawer's rows: the board's own by default; null while they load. */
   coins?: readonly DesktopPortfolioCoin[] | null;
+  initialSui?: string;
   total?: string | null;
   today?: DesktopMove | null;
   /** Replays sample buys every 3 s and moves the 24h figure every 2 s. */
@@ -159,12 +160,12 @@ export type HeaderStart = Readonly<{
 }>;
 
 /** The header as Home draws it: the live buy on the left, portfolio and balances, then you. */
-export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, wallets = "paired", open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, corner, unpriced = false }: HeaderStart) {
+export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, wallets = "paired", open: initialOpen, coins, initialSui = "2", total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, corner, unpriced = false }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
   const [menu, setMenu] = useState(menuOpen);
   const [open, setOpen] = useState(initialOpen);
   const [pay, setPay] = useState<Pay>("SUI");
-  const [amounts, setAmounts] = useState<Readonly<Record<Pay, string | null>>>({ SUI: "2", USDC: "10" });
+  const [amounts, setAmounts] = useState<Readonly<Record<Pay, string | null>>>({ SUI: initialSui, USDC: "10" });
   const [slippage, setSlippage] = useState("1");
   const [keys, setKeys] = useState<HomeHotkeys>(DEFAULT_HOTKEYS);
   const [pending, setPending] = useState<Pending>(null);

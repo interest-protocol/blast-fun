@@ -1392,6 +1392,7 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 | `desktop-portfolio` | Portfolio sheet with Quick Sell | desktop |
 | `desktop-portfolio-loading` | Portfolio sheet, coins loading (stand-in rows at the rows' height) | desktop |
 | `desktop-portfolio-unpriced` | Portfolio sheet with an unpriced holding | desktop |
+| `desktop-portfolio-long-preset` | Portfolio sheet with an exact fractional Quick Buy | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
 
 ### DesktopPreset
