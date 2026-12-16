@@ -22,6 +22,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import { QuickBuy, type QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import toolbar from "../../../kit/Toolbar.module.css";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import { T3 } from "../../../motion-tokens.ts";
 import type { PhoneWallet } from "../phone/PhoneHeader.tsx";
@@ -161,7 +162,7 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
     if (loading) return <span aria-hidden="true" className={clsx("k-sk k-sk-visual", styles.pillSkeleton)} data-header-balance="loading" />;
     return (
       <HoverTip say={UNAVAILABLE_NOTE}>
-        <KitButton aria-label={`${UNAVAILABLE_NOTE} ${holdingsLabel(header, tokens)} Open wallet.`} className={styles.pill} data-header-balance="unavailable" onClick={onWallet} size="sm" variant="line">
+        <KitButton aria-label={`${UNAVAILABLE_NOTE} ${holdingsLabel(header, tokens)} Open wallet.`} className={clsx(styles.pill, toolbar.action)} data-header-balance="unavailable" onClick={onWallet} size="sm" variant="line">
           <BalanceFace header={header} tokens={tokens} />
         </KitButton>
       </HoverTip>
@@ -183,7 +184,7 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
       <HoverTip say={portfolio.total === null ? UNAVAILABLE_NOTE : portfolio.hasUnpricedAssets ? UNPRICED_NOTE : "Open portfolio"}>
         <Dialog.Trigger aria-keyshortcuts={portfolio.hotkey ? keyShortcuts(portfolio.hotkey) : undefined}
           aria-label={`Portfolio ${balanceSaid(portfolio)} ${holdingsLabel(header, tokens)} ${shown ? "Close" : "Open"} portfolio.`}
-          className={clsx("k-chip num", styles.pill)} data-header-balance={portfolio.empty ? "empty" : "ready"} ref={pill}>
+          className={clsx("k-chip num", styles.pill, toolbar.action)} data-header-balance={portfolio.empty ? "empty" : "ready"} ref={pill}>
           <BalanceFace header={header} tokens={tokens} today={portfolio.today} />
         </Dialog.Trigger>
       </HoverTip>

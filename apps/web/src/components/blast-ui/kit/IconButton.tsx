@@ -37,7 +37,7 @@ function classes(
   return clsx(
     "k-ib",
     size !== "md" && size,
-    tone === "matte" ? toolbar.control : tone !== "plain" && tone,
+    tone === "matte" ? toolbar.action : tone !== "plain" && tone,
     square && "sq",
     hit && "hit",
     className,

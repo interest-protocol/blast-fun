@@ -290,12 +290,18 @@ wallet balances and holder counts use primary ink. Use muted ink for supporting
 tickers, units, timestamps and utility icons. Use tabular numerals for comparable
 financial values and align the columns so a trader can scan them in place.
 
-Home uses matte controls on the same neutral track with a single hairline.
+Use the shared matte toolbar finish in both themes. Search and the List/Grid
+track sit slightly inset. Raise the selected segment. Positions and Following
+start flat and lift when selected. The shared desktop wallet, portfolio and
+matte menu triggers have a low bevel at rest. While open they use the same
+lit surface as the selected filters. Hover brightens without moving. Press
+down briefly, then lift 1.5px on selection with a 140ms ease-out transition.
+Keep the contrast change without movement when motion is reduced or off.
+
 Use `LaunchFilterControls` on phone and desktop, `DesktopSearch`, `Seg` and
 `IconButton tone="matte"` in the desktop toolbar. Keep the 40px desktop
 height, 8px corners and 16px glyphs. Preserve at least 44px touch targets.
-Use a neutral fill for selections and a neutral focus ring. The pink underline
-marks the active Home tab. Hover brightens an inactive label without moving it.
+Use a neutral focus ring. The pink underline marks the active Home tab.
 The rail’s Theme row is one toggle with two indicators. Keep the selected
 fill clear of the other icon.
 

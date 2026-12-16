@@ -3,20 +3,9 @@
   display: inline-flex; gap: .5rem; align-items: center; justify-content: center;
   font-size: .8125rem; font-weight: 550; line-height: 1;
   height: var(--toolbar-control-height, 44px); padding: 0 .75rem; border-radius: var(--rd-m);
-  transition: background-color var(--t1), color var(--t1), transform var(--t1) var(--ease-std);
 }
 [data-blast-ui] .filters .chip svg { width: 1rem; height: 1rem; }
-[data-blast-ui] .filters .chip[aria-pressed=true] {
-  background: var(--board-tint-14);
-  box-shadow: inset 0 0 0 1px var(--board-tint-25);
-  color: var(--ink);
-}
 [data-blast-ui] .filters .chip:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: 0.125rem; }
-@media (prefers-reduced-motion:no-preference) { [data-blast-ui] .filters .chip:active { transform:scale(.965); } }
-@media (prefers-reduced-motion:reduce) {
-  [data-blast-ui] .filters .chip { transition:none; }
-  [data-blast-ui] .filters .chip:active { transform:none; opacity:.7; }
-}
 @media (min-width:761px) and (max-width:1219px) {
   [data-blast-ui] .filters .chip { padding:0; width:2.5rem; }
   .filters .chip span { display:none; }

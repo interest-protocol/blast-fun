@@ -1,18 +1,89 @@
-/* One matte face for the Home toolbar and the same launch filters on phones. */
+/* Fields and switches sit in the track. Only the selected segment is raised. */
 [data-blast-ui] .control.control {
-  background: var(--seg-track);
+  background: var(--toolbar-well);
+  box-shadow: inset 0 1px 0.1875rem var(--board-shadow-30), inset 0 0 0 1px var(--seg-edge);
+  color: var(--muted);
+}
+[data-blast-ui] .control:global(.hm-view) > button > svg { width: 1rem; height: 1rem; }
+[data-blast-ui] .control.control > :global(.k-thumb) { transition: transform var(--toolbar-motion); }
+
+/* Menu triggers have a low bevel at rest. Personal filters start flat. */
+[data-blast-ui] .action.action {
+  background: var(--toolbar-sheen) var(--toolbar-action);
+  box-shadow: inset 0 1px 0 var(--white-11), 0 0 0 1px var(--board-tint-6),
+    0 0.5625rem 1.125rem -0.625rem var(--board-shadow-80);
+  color: var(--ink);
+  border-radius: var(--rd-m);
+}
+[data-blast-ui] .action:global(.k-ib) { --ic: 1rem; color: var(--ink-2); }
+[data-blast-ui] .action:global(.k-ib)::before { display: none; }
+[data-blast-ui] .filter.filter {
+  background: var(--toolbar-sheen) var(--seg-track);
   box-shadow: inset 0 0 0 1px var(--seg-edge);
   color: var(--muted);
 }
-
-[data-blast-ui] .control:global(.k-ib) { --ic: 1rem; }
-[data-blast-ui] .control:global(.hm-view) > button > svg { width: 1rem; height: 1rem; }
+[data-blast-ui] .control.control,
+[data-blast-ui] .control > button,
+[data-blast-ui] .action.action,
+[data-blast-ui] .filter.filter {
+  transition: background-color var(--toolbar-motion), color var(--toolbar-motion),
+    box-shadow var(--toolbar-motion), transform var(--toolbar-motion);
+}
 
 @media (hover: hover) and (pointer: fine) {
-  [data-blast-ui] .control.control:hover { color: var(--ink); }
-  [data-blast-ui] .control.control:global(.k-chip)[aria-pressed=false]:hover,
-  [data-blast-ui] .control.control:global(.k-field):hover { background: var(--board-tint-9); }
+  [data-blast-ui] :is(.action, .filter):not(:disabled, [aria-disabled=true]):not([aria-expanded=true]):not([aria-pressed=true]):hover {
+    color: var(--ink);
+    background: var(--toolbar-sheen) var(--toolbar-hover);
+    box-shadow: inset 0 1px 0 var(--white-11), 0 0 0 1px var(--board-tint-10),
+      0 0.1875rem 0.375rem -0.1875rem var(--board-shadow-45);
+  }
+  [data-blast-ui] .control:global(.k-field):hover { color: var(--ink); }
+  [data-blast-ui] .control > button::before {
+    content: "";
+    position: absolute;
+    inset: 1px 0.1875rem;
+    transition: background-color var(--toolbar-motion);
+    border-radius: var(--rd-xs);
+    pointer-events: none;
+  }
+  [data-blast-ui] .control > button[aria-checked=false]:not(:disabled):hover::before { background: var(--board-tint-8); }
+}
+
+[data-blast-ui] .filter.filter[aria-pressed=true],
+[data-blast-ui] .action.action[aria-expanded=true],
+[data-blast-ui] .action.action[aria-expanded=true]:enabled:hover,
+[data-blast-ui] .control.control > :global(.k-thumb) {
+  background: var(--toolbar-sheen) var(--toolbar-selected);
+  box-shadow: inset 0 1px 0 var(--white-12), 0 0 0 1px var(--board-tint-8),
+    0 0.125rem 0.1875rem var(--board-shadow-35), 0 0.375rem 0.75rem -0.3125rem var(--board-shadow-80);
+  color: var(--ink);
+}
+[data-blast-ui] .filter.filter[aria-pressed=true],
+[data-blast-ui] .action.action[aria-expanded=true] { transform: var(--toolbar-lift, none); }
+[data-blast-ui] :is(.filter, .action):not(:disabled, [aria-disabled=true]):active {
+  transform: var(--toolbar-press, none);
+  transition-duration: var(--toolbar-press-time, 0s);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not([data-blast-motion="Off"])) .action,
+  :global(html:not([data-blast-motion="Off"])) .filter {
+    --toolbar-lift: translateY(-1.5px);
+    --toolbar-press: translateY(1px);
+    --toolbar-press-time: 45ms;
+  }
+}
+/* Override the kit's press scale without resetting the List/Grid position. */
+:global(html[data-blast-motion="Off"]) [data-blast-ui] .control.control > button:active { transform: none; }
+:global(html[data-blast-motion="Off"]) [data-blast-ui] .control.control:has(> button:active) > :global(.k-thumb) {
+  transform: translateX(calc(var(--i) * 100%));
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .control.control, [data-blast-ui] .control.control > button,
+  [data-blast-ui] .control.control > :global(.k-thumb), [data-blast-ui] .control.control > button::before,
+  [data-blast-ui] .action.action, [data-blast-ui] .filter.filter { transition: none; }
 }
 @media (prefers-contrast: more) {
-  [data-blast-ui] .control.control { box-shadow: inset 0 0 0 1px var(--muted); }
+  [data-blast-ui] .control.control:not(:focus-visible), [data-blast-ui] .action.action:not(:focus-visible),
+  [data-blast-ui] .filter.filter:not(:focus-visible),
+  [data-blast-ui] .control.control > :global(.k-thumb) { outline: 1px solid var(--muted); outline-offset: -1px; }
 }

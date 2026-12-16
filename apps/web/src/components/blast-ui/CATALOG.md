@@ -1404,6 +1404,7 @@ Home's Search launcher and centered results dialog.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-tabs` | List row (board) | desktop |
+| `desktop-tabs-held-order` | Positions selected and Tabs open | desktop |
 | `desktop-tabs-grid-filtered` | List row on Trending, grid view, a range set, Posts has news | desktop |
 | `desktop-tabs-trending-sorted` | List row, Trending sorted by Market cap | desktop |
 | `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |

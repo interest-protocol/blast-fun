@@ -191,10 +191,13 @@ async function checkViewSwitch(page) {
   assert.equal(await grid.innerText(), '');
   assert.equal(await view.evaluate(node => getComputedStyle(node).backgroundImage), 'none');
   const thumb = view.locator('.k-thumb');
-  assert.deepEqual(await thumb.evaluate(node => {
+  const [sheen, shadow] = await thumb.evaluate(node => {
     const style = getComputedStyle(node);
     return [style.backgroundImage, style.boxShadow];
-  }), ['none', 'none']);
+  });
+  assert.match(sheen, /linear-gradient/);
+  assert.match(shadow, /inset/);
+  assert.match(shadow, /px(?:,|$)/, 'The selected view casts an outer shadow');
   await grid.click();
   await view.getByRole('radio', { name: 'Grid', checked: true }).waitFor();
   await grid.press('ArrowLeft');
