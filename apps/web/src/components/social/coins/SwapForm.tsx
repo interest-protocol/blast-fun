@@ -363,6 +363,11 @@ function useConfirmedReset(successful: boolean, active: boolean, docked: boolean
   }, [successful, active, docked]);
 }
 
+function useDockSide(locked: boolean, dock: SwapFormProps["dock"], select: (side: TradeSideRequest["side"]) => void) {
+  // A press while a swap settles must still be handled after the form unlocks.
+  useTradeSideRequest(locked ? null : select, dock?.applied);
+}
+
 export function useSwapFormControls({
   active,
   inCoin: selectedCoin,
@@ -489,14 +494,14 @@ export function useSwapFormControls({
     trading, inCoin, outCoin, atoms, enabled: balanceKnown && active, locked, waiting, surface: draftSurface,
   });
 
-  useTradeSideRequest(locked ? null : side => {
+  useDockSide(locked, dock, side => {
     const { direction } = swapDirection(inCoin, outCoin, focus, persistent);
     if (direction === side || !persistent) return;
     setFailure(null);
     setFee(null);
     if (direction) onFlip(flippedField(null, outCoin.decimals));
     else dock?.restore(side);
-  }, dock?.applied);
+  });
 
   const flip = () => {
     const out = quote !== null && quote.out_coin === outCoin.coinType && quote.amount_out !== null ? BigInt(quote.amount_out) : null;
