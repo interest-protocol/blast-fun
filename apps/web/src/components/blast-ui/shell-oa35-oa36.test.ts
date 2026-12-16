@@ -57,12 +57,13 @@ test("boards: the flush rail takes 64px, the right column 300px (Home's 220px) a
   has(find(shell, ".shell[data-home]"), "--aside: 220px;");
   // Proportional scale: the column keeps the board's width at every desktop size, so no wide-screen override is left.
   assert.ok(!base.some((rule) => rule.media === "(min-width: 1680px)" && /--aside/.test(rule.body)));
-  // The graduated sale uses the coin ticket. Keep that width out of the ordinary board columns.
-  const ticket = "grid-template-columns: var(--rail) minmax(0, 1fr) 344px var(--home-gutter-right);";
-  has(find(shell, ".shell.shell:has(:global([data-sale-page][data-coin-page]))", "(min-width: 1220px)"), ticket);
+  // Every coin owns its ticket within the same full-width terminal, including graduated sales.
+  const terminal = find(shell, ".shell.shell:has(:global([data-coin-page]))", "not all and (max-width: 760px)");
+  has(terminal, "grid-template-columns: var(--rail) minmax(0, 1fr) 0px;");
+  assert.ok(!shell.some(rule => rule.selector.includes("[data-sale-page]") && rule.body.includes("grid-template-columns")));
   const oldColumns = /\b(344|368|396|420|375\.6)px\b/;
   assert.doesNotMatch(read("./blast-ui.css"), oldColumns);
-  assert.doesNotMatch(read("./AppShell.module.css").replace(ticket, ""), oldColumns);
+  assert.doesNotMatch(read("./AppShell.module.css"), oldColumns);
   // The column itself and its content take the token.
   has(find(shell, ".asideFull"), "width: var(--aside);");
   // The shell spaces the column's cards 16px apart (the Portfolio and Profile boards); pages pass their cards without a wrapper.

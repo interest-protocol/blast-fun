@@ -206,7 +206,9 @@ test("confirmed presale trades update the list and headline without a read, incl
     assert.ok(trades);
     await act(async () => trades.dispatchEvent(testEvent("click")));
     await settle();
-    assert.equal(container.querySelector('ol[aria-label="Recent trades"] > li [data-side]')?.getAttribute("data-side"), "sell");
+    // The trade tape paces entries independently of the query cache and headline.
+    await waitFor(() => container.querySelector('ol[aria-label="Recent trades"] > li [data-side]')?.getAttribute("data-side") === "sell",
+      "the live sell at the top of Trades after switching back from Holders");
     assert.equal(chartCues().length, 1, "opening Trades cannot replay the sell cue");
 
     now += 6_000;
