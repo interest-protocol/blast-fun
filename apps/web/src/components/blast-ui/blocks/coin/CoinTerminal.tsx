@@ -1,18 +1,45 @@
 "use client";
 
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
-import { CoinChartHeader, ChartCard } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { CoinMetadataRow } from "./CoinMetadataRow.tsx";
-import { CoinPageRanges, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
+import { CoinPageRanges, type CoinReturns } from "./coin-returns.ts";
 import { CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { createPortal } from "react-dom";
-import { CoinTradeRequest, CoinTradeVisibility, type TradeSideRequest } from "#web/components/social/coins/coin-trade-visibility.ts";
+import { CoinTradeRequest, CoinTradeVisibility, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
+import { TradeSheet } from "./TradeSheet.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import styles from "./bonding-coin.module.css";
+
+/** One terminal header: identity, live figures and market facts, with copyable metadata below. */
+function CoinChartHeader({ identity, price, stats, pressure, metadata, showCurrency = true }: Readonly<{
+  identity: ReactNode; price: ReactNode; stats?: ReactNode; pressure?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
+}>) {
+  return <div className={styles.terminalHeader} data-coin-chart-header="" data-unit-shown="">
+    <div className={styles.headerIdentity}>{identity}</div>
+    {metadata && <CoinMetadataRow metadata={metadata} stats={stats} showCurrency={showCurrency} />}
+    <div className={styles.headerPrice}>{price}</div>
+    {showCurrency && <div className={styles.headerCurrency}><PriceCurrencySelect /></div>}
+    {/* The facts and the bar under them share the one area, so the board's reading order holds at
+        every width and a coin with no facts row still gets its pressure. */}
+    {(stats || pressure) && <div className={styles.headerStats}>{stats}{pressure}</div>}
+  </div>;
+}
+
+/**
+ * The price chart's card; `head` is the price row, so the price and the candles read as one block.
+ * `foot` is a phone's line under the chart (the creator, the coin's address, the last trade), so only
+ * the name, the price and the controls sit above the candles; a wider screen does not show it.
+ */
+export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
+  return <section className={styles.marketChart} aria-label="Price chart">
+    {head}{children}
+    {foot ? <div className={styles.chartFoot} data-chart-foot="">{foot}</div> : null}
+  </section>;
+}
 
 /** Give the plot and trade controls the same space regardless of the coin's data source. */
 export function CoinTerminal({ identity, metadata, price, foot, chart, returns, overview, activity }: Readonly<{

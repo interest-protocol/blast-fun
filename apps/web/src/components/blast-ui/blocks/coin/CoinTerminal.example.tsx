@@ -1,8 +1,10 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { CoinTerminal, CoinTradePlacement } from "./CoinTerminal.tsx";
+import { ChartCard, CoinTerminal, CoinTradePlacement } from "./CoinTerminal.tsx";
 import styles from "./bonding-coin.module.css";
 
 const examples: KitExample[] = [
+  { id: "coin-price-chart", title: "Price history pending", frame: "both", render: () =>
+    <ChartCard head="Market cap">Waiting for the first swap</ChartCard> },
   { id: "coin-terminal", title: "Listed coin with responsive trade ticket", frame: "both", render: () =>
     <div className={styles.layout}>
       <div className={styles.market}>
