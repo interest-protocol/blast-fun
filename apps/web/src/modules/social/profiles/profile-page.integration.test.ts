@@ -102,6 +102,7 @@ type Fixture = Readonly<{
   get: Get;
   editGet: Get;
   editPut: (body: unknown, headers?: Record<string, string>) => Promise<Response>;
+  cover: (bytes: Uint8Array, headers?: Record<string, string>) => Promise<Response>;
   picture: (bytes: Uint8Array, type: string, headers?: Record<string, string>) => Promise<Response>;
   follow: (callsign: string, authorization: string) => Promise<Response>;
   stored: string[];
@@ -227,6 +228,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       editGet: (path, headers = {}) => edit.profile.GET(request(path, { headers }), testClient()),
       editPut: (body, headers = {}) =>
         edit.profile.PUT(request("/api/social/me/profile", { method: "PUT", body: JSON.stringify(body), headers: { "content-type": "application/json", ...headers } }), testClient()),
+      cover: (bytes, headers = {}) =>
+        edit.cover.PUT(request("/api/social/me/profile/cover?include_cover=1", { method: "PUT", body: Buffer.from(bytes), headers: { "content-type": "image/png", ...headers } }), testClient()),
       picture: (bytes, type, headers = {}) =>
         edit.picture.PUT(request("/api/social/me/profile/picture", { method: "PUT", body: Buffer.from(bytes), headers: { "content-type": type, ...headers } }), testClient()),
       follow: (callsign, authorization) =>
@@ -682,6 +685,41 @@ async function png(width: number, height: number): Promise<Buffer> {
   const { default: sharp } = await import("sharp");
   return sharp({ create: { width, height, channels: 3, background: "#ff4c98" } }).withMetadata({ exif: { IFD0: { Copyright: "secret" } } }).png().toBuffer();
 }
+
+test("covers are account-scoped, public by opt-in and independent of the avatar", { skip }, async () => {
+  await withFixture(async ({ get, editGet, editPut, cover, storedImages, setStorageFailure }) => {
+    const owner = { authorization: KAI };
+    const state = async () => ok<SocialProfileEdit>(await editGet("/api/social/me/profile?include_cover=1", owner), "profile-edit-response", "private, no-store");
+    const profile = async (name: string) => ok<SocialProfile>(await get("/api/social/profiles/" + name + "?include_bio=1&include_cover=1"), "profile-response");
+    assert.equal((await state()).cover_url, null);
+    const bytes = await png(600, 160);
+    await refused(await cover(bytes), 401, "unauthorized");
+    await refused(await cover(bytes, { ...owner, origin: "https://evil.example" }), 403, "origin_invalid");
+    await refused(await cover(Buffer.from("invalid"), owner), 422, "invalid_image");
+    await refused(await editPut({ cover: "https://example.org/i" }, owner), 400, "invalid_request");
+    const upload = async (image: Buffer) => ok<SocialProfileEdit>(await cover(image, owner), "profile-edit-response", "private, no-store");
+    const first = await upload(bytes);
+    assert.equal(first.avatar_url, null);
+    assert.match(first.cover_url!, /^https:\/\/blob\.blast\.test\/social-covers\/[0-9a-f]{64}\.webp$/);
+    const { default: sharp } = await import("sharp");
+    const meta = await sharp(storedImages.get(new URL(first.cover_url!).pathname.slice(1))!).metadata();
+    assert.deepEqual([meta.width, meta.height, meta.format, meta.exif], [1200, 240, "webp", undefined]);
+    assert.equal((await profile("kai")).cover_url, first.cover_url);
+    assert.equal((await profile("quinn")).cover_url, null);
+    assert.equal((await ok<SocialProfile>(await get(withProfileBio("/api/social/profiles/kai")), "profile-response")).cover_url, undefined);
+    assert.equal((await ok<SocialProfileEdit>(await editPut({ bio: "Hello" }, owner), "profile-edit-response", "private, no-store")).cover_url, undefined);
+    setStorageFailure(true);
+    await refused(await cover(bytes, owner), 503, "picture_upload_unavailable");
+    assert.equal((await state()).cover_url, first.cover_url);
+    setStorageFailure(false);
+    const replacement = await upload(await sharp(bytes).negate().png().toBuffer());
+    assert.notEqual(replacement.cover_url, first.cover_url);
+    assert.equal((await profile("kai")).cover_url, replacement.cover_url);
+    await ok(await editPut({ cover: "none" }, owner), "profile-edit-response", "private, no-store");
+    assert.equal((await profile("kai")).cover_url, null);
+    assert.equal((await state()).cover_url, null);
+  });
+});
 
 test("UI-06 (OA-14): the edit sheet changes the display name, bio and picture", { skip }, async () => {
   await withFixture(async ({ admin, get, editGet, editPut, picture, profileApi, stored }) => {
