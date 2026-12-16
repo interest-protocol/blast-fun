@@ -12,7 +12,7 @@ import {
 } from "@blast/core/modules/social/contracts/notifications.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { z } from "zod";
-import { readSocialBody, type SocialRouteKit } from "../route-kit/route.ts";
+import { readSocialBody, type SocialRouteKit, type SocialRequestContext } from "../route-kit/route.ts";
 import { socialInput } from "../route-kit/validation.ts";
 import {
   markNotificationRead,
@@ -34,6 +34,11 @@ export type SocialNotificationRoutesDependencies = Readonly<{
 async function emptyBody(request: Request): Promise<void> {
   const body = new TextDecoder().decode(await readSocialBody(request, 64)).trim();
   if (body !== "" && body !== "{}") throw new SocialRouteError("invalid_request");
+}
+
+function includeCurves(context: SocialRequestContext): boolean {
+  return !context.hiddenKinds.includes("trade_buy") && !context.hiddenKinds.includes("trade_sell")
+    && new URL(context.request.url).searchParams.get("curves") === "1";
 }
 
 const readAllBody = z.strictObject({ through: notificationIdSchema });
@@ -87,7 +92,7 @@ export function createSocialNotificationRoutes(dependencies: SocialNotificationR
         async (context) => {
           const page = parseNotificationPage(new URL(context.request.url).searchParams);
           const accountId = context.account!.account_id;
-          const curves = new URL(context.request.url).searchParams.get("curves") === "1";
+          const curves = includeCurves(context);
           const body = await timed(
             "social.notifications",
             () => read(context, "social.notifications_page", (db) => readNotificationPage(db, accountId, page, now(), curves)),
@@ -103,7 +108,7 @@ export function createSocialNotificationRoutes(dependencies: SocialNotificationR
         { name: SOCIAL_NOTIFICATIONS_UNREAD_ROUTE, auth: "account", account: "required", bucket: "social_me_read", cache: "private" },
         async (context) => {
           const accountId = context.account!.account_id;
-          const curves = new URL(context.request.url).searchParams.get("curves") === "1";
+          const curves = includeCurves(context);
           if (new URL(context.request.url).searchParams.get(NOTIFICATION_UNREAD_NEWEST_PARAMETER) === "1") {
             const body = await timed(
               "social.notifications",
@@ -132,7 +137,7 @@ export function createSocialNotificationRoutes(dependencies: SocialNotificationR
           const id = new URL(context.request.url).pathname.split("/").at(-2) ?? "";
           if (!isNotificationId(id)) throw new SocialRouteError("not_found");
           const accountId = context.account!.account_id;
-          const curves = new URL(context.request.url).searchParams.get("curves") === "1";
+          const curves = includeCurves(context);
           const unread = await timed(
             "social.notifications",
             () =>
@@ -152,7 +157,7 @@ export function createSocialNotificationRoutes(dependencies: SocialNotificationR
         async (context) => {
           const through = await notificationReadThrough(context.request);
           const accountId = context.account!.account_id;
-          const curves = new URL(context.request.url).searchParams.get("curves") === "1";
+          const curves = includeCurves(context);
           const unread = await timed(
             "social.notifications",
             () =>

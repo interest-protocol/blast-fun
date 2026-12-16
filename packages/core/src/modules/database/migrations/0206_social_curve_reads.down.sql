@@ -1,1 +1,4 @@
+DROP INDEX social_notifications_legacy_unread_idx;
+DROP INDEX social_notifications_curve_unread_idx;
+ALTER TABLE social_notifications DROP CONSTRAINT social_notification_one_subject;
 ALTER TABLE social_notification_reads DROP COLUMN curve_read_through;

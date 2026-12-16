@@ -48,6 +48,7 @@ export type NotificationRow = Readonly<{
   display_name: string | null;
   avatar_url: string | null;
   x_handle: string | null;
+  verified?: boolean;
   /** The account's active why on the entry (`follow` only). */
   why: string | null;
   /** The sale coin's latest USD price and when it was observed (`call_up` only). */
@@ -248,7 +249,7 @@ export function renderNotification(row: NotificationRow, nowMs: number): SocialN
       : { presale_id: row.presale_id, coin_type: row.sale_token, name: row.sale_name, symbol: row.sale_symbol ?? "", icon_url: row.sale_icon_url ?? "" };
   const actor: NotificationActor | null =
     row.kind === "follow" && row.callsign
-      ? { callsign: row.callsign, display_name: row.display_name, avatar_url: row.avatar_url, verified: row.x_handle !== null }
+      ? { callsign: row.callsign, display_name: row.display_name, avatar_url: row.avatar_url, verified: row.launch_id ? row.verified === true : row.x_handle !== null }
       : null;
   const { title, sub } = lines(row, nowMs);
   return {

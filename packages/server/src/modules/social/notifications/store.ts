@@ -44,7 +44,12 @@ import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 /** A followed actor still named at the event (`n`: the notification, `actor`: its account). */
 const STILL_NAMED = `(n.actor_account_id IS NULL OR (
     actor.privacy = 'public' AND actor.sharing_since IS NOT NULL
-    AND extract(epoch FROM actor.sharing_since) * 1000 <= n.occurred_at_ms))`;
+    AND extract(epoch FROM actor.sharing_since) * 1000 <= n.occurred_at_ms
+    AND (n.launch_id IS NULL OR EXISTS (
+      SELECT 1 FROM social_wallet_owners owner
+      WHERE owner.address = n.data->>'wallet' AND owner.account_id = n.actor_account_id
+        AND extract(epoch FROM owner.linked_at) * 1000 <= n.occurred_at_ms
+    ))))`;
 
 /** The account's "Mark all as read" watermark (0 before the first). */
 const READ_THROUGH = "(SELECT COALESCE(max(r.read_through), 0) AS id FROM social_notification_reads r WHERE r.account_id = $1)";
@@ -65,7 +70,7 @@ const PAGE_SQL = `
     p.sale_name, p.sale_symbol, p.sale_icon_url, p.sale_token, p.quote_decimals::int AS quote_decimals, p.quote_symbol, p.lifecycle,
     p.start_ms::text AS start_ms, p.end_ms::text AS end_ms, p.raise_target::text AS raise_target,
     p.total_commitments::text AS total_commitments, p.venue,
-    i.callsign, i.display_name, i.avatar_url, i.x_handle,
+    i.callsign, i.display_name, i.avatar_url, i.x_handle, i.verified,
     (SELECT w.text FROM social_whys w
      WHERE n.kind = 'follow' AND w.entry_id = n.entry_id AND w.state = 'active' AND w.author_account_id = n.actor_account_id) AS why,
     price.usd_price::text AS price_usd, price.as_of_ms::text AS price_as_of_ms
@@ -240,10 +245,13 @@ export async function markNotificationsRead(social: ModuleTransaction<"social">,
   await social.write(
     "social_notification_reads",
     `INSERT INTO social_notification_reads AS reads (account_id, read_through, curve_read_through)
-     SELECT $1, COALESCE(max(n.notification_id) FILTER (WHERE n.launch_id IS NULL), 0),
-       COALESCE(max(n.notification_id) FILTER (WHERE $3::boolean AND n.launch_id IS NOT NULL), 0)
-     FROM social_notifications n
-     WHERE n.account_id = $1 AND n.read_at IS NULL AND ($2::bigint IS NULL OR n.notification_id <= $2)
+     SELECT $1,
+       COALESCE((SELECT n.notification_id FROM social_notifications n
+         WHERE n.account_id = $1 AND n.read_at IS NULL AND n.launch_id IS NULL
+           AND ($2::bigint IS NULL OR n.notification_id <= $2) ORDER BY n.notification_id DESC LIMIT 1), 0),
+       COALESCE((SELECT n.notification_id FROM social_notifications n
+         WHERE $3::boolean AND n.account_id = $1 AND n.read_at IS NULL AND n.launch_id IS NOT NULL
+           AND ($2::bigint IS NULL OR n.notification_id <= $2) ORDER BY n.notification_id DESC LIMIT 1), 0)
      ON CONFLICT (account_id) DO UPDATE
        SET read_through = greatest(reads.read_through, EXCLUDED.read_through),
            curve_read_through = greatest(reads.curve_read_through, EXCLUDED.curve_read_through), updated_at = now()`,

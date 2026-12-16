@@ -90,6 +90,7 @@ type Fixture = Readonly<{
   watcher: Pool;
   web: Pool;
   worker: () => SocialWorker;
+  disableTrading: () => void;
   routes: ReturnType<typeof createSocialNotificationRoutes>;
   logs: Array<Record<string, unknown>>;
 }>;
@@ -154,8 +155,9 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
     // The market pipeline starts at checkpoint 1,000, two hours behind.
     await admin.query(advanceWatermark(1_000, 2 * HOUR, "market"));
     const accounts = new PostgresSocialAccounts(() => web);
+    let trading = true;
     const kit = createSocialRouteKit({
-      tradingVisible: () => true,
+      tradingVisible: () => trading,
       expectedOrigin: ORIGIN,
       verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey }),
       limiter: new PostgresRateLimitEnforcer({ pool: web, subjectPepper: PEPPER }),
@@ -170,13 +172,13 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
         selection: { network: FIXTURE_NETWORK, deployment: FIXTURE_FINGERPRINT },
         pool: watcher,
         steps: notificationSteps({ batchSize: 2, retentionDays: 90, unlockLeadDays: 7, participantMilestones: async () => [] }),
-        config: { intervalMs: 50, maxBackoffMs: 400, leaseTtlMs: 5_000 },
+        config: { intervalMs: 50, maxBackoffMs: 400, leaseTtlMs: 30_000 },
         holder: `00000000-0000-4000-8000-${holder.toString(16).padStart(12, "0")}`,
         log,
         alerts: createSocialAlerts({ webhookUrl: null, log }),
       }), admin);
     };
-    await run({ admin, watcher, web, worker, routes: createSocialNotificationRoutes({ kit }), logs });
+    await run({ admin, watcher, web, worker, disableTrading: () => { trading = false; }, routes: createSocialNotificationRoutes({ kit }), logs });
   } finally {
     await Promise.all([watcher.end(), web.end()]);
     await admin.end();
@@ -253,7 +255,7 @@ test("a buy on a curve reaches the buyer's followers once, inside the watermark,
       `kai|follow:${activityId(miraAgain)}`,
     ]);
     const rows = await stored(admin);
-    assert.deepEqual(rows.find((row) => row.source_key === `follow:${activityId(miraBig)}`)?.data, { usd: "2000.4", side: "buy" });
+    assert.deepEqual(rows.find((row) => row.source_key === `follow:${activityId(miraBig)}`)?.data, { usd: "2000.4", side: "buy", wallet: ACCOUNTS.mira.wallet });
     // Each row names the launch its buy was on, which is the coin's page.
     const { rows: launches } = await admin.query<{ source_key: string; launch_id: string }>(
       "SELECT source_key, launch_id FROM social_notifications WHERE kind = 'follow' ORDER BY source_key");
@@ -376,7 +378,7 @@ test("the routes page, count and mark read the caller's own live notifications o
     const follow = page.items.find((item) => item.kind === "follow")!;
     assert.equal(follow.title, "Mira bought $2,000 of Meridian");
     assert.equal(follow.sub, "“Been using their app for months”");
-    assert.deepEqual(follow.actor, { callsign: "mirachen", display_name: "Mira Chen", avatar_url: null, verified: true });
+    assert.deepEqual(follow.actor, { callsign: "mirachen", display_name: "Mira Chen", avatar_url: null, verified: false });
     assert.equal(follow.href, `/coin/${L1}`);
     assert.deepEqual(follow.coin, { coin_key: L1, coin_type: C1, name: "Meridian", symbol: "MRDN", icon_url: "https://cdn.blast.fun/mrdn.png" });
     assert.equal(follow.presale, null);
@@ -409,7 +411,7 @@ test("the routes page, count and mark read the caller's own live notifications o
   }));
 
 test("buyers hear once at 90%, followers see sells, and a private actor disappears", { skip }, () =>
-  withDatabase(async ({ admin, routes, worker }) => {
+  withDatabase(async ({ admin, routes, worker, disableTrading }) => {
     const w = worker();
     await w.runPass();
     const kai = ACCOUNTS.kai;
@@ -420,8 +422,8 @@ test("buyers hear once at 90%, followers see sells, and a private actor disappea
     await drain(w);
     assert.deepEqual(await stored(admin), []);
     await admin.query("UPDATE pools SET quote_reserve = 900 WHERE coin_type = $1", [C1]);
-    const sale = buy(1003, ACCOUNTS.mira.wallet, { kind: "trade_sell" });
-    await seedChainRead(admin, { activity: [sale, buy(1004, kai.wallet)] });
+    const sale = buy(1004, ACCOUNTS.mira.wallet, { kind: "trade_sell" });
+    await seedChainRead(admin, { activity: [buy(1003, kai.wallet), sale] });
     await admin.query(advanceWatermark(1004, 2 * HOUR, "market"));
     await drain(w);
     await seedChainRead(admin, { activity: [buy(1005, kai.wallet)] });
@@ -433,6 +435,11 @@ test("buyers hear once at 90%, followers see sells, and a private actor disappea
     const page = await json<SocialNotificationPage>(await get(), "notification-page");
     assert.deepEqual(page.items.map(item => item.title), ["Meridian reached 90% of its bonding target", "Mira sold $100 of Meridian"]);
     assert.equal(page.unread_count, 2);
+    await admin.query("DELETE FROM social_account_wallets WHERE address = $1", [ACCOUNTS.mira.wallet]);
+    assert.equal((await json<SocialNotificationPage>(await get(), "notification-page")).unread_count, 1);
+    await admin.query("INSERT INTO social_account_wallets (account_id, address, kind, verified_at) VALUES ($1, $2, 'external', $3)",
+      [ACCOUNTS.mira.id, ACCOUNTS.mira.wallet, new Date(NOW - DAY)]);
+    assert.equal((await json<SocialNotificationPage>(await get(), "notification-page")).unread_count, 2);
     await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [ACCOUNTS.mira.id]);
     const hidden = await json<SocialNotificationPage>(await get(), "notification-page");
     assert.equal(hidden.unread_count, 1);
@@ -440,4 +447,8 @@ test("buyers hear once at 90%, followers see sells, and a private actor disappea
     const newest = new Request(`${ORIGIN}/api/social/me/notifications/unread?curves=1&newest=1`, { headers: { authorization: `Bearer ${token(kai.did)}` } });
     assert.deepEqual(await json(await routes.unread.GET(newest, testClient()), "notification-unread-newest-response"),
       { unread_count: 1, newest_unread_id: hidden.items[0]!.id });
+    disableTrading();
+    const disabled = await json<SocialNotificationPage>(await get(), "notification-page");
+    assert.deepEqual(disabled.items, []);
+    assert.equal(disabled.unread_count, 0);
   }));
