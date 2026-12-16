@@ -38,7 +38,8 @@
   top: 0;
   right: 0;
   bottom: 0;
-  --portfolio-actions: 11.5rem;
+  /* Sell, the gap, and Buy with up to five characters plus the currency. */
+  --portfolio-actions: 12.25rem;
   width: min(calc(24.5rem + var(--portfolio-actions)), 100vw);
   box-sizing: border-box;
   display: grid;
@@ -49,7 +50,7 @@
   transition: transform var(--t3) var(--ease-drawer), opacity var(--t2) ease-out;
 }
 /* Reserve the wider track across all holdings when the exact preset needs more digits. */
-.drawer:has(.row [data-long-preset]) { --portfolio-actions: 16.5rem; }
+.drawer:has(.row [data-long-preset]) { --portfolio-actions: 18.5rem; }
 .drawer.drawer[data-starting-style],
 .drawer.drawer[data-ending-style] { transform: translateX(100%); }
 .drawer.drawer[data-ending-style] { transition-duration: var(--t2); transition-timing-function: cubic-bezier(.4, 0, 1, 1); }

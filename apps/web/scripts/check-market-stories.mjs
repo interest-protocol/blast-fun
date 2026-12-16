@@ -278,12 +278,12 @@ async function checkPodium(page) {
   await checkStandings(1440);
 }
 
-async function checkPortfolioDrawer(page, amount) {
+async function checkPortfolioDrawer(page, expected) {
   const drawer = page.locator('#pf-sheet');
   const buys = drawer.locator('.pf-a .k-qbuy');
   await buys.first().waitFor();
   await page.evaluate(() => document.fonts.ready);
-  assert.equal(await buys.first().innerText(), 'Buy ' + amount + ' SUI');
+  assert.equal(await buys.first().innerText(), expected);
   const fits = await buys.evaluateAll(buttons => buttons.every(button => {
     const box = button.getBoundingClientRect();
     const bolt = button.querySelector('svg').getBoundingClientRect();
@@ -303,8 +303,8 @@ async function checkPortfolioDrawer(page, amount) {
 }
 
 export async function checkMarketStory(page, id) {
-  if (id.endsWith('--story-desktop-portfolio-unpriced')) return checkPortfolioDrawer(page, '0.01');
-  if (id.endsWith('--story-desktop-portfolio-long-preset')) return checkPortfolioDrawer(page, '123.123456789');
+  if (id.endsWith('--story-desktop-portfolio-unpriced')) return checkPortfolioDrawer(page, 'Buy 0.01 SUI');
+  if (id.endsWith('--story-desktop-portfolio-long-preset')) return checkPortfolioDrawer(page, 'Buy 999999999.999999 USDC');
   if (id === 'blocks-leaderboard-leaderboard--story-leaderboard-podium') return checkPodium(page);
   if (id === 'blocks-home-desktop-desktopcoinrow--story-desktop-coin-row-moon') return checkNestedAction(page, '.k-qb', '.lr2-lnk');
   if (id === 'blocks-home-desktop-desktopcoincard--story-desktop-coin-card-grid') return checkNestedAction(page, '.gc', '.gc-a');

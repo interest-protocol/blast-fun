@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { HomeFrameExample } from "../desktop/example-bar.tsx";
+import { type HeaderStart, HomeFrameExample } from "../desktop/example-bar.tsx";
 import { BOARD_CASH } from "../desktop/example-cash-data.ts";
 import type { DesktopPortfolioCoin } from "../desktop/DesktopPortfolio.tsx";
 import { PhoneWalletSheet } from "../wallet/PhoneWalletSheet.tsx";
@@ -61,7 +61,7 @@ type SheetStart = Readonly<{
   /** The coins: the board's own, still loading, or none yet. */
   coins?: "board" | "loading" | "empty";
   busy?: boolean;
-  initialSui?: string;
+  initialPreset?: HeaderStart["initialPreset"];
   /** Adds a coin no price reaches, so the total is a part and the mark beside it says so. */
   unpriced?: boolean;
 }>;
@@ -81,13 +81,13 @@ const NO_PRICE: DesktopPortfolioCoin = {
 };
 
 /** The portfolio drawer open over Home's frame. */
-export function PortfolioSheetExample({ coins = "board", busy = false, initialSui, unpriced = false }: SheetStart) {
+export function PortfolioSheetExample({ coins = "board", busy = false, initialPreset, unpriced = false }: SheetStart) {
   const [rows] = useState(() => coins === "loading" ? null : coins === "empty" ? [] : [
     ...BOARD_CASH,
     ...BOARD_HELD.map((each) => heldCoin(each, busy ? "STONE" : null)),
     ...(unpriced ? [NO_PRICE] : []),
   ]);
-  return <HomeFrameExample coins={rows} initialSui={initialSui} open="portfolio" unpriced={unpriced} {...(coins === "empty" ? { total: "$2,437.28", today: null } : {})} />;
+  return <HomeFrameExample coins={rows} initialPreset={initialPreset} open="portfolio" unpriced={unpriced} {...(coins === "empty" ? { total: "$2,437.28", today: null } : {})} />;
 }
 
 /** The phone board's wallet money (Mobile.dc.html `#wl-sheet`): cash, then the coins, then the rest in one line. */
