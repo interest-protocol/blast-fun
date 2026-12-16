@@ -106,7 +106,8 @@ import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
 import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement, CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { coinMarketFacts, windowPressure, ABSENT, type ActivityTab, ChecksPanel, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { coinMarketFacts, windowPressure } from "./coin-market-facts.ts";
+import { ABSENT, type ActivityTab, ChecksPanel, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
 
