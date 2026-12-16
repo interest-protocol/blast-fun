@@ -1,3 +1,8 @@
+"use client";
+
+import { useId, useState, type ReactNode } from "react";
+import { saleTrace, type SalePoint } from "./sale-trace.ts";
+import { recordArt } from "./pnl-art.ts";
 import type { SmartMoneyFill, SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { venueName } from "@blast/core/lib/format.ts";
@@ -5,6 +10,7 @@ import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { useDevicePrefs } from "../../device-prefs.ts";
+import { KitButton } from "../../kit/KitButton.tsx";
 import { Tile } from "../../kit/Tile.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { activityTime } from "./activity-time.ts";
@@ -29,7 +35,40 @@ function percent(value: string | null) {
   return sign + (amount.n && result === "0.00" ? "<0.01" : result) + "%";
 }
 
-export function SaleRow({ sale, nowMs }: Readonly<{ sale: SmartMoneyFill; nowMs: number }>) {
+export function SaleGraph({ symbol, points, action, request }: Readonly<{
+  symbol: string;
+  points?: readonly SalePoint[] | null;
+  action?: string;
+  request?: () => void;
+}>) {
+  const id = useId();
+  const [play, setPlay] = useState(0);
+  const trace = points ? saleTrace(points) : null;
+  const empty = points === null;
+  const prompt = empty ? "No price history" : action;
+  const caption = trace ? play % 2 ? trace.direction + " · 1h" : "↻ 1h before sale" : prompt;
+  const description = trace
+    ? "Replay " + symbol + " · " + caption + " · " + trace.direction + " between first and last close before sale"
+    : prompt + " · " + symbol;
+  return <div className={styles.replay}>
+    {trace && <svg viewBox="0 0 160 110" aria-hidden="true">
+      <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+        <stop stopColor="currentColor" stopOpacity=".32" /><stop offset="1" stopColor="currentColor" stopOpacity="0" />
+      </linearGradient></defs>
+      <g key={play} className={styles.trace}>
+        <path d={trace.line + "V109H" + trace.first.x + "Z"} fill={"url(#" + id + ")"} />
+        <path d={trace.line} fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinejoin="round" strokeLinecap="round" />
+        <circle cx={trace.last.x} cy={trace.last.y} r="4" fill="currentColor" />
+      </g>
+    </svg>}
+    <KitButton variant="text" size="lg" aria-live="polite" aria-label={description}
+      aria-disabled={!trace && (empty || !request)} onClick={trace ? () => setPlay(n => n + 1) : request}>
+      {caption}
+    </KitButton>
+  </div>;
+}
+
+export function SaleRow({ sale, nowMs, chart }: Readonly<{ sale: SmartMoneyFill; nowMs: number; chart?: ReactNode }>) {
   const { explorer } = useDevicePrefs();
   const url = explorerTransactionUrl(explorer, sale.digest);
   const at = new Date(sale.timestampMs);
@@ -39,23 +78,33 @@ export function SaleRow({ sale, nowMs }: Readonly<{ sale: SmartMoneyFill; nowMs:
   const cost = usd(sale.costUsd);
   const proceeds = usd(sale.usd);
   const exact = at.toISOString().slice(0, 16).replace("T", " ") + " UTC";
-  return <details className={styles.sale}>
-    <summary>
-      <Tile decorative toneKey={sale.coin} symbol={sale.symbol} src={sale.icon} />
-      <span><b>{sale.symbol}</b><small>{venueName(sale.venue)}</small></span>
-      <time dateTime={at.toISOString()} title={exact}>{activityTime(at, nowMs)}</time>
-      <span className={styles.amount} data-tone={gain.tone ?? undefined}>
-        <b>{sign}{magnitude}</b><small>{percent(sale.returnPct)}</small>
-      </span>
-    </summary>
-    <div className={styles.detail}>
-      <span>{exact}</span>
-      {cost && <span>Cost <b>{cost}</b></span>}
-      {proceeds && <span>Proceeds <b>{proceeds}</b></span>}
-      <IntentLink href={coinPagePath(sale.coin)}>View coin</IntentLink>
-      {url ? <a href={url} target="_blank" rel="noopener noreferrer">Transaction ↗</a> : null}
-    </div>
-  </details>;
+  const headline = magnitude && magnitude.length > 8 ? pnlFigure(sale.profitUsd, false, true).text : sign + magnitude;
+  return <div className={styles.ticket}>
+    <details className={styles.sale}>
+      <summary className="k-on-art">
+        {/* Local vector artwork shared with the trading record. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img alt="" className={styles.art} src={recordArt} />
+        <span className={styles.mast}>
+          <Tile decorative toneKey={sale.coin} symbol={sale.symbol} src={sale.icon} />
+          <span><b>{sale.symbol}</b><time dateTime={at.toISOString()} title={exact}>Sold · {activityTime(at, nowMs)}</time></span>
+        </span>
+        <span className={styles.amount} data-tone={gain.tone ?? undefined}>
+          {magnitude && <b>{headline}</b>}<small>{percent(sale.returnPct)}</small>
+        </span>
+        <span className={styles.more}>Details <span aria-hidden="true">⌄</span></span>
+      </summary>
+      <div className={styles.detail}>
+        <span>{venueName(sale.venue)} · {exact}</span>
+        {magnitude && <span>Realized <b>{sign}{magnitude}</b></span>}
+        {cost && <span>Cost <b>{cost}</b></span>}
+        {proceeds && <span>Proceeds <b>{proceeds}</b></span>}
+        <IntentLink href={coinPagePath(sale.coin)}>View coin</IntentLink>
+        {url ? <a href={url} target="_blank" rel="noopener noreferrer">Transaction ↗</a> : null}
+      </div>
+    </details>
+    <div className={styles.chart}>{chart}</div>
+  </div>;
 }
 
 export function TradeStats({ scores }: Readonly<{ scores: readonly SmartMoneyScore[] }>) {

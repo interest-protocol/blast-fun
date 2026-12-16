@@ -1022,6 +1022,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --muted-on-ink-76: color-mix(in srgb, var(--muted) 76%, var(--ink));
   --on-art: #f5f5f7;
   --on-art-muted: #b7b7bf;
+  --on-art-up: #3fd38b;
+  --on-art-down: #ff6b7e;
   --pink-glow-22: rgba(255,76,152, 0.22);
   --pink-glow-35: rgba(255,76,152, 0.35);
   --pink-text-on-card-12: color-mix(in srgb, var(--pink-text) 12%, var(--card));
@@ -1335,4 +1337,16 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-blast-ui] [data-ui-row] { transition: background-color var(--t1) var(--ease-std); }
+}
+
+/* Shared controls on fixed dark card artwork, independent of the page theme. */
+[data-blast-ui] .k-on-art {
+  color: var(--on-art);
+  background-color: var(--art-ground);
+  --c-ink: var(--on-art);
+  --c-muted: var(--on-art-muted);
+  --c-fg-rgb: 255, 255, 255;
+  --c-seg-track: #151519;
+  --c-seg-edge: #26262c;
+  --c-selection: #29292f;
 }

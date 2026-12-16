@@ -2081,6 +2081,7 @@ Open an existing public detail without connecting a wallet.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `profile-trade-results` | Public results and sale | both |
+| `profile-trade-quiet` | Sale without a chart and owner coin results | both |
 
 ### VestingRecord
 

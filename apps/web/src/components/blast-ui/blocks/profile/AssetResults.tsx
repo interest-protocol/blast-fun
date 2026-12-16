@@ -1,11 +1,13 @@
 "use client";
 
 import { NO_VALUE } from "@blast/core/web/format.ts";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
+import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
+import { Tile } from "../../kit/Tile.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { PnlCardButton } from "./PnlCardButton.tsx";
 import { tradeReturn } from "./trade-result.ts";
@@ -22,8 +24,35 @@ function positionStatus(asset: SocialPnl["assets"][number]) {
 }
 
 function resultFigure(label: string, value: string | null) {
-  const { text } = pnlFigure(value);
-  return text === NO_VALUE ? null : <span>{label} <b>{text}</b></span>;
+  const { text, tone } = pnlFigure(value);
+  return text === NO_VALUE ? null : <span>{label} <b data-tone={tone ?? undefined}>{text}</b></span>;
+}
+
+function AssetRow({ asset, owner }: Readonly<{ asset: SocialPnl["assets"][number]; owner?: string }>) {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  const total = pnlFigure(asset.total_usd);
+  const realized = resultFigure("Realized", asset.realized_usd);
+  const unrealized = resultFigure("Unrealized", asset.unrealized_usd);
+  return <div className={styles.assetRow}>
+    <Link className={styles.assetName} href={asset.launch_id ? coinPagePath(asset.coin_type) : presalePath(asset.presale_id!)}>
+      <Tile decorative loading="lazy" size="sm" symbol={asset.symbol} src={asset.icon_url} toneKey={asset.coin_type} />
+      <span><b>{asset.symbol}</b>{positionStatus(asset)}</span>
+    </Link>
+    <b className={styles.assetTotal} data-tone={total.tone ?? undefined}>{total.text === NO_VALUE ? null : total.text}</b>
+    {realized || unrealized ? <>
+      <DisclosureButton iconOnly size="md" aria-label={"PnL details for " + asset.symbol}
+        aria-controls={id} aria-expanded={expanded} onClick={() => setExpanded(!expanded)} />
+      <div id={id} hidden={!expanded} className={styles.assetBreakdown}>
+        {realized}
+        {unrealized}
+        {expanded && owner && asset.basis_usd !== null && canCreatePnlCard(asset) ? <PnlCardButton coin label={"Coin card for " + asset.symbol} snapshot={() => ({
+          callsign: owner, asset, figures: asset, period: "Since launch",
+          returnText: asset.invested_usd ? tradeReturn(BigInt(asset.total_usd!.replace(".", "")), BigInt(asset.invested_usd.replace(".", ""))) : null,
+        })} /> : null}
+      </div>
+    </> : null}
+  </div>;
 }
 
 /** Keep fully sold assets discoverable even when they no longer have a balance. */
@@ -39,16 +68,7 @@ export function AssetResults({ assets, complete, owner }: Readonly<{ owner?: str
         <span>Since launch</span>
       </div>
       {!rows.length ? <div className={styles.profilePair}>No matching trades.</div> : null}
-      {rows.map(asset => <div className={styles.assetRow} key={asset.coin_type}>
-        <Link className={styles.assetName} href={asset.launch_id ? coinPagePath(asset.coin_type) : presalePath(asset.presale_id!)}><b>{asset.symbol}</b><span>{positionStatus(asset)}</span></Link>
-        {resultFigure("Realized", asset.realized_usd)}
-        {resultFigure("Unrealized", asset.unrealized_usd)}
-        {resultFigure("Total", asset.total_usd)}
-        {owner && complete && asset.basis_usd !== null && canCreatePnlCard(asset) ? <PnlCardButton coin label={"Coin card for " + asset.symbol} snapshot={() => ({
-          callsign: owner, asset, figures: asset, period: "Since launch",
-          returnText: asset.invested_usd ? tradeReturn(BigInt(asset.total_usd!.replace(".", "")), BigInt(asset.invested_usd.replace(".", ""))) : null,
-        })} /> : null}
-      </div>)}
+      {rows.map(asset => <AssetRow key={asset.coin_type} asset={asset} owner={complete ? owner : undefined} />)}
     </> : null}
   </details>;
 }
