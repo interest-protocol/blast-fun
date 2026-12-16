@@ -63,7 +63,7 @@ export function ProfileMenu({ callsign, current, onOpen, warm }: Readonly<{
   );
 }
 
-/** The shared Profile cover, identity, account menu and active section. */
+/** The shared Profile identity, account menu and active section. */
 export function ProfileBoard({ identity, children, label, busy = false }: Readonly<{
   children: ReactNode;
   identity: ReactNode;
@@ -74,7 +74,6 @@ export function ProfileBoard({ identity, children, label, busy = false }: Readon
   return (
     <div className={styles.kit} data-kit="" data-profile-board="">
       <article inert={busy || undefined} aria-busy={busy || undefined} aria-label={label} className={styles.wrap} onFocusCapture={revealFocus}>
-        <div className={styles.cover} aria-hidden="true" />
         {identity}
         <div className={styles.content}>{children}</div>
       </article>
