@@ -73,7 +73,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   ) : null;
   const list = <PostList {...props} grid={grid} />;
   const sort = props.onSort ? (
-    <SegTabs aria-label="Sort posts" className={clsx(kitSlots.postSort, controls.homeSwitch)} items={SORTS} onValueChange={props.onSort}
+    <SegTabs aria-label="Sort posts" className={clsx(kitSlots.postSort, controls.control)} items={SORTS} onValueChange={props.onSort}
       value={props.sort ?? "latest"} />
   ) : null;
   const more = props.more && posts.length ? (

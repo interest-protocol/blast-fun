@@ -30,9 +30,7 @@
   color: var(--muted);
 }
 [data-blast-ui] .filter.filter > svg { width: 1rem; height: 1rem; }
-.homeSwitch { composes: control; }
 @media (pointer: coarse), (max-width: 760px) {
-  [data-blast-ui] .homeSwitch.homeSwitch:global(.k-seg) { --h: 36px; }
   [data-blast-ui] .filter.filter { min-height: 44px; }
 }
 [data-blast-ui] .control.control,

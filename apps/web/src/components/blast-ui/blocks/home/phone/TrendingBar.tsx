@@ -48,8 +48,8 @@ export function TrendingBar({ timeframe, onTimeframe, timeframes, unavailable = 
     : item));
   const bar = (
     <div className="tr-bar">
-      <Seg aria-label="Timeframe" className={clsx(kitSlots.trendingTimeframe, controls.homeSwitch)} items={items} onValueChange={onTimeframe} value={timeframe} />
-      {onScope ? <Seg aria-label="Coins" className={clsx(kitSlots.trendingScope, controls.homeSwitch)} items={SCOPES} onValueChange={onScope} value={scope} /> : null}
+      <Seg aria-label="Timeframe" className={clsx(kitSlots.trendingTimeframe, controls.control)} items={items} onValueChange={onTimeframe} value={timeframe} />
+      {onScope ? <Seg aria-label="Coins" className={clsx(kitSlots.trendingScope, controls.control)} items={SCOPES} onValueChange={onScope} value={scope} /> : null}
     </div>
   );
   // The chip sits outside the board's bar, so a lone timeframe keeps the bar's own compact size.

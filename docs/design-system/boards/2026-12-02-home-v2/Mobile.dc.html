@@ -338,9 +338,9 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tr-bar{display:flex;gap:8px;margin:12px 0 8px}
 .tr-bar>.k-seg{min-width:0}
 .tr-tf{flex:4 1 0}
-/* Alone (no scope control), the timeframe hugs its words: a compact 28px switch that keeps a 44px touch, so the list starts higher. */
-.tr-tf:only-child{flex:0 0 auto;--h:28px}
-.tr-tf:only-child>button::after{content:"";position:absolute;inset:-8px 0}
+/* A 36px segment plus the track padding matches the 44px Following button. */
+.k-seg.tr-tf,.k-seg.tr-scp,.k-seg.hp-seg{--h:36px}
+.tr-tf:only-child{flex:0 0 auto}
 .tr-scp{flex:3 1 0}
 .tr-srt{display:flex;flex-wrap:wrap;gap:8px}
 .tr-mr{gap:8px;padding-block:8px}

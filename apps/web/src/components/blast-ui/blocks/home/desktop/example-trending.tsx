@@ -60,7 +60,7 @@ export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiti
       <KitDefs />
       {following ? (
         <div className="tr-ctl">
-          <Seg aria-label="Timeframe" className={controls.homeSwitch} fit
+          <Seg aria-label="Timeframe" className={controls.control} fit
             items={["1m", "5m", "1h", "6h", "24h"].map((value) => ({
               value, label: value, disabled: on && value !== "1h" && value !== "24h",
             }))}

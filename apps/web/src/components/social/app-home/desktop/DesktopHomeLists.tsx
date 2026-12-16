@@ -376,7 +376,7 @@ export function TrendingPanel({ following, signedOut, onFollowing, onWindow, onA
   const unavailable = new Set<TrendingWindow>(following ? FOLLOWING_UNAVAILABLE : []);
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
-      <Seg aria-label="Timeframe" className={controls.homeSwitch} fit onValueChange={onWindow} value={shown}
+      <Seg aria-label="Timeframe" className={controls.control} fit onValueChange={onWindow} value={shown}
         items={TRENDING_WINDOWS.map((frame) => {
           const off = unavailable.has(frame);
           return { value: frame, label: frame, "aria-label": off ? `${SPOKEN_WINDOW[frame]}, not with Following` : SPOKEN_WINDOW[frame], disabled: off };
