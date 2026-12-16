@@ -25,8 +25,16 @@ test("a complete exit retains its profile, signed profit and return multiple", (
   assert.equal(doc.querySelector("li a")?.getAttribute("href"), trader.actor.path);
   assert.match(doc.querySelector("li strong")!.textContent, /Profit −\$2/);
   assert.match(doc.body.textContent, /0.83×/);
-  assert.match(doc.body.textContent, /Fully tracked/);
   assert.doesNotMatch(doc.body.textContent, /New to Blast|indexed|UTC|Buyers/);
+});
+
+test("Top Traders ends at the last trader without an eligibility footer", () => {
+  for (const hidden of [false, true]) {
+    const doc = paint({}, hidden);
+    assert.equal(doc.querySelector("ol")!.nextElementSibling, null);
+    assert.doesNotMatch(doc.body.textContent, /public traders|fully tracked|\$1\+ bought/i);
+  }
+  assert.doesNotMatch(paint({ public_traders: [] }).body.textContent, /public traders|fully tracked|\$1 bought/i);
 });
 
 test("hidden amounts suppress values, direction and sign on every line", () => {
