@@ -878,6 +878,16 @@ The design board's line icons, path for path, so a kit piece draws what the boar
 
 ## Layer 3: blocks
 
+### BondSummary
+
+[blocks/coin/BondSummary.tsx](blocks/coin/BondSummary.tsx) · examples [blocks/coin/BondSummary.example.tsx](blocks/coin/BondSummary.example.tsx) · `/dev/ui#blocks/coin/BondSummary`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-bond-remaining` | Long amount remaining | both |
+| `coin-bond-estimate` | Trade preview | both |
+| `coin-bond-filled` | Filled | both |
+
 ### ChartPriceStatus
 
 [blocks/coin/ChartPriceStatus.tsx](blocks/coin/ChartPriceStatus.tsx) · examples [blocks/coin/ChartPriceStatus.example.tsx](blocks/coin/ChartPriceStatus.example.tsx) · `/dev/ui#blocks/coin/ChartPriceStatus`

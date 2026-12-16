@@ -1396,7 +1396,9 @@
 }
 
 @media (max-width: 760px) {
-  .page[data-coin-page] .bondTop { gap: .5rem; align-items: center; }
+  .page[data-coin-page] .bondTop { flex-wrap: wrap; gap: .25rem .5rem; align-items: center; }
+  .page[data-coin-page] .bondLeft { max-inline-size: 100%; text-align: start; }
+  .page[data-coin-page] .bondLeft .amount { max-inline-size: 100%; }
   .page[data-coin-page] .bondPercent { font-size: 1.875rem; }
   .page[data-coin-page] .bondLeft > span { display: none; }
   .page[data-coin-page] .bondLeft > b { font-size: .8125rem; }
