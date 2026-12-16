@@ -3,7 +3,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
 import { isHomePath } from "./nav.ts";
-import { useCoinIntent, useRouteFeedback, type CoinPreview } from "./RouteFeedback.tsx";
+import { useCoinIntent, useRouteFeedback } from "./RouteFeedback.tsx";
 import { useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 
 /** With a label, marks the text it wraps; without one, marks its link for the shared pressed style in `globals.css`. */
@@ -22,11 +22,10 @@ export function NavPending({ label, children }: Readonly<{ label?: string; child
 export function RouteLink({
   href,
   destinationSymbol,
-  destinationCoin,
   onClick,
   onNavigate,
   ...props
-}: ComponentProps<typeof Link> & { destinationSymbol?: string; destinationCoin?: CoinPreview }) {
+}: ComponentProps<typeof Link> & { destinationSymbol?: string }) {
   const begin = useRouteFeedback();
   const pointerLink = useRef<HTMLAnchorElement | null>(null);
 
@@ -47,7 +46,7 @@ export function RouteLink({
         const link = pointerLink.current;
         if (link && link === document.activeElement && href.startsWith("/coin/") &&
           isHomePath(window.location.pathname) && link.closest("[data-list-row]")) link.blur();
-        begin?.(href, destinationSymbol, destinationCoin);
+        begin?.(href, destinationSymbol);
       }}
     />
   );
@@ -99,7 +98,7 @@ export function IntentLink({
   // Touch generates mouse/focus events too. Starting a route prefetch there races the
   // actual tap. Warm only shared chart code on real hover or keyboard focus.
   const warmCoinChart = useCoinIntent();
-  const coin = props.destinationCoin && typeof props.href === "string" && props.href.startsWith("/coin/");
+  const coin = props.destinationSymbol !== undefined && typeof props.href === "string" && props.href.startsWith("/coin/");
   // A live ticker can replace the coin without remounting this link.
   const [activeHref, setActiveHref] = useState<typeof props.href | null>(null);
   return (

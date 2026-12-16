@@ -166,7 +166,7 @@ test("an early navigation keeps the server rows visible and Back resumes hydrati
   </PresetPrefsProvider>;
   const container = document.createElement("div");
   const target = document.createElement("div");
-  target.innerHTML = '<div data-phone-home><div data-list-lane="new"><a href="/coin/test" data-early-coin="ABC" data-early-name="Alpha">ABC</a></div></div>';
+  target.innerHTML = '<div data-phone-home><div data-list-lane="new"><a href="/coin/test" data-early-coin="ABC">ABC</a></div></div>';
   document.body.append(container, target);
   document.body.dataset.width = "phone";
   const disconnect = connectFirstTap(() => {});
@@ -175,8 +175,8 @@ test("an early navigation keeps the server rows visible and Back resumes hydrati
     container.innerHTML = renderToString(home);
     const phone = container.querySelector('[data-frame="PhoneHome"]');
     assert.ok(phone);
-    const { showPreview } = await import("#web/lib/first-tap-preview.ts");
-    watchFirstTap(showPreview);
+    const { showProgress } = await import("#web/lib/first-tap-progress.ts");
+    watchFirstTap(showProgress);
     const link = target.querySelector("a")!;
     link.dispatchEvent(testEvent("pointerdown", { pointerType: "touch", isPrimary: true }));
     await act(async () => {
@@ -219,7 +219,7 @@ test("early routing preserves the full Home return path without the Navigation A
   assert.equal(window.navigation, undefined);
   const target = document.createElement("div");
   const host = document.createElement("div");
-  target.innerHTML = '<div data-phone-home><div data-list-lane="new"><a href="/coin/test" data-early-coin="ABC" data-early-name="Alpha">ABC</a></div></div>';
+  target.innerHTML = '<div data-phone-home><div data-list-lane="new"><a href="/coin/test" data-early-coin="ABC">ABC</a></div></div>';
   document.body.append(target, host);
   const root = createRoot(host);
   const requests: string[] = [];
@@ -232,8 +232,8 @@ test("early routing preserves the full Home return path without the Navigation A
     return null;
   }
   try {
-    const { showPreview } = await import("#web/lib/first-tap-preview.ts");
-    watchFirstTap(showPreview);
+    const { showProgress } = await import("#web/lib/first-tap-progress.ts");
+    watchFirstTap(showProgress);
     const link = target.querySelector("a")!;
     link.dispatchEvent(testEvent("pointerdown", { pointerType: "touch", isPrimary: true }));
     await act(async () => { link.dispatchEvent(testEvent("click", { detail: 1 })); });
@@ -241,13 +241,14 @@ test("early routing preserves the full Home return path without the Navigation A
       <FirstCoinTap />
     </PathnameContext></AppRouterContext>));
     assert.deepEqual(requests, ["/coin/test"]);
-    const preview = await waitFor(() => document.querySelector("[data-coin-preview]"), "early navigation preview");
-    assert.equal(target.contains(preview), false);
-    assert.match(preview.textContent, /Opening ABC/);
+    const progress = await waitFor(() => document.querySelector("[data-route-feedback]"), "early navigation progress");
+    assert.equal(target.contains(progress), false);
+    assert.equal(progress.querySelector(".sr-only")?.textContent, "Opening ABC…");
+    assert.equal(progress.childElementCount, 1);
     await act(async () => root.render(<AppRouterContext value={router}><PathnameContext value="/coin/test">
       <FirstCoinTap />
     </PathnameContext></AppRouterContext>));
-    assert.equal(preview.isConnected, false);
+    assert.equal(progress.isConnected, false);
     window.history.pushState(null, "", "/coin/test");
     await act(async () => root.render(<Destination />));
     assert.deepEqual(previousPage(listOriginHistoryState().blastOrigin), { href: path, label: "Home", steps: 1 });

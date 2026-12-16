@@ -1,6 +1,6 @@
 import { ABANDONED_NAVIGATION_MS } from "#web/components/blast-ui/nav.ts";
 
-type ShowPreview = (link: HTMLAnchorElement, signal: AbortSignal) => void;
+type ShowProgress = (link: HTMLAnchorElement, signal: AbortSignal) => void;
 type OpenCoin = (href: string) => void;
 
 let open: OpenCoin | undefined;
@@ -16,14 +16,14 @@ export function initialNavigation() {
 function coinLink(event: MouseEvent) {
   if (event.button || event.defaultPrevented || event.metaKey || event.shiftKey || event.ctrlKey || event.altKey) return;
   if (!(event.target instanceof Element)) return;
-  const link = event.target.closest<HTMLAnchorElement>('[data-phone-home] [data-list-lane] a[data-early-coin][data-early-name][href^="/coin/"]');
+  const link = event.target.closest<HTMLAnchorElement>('[data-phone-home] [data-list-lane] a[data-early-coin][href^="/coin/"]');
   if (!link || link.target || link.hasAttribute("download") || link.closest('[inert],[aria-disabled="true"]')) return;
   return link;
 }
 
 // A discrete event on an unhydrated row makes React hydrate the board synchronously.
 // Keep native scrolling and link activation. Only a completed tap can start a route.
-export function watchFirstTap(showPreview: ShowPreview) {
+export function watchFirstTap(showProgress: ShowProgress) {
   if (location.pathname !== "/" && location.pathname !== "/feed") return;
   const controller = new AbortController();
   watching = controller;
@@ -56,9 +56,9 @@ export function watchFirstTap(showPreview: ShowPreview) {
     endFirstTap();
     if (document.activeElement === target.link) target.link.blur();
     const signal = queueCoin(target.href);
-    // Render in the click task. Loading the preview after the click can leave
+    // Render in the click task. Loading the progress line after the click can leave
     // it waiting behind the hydration work this tap just bypassed.
-    showPreview(target.link, signal);
+    showProgress(target.link, signal);
   }, options);
   window.addEventListener("scroll", endFirstTap, { ...options, passive: true });
   window.addEventListener("pagehide", endFirstTap, options);

@@ -79,16 +79,12 @@ export type PhoneQuickBuy = Readonly<{
   onIntent?: () => void;
 }>;
 
-/** The same public preview before and after the board hydrates. */
+/** Announce the same ticker before and after hydration. */
 export function phoneCoinLink(coin: PhoneCoin) {
   return {
     href: coin.href,
-    destinationCoin: coin,
     destinationSymbol: coin.symbol,
     "data-early-coin": coin.symbol,
-    "data-early-name": coin.name,
-    "data-early-price": coin.priceUsd ?? undefined,
-    "data-early-cap": coin.marketCap ?? undefined,
   };
 }
 

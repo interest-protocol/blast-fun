@@ -16,7 +16,7 @@ function connect() {
 beforeEach(() => {
   history.replaceState(null, "", "/");
   document.body.innerHTML = `<div data-phone-home><div data-list-lane="new">
-    <a data-early-coin="ABC" data-early-name="Alpha" data-early-price="0.05" href="/coin/abc"><span>ABC</span></a>
+    <a data-early-coin="ABC" href="/coin/abc"><span>ABC</span></a>
     <button>Quick buy</button>
   </div></div>`;
   link = document.querySelector("a")!;
@@ -122,7 +122,7 @@ test("a scrolled board leaves its next tap and history capture to the list", () 
   assert.deepEqual(opened, []);
 });
 
-test("a slow shell can claim the tap once while the preview is still visible", async t => {
+test("a slow shell can claim the tap once while the progress line is still visible", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   endFirstTap();
   let visible = false;

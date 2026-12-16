@@ -238,6 +238,27 @@ test("the same launch URL renders every lifecycle as one page", async () => {
   assert.deepEqual(meta.twitter.images, meta.openGraph?.images);
 });
 
+test("in-app coin navigation keeps the previous screen until the terminal is ready", async () => {
+  const { default: route } = await import("./page.tsx");
+  const tests = globalThis as typeof globalThis & { coinPageHeaders?: Record<string, string> };
+  const screen = async () => {
+    const frame = route(params(COIN_FIXTURE.coinType));
+    return (frame.props as { children: Promise<ReactElement> }).children;
+  };
+  Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
+  try {
+    tests.coinPageHeaders = { "sec-fetch-dest": "empty" };
+    const terminal = await screen();
+    assert.notEqual(terminal.type, Suspense);
+    assert.ok(terminalOf(terminal));
+  } finally {
+    delete tests.coinPageHeaders;
+  }
+  const document = await screen();
+  assert.equal(document.type, Suspense);
+  await (document.props as { children: Promise<ReactElement> }).children;
+});
+
 test("a type tag opens the same Blast launch before trading and after graduation", async () => {
   for (const lifecycle of ["opening_round", "migrated"] as const) {
     Object.assign(fixture.state, { indexed: lifecycle, fresh: lifecycle, infra: "ok", venue: "ok" });

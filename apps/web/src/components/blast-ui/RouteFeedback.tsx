@@ -3,12 +3,8 @@
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { readableUsdPrice } from "../../lib/market-format.ts";
 import { idleCode } from "./idle-code.ts";
-import { ABANDONED_NAVIGATION_MS, isHomePath } from "./nav.ts";
-import styles from "./RouteFeedback.module.css";
-
-export type CoinPreview = Readonly<{ name: string; marketCap: string | null; priceUsd: string | null }>;
+import { ABANDONED_NAVIGATION_MS } from "./nav.ts";
 
 const NavigationPending = createContext(false);
 
@@ -35,7 +31,7 @@ export function useIdlePreparation() {
 }
 
 const CoinIntentContext = createContext<(() => void) | undefined>(undefined);
-const RouteFeedbackContext = createContext<((href: string, symbol?: string, coin?: CoinPreview) => void) | null>(null);
+const RouteFeedbackContext = createContext<((href: string, symbol?: string) => void) | null>(null);
 
 export function useCoinIntent() {
   return useContext(CoinIntentContext);
@@ -50,7 +46,7 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
   const notify = useRef(onBegin);
   useLayoutEffect(() => { notify.current = onBegin; }, [onBegin]);
   const pathname = usePathname();
-  const [pending, setPending] = useState<{ from: string; symbol?: string; coin?: CoinPreview } | null>(null);
+  const [pending, setPending] = useState<{ from: string; symbol?: string } | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
   const clear = useCallback(() => {
@@ -68,17 +64,14 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
 
   if (pending && pending.from !== pathname) setPending(null);
 
-  const begin = useCallback((href: string, symbol?: string, coin?: CoinPreview) => {
+  const begin = useCallback((href: string, symbol?: string) => {
     const destination = new URL(href, window.location.href);
     if (destination.origin !== window.location.origin) return;
     if (destination.pathname === window.location.pathname) return clear();
 
     window.clearTimeout(timer.current);
     const from = window.location.pathname;
-    // Keep only public display values. This snapshot never seeds the quote or trading state.
-    const preview = coin && isHomePath(from) && destination.pathname.startsWith("/coin/")
-      ? { name: coin.name, marketCap: coin.marketCap, priceUsd: coin.priceUsd } : undefined;
-    setPending({ from, symbol, coin: preview });
+    setPending({ from, symbol });
     notify.current?.(destination.pathname);
     timer.current = window.setTimeout(clear, ABANDONED_NAVIGATION_MS);
   }, [clear]);
@@ -88,21 +81,15 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
       <NavigationPending value={pending !== null}>
         <CoinIntentContext value={onCoinIntent}>{children}</CoinIntentContext>
       </NavigationPending>
-      {pending && pending.from === pathname && <OpeningPage symbol={pending.symbol} coin={pending.coin} />}
+      {pending && pending.from === pathname && <OpeningPage symbol={pending.symbol} />}
     </RouteFeedbackContext>
   );
 }
 
-export function OpeningPage({ symbol, coin }: Readonly<{ symbol?: string; coin?: CoinPreview }>) {
-  return <div className={styles.progress} data-route-feedback="" role="status">
-    {symbol && coin ? (
-      <div className={styles.preview} data-coin-preview="">
-        <span><strong>Opening <bdi>{symbol}</bdi>…</strong><small><bdi>{coin.name}</bdi></small></span>
-        {coin.priceUsd && <span><strong>{readableUsdPrice(coin.priceUsd)}</strong><small>Price</small></span>}
-        {coin.marketCap && <span><strong>{coin.marketCap}</strong><small>Market cap</small></span>}
-      </div>
-    ) : symbol ? <span className={styles.destination}>Opening <bdi>{symbol}</bdi>…</span>
-      : <span className="sr-only">Opening page</span>}
+/** The thin progress line leaves the clicked row and Home controls unobstructed. */
+export function OpeningPage({ symbol }: Readonly<{ symbol?: string }>) {
+  return <div data-route-feedback="" role="status">
+    <span className="sr-only">{symbol ? <>Opening <bdi>{symbol}</bdi>…</> : "Opening page"}</span>
   </div>;
 }
 

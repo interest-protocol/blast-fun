@@ -10,6 +10,7 @@ import type { Metadata } from "next";
 import { HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
+import { pageRequestKind } from "#web/lib/web-security/page-cache.ts";
 import { launchFlagsFor, type LaunchFlags } from "@blast/core/lib/launch-flags.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
@@ -187,14 +188,14 @@ async function readEntryChart(
 }
 
 function observeDevCoinEntry(
-  headers: Pick<Headers, "get">,
+  headers: Headers,
   timing: Readonly<{ canonicalWaitMs: number; setupMs: number; quoteMs: number; shellReadWaitMs: number; quoteSeeded: boolean }>,
   chart: ReturnType<typeof chartWithAllInterval>,
   chartRead: Promise<{ entry: Awaited<ReturnType<typeof readEntryChart>> | undefined; chartMs: number }> | undefined,
 ) {
   if (headers.get("host") !== "dev.blast.fun" || !webConfig().canonicalDev) return;
 
-  const request = headers.get("rsc") === "1" ? "rsc" : "document";
+  const request = pageRequestKind(headers);
   void (chartRead ?? Promise.resolve(null)).then((history) => {
     const entry = history?.entry;
     observeMetric("launchpad.coin_entry", {
@@ -235,7 +236,11 @@ async function resolveScreen(params: Params, searchParams: SearchParams | undefi
   // Decide HTTP status and presale redirects before streaming a successful page.
   const { read, ...transfer } = resolved.transfer;
   if (read.kind === "not-found") notFound();
-  const screen = renderLaunchCoin((await params).coinKey, resolved.launchId, read.page, transfer, searchParams, flags, { started, canonicalWaitMs });
+  const requestHeaders = await headers();
+  const screen = renderLaunchCoin((await params).coinKey, resolved.launchId, read.page, transfer, searchParams, flags, requestHeaders, { started, canonicalWaitMs });
+  // An in-app transition already has a visible screen and a progress line. Committing
+  // a new boundary here would clear that screen before the terminal is ready.
+  if (pageRequestKind(requestHeaders) === "rsc") return screen;
   return <Suspense fallback={<CoinLoading />}>{screen}</Suspense>;
 }
 
@@ -279,6 +284,7 @@ async function renderLaunchCoin(
   { browserMarket, explorer, details, verifiedTeam }: Omit<CoinPageTransfer, "read">,
   searchParams: SearchParams | undefined,
   flags: LaunchFlags,
+  requestHeaders: Awaited<ReturnType<typeof headers>>,
   timing: Readonly<{ started: number; canonicalWaitMs: number }>,
 ) {
   // The curve and venue rails mount in the execution slot's `trade` contract,
@@ -288,7 +294,7 @@ async function renderLaunchCoin(
   // Complete migration mounts in its `migration` contract while MigrationReady.
   // They need a released, connected deployment; until then each says why
   // nothing can be signed.
-  const [requestHeaders, requestCookies, query] = await Promise.all([headers(), cookies(), searchParams]);
+  const [requestCookies, query] = await Promise.all([cookies(), searchParams]);
   const config = webConfig();
   const tradeAvailability = serverTradeAvailability(config, flags.trading);
   const connection = {
