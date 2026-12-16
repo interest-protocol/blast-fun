@@ -75,7 +75,7 @@
 /* Override the kit's press scale without resetting the List/Grid position. */
 :global(html[data-blast-motion="Off"]) [data-blast-ui] .control.control > button:active { transform: none; }
 :global(html[data-blast-motion="Off"]) [data-blast-ui] .control.control:has(> button:active) > :global(.k-thumb) {
-  transform: translateX(calc(var(--i) * 100%));
+  transform: translateX(calc(var(--i) * (100% + var(--gap, 0px))));
 }
 @media (prefers-reduced-motion: reduce) {
   [data-blast-ui] .control.control, [data-blast-ui] .control.control > button,

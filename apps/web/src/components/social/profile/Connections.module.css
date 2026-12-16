@@ -4,7 +4,7 @@
 :global([data-blast-ui]) .tabs:global(.seg) { display: grid; width: 100%; grid-auto-columns: minmax(0, 1fr); }
 :global([data-blast-ui]) .tabs:global(.seg) a { gap: 0.5rem; min-width: 0; padding-inline: 0.5rem; }
 .tabs a > span { min-width: 2ch; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.search { margin-bottom: 0.5rem; }
+[data-blast-ui] .search:global(.k-field) { margin-bottom: 0.5rem; }
 .search > svg { flex: none; width: 1rem; height: 1rem; color: var(--muted); }
 .list { list-style: none; margin: 0; padding: 0; opacity: 1; transition: opacity 140ms ease-out; }
 .row { display: flex; align-items: center; gap: 0.8125rem; min-height: 4.75rem; padding: 0.875rem 0; }
