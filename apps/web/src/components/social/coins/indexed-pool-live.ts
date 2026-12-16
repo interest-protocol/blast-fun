@@ -6,6 +6,19 @@ import type { MarketStreamHub, MarketStreamState } from "#web/components/launchp
 
 export const POOL_TRADES_LOOKBACK = 20;
 
+// A live fill can precede the recovery read. If older siblings arrive later,
+// the previous cut is unsafe even when its newest trade still overlaps.
+export function poolWindowChange(known: readonly string[], recent: readonly string[]) {
+  const prior = known[0];
+  const newest = recent[0];
+  if (!newest) return "keep";
+  if (!prior) return "restart";
+  if (compareEventCursors(newest, prior) < 0) return "keep";
+  const overlap = recent.indexOf(prior);
+  if (overlap < 0 || recent.slice(overlap + 1).some(cursor => !known.includes(cursor))) return "restart";
+  return overlap ? "advance" : "keep";
+}
+
 /** One pool's newest swaps and the checkpoint the read answered at (null when it did not say). */
 export type PoolTradesRead = Readonly<{ next?: string | null; stale: boolean; rows: readonly ActivityRow[]; checkpoint: number | null }>;
 

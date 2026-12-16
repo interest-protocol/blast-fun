@@ -1226,14 +1226,6 @@ function CoinPosts({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; no
   return <ActivityRows detail={detail} empty="No theses yet" items={query.data.pages.flatMap((page) => page.items)} now={nowMs} />;
 }
 
-function CoinActivity({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; nowMs: number }>) {
-  const activity = usePoolActivity(detail.presale.sale_token, detail.presale.symbol, detail.presale.presale_id);
-  return <CoinTradingActivity {...activity}
-    trades={<SaleTrades sale={detail.presale} />}
-    posts={<CoinPosts detail={detail} nowMs={nowMs} />}
-  />;
-}
-
 /** The team's schedule once trading: in words, with its first unlock and its end. */
 function TradingVesting({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const vesting = detail.team_vesting ?? detail.vesting;
@@ -1321,6 +1313,7 @@ function TradingSale(props: TradingProps) {
   const phone = usePhoneLayout();
   const supported = tradesInApp(sale.venue);
   const ticker = sale.symbol.replace(/^\$/, "");
+  const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
   const identity = <CoinIdentityHeader
     coin={{ key: sale.presale_id, coinType: sale.sale_token, iconUrl: sale.icon_url, round: false }}
     name={sale.name} symbol={ticker} status="" graduated compact metadataInChart
@@ -1333,7 +1326,8 @@ function TradingSale(props: TradingProps) {
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
             header={{ identity, metadata: <SaleCoinMetadata detail={detail} details={details} /> }}
-            activity={() => <CoinActivity detail={detail} nowMs={nowMs} />} />
+            activity={() => <CoinTradingActivity {...activity} trades={<SaleTrades sale={sale} />}
+              posts={<CoinPosts detail={detail} nowMs={nowMs} />} />} />
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>

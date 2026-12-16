@@ -23,7 +23,7 @@ import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
-import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, POOL_TRADES_LOOKBACK, withConfirmedPoolFees, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
+import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, POOL_TRADES_LOOKBACK, withConfirmedPoolFees, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 import { coinSwapRow, coinSwapUnits, coveredCheckpoint, type SharedCoinTape } from "./use-shared-coin-tape.ts";
 
@@ -239,26 +239,18 @@ function mergeViews(head: TradeView, older: readonly ActivityRow[]): TradeView {
 type Window = TradeView & { before?: string | undefined };
 
 function tradeWindow(recent: TradeView, previous: Window | null, singlePool: boolean): Window {
-  // A reconnect can replace the whole live window. Resume from the new head
-  // instead of attaching the stale tail across an unobserved gap.
-  const overlap = previous?.rows[0] && recent.rows.some(row => row.position === previous.rows[0]!.position);
-  if (!previous || !overlap || previous.rows.length >= 200) {
-    return { ...recent, before: singlePool && recent.rows.length === POOL_TRADES_LOOKBACK
-      ? recent.rows.at(-1)?.position : recent.rows[0]?.position };
+  if (previous) {
+    const change = poolWindowChange(previous.rows.map(row => row.position), recent.rows.map(row => row.position));
+    if (change === "keep") return previous;
+    if (change === "advance" && previous.rows.length < 200) {
+      const quotes = new Map([...previous.quotes ?? [], ...recent.quotes ?? []]);
+      return { ...mergeViews({ rows: recent.rows, quotes }, previous.rows), before: previous.before };
+    }
   }
-  const quotes = new Map([...previous.quotes ?? [], ...recent.quotes ?? []]);
-  return { ...mergeViews({ rows: recent.rows, quotes }, previous.rows), before: previous.before };
-}
-
-function reconcileWindow(recent: TradeView, previous: Window, singlePool: boolean) {
-  const head = recent.rows[0];
-  const last = previous.rows[0];
-  if (!head) return previous;
-  if (!last || compareEventCursors(head.position, last.position) > 0) return tradeWindow(recent, previous, singlePool);
-  // A swap may arrive before the fence read fills the gap behind it.
-  if (head.position !== last.position) return previous;
-  const known = new Set(previous.rows.map(row => row.position));
-  return recent.rows.some(row => !known.has(row.position)) ? tradeWindow(recent, null, false) : previous;
+  // Start below a complete first page. For mixed pools or after a gap, page
+  // from the newest swap so a late pool response cannot leave an unseen range.
+  const complete = !previous && singlePool && recent.rows.length === POOL_TRADES_LOOKBACK;
+  return { ...recent, before: complete ? recent.rows.at(-1)?.position : recent.rows[0]?.position };
 }
 
 function useTradeHistory(trades: ReturnType<typeof useIndexedPoolTradeView>) {
@@ -266,7 +258,7 @@ function useTradeHistory(trades: ReturnType<typeof useIndexedPoolTradeView>) {
   const { recent, full, poolKeys } = trades;
   const [window, setWindow] = useState<Window | null>(null);
   if (requested && (window || full)) {
-    const next = window ? reconcileWindow(recent, window, poolKeys.length === 1) : tradeWindow(recent, null, poolKeys.length === 1);
+    const next = tradeWindow(recent, window, poolKeys.length === 1);
     if (next !== window) setWindow(next);
   }
   const before = window?.before;

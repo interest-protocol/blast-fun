@@ -26,7 +26,7 @@ export function PoolTraders({ rows, partial, pending, retry }: Readonly<{
   const { amountsHidden } = useShellPrefs();
   if (pending) return <PendingPanel label="Loading recent traders" />;
   if (!rows) return <EmptyState title="Traders unavailable" action={<KitButton onClick={retry}>Retry</KitButton>} />;
-  if (!rows.length) return <EmptyState title={partial ? "No priced trades among recent traders" : "No priced trades in 24h"} />;
+  if (!rows.length) return <EmptyState title={partial ? "No recent traders with fully priced volume" : "No traders with fully priced volume in 24h"} />;
   const amount = (value: Ranked[number]["total"]) => amountsHidden ? HIDDEN_AMOUNT : readableUsd(exactText(value));
   return <div className={styles.board}>
     <div className={styles.scope}>24h volume{partial ? " · Latest participants" : ""}</div>
