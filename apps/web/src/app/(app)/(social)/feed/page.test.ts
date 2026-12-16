@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import HomeLoading from "./loading.tsx";
+import { Suspense } from "react";
 
 import { socialHomePath, withHomeDiscoverDetails, HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -18,13 +18,6 @@ function localModule(source: string) {
 function screen(page: { props: Record<string, unknown> }) {
   return page.props;
 }
-
-test("Home can stream an inert placeholder without a board or account", () => {
-  const html = renderToStaticMarkup(HomeLoading());
-  assert.match(html, /aria-busy="true"/);
-  assert.match(html, /role="status"/);
-  assert.doesNotMatch(html, /<(?:button|a|input)\b|data-list-row/);
-});
 
 test("Home reads only the tab it reopens on, each on a budget, and paints without a read that fails or hangs", async () => {
   Object.defineProperty(globalThis, fixture, { value: state, configurable: true });
@@ -72,7 +65,21 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
   };
 
   try {
-    const { default: Home } = await import("./page.tsx");
+    const { default: Page } = await import("./page.tsx");
+    const streamed = await Page({ searchParams: Promise.resolve({ positions: ["1", "0"], ref: "a&b" }) });
+    assert.equal(streamed.type, Suspense);
+    const html = renderToStaticMarkup(streamed.props.fallback);
+    assert.match(html, /aria-busy="true"/);
+    assert.match(html, /role="status"/);
+    assert.doesNotMatch(html, /<(?:button|a|input)\b|data-list-row/);
+    assert.match(html, /<noscript><meta http-equiv="refresh" content="0;url=\/\?positions=1&amp;positions=0&amp;ref=a%26b&amp;nojs=1"/);
+    assert.deepEqual(state.requests, [], "the fallback needs no reads");
+    // Run the same board outside the boundary, as a browser without scripting would.
+    const Home = async ({ searchParams }: Parameters<typeof Page>[0]) => {
+      const board = await Page({ searchParams: Promise.resolve({ ...await searchParams, nojs: "1" }) });
+      assert.equal(board.type, streamed.props.children.type);
+      return board.type(board.props);
+    };
     const SEED_BUDGET_MS = 1_000;
     const first = await Home({});
     assert.equal(opened.size, 0, "Launches skips the server imports for Trending and Posts");

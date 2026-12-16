@@ -3,8 +3,9 @@ import type { ReferralSearchParams } from "#web/modules/social/referrals/share.t
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
-import { cache } from "react";
+import { cache, Suspense } from "react";
 
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { AppHomeScreen } from "#web/components/social/app-home/AppHomeScreen.tsx";
 import { type AppHomePrefs, APP_HOME_PREFS_COOKIE, isFollowingLink, LAUNCHES_WINDOW, parseAppHomePrefs, withFollowingLink } from "#web/components/social/app-home/app-home-model.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
@@ -30,7 +31,27 @@ const requestNow = cache((): number => Date.now());
  */
 export default async function SocialHomePage({ searchParams }: Readonly<{ searchParams?: ReferralSearchParams }>) {
   await connection();
-  const [jar, requestHeaders, params] = await Promise.all([cookies(), headers(), searchParams]);
+  const params = await searchParams;
+  const board = <HomeBoard params={params} />;
+  if (params?.nojs === "1") return board;
+
+  // A streamed boundary needs React's reveal script. Only browsers without
+  // scripting follow this same-origin reload to a complete, unstreamed board.
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value === undefined) continue;
+    for (const item of Array.isArray(value) ? value : [value]) query.append(key, item);
+  }
+  query.set("nojs", "1");
+  const fallback = <>
+    <noscript><meta httpEquiv="refresh" content={`0;url=/?${query}`} /></noscript>
+    <SkeletonRows label="Home" />
+  </>;
+  return <Suspense fallback={fallback}>{board}</Suspense>;
+}
+
+async function HomeBoard({ params }: Readonly<{ params: Awaited<ReferralSearchParams> | undefined }>) {
+  const [jar, requestHeaders] = await Promise.all([cookies(), headers()]);
   const saved = parseAppHomePrefs(jar.get(APP_HOME_PREFS_COOKIE)?.value);
   // An old Following link opens Trending with the Following chip on, for this visit: a link never
   // overwrites the saved choice (the next press saves the screen as it then is, and drops the link).
