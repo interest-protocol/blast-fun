@@ -74,10 +74,8 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
   const warmProfile = useWarmProfile();
   const avatar = useViewerAvatar();
   const { accountState, switchingWallet, signedIn } = session;
-  const [menuOpen, setMenuOpen] = useState(false);
 
   const logOut = () => {
-    setMenuOpen(false);
     void viewer.signOut?.().catch((error: unknown) => {
       const message = publicErrorMessage(error, "Sign-out did not finish. Try again.", "sign_out_failed");
       kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true });
@@ -87,9 +85,8 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
   return (
     <DesktopHeader
       account={signedIn ? {
-        viewer: avatar.viewer, avatar: avatar.src, avatarCard: avatar.card, menu: shellAccountMenu(profileHref), menuOpen,
+        viewer: avatar.viewer, avatar: avatar.src, avatarCard: avatar.card, menu: shellAccountMenu(profileHref),
         onMenuOpenChange: (open) => {
-          setMenuOpen(open);
           if (open) {
             if (profileHref) warmProfile();
             onAccountMenuOpen?.();

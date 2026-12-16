@@ -68,6 +68,13 @@ const examples: KitExample[] = [
     render: () => <HeaderExample menuOpen />,
   },
   {
+    id: "desktop-header-wallets",
+    title: "Account menu with linked wallets",
+    frame: "desktop",
+    height: 620,
+    render: () => <HeaderExample menuOpen walletsOpen />,
+  },
+  {
     id: "desktop-header-unavailable",
     title: "Header with no portfolio valuation",
     frame: "desktop",

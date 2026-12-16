@@ -3,8 +3,12 @@
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
-import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
+import { preventMenuTypeahead } from "../../../menu-keys.ts";
+import { BlastMenuItem } from "../../../BlastMenu.tsx";
+import { WalletIcon } from "../../../kit/icons.tsx";
+import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
 import { SkeletonRegion } from "../../../Skeleton.tsx";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
@@ -100,7 +104,7 @@ export type DesktopHeaderProps = Readonly<{
 
 /**
  * The desktop Home bar: the live buy pill centred on it; on the right, money (portfolio and balances),
- * then you (the address pill and the account menu). Guests see Sign in. When the bar narrows, the buy pill steps out first.
+ * then the combined account and wallet menu. Guests see Sign in. When the bar narrows, the buy pill steps out first.
  */
 export function DesktopHeader({
   buy,
@@ -114,6 +118,7 @@ export function DesktopHeader({
   names,
 }: DesktopHeaderProps) {
   const profile = useRef<HTMLButtonElement>(null);
+  const menu = useDesktopAccount(accountState === "signed-in" && !switchingWallet && !accountFailure ? account : null);
   const ticker = useFocusedBuy(buy, names);
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
@@ -131,17 +136,22 @@ export function DesktopHeader({
         </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
           <ProfileAnchor value={profile}>
-            {(accountFailure || accountState === "signed-in" || accountState === "loading") && (
-              <div className={styles.money} data-header-money="">
+            <DesktopAccount value={menu}>
+              <div className={styles.money} data-header-account={accountState}
+                data-header-money={accountFailure || accountState === "signed-in" || accountState === "loading" ? "" : undefined}>
                 {accountFailure ? <>
                   <span aria-hidden="true" className={portfolioStyles.pillSkeleton} data-header-balance="" />
-                  <HeaderWalletFeedback error accountError={accountFailure.message} />
-                </> : money ?? <DesktopMoneySkeleton switching={switchingWallet} />}
+                  <span className={styles.retry} data-header-wallet="" data-header-profile="">
+                    <HeaderWalletFeedback error accountError={accountFailure.message} />
+                    <KitButton aria-label="Retry loading account" onClick={accountFailure.retry} size="sm" variant="text">Retry</KitButton>
+                  </span>
+                </> : accountState === "guest" || accountState === "guest-pending" ? (
+                  <KitButton aria-disabled={accountState === "guest-pending" || undefined} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest" ? onSignIn : undefined}>
+                    Sign in
+                  </KitButton>
+                ) : money ?? <DesktopMoneySkeleton switching={switchingWallet} />}
               </div>
-            )}
-            <div className={styles.account} data-header-account={accountState}>
-              <DesktopAccountAction account={account} state={accountState} failure={accountFailure} switchingWallet={switchingWallet} onSignIn={onSignIn} />
-            </div>
+            </DesktopAccount>
           </ProfileAnchor>
         </div>
       </div>
@@ -149,82 +159,113 @@ export function DesktopHeader({
   );
 }
 
-/** Same two slots from the server frame through verification and the first portfolio read. */
+function useDesktopAccount(available: DesktopHeaderProps["account"]) {
+  // The wallet slot changes from a placeholder to live data while the user can already open Account.
+  const [menuOpen, setMenuOpen] = useState(false);
+  if (menuOpen && !available) setMenuOpen(false);
+  return available ? {
+    ...available,
+    menuOpen: available.menuOpen ?? menuOpen,
+    onMenuOpenChange(open: boolean) {
+      setMenuOpen(open);
+      available.onMenuOpenChange?.(open);
+    },
+  } : null;
+}
+
+/** The shell owns the profile and actions. The portfolio slot supplies the active wallet. */
+const DesktopAccount = createContext<DesktopHeaderProps["account"]>(null);
+
 export function DesktopMoneySkeleton({ switching }: Readonly<{ switching: boolean }>) {
   const preview = useWalletPreview();
+  const account = useContext(DesktopAccount);
   return (
-    <SkeletonRegion className={styles.money} label={switching ? "Switching wallets" : "Loading wallet"}>
-      <span className={portfolioStyles.pillSkeleton} data-header-balance="loading"><HeaderWalletSkeleton /></span>
-      <span data-header-wallet="loading" data-switch-address={preview.address}><HeaderWalletSkeleton text={preview.label} /></span>
-    </SkeletonRegion>
-  );
-}
-
-function DesktopAccountAction({ account, state, failure, switchingWallet, onSignIn }: Readonly<{
-  account: DesktopHeaderProps["account"];
-  state: HeaderAccountState;
-  failure?: DesktopHeaderProps["accountFailure"];
-  switchingWallet: boolean;
-  onSignIn?: () => void;
-}>) {
-  if (failure) {
-    return <KitButton aria-label="Retry loading account" className={styles.retry} data-header-profile="" onClick={failure.retry} size="sm" variant="text">Retry</KitButton>;
-  }
-  if (state === "loading") return <span data-header-profile=""><HeaderPendingProfile /></span>;
-  if (state === "signed-in" && account) return <AccountMenu account={account} switchingWallet={switchingWallet} />;
-  const pending = state === "guest-pending";
-  return (
-    <KitButton aria-disabled={pending || undefined} className={styles.signIn} data-header-sign-in="" size="sm" variant="primary" onClick={pending ? undefined : onSignIn}>
-      Sign in
-    </KitButton>
-  );
-}
-
-function AccountMenu({
-  account,
-  switchingWallet = false,
-}: Readonly<{ account: NonNullable<DesktopHeaderProps["account"]>; switchingWallet?: boolean }>) {
-  const profile = useContext(ProfileAnchor);
-  const id = useId();
-  const [own, setOwn] = useState(false);
-  const shown = !switchingWallet && (account.menuOpen ?? own);
-  // The board lands on the first row when the menu opens.
-  useLandFocus(shown, id, ".mm-i");
-  return (
-    <div className="am-host">
-      <KitMenu
-        onOpenChange={(open) => {
-          setOwn(open);
-          account.onMenuOpenChange?.(open);
-        }}
-        open={shown}
-      >
-        <KitMenuTrigger ref={profile}
-          aria-label="Account"
-          data-header-profile=""
-          disabled={switchingWallet}
-          className={clsx(kitSlots.accountTrigger, styles.ball)}
-        >
-          <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>
-        </KitMenuTrigger>
-        <KitMenuPopup aria-label="Account" aria-describedby={account.viewer?.callsign ? id + "-viewer" : undefined} className={kitSlots.accountMenu} id={id}>
-          <AccountIdentity id={id + "-viewer"} viewer={account.viewer} />
-          {account.menu.map((item) => (
-            <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>
-          ))}
-          {account.onQuickBuySettings ? (
-            <KitMenuItem icon={<BoltIcon />} onClick={account.onQuickBuySettings}>Quick Buy Settings</KitMenuItem>
-          ) : null}
-          {account.onLogOut ? <>
-            <KitMenuSeparator />
-            <KitMenuItem className={kitSlots.logOut} icon={<LogOutIcon />} onClick={account.onLogOut}>
-              Log out
-            </KitMenuItem>
-          </> : null}
-        </KitMenuPopup>
-      </KitMenu>
+    <div className={styles.money}>
+      <SkeletonRegion label={switching ? "Switching wallets" : "Loading wallet"}>
+        <span className={portfolioStyles.pillSkeleton} data-header-balance="loading"><HeaderWalletSkeleton /></span>
+      </SkeletonRegion>
+      <span data-header-wallet="loading" data-switch-address={preview.address}>
+        {account && !switching ? <DesktopAccountMenu /> : (
+          <span className={styles.pending} data-header-profile="">
+            <span className={styles.face}><HeaderPendingProfile /></span>
+            <HeaderWalletSkeleton text={preview.label} />
+          </span>
+        )}
+      </span>
     </div>
   );
+}
+
+export function DesktopAccountMenu({ wallet, children }: Readonly<{
+  wallet?: Readonly<{ label: string; description: string; title: string }>;
+  children?: (close: () => void) => ReactNode;
+}>) {
+  const account = useContext(DesktopAccount);
+  const profile = useContext(ProfileAnchor);
+  const id = useId();
+  const shown = account?.menuOpen ?? false;
+  useLandFocus(shown, id, ".mm-i");
+  if (!account) return null;
+  function change(open: boolean) {
+    account?.onMenuOpenChange?.(open);
+  }
+  const face = (
+    <span className={styles.face}>
+      <AccountFace card={account.avatarCard} size={26} src={account.avatar}><ProfileIcon /></AccountFace>
+    </span>
+  );
+  return (
+    <KitMenu highlightItemOnHover={false} onOpenChange={change} open={shown}>
+      <KitMenuTrigger ref={profile}
+        aria-label={wallet ? `Account, active wallet: ${wallet.label}` : "Account"}
+        aria-description={wallet?.description}
+        title={wallet?.title}
+        data-header-profile=""
+        data-header-wallet={wallet ? "" : undefined}
+        className={styles.trigger}
+        render={<DisclosureButton leadingIcon={face} size="chip">
+          <span className={styles.label}>{wallet?.label ?? "Account"}</span>
+          {wallet && <span aria-hidden="true" className={styles.suffix}>…{wallet.title.slice(-4)}</span>}
+        </DisclosureButton>}
+      />
+      <KitMenuPopup aria-label="Account" aria-describedby={account.viewer?.callsign ? id + "-viewer" : undefined} className={clsx(kitSlots.accountMenu, styles.panel)} id={id} onKeyDown={preventMenuTypeahead}>
+        <AccountIdentity id={id + "-viewer"} viewer={account.viewer} />
+        {children?.(() => change(false))}
+        {account.menu.map((item) => (
+          <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>
+        ))}
+        {account.onQuickBuySettings ? (
+          <KitMenuItem icon={<BoltIcon />} onClick={account.onQuickBuySettings}>Quick Buy Settings</KitMenuItem>
+        ) : null}
+        {account.onLogOut ? <>
+          <KitMenuSeparator />
+          <KitMenuItem className={kitSlots.logOut} icon={<LogOutIcon />} onClick={account.onLogOut}>
+            Log out
+          </KitMenuItem>
+        </> : null}
+      </KitMenuPopup>
+    </KitMenu>
+  );
+}
+
+/** Keep the wallet tools in the same keyboard menu as Profile and Quick Buy Settings. */
+export function WalletDisclosure({ count, label, mark, children, defaultOpen = false }: Readonly<{
+  count?: number;
+  label: string;
+  mark: ReactNode;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}>) {
+  const [expanded, setExpanded] = useState(defaultOpen);
+  return <>
+    <BlastMenuItem aria-expanded={expanded} className={clsx(kitSlots.menuItem, styles.wallets)}
+      closeOnClick={false} nativeButton onClick={() => setExpanded(open => !open)}
+      render={<DisclosureButton leadingIcon={<WalletIcon />} size="chip" variant="ghost">
+        <span>Wallets{count === undefined ? null : ` (${count})`}</span>
+        <span className={styles.current}>{mark}<span className={styles.label} title={label}>{label}</span></span>
+      </DisclosureButton>} />
+    {expanded && children}
+  </>;
 }
 
 /** Flash the first fill after a quiet spell, then alternate animations for successive fills. */

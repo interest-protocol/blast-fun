@@ -36,6 +36,13 @@ export function signInMethodName(user: PrivySession["user"]): string {
   return name;
 }
 
+/** Private menu label only. A connected X username does not grant a public verification badge. */
+export function walletXHandle(provider: string, verified: string | null, user: PrivySession["user"]): string | null {
+  if (provider !== "X") return null;
+  const linked = user?.linkedAccounts?.find(link => link.type === "twitter_oauth");
+  return verified || linked?.username || user?.twitter?.username || null;
+}
+
 /** A wallet's name: the app the server recorded, the app this browser remembers, then its kind's name. */
 export function walletSessionName(address?: string | null, kind?: SocialWalletKind | null, app?: string): string {
   return app || (address && rememberedWalletName(address)) || (kind ? walletName({ kind }) : "Sui wallet");
@@ -128,19 +135,21 @@ export function hasOutsideWallet(wallets: readonly SocialAccountWallet[] | undef
 }
 
 /** The header Wallets trigger's words: the sign-in's name, the shown label, and its accessible text. */
-export function walletTriggerText({ active, activeWallet, user, phone }: Readonly<{
+export function walletTriggerText({ active, activeWallet, user, phone, verifiedHandle }: Readonly<{
   active: AccountSession;
   activeWallet: Readonly<{ address: string; label: string }> | undefined;
   user: PrivySession["user"];
   phone: boolean;
+  verifiedHandle?: string | null;
 }>): Readonly<{ name: string; label: string; description: string; ariaLabel: string; title: string }> {
   const name = active === "wallet" ? walletSessionName(activeWallet?.address) : signInMethodName(user);
   if (!activeWallet) return { name, label: "Wallets", description: name, ariaLabel: "Wallets", title: name };
+  const handle = active === "privy" ? walletXHandle(name, verifiedHandle ?? null, user) : null;
   const short = phone && activeWallet.label === shortAddress(activeWallet.address);
   return {
     name,
     label: short ? `…${activeWallet.address.slice(-4)}` : activeWallet.label,
-    description: `${name} · ${activeWallet.address}`,
+    description: `${handle ? "@" + handle : name} · ${activeWallet.address}`,
     ariaLabel: `Wallets, active: ${activeWallet.label}`,
     title: activeWallet.address,
   };

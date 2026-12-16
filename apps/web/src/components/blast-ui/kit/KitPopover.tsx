@@ -157,13 +157,14 @@ export function KitMenu({ modal = false, ...props }: ComponentProps<typeof Menu.
 export const KitMenuTrigger = Menu.Trigger;
 
 /** The `.k-pop` surface as a `role="menu"` popup; same placement and variants as {@link KitPopoverPopup}. */
-export function KitMenuPopup(props: SurfaceProps & Pick<HTMLAttributes<HTMLDivElement>, "aria-describedby">) {
+export function KitMenuPopup(props: SurfaceProps & Pick<HTMLAttributes<HTMLDivElement>, "aria-describedby"> & Pick<Menu.Popup.Props, "onKeyDown">) {
   const container = usePortalContainer();
   const { children, id, "aria-label": label, "aria-labelledby": labelledBy } = props;
   return (
     <Menu.Portal container={container}>
       <Menu.Positioner {...overlayAnchor}>
         <Menu.Popup
+          onKeyDown={props.onKeyDown}
           aria-describedby={props["aria-describedby"]}
           aria-label={label}
           aria-labelledby={labelledBy}

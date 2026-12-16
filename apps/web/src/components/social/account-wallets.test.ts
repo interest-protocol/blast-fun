@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { LIVE_WALLET, outsideWalletRows, walletMenuRows, walletValue } from "./account-wallets.ts";
+import { LIVE_WALLET, outsideWalletRows, walletMenuRows, walletValue, walletXHandle } from "./account-wallets.ts";
 
 const address = (tag: string) => `0x${tag.padStart(64, "0")}`;
 const linked = (tag: string, kind: "embedded" | "slush" | "external") => ({ address: address(tag), kind, linked_at_ms: 1 });
@@ -63,4 +63,14 @@ test("an X account never offers a foreign Slush session or an unknown session pl
     assert.equal(rows.placeholderRow, false);
     assert.equal(rows.disconnectSlot, false);
   }
+});
+
+test("the X wallet prefers the verified handle, then the linked username, and never names a different provider", () => {
+  const user = { linkedAccounts: [{ type: "twitter_oauth", username: "connected" }] } as Parameters<typeof walletXHandle>[2];
+  assert.equal(walletXHandle("X", "verified", user), "verified");
+  assert.equal(walletXHandle("X", null, user), "connected");
+  const twitter = { twitter: { username: "fallback" } } as Parameters<typeof walletXHandle>[2];
+  assert.equal(walletXHandle("X", null, twitter), "fallback");
+  assert.equal(walletXHandle("Google", "verified", user), null);
+  assert.equal(walletXHandle("X", null, null), null);
 });

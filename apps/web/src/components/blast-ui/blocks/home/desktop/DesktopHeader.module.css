@@ -55,7 +55,7 @@
 :global([data-blast-ui]:has(.k-toast-dock[data-y-position="top"] [data-sonner-toast])) .ticker { visibility: hidden; }
 :global([data-blast-ui][data-top-receipt]) .ticker { visibility: hidden; }
 .ticker { position: relative; }
-.ball > svg { width: 1rem; height: 1rem; }
+
 [data-blast-ui] .ticker .sellAmount { color: var(--c-down, var(--down)); }
 
 
@@ -70,21 +70,65 @@
   gap: var(--header-gap);
 }
 
-.account {
-  display: grid;
-  grid-template-columns: var(--header-action-height);
-  gap: var(--header-gap);
-  align-items: center;
+.suffix { display: none; }
+.retry { display: flex; gap: .25rem; align-items: center; }
+[data-blast-ui] .retry [data-header-wallet] { flex: 1; min-inline-size: 0; }
+[data-blast-ui] .trigger.trigger[data-ui-disclosure][data-ui-size="chip"] {
+  --control-pad-start: .25rem;
+  --control-pad-end: .5rem;
+  --control-height: var(--header-action-height);
+  inline-size: var(--header-address-inline);
+  min-inline-size: 0;
+  transform: none;
 }
-
-.account > :is(span, button) { min-inline-size: 0; }
-.account > span { display: grid; }
-.account > .retry { padding-inline: 0; font-size: 0.6875rem; }
-.account:is([data-header-account="guest"], [data-header-account="guest-pending"]) { grid-template-columns: var(--header-address-inline) var(--header-action-height); }
-.account > .signIn:only-child { grid-column: 1 / -1; justify-self: end; }
-
-[data-blast-ui] .ball { transform: none; }
-
+.face {
+  --header-action-height: 1.625rem;
+  display: grid;
+  place-items: center;
+  inline-size: var(--header-action-height);
+  block-size: var(--header-action-height);
+  flex: none;
+  border-radius: 50%;
+  background: var(--chip);
+}
+.face > svg { inline-size: 1rem; block-size: 1rem; }
+.label { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pending {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding-inline: .25rem .5rem;
+  block-size: 100%;
+  background: var(--chip);
+  border-radius: var(--rd-m);
+}
+.pending > :last-child { background: transparent; min-inline-size: 0; }
+[data-blast-ui] .panel.panel:global(.am) {
+  inline-size: min(20rem, 100vw - 2rem);
+  padding: .5rem;
+  max-block-size: calc(100dvh - 4.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+[data-blast-ui] .panel .wallets[data-ui-disclosure][data-ui-size] {
+  --control-pad-start: .75rem;
+  --control-pad-end: .75rem;
+  --control-gap: .75rem;
+  font-size: .875rem;
+  color: var(--ink);
+}
+.wallets [data-ui-label] > :first-child { flex: none; }
+.current > svg { inline-size: 1rem; block-size: 1rem; }
+.current {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-inline-size: 0;
+  margin-inline-start: auto;
+  color: var(--ink-2);
+  font-size: .8125rem;
+  font-weight: 500;
+}
 @media (max-width: 62rem) {
   [data-blast-ui] .actions:global(.hd-r) { --header-address-inline: 10.5rem; }
 }
@@ -118,6 +162,8 @@
     column-gap: 0;
     grid-template-columns: minmax(0, 1fr) 0 auto;
   }
+  .trigger [data-ui-label]:has(.suffix) .label { display: none; }
+  .trigger .suffix { display: block; }
   [data-blast-ui] .actions:global(.hd-r) { --header-gap: .25rem; --header-address-inline: 6.75rem; }
 }
 

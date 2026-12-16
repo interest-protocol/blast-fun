@@ -9,6 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import { shortAddress } from "@blast/core/web/format.ts";
 
 import { rotateSession } from "#web/lib/browser-session.ts";
+import { DesktopAccountMenu, WalletDisclosure } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { AccountIdentity } from "#web/components/blast-ui/blocks/home/AccountIdentity.tsx";
 import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
 import { LinkWalletMenuItem } from "#web/components/blast-ui/LinkWalletMenuItem.tsx";
@@ -47,6 +48,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import {
   hasOutsideWallet,
   listsWallet,
+  walletXHandle,
   LIVE_WALLET,
   signInMethodName,
   useRowSuiName,
@@ -81,8 +83,12 @@ import { useSocialAccount } from "./use-social-account";
 import { useWalletSession } from "./WalletSession";
 import { viewerSession } from "./viewer-session";
 
+function walletHandle(handle?: string | null) {
+  return handle ? "@" + handle : null;
+}
+
 const VERIFICATION_TIMEOUT_MS = 10_000;
-const SWITCH_FAILED = "Could not switch accounts. Try again.";
+const SWITCH_FAILED = "Could not switch wallets. Try again.";
 const WALLET_UNLINKED = "That wallet is no longer linked to your account. Link it again in Settings.";
 const DISCONNECT_FAILED = "Could not disconnect the wallet. Try again.";
 const COPY_FAILED = "Couldn’t copy the address.";
@@ -91,8 +97,8 @@ const SWITCH_RATE_LIMITED = "Too many wallet switches. Wait a few minutes, then 
 const COPIED_HOLD_MS = 1_000;
 const switchNotice = { id: "account-switch", tone: "error" } as const;
 const WITHDRAWAL_SWITCH_MESSAGE: Record<WithdrawalSwitchBlock, string> = {
-  broadcasting: "Wait for your withdrawal to submit before switching accounts.",
-  receipt: "Retry your withdrawal to check its status before switching accounts. This won’t send it again.",
+  broadcasting: "Wait for your withdrawal to submit before switching wallets.",
+  receipt: "Retry your withdrawal to check its status before switching wallets. This won’t send it again.",
 };
 
 const OPEN_REFUSAL_NOTICE: ReadonlyMap<string, string> = new Map([
@@ -142,7 +148,7 @@ export function AccountSwitchItems({ closeMenu }: Readonly<{ closeMenu: () => vo
   return <AccountChoices active={active} closeMenu={closeMenu} privyAvailable={privyAvailable} walletScope={walletScope} />;
 }
 
-export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: HomeWallet }>) {
+export function HomeWalletSwitcher({ activeWallet, desktop = false }: Readonly<{ activeWallet?: HomeWallet; desktop?: boolean }>) {
   const viewer = useSocialViewer();
   const wallet = useWalletSession();
   const privy = usePrivySession();
@@ -159,9 +165,19 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   useQuery({ ...walletIdentityQuery(walletScope, walletCookie), enabled: wallet.active && (active === "wallet" || linkedSession === true) && !viewer.sessionPending, refetchOnWindowFocus: false }, client);
   usePreloadWalletSigner(privy.authenticated && hasOutsideWallet(account?.wallets));
 
+  const trigger = walletTriggerText({ active, activeWallet, user: privy.user, phone: !desktop && phone,
+    verifiedHandle: account?.verified ? account.x_handle : null });
+  if (desktop) {
+    return (
+      <DesktopAccountMenu wallet={activeWallet ? trigger : undefined}>
+        {closeMenu => wallet.available && (
+          <AccountChoices active={active} closeMenu={closeMenu} home inline privyAvailable={privyAvailable} walletScope={walletScope} />
+        )}
+      </DesktopAccountMenu>
+    );
+  }
   if (!wallet.available) return null;
-
-  const { name, label, description, ariaLabel, title } = walletTriggerText({ active, activeWallet, user: privy.user, phone });
+  const { name, label, description, ariaLabel, title } = trigger;
 
   return (
     <BlastMenu actionsRef={menu} anchored={!phone} className={walletStyles.picker}
@@ -176,10 +192,6 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
       <AccountChoices active={active} closeMenu={() => menu.current?.close()} home privyAvailable={privyAvailable} walletScope={walletScope} />
     </BlastMenu>
   );
-}
-
-function linkedXHandle(provider: string, account: ReturnType<typeof useSocialAccount>["account"]) {
-  return provider === "X" && account?.verified ? account.x_handle : null;
 }
 
 const providerMarks: Readonly<Record<string, React.ReactNode>> = {
@@ -253,14 +265,17 @@ function useWalletMenuRows({ active, account, privy, canUsePrivy, walletActive, 
   return { ...rows, privyAddress, receiveAddress: primary };
 }
 
-function AccountChoices({ active, closeMenu, home = false, privyAvailable, walletScope }: Readonly<{
+type AccountChoicesProps = Readonly<{
   active: AccountSession;
   closeMenu: () => void;
   /** Home's wallet menu: kit rows, a copy control per row and Home's kit toast. */
   home?: boolean;
+  inline?: boolean;
   privyAvailable: boolean;
   walletScope: string;
-}>) {
+}>;
+
+function useWalletChoices({ active, closeMenu, home = false, privyAvailable, walletScope }: AccountChoicesProps) {
   const viewer = useSocialViewer();
   const privy = usePrivySession();
   const wallet = useWalletSession();
@@ -285,9 +300,10 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   const walletQuery = walletIdentityQuery(walletScope, walletCookie);
   const walletActive = wallet.active && (active === "wallet" || linkedSession === true);
   const walletRead = useQuery({ ...walletQuery, enabled: walletActive, refetchOnWindowFocus: false }, client);
-  const { privyAddress, receiveAddress, liveValue, activeValue, outside, sessionLoading, placeholderRow, disconnectSlot } = useWalletMenuRows({
+  const rows = useWalletMenuRows({
     active, account, privy, canUsePrivy, walletActive, walletRead,
   });
+  const { privyAddress, liveValue, activeValue, outside, disconnectSlot } = rows;
   // Disconnect hides while Privy loads: until then a wallet-only sign-out and a switch to X look alike.
   const privyLoading = privyAvailable && !privy.ready;
   // Ending an inactive row's session switches nothing, so it holds the rows without the header's "Switching wallets".
@@ -490,12 +506,21 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
 
   const rowProps = { home, onIntent: warm, cancelIntent: warmup.cancelIntent, pending: pending || ending, pendingValue, onChoose: choose, disconnectSlot, disconnectHidden: privyLoading } as const;
   const provider = signInMethodName(privy.user);
+  const showPrivy = active === "privy" || canUsePrivy;
+  const xHandle = walletXHandle(provider, account?.verified ? account.x_handle : null, canUsePrivy ? privy.user : null);
+  return { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount: !!account, privyLoading };
+}
+
+function AccountChoices(props: AccountChoicesProps) {
+  const { home, inline, active } = props;
+  const { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount, privyLoading } = useWalletChoices(props);
+  const { privyAddress, receiveAddress, liveValue, activeValue, outside, sessionLoading, placeholderRow } = rows;
   const choices = (
     <>
       <BlastMenuRadioGroup value={activeValue}>
-        {(active === "privy" || canUsePrivy) && (
+        {showPrivy && (
           <AccountRow value="privy" name={provider} address={privyAddress} receiveAddress={receiveAddress}
-            xHandle={linkedXHandle(provider, account)} {...rowProps} />
+            xHandle={xHandle} {...rowProps} />
         )}
         {outside.map(({ address, kind, app }) => {
           const value = walletValue(address);
@@ -508,10 +533,21 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
           <AccountRow value={LIVE_WALLET} name={walletSessionName(null)} onDisconnect={disconnect} {...rowProps} />
         )}
       </BlastMenuRadioGroup>
-      <LinkWalletMenuItem home={home ? walletStyles : undefined} pending={pending || ending || !account} onLink={linkWallet} />
+      <LinkWalletMenuItem home={home ? walletStyles : undefined} pending={rowProps.pending || !hasAccount} onLink={linkWallet} />
     </>
   );
 
+  if (inline) {
+    const count = outside.length + Number(showPrivy) + Number(placeholderRow);
+    const current = outside.find(row => walletValue(row.address) === activeValue);
+    const name = active === "privy" ? provider : walletSessionName(current?.address, current?.kind, current?.app);
+    const label = walletHandle(active === "privy" ? xHandle : null) ?? name;
+    return (
+      <WalletDisclosure count={hasAccount && !sessionLoading && !privyLoading ? count : undefined} label={label} mark={<ProviderMark name={name} />}>
+        <div className={clsx(walletStyles.picker, walletStyles.inline)}>{choices}</div>
+      </WalletDisclosure>
+    );
+  }
   return home ? choices : (
     <BlastSubmenu
       className={clsx(styles.menu, styles.accountSubmenu)}
@@ -564,7 +600,7 @@ export function AccountRow({ value, name, address, receiveAddress = address, xHa
   /** Catalog only: the row's SuiNS name, or null for none, in place of the live lookup (which then makes no request). */
   knownSuiName?: string | null;
 }>) {
-  const handle = home && xHandle ? "@" + xHandle : null;
+  const handle = home ? walletHandle(xHandle) : null;
   const suiName = useRowSuiName(address, handle ? null : knownSuiName);
   const label = handle ?? suiName ?? name;
 

@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useRef, type ReactNode } from "react";
 import type { Menu } from "@base-ui/react/menu";
 
@@ -40,6 +41,7 @@ const NAMED_LIVE: FixtureRow = {
 const STATES = {
   "x-receive": { rows: [{ ...X, address: undefined }, SLUSH_LIVE], active: SLUSH.value, pending: null },
   "x-only": { rows: [X], active: X.value, pending: null },
+  paired: { rows: [X, SLUSH_LIVE], active: X.value, pending: null },
   "x-active": { rows: [X, SLUSH, NIGHTLY], active: X.value, pending: null },
   "slush-active": { rows: [X, SLUSH_LIVE, NIGHTLY], active: SLUSH.value, pending: null },
   switching: { rows: [X, SLUSH], active: X.value, pending: SLUSH.value },
@@ -52,12 +54,15 @@ export type WalletMenuState = keyof typeof STATES;
 const nothing = () => undefined;
 
 /** Home's Wallets menu with sample rows (catalog only): the same rows and controls as `HomeWalletSwitcher`, no session behind them. */
-export function WalletMenuFrame({ state, header = false, action }: Readonly<{ state: WalletMenuState; header?: boolean; action?: (classes: typeof walletStyles) => ReactNode }>) {
-  const { rows, active, pending: pendingValue } = STATES[state];
+export function WalletMenuFrame({ state, header = false, inline = false, action }: Readonly<{ state: WalletMenuState; header?: boolean; inline?: boolean; action?: (classes: typeof walletStyles) => ReactNode }>) {
+  const { rows, active } = STATES[state];
   const menu = useRef<Menu.Root.Actions>(null);
   const phone = usePhoneLayout();
   const current = rows.find((row: FixtureRow) => row.value === active);
   const label = header && current?.address ? `…${current.address.slice(-4)}` : current?.name ?? "Wallets";
+  if (inline) return (
+    <div className={clsx(walletStyles.picker, walletStyles.inline)}><WalletRows state={state} action={action} /></div>
+  );
   const picker = (
     <BlastMenu actionsRef={menu} anchored={!phone} className={walletStyles.picker} label="Wallets" placement={accountMenuPlacement} surface="kit"
       trigger={(
@@ -67,6 +72,21 @@ export function WalletMenuFrame({ state, header = false, action }: Readonly<{ st
           </DisclosureButton>} />
       )}>
       <AccountIdentity viewer={{ accountId: "kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: null, verified: state !== "wallet-only" && state !== "x-only" }} />
+      <WalletRows state={state} action={action} />
+    </BlastMenu>
+  );
+  if (header) return picker;
+  return (
+    <div className={frameStyles.frame}>
+      <div className={frameStyles.slot}>{picker}</div>
+    </div>
+  );
+}
+
+function WalletRows({ state, action }: Readonly<{ state: WalletMenuState; action?: (classes: typeof walletStyles) => ReactNode }>) {
+  const { rows, active, pending: pendingValue } = STATES[state];
+  return (
+    <>
       <BlastMenuRadioGroup value={active}>
         {rows.map((row: FixtureRow) => (
           <AccountRow key={row.value} value={row.value} name={row.name} address={row.address} home
@@ -76,12 +96,6 @@ export function WalletMenuFrame({ state, header = false, action }: Readonly<{ st
         ))}
       </BlastMenuRadioGroup>
       {action?.(walletStyles) ?? <LinkWalletMenuItem home={walletStyles} pending={pendingValue !== null} onLink={nothing} />}
-    </BlastMenu>
-  );
-  if (header) return picker;
-  return (
-    <div className={frameStyles.frame}>
-      <div className={frameStyles.slot}>{picker}</div>
-    </div>
+    </>
   );
 }

@@ -93,7 +93,7 @@ for (const theme of ["light", "dark"] as const) {
       const home = page.locator(mobile ? "[data-phone-home]" : "[data-desktop-home]");
       await home.waitFor();
       await row("MOON").waitFor();
-      await home.getByRole("button", { name: mobile ? "Your profile" : "Account", exact: true }).waitFor();
+      await page.getByRole("button", { name: mobile ? /^Your profile$/ : /^Account, active wallet:/ }).waitFor();
       const resolved = await home.evaluate((element) => {
         // Paint the shared ink and compare it with the kit text the layout actually renders.
         const probe = document.createElement("span");
@@ -229,7 +229,7 @@ for (const theme of ["dark", "light"] as const) {
   test("desktop " + theme + ": a focused or hovered menu row shows on the glass, and a sheet stays an opaque card", async (t) => {
     const { page, row } = await openHome(t, { theme, frame: "desktop", signedIn: true, reducedMotion: true });
     await row("MOON").waitFor();
-    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await page.getByRole("button", { name: /^Account, active wallet:/ }).click();
     const menu = page.getByRole("menu", { name: "Account" });
     await menu.waitFor();
     await page.keyboard.press("ArrowDown");

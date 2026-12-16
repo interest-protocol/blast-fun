@@ -109,14 +109,23 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   const geometry = () => slots.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
   const pending = await geometry();
   assert.equal(pending.length, 2);
-  assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
+  const pendingAccount = money.getByRole("button", { name: "Account", exact: true });
+  await pendingAccount.waitFor();
+  assert.equal(await money.locator("button, a, [tabindex]").count(), 1);
+  assert.equal(await money.locator("button[data-header-wallet], button[data-header-balance]").count(), 0);
   assert.equal(await page.getByRole("button", { name: "Deposit", exact: true }).count(), 0);
   await page.keyboard.press("p");
   assert.equal(await balance.count(), 1);
   assert.equal(await sheet(page).count(), 0);
 
+  await pendingAccount.press("Enter");
+  const menu = page.getByRole("menu", { name: "Account" });
+  await menu.getByRole("menuitem", { name: "Profile" }).waitFor();
   identity.resolve();
   await totalButton(page).waitFor({ timeout: 25_000 });
+  await menu.getByRole("menuitem", { name: /^Wallets/ }).and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Escape");
+  await money.locator("button[data-header-wallet]:focus").waitFor();
   assert.equal(await money.locator("button").count(), 2);
   const ready = await geometry();
   assert.deepEqual(ready.slice(1), pending.slice(1), "wallet fills its skeleton exactly");
@@ -236,11 +245,12 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
   });
   await page.reload({ waitUntil: "domcontentloaded" });
 
-  const wallet = page.getByRole("button", { name: /^Wallets, active:/ });
+  const wallet = page.getByRole("button", { name: /^Account, active wallet:/ });
   await wallet.getByText(`${VIEWER.address.slice(0, 6)}…${VIEWER.address.slice(-4)}`).waitFor({ timeout: 30_000 });
   assert.equal(await wallet.getAttribute("title"), VIEWER.address);
   await wallet.click();
-  const wallets = page.getByRole("menu", { name: "Wallets", exact: true });
+  const wallets = page.getByRole("menu", { name: "Account", exact: true });
+  await wallets.getByRole("menuitem", { name: /^Wallets/ }).click();
   await wallets.getByRole("menuitemradio", { checked: true }).waitFor();
   await page.keyboard.press("Escape");
   await wallets.waitFor({ state: "hidden" });
@@ -264,6 +274,8 @@ test("desktop: a missing signing identity keeps Deposit accessible and hides unr
   await page.reload({ waitUntil: "domcontentloaded" });
   const unavailable = page.locator('[data-header-balance="unavailable"]');
   assert.equal(await unavailable.locator("[data-total]").innerText({ timeout: 20_000 }), "—");
+  await page.getByRole("button", { name: "Account", exact: true }).waitFor();
+  assert.equal(await page.locator("button[data-header-wallet]:visible").count(), 0);
   await unavailable.click();
   await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
   await page.keyboard.press("Escape");

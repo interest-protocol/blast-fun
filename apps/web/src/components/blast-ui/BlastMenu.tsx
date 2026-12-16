@@ -8,6 +8,7 @@ import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from "r
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 
+import { preventMenuTypeahead } from "./menu-keys.ts";
 import menuStyles from "./BlastMenu.module.css";
 import { ChevronIcon } from "./Icons.tsx";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
@@ -94,11 +95,6 @@ export const BlastMenuRadioItem = Menu.RadioItem;
 export const BlastMenuRadioItemIndicator = Menu.RadioItemIndicator;
 export const BlastMenuCheckboxItem = Menu.CheckboxItem;
 export const BlastMenuCheckboxItemIndicator = Menu.CheckboxItemIndicator;
-
-/** Keys that would start base-ui's typeahead: one printable character, no modifier (Space still presses the row). */
-function typeaheadKey(event: Readonly<{ key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }>): boolean {
-  return event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey;
-}
 
 export function BlastSubmenu({ label, className, trigger, triggerClassName, children }: Readonly<{
   label: string;
@@ -236,9 +232,7 @@ export function BlastMenu<Payload>({
                   data-kit={surface === "kit" ? "" : undefined}
                   id={id}
                   finalFocus={finalFocus}
-                  onKeyDown={(event) => {
-                    if (typeaheadKey(event)) event.preventBaseUIHandler();
-                  }}
+                  onKeyDown={preventMenuTypeahead}
                   ref={setPopup}
                   style={{ "--menu-ox": at.originX } as CSSProperties}
                 >
