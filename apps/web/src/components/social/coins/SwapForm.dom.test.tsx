@@ -533,6 +533,8 @@ test("a resumed inline ticket retains its edited amount across wallet loading wi
   assert.equal(input().value, "25");
   await render(true, "second");
   assert.equal(input().value, "", "a different owner cannot consume the old handoff");
+  await render(true);
+  assert.equal(input().value, "", "a consumed draft cannot replay on switching back");
 });
 
 for (const outcome of ["pending", "unknown", "failed", "confirmed", "traded"] as const) test(`reopening a docked trade checks settlement without sending twice (${outcome})`, async () => {
