@@ -205,7 +205,7 @@ async function checkBondSummary(page) {
   const remaining = page.locator('.story-root b').filter({ hasText: 'ONE left' });
   await remaining.waitFor();
   await page.evaluate(() => document.fonts.ready);
-  for (const width of [320, 375, 390, 430]) {
+  async function checkAt(width) {
     await page.setViewportSize({ width, height: 720 });
     const fits = await remaining.evaluate(node => {
       const line = parseFloat(getComputedStyle(node).lineHeight);
@@ -213,6 +213,11 @@ async function checkBondSummary(page) {
     });
     assert.ok(fits, 'Remaining quote split or overflowed at ' + width + 'px');
   }
+  // Resize the same rendered story in sequence.
+  await checkAt(320);
+  await checkAt(375);
+  await checkAt(390);
+  await checkAt(430);
 }
 
 export async function checkMarketStory(page, id) {
