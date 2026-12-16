@@ -256,8 +256,8 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   };
   const provenance = { network: "mainnet", deployment_fingerprint: null, checkpoint: 28, timestamp_ms: 1790338175000, observed_ms: 1790338175000, lag_ms: 0 };
   // Even when 60 small trades occupy the head and most of the next page, fill 25 visible rows.
-  const history = Array.from({ length: 136 }, (_, i) => ({
-    ...swap, volume_usd: i < 60 ? "0.12" : "12", cursor: "28:" + (136 - i) + ":0:0",
+  const history = Array.from({ length: 86 }, (_, i) => ({
+    ...swap, volume_usd: i < 60 ? "0.12" : "12", cursor: "28:" + (86 - i) + ":0:0",
   }));
   let paging = false;
   let reply = Response.json({ trades: [], provenance });
@@ -338,26 +338,32 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   await waitFor(() => count() === 25, "loaded past the live and profile limits", 10000);
   const more = [...container.querySelectorAll("button")].find(button => button.textContent === "Show more");
   assert.ok(more);
-  for (const expected of [50, 75, 76]) {
-    await act(async () => { more.click(); });
-    await waitFor(() => count() === expected, "page through all indexed swaps", 10000);
-  }
+  await act(async () => { more.click(); });
+  await waitFor(() => count() === 26, "page through all indexed swaps");
   assert.ok(!container.textContent?.includes("Show more"));
-  // Simulate missing 30 swaps on reconnect. A stale tail would omit the first ten.
+  // The reader is scrolled back when a disconnected window arrives.
+  const panel = container.querySelector<HTMLElement>('[data-activity-panel="trades"]')!;
+  panel.scrollTop = 300;
+  await act(async () => { panel.dispatchEvent(new window.Event("scroll")); });
   const missed = Array.from({ length: 30 }, (_, i) => ({
-    ...swap, volume_usd: "12", cursor: "28:" + (166 - i) + ":0:0",
+    ...swap, volume_usd: "12", cursor: "28:" + (116 - i) + ":0:0",
   }));
   const refreshHead = () => act(async () => { await client.invalidateQueries({ queryKey: ["indexed-pool-trades"] }); });
-  history.unshift(missed[0]!);
+  history.unshift(missed[0]!, ...missed.slice(11));
   await refreshHead();
-  await waitFor(() => count() === 77, "live swap arrives ahead of recovery", 15000);
-  history.splice(1, 0, ...missed.slice(1));
+  const latest = await waitFor(() => [...container.querySelectorAll("button")].find(button =>
+    button.textContent?.includes("20 new trades")), "retain the reading position");
+  assert.equal(count(), 26);
+  await act(async () => { latest.click(); });
+  await waitFor(() => count() === 46, "page across the disconnected window");
+  // The restored head still has cursor 116. Read below it again for the missing ten.
+  history.splice(1, 0, ...missed.slice(1, 11));
   await refreshHead();
-  await waitFor(() => count() === 100, "fill the gap after a disconnected window", 30000);
+  await waitFor(() => count() === 50, "fill the gap after a disconnected window");
   const lastPage = [...container.querySelectorAll("button")].find(button => button.textContent === "Show more");
   assert.ok(lastPage);
   await act(async () => { lastPage.click(); });
-  await waitFor(() => count() === 106, "all trades after reconnect", 30000);
+  await waitFor(() => count() === 56, "all trades after reconnect");
 });
 
 test("the SUI page renders its chart, trades from both pools priced in USDC, and the swap", async (t) => {

@@ -236,7 +236,7 @@ function mergeViews(head: TradeView, older: readonly ActivityRow[]): TradeView {
   return { ...head, rows: [...unique.values()].sort((a, b) => compareEventCursors(b.position, a.position)) };
 }
 
-type Window = TradeView & { before?: string | undefined };
+type Window = TradeView & { before: string | undefined; generation: number };
 
 function tradeWindow(recent: TradeView, previous: Window | null, singlePool: boolean): Window {
   if (previous) {
@@ -244,38 +244,43 @@ function tradeWindow(recent: TradeView, previous: Window | null, singlePool: boo
     if (change === "keep") return previous;
     if (change === "advance" && previous.rows.length < 200) {
       const quotes = new Map([...previous.quotes ?? [], ...recent.quotes ?? []]);
-      return { ...mergeViews({ rows: recent.rows, quotes }, previous.rows), before: previous.before };
+      return { ...previous, ...mergeViews({ rows: recent.rows, quotes }, previous.rows) };
     }
   }
   // Start below a complete first page. For mixed pools or after a gap, page
   // from the newest swap so a late pool response cannot leave an unseen range.
   const complete = !previous && singlePool && recent.rows.length === POOL_TRADES_LOOKBACK;
-  return { ...recent, before: complete ? recent.rows.at(-1)?.position : recent.rows[0]?.position };
+  return { ...recent, generation: (previous?.generation ?? 0) + 1, before: complete ? recent.rows.at(-1)?.position : recent.rows[0]?.position };
 }
 
 function useTradeHistory(trades: ReturnType<typeof useIndexedPoolTradeView>) {
   const requested = useContext(TradeListRequested);
   const { recent, full, poolKeys } = trades;
   const [window, setWindow] = useState<Window | null>(null);
+  const [reading, onReading] = useState(false);
   if (requested && (window || full)) {
     const next = tradeWindow(recent, window, poolKeys.length === 1);
-    if (next !== window) setWindow(next);
+    // Keep the loaded tail while the user is reading it. The live head still
+    // feeds the new-trades control. Resume recovery when they return to the top.
+    if (next !== window && (!reading || !window || next.generation === window.generation)) setWindow(next);
   }
   const before = window?.before;
   const history = useInfiniteQuery({
-    queryKey: ["indexed-pool-older", poolKeys, before],
+    queryKey: ["indexed-pool-older", poolKeys, before, window?.generation],
+    gcTime: 0,
     initialPageParam: before,
     queryFn: ({ pageParam, signal }) => olderPoolPage(poolKeys, pageParam, signal),
     getNextPageParam: page => page.next,
     enabled: requested && !!window,
     retry: shouldRetry,
     retryDelay,
-    staleTime: before ? Infinity : 0,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
   }, useAppQueryClient());
   const pages = history.data?.pages;
   const older = useMemo(() => pages?.flatMap(page => page.rows) ?? [], [pages]);
   const scanned = pages?.reduce((sum, page) => sum + page.scanned, 0) ?? 0;
-  return { history, scanned, view: window ? mergeViews({ rows: recent.rows, quotes: new Map([...window.quotes ?? [], ...recent.quotes ?? []]) },
+  return { history, onReading, scanned, view: window ? mergeViews({ rows: recent.rows, quotes: new Map([...window.quotes ?? [], ...recent.quotes ?? []]) },
     [...older, ...window.rows]) : recent };
 }
 
@@ -286,7 +291,7 @@ export function IndexedPoolTrades({ trades, units }: Readonly<{
   const { explorer } = useDevicePrefs();
   usePublishWalletTrades(trades.chartRows);
   const [held, setHeld] = useState<TradeView | null>(null);
-  const { history, scanned, view: live } = useTradeHistory(trades);
+  const { history, onReading, scanned, view: live } = useTradeHistory(trades);
   const view = held ?? live;
   const { rows, quotes } = view;
   const failure = trades.unavailable && <EmptyState title={rows.length ? "Trade history couldn’t load" : UNAVAILABLE} role="alert"
@@ -298,7 +303,7 @@ export function IndexedPoolTrades({ trades, units }: Readonly<{
     return trades.pending || history.isFetching ? <TradeListSkeleton /> : <div data-empty-trades=""><EmptyState icon={<SwapIcon />} title="No recent trades" /></div>;
   }
   return <><TradeList rows={rows}
-    history={{ scanned, pending: history.isFetching, failed: history.isError,
+    history={{ onReading, scanned, pending: history.isFetching, failed: history.isError,
       load: history.hasNextPage || history.isError ? () => void (history.data ? history.fetchNextPage() : history.refetch()) : undefined }}
     units={units} explorer={explorer} next={null} quotes={quotes} hold={(keep) => setHeld(keep ? view : null)} />{failure}</>;
 }

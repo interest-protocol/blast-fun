@@ -568,7 +568,7 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   // trades, then leave all older pages to Show more.
   // Bound automatic reads when almost the whole history is under the selected floor.
   if (!requested) return null;
-  const page = history ? { limit, footer: (visible: number) =>
+  const page = history ? { limit, onReading: history.onReading, footer: (visible: number) =>
     <PoolHistoryMore history={history} visible={visible} held={visibility.held}
       limit={limit} reveal={() => setLimit(value => value + 25)} /> } : undefined;
   const fill = visibility.rows.length < 25 && activityCount < INITIAL_ACTIVITY_BUDGET;
@@ -585,7 +585,7 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   </>;
 });
 
-type PoolHistory = Readonly<{ scanned: number; pending: boolean; failed: boolean; load?: () => void }>;
+type PoolHistory = Readonly<{ onReading: (reading: boolean) => void; scanned: number; pending: boolean; failed: boolean; load?: () => void }>;
 
 function PoolHistoryMore({ history, visible, held, limit, reveal }: Readonly<{
   history: PoolHistory; visible: number; held: boolean; limit: number; reveal: () => void;
