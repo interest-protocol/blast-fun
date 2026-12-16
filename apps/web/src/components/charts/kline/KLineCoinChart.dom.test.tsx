@@ -170,7 +170,7 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   });
   const marker = container.querySelector<HTMLButtonElement>('[aria-label^="Smart Money · Buy"]');
   assert.ok(marker, "the only match on the newest candle is inspectable");
-  assert.equal(marker.style.left, "310px");
+  assert.equal(marker.style.left, (320 - parseFloat(marker.style.width) / 2) + "px");
   const target = chart.getDom("candle_pane", "main")!;
   t.mock.method(target, "getBoundingClientRect", () => ({ top: 0, height: 395 }));
   const fingers = [{ clientX: 80, clientY: 40, target }, { clientX: 80, clientY: 120, target }];

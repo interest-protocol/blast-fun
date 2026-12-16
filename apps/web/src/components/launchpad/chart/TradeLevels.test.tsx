@@ -228,6 +228,21 @@ test("phone touch targets can stagger a missing group without moving it to anoth
   assert.equal(marks.find(mark => mark.stem)?.stem, 72);
 });
 
+test("phone signals keep both sides of one group and the full tap area at either edge", () => {
+  const trade = { side: "buy" as const, label: "buy", group: "Smart" as const, count: 1, value: 42, marks: [{ value: 42, timestampMs: 120001 }] };
+  const levels = [trade, { ...trade, side: "sell" as const, marks: [{ value: 42, timestampMs: 180001 }] }];
+  for (const x of [8, 310]) {
+    const nearby = x === 8 ? 38 : 280;
+    const bars = [x, nearby].map(pos => ({ x: pos, high: 70, low: 72 }));
+    const raw = traderMarks(levels, "1m", new Map([[120000, x], [180000, nearby]]), () => 70, 220, 320);
+    const pins = positionSignals(raw, bars, 32, 220, 320, true);
+    assert.deepEqual(pins.map(pin => pin.side).sort(), ["buy", "sell"]);
+    assert.ok(pins.every(pin => pin.x >= 22 && pin.x <= 298));
+    assert.ok(Math.abs(pins[0].y - pins[1].y) >= 44);
+    assert.equal(pins.find(pin => pin.side === "buy")?.anchorX, x);
+  }
+});
+
 test("six nearby prices keep distinct labels inside the mobile plot", () => {
   const levels = Array.from({ length: 6 }, (_, index) => ({ side: "buy" as const, value: index, label: "buy", count: 2 }));
   for (const y of [0, 130, 219]) {

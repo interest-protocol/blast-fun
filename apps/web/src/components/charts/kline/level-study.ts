@@ -110,12 +110,12 @@ export function registerLevelStudy() {
       const compact = bounding.width < 460;
       const marks = positionSignals(fills, visible, top, bottom, bounding.width, indicator.extendData.touch);
       publish(marks);
-      for (const { x, y, stem } of marks) {
+      for (const { x, y, stem, anchorX } of marks) {
         if (stem === undefined) continue;
         ctx.globalAlpha = .55;
         ctx.strokeStyle = colors.ink;
         ctx.beginPath();
-        ctx.moveTo(x, stem);
+        ctx.moveTo(anchorX ?? x, stem);
         ctx.lineTo(x, y);
         ctx.stroke();
         ctx.globalAlpha = 1;
