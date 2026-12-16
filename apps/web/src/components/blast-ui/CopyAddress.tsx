@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { Fragment, type ReactNode } from "react";
 
-import { shortCoinType } from "@blast/core/web/format.ts";
+import { shortAddress, shortCoinType } from "@blast/core/web/format.ts";
 
 import { CopyButton } from "./CopyButton";
 import styles from "./CopyAddress.module.css";
@@ -31,6 +31,10 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
 }>) {
   // A wallet reads as its short address; a coin type adds the part that tells it from other coins in its package.
   const preview = shortCoinType(value);
+  // In tight rows drop the leading digits before clipping the wallet's distinguishing suffix.
+  const text = name === shortAddress(value) && value.startsWith("0x")
+    ? <><span className={styles.addressStart}>{value.slice(0, 6)}</span>…{value.slice(-4)}</>
+    : name ?? <code className={styles.value}>{breakable(preview)}</code>;
   const prefix = label ? `${label} ` : "";
 
   return (
@@ -46,7 +50,7 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
         return true;
       }}
     >
-      <span>{prefix}{name ?? <code className={styles.value}>{breakable(preview)}</code>}</span>
+      <span>{prefix}{text}</span>
     </CopyButton>
   );
 }

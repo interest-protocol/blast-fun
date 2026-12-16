@@ -40,8 +40,12 @@ function average(side: Side, trades: Trade[], market: LevelMarket): TradeLevel[]
   return average.map(level => ({ ...level, marks }));
 }
 
+export function canPriceLevels(market: LevelMarket): market is LevelMarket & { memeDecimals: number; quoteDecimals: number } {
+  return market.memeDecimals !== null && market.quoteDecimals !== null && (!market.marketCap || !!market.quoteUsd);
+}
+
 export function scaledLevel(side: Side, count: number, quote: bigint, tokens: bigint, market: LevelMarket): TradeLevel[] {
-  if (!tokens || !quote || market.memeDecimals === null || market.quoteDecimals === null || (market.marketCap && !market.quoteUsd)) return [];
+  if (!tokens || !quote || !canPriceLevels(market)) return [];
   // Sum atoms before conversion. Apply exactly the candle scale, including the current supply for market cap.
   const units = poolPrices(market.memeDecimals, market.quoteDecimals, market.quoteUsd);
   const value = Number(units.price(quote.toString())) / Number(tokens);
@@ -68,7 +72,7 @@ export function withLevelHistory(history: readonly Trade[], checkpoint: number, 
 export function tradeLevels(rows: readonly Trade[], market: LevelMarket) {
   const sides: Record<Side, Trade[]> = { buy: [], sell: [] };
   const seen = new Set<string>();
-  if (market.memeDecimals === null || market.quoteDecimals === null || (market.marketCap && !market.quoteUsd)) {
+  if (!canPriceLevels(market)) {
     return { sample: 0, levels: [] };
   }
   for (const row of rows) {

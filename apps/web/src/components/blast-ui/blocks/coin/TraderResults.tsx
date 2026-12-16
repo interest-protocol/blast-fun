@@ -89,11 +89,12 @@ function TraderRow({ trader, rank, hidden }: Readonly<{ trader: Trader; rank: nu
       <span className={styles.person}>
         <span className={styles.avatar}><AvatarBall name={actor.callsign} src={actor.avatar_url} tone={buyerTone(actor.callsign)} size="xs" decorative /></span>
         <span className={styles.name} title={actor.callsign}>{actor.callsign}</span>
-        <span className={styles.summary}>Bought {amount(trader.bought_usd)} · Sold {amount(trader.sold_usd)} · Holds {amount(trader.holding_usd)}</span>
       </span>
-      <span className={styles.amount}><span className="sr">Bought </span>{amount(trader.bought_usd)}</span>
-      <span className={styles.amount}><span className="sr">Sold </span>{amount(trader.sold_usd)}</span>
-      <span className={styles.amount}><span className="sr">Holding </span>{amount(trader.holding_usd)}</span>
+      <span className={styles.figures}>
+        <span className={styles.amount}><span>Bought </span>{amount(trader.bought_usd)}</span>
+        <span className={styles.amount}><span>Sold </span>{amount(trader.sold_usd)}</span>
+        <span className={styles.amount}><span>Holding </span>{amount(trader.holding_usd)}</span>
+      </span>
       <span className={styles.result}>
         <strong data-dir={hidden || !sign ? undefined : direction}>
           <span className="sr">Profit </span>{hidden ? HIDDEN_AMOUNT : sign + readableUsd(pnl.replace(/^-/, ""))}

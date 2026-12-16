@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import { ChartMarketCapSupply } from "../chart/chart-market-cap.ts";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 
@@ -751,7 +752,8 @@ test("recent trades link only named event-time profiles and retain wallet identi
   assert.equal(html.split(`href="${explorerAccountUrl("suiscan", row.actor!)}"`).length - 1, 1);
   assert.match(html, new RegExp(`aria-label="View wallet ${shortAddress(row.actor!)} on Suiscan"`));
   assert.equal((html.match(/href="\/@/g) ?? []).length, 1);
-  assert.ok(text(html).includes(shortAddress(row.actor!)));
+  // The prefix can hide on narrow screens. Adjacent spans still form one address.
+  assert.ok(JSDOM.fragment(html).textContent?.includes(shortAddress(row.actor!)));
 });
 
 test("the trade address explains every matching wallet icon on buys and sells", () => {

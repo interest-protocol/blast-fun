@@ -1,11 +1,13 @@
 "use client";
 
 import { HOME_HOLDERS_MAX, type HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
+import { SOCIAL_LIMITS } from "@blast/core/modules/launchpad-social/limits.ts";
+import { pollInterval } from "#web/lib/query/polling.ts";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useContext, useState } from "react";
 import { resolveDefaultSuiName } from "#web/lib/sui-address-input.ts";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
-import { useQueries, type Query } from "@tanstack/react-query";
+import { useQueries, useQuery, type Query } from "@tanstack/react-query";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { holderKey, mergeHolderPages } from "./holder-pages.ts";
@@ -13,6 +15,8 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { HolderResults } from "#web/components/blast-ui/blocks/coin/HolderResults.tsx";
+import { holderTheses } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { readTheses } from "#web/components/launchpad/theses/theses-client.ts";
 import { coinPanel } from "./coin-panel.tsx";
 import { useWalletHolders, useWalletPriceFresh, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
 
@@ -26,6 +30,12 @@ function nextPage(page: Awaited<ReturnType<typeof fetchCoinHolders>> | undefined
   return page.next_rank && page.next_rank > current ? page.next_rank : null;
 }
 
+// A full legacy page establishes only the top N, even if a refresh or wider read fails.
+function accountCount(size: number | undefined, wide: boolean) {
+  if (size === undefined) return undefined;
+  return size === (wide ? HOME_HOLDERS_MAX : BATCH) ? "Top " + size : String(size);
+}
+
 function useAccounts(coinType: string, visible: ReadonlySet<string> | null, listening: boolean, visit: number, accounts: boolean) {
   const client = useAppQueryClient();
   const [ranks, setRanks] = useState<Page[]>([0]);
@@ -35,7 +45,7 @@ function useAccounts(coinType: string, visible: ReadonlySet<string> | null, list
     queryKey: [...queryKeys.home.all, "coin-holders", coinType, BATCH, "avg_buy", "holder_wallet", rank, visit],
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const range = rank === "top" ? { limit: HOME_HOLDERS_MAX } : { limit: BATCH, afterRank: rank };
-      const page = await fetchCoinHolders(coinType, signal, { ...range, why: true, averageBuy: true, holderWallet: true });
+      const page = await fetchCoinHolders(coinType, signal, { ...range, averageBuy: true, holderWallet: true });
       if (page.coin_type !== coinType) throw new Error("Holders unavailable");
       return page;
     },
@@ -55,10 +65,12 @@ function useAccounts(coinType: string, visible: ReadonlySet<string> | null, list
   const active = top && (last.data || !pages[0]?.data) ? [last] : pages;
   const first = active[0]!;
   const next = nextPage(last.data, ranks.at(-1)!);
+  const legacy = !!first.data && first.data.next_rank === undefined;
   const failed = active.find(page => page.isError);
   return {
     data: first.data && { ...first.data, holders: mergeHolderPages(active) },
-    legacy: !!first.data && first.data.next_rank === undefined,
+    legacy,
+    accountCount: accountCount(first.data?.holders.length, top && !!last.data),
     isPending: first.isPending, isError: !!failed,
     retry: failed && (() => void failed.refetch()),
     rankLimit: top && last.data?.holders.length === HOME_HOLDERS_MAX ? HOME_HOLDERS_MAX : undefined,
@@ -105,6 +117,36 @@ function walletPaging(snapshot: ReturnType<typeof useWalletHolders>, holders: re
   };
 }
 
+// The public feed has no wallet filter. Bound each visible refresh to the account ranking
+// window and follow the launch cursor in order, never one remote lookup per holder.
+async function recentTheses(launchId: string, signal: AbortSignal) {
+  const posts = [];
+  let cursor: string | null = null;
+  const limit = SOCIAL_LIMITS.thesisPage.max;
+  for (let offset = 0; offset < HOME_HOLDERS_MAX; offset += limit) {
+    const answer = await readTheses(launchId, cursor, { signal, limit });
+    const section = answer && answer !== "invalid" ? answer.theses : null;
+    if (section?.state === "empty") break;
+    if (section?.state !== "available") throw new Error("Theses unavailable");
+    posts.push(...section.data.items);
+    cursor = section.data.nextCursor;
+    if (!cursor) break;
+  }
+  return posts;
+}
+
+function useHolderTheses(launchId: string | undefined, visible: boolean) {
+  const query = useQuery({
+    queryKey: queryKeys.home.holderTheses(launchId),
+    enabled: !!launchId && visible,
+    queryFn: ({ signal }) => recentTheses(launchId!, signal),
+    select: holderTheses, gcTime: 0, retry: false, staleTime: 90_000,
+    refetchOnWindowFocus: "always",
+    refetchInterval: query => visible ? pollInterval(60_000, query) : false,
+  }, useAppQueryClient());
+  return query.isError || query.isStale ? undefined : query.data;
+}
+
 export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coinType, source?: WalletSource | null) {
   // Opening the account view must obtain current sharing permissions before rendering any row.
   const [{ accounts, visit }, select] = useState({ accounts: false, visit: 0 });
@@ -122,8 +164,12 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
     : ranking.data?.holders ?? [];
   const supply = useContext(ChartMarketCapSupply);
   const suiNames = useHolderNames(holders, visible, ranking.isError);
-  const mode = legacy ? { accounts, setAccounts, count: native?.at(-1)?.holderCount.toLocaleString("en-US") } : undefined;
-  const common = { mode, supply, suiNames, observe };
+  const mode = legacy ? {
+    accounts, setAccounts, count: native?.at(-1)?.holderCount.toLocaleString("en-US"),
+    accountCount: ranking.accountCount,
+  } : undefined;
+  const theses = useHolderTheses(source?.launchId, !!visible?.size);
+  const common = { mode, supply, suiNames, observe, theses };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);
   const data = page && { holders, as_of: page.as_of, decimals: ranking.data?.decimals ?? legacy.decimals };

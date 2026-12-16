@@ -494,6 +494,21 @@ test("a phone measures a resized trade dock without adding a connection notice",
   assert.equal(callbacks.size, 0, "unmount disconnects every layout observation");
 });
 
+async function checkTraderHelp(panel: Element, phone: boolean) {
+  const info = panel.querySelector<HTMLButtonElement>('[aria-label="Trader info"]');
+  assert.doesNotMatch(panel.textContent ?? "", /Creator buys|Profitable|Top 10%|Avg buy/);
+  if (phone) {
+    assert.ok(info);
+    await act(async () => info.click());
+    assert.match(panel.textContent ?? "", /Creator buys and sells/);
+    assert.equal(panel.querySelector('[role="switch"]'), null);
+    await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
+  } else {
+    assert.ok(info?.hasAttribute("data-touch-guide"));
+    assert.equal(panel.querySelectorAll("label [data-side]").length, 14);
+  }
+}
+
 for (const phone of [false, true]) test(`coin overlays open under Traders only on ${phone ? "phone" : "desktop"}`, async t => {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
@@ -538,12 +553,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     for (const name of ["Smart Money", "Top Traders", "Large trades"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), name === "Large trades" ? "false" : "true", name);
     }
-    const info = panel.querySelector<HTMLButtonElement>('[aria-label="Trader info"]')!;
-    assert.doesNotMatch(panel.textContent ?? "", /Creator buys|Profitable|Top 10%|Avg buy/);
-    await act(async () => info.click());
-    assert.match(panel.textContent ?? "", /Creator buys and sells/);
-    assert.equal(panel.querySelector('[role="switch"]'), null);
-    await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
+    await checkTraderHelp(panel, phone);
     assert.equal(panel.querySelector('[aria-label="Developer"]')?.getAttribute("aria-checked"), "false");
     const choice = (name: string) => panel.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
     const enabled = (name: string) => choice(name).getAttribute("aria-checked") === "true";

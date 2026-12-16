@@ -13,7 +13,7 @@ export function HoldersPanelExample({ children }: Readonly<{ children: ReactNode
 type Props = Pick<ComponentProps<typeof HoldersTape>, "holders" | "supply" | "stale"> & { vested?: string };
 
 export function HoldersExample({ vested, ...props }: Props) {
-  const table = <HoldersTape {...props} nowMs={0} emptyNote="No holders reported." />;
+  const table = <HoldersTape {...props} emptyNote="No holders reported." />;
   return <HoldersPanelExample>
     {vested ? <VestedWallets.Provider value={new Set([vested])}>{table}</VestedWallets.Provider> : table}
   </HoldersPanelExample>;

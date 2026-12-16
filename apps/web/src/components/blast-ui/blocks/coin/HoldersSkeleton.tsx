@@ -13,22 +13,22 @@ const ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
  * rows land. Each bar carries the cell class its figure will, so the columns that fold away narrow -- and
  * the row the phone stacks instead -- do the same here as they will once the read lands.
  *
- * Four columns, not seven: the cost basis and the thesis are the three the tape drops when the read
- * answers them for nobody (`tapeColumns`), and a skeleton should not draw a bone where a column may
- * never arrive. These four every backend answers.
+ * Balance sits beside Holder on wide tables and sits beneath the name on phones.
  */
 export function HoldersSkeleton() {
   return <SkeletonRegion className={clsx(styles.holdersTape, styles.tapeBones)} label="Holders are loading">
     <div className={clsx(styles.holderGrid, styles.tapeHead)}>
       <span className={styles.cRank}>#</span>
       <span className={styles.cWho}>Holder</span>
-      <span className={styles.cShare}>Share</span>
+      <span className={clsx(styles.balanceHead, styles.toEnd)}>Balance</span>
+      <span className={clsx(styles.cShare, styles.toEnd)}>Share</span>
       <span className={clsx(styles.cValue, styles.toEnd)}>Value</span>
     </div>
     {ROWS.map((row) => (
       <div className={clsx(styles.holderGrid, styles.tapeRow)} key={`holder-skeleton-${row}`}>
         <SkeletonBox className={clsx(styles.cRank, styles.boneRank)} />
         <SkeletonBox className={clsx(styles.cWho, styles.bone)} />
+        <SkeletonBox className={clsx(styles.balanceHead, styles.bone)} />
         <SkeletonBox className={clsx(styles.cShare, styles.bone)} />
         <SkeletonBox className={clsx(styles.cValue, styles.bone)} />
       </div>

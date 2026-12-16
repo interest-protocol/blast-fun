@@ -5,10 +5,24 @@ import { HOME_HOLDERS_DEFAULT } from "@blast/core/modules/social/contracts/coin-
 import { holdersCursor } from "@blast/core/modules/launchpad-contract/holders.ts";
 import { encodeCursor, decodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
+import { FIXTURE_ALPHA_THESES } from "../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 import { launchIdOf } from "../stub/board.ts";
 import { COINS, openHome, stub } from "../lib/home.ts";
 
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
+
+test("hovering each trader icon explains its direction without toggling the overlay", async t => {
+  const { page } = await openHome(t, { frame: "desktop", path });
+  await page.getByRole("button", { name: /^Traders/ }).first().click();
+  const smart = page.getByRole("switch", { name: "Smart Money" });
+  const checked = await smart.getAttribute("aria-checked");
+  const pair = page.locator("label").filter({ hasText: "Smart Money" });
+  for (const side of ["buy", "sell"]) {
+    await pair.locator(`[data-side="${side}"]`).hover();
+    await page.getByText("Smart Money " + side, { exact: true }).waitFor();
+    assert.equal(await smart.getAttribute("aria-checked"), checked);
+  }
+});
 
 for (const frame of ["phone", "desktop"] as const) {
   test(frame + " thesis editor validates evidence and keeps cancelled drafts", async t => {
@@ -81,6 +95,11 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     const chart = page.locator('[class*="marketChart"]').first();
     assert.equal(await chart.evaluate(e => getComputedStyle(e, "::before").backgroundImage), "none");
+    if (frame === "phone") {
+      assert.equal(await activity.evaluate(e => getComputedStyle(e).backgroundImage), "none");
+      assert.ok(await panel.evaluate(e => e.scrollWidth <= e.clientWidth), "trade controls stay within the phone");
+      assert.ok(await activity.getByRole("tablist").evaluate(e => e.scrollWidth <= e.clientWidth));
+    }
     const box = await panel.boundingBox();
     assert.ok(box && box.height <= 480);
     await activity.evaluate(e => e.scrollIntoView({ block: "center" }));
@@ -141,6 +160,59 @@ test("holders page to the last rank on demand, keep position and copy the full a
   assert.equal(await holders.evaluate(e => e.scrollTop), scroll);
 });
 
+for (const frame of ["desktop", "phone"] as const) test("holder thesis expands only on request on " + frame, async t => {
+  const { page } = await openHome(t, { frame, path });
+  const holders = page.locator('[data-activity-panel="holders"]');
+  const rows = holders.locator("tr[data-stat]");
+  const post = FIXTURE_ALPHA_THESES.theses[2]!;
+  const launchId = launchIdOf(COINS.AUG!.n);
+  const items = (["bullish", "bearish", "neutral"] as const).map((stance, i) => ({
+    ...post, launchId, stance, body: "My view on supply " + (i + 1) + (i === 0 ? ". Volume is picking up and liquidity is holding.".repeat(18) : ""),
+    id: post.id.slice(0, -1) + i, thesisId: post.thesisId.slice(0, -1) + i,
+    disclosure: { ...post.disclosure, walletAddress: "0x" + (COINS.AUG!.n * 1000 + i + 1).toString(16).padStart(64, "a") },
+  }));
+  await page.route(url => url.pathname.endsWith("/theses"), async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    const older = new URL(route.request().url()).searchParams.has("cursor");
+    const data = older ? { items: items.slice(1), nextCursor: null } : { items: items.slice(0, 1), nextCursor: "older" };
+    await route.fulfill({ response, json: { launchId, theses: { ...json.theses, state: "available", data } } });
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await rows.first().waitFor();
+  await holders.scrollIntoViewIfNeeded();
+  const first = rows.first().getByRole("button", { name: "Holder 1 thesis" });
+  await first.waitFor();
+  const height = (await rows.first().boundingBox())!.height;
+  assert.equal(await holders.getByText(/My view on supply/).count(), 0);
+  assert.equal(await rows.nth(3).getByRole("button", { name: /thesis/ }).count(), 0);
+  for (const [i, label] of ["Bullish", "Bearish", "Neutral"].entries()) {
+    const row = rows.nth(i);
+    const trigger = row.getByRole("button", { name: "Holder " + (i + 1) + " thesis" });
+    await trigger.click();
+    assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+    await row.getByText(label, { exact: true }).waitFor();
+    await row.getByText(items[i]!.body, { exact: true }).waitFor();
+    const read = row.getByRole("button", { name: "Read full thesis" });
+    if (i === 0) {
+      await read.waitFor();
+      assert.ok((await read.boundingBox())!.height <= 49);
+      await read.click();
+      const dialog = page.getByRole("dialog", { name: "Bullish thesis" });
+      await dialog.waitFor();
+      await dialog.getByText(items[i]!.body, { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+    } else {
+      assert.equal(await read.count(), 0);
+    }
+    assert.equal(await holders.getByText(/My view on supply/).count(), 1);
+  }
+  await rows.nth(2).getByRole("button", { name: /thesis/ }).click();
+  assert.equal(await holders.getByText(/My view on supply/).count(), 0);
+  assert.equal((await rows.first().boundingBox())!.height, height);
+});
+
 function walletSnapshot(url: URL) {
   const shape = holdersCursor(launchIdOf(COINS.AUG!.n));
   const cursor = url.searchParams.get("cursor");
@@ -194,15 +266,20 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   await holders.getByRole("radio", { name: "Wallets · 279" }).waitFor({ timeout: 30_000 });
   await rows.nth(99).waitFor({ state: "attached" });
   const firstRank = rows.first().getByRole("button", { name: "Holder 1 details" });
-  assert.equal((await firstRank.innerText()).trim(), "1");
-  await firstRank.click();
-  assert.equal(await firstRank.getAttribute("aria-expanded"), "true");
+  assert.equal(await firstRank.count(), 0, "balances need no disclosure");
+  if (frame === "phone") {
+    const balance = rows.first().getByText("Balance", { exact: true });
+    await balance.waitFor();
+    assert.ok((await balance.boundingBox())!.y > (await rows.first().getByRole("button", { name: /Copy address/ }).boundingBox())!.y);
+  } else {
+    await holders.getByRole("columnheader", { name: "Balance" }).waitFor();
+  }
   const explorer = rows.first().getByRole("link", { name: /View wallet/ });
   const explorerBox = (await explorer.boundingBox())!;
   const row = (await rows.first().boundingBox())!;
+  assert.equal((await explorer.innerText()).trim(), "", "the explorer is icon-only");
   assert.ok(row.y + row.height - explorerBox.y - explorerBox.height >= 7.5, "details sit inside the row highlight");
   assert.ok(explorerBox.height >= (frame === "phone" ? 43.5 : 31.5), "the explorer link has a usable target");
-  await firstRank.click();
   await more.click();
   const retry = holders.getByRole("button", { name: "Retry" });
   await retry.waitFor();
@@ -226,7 +303,8 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   assert.equal(await holders.getByText("Showing the top 100 accounts").count(), 0);
   await holders.evaluate(e => { e.scrollTop = 0; });
   const reads = limits.length;
-  const accounts = holders.getByRole("radio", { name: "Accounts" });
+  const accounts = holders.getByRole("radio", { name: /^Accounts/ });
+  await holders.getByRole("radio", { name: frame === "phone" ? "Accounts · 3" : "Accounts · Top 50" }).waitFor();
   const target = await accounts.boundingBox();
   await accounts.click();
   await holders.getByRole("radio", { name: "Accounts", checked: true }).waitFor();
@@ -240,6 +318,7 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   await more.click();
   await rows.nth(99).waitFor({ state: "attached" });
   assert.equal(await rows.count(), 100);
+  await holders.getByRole("radio", { name: "Accounts · Top 100" }).waitFor();
   assert.deepEqual([...new Set(limits)], [50, 100]);
   assert.equal(await holders.getByText("Showing the top 100 accounts", { exact: true }).count(), 1);
   await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });

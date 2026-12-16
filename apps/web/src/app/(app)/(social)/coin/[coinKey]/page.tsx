@@ -4,7 +4,7 @@ import { burstInterval } from "#web/components/launchpad/chart/chart-overview.ts
 import { currentChartSnapshot, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import { Suspense } from "react";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
+import { CoinLoading, CoinScreenBoundary } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import type { CoinPage as LaunchCoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { Metadata } from "next";
 import { HydrationBoundary } from "@tanstack/react-query";
@@ -238,10 +238,8 @@ async function resolveScreen(params: Params, searchParams: SearchParams | undefi
   if (read.kind === "not-found") notFound();
   const requestHeaders = await headers();
   const screen = renderLaunchCoin((await params).coinKey, resolved.launchId, read.page, transfer, searchParams, flags, requestHeaders, { started, canonicalWaitMs });
-  // An in-app transition already has a visible screen and a progress line. Committing
-  // a new boundary here would clear that screen before the terminal is ready.
-  if (pageRequestKind(requestHeaders) === "rsc") return screen;
-  return <Suspense fallback={<CoinLoading />}>{screen}</Suspense>;
+  const direct = pageRequestKind(requestHeaders) === "document";
+  return <CoinScreenBoundary fallback={direct ? <CoinLoading /> : null}>{direct ? screen : await screen}</CoinScreenBoundary>;
 }
 
 async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string }>, { trading }: LaunchFlags, searchParams?: SearchParams) {

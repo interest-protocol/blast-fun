@@ -7,6 +7,9 @@
   z-index: 100;
 }
 
+/* Above KitPopover.panelLayer without lifting the page beneath it. */
+.panelTipLayer { z-index: 1101; }
+
 .tip {
   display: flex;
   flex-direction: column;

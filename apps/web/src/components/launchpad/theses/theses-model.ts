@@ -81,7 +81,7 @@ export const KIND_LABELS: Readonly<Record<PostKind, string>> = {
   community_thesis: "Community thesis",
 };
 
-export const STANCE_LABELS: Readonly<Record<ThesisStance, string>> = { bullish: "Bullish", bearish: "Bearish", neutral: "Neutral" };
+export { STANCE_LABELS } from "#web/components/blast-ui/blocks/coin/thesis-stance.ts";
 
 /** Who claims the post: always its author, never Blast. */
 export function postAttribution(post: Pick<PublicPost, "kind">): string {

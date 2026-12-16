@@ -1,3 +1,6 @@
+"use client";
+
+import { Suspense, useState, type ReactNode } from "react";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
 import styles from "./bonding-coin.module.css";
 import pending from "./CoinLoading.module.css";
@@ -21,4 +24,11 @@ export function CoinLoading() {
       </div>
     </SkeletonRegion>
   );
+}
+
+// A direct visit streams the skeleton. A transition from Home waits for the client
+// bundle too. Keep the initial boundary on refresh so the loaded pages stay mounted.
+export function CoinScreenBoundary({ fallback, children }: Readonly<{ fallback: ReactNode; children: ReactNode }>) {
+  const [initialFallback] = useState(fallback);
+  return initialFallback ? <Suspense fallback={initialFallback}>{children}</Suspense> : children;
 }
