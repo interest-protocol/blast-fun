@@ -44,18 +44,33 @@ import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 /** A followed actor still named at the event (`n`: the notification, `actor`: its account). */
 const STILL_NAMED = `(n.actor_account_id IS NULL OR (
     actor.privacy = 'public' AND actor.sharing_since IS NOT NULL
-    AND extract(epoch FROM actor.sharing_since) * 1000 <= n.occurred_at_ms))`;
+    AND extract(epoch FROM actor.sharing_since) * 1000 <= n.occurred_at_ms
+    AND (n.launch_id IS NULL OR EXISTS (
+      SELECT 1 FROM social_wallet_owners owner
+      WHERE owner.address = n.data->>'wallet' AND owner.account_id = n.actor_account_id
+        AND extract(epoch FROM owner.linked_at) * 1000 <= n.occurred_at_ms
+    ))))`;
 
 /** The account's "Mark all as read" watermark (0 before the first). */
 const READ_THROUGH = "(SELECT COALESCE(max(r.read_through), 0) AS id FROM social_notification_reads r WHERE r.account_id = $1)";
 
+const LAUNCH_COIN = `(
+    SELECT c.coin_type, c.name, coalesce(c.symbol, split_part(c.coin_type, '::', 3)) AS symbol, c.icon_url
+    FROM chain_read_v1.pools curve
+    JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type
+    WHERE curve.pool_key = 'blast_curve:' || n.launch_id AND curve.venue = 'blast_curve'
+      AND c.decimals IS NOT NULL)`;
+
+const CURVE_THROUGH = "(SELECT COALESCE(max(r.curve_read_through), 0) FROM social_notification_reads r WHERE r.account_id = $1)";
+
 const PAGE_SQL = `
-  SELECT n.notification_id::text AS id, n.kind, n.presale_id, n.occurred_at_ms::text AS occurred_at_ms, n.data,
-    (n.read_at IS NOT NULL OR n.notification_id <= through.id) AS read,
+  SELECT n.notification_id::text AS id, n.kind, n.presale_id, n.launch_id, c.name AS coin_name, c.symbol AS coin_symbol,
+    c.icon_url AS coin_icon_url, c.coin_type, n.occurred_at_ms::text AS occurred_at_ms, n.data,
+    (n.read_at IS NOT NULL OR n.notification_id <= CASE WHEN n.launch_id IS NULL THEN through.id ELSE ${CURVE_THROUGH} END) AS read,
     p.sale_name, p.sale_symbol, p.sale_icon_url, p.sale_token, p.quote_decimals::int AS quote_decimals, p.quote_symbol, p.lifecycle,
     p.start_ms::text AS start_ms, p.end_ms::text AS end_ms, p.raise_target::text AS raise_target,
     p.total_commitments::text AS total_commitments, p.venue,
-    i.callsign, i.display_name, i.avatar_url, i.x_handle,
+    i.callsign, i.display_name, i.avatar_url, i.x_handle, i.verified,
     (SELECT w.text FROM social_whys w
      WHERE n.kind = 'follow' AND w.entry_id = n.entry_id AND w.state = 'active' AND w.author_account_id = n.actor_account_id) AS why,
     price.usd_price::text AS price_usd, price.as_of_ms::text AS price_as_of_ms
@@ -63,10 +78,11 @@ const PAGE_SQL = `
   CROSS JOIN ${READ_THROUGH} AS through
   LEFT JOIN social_accounts actor ON actor.account_id = n.actor_account_id
   LEFT JOIN social_account_identities i ON i.account_id = n.actor_account_id
+  LEFT JOIN LATERAL ${LAUNCH_COIN} c ON $5::boolean
   LEFT JOIN ${SHOWN_PRESALES} p ON p.presale_id = n.presale_id
   LEFT JOIN ${displayPriceOf("p.sale_token", "n.kind = 'call_up'")} price ON TRUE
   WHERE n.account_id = $1
-    AND (n.kind = 'referral_paid' OR p.presale_id IS NOT NULL)
+    AND (n.kind = 'referral_paid' OR p.presale_id IS NOT NULL OR c.coin_type IS NOT NULL)
     AND ($2::bigint IS NULL OR (n.occurred_at_ms, n.notification_id) < ($2::bigint, $3::bigint))
     AND ${STILL_NAMED}
   ORDER BY n.occurred_at_ms DESC, n.notification_id DESC
@@ -81,7 +97,7 @@ const PAGE_SQL = `
 const UNREAD_ROWS = `social_notifications n
     LEFT JOIN social_accounts actor ON actor.account_id = n.actor_account_id
     WHERE n.account_id = $1 AND n.read_at IS NULL
-      AND n.notification_id > ${READ_THROUGH}
+      AND n.launch_id IS NULL AND n.notification_id > ${READ_THROUGH}
       AND ${STILL_NAMED}
       AND (n.kind = 'referral_paid' OR EXISTS (SELECT 1 FROM ${SHOWN_PRESALES} p WHERE p.presale_id = n.presale_id))`;
 
@@ -92,6 +108,20 @@ const UNREAD_SQL = `
 const UNREAD_NEWEST_SQL = `
   SELECT (${UNREAD_SQL}) AS unread,
     (SELECT n.notification_id::text FROM ${UNREAD_ROWS} ORDER BY n.notification_id DESC LIMIT 1) AS newest`;
+
+// Limit each index scan separately so legacy clients can keep their own watermark.
+const MIXED_UNREAD_SQL = `
+  SELECT least(count(*), ${NOTIFICATION_UNREAD_CAP})::int AS unread, max(notification_id)::text AS newest
+  FROM (
+    (SELECT n.notification_id FROM ${UNREAD_ROWS} ORDER BY n.notification_id DESC LIMIT ${NOTIFICATION_UNREAD_CAP})
+    UNION ALL
+    (SELECT n.notification_id FROM social_notifications n
+      LEFT JOIN social_accounts actor ON actor.account_id = n.actor_account_id
+      WHERE n.account_id = $1 AND n.read_at IS NULL AND n.launch_id IS NOT NULL
+        AND n.notification_id > ${CURVE_THROUGH} AND ${STILL_NAMED}
+        AND EXISTS (SELECT 1 FROM ${LAUNCH_COIN} c)
+      ORDER BY n.notification_id DESC LIMIT ${NOTIFICATION_UNREAD_CAP})
+  ) AS visible`;
 
 const CURSOR_VERSION = 1;
 const CHECK_LENGTH = 8;
@@ -143,14 +173,14 @@ export function parseNotificationPage(searchParams: URLSearchParams): Notificati
 }
 
 /** Unread notifications of `accountId`, up to `NOTIFICATION_UNREAD_CAP`. */
-export async function readUnreadCount(db: ReadableDatabase, accountId: string): Promise<number> {
-  const result = await db.read<{ unread: number }>(UNREAD_SQL, [accountId]);
+export async function readUnreadCount(db: ReadableDatabase, accountId: string, curves = false): Promise<number> {
+  const result = await db.read<{ unread: number }>(curves ? MIXED_UNREAD_SQL : UNREAD_SQL, [accountId]);
   return result.rows[0]?.unread ?? 0;
 }
 
 /** The unread count and the newest unread notification's ID (null when none is unread). */
-export async function readUnreadNewest(db: ReadableDatabase, accountId: string): Promise<SocialNotificationUnreadNewest> {
-  const result = await db.read<{ unread: number; newest: string | null }>(UNREAD_NEWEST_SQL, [accountId]);
+export async function readUnreadNewest(db: ReadableDatabase, accountId: string, curves = false): Promise<SocialNotificationUnreadNewest> {
+  const result = await db.read<{ unread: number; newest: string | null }>(curves ? MIXED_UNREAD_SQL : UNREAD_NEWEST_SQL, [accountId]);
   const row = result.rows[0];
   return { unread_count: row?.unread ?? 0, newest_unread_id: row?.newest ?? null };
 }
@@ -161,12 +191,14 @@ export async function readNotificationItems(
   accountId: string,
   page: NotificationPageRequest,
   nowMs: number,
+  curves = false,
 ): Promise<Pick<SocialNotificationPage, "items" | "next_cursor">> {
   const result = await db.read<NotificationRow>(PAGE_SQL, [
     accountId,
     page.before?.occurredAtMs ?? null,
     page.before?.id ?? null,
     page.limit + 1,
+    curves,
   ]);
   const rows = result.rows.slice(0, page.limit);
   const last = rows.at(-1);
@@ -183,8 +215,9 @@ export async function readNotificationPage(
   accountId: string,
   page: NotificationPageRequest,
   nowMs: number,
+  curves = false,
 ): Promise<SocialNotificationPage> {
-  const [items, unread] = await Promise.all([readNotificationItems(db, accountId, page, nowMs), readUnreadCount(db, accountId)]);
+  const [items, unread] = await Promise.all([readNotificationItems(db, accountId, page, nowMs, curves), readUnreadCount(db, accountId, curves)]);
   return { ...items, unread_count: unread };
 }
 
@@ -193,12 +226,13 @@ export async function markNotificationRead(
   social: ModuleTransaction<"social">,
   accountId: string,
   notificationId: string,
+  curves = false,
 ): Promise<boolean> {
   const updated = await social.write(
     "social_notifications",
     `UPDATE social_notifications SET read_at = COALESCE(read_at, now())
-     WHERE account_id = $1 AND notification_id = $2::bigint`,
-    [accountId, notificationId],
+     WHERE account_id = $1 AND notification_id = $2::bigint AND ($3::boolean OR launch_id IS NULL)`,
+    [accountId, notificationId, curves],
   );
   return updated.rowCount === 1;
 }
@@ -207,14 +241,20 @@ export async function markNotificationRead(
  * Advances the account's watermark through the last fetched ID. An unbounded
  * write from an older client uses the account's newest unread ID.
  */
-export async function markNotificationsRead(social: ModuleTransaction<"social">, accountId: string, through: string | null): Promise<void> {
+export async function markNotificationsRead(social: ModuleTransaction<"social">, accountId: string, through: string | null, curves = false): Promise<void> {
   await social.write(
     "social_notification_reads",
-    `INSERT INTO social_notification_reads AS reads (account_id, read_through)
-     SELECT $1, COALESCE(max(n.notification_id), 0) FROM social_notifications n
-     WHERE n.account_id = $1 AND n.read_at IS NULL AND ($2::bigint IS NULL OR n.notification_id <= $2)
+    `INSERT INTO social_notification_reads AS reads (account_id, read_through, curve_read_through)
+     SELECT $1,
+       COALESCE((SELECT n.notification_id FROM social_notifications n
+         WHERE n.account_id = $1 AND n.read_at IS NULL AND n.launch_id IS NULL
+           AND ($2::bigint IS NULL OR n.notification_id <= $2) ORDER BY n.notification_id DESC LIMIT 1), 0),
+       COALESCE((SELECT n.notification_id FROM social_notifications n
+         WHERE $3::boolean AND n.account_id = $1 AND n.read_at IS NULL AND n.launch_id IS NOT NULL
+           AND ($2::bigint IS NULL OR n.notification_id <= $2) ORDER BY n.notification_id DESC LIMIT 1), 0)
      ON CONFLICT (account_id) DO UPDATE
-       SET read_through = greatest(reads.read_through, EXCLUDED.read_through), updated_at = now()`,
-    [accountId, through],
+       SET read_through = greatest(reads.read_through, EXCLUDED.read_through),
+           curve_read_through = greatest(reads.curve_read_through, EXCLUDED.curve_read_through), updated_at = now()`,
+    [accountId, through, curves],
   );
 }
