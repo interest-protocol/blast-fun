@@ -1,10 +1,11 @@
 "use client";
 
 import { initialNavigation } from "#web/lib/first-tap.ts";
-import { Activity, use, useEffect, useState, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
+import { Activity, Suspense, use, useEffect, useState, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
 
 import type { DehydratedState } from "@tanstack/react-query";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { QuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 
@@ -25,6 +26,8 @@ export type AppHomeScreenProps = Readonly<{
   initial: AppHomeRead | null;
   initialPrefs: AppHomePrefs;
   nowMs: number;
+  /** Skip desktop SSR for a phone request. The live viewport always wins after hydration. */
+  phoneOnly?: boolean;
   /** The server's first page for the tab Home reopens on, Trending or Posts (`homeSeedState`). */
   seeds: DehydratedState | null;
   trading: boolean;
@@ -54,15 +57,15 @@ function HomeReceiptDock() {
 /**
  * Home. A phone gets the phone Home (`PhoneHome`: the board's phone screen); a wider screen gets the
  * desktop Home (`DesktopHome`: the board's desktop page, with its own rail, header and dock). Before
- * the width is known (the server's paint) both render and CSS shows one. Only the open tab is mounted, so only its reads and live pools run. The device's
+ * the width is known, phones skip the desktop board and other requests let CSS choose. Only the open tab is mounted, so only its reads and live pools run. The device's
  * choices (the tab, the lane, the view, the filters, the quick buy) live here and in one cookie, which the server reads, so
- * both trees paint the first frame as the reader left it.
+ * the board paints the first frame as the reader left it.
  */
 export function AppHomeScreen(props: AppHomeScreenProps) {
   return <Activity mode="visible"><HomeBoard {...props} /></Activity>;
 }
 
-function HomeBoard({ initial, initialPrefs, nowMs, seeds, trading }: AppHomeScreenProps) {
+function HomeBoard({ initial, initialPrefs, nowMs, phoneOnly, seeds, trading }: AppHomeScreenProps) {
   // Only delay the initial hydration, never suspend an interactive board.
   const [navigation] = useState(initialNavigation);
   if (navigation) use(navigation);
@@ -79,11 +82,14 @@ function HomeBoard({ initial, initialPrefs, nowMs, seeds, trading }: AppHomeScre
   const unreadPosts = useUnreadPosts(home.tab === "posts");
   const buy = useRef<QuickBuyTap>(null);
   const tap: QuickBuyTap = (...args) => buy.current?.(...args);
+  const desktop = onPhone === null && phoneOnly ? <WidePending /> : onPhone ? null : (
+    <Activity mode="visible">
+      <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
+    </Activity>
+  );
   return <HomeQuickBuy ref={buy} store={home.quickBuys}>
     <HomeReceiptDock />
     <div className={styles.history} ref={list}>
-      {/* Visible Activity boundaries keep both boards in the initial HTML.
-          CSS picks the first frame and React can skip hydrating the hidden board. */}
       <div className={styles.phoneTree}>
         {onPhone === false ? null : (
           <Activity mode="visible">
@@ -92,14 +98,19 @@ function HomeBoard({ initial, initialPrefs, nowMs, seeds, trading }: AppHomeScre
         )}
       </div>
       <div className={styles.wideTree}>
-        {onPhone === true ? null : (
-          <Activity mode="visible">
-            <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
-          </Activity>
-        )}
+        {/* A phone can open in landscape. Never expose the narrow kit above
+            its breakpoint while the desktop code loads. */}
+        {phoneOnly ? <Suspense fallback={<WidePending />}>{desktop}</Suspense> : desktop}
       </div>
     </div>
   </HomeQuickBuy>;
+}
+
+function WidePending() {
+  return <>
+    <noscript>Turn your phone upright to view Home without JavaScript.</noscript>
+    <SkeletonRows count={4} label="Home" />
+  </>;
 }
 
 /** Mounting or settling a trade must not render both lists and every chart again. */

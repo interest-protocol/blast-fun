@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { privyAccountReadProofSchema, socialMeResponseSchema } from "@blast/core/modules/social/contracts/me.ts";
 import { readWalletSessionToken } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
@@ -11,7 +10,6 @@ import type { PrivyAccountSeed } from "#web/components/social/use-social-account
 type HeaderAccountRead = Readonly<{ session: HeaderSession; accountSeed?: PrivyAccountSeed; profileSeed?: HeaderProfileSeed }>;
 
 const SIGNED_OUT: HeaderAccountRead = { session: { signedIn: false, viewer: null, viewerLoading: false, viewerError: false } };
-const pageMeResponse = z.object({ account: socialMeResponseSchema.shape.account, privy: z.unknown().optional() });
 const HEADER_SESSION_TIMEOUT_MS = 1_000;
 /** One in ten expected answers logs its time; a timeout, failure or server error always does. */
 const HEADER_SESSION_SAMPLE_RATE = 0.1;
@@ -77,14 +75,18 @@ async function readAccount(
       recordWait(startedMs, cutShort(request, deadline) ?? `status_${response.status}`);
       return response.status === 401 && !privyEnabled ? SIGNED_OUT : null;
     }
-    const body = pageMeResponse.parse(await response.json());
+    // The shared account schema strips the private proof. Validate that field
+    // separately below without loading a second copy of Zod in the web shell.
+    const body: unknown = await response.json();
+    const { account } = socialMeResponseSchema.parse(body);
     signal.throwIfAborted();
-    const { account } = body;
     recordWait(startedMs, account ? "signed_in" : "no_account");
     // First-time account creation remains in the existing client sign-in flow.
     if (!account) return null;
     const session: HeaderSession = { signedIn: true, viewer: shellViewerOf(account), viewerLoading: false, viewerError: false };
-    const proof = sentPrivyToken ? privyAccountReadProofSchema.safeParse(body.privy).data : undefined;
+    const proof = sentPrivyToken && typeof body === "object" && body !== null && "privy" in body
+      ? privyAccountReadProofSchema.safeParse(body.privy).data
+      : undefined;
     const accountSeed = proof && proof.expiresAtMs > Date.now() ? { ...proof, account } : undefined;
     return { session, accountSeed, profileSeed: profileSeedFor(account.avatar_url, accountSeed?.did, explicitWallet) };
   } catch (error) {
@@ -112,5 +114,6 @@ function readPrivyAccessCookie(cookieHeader: string): string | null | undefined 
   if (tokens.length === 0) {
     return cookies.some((part) => part.startsWith("privy-session=")) ? undefined : null;
   }
-  return z.tuple([z.string().max(8192).regex(/^[\w-]+\.[\w-]+\.[\w-]+$/)]).safeParse(tokens).data?.[0];
+  const [token] = tokens;
+  return tokens.length === 1 && token && token.length <= 8192 && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(token) ? token : undefined;
 }

@@ -1,7 +1,7 @@
 import { referralPageMetadata } from "#web/lib/backend-api/referrals.ts";
 import type { ReferralSearchParams } from "#web/modules/social/referrals/share.ts";
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import { cache } from "react";
 
@@ -32,10 +32,10 @@ const requestNow = cache((): number => Date.now());
  */
 export default async function SocialHomePage({ searchParams }: Readonly<{ searchParams?: ReferralSearchParams }>) {
   await connection();
-  const saved = parseAppHomePrefs((await cookies()).get(APP_HOME_PREFS_COOKIE)?.value);
+  const [jar, requestHeaders, params] = await Promise.all([cookies(), headers(), searchParams]);
+  const saved = parseAppHomePrefs(jar.get(APP_HOME_PREFS_COOKIE)?.value);
   // An old Following link opens Trending with the Following chip on, for this visit: a link never
   // overwrites the saved choice (the next press saves the screen as it then is, and drops the link).
-  const params = await searchParams;
   const prefs = isFollowingLink((key) => params?.[key]) ? withFollowingLink(saved) : saved;
   // A personal Launches link must not show public rows before the viewer's filters hydrate.
   const personal = [params?.positions, params?.followBuys].some(value => (Array.isArray(value) ? value[0] : value) === "1");
@@ -49,7 +49,7 @@ export default async function SocialHomePage({ searchParams }: Readonly<{ search
   ]);
   const at = requestNow();
   const seeds = homeSeedState({ trending: trending && { query: trendingRead, page: trending }, posts }, at);
-  return <AppHomeScreen initial={initial} initialPrefs={prefs} nowMs={at} seeds={seeds} trading={trading} />;
+  return <AppHomeScreen initial={initial} initialPrefs={prefs} nowMs={at} phoneOnly={phoneDocument(requestHeaders)} seeds={seeds} trading={trading} />;
 }
 
 /** A first-paint read on the budget; one that fails, times out or answers nothing paints the tab's own loading and retry. */
@@ -59,4 +59,14 @@ async function seedRead<Result>(read: string, run: (signal: AbortSignal) => Prom
   const result = await Promise.race([run(signal).catch(() => null), expired]);
   if (result === null) recordMetric("social.home", { outcome: signal.aborted ? "timeout" : "unavailable", read });
   return result;
+}
+
+// A rendering hint for the first frame only. Keep both layouts for tablets,
+// narrow desktop windows and unknown clients. Never use this for data access.
+function phoneDocument(request: Headers): boolean {
+  const width = Number(request.get("sec-ch-viewport-width"));
+  if (Number.isFinite(width) && width > 0) return width <= 760;
+  const mobile = request.get("sec-ch-ua-mobile");
+  if (mobile === "?1" || mobile === "?0") return mobile === "?1";
+  return /\b(?:iPhone|iPod)\b|\bAndroid\b.*\bMobile\b/i.test(request.get("user-agent") ?? "");
 }

@@ -139,6 +139,20 @@ test("missing, refreshable, malformed, duplicated and hint-only cookies stay unr
   assert.equal((await f.read("", false))?.session.signedIn, false, "without Privy, no credentials is signed out");
 });
 
+test("only one well-formed Privy token up to 8192 characters reaches the verifier", async () => {
+  const calls: string[] = [];
+  const read = (cookie: string) => readHeaderSession(new Request(origin, { headers: { cookie } }), async request => {
+    calls.push(request.headers.get("authorization") ?? "");
+    return new Response(null, { status: 401 });
+  }, true);
+  const limit = "x".repeat(8188) + ".a.b";
+  await read(`privy-token=${limit}`);
+  await read(`privy-token=${limit}c`);
+  await read("privy-token=a.b.c; privy-token=a.b.c");
+  await read("privy-token=a.b.");
+  assert.deepEqual(calls, [`Bearer ${limit}`]);
+});
+
 test("provider/database failures, throttling and missing accounts stay unresolved", async () => {
   const request = new Request(`${origin}/api/social/me`, { headers: { cookie: `__Host-blast_wallet=${walletToken}` } });
   for (const status of [401, 429, 503]) {

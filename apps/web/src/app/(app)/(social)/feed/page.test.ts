@@ -6,7 +6,7 @@ import { socialHomePath, withHomeDiscoverDetails, HOME_DEFAULT_QUERY } from "@bl
 
 const fixture = "blast.test.appHomeRequest";
 type Mode = "missing" | "legacy" | "fail" | "hang";
-const state = { requests: [] as string[], metrics: [] as unknown[], cookie: undefined as string | undefined, legacyBoard: false, publisher: false, mode: "missing" as Mode };
+const state = { headers: {} as Record<string, string>, requests: [] as string[], metrics: [] as unknown[], cookie: undefined as string | undefined, legacyBoard: false, publisher: false, mode: "missing" as Mode };
 
 function localModule(source: string) {
   return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(source)}` };
@@ -23,7 +23,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
   const hooks = registerHooks({
     resolve(specifier, context, next) {
       if (specifier === "next/headers") {
-        return localModule(`export async function headers() { return new Headers(); }
+        return localModule(`export async function headers() { return new Headers(${at}.headers); }
         export async function cookies() { return { get: (name) => name === "blast.appHome.v2" && ${at}.cookie ? { value: ${at}.cookie } : undefined }; }`);
       }
       if (specifier === "next/server" && context.parentURL?.includes("/(social)/feed/")) {
@@ -65,6 +65,25 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.equal(screen(first).trading, true);
     assert.deepEqual(state.metrics.splice(0), [["social.home", { outcome: "unavailable", read: "app-home" }]], "a read that answers nothing is counted");
 
+    assert.equal(screen(first).phoneOnly, false);
+    for (const [headers, expected] of [
+      [{ "user-agent": "iPhone; CPU iPhone OS 18_5 like Mac OS X" }, true],
+      [{ "user-agent": "Linux; Android 15; Pixel 8 Mobile Safari" }, true],
+      [{ "user-agent": "Linux; Android 15; Tablet" }, false],
+      [{ "user-agent": "iPad; Mobile Safari" }, false],
+      [{ "sec-ch-ua-mobile": "?1" }, true],
+      [{ "user-agent": "iPhone", "sec-ch-ua-mobile": "?0" }, false],
+      [{ "sec-ch-viewport-width": "760" }, true],
+      [{ "sec-ch-viewport-width": "761", "sec-ch-ua-mobile": "?1" }, false],
+      [{ "sec-ch-viewport-width": "broken" }, false],
+    ] as const) {
+      state.headers = { ...headers };
+      const personal = screen(await Home({ searchParams: Promise.resolve({ positions: "1" }) }));
+      assert.equal(personal.phoneOnly, expected);
+      assert.equal(personal.initial, null);
+      assert.deepEqual(state.requests.splice(0), []);
+    }
+    state.headers = {};
     for (const search of [{ positions: "1" }, { followBuys: "1" }, { positions: ["1", "0"], followBuys: "1" }]) {
       const filtered = await Home({ searchParams: Promise.resolve(search) });
       assert.equal(screen(filtered).initial, null);

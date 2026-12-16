@@ -1,6 +1,6 @@
-/* Before the width is known both Home trees render: CSS shows the one that fits. */
+/* CSS picks the first frame before the live viewport takes over. */
 .history, .phoneTree, .wideTree { display: contents; }
-@media (min-width: 761px) { .phoneTree { display: none; } }
+@media (width > 760px) { .phoneTree { display: none; } }
 @media (max-width: 760px) { .wideTree { display: none; } }
 
 /* The desktop ticker lives in the shared header, outside the page's wide tree.
