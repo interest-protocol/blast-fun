@@ -28,6 +28,7 @@ type Loaded = Readonly<{
   status: "ready" | "error";
   message?: string;
   items: readonly SocialNotification[];
+  newIds?: ReadonlySet<string>;
   cursor: string | null;
   firstPageCount: number;
   firstPageCursor: string | null;
@@ -37,18 +38,19 @@ const NO_NOTIFICATION_ID = 0n;
 
 function cachedNotifications(client: QueryClient, accountId: string | null): Loaded | null {
   if (!accountId) return null;
-  const page = client.getQueryData<SocialNotificationPage>(queryKeys.me.notifications.page(null));
-  return page ? {
+  const page = client.getQueryData<SocialNotificationPage>(queryKeys.me.notifications.page(accountId, null));
+  // Reuse visible rows, but confirm an empty inbox on each visit.
+  return page?.items.length ? {
     accountId, status: "ready", items: page.items, cursor: page.next_cursor,
     firstPageCount: page.items.length, firstPageCursor: page.next_cursor,
   } : null;
 }
 
 /** The first page, read on every visit through the shared cache (OA-38: a second reader in flight shares it); null on any failure. */
-function firstPage(client: QueryClient, getAccessToken: AccessTokenSource): Promise<SocialNotificationPage | null> {
+function firstPage(client: QueryClient, accountId: string, getAccessToken: AccessTokenSource): Promise<SocialNotificationPage | null> {
   return client
     .fetchQuery({
-      queryKey: queryKeys.me.notifications.page(null),
+      queryKey: queryKeys.me.notifications.page(accountId, null),
       queryFn: async () => unwrapApiResult(await fetchNotifications({ getAccessToken })),
       staleTime: 0,
     })
@@ -62,6 +64,13 @@ function notificationsMode(signedIn: boolean, { status, account }: Pick<UseSocia
   if (!current) return "loading";
   if (current.status === "error") return "error";
   return current.items.length === 0 ? "empty" : "list";
+}
+
+// Only this visit remembers what arrived unread. The shared badge and cache still clear on open.
+function newForVisit(items: readonly SocialNotification[], previous?: ReadonlySet<string>) {
+  const ids = new Set(previous);
+  for (const item of items) if (!item.read) ids.add(item.id);
+  return ids;
 }
 
 function latestUnreadId(items: readonly SocialNotification[]): bigint {
@@ -86,13 +95,19 @@ function readThrough(item: SocialNotification, through: bigint): SocialNotificat
  */
 export function NotificationsScreen() {
   const viewer = useSocialViewer();
-  const unlocks = useUnlocks();
   const { status, account: liveAccount } = useSocialAccount();
+  const account = viewer.signedIn ? liveAccount : null;
+  // A sign-out or account switch ends this visit, even when the route stays mounted.
+  return <NotificationVisit key={account?.account_id} account={account} status={status} />;
+}
+
+function NotificationVisit({ account, status }: Pick<UseSocialAccount, "account" | "status">) {
+  const viewer = useSocialViewer();
+  const unlocks = useUnlocks();
   const unread = useUnreadNotifications();
   const toast = useToast();
-  const account = viewer.signedIn ? liveAccount : null;
   const accountId = account?.account_id ?? null;
-  const { coins: caps, setup } = useCreatorCapNotices(accountId, true);
+  const { coins: caps, setup, pending: capsPending } = useCreatorCapNotices(accountId, true);
   const client = useAppQueryClient();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [generation, setGeneration] = useState(0);
@@ -127,14 +142,14 @@ export function NotificationsScreen() {
 
   const acknowledgeVisible = useCallback((items: readonly SocialNotification[]) => {
     const owner = requestOwner.current?.signal;
-    if (!owner || owner.aborted || activeWrite.current || document.visibilityState !== "visible") return null;
+    if (!accountId || !owner || owner.aborted || activeWrite.current || document.visibilityState !== "visible") return null;
     const through = latestUnreadId(items);
     if (through <= seenThrough.current || through === failedSeen.current) return null;
     activeWrite.current = owner;
     serverCount.current = 0;
     setSeeingOwner(owner);
     const markRead = (item: SocialNotification) => readThrough(item, through);
-    client.setQueryData<SocialNotificationPage>(queryKeys.me.notifications.page(null), (page) => page && ({ ...page, items: page.items.map(markRead), unread_count: 0 }));
+    client.setQueryData<SocialNotificationPage>(queryKeys.me.notifications.page(accountId, null), (page) => page && ({ ...page, items: page.items.map(markRead), unread_count: 0 }));
     void markSeen.current(String(through)).then((ok) => {
       if (owner.aborted) return;
       activeWrite.current = null;
@@ -150,13 +165,13 @@ export function NotificationsScreen() {
       setGeneration((value) => value + 1);
     });
     return markRead;
-  }, [client]);
+  }, [accountId, client]);
 
   useEffect(() => {
     const source = tokens.current;
     if (!accountId || !source) return;
     const controller = new AbortController();
-    void firstPage(client, source).then((page) => {
+    void firstPage(client, accountId, source).then((page) => {
       if (controller.signal.aborted) return;
       setNowMs(Date.now());
       if (page) {
@@ -166,22 +181,24 @@ export function NotificationsScreen() {
           setUnread(page.unread_count);
         }
         const items = page.items.map(markRead ?? ((item) => readThrough(item, seenThrough.current)));
-        const next: Loaded = {
-          accountId, status: "ready", items, cursor: page.next_cursor,
-          firstPageCount: items.length, firstPageCursor: page.next_cursor,
-        };
         setLoaded((previous) => {
-          if (previous?.accountId !== accountId || previous.firstPageCursor !== page.next_cursor) return next;
+          const prior = previous?.accountId === accountId ? previous : null;
+          const next: Loaded = {
+            accountId, status: "ready", items, cursor: page.next_cursor,
+            newIds: newForVisit(page.items, prior?.newIds),
+            firstPageCount: items.length, firstPageCursor: page.next_cursor,
+          };
+          if (!prior || prior.firstPageCursor !== page.next_cursor) return next;
           // A count refresh can update the first page without invalidating older pages.
-          return { ...next, items: [...items, ...previous.items.slice(previous.firstPageCount)], cursor: previous.cursor };
+          return { ...next, items: [...items, ...prior.items.slice(prior.firstPageCount)], cursor: prior.cursor };
         });
         return;
       }
-      const previous = client.getQueryData<SocialNotificationPage>(queryKeys.me.notifications.page(null));
-      if (previous) toast(publicErrorMessage(client.getQueryState(queryKeys.me.notifications.page(null))?.error, "Notifications couldn’t refresh. Try again later."));
+      const previous = client.getQueryData<SocialNotificationPage>(queryKeys.me.notifications.page(accountId, null));
+      if (previous?.items.length) toast(publicErrorMessage(client.getQueryState(queryKeys.me.notifications.page(accountId, null))?.error, "Notifications couldn’t refresh. Try again later."));
       else setLoaded({
         accountId, status: "error",
-        message: publicErrorMessage(client.getQueryState(queryKeys.me.notifications.page(null))?.error, "Your notifications could not load. Try again."),
+        message: publicErrorMessage(client.getQueryState(queryKeys.me.notifications.page(accountId, null))?.error, "Your notifications could not load. Try again."),
         items: [], cursor: null, firstPageCount: 0, firstPageCursor: null,
       });
     });
@@ -236,23 +253,24 @@ export function NotificationsScreen() {
         const older = result.body.items
           .filter((item) => !seen.has(item.id))
           .map((item) => readThrough(item, seenThrough.current));
-        return { ...value, items: [...value.items, ...older], cursor: result.body.next_cursor };
+        return { ...value, items: [...value.items, ...older], newIds: newForVisit(result.body.items, value.newIds), cursor: result.body.next_cursor };
       });
     });
   }, [accountId, current, toast]);
 
-  const mode = notificationsMode(viewer.signedIn, { status, account }, current);
+  const mode = viewer.sessionPending ? "loading" : notificationsMode(viewer.signedIn, { status, account }, current);
+  const checkingReminders = mode === "empty" && !caps.length && !unlocks.rows.length && (capsPending || unlocks.pending);
 
   return (
     <NotificationsView
-      key={accountId}
       creatorCaps={account && caps.length ? <CreatorCapsNotice callsign={account.callsign} coins={caps} setup={setup} /> : null}
       unlocks={accountId && unlocks.rows.length ? <UnlockLinks rows={unlocks.rows} /> : null}
       errorMessage={current?.message}
       hasMore={current?.cursor != null}
       items={current?.items ?? []}
+      newIds={current?.newIds}
       loadingMore={loadingMore}
-      mode={mode}
+      mode={checkingReminders ? "loading" : mode}
       nowMs={nowMs}
       onMore={more}
       onRetry={() => setGeneration((value) => value + 1)}

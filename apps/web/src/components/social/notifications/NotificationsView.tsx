@@ -1,14 +1,13 @@
 "use client";
 import { BellIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { SkeletonBox, SkeletonRows } from "#web/components/blast-ui/Skeleton.tsx";
 
 import { useAppendedRowsReveal, type LoadMoreRows } from "#web/components/blast-ui/use-appended-rows-reveal.ts";
 import { ContinueSetup } from "../SignInGate.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { Glass } from "#web/components/blast-ui/kit/Glass.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
@@ -16,7 +15,7 @@ import { DEX_VENUES, venueName } from "@blast/core/lib/format.ts";
 import { ago } from "@blast/core/web/format.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
@@ -25,8 +24,8 @@ import type { SocialNotification } from "@blast/core/web/contracts/notifications
 import styles from "./NotificationsView.module.css";
 
 /**
- * The Notifications page (canonical UI §13). One glass list of rows, newest
- * first, under "Today" and "Earlier", and "Show older".
+ * The Notifications page (canonical UI §13). One list of compact rows, newest
+ * first within New, Last 7 days and optional older history.
  *
  * Notifications is notifications (Jose, 2026-12-11): the page carries no
  * Watchlist column. Claimable unlocks appear above the feed. Every row is something that
@@ -44,7 +43,7 @@ export type NotificationsMode = "list" | "loading" | "empty" | "error" | "visito
 const BADGE_PATHS = {
   check: "m5 12.5 4.5 4.5L19 7.5",
   down: "M12 5v14M6 13l6 6 6-6",
-  clock: "M12 7v5l3 2",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
   up: "M7 17 17 7M9 7h8v8",
   bolt: "M13 2 4 14h7l-1 8 9-12h-7l1-8Z",
 } as const;
@@ -91,7 +90,7 @@ function Badge({ notification }: Readonly<{ notification: SocialNotification }>)
 }
 
 function CoinMark({ coin }: Readonly<{ coin: NonNullable<SocialNotification["coin"]> }>) {
-  return <span aria-hidden="true" className={styles.mark}><CoinArtwork coinType={coin.coin_type} fallbackId={coin.coin_key} src={coin.icon_url} size={40} /></span>;
+  return <span aria-hidden="true" className={styles.mark}><CoinArtwork coinType={coin.coin_type} fallbackId={coin.coin_key} src={coin.icon_url} size={22} /></span>;
 }
 
 /**
@@ -142,18 +141,19 @@ function Face({ notification }: Readonly<{ notification: SocialNotification }>) 
   }
   return (
     <Link aria-label={actor.display_name ?? actor.callsign} className={styles.ico} data-face="" href={profilePath(actor.callsign)}>
-      <AvatarBall name={actor.display_name ?? actor.callsign} src={actor.avatar_url} toneKey={actor.callsign} />
+      <AvatarBall size="xs" name={actor.display_name ?? actor.callsign} src={actor.avatar_url} toneKey={actor.callsign} />
       <Badge notification={notification} />
     </Link>
   );
 }
 
-function Row({ notification, nowMs }: Readonly<{ notification: SocialNotification; nowMs: number }>) {
+function Row({ notification, nowMs, isNew }: Readonly<{ notification: SocialNotification; nowMs: number; isNew: boolean }>) {
   const unread = !notification.read;
   return (
     <div
       className={styles.alert}
       data-row-id={notification.id}
+      data-new={isNew ? "" : undefined}
       data-unread={unread ? "" : undefined}
       /* A row whose event says all there is to say stays one line rather than holding an empty one. */
       data-compact={notification.sub === "" ? "" : undefined}
@@ -161,39 +161,37 @@ function Row({ notification, nowMs }: Readonly<{ notification: SocialNotificatio
       <Face notification={notification} />
       <Link className={styles.t} href={notification.href}>
         <b>
-          {unread ? <span className="sr">Unread: </span> : null}
+          {unread ? <span className="sr-only">Unread: </span> : null}
           {notification.title}
         </b>
-        {notification.sub === "" ? null : <span><NotificationSubtitle notification={notification} /></span>}
+        {notification.sub === "" ? null : <span className={styles.detail}><NotificationSubtitle notification={notification} /></span>}
       </Link>
       <time className={styles.when} dateTime={new Date(notification.occurred_at_ms).toISOString()}>
         {ago(notification.occurred_at_ms, nowMs)}
       </time>
-      <span aria-hidden="true" className={styles.dot} />
+      {isNew ? <span aria-hidden="true" className={styles.dot} /> : null}
     </div>
   );
 }
 
-/** Loading (OA-13): rows hold their place. */
-function SkeletonRows() {
-  return <PendingPanel framed label="Loading notifications" />;
-}
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Today's rows and the earlier ones, by the viewer's calendar day; an empty group is left out. */
-function notificationGroups(items: readonly SocialNotification[], nowMs: number) {
-  const today = new Date(nowMs);
-  today.setHours(0, 0, 0, 0);
-  const start = today.getTime();
-  return [
-    { label: "Today", items: items.filter((item) => item.occurred_at_ms >= start) },
-    { label: "Earlier", items: items.filter((item) => item.occurred_at_ms < start) },
-  ].filter((group) => group.items.length > 0);
+function notificationGroups({ items, nowMs, newIds }: NotificationsViewProps) {
+  const fresh: SocialNotification[] = [];
+  const recent: SocialNotification[] = [];
+  const older: SocialNotification[] = [];
+  for (const item of items) {
+    if (!item.read || newIds?.has(item.id)) fresh.push(item);
+    else if (item.occurred_at_ms >= nowMs - WEEK_MS) recent.push(item);
+    else older.push(item);
+  }
+  return { fresh, recent, older };
 }
 
 function NotificationGroup({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={styles.group}>
+    <section aria-labelledby={id}>
       <h2 className={styles.groupLabel} id={id}>{label}</h2>
       {children}
     </section>
@@ -206,6 +204,7 @@ export type NotificationsViewProps = Readonly<{
   unlocks?: ReactNode;
   errorMessage?: string;
   items: readonly SocialNotification[];
+  newIds?: ReadonlySet<string>;
   nowMs: number;
   /** A next page exists. */
   hasMore?: boolean;
@@ -216,53 +215,67 @@ export type NotificationsViewProps = Readonly<{
   signIn?: ReactNode;
 }>;
 
-function NotificationList({ items, mode, nowMs }: Pick<NotificationsViewProps, "items" | "mode" | "nowMs">) {
-  if (mode !== "list") return null;
+function NotificationList(props: NotificationsViewProps) {
+  const { items, nowMs } = props;
+  const { fresh, recent, older } = notificationGroups(props);
+  const [expanded, setExpanded] = useState(false);
+  const { listRef, more, requested } = useAppendedRowsReveal(items.map(item => item.id), props.onMore);
+  const hidden = !expanded && !requested && older.length > 0;
+  const groups = [
+    { label: "New", rows: fresh, isNew: true },
+    { label: "Last 7 days", rows: recent },
+    { label: "Older", rows: hidden ? [] : older },
+  ];
   return (
-    <Glass className={styles.list}>
-      {notificationGroups(items, nowMs).map((group) => (
-        <NotificationGroup key={group.label} label={group.label}>
-          {group.items.map((notification) => (
-            <Row key={notification.id} notification={notification} nowMs={nowMs} />
-          ))}
+    <div ref={listRef}>
+      {groups.map(({ label, rows, isNew = false }) => rows.length ? (
+        <NotificationGroup key={label} label={label}>
+          {rows.map(item => <Row key={item.id} notification={item} nowMs={nowMs} isNew={isNew} />)}
         </NotificationGroup>
-      ))}
-    </Glass>
+      ) : null)}
+      {hidden && !fresh.length && !recent.length && !props.creatorCaps && !props.unlocks ? (
+        <p className={styles.groupLabel}>No activity in the last 7 days</p>
+      ) : null}
+      {(hidden || props.hasMore || requested || expanded) ? (
+        <OlderNotifications loading={props.loadingMore} hasMore={hidden || props.hasMore} onMore={hidden ? () => setExpanded(true) : more} />
+      ) : null}
+    </div>
   );
 }
 
 export function NotificationsView(props: NotificationsViewProps) {
   const run = useShellActions();
-  const { mode, items, nowMs } = props;
-  const { listRef, more, requested } = useAppendedRowsReveal(items.map(item => item.id), props.onMore);
+  const { mode } = props;
   return (
-    <div ref={listRef} className={styles.page}>
+    <div className={styles.page}>
       <PageHeader title="Notifications" />
       {props.creatorCaps}
       {props.unlocks}
-      <NotificationList items={items} mode={mode} nowMs={nowMs} />
-      {mode === "loading" ? <SkeletonRows /> : null}
-      {mode === "list" && (props.hasMore || requested) ? (
-        <OlderNotifications loading={props.loadingMore} hasMore={props.hasMore} onMore={more} />
+      {mode === "list" ? <NotificationList {...props} /> : null}
+      {mode === "loading" ? (
+        <SkeletonRows count={3} label="Loading notifications" rowClassName={styles.alert}>
+          <SkeletonBox className={styles.ico} round />
+          <SkeletonBox className={styles.placeholder} />
+        </SkeletonRows>
       ) : null}
       {mode === "empty" && !props.creatorCaps && !props.unlocks ? (
-        <EmptyState framed icon={<BellIcon />} title="No notifications yet"
+        <EmptyState compact icon={<BellIcon />} title="No notifications yet"
           action={<KitButton onClick={() => run("openSearch", "people")} size="lg" variant="primary">Find traders</KitButton>}>
           Follow traders to hear about their buys.
         </EmptyState>
       ) : null}
       {mode === "error" ? (
-        <EmptyState action={<KitButton onClick={props.onRetry} size="sm" variant="primary">Try again</KitButton>} framed role="alert" title={<>Your notifications couldn&rsquo;t load</>}>
+        <EmptyState action={<KitButton onClick={props.onRetry} size="sm" variant="primary">Try again</KitButton>} compact role="alert" title={<>Your notifications couldn&rsquo;t load</>}>
           {props.errorMessage ?? diagnosticMessage("Check your connection, then try again.")}
         </EmptyState>
       ) : null}
-      {mode === "visitor" ? <EmptyState icon={<BellIcon />} action={props.signIn} framed title="Sign in to see your notifications" /> : null}
-      {mode === "no-account" ? <EmptyState icon={<BellIcon />} framed action={<ContinueSetup />} title="Finish setting up your account">Choose a callsign to unlock your notifications.</EmptyState> : null}
+      {mode === "visitor" ? <EmptyState icon={<BellIcon />} action={props.signIn} compact title="Sign in to see your notifications" /> : null}
+      {mode === "no-account" ? <EmptyState icon={<BellIcon />} compact action={<ContinueSetup />} title="Finish setting up your account">Choose a callsign to unlock your notifications.</EmptyState> : null}
     </div>
   );
 }
 
-function OlderNotifications({ loading = false, hasMore, onMore }: Readonly<{ loading?: boolean; hasMore?: boolean; onMore: () => Promise<void> }>) {
+function OlderNotifications({ loading = false, hasMore, onMore }: Readonly<{ loading?: boolean; hasMore?: boolean; onMore: () => void }>) {
   return <div className={styles.more}>
     {/*
       * Loading or nothing left: the control stays focusable and says it is

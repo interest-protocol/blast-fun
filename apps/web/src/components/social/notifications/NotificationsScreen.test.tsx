@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
 import type { SocialNotification } from "@blast/core/modules/social/contracts/notifications.ts";
 import type { AccessTokenSource } from "../social-fetch.ts";
-import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { act, StrictMode } = await import("react");
@@ -28,7 +28,7 @@ function account(accountId: string): SocialMeAccount {
 
 function notification(accountId: string): SocialNotification {
   return {
-    id: String(["a", "b", "old-a", "older-b"].indexOf(accountId) + 1), kind: "graduated", title: `${accountId} graduated`, sub: "Now trading", occurred_at_ms: 1,
+    id: String(["a", "b", "old-a", "older-b"].indexOf(accountId) + 1), kind: "graduated", title: `${accountId} graduated`, sub: "Now trading", occurred_at_ms: Date.now() - 3_600_000,
     read: false, href: `/coin/${accountId}`, presale: null, coin: null, actor: null,
   };
 }
@@ -40,7 +40,7 @@ function Session({ accountId, getAccessToken, showPage }: Readonly<{ accountId: 
 
 type Request = { path: string; init: RequestInit | undefined; answer(response: Response): void };
 
-async function mount(t: TestContext, empty = false, initialItem = notification) {
+async function mount(t: TestContext, empty = false, initialItem = notification, wallet?: Promise<Response>) {
   const originalFetch = globalThis.fetch;
   const requests: Request[] = [];
   let holdFirstPage = false;
@@ -52,6 +52,7 @@ async function mount(t: TestContext, empty = false, initialItem = notification) 
     if (init?.method === "POST" || path.includes("?cursor=")) {
       return new Promise<Response>((answer) => { requests.push({ path, init, answer }); });
     }
+    if (path.endsWith("/wallet")) return wallet ?? Promise.resolve(Response.json({ address: null, signer: "privy", fee: "sponsored", coins: null, as_of_ms: 1 }));
     if (path.endsWith("/unread")) return Promise.resolve(Response.json({ unread_count: unreadCount ?? (accountId === "a" ? 3 : 7) }));
     assert.equal(path, "/api/social/me/notifications");
     if (holdFirstPage) return new Promise<Response>((answer) => { requests.push({ path, init, answer }); });
@@ -103,7 +104,7 @@ async function mount(t: TestContext, empty = false, initialItem = notification) 
     container.remove();
     globalThis.fetch = originalFetch;
   });
-  await render("a");
+  await render("a", undefined, true, !wallet);
   const button = (label: string) => {
     const found = [...container.querySelectorAll("button")].find((element) => element.textContent === label);
     assert.ok(found, `${label} is available`);
@@ -141,6 +142,20 @@ test("opening the page marks notifications seen through the last fetched ID", as
   assert.equal([...page.container.querySelectorAll("button")].some((button) => button.textContent === "Mark all read"), false);
   await act(async () => { page.requests[0]!.answer(Response.json({ unread_count: 0 })); });
   assert.equal(page.unread(), 0);
+});
+
+test("opening clears the badge but keeps a New marker for this visit only", async (t) => {
+  const page = await mount(t);
+  const marker = () => page.container.querySelector('[data-row-id="1"][data-new]');
+  assert.ok(marker());
+  assert.equal(page.unread(), 0);
+  page.serveAllRead();
+  await act(async () => { page.requests[0]!.answer(Response.json({ unread_count: 0 })); });
+  assert.ok(marker());
+  await page.navigate();
+  await page.render("a");
+  assert.ok(page.container.querySelector('[data-row-id="1"]'));
+  assert.equal(marker(), null);
 });
 
 test("without a verified wallet the empty inbox has no vesting reminder or holdings read", async (t) => {
@@ -194,6 +209,7 @@ test("notifications arriving during a seen write are fetched before being marked
     await settleQueries(page.client);
   });
   assert.match(page.container.textContent!, /new claim/);
+  assert.equal(page.container.querySelectorAll("[data-new]").length, 3, "new arrivals keep earlier highlights");
   assert.equal(seenWrites(page.requests).length, 2);
   assert.equal(seenWrites(page.requests)[1]!.init?.body, '{"through":"9007199254740993"}');
   assert.equal(page.unread(), 0);
@@ -223,6 +239,7 @@ test("a backdated arrival is marked seen when its older page is shown", async (t
   assert.equal(page.unread(), 0);
   assert.ok(page.container.querySelector('[data-row-id="3"]'));
   assert.equal(page.container.querySelector('[data-row-id="3"][data-unread]'), null);
+  assert.ok(page.container.querySelector('[data-row-id="3"][data-new]'));
 });
 
 test("older responses respect a seen write whether they arrive before or after it", async (t) => {
@@ -326,21 +343,47 @@ test("a seen answer from the previous account cannot write the new account's unr
   assert.match(page.container.textContent!, /b graduated/);
 });
 
-test("a revisit keeps a known empty notifications page through refresh and refresh failure", async (t) => {
+test("the inbox waits for wallet reminders before declaring an empty result", async (t) => {
+  const wallet = Promise.withResolvers<Response>();
+  const page = await mount(t, true, notification, wallet.promise);
+  assert.doesNotMatch(page.container.textContent!, /No notifications yet/);
+  assert.ok(page.container.querySelector('[aria-label="Loading notifications"]'));
+  await act(async () => {
+    wallet.resolve(Response.json({ address: null, signer: "privy", fee: "sponsored", coins: null, as_of_ms: 1 }));
+    await settleQueries(page.client);
+  });
+  assert.match(page.container.textContent!, /No notifications yet/);
+});
+
+test("returning to a populated inbox keeps the same rows during refresh", async (t) => {
+  const page = await mount(t);
+  await act(async () => { page.requests[0]!.answer(Response.json({ unread_count: 0 })); });
+  await page.navigate();
+  page.holdRefresh();
+  await page.render("a", undefined, true, false);
+  assert.match(page.container.textContent!, /a graduated/);
+  assert.equal(page.container.querySelector('[aria-label="Loading notifications"]'), null);
+  await act(async () => {
+    page.requests.at(-1)!.answer(Response.json({ items: [], unread_count: 0, next_cursor: null }));
+    await settleQueries(page.client);
+  });
+  assert.match(page.container.textContent!, /No notifications yet/);
+});
+
+test("a cached empty inbox waits for a new read and offers retry if it fails", async (t) => {
   const page = await mount(t, true);
   assert.match(page.container.textContent!, /No notifications yet/);
   await page.navigate();
   page.holdRefresh();
   await page.render("a", undefined, true, false);
-  assert.match(page.container.textContent!, /No notifications yet/);
-  assert.equal(page.container.querySelector('[aria-label="Loading notifications"]'), null);
+  assert.doesNotMatch(page.container.textContent!, /No notifications yet/);
+  assert.ok(page.container.querySelector('[aria-label="Loading notifications"]'));
   await act(async () => {
     page.requests[0]!.answer(Response.json({ error: { code: "unavailable" } }, { status: 503 }));
+    await settleQueries(page.client);
   });
-  const error = await waitFor(() => [...page.container.querySelectorAll("[data-sonner-toast]")].find((row) =>
-    row.textContent?.includes("Review it and retry.")), "the failed refresh offers recovery");
-  assert.match(page.container.textContent!, /No notifications yet/);
-  assert.doesNotMatch(error.textContent!, /Code:|unavailable/);
+  assert.doesNotMatch(page.container.textContent!, /No notifications yet/);
+  assert.ok(page.button("Try again"));
 });
 
 test("a late seen answer after unmount cannot write the shared unread cache", async (t) => {
@@ -369,4 +412,29 @@ test("the seen write finishes when navigation removes only the page", async (t) 
   assert.equal(page.container.querySelector("p")?.textContent, "Another page");
   await act(async () => { page.requests[0]!.answer(Response.json({ unread_count: 2 })); });
   assert.equal(page.unread(), 2, "the shell still owns the same-account write");
+});
+
+test("an account switch never reuses the previous inbox while the new read is pending", async (t) => {
+  const page = await mount(t);
+  await act(async () => { page.requests[0]!.answer(Response.json({ unread_count: 0 })); });
+  page.holdRefresh();
+  await page.render("b", undefined, true, false);
+  assert.doesNotMatch(page.container.textContent!, /a graduated|No notifications yet/);
+  assert.ok(page.container.querySelector('[aria-label="Loading notifications"]'));
+  await act(async () => {
+    page.requests.at(-1)!.answer(Response.json({ items: [{ ...notification("b"), read: true }], unread_count: 0, next_cursor: null }));
+    await settleQueries(page.client);
+  });
+  assert.match(page.container.textContent!, /b graduated/);
+});
+
+test("signing back into the same account starts a new visit even if the screen stays open", async (t) => {
+  const page = await mount(t);
+  page.serveAllRead();
+  await act(async () => { page.requests[0]!.answer(Response.json({ unread_count: 0 })); });
+  assert.ok(page.container.querySelector("[data-new]"));
+  await page.render(null);
+  await page.render("a");
+  assert.ok(page.container.querySelector('[data-row-id="1"]'));
+  assert.equal(page.container.querySelectorAll("[data-new]").length, 0);
 });

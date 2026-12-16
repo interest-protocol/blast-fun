@@ -113,18 +113,26 @@ test("a row without a person shows the coin's mark and only the coin's link", as
   assert.equal(row.querySelectorAll("a").length, 1);
 });
 
-test("rows group under Today and Earlier by the viewer's calendar day, and an empty group is left out", async (t) => {
+test("New includes backdated alerts, while Show older reveals only read history beyond seven days before paging", async (t) => {
   const nowMs = new Date(2026, 9, 27, 15).getTime();
-  const at = (id: string, occurred_at_ms: number) => ({ ...notification(id, "Now trading"), occurred_at_ms });
+  const week = 7 * 86_400_000;
+  const at = (id: string, age: number, read = true) => ({ ...notification(id, "Now trading"), occurred_at_ms: nowMs - age, read });
+  const items = [at("1", 60_000), at("2", week), at("3", week + 1), at("4", week * 3, false)];
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  await act(async () => root.render(<NotificationsView items={[at("1", nowMs - 3_600_000), at("2", nowMs - 2 * 86_400_000)]} mode="list" nowMs={nowMs} />));
-  const groups = [...container.querySelectorAll("section")].map((section) => [section.querySelector("h2")!.textContent, section.querySelectorAll("[data-row-id]").length]);
-  assert.deepEqual(groups, [["Today", 1], ["Earlier", 1]]);
-  await act(async () => root.render(<NotificationsView items={[at("1", nowMs - 3_600_000)]} mode="list" nowMs={nowMs} />));
-  assert.deepEqual([...container.querySelectorAll("h2")].map((heading) => heading.textContent), ["Today"]);
+  let requests = 0;
+  await act(async () => root.render(<NotificationsView items={items} mode="list" nowMs={nowMs} hasMore onMore={() => { requests++; }} />));
+  const groups = () => [...container.querySelectorAll("section")].map((section) => [section.querySelector("h2")!.textContent, rowsOf(section).map(row => row.dataset.rowId)]);
+  assert.deepEqual(groups(), [["New", ["4"]], ["Last 7 days", ["1", "2"]]]);
+  const older = container.querySelector("button")!;
+  assert.equal(older.textContent, "Show older");
+  await act(async () => older.click());
+  assert.equal(requests, 0);
+  assert.deepEqual(groups()[2], ["Older", ["3"]]);
+  await act(async () => older.click());
+  assert.equal(requests, 1);
 });
 
 test("nothing yet and a failed read use the shared empty state; the failure offers a retry", async (t) => {
@@ -176,4 +184,16 @@ test("an available creator cap opens the owner's Claims without a transaction or
   assert.doesNotMatch(element.textContent ?? "", /No notifications yet/);
   assert.equal(element.querySelector("a")?.getAttribute("href"), "/@nova#claims");
   assert.equal(element.querySelector("[data-claim]"), null);
+});
+
+test("the pending inbox has row placeholders and never shows a card or an empty result", async (t) => {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); });
+  await act(async () => root.render(<NotificationsView items={[]} mode="loading" nowMs={0} />));
+  const pending = container.querySelector('[role="status"][aria-label="Loading notifications"]');
+  assert.ok(pending);
+  assert.equal(pending.classList.contains("card"), false);
+  assert.ok(pending.querySelectorAll(':scope > [aria-hidden="true"]').length > 1);
+  assert.doesNotMatch(container.textContent!, /No notifications yet|Checking for content/);
 });

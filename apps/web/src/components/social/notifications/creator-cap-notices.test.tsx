@@ -31,44 +31,54 @@ test("a new X assignment without a wallet opens Claims once, stays private acros
   const router = { bfcacheId: "test", push: (href: string) => paths.push(href), replace: noop, back: noop, forward: noop, prefetch: noop, hmrRefresh: noop, refresh: noop };
   let match = false;
   let checks = 0;
+  let holdPeek: Promise<Response> | undefined;
   t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
     const url = new URL(input, window.location.origin);
     assert.equal(init.method, "GET");
     if (url.pathname.endsWith("/wallet")) return Response.json({ address: null, signer: "privy", fee: "sponsored", coins: null, as_of_ms: 1 });
-    if (url.search === "?peek=1") return Response.json({ account_commitment: null, check_assignments: match });
+    if (url.search === "?peek=1") return holdPeek ?? Response.json({ account_commitment: null, check_assignments: match });
     assert.equal(url.search, "?inbox=1");
     checks++;
     return Response.json({ assigned: [{ launchId, coin, symbol: "JOEY", iconUrl: null }], next: null });
   });
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
   function Inbox({ account }: { account: string }) {
-    const { coins, setup } = useCreatorCapNotices(account, true);
+    const { coins, setup, pending } = useCreatorCapNotices(account, true);
     const claims = useClaimsController(useShellClaimPath());
     return <KitButton onClick={() => claims.run(creatorCapsClaimTarget({ launchId, name: "JOEY" }))}>
-      {setup && coins.length ? coins[0]?.symbol : "Empty"}
+      {setup && coins.length ? coins[0]?.symbol : pending ? "Checking" : "Empty"}
     </KitButton>;
   }
   window.history.pushState(null, "", "/@nova#history");
   const settle = async () => {
     for (let i = 0; i < 4; i++) await act(async () => settleQueries(client));
   };
-  const render = async (session: string) => {
+  const render = async (session: string, visit = 1) => {
     await act(async () => root.render(withQueryClient(client,
       <AppRouterContext.Provider value={router}>
         <SocialViewerProvider callsign="nova" signedIn sessionIdentity={session} getAccessToken={async () => session}>
           <ToastRoute show={(_, options) => notices.push(options ?? {})}>
             <FeedOverlaysProvider value={{ claimPath }}>
               <CreatorCapAlerts accountId="nova" callsign="nova" />
-              <Inbox account="nova" />
+              <Inbox account="nova" key={visit} />
             </FeedOverlaysProvider>
           </ToastRoute>
         </SocialViewerProvider>
       </AppRouterContext.Provider>,
     )));
-    await settle();
+    if (!holdPeek) await settle();
   };
   await render("linked");
   assert.equal(checks, 0);
+  assert.equal(element.textContent, "Empty");
+  // Returning with a cached empty result must wait for this visit's assignment check.
+  const peek = Promise.withResolvers<Response>();
+  holdPeek = peek.promise;
+  await render("linked", 2);
+  assert.equal(element.textContent, "Checking");
+  holdPeek = undefined;
+  peek.resolve(Response.json({ account_commitment: null, check_assignments: false }));
+  await settle();
   assert.equal(element.textContent, "Empty");
   match = true;
   const refresh = async () => {

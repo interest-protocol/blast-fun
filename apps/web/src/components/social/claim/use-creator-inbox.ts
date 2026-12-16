@@ -12,8 +12,12 @@ import { fetchCreatorInbox, peekCreatorCommitment } from "./creator-caps-client"
 
 const noToken = async () => null;
 
+function refreshingOnOpen(query: { isFetching: boolean; isFetchedAfterMount: boolean }) {
+  return query.isFetching && !query.isFetchedAfterMount;
+}
+
 /** Discovery is shared across the shell, Notifications and Claims. Only X candidates need provider work. */
-export function useCreatorInbox(accountId: string | null, enabled: boolean, foreground: boolean): CreatorAccountRead {
+export function useCreatorInbox(accountId: string | null, enabled: boolean, foreground: boolean): CreatorAccountRead & { checkingOnOpen?: boolean } {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const session = walletIdentityScope(viewer);
@@ -39,8 +43,9 @@ export function useCreatorInbox(accountId: string | null, enabled: boolean, fore
   if (!active || peek.isPending) return { status: "loading" };
   if (peek.isError) return { status: "failed", retry: () => void peek.refetch() };
   const commitment = peek.data.account_commitment;
-  if (!check) return { status: "ready", commitment };
-  return assignedClaims(commitment, query);
+  const checkingOnOpen = refreshingOnOpen(peek) || (check && refreshingOnOpen(query));
+  if (!check) return { status: "ready", commitment, checkingOnOpen };
+  return { ...assignedClaims(commitment, query), checkingOnOpen };
 }
 
 function assignedClaims(commitment: string | null, query: UseInfiniteQueryResult<InfiniteData<CreatorInbox>>): CreatorAccountRead {
