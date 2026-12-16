@@ -2,6 +2,7 @@ import { WalletMenuFrame } from "./WalletMenuFrame.tsx";
 import type { KitExample } from "./kit/catalog/example.ts";
 
 const examples: KitExample[] = [
+  { id: "wallet-menu-x-receive", title: "Wallets menu: copy the linked X address while the signer is unavailable", frame: "both", height: 520, render: () => <WalletMenuFrame state="x-receive" /> },
   { id: "wallet-menu-x-only", title: "Wallets menu: X only (press Wallets)", frame: "both", height: 520, render: () => <WalletMenuFrame state="x-only" /> },
   { id: "wallet-menu-x-active", title: "Wallets menu: X active, Slush and Nightly linked", frame: "both", height: 520, render: () => <WalletMenuFrame state="x-active" /> },
   { id: "wallet-menu-slush-active", title: "Wallets menu: Slush active (Disconnect on its row)", frame: "both", height: 520, render: () => <WalletMenuFrame state="slush-active" /> },

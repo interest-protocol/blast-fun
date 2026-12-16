@@ -14,6 +14,8 @@ import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
 import { LEADERBOARD_PATH, profileCallsignOf, SETTINGS_PATH, showProfileSection } from "../../../nav.ts";
 import { LeaderboardIcon, LockIcon, SoundIcon } from "../../../kit/icons.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
+import { AccountIdentity } from "../AccountIdentity.tsx";
+import type { ShellViewer } from "../../../shell-viewer.ts";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { MenuBell, MenuBolt, PersonGlyph } from "./phone-icons.tsx";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
@@ -28,6 +30,7 @@ export type PhoneProfileMenuProps = Readonly<{
   /** The reader's own picture; the person glyph stands in without one. */
   avatar?: string | null;
   avatarCard?: AccountFaceCard;
+  viewer?: ShellViewer;
   open?: boolean;
   pending?: boolean;
   switchingWallet?: boolean;
@@ -42,7 +45,7 @@ export type PhoneProfileMenuProps = Readonly<{
 }>;
 
 /** Keep sound available to guests without exposing private profile links. */
-export function PhoneProfileMenu({ profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
+export function PhoneProfileMenu({ viewer, profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
   const root = usePortalContainer();
   const trigger = useRef<HTMLButtonElement>(null);
   const [soundOpen, setSoundOpen] = useState(false);
@@ -61,6 +64,7 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
         <Menu.Backdrop className={clsx("m-pm-scrim", scrimStyles.menuScrim)} />
         <Menu.Positioner className={styles.place}>
           <Menu.Popup aria-label="Profile menu" className="k-glass-thick is-solid m-pm" data-kit="">
+            {!onSignIn && <AccountIdentity viewer={viewer} />}
             {onSignIn ? (
               <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onSignIn}>
                 <PersonGlyph size={20} />

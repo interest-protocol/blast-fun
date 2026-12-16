@@ -9,6 +9,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { shortAddress } from "@blast/core/web/format.ts";
 
 import { rotateSession } from "#web/lib/browser-session.ts";
+import { AccountIdentity } from "#web/components/blast-ui/blocks/home/AccountIdentity.tsx";
+import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
 import { LinkWalletMenuItem } from "#web/components/blast-ui/LinkWalletMenuItem.tsx";
 import { usePrivySession } from "#web/components/auth/privy-session.ts";
 import styles from "#web/components/blast-ui/AppShell.module.css";
@@ -18,7 +20,6 @@ import {
   BlastMenuTrigger,
   BlastMenuRadioGroup,
   BlastMenuRadioItem,
-  BlastMenuRadioItemIndicator,
   BlastSubmenu,
 } from "#web/components/blast-ui/BlastMenu.tsx";
 import { CopyGlyph, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
@@ -241,7 +242,8 @@ function useWalletMenuRows({ active, account, privy, canUsePrivy, walletActive, 
     wallets: account?.wallets ?? [],
     privyAddress,
   });
-  return { ...rows, privyAddress };
+  // The account lists its receive address even before the signer is available.
+  return { ...rows, privyAddress, receiveAddress: primary };
 }
 
 function AccountChoices({ active, closeMenu, home = false, privyAvailable, walletScope }: Readonly<{
@@ -276,7 +278,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   const walletQuery = walletIdentityQuery(walletScope, walletCookie);
   const walletActive = wallet.active && (active === "wallet" || linkedSession === true);
   const walletRead = useQuery({ ...walletQuery, enabled: walletActive, refetchOnWindowFocus: false }, client);
-  const { privyAddress, liveValue, activeValue, outside, sessionLoading, placeholderRow, disconnectSlot } = useWalletMenuRows({
+  const { privyAddress, receiveAddress, liveValue, activeValue, outside, sessionLoading, placeholderRow, disconnectSlot } = useWalletMenuRows({
     active, account, privy, canUsePrivy, walletActive, walletRead,
   });
   // Disconnect hides while Privy loads: until then a wallet-only sign-out and a switch to X look alike.
@@ -480,11 +482,14 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   }
 
   const rowProps = { home, onIntent: warm, cancelIntent: warmup.cancelIntent, pending: pending || ending, pendingValue, onChoose: choose, disconnectSlot, disconnectHidden: privyLoading } as const;
+  const provider = signInMethodName(privy.user);
   const choices = (
     <>
+      {home && account && <AccountIdentity viewer={shellViewerOf(account)} />}
       <BlastMenuRadioGroup value={activeValue}>
         {(active === "privy" || canUsePrivy) && (
-          <AccountRow value="privy" name={signInMethodName(privy.user)} address={privyAddress} {...rowProps} />
+          <AccountRow value="privy" name={provider} address={privyAddress} receiveAddress={receiveAddress}
+            xHandle={provider === "X" && account?.verified ? account.x_handle : null} {...rowProps} />
         )}
         {outside.map(({ address, kind, app }) => {
           const value = walletValue(address);
@@ -530,10 +535,13 @@ async function verifyAccountSwitch(verify: (signal: AbortSignal) => Promise<void
   }
 }
 
-export function AccountRow({ value, name, address, home, pending, pendingValue, onChoose, onIntent, cancelIntent, onDisconnect, disconnectHidden = false, disconnectSlot = false, knownSuiName }: Readonly<{
+export function AccountRow({ value, name, address, receiveAddress = address, xHandle, home, pending, pendingValue, onChoose, onIntent, cancelIntent, onDisconnect, disconnectHidden = false, disconnectSlot = false, knownSuiName }: Readonly<{
   value: RowValue;
   name: string;
   address?: string | null;
+  /** Display and copy only. Never used to open, warm or sign for a wallet. */
+  receiveAddress?: string | null;
+  xHandle?: string | null;
   /** Home's wallet menu: kit rows with the provider's mark, a copy control, and Disconnect on the live wallet session. */
   home: boolean;
   pending: boolean;
@@ -551,21 +559,21 @@ export function AccountRow({ value, name, address, home, pending, pendingValue, 
   knownSuiName?: string | null;
 }>) {
   const suiName = useRowSuiName(address, knownSuiName);
-  const label = suiName ?? name;
+  const label = xHandle ? "@" + xHandle : suiName ?? name;
 
   function intent() {
     if (!pending && address) onIntent?.(value, address);
   }
   const pick: PickProps = {
-    value, name, address, suiName, label, pending, switching: pendingValue === value, onChoose,
+    value, name, address, receiveAddress, label, pending, switching: pendingValue === value, onChoose,
     intent: { onFocus: intent, onBlur: cancelIntent, onPointerEnter: e => { if (e.pointerType !== "touch") intent(); }, onPointerLeave: cancelIntent },
   };
-  const row = home ? <HomeWalletPick {...pick} /> : <ShellAccountPick {...pick} />;
+  const row = <WalletPick {...pick} home={home} />;
   if (!home) return row;
   return (
     <div className={clsx(walletStyles.row, disconnectSlot && walletStyles.slotted)}>
       {row}
-      {address ? <CopyWalletAddress address={address} name={label} /> : null}
+      {receiveAddress ? <CopyWalletAddress address={receiveAddress} name={label} /> : null}
       {onDisconnect && !disconnectHidden ? (
         <BlastMenuItem aria-label={`Disconnect ${label}`} className={clsx(kitSlots.menuItem, walletStyles.tool, walletStyles.disconnect)} closeOnClick={false}
           disabled={pending} onClick={onDisconnect} title={`Disconnect ${label}`}>
@@ -581,49 +589,34 @@ type PickProps = Readonly<{
   value: RowValue;
   name: string;
   address?: string | null;
-  suiName: string | null;
+  receiveAddress?: string | null;
   label: string;
   pending: boolean;
   switching: boolean;
   onChoose: (value: RowValue, address: string | undefined) => void;
 }>;
 
-/**
- * Home's pick: one line, the provider's mark and the short address. The provider's name and any SuiNS name are for
- * screen readers (the mark already shows the provider); the wallet you are on is bright, and aria-checked says it.
- */
-function HomeWalletPick({ value, name, address, suiName, label, pending, switching, onChoose, intent }: PickProps) {
+function WalletChoice({ name, label, receiveAddress, switching }: Pick<PickProps, "name" | "label" | "receiveAddress" | "switching">) {
   return (
-    <BlastMenuRadioItem {...intent} className={clsx(kitSlots.menuItem, walletStyles.choice)} closeOnClick={false} disabled={pending}
-      onClick={() => onChoose(value, address ?? undefined)} title={address ?? undefined} value={value}>
+    <>
+      <span className={walletStyles.circle} aria-hidden="true"><CheckIcon /></span>
       {switching ? <span className={walletStyles.mark}><LoadingIndicator label={`Switching to ${label}`} /></span> : <ProviderMark name={name} />}
-      {address ? <span className="sr-only">{suiName ? `${name}, ${suiName}` : name}</span> : null}
-      <span className={walletStyles.address}>{address ? shortAddress(address) : name}</span>
-    </BlastMenuRadioItem>
+      <span className={walletStyles.details}>
+        {name !== label && <span className="sr-only">{name}, </span>}
+        <span className={walletStyles.name}>{label}</span>
+        {receiveAddress && <span className={walletStyles.address}>{shortAddress(receiveAddress)}</span>}
+      </span>
+    </>
   );
 }
 
-/** The V1 account submenu's pick: name over address, with a check on the account you are on. */
-function ShellAccountPick({ value, name, address, suiName, label, pending, switching, onChoose, intent }: PickProps) {
+function WalletPick({ home, ...props }: PickProps & Readonly<{ home: boolean }>) {
+  const { value, address, receiveAddress, pending, onChoose, intent } = props;
+  const classes = home ? clsx(kitSlots.menuItem, walletStyles.choice) : clsx(styles.mitem, styles.accountChoice);
   return (
-    <BlastMenuRadioItem {...intent} className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending}
-      onClick={() => onChoose(value, address ?? undefined)} title={address ?? undefined} value={value}>
-      <span className={styles.mtext}>
-        <b><span className="nm">{label}</span></b>
-        {address && (
-          <span className={styles.accountMenuDetails}>
-            {suiName && <span className="nm">{name} ·</span>}
-            <span>{shortAddress(address)}</span>
-          </span>
-        )}
-      </span>
-      <span className={styles.accountChoiceStatus}>
-        {switching ? (
-          <LoadingIndicator label={`Switching to ${label}`} />
-        ) : (
-          <BlastMenuRadioItemIndicator aria-hidden="true"><CheckIcon /></BlastMenuRadioItemIndicator>
-        )}
-      </span>
+    <BlastMenuRadioItem {...intent} className={classes} closeOnClick={false} disabled={pending}
+      onClick={() => onChoose(value, address ?? undefined)} title={receiveAddress ?? undefined} value={value}>
+      <WalletChoice {...props} />
     </BlastMenuRadioItem>
   );
 }

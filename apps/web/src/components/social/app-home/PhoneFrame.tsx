@@ -74,7 +74,7 @@ export function PhoneFrame({ current, priceStatus, onSwap, portfolio, pill, chil
           onOpenChange={(open) => { if (open) warmProfile(); }}
           onQuickBuySettings={() => run("openQuickBuy")}
           onSignIn={accountState === "guest" ? signIn : undefined}
-          avatar={avatar.src} avatarCard={avatar.card}
+          viewer={avatar.viewer} avatar={avatar.src} avatarCard={avatar.card}
           pending={accountState === "loading" || accountState === "guest-pending"} switchingWallet={switchingWallet}
           profileHref={viewer.callsign ? profilePath(viewer.callsign) : undefined}
         />}

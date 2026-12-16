@@ -20,7 +20,8 @@ export default function HeaderPrivyFixture({ start }: PrivySessionRuntimeProps) 
     const alternate = document.cookie.split("; ").includes(`${ALTERNATE_COOKIE}=1`);
     const user = {
       id: "did:privy:e2eheaderalternate",
-      linkedAccounts: [{
+      twitter: { username: "fixture_x" },
+      linkedAccounts: document.cookie.includes("blast_e2e_missing_signer=1") ? [] : [{
         type: "wallet", address: ALTERNATE_ADDRESS, chainType: "sui", connectorType: "embedded",
         walletClientType: "privy", imported: false, id: "local", recoveryMethod: "privy-v2",
       }],

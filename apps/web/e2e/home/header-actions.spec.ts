@@ -692,6 +692,9 @@ for (const frame of ["desktop", "phone"] as const) {
           assertStable(await framesOf(page), initial, { signedInReload: true });
         }
         await profile.click();
+        await page.getByRole("menu").getByText("@" + callsign, { exact: true }).waitFor();
+        await page.getByRole("menu").getByText(VIEWER.displayName, { exact: true }).waitFor();
+        await page.getByRole("menu").locator(`img[src="${HEADER_AVATAR}"]`).waitFor();
         await page.locator(`a[href="/@${callsign}"]:visible`).first().waitFor();
         await page.keyboard.press("Escape");
       }
@@ -932,4 +935,32 @@ for (const frame of ["desktop", "phone"] as const) {
       assert.equal(wallet.requests().length, 0);
     });
   }
+}
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: linked wallet identity and copy before the X signer loads`, { skip: process.env.E2E_HEADER_SIGN_IN !== "1" }, async (t) => {
+    const { page, wallet } = await openHome(t, {
+      frame, signedIn: true, reducedMotion: true,
+      cookies: { "privy-session": "e2e", [ALTERNATE_COOKIE]: "1", blast_active_account: "wallet", blast_e2e_missing_signer: "1" },
+    });
+    const owner = { ...viewerAccount(), verified: true, x_handle: "pilot_x" };
+    await page.route("**/api/social/me", route => route.fulfill({ json: { account: owner } }));
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
+    const trigger = page.locator("button[data-header-wallet]:visible");
+    await trigger.click();
+    const menu = page.getByRole("menu", { name: "Wallets" });
+    await menu.getByText("@" + owner.callsign, { exact: true }).waitFor();
+    await menu.getByText(owner.display_name, { exact: true }).waitFor();
+    await menu.locator(`img[src="${HEADER_AVATAR}"]`).waitFor();
+    const x = menu.getByRole("menuitemradio").filter({ hasText: "@pilot_x" });
+    await x.getByText(shortAddress(ALTERNATE_ADDRESS), { exact: true }).waitFor();
+    assert.equal(await x.getAttribute("aria-checked"), "false");
+    const active = menu.getByRole("menuitemradio", { checked: true });
+    assert.equal(await active.getAttribute("title"), wallet.address);
+    await menu.getByRole("menuitem", { name: "Copy @pilot_x address" }).click();
+    await menu.getByRole("menuitem", { name: "Copied" }).waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), ALTERNATE_ADDRESS);
+    assert.equal(await active.getAttribute("title"), wallet.address);
+    assert.equal(wallet.requests().length, 0);
+  });
 }
