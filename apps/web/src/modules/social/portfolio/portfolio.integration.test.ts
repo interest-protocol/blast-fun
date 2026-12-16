@@ -1498,3 +1498,61 @@ test("History and PnL use the proven net purchase, exclude only its fee and pres
     assert.equal(await total(), null);
   });
 });
+
+test("A signed vault position stays on the tape but out of wallet PnL and History, including its exact mirror", { skip }, async () => {
+  await withFixture(async ({ admin, getHistory, getPnl }) => {
+    await seedBasis(admin);
+    await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type IN (SELECT sale_token FROM blast_infra_fixture.presales)");
+    await admin.query("DELETE FROM blast_infra_fixture.activity");
+    const buy = tradeRow("buy", TRADED, "100", "300");
+    const sell = tradeRow("sell", TRADED, "100", "500");
+    await seedChainRead(admin, { activity: [buy, sell] });
+    await setBalance(admin, TRADED, "0");
+    await seedTradeReceipts(admin);
+
+    const coin = coinOf(TRADED);
+    const quote = "0x" + "2".padStart(64, "0") + "::sui::SUI";
+    const curve = "0x9c2cef371c0e80648136f7ae65378ac9476e3fdb860538d00290e6e4f975b192::events";
+    const vault = "0x844091722d1b6f1e0a782e64a884b50fca7bc418cdc4e377e479ab149495e843::vault";
+    const strategy = Buffer.from("Ud235c76addfe5f5500812bc82dd24d0f6a36db13f819b561e188e7090816d0c7::blast::BlastWitnessJ" + quote.slice(2));
+    const id = Buffer.alloc(32, 1);
+    const launch = Buffer.alloc(32, 2);
+    const event = (eventType: string, ...parts: Buffer[]) => ({ eventType, bcs: Buffer.concat(parts).toString("base64") });
+    const sales = ["PositionSold", "PositionReduced", "PositionOpened"];
+    for (const name of sales) {
+      const open = name === "PositionOpened";
+      const native = { ...tradeRow(open ? "buy" : "sell", TRADED, "21", "10"), venue: "blast_curve", quote_type: quote, event_slot: 0 };
+      const mirror = { ...native, event_slot: 4294967295, part: 1, venue: "other", kind: open ? "trade_sell" : "trade_buy" };
+      await seedChainRead(admin, { activity: [native, mirror] });
+      const events = [
+        event(curve + (open ? "::Bought" : "::Sold") + "<" + coin + "," + quote + ">", launch, Buffer.alloc(open ? 80 : 72)),
+        event(vault + "::" + name + "<" + coin + ">", id, strategy, launch, Buffer.alloc(name === "PositionReduced" ? 24 : 8)),
+      ];
+      if (open) events.push(event(vault + "::Filled<" + coin + ">", id, Buffer.alloc(8), launch, Buffer.alloc(64), strategy, Buffer.alloc(40)));
+      await admin.query(`INSERT INTO checkpoint_journal
+        SELECT $1, network, $2, NULL, epoch, timestamp_ms, 1, 1, payload, payload_hash FROM checkpoint_journal LIMIT 1`,
+      [native.checkpoint, native.digest]);
+      await admin.query("INSERT INTO blast_infra_fixture.transaction_evidence VALUES ($1,$2,$3,$4,true,$5)",
+        [native.digest, native.checkpoint, native.timestamp_ms, W.nova, JSON.stringify(events)]);
+    }
+    const history = async () => (await (await getHistory({ authorization: NOVA })).json()).events;
+    const total = async () => (await (await getPnl({ authorization: NOVA })).json() as SocialPnl).totals.total_usd;
+    assert.deepEqual((await history()).map((e: { digest: string }) => e.digest), [sell.digest, buy.digest]);
+    assert.equal(await total(), "200.00");
+    assert.equal((await (await getPnl({ authorization: NOVA }, "?period=1w")).json()).total_usd, "200.00");
+    assert.equal((await admin.query("SELECT * FROM chain_read_v1.activity")).rowCount, 8);
+    await admin.query("UPDATE blast_infra_fixture.activity SET coin_amount=22 WHERE part=1");
+    assert.equal((await history()).length, 5);
+    assert.equal(await total(), null);
+    await admin.query("UPDATE blast_infra_fixture.activity SET coin_amount=21 WHERE part=1");
+    await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_coverage");
+    assert.equal((await history()).length, 8);
+    await seedTradeReceipts(admin);
+    assert.equal((await history()).length, 8);
+    await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_movements WHERE checkpoint>$1", [sell.checkpoint]);
+    await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_settlements WHERE checkpoint>$1", [sell.checkpoint]);
+    await admin.query("UPDATE blast_infra_fixture.transaction_evidence SET events=replace(events::text,'0x84409172','0x00000000')::jsonb WHERE checkpoint>$1", [sell.checkpoint]);
+    assert.equal((await history()).length, 8);
+    assert.equal(await total(), null);
+  });
+});
