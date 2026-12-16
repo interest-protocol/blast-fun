@@ -15,7 +15,8 @@ export function poolWindowChange(known: readonly string[], recent: readonly stri
   if (!prior) return "restart";
   if (compareEventCursors(newest, prior) < 0) return "keep";
   const overlap = recent.indexOf(prior);
-  if (overlap < 0 || recent.slice(overlap + 1).some(cursor => !known.includes(cursor))) return "restart";
+  const seen = new Set(known);
+  if (overlap < 0 || recent.slice(overlap + 1).some(cursor => !seen.has(cursor))) return "restart";
   return overlap ? "advance" : "keep";
 }
 
