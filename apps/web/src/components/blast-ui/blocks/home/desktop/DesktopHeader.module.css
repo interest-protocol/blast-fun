@@ -110,8 +110,8 @@
   padding-inline: .5rem;
   min-block-size: var(--wallet-row-height, 2.75rem);
 }
-.pendingRow .pendingMark { inline-size: 1rem; block-size: 1rem; margin-inline-end: 1.375rem; }
-.pendingDetails { display: grid; gap: .375rem; }
+.pendingRow .pendingMark { inline-size: .875rem; block-size: .875rem; margin-inline-end: 1.5rem; }
+.pendingDetails { display: grid; gap: .25rem; }
 .pendingRow .pendingName { inline-size: 4rem; block-size: .625rem; }
 .pendingRow .pendingAddress { inline-size: 5rem; block-size: .5rem; }
 [data-blast-ui] .panel.panel:global(.am) {
