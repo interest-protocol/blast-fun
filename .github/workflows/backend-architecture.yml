@@ -78,6 +78,15 @@ jobs:
         if: github.event_name != 'pull_request' || github.base_ref != 'main'
         run: |
           docker version
+          # All images here are public. If the hosted runner's Docker Hub
+          # login fails, retry once with a job-local anonymous configuration.
+          if ! docker pull "$MISSION_CONTROL_TEST_POSTGRES_IMAGE" 2>&1 | tee "$RUNNER_TEMP/postgres-pull.log"; then
+            grep -Eiq 'incorrect username or password|too many failed login attempts' "$RUNNER_TEMP/postgres-pull.log" || exit 1
+            DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/public-docker.XXXXXX")
+            export DOCKER_CONFIG
+            docker pull "$MISSION_CONTROL_TEST_POSTGRES_IMAGE"
+            echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          fi
           npm run test:integration --workspace @blast/server 2>&1 | tee ci-artifacts/backend-architecture/shared-server-physical.log
           npm run test:integration --workspace @blast/backend-api 2>&1 | tee ci-artifacts/backend-architecture/physical.log
       - name: Check database roles and signing workers
