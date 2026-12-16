@@ -1,6 +1,6 @@
-import type { Menu } from "@base-ui/react/menu";
-
-/** Keys that would start base-ui's typeahead: one printable character, no modifier (Space still presses the row). */
-export const preventMenuTypeahead: NonNullable<Menu.Popup.Props["onKeyDown"]> = (event) => {
+/** Keep printable keys from moving focus to a wallet. Space still presses the current row. */
+export function preventMenuTypeahead(event: Readonly<{
+  key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; preventBaseUIHandler: () => void;
+}>) {
   if (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey) event.preventBaseUIHandler();
-};
+}
