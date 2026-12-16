@@ -10,7 +10,7 @@ function DesktopUnavailable() {
     action={<KitButton size="sm" onClick={() => window.location.reload()}>Reload</KitButton>} />;
 }
 
-// Render both layouts on the server. During hydration the phone can drop
+// For requests without a phone hint, render both layouts. During hydration the phone can drop
 // the desktop Activity before React requests its JavaScript.
 export const DesktopHome = lazy(() => import("./DesktopHome").then(
   module => ({ default: module.DesktopHome }),

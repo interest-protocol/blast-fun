@@ -216,7 +216,7 @@ const phone = {
 /** Whether the phone tree is the one on screen now; for effects, which run after hydration. */
 export const phoneNow = (): boolean => phone.get();
 
-/** True on a phone, false wider, null until hydration (then both Home trees render and CSS picks one). */
+/** True on a phone, false wider, null until hydration (the server hint only selects markup). */
 export function useOnPhone(): boolean | null {
   return useSyncExternalStore(phone.subscribe, phone.get, phone.server);
 }

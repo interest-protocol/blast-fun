@@ -46,10 +46,10 @@ const hooks = registerHooks({
 const { AppHomeScreen } = await import("./AppHomeScreen");
 hooks.deregister();
 
-for (const width of ["phone", "desktop"]) test(`${width} hydration keeps the visible server frame and skips the hidden one`, async () => {
+for (const phoneOnly of [false, true]) for (const width of ["phone", "desktop"]) test(`${width} hydration chooses the live width after ${phoneOnly ? "phone" : "dual"} SSR`, async () => {
   const container = document.body.appendChild(document.createElement("div"));
   const home = <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
-    <AppHomeScreen initial={null} initialPrefs={APP_HOME_DEFAULT_PREFS} nowMs={1_764_800_000_000} seeds={null} trading={false} />
+    <AppHomeScreen phoneOnly={phoneOnly} initial={null} initialPrefs={APP_HOME_DEFAULT_PREFS} nowMs={1_764_800_000_000} seeds={null} trading={false} />
   </PresetPrefsProvider>;
   const mounts: string[] = [];
   const mounted = (event: Event) => { mounts.push(event.type); };
@@ -62,12 +62,16 @@ for (const width of ["phone", "desktop"]) test(`${width} hydration keeps the vis
     const phone = container.querySelector('[data-frame="PhoneHome"]');
     assert.ok(phone);
     const desktop = container.querySelector('[data-frame="DesktopHome"]');
-    assert.ok(desktop);
+    assert.equal(Boolean(desktop), !phoneOnly);
+    assert.equal(Boolean(container.querySelector('[aria-busy="true"][aria-label="Home"]')), phoneOnly);
     const errors: unknown[] = [];
     await act(async () => { root = hydrateRoot(container, home, { onRecoverableError: (error) => errors.push(error) }); });
     assert.deepEqual(errors, []);
+    assert.equal(container.querySelector('[aria-busy="true"][aria-label="Home"]'), null);
     assert.deepEqual(mounts, [width === "phone" ? "mount-PhoneHome" : "mount-DesktopHome"]);
-    assert.equal(container.querySelector("[data-frame]"), width === "phone" ? phone : desktop);
+    const visible = container.querySelector("[data-frame]");
+    assert.equal(visible?.getAttribute("data-frame"), width === "phone" ? "PhoneHome" : "DesktopHome");
+    if (width === "phone" || desktop) assert.equal(visible, width === "phone" ? phone : desktop);
     assert.equal(container.querySelectorAll("[data-frame]").length, 1);
   } finally {
     await act(async () => root?.unmount());
