@@ -36,7 +36,7 @@ export const History = story('list', { creatorCaps: caps, items: mixed });
 export const OlderOnly = story('list', { items });
 export const OlderWithReminder = story('list', { creatorCaps: caps, items });
 export const Unread = story('list', { items: [
-  { ...items[0], read: false, occurred_at_ms: nowMs - 60000, title: 'AReallyLongUnbrokenTraderNameForMobileLayouts bought $2,100 of Alon' },
+  { ...items[0], read: false, occurred_at_ms: nowMs - 60000, title: 'AReallyLongUnbrokenTraderNameForMobileLayouts sold $2,100 of Joey' },
   ...items.slice(1),
 ] });
 export const Loading = story('loading');

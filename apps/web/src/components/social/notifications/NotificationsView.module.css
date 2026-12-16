@@ -46,7 +46,8 @@
 .ico[data-face]::after { content: ""; position: absolute; inset: -0.625rem -0.5rem -0.625rem -0.75rem; }
 .ico[data-face]:active { box-shadow: 0 0 0 0.125rem var(--pink); }
 /* Home artwork with the same soft top light as the adjacent trader faces. */
-.ico .mark {
+.alert .ico .mark {
+  font-size: 0.75rem;
   position: relative;
   box-shadow: 0 0.25rem 0.5rem -0.25rem var(--board-shadow-80);
 }
@@ -78,6 +79,7 @@
 .badge[data-tone="pink"] { background: var(--pink); }
 .badge[data-tone="info"] { background: var(--info); }
 .badge[data-tone="warn"] { background: var(--warn); }
+.badge[data-tone="down"] { background: var(--down); }
 .badge[data-tone="up"] { background: var(--up); }
 .badge svg { position: relative; width: 0.5625rem; height: 0.5625rem; }
 .ico:not([data-face]) .badge {

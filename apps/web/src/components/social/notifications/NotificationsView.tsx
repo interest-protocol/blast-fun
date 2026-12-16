@@ -45,10 +45,11 @@ const BADGE_PATHS = {
   down: "M12 5v14M6 13l6 6 6-6",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
   up: "M7 17 17 7M9 7h8v8",
+  sell: "M7 7l10 10M9 17h8V9",
   bolt: "M13 2 4 14h7l-1 8 9-12h-7l1-8Z",
 } as const;
 
-type BadgeTone = "ink" | "pink" | "info" | "warn" | "up";
+type BadgeTone = "down" | "ink" | "pink" | "info" | "warn" | "up";
 
 /**
  * Each kind's status badge. The live kinds: a buy by somebody the reader
@@ -58,7 +59,9 @@ type BadgeTone = "ink" | "pink" | "info" | "warn" | "up";
 function kindBadge(notification: Pick<SocialNotification, "kind" | "title">): Readonly<{ glyph: keyof typeof BADGE_PATHS; tone: BadgeTone }> {
   switch (notification.kind) {
     case "follow":
-      return { glyph: "bolt", tone: "pink" };
+      return /^(?:\S+|Someone you follow) sold /.test(notification.title)
+        ? { glyph: "sell", tone: "down" }
+        : { glyph: "bolt", tone: "pink" };
     case "graduated":
       return { glyph: "up", tone: "up" };
     case "call_up":
