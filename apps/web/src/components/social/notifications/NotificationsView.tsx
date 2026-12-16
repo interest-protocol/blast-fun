@@ -18,7 +18,7 @@ import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { useId, useState, type ReactNode } from "react";
 
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
+import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import type { SocialNotification } from "@blast/core/web/contracts/notifications.ts";
 
 import styles from "./NotificationsView.module.css";
@@ -87,10 +87,6 @@ function Badge({ notification }: Readonly<{ notification: SocialNotification }>)
   );
 }
 
-function CoinMark({ coin }: Readonly<{ coin: NonNullable<SocialNotification["coin"]> }>) {
-  return <span aria-hidden="true" className={styles.mark}><CoinArtwork coinType={coin.coin_type} fallbackId={coin.coin_key} src={coin.icon_url} size={22} /></span>;
-}
-
 /**
  * The venue a line ends on, as the reader sees its name (`Now trading on
  * Cetus`), or null. Every venue with a mark is recognized, not only the one
@@ -125,14 +121,19 @@ function NotificationSubtitle({ notification }: Readonly<{ notification: SocialN
 function Face({ notification }: Readonly<{ notification: SocialNotification }>) {
   const { actor } = notification;
   if (!actor) {
+    const coin = notification.coin ?? notification.presale;
     return (
-      <span className={styles.ico} data-badge-only={notification.coin === null || notification.coin === undefined ? "" : undefined}>
-        {/*
-          * A referral payout is about no coin, so it gets the badge alone.
-          * Drawing `CoinArtwork` from the row's id instead would invent a
-          * tile for a coin that is not in the row.
-          */}
-        {notification.coin ? <CoinMark coin={notification.coin} /> : null}
+      <span className={styles.ico} data-badge-only={coin ? undefined : ""}>
+        {coin && (
+          <Tile
+            className={styles.mark}
+            decorative
+            size="xs"
+            src={coin.icon_url}
+            symbol={coin.symbol || coin.name}
+            toneKey={coin.coin_type ?? ("coin_key" in coin ? coin.coin_key : coin.presale_id)}
+          />
+        )}
         <Badge notification={notification} />
       </span>
     );

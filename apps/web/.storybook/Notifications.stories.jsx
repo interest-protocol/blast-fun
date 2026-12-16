@@ -13,6 +13,7 @@ const day = 86_400_000;
 const caps = <CreatorCapsNotice callsign="nova" coins={[{ coin: '0x2::joey::JOEY', launchId: 'joey', symbol: 'JOEY', iconUrl: null }]} />;
 const actor = { callsign: 'mira', display_name: 'Mira Chen', avatar_url: null, verified: false };
 const coin = { coin_key: 'alon', name: 'Alon', symbol: 'ALON', icon_url: null };
+const nogas = { presale_id: 'nogas', name: 'Nogas', symbol: 'NOGAS', icon_url: '' };
 const items = [
   ['follow', 'Mira sold $45 of Joey', '', 19, actor, { ...coin, coin_key: 'joey', name: 'Joey', symbol: 'JOEY' }],
   ['graduated', 'Alon bonded', 'Now trading on Cetus', 20, null, coin],
@@ -24,7 +25,7 @@ const items = [
   ['follow', 'Mira bought $20 of Alon', '', 25, actor, coin],
   ['call_up', 'ALON is up 100% since your call', '', 26, null, coin],
 ].map(([kind, title, sub, days, actor = null, coin = null], i) => ({
-  id: String(10 - i), kind, title, sub, actor, coin, read: true, href: coin ? '/coin/' + coin.coin_key : '/coin/alon', presale: null, occurred_at_ms: nowMs - days * day,
+  id: String(10 - i), kind, title, sub, actor, coin, read: true, href: coin ? '/coin/' + coin.coin_key : '/presale/nogas', presale: coin ? null : nogas, occurred_at_ms: nowMs - days * day,
 }));
 
 const story = (mode, props = {}) => ({ args: { mode, items: [], nowMs, ...props } });

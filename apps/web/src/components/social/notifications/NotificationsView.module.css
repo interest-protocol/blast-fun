@@ -11,7 +11,7 @@
 .alert {
   position: relative;
   display: grid;
-  grid-template-columns: 1.375rem minmax(0, 1fr) auto;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.5rem;
   min-height: 2.75rem;
@@ -40,13 +40,27 @@
 .t:focus-visible, .ico[data-face]:focus-visible { outline: none; }
 .alert:has(.t:active) { background: var(--hair); }
 
-.ico { position: relative; width: 1.375rem; height: 1.375rem; display: grid; place-items: center; }
+.ico { position: relative; width: 1.5rem; height: 1.5rem; display: grid; place-items: center; }
 /* Keep a separate 44px profile target above the stretched coin link. */
 .ico[data-face] { z-index: 1; border-radius: 50%; }
-.ico[data-face]::after { content: ""; position: absolute; inset: -0.6875rem -0.5rem -0.6875rem -0.875rem; }
+.ico[data-face]::after { content: ""; position: absolute; inset: -0.625rem -0.5rem -0.625rem -0.75rem; }
 .ico[data-face]:active { box-shadow: 0 0 0 0.125rem var(--pink); }
-.mark { width: 100%; height: 100%; overflow: hidden; border-radius: var(--rd-s); }
-.mark img { width: 100%; height: 100%; display: block; object-fit: cover; }
+/* Home artwork with the same soft top light as the adjacent trader faces. */
+.ico .mark {
+  position: relative;
+  box-shadow: 0 0.25rem 0.5rem -0.25rem var(--board-shadow-80);
+}
+.mark::after, .ico:not([data-face]) .badge::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(110% 100% at 25% 0%, var(--white-34), transparent 60%),
+    linear-gradient(transparent 55%, var(--board-shadow-20));
+  box-shadow: inset 0 0.0625rem var(--white-18), inset 0 -0.0625rem 0.0625rem var(--board-shadow-35);
+}
 
 .badge {
   position: absolute;
@@ -65,8 +79,19 @@
 .badge[data-tone="info"] { background: var(--info); }
 .badge[data-tone="warn"] { background: var(--warn); }
 .badge[data-tone="up"] { background: var(--up); }
-.badge svg { width: 0.5625rem; height: 0.5625rem; }
-.ico[data-badge-only] .badge { position: static; width: 100%; height: 100%; box-shadow: none; }
+.badge svg { position: relative; width: 0.5625rem; height: 0.5625rem; }
+.ico:not([data-face]) .badge {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  box-shadow: 0 0 0 0.0625rem var(--bg), 0 0.125rem 0.25rem var(--board-shadow-30);
+}
+.ico[data-badge-only] .badge {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--rd-s);
+}
 .ico[data-badge-only] svg { width: 0.875rem; height: 0.875rem; }
 
 .alert .t {

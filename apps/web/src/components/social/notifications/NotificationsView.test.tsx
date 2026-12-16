@@ -153,6 +153,23 @@ test("nothing yet and a failed read use the shared empty state; the failure offe
   assert.equal(retried, 1);
 });
 
+test("coin and sale notices use Home tiles, while a payout keeps only its event mark", async (t) => {
+  const sale = { presale_id: COIN.coin_key, name: "Nogas", symbol: "NOGAS", icon_url: "" };
+  const items = [
+    { ...notification("3", ""), coin: { ...COIN, icon_url: "" } },
+    { ...notification("2", "", "claim"), coin: null, presale: sale },
+    { ...notification("1", "", "funded"), coin: null, href: "/invites" },
+  ];
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); });
+  await act(async () => root.render(<NotificationsView items={items} mode="list" nowMs={2} />));
+  const rows = rowsOf(container);
+  assert.deepEqual(rows.map(row => row.querySelector(".k-tile")?.textContent), ["A", "N", undefined]);
+  assert.ok(rows.every(row => row.querySelector("em svg")));
+  assert.ok(rows[2]!.querySelector("[data-badge-only]"));
+});
+
 test("Notifications board: each kind's status badge, the unread wash, and no right column", async (t) => {
   const kinds: readonly [SocialNotification["kind"], string][] = [
     ["follow", "kenji blasted $40 into Ferro"], ["graduated", "Lumen graduated"], ["call_up", "WAL is up 100% since your call"],
