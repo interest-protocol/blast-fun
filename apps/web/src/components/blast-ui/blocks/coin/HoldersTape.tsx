@@ -79,11 +79,10 @@ export function HoldersTape({ holders, decimals, theses, supply, suiNames, empty
     <tbody className={styles.tapeGroup}>
       {rows.map(row => {
         const thesis = row.address && !stale ? theses?.get(row.address) : undefined;
-        const key = row.key + "/" + (thesis?.id ?? "");
-        const open = expanded === key;
+        const open = expanded === row.key;
         return <HolderRowView key={row.key} row={row} columns={columns} hidden={amountsHidden} observe={observe}
           decimals={decimals} balance={holders[row.rank - 1]!.balance} thesis={thesis} open={open}
-          toggle={() => setExpanded(open ? null : key)} />;
+          toggle={() => setExpanded(open ? null : row.key)} />;
       })}
     </tbody>
   </table>;
@@ -124,6 +123,8 @@ function HolderRowView({ row, columns, hidden, observe, balance, decimals, thesi
 
 function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {
   const phone = usePhoneLayout();
+  // A rotation can make the preview fit. Keep the reader and its scroll position until dismissal.
+  const [reader, setReader] = useState<"sheet" | "dialog" | null>(null);
   const [clipped, setClipped] = useState(false);
   // Measure the rendered lines. Keep their width independent of the trigger, even on resize.
   const measure = useCallback((node: HTMLSpanElement | null) => {
@@ -138,9 +139,12 @@ function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {
   const body = <div className={styles.fullThesis} tabIndex={0}>{thesis.text}</div>;
   return <div className={styles.thesisPreview}>
     <span key={thesis.text} ref={measure} className={styles.thesisLines}>{thesis.text}</span>
-    {clipped && <KitSheet>
+    {(clipped || reader) && <KitSheet
+      onOpenChange={open => { if (open) setReader(phone ? "sheet" : "dialog"); }}
+      onOpenChangeComplete={open => { if (!open) setReader(null); }}
+    >
       <KitSheetTrigger aria-label="Read full thesis" render={<KitButton variant="text" className={styles.readThesis} />} />
-      {phone ? <KitSheetPopup>
+      {(reader ? reader === "sheet" : phone) ? <KitSheetPopup>
         <KitSheetHeader title={title} />
         {body}
       </KitSheetPopup> : <KitDialogPopup wide>
