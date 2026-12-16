@@ -269,6 +269,10 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   );
 }
 
+function holderNode({ signingChain }: ReturnType<typeof webConfig>) {
+  return signingChain && { network: signingChain.network, baseUrl: signingChain.baseUrl };
+}
+
 function creatorSetup(fresh: FreshLaunch, config: ReturnType<typeof webConfig>, nonce: string) {
   if (fresh.status !== "read") return null;
   if (!config.signingChain || !hasReleasedSigningDeployment(config.expectedDeployment)) return null;
@@ -349,6 +353,7 @@ async function renderLaunchCoin(
     }, chart, chartRead);
   }
   const slots = coinScreenSlots(page, actions, browserMarket, {
+    holderNode: holderNode(config),
     chartControls: typeof chart === "string" ? requestedControls : chart.initialControls, initialChart, initialActivity, activity: { explorer, anchor }, theses: THESES, quoteLabel: "", compact: true,
   });
   // Only an unverified launch is guaranteed to have a wholly inert execution slot.

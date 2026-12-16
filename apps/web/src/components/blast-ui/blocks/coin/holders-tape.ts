@@ -1,12 +1,17 @@
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { PublicPost, ThesisStance } from "@blast/core/modules/launchpad-social/post-contract.ts";
-import { servedText, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
+import { qty, servedText, shortAddress, shortQty, signPct } from "@blast/core/web/format.ts";
 import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 
 import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
+
+export function compactBalance(amount: string) {
+  const value = Number(amount.replaceAll(",", ""));
+  return value > 0 && value < 0.01 ? "<0.01" : qty(value);
+}
 
 export type MarketCapSupply = Readonly<{ atoms: bigint | string; decimals: number }>;
 
@@ -33,17 +38,17 @@ export type Profit = Readonly<{ text: string; direction: "up" | "down" | "flat" 
 export type HolderTag = "smart-money" | "whale" | "sniper";
 
 /** Positive evidence only. A trade label describes that trade, never today's wallet balance. */
-export function holderTags(scores: readonly Pick<SmartMoneyScore, "wallet" | "smart">[] = [], trades: readonly Pick<ActivityRow, "actor" | "labels">[] = []) {
-  const tags = new Map<string, Set<HolderTag>>();
-  function add(address: string, tag: HolderTag) {
-    const group = tags.get(address) ?? new Set<HolderTag>();
-    group.add(tag);
+export function holderTags(scores: readonly Pick<SmartMoneyScore, "wallet" | "smart">[] = [], trades: readonly Pick<ActivityRow, "actor" | "labels" | "timestampMs">[] = []) {
+  const tags = new Map<string, Map<HolderTag, number>>();
+  function add(address: string, tag: HolderTag, at = 0) {
+    const group = tags.get(address) ?? new Map<HolderTag, number>();
+    group.set(tag, Math.max(group.get(tag) ?? 0, at));
     tags.set(address, group);
   }
   for (const score of scores) if (score.smart === true && score.wallet) add(score.wallet, "smart-money");
-  for (const { actor, labels } of trades) {
-    if (actor && labels?.includes("whale")) add(actor, "whale");
-    if (actor && labels?.includes("sniper")) add(actor, "sniper");
+  for (const { actor, labels, timestampMs } of trades) {
+    if (actor && labels?.includes("whale")) add(actor, "whale", timestampMs);
+    if (actor && labels?.includes("sniper")) add(actor, "sniper", timestampMs);
   }
   return tags;
 }
@@ -153,7 +158,7 @@ function holderWho({ actor, holder_wallet }: HomeHolderPosition, names?: Readonl
  * Live today, HEAR's top eight run 3516, 167, 131, 2 and 1 basis points. One basis point is one
  * trade from zero, which is why this is written before anybody has seen it.
  */
-function holderShare(holder: HomeHolderPosition): string | null {
+export function holderShare(holder: Pick<HomeHolderPosition, "share_bps">): string | null {
   if (holder.share_bps === null) return null;
   return holder.share_bps === 0 ? "<0.01%" : shareText(holder.share_bps);
 }

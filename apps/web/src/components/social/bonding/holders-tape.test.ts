@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { FIXTURE_ALPHA_THESES } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
-import { mergeHolderPages } from "./holder-pages.ts";
+import { indexedDevBalance, newestDevBalance, devAccountBalance, devPosition, devWalletBalance, mergeHolderPages } from "./holder-pages.ts";
 import { holderTags, holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
@@ -231,8 +231,43 @@ test("sameColumns prevents redundant writes on each poll", () => {
 
 test("only classified public wallets get tags, with one icon per signal", () => {
   const tags = holderTags([{ wallet: null, smart: true }, { wallet: "a", smart: true }, { wallet: "b", smart: false }], [
-    { actor: "a", labels: ["whale", "sniper"] }, { actor: "a", labels: ["whale"] }, { actor: null, labels: ["sniper"] },
-    { actor: "c", labels: ["sniper"] }, { actor: "d" },
+    { actor: "a", timestampMs: 30, labels: ["whale", "sniper"] }, { actor: "a", timestampMs: 20, labels: ["whale"] }, { actor: null, timestampMs: 10, labels: ["sniper"] },
+    { actor: "c", timestampMs: 40, labels: ["sniper"] }, { actor: "d", timestampMs: 50 },
   ]);
-  assert.deepEqual([...tags], [["a", new Set(["smart-money", "whale", "sniper"])], ["c", new Set(["sniper"])]]);
+  assert.deepEqual([...tags], [["a", new Map([["smart-money", 0], ["whale", 30], ["sniper", 30]])], ["c", new Map([["sniper", 40]])]]);
+});
+
+test("only a measured positive launcher balance is pinned, regardless of the current rank", () => {
+  const dev = { address: "dev", symbol: "AUG" };
+  const holders = [{ address: "other", balance: 90n, shareBps: 900n }, { address: "dev", balance: 25n, shareBps: 250n }];
+  assert.equal(devWalletBalance("dev", { holders, nextCursor: "more" }), 25n);
+  assert.equal(devWalletBalance("dev", { holders: [], nextCursor: null }), 0n);
+  const offPage = devWalletBalance("dev", { holders: holders.slice(0, 1), nextCursor: "more" });
+  assert.equal(offPage, undefined);
+  for (const balance of [null, undefined, 0n]) assert.equal(devPosition(dev, balance, 6, "1000"), undefined);
+  assert.deepEqual(devPosition(dev, offPage ?? 25n, 6, "1000"), { ...dev, decimals: 6, balance: 25n, share: 250 });
+  assert.equal(devPosition(dev, 1n, 6, "1000000000000000000")?.share, 0);
+  assert.equal(devPosition(dev, 1n, 6, null)?.share, null);
+});
+
+test("only reuse account balances with an exact public single wallet", () => {
+  const grouped = holder({
+    actor: { type: "account", callsign: "mara", display_name: "Mara", avatar_url: null, x_handle: null, path: "/@mara", verified: true },
+  });
+  assert.equal(devAccountBalance("mara", [grouped]), undefined);
+  assert.equal(devAccountBalance("dev", [{ ...grouped, holder_wallet: "other" }]), undefined);
+  assert.equal(devAccountBalance("dev", [{ ...grouped, holder_wallet: "dev" }]), 1000n);
+  assert.equal(devAccountBalance("dev", [holder({ actor: { type: "address", address: "dev", short: "dev" }, balance: "0" })]), 0n);
+});
+
+test("a later checkpoint or direct zero wins across pagination and view switches", () => {
+  const first = { holders: [{ address: "dev", balance: 25n, shareBps: 250n }], nextCursor: "next", as_of: { checkpoint: 1, timestamp_ms: 10 } };
+  const second = { ...first, holders: [], nextCursor: null };
+  const position = indexedDevBalance("dev", [first, second]);
+  assert.deepEqual(position, { at: 10, balance: 25n });
+  assert.equal(indexedDevBalance("dev", [first, { ...second, as_of: { checkpoint: 2, timestamp_ms: 20 } }]), undefined);
+  const sold = { data: 0n, dataUpdatedAt: 15, isError: false };
+  assert.equal(newestDevBalance(position, sold), 0n);
+  assert.equal(newestDevBalance({ at: 20, balance: 7n }, sold), 7n);
+  assert.equal(newestDevBalance(position, { ...sold, isError: true }), null);
 });

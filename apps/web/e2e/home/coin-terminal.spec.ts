@@ -266,7 +266,7 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   });
   const leader = "0x" + "1".padStart(64, "0");
   await page.route(url => url.pathname.endsWith("/smart-money") && url.searchParams.has("leaderboard"),
-    route => route.fulfill({ json: { wallets: [{ wallet: leader, smart: true }] } }));
+    route => route.fulfill({ json: { asOfMs: Date.now(), wallets: [{ wallet: leader, smart: true }] } }));
   let denyAccountRead = false;
   const limits: number[] = [];
   await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.has("holder_wallet"), async route => {

@@ -825,9 +825,9 @@
   .extraDetails { display: contents; }
   .holderDetails .explorer { min-block-size: 2.75rem; min-inline-size: 2.75rem; }
   .tapeRow .who, .tapeRow .holderName { gap: .25rem; }
-  .tapeRow .who button:not(.holderCopy) { min-inline-size: 0; justify-content: flex-start; }
-  .tapeRow .who button:not(.holderCopy) > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
-  .tapeRow .who button:not(.holderCopy) > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tapeRow .who button:not(.holderCopy, .walletTags) { min-inline-size: 0; justify-content: flex-start; }
+  .tapeRow .who button:not(.holderCopy, .walletTags) > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
+  .tapeRow .who button:not(.holderCopy, .walletTags) > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .tapeRow { font-size: .8125rem; min-block-size: 3.5rem; }
 }
 /* The simple wallet list fits inline sooner than the full account ranking. */
@@ -876,8 +876,8 @@
   .holderGrid:not([data-has-thesis]) .rank > span { display: block; }
   .holderGrid .rank button { inline-size: 2.75rem; padding: 0; }
   .holderGrid .cWho { grid-area: 1 / 2; }
-  .holderGrid .who button:not(.holderCopy) { color: var(--ink); font-weight: 600; }
-  .holderGrid .who button:not(.holderCopy):not(:active) { background: transparent; }
+  .holderGrid .who button:not(.holderCopy, .walletTags) { color: var(--ink); font-weight: 600; }
+  .holderGrid .who button:not(.holderCopy, .walletTags):not(:active) { background: transparent; }
   .holderGrid .cValue { grid-area: 1 / 3; font-weight: 600; }
   .holderGrid .cShare { grid-area: 2 / 3; padding-block-end: .75rem; color: var(--ink-2); font-size: .8125rem; }
   .holderGrid .holderDetails[data-expanded] { display: contents; }
@@ -1525,8 +1525,10 @@
 }
 .walletTags .vested span { display: none; }
 @container (min-width: 34rem) {
-  .holderGrid .who[data-tagged] .walletTags { order: -1; margin-inline: -.375rem; }
-  .who[data-tagged] .walletMark { display: none; }
+  .holdersTape:is([data-columns="plain"], .tapeBones) .holderGrid {
+    grid-template-columns: 2.75rem clamp(13.5rem, 30cqi, 16rem) minmax(0, 1fr) 4rem 5rem;
+  }
+  .holdersTape:not([data-columns="plain"]) .who[data-tagged] .walletMark { display: none; }
 }
 @container (max-width: 46rem) {
   .holderGrid .who[data-tagged] { gap: .25rem; }
@@ -1548,8 +1550,12 @@
 .walletTags:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; border-radius: var(--rd-s); }
 .holderGrid .walletTags [data-wallet-label="smart-money"] { color: var(--series-3); }
 .holderGrid .walletTags [data-wallet-label="whale"] { color: var(--series-1); }
-@container (max-width: 48rem) {
-  .who:is([data-tagged="3"], [data-tagged="2"]:has(.vested)) { --address-start-display: none; }
+@container (min-width: 34rem) {
+  .holdersTape:not([data-columns="plain"]) .who:is([data-tagged="3"], [data-tagged="2"]:has(.vested)) { --address-start-display: none; }
+}
+@container (22rem < width < 34rem) {
+  .who[data-tagged="3"] .walletTags { font-size: .75rem; gap: 0; padding: 0; }
+  .who[data-tagged="3"]:has(.vested) { --address-start-display: none; }
 }
 @container (max-width: 22rem) {
   .who[data-tagged] { --address-start-display: none; }
@@ -1604,4 +1610,29 @@
    first paint while the client is still resolving the viewport. */
 @media (max-width: 760px) {
   .page[data-coin-page] .terminalHeader > .headerMetadata:not(:has(.mobileDetails)) { display: none; }
+}
+
+.devHolding, .devHolding > div {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-inline-size: 0;
+}
+.devHolding {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  padding: .25rem var(--row-inset);
+  color: var(--ink-2);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.devHolding strong, .devHolding [data-inspect-value] { color: var(--ink); font-weight: 600; }
+.devHolding strong { white-space: nowrap; }
+.devHolding > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devHolding > div:last-child { min-block-size: 2rem; }
+@container (max-width: 32rem) {
+  .devHolding > div { inline-size: 100%; }
+  .devHolding > div:first-child { justify-content: space-between; }
+  .devHolding > div:last-child strong { margin-inline-start: auto; }
 }

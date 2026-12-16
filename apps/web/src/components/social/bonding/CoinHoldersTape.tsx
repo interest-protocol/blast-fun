@@ -21,7 +21,7 @@ import { browserMarketDependencies } from "#web/components/launchpad/blast-infra
 import { holderTags, holderTheses } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { readTheses } from "#web/components/launchpad/theses/theses-client.ts";
 import { coinPanel } from "./coin-panel.tsx";
-import { useWalletHolders, useWalletPriceFresh, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
+import { useDevHolding, useWalletHolders, useWalletReadFresh, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
 
 const BATCH = 50;
 type Page = number | "top";
@@ -37,6 +37,10 @@ function nextPage(page: Awaited<ReturnType<typeof fetchCoinHolders>> | undefined
 function accountCount(size: number | undefined, wide: boolean) {
   if (size === undefined) return undefined;
   return size === (wide ? HOME_HOLDERS_MAX : BATCH) ? "Top " + size : String(size);
+}
+
+function singleAccountPage<T>(pages: readonly { data?: T; isError: boolean }[]) {
+  return pages.length === 1 && !pages[0]?.isError ? pages[0]?.data : undefined;
 }
 
 function useAccounts(coinType: string, visible: ReadonlySet<string> | null, listening: boolean, visit: number, accounts: boolean) {
@@ -73,6 +77,7 @@ function useAccounts(coinType: string, visible: ReadonlySet<string> | null, list
   return {
     data: first.data && { ...first.data, holders: mergeHolderPages(active) },
     legacy,
+    accountPage: singleAccountPage(active),
     accountCount: accountCount(first.data?.holders.length, top && !!last.data),
     isPending: first.isPending, isError: !!failed,
     retry: failed && (() => void failed.refetch()),
@@ -150,27 +155,38 @@ function useHolderTheses(launchId: string | undefined, visible: boolean) {
   return query.isError || query.isStale ? undefined : query.data;
 }
 
+async function classifiedTrades(source: WalletSource, firstRead: boolean) {
+  // Only share a recent first activity read. Holders can open long after the chart.
+  const seed = firstRead && await source.initialActivity;
+  const valid = seed && seed.kind === "rows" && !seed.lagging && seed.provenance.timestampMs != null
+    && Math.abs(Date.now() - seed.provenance.timestampMs) < 30_000;
+  const page = valid ? seed : await readActivityPage(source.launchId, null, browserMarketDependencies(source.expected));
+  if (page.kind !== "rows" || page.lagging) return null;
+  return { rows: page.rows, asOfMs: page.provenance.timestampMs };
+}
+
 function useHolderTags(source: WalletSource | null | undefined, visible: boolean) {
   const client = useAppQueryClient();
   const scores = useQuery({
     queryKey: [...queryKeys.public, "holder-smart-money"],
     enabled: visible,
-    queryFn: async ({ signal }) => (await leaderboard(signal)).wallets.filter(row => row.smart && row.wallet),
-    retry: false, gcTime: 0, staleTime: 60_000, refetchInterval: 60_000,
+    queryFn: async ({ signal }) => {
+      const page = await leaderboard(signal);
+      return { asOfMs: page.asOfMs, wallets: page.wallets.filter(row => row.smart && row.wallet) };
+    },
+    retry: false, gcTime: 0, staleTime: 90_000, refetchInterval: query => pollInterval(60_000, query),
   }, client);
   const trades = useQuery({
     queryKey: [...queryKeys.public, "holder-trades", source?.launchId, source?.expected?.deployment],
     enabled: visible && !!source,
-    queryFn: async ({ queryKey }) => {
-      // Share the coin page's first activity read. Never scan trade history per holder.
-      const seed = !client.getQueryData(queryKey) && await source?.initialActivity;
-      const page = seed || await readActivityPage(source!.launchId, null, browserMarketDependencies(source!.expected));
-      return page.kind === "rows" && !page.lagging ? page.rows : [];
-    },
-    retry: false, staleTime: 60_000, refetchInterval: 60_000,
+    queryFn: ({ queryKey }) => source ? classifiedTrades(source, !client.getQueryData(queryKey)) : null,
+    retry: false, gcTime: 0, staleTime: 90_000, refetchInterval: query => pollInterval(60_000, query),
   }, client);
-  return useMemo(() => holderTags(scores.isError ? [] : scores.data, trades.isError ? [] : trades.data),
-    [scores.data, scores.isError, trades.data, trades.isError]);
+  const freshScores = useWalletReadFresh(scores.data?.asOfMs);
+  const freshTrades = useWalletReadFresh(trades.data?.asOfMs);
+  const wallets = freshScores && !scores.isError ? scores.data?.wallets : undefined;
+  const rows = freshTrades && !trades.isError ? trades.data?.rows : undefined;
+  return useMemo(() => holderTags(wallets, rows), [wallets, rows]);
 }
 
 export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coinType, source?: WalletSource | null) {
@@ -184,7 +200,7 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const showWallets = !!legacy && !accounts;
   const snapshot = useWalletHolders(source ?? null, coinType, showWallets, listening);
   const native = snapshot.data?.pages;
-  const fresh = useWalletPriceFresh(showWallets ? ranking.data?.price_as_of_ms : null);
+  const fresh = useWalletReadFresh(showWallets ? ranking.data?.price_as_of_ms : null);
   const holders = showWallets && native
     ? walletPositions(native, ranking.data, legacy, fresh)
     : ranking.data?.holders ?? [];
@@ -194,9 +210,11 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
     accounts, setAccounts, count: native?.at(-1)?.holderCount.toLocaleString("en-US"),
     accountCount: ranking.accountCount,
   } : undefined;
-  const theses = useHolderTheses(source?.launchId, !!visible?.size);
-  const tags = useHolderTags(source, !!visible?.size);
-  const common = { tags, mode, supply, suiNames, observe, theses };
+  const inView = !!visible?.size;
+  const theses = useHolderTheses(source?.launchId, inView);
+  const tags = useHolderTags(source, inView);
+  const dev = useDevHolding(source, coinType, inView, snapshot, ranking.accountPage);
+  const common = { dev, tags, mode, supply, suiNames, observe, theses };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);
   const data = page && { holders, as_of: page.as_of, decimals: ranking.data?.decimals ?? legacy.decimals };

@@ -13,7 +13,7 @@ import { KitButton } from "../../kit/KitButton.tsx";
 import { LockIcon } from "../../kit/icons.tsx";
 import { VestedWallets } from "./vested-wallets.ts";
 import { useCallback, useContext, useState } from "react";
-import { atomsGrouped, HIDDEN_AMOUNT, qty } from "@blast/core/web/format.ts";
+import { atomsGrouped, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
 import Link from "next/link";
@@ -23,14 +23,14 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { ChevronIcon, ExternalIcon, VerifiedBadge, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { STANCE_LABELS } from "./thesis-stance.ts";
-import { holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
+import { compactBalance, holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import styles from "./bonding-coin.module.css";
 
 /** Holder balances and public wallet actions with one expandable published thesis per wallet. */
 export function HoldersTape({ tags, holders, decimals, theses, supply, suiNames, emptyNote, observe, stale = false }: Readonly<{
   observe?: (node: HTMLElement | null) => void;
-  tags?: ReadonlyMap<string, ReadonlySet<HolderTag>>;
+  tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, number>>;
   decimals?: number;
   holders: readonly HomeHolderPosition[];
   supply?: MarketCapSupply | null;
@@ -98,7 +98,7 @@ function columnsAttribute({ entry, profit }: TapeColumns): string {
 
 function HolderRowView({ row, tags, columns, hidden, observe, balance, decimals, thesis, open, toggle }: Readonly<{
   balance: string; decimals?: number; observe?: (node: HTMLElement | null) => void; hidden: boolean;
-  row: HolderRow; tags?: ReadonlySet<HolderTag>; columns: TapeColumns; thesis?: HolderThesis; open: boolean; toggle: () => void;
+  row: HolderRow; tags?: ReadonlyMap<HolderTag, number>; columns: TapeColumns; thesis?: HolderThesis; open: boolean; toggle: () => void;
 }>) {
   const vested = useContext(VestedWallets);
   const locked = !!row.address && vested.has(row.address);
@@ -132,17 +132,26 @@ const tagInfo = {
   sniper: ["Sniper", "Bought in the first 60 seconds of public trading."],
 } as const;
 
-function WalletTags({ tags, locked }: Readonly<{ tags?: ReadonlySet<HolderTag>; locked: boolean }>) {
+const tradeDay = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+
+function tradeDate(at?: number) {
+  return at ? " · " + tradeDay.format(at) : "";
+}
+
+function WalletTags({ tags, locked }: Readonly<{ tags?: ReadonlyMap<HolderTag, number>; locked: boolean }>) {
   const lock = locked && <span className={styles.vested} title={tags?.size ? undefined : "Receives locked tokens"}><LockIcon /><span>Vested</span></span>;
   if (!tags?.size) return lock;
-  const keys = [...tags];
+  const keys = [...tags.keys()];
   const label = [...keys.map(key => tagInfo[key][0]), ...(locked ? ["Vested"] : [])].join(", ");
   return <KitPopover>
     <KitPopoverTrigger className={styles.walletTags} openOnHover aria-label={label}>
       {keys.map(key => <WalletLabelIcon key={key} label={key} />)}{lock}
     </KitPopoverTrigger>
     <KitPopoverNote label="Wallet tags">
-      {keys.map(key => <div key={key}><strong>{tagInfo[key][0]}</strong> · {tagInfo[key][1]}</div>)}
+      {keys.map(key => <div key={key}>
+        <strong>{tagInfo[key][0]}</strong>{tradeDate(tags.get(key))}<br />
+        {tagInfo[key][1]}
+      </div>)}
       {locked && <div><strong>Vested</strong> · Receives locked tokens.</div>}
     </KitPopoverNote>
   </KitPopover>;
@@ -191,12 +200,6 @@ function HolderMetrics({ columns, row, hidden }: Readonly<{ columns: TapeColumns
   </>;
 }
 
-function CompactBalance({ amount }: Readonly<{ amount: string }>) {
-  const value = Number(amount.replaceAll(",", ""));
-  if (value > 0 && value < 0.01) return <>{"<0.01"}</>;
-  return <>{qty(value)}</>;
-}
-
 function HolderDetails({ row, open, hidden, balance, decimals }: Readonly<{ row: HolderRow; open: boolean; hidden: boolean; balance: string; decimals?: number }>) {
   const explorer = useWalletExplorer(row.address);
   const amount = hidden ? HIDDEN_AMOUNT : decimals === undefined ? balance + " base units" : atomsGrouped(BigInt(balance), decimals);
@@ -209,7 +212,7 @@ function HolderDetails({ row, open, hidden, balance, decimals }: Readonly<{ row:
     <span className={styles.balance}><span>Balance </span>{compact ? <>
       <span className={styles.exactBalance}>{amount}</span>
       <span className={styles.compactBalance}><InspectValue label="Balance" value={amount}>
-        <CompactBalance amount={amount} />
+        {compactBalance(amount)}
       </InspectValue></span>
     </> : amount}</span>
     {!hidden && (row.averageEntry || row.profit) && <div className={styles.extraDetails}>

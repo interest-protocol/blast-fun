@@ -17,7 +17,7 @@ export const holder = {
 
 const examples: KitExample[] = [
   { id: "coin-holders", title: "Accounted position", frame: "both", render: () => <HoldersExample supply={{ atoms: "1000000000", decimals: 0 }} holders={[holder]} /> },
-  { id: "coin-holders-vested", title: "Locked recipient", frame: "both", render: () => <HoldersExample vested={holder.actor.address} tags={new Map([[holder.actor.address, new Set(["smart-money", "whale", "sniper"])]])} holders={[holder]} /> },
+  { id: "coin-holders-vested", title: "Locked recipient", frame: "both", render: () => <HoldersExample vested={holder.actor.address} tags={new Map([[holder.actor.address, new Map([["smart-money", 0], ["whale", 1766000000000], ["sniper", 1765000000000]])]])} holders={[holder]} /> },
   { id: "coin-holders-stale", title: "Previous snapshot", frame: "both", render: () => <HoldersExample supply={{ atoms: "1000000000", decimals: 0 }} holders={[holder]} stale /> },
   { id: "coin-holders-empty", title: "No holders", frame: "both", render: () => <HoldersExample holders={[]} /> },
 ];

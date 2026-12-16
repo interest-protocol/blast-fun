@@ -1,3 +1,8 @@
+import { atomsGrouped, HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
+import { CopyAddress } from "../../CopyAddress.tsx";
+import { useShellPrefs } from "../../use-shell-prefs.ts";
+import { InspectValue } from "../../InspectValue.tsx";
+import { compactBalance, holderShare } from "./holders-tape.ts";
 import { CheckIcon } from "../../Icons.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { HistoryMore } from "./HistoryMore.tsx";
@@ -9,8 +14,27 @@ import { HoldersSkeleton } from "./HoldersSkeleton.tsx";
 import type { HolderTag, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
 import { HoldersTape } from "./HoldersTape.tsx";
 
-export function HolderResults({ mode, ...props }: HolderResultsProps) {
+type DevHolding = Readonly<{ address: string; symbol: string; balance: bigint; decimals: number; share: number | null }>;
+
+function DevBalance({ dev }: Readonly<{ dev: DevHolding }>) {
+  const { amountsHidden } = useShellPrefs();
+  const amount = atomsGrouped(dev.balance, dev.decimals);
+  return <div className={styles.devHolding}>
+    <div><strong>Dev holding</strong>
+      <CopyAddress inline name={shortAddress(dev.address)} value={dev.address} copyLabel="Copy dev wallet address" />
+    </div>
+    <div>{amountsHidden ? HIDDEN_AMOUNT : <InspectValue label="Dev balance" value={amount} openOnHover>
+      {compactBalance(amount)}
+    </InspectValue>}
+      <span>{dev.symbol}</span>
+      {dev.share !== null && <strong>{holderShare({ share_bps: dev.share })}</strong>}
+    </div>
+  </div>;
+}
+
+export function HolderResults({ mode, dev, ...props }: HolderResultsProps) {
   return <>
+    {dev && dev.balance > BigInt(0) && <DevBalance dev={dev} />}
     {mode && <div className={styles.holderModes}>
       <Seg aria-label="Group holders by" size="md" className={styles.modePicker}
         items={[
@@ -53,6 +77,7 @@ function Ranking({ tags, theses, spans, changed, data, supply, suiNames, isPendi
 }
 
 type HolderResultsProps = Readonly<{
+  dev?: DevHolding;
   spans?: boolean;
   changed?: boolean;
   mode?: { accounts: boolean; setAccounts: (accounts: boolean) => void; count?: string; accountCount?: string };
@@ -68,6 +93,6 @@ type HolderResultsProps = Readonly<{
   loadingMore?: boolean;
   moreFailed?: boolean;
   supply?: MarketCapSupply | null;
-  tags?: ReadonlyMap<string, ReadonlySet<HolderTag>>;
+  tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, number>>;
   theses?: ReadonlyMap<string, HolderThesis>;
 }>;
