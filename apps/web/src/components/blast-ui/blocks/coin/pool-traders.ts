@@ -1,4 +1,5 @@
 import { addExact, compareExact, exactDecimal } from "@blast/core/lib/exact-amount.ts";
+import { shortAddress } from "@blast/core/web/format.ts";
 import type { HomeThreadPage } from "@blast/core/web/contracts/home.ts";
 
 export type Participant = HomeThreadPage["participants"][number];
@@ -22,4 +23,25 @@ export function rankPoolTraders(participants: readonly Participant[]) {
     if (!bought || !sold || (!buys && !sells)) return [];
     return [{ key, actor, bought, sold, count: (buys?.count ?? 0) + (sells?.count ?? 0), total: addExact(bought, sold) }];
   }).sort((a, b) => compareExact(b.total, a.total));
+}
+
+// A listed market's social activity can be empty even while the indexed pools are trading.
+export function rankPoolSwaps(swaps: readonly { actor: string | null; kind: string; usd: string | null }[]) {
+  const wallets = new Map<string, ReturnType<typeof rankPoolTraders>[number]>();
+  const zero = exactDecimal("0")!;
+  for (const { actor: address, kind, usd } of swaps) {
+    const value = exactDecimal(usd);
+    if (!address || !value || value.n <= 0n || (kind !== "venue_buy" && kind !== "venue_sell")) continue;
+    const previous = wallets.get(address);
+    const bought = previous?.bought ?? zero;
+    const sold = previous?.sold ?? zero;
+    wallets.set(address, {
+      key: address, actor: { type: "address", address, short: shortAddress(address) },
+      count: (previous?.count ?? 0) + 1,
+      bought: kind === "venue_buy" ? addExact(bought, value) : bought,
+      sold: kind === "venue_sell" ? addExact(sold, value) : sold,
+      total: addExact(previous?.total ?? zero, value),
+    });
+  }
+  return [...wallets.values()].sort((a, b) => compareExact(b.total, a.total));
 }

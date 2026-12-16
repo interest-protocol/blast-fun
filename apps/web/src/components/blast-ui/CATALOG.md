@@ -1107,6 +1107,7 @@ Holder balances and public wallet actions with one expandable published thesis p
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-pool-traders` | Indexed volume | both |
+| `coin-pool-swaps` | Listed pool swaps | both |
 | `coin-pool-partial` | Recent volume | both |
 
 ### PriceCurrencySelect

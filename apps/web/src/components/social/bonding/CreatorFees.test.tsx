@@ -236,3 +236,12 @@ test("recent traders rank only fully priced volume from both directions", async 
     { ...trade, key: "c", buys: side("100", false) }]);
   assert.deepEqual(rows.map(row => [row.key, row.count]), [["b", 2], ["a", 1]]);
 });
+
+test("listed wallets combine priced buys and sells, ignoring unidentified and unpriced swaps", async () => {
+  const { rankPoolSwaps } = await import("#web/components/blast-ui/blocks/coin/pool-traders.ts");
+  const swap = { actor: capOwner, kind: "venue_buy", usd: "7.5" };
+  const rows = rankPoolSwaps([swap, { ...swap, kind: "venue_sell", usd: "2.6" },
+    { ...swap, actor: "0x" + "1".repeat(64), usd: "10" }, { ...swap, actor: null }, { ...swap, usd: null }, { ...swap, usd: "0" }]);
+  assert.deepEqual(rows.map(row => [row.count, row.bought.n, row.sold.n, row.total.n, row.total.scale]),
+    [[2, 75n, 26n, 101n, 1], [1, 10n, 0n, 10n, 0]]);
+});

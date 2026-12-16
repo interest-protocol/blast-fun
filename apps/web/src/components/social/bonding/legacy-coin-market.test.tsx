@@ -384,6 +384,13 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   await act(async () => { lastPage.click(); });
   await waitFor(() => count() === 56, "all trades after reconnect");
   assert.deepEqual(identities(), expected());
+  const recent = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === "Recent traders");
+  assert.ok(recent);
+  await act(async () => recent.click());
+  const board = container.querySelector('[role="tabpanel"]:not([hidden])');
+  assert.match(board?.textContent ?? "", /Priced volume · Last 20 swaps/);
+  assert.equal(board?.querySelectorAll("ol li").length, 20);
+  assert.ok(board?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${wallet(116)}"]`));
 });
 
 test("the SUI page renders its chart, trades from both pools priced in USDC, and the swap", async (t) => {
