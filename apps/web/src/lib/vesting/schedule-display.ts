@@ -61,7 +61,7 @@ export function oneTimeRelease({ terms, total }: Pick<PublicVesting, "terms" | "
   const single = terms.kind === "linear"
     ? singleLinearRelease(terms, total)
     : terms.checkpoints?.length === 1;
-  return single ? scheduleBounds(terms)![1] : null;
+  return single ? scheduleBounds(terms)?.[1] ?? null : null;
 }
 
 const releaseDay = new Intl.DateTimeFormat("en-GB", {

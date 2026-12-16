@@ -97,8 +97,7 @@ export function VestingCard(props: Props) {
   return <VestingArtwork {...props} logo={logo} />;
 }
 
-function VestingArtwork({ schedule: s, now, symbol, art, logo }: Props & { art?: React.Ref<SVGSVGElement>; logo: Logo }) {
-  const url = SITE_ORIGIN + vestingPath(s.schedule_id);
+function cardDetails({ schedule: s, now, symbol }: Props) {
   const amount = (n: string | bigint | undefined) => n === undefined ? "—" : compactVestingAmount(n, s.coin_decimals);
   const a = directoryAmounts(s, now);
   const state = lockState(s);
@@ -119,15 +118,16 @@ function VestingArtwork({ schedule: s, now, symbol, art, logo }: Props & { art?:
   const unlock = oneTimeRelease(s);
   const single = unlock !== null && !canceled ? unlockDate(unlock) : null;
   const unlockText = single ? (next ? "100% unlocks on " : "100% unlocked on ") + single.day : "";
+  return { amount, state, tint, stats, stamp, term, next, when, total, ticker, sender, recipient, sameWallet, parties, single, unlockText };
+}
+
+type CardDetails = ReturnType<typeof cardDetails>;
+
+function OneTimeArtwork({ details, now }: { details: CardDetails; now: bigint }) {
+  const { ticker, total, unlockText, single, sameWallet, recipient, parties, stamp } = details;
+  if (!single) return null;
   const snapshot = unlockDate(now);
-  return <svg ref={art} className={styles.art} xmlns="http://www.w3.org/2000/svg" width="1200" height="675"
-    viewBox="0 0 1200 675" fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={ink.ink} fontWeight="700"
-    role="img" aria-label={["Blast vesting", total, ticker, state, parties, ...(single ? ["One-time release", unlockText, single.clock] : []), ...stats.map(([k,v])=>k+" "+v), stamp+" UTC", s.schedule_id].join(", ")}>
-    <image href={field} width="1200" height="675" />
-    <text x="1156" y="82" textAnchor="end" fill={tint} fontSize="36" fontWeight="800">{state}</text>
-    {!single && <ReleaseCurve schedule={s} now={now} />}
-    <CardCoin logo={logo} type={s.coin_type} symbol={symbol} />
-    {single ? <>
+  return <>
       <text x="146" y="183" fontSize={Math.min(36, 490 / ticker.length)} fontWeight="800">
         {ticker}<tspan dx="18" fill={ink.subtle} fontSize="29">One-time release</tspan>
       </text>
@@ -138,7 +138,21 @@ function VestingArtwork({ schedule: s, now, symbol, art, logo }: Props & { art?:
       <text x="44" y="551" fill={ink.subtle} fontSize="28">{sameWallet ? "Creator & recipient" : "Creator → Recipient"}</text>
       <text x="44" y="607" fontSize={sameWallet ? 42 : 31} fontWeight="800">{sameWallet ? recipient : parties}</text>
       <text x="916" y="607" textAnchor="end" fontSize="23" fill={ink.subtle}>As of {snapshot.day} · {stamp.slice(11)} UTC</text>
-    </> : <>
+  </>;
+}
+
+function VestingArtwork({ schedule: s, now, symbol, art, logo }: Props & { art?: React.Ref<SVGSVGElement>; logo: Logo }) {
+  const url = SITE_ORIGIN + vestingPath(s.schedule_id);
+  const details = cardDetails({ schedule: s, now, symbol });
+  const { amount, state, tint, stats, stamp, term, next, when, total, ticker, sender, recipient, sameWallet, parties, single, unlockText } = details;
+  return <svg ref={art} className={styles.art} xmlns="http://www.w3.org/2000/svg" width="1200" height="675"
+    viewBox="0 0 1200 675" fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={ink.ink} fontWeight="700"
+    role="img" aria-label={["Blast vesting", total, ticker, state, parties, ...(single ? ["One-time release", unlockText, single.clock] : []), ...stats.map(([k,v])=>k+" "+v), stamp+" UTC", s.schedule_id].join(", ")}>
+    <image href={field} width="1200" height="675" />
+    <text x="1156" y="82" textAnchor="end" fill={tint} fontSize="36" fontWeight="800">{state}</text>
+    {!single && <ReleaseCurve schedule={s} now={now} />}
+    <CardCoin logo={logo} type={s.coin_type} symbol={symbol} />
+    {single ? <OneTimeArtwork details={details} now={now} /> : <>
     <text x="146" y="183" fontSize={Math.min(36, 420 / ticker.length)} fontWeight="800">
       {ticker}<tspan dx="18" fill={ink.subtle} fontSize="29">Vesting{term && ticker.length <= 10 ? " · " + duration(term.total) : ""}</tspan>
     </text>

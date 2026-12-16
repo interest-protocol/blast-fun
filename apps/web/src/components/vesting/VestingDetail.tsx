@@ -449,6 +449,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
               <h2>Refunded</h2>
               <strong><DisplayAmount view={view} value={schedule.refunded} label="refunded amount" /></strong>
               <p>Accrued tokens went to the recipient. The rest went to the refund wallet.</p>
+              {unlock !== null && <p>Planned unlock <ExactDate value={unlock} clock /></p>}
               {view.bounds && <p>{unlock === null && "The chart shows the original projection. "}No more releases are due.</p>}
             </div>
           )}

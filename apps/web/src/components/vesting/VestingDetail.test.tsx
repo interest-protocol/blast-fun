@@ -687,6 +687,20 @@ test("canceled schedules distinguish the refunded balance from planned dates", a
   assert.ok(claim?.disabled);
 });
 
+test("a canceled single release keeps its planned date with the refund, without a projection", async (t) => {
+  const { host } = await mountDetail(t, {
+    schedule: {
+      ...baseSchedule, status: "canceled", released: "0", refunded: baseSchedule.total,
+      terms: { kind: "checkpoints", checkpoints: [{ timestamp_ms: "1827662400000", cumulative_amount: baseSchedule.total }] },
+    },
+    now: 1797451200000,
+  });
+  assert.match(host.textContent!, /Refunded/);
+  assert.match(host.textContent!, /Planned unlock/);
+  assert.ok(host.querySelector('time[datetime="2027-12-01T12:00:00.000Z"]'));
+  assert.doesNotMatch(host.textContent!, /Release schedule|View all|original projection|All tokens unlock/);
+});
+
 test("missing release data omits optional figures and chart while explaining the disabled claim", async (t) => {
   const { host } = await mountDetail(t, {
     schedule: { ...baseSchedule, terms: { kind: "checkpoints", checkpoints: null, checkpoint_count: "1" } },
