@@ -8,7 +8,7 @@ import { socialHomePath, withHomeDiscoverDetails, HOME_DEFAULT_QUERY } from "@bl
 
 const fixture = "blast.test.appHomeRequest";
 type Mode = "missing" | "legacy" | "fail" | "hang";
-const state = { headers: {} as Record<string, string>, requests: [] as string[], metrics: [] as unknown[], cookie: undefined as string | undefined, legacyBoard: false, publisher: false, mode: "missing" as Mode };
+const state = { finished: [] as Array<() => void>, headers: {} as Record<string, string>, requests: [] as string[], metrics: [] as unknown[], cookie: undefined as string | undefined, legacyBoard: false, publisher: false, mode: "missing" as Mode };
 
 function localModule(source: string) {
   return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(source)}` };
@@ -35,7 +35,8 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
         export async function cookies() { return { get: (name) => name === "blast.appHome.v2" && ${at}.cookie ? { value: ${at}.cookie } : undefined }; }`);
       }
       if (specifier === "next/server" && context.parentURL?.includes("/(social)/feed/")) {
-        return localModule("export async function connection() {}");
+        return localModule(`export async function connection() {}
+          export function after(run) { ${at}.finished.push(run); }`);
       }
       if (specifier === "#web/lib/server-config.ts" && context.parentURL?.endsWith("/launches-read.ts")) {
         return localModule(`export function webConfig() { return { legacyDevHomeBoard: ${at}.legacyBoard, relay: { devHomeBoard: ${at}.publisher } }; }`);
@@ -74,9 +75,16 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.doesNotMatch(html, /<(?:button|a|input)\b|data-list-row/);
     assert.match(html, /<noscript><meta http-equiv="refresh" content="0;url=\/\?positions=1&amp;positions=0&amp;ref=a%26b&amp;nojs=1"/);
     assert.deepEqual(state.requests, [], "the fallback needs no reads");
-    // Run the same board outside the boundary, as a browser without scripting would.
-    const Home = async ({ searchParams }: Parameters<typeof Page>[0]) => {
-      const board = await Page({ searchParams: Promise.resolve({ ...await searchParams, nojs: "1" }) });
+    const plain = await Page({ searchParams: Promise.resolve({ nojs: "1" }) });
+    assert.equal(plain.type, streamed.props.children.type, "no-script requests bypass the boundary even on cold starts");
+    assert.equal((await Page({})).type, Suspense, "concurrent cold requests can still stream");
+    assert.equal(state.finished.length, 2);
+    for (const finish of state.finished.splice(0)) finish();
+
+    // Warm visits receive the same board inline, without a reveal script.
+    const Home = async (input: Parameters<typeof Page>[0]) => {
+      const board = await Page(input);
+      assert.equal(state.finished.length, 0);
       assert.equal(board.type, streamed.props.children.type);
       return board.type(board.props);
     };

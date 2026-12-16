@@ -2,7 +2,7 @@ import { referralPageMetadata } from "#web/lib/backend-api/referrals.ts";
 import type { ReferralSearchParams } from "#web/modules/social/referrals/share.ts";
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { cache, Suspense } from "react";
 
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
@@ -22,6 +22,12 @@ const SEED_BUDGET_MS = 1_000;
 
 const requestNow = cache((): number => Date.now());
 
+// On a cold server the frame gives CSS a head start. Once warm, sending the
+// board inline avoids React's reveal delay (~300 ms on throttled Chromium).
+// Snapshot this hint per render. Only the boolean survives across requests.
+let servedHome = false;
+const isColdHome = cache(() => !servedHome);
+
 /**
  * With the social feed enabled, `/` rewrites here. The shared frame can stream
  * while the server reads the saved tab and its first rows. Launches receives
@@ -33,7 +39,8 @@ export default async function SocialHomePage({ searchParams }: Readonly<{ search
   await connection();
   const params = await searchParams;
   const board = <HomeBoard params={params} />;
-  if (params?.nojs === "1") return board;
+  if (params?.nojs === "1" || !isColdHome()) return board;
+  after(() => { servedHome = true; });
 
   // A streamed boundary needs React's reveal script. Only browsers without
   // scripting follow this same-origin reload to a complete, unstreamed board.
