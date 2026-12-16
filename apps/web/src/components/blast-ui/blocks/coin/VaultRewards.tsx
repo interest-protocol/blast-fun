@@ -13,6 +13,13 @@ import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css
 type Sale = Pick<SocialPresaleDetail["presale"], "symbol" | "sale_decimals" | "quote_symbol" | "quote_decimals">;
 type Vault = Readonly<{ holders: bigint; creator: bigint; rewardsMeme: bigint; rewardsQuote: bigint; ownerMeme: bigint; ownerQuote: bigint }>;
 
+function rewardRecipients(vault: Vault) {
+  return {
+    holders: vault.holders > 0 || vault.rewardsMeme > 0 || vault.rewardsQuote > 0,
+    creator: vault.creator > 0 || vault.ownerMeme > 0 || vault.ownerQuote > 0,
+  };
+}
+
 export function VaultRewards({ sale, vault, pending, retry }: Readonly<{ sale: Sale; vault?: Vault; pending?: boolean; retry?: () => void }>) {
   const { amountsHidden } = useShellPrefs();
   if (pending) return null;
@@ -31,8 +38,8 @@ export function VaultRewards({ sale, vault, pending, retry }: Readonly<{ sale: S
       {meme > 0 && token(meme, sale.sale_decimals, sale.symbol)}
     </dd></div>;
   }
-  const holders = vault.holders > 0 || vault.rewardsMeme > 0 || vault.rewardsQuote > 0;
-  if (!holders && !vault.creator && !vault.ownerMeme && !vault.ownerQuote) return null;
+  const { holders, creator } = rewardRecipients(vault);
+  if (!holders && !creator) return null;
   return <section className={styles.creatorFees} aria-label="Pool rewards">
     <div className={styles.creatorTitle}>
       <h2><span>{holders ? <CollectIcon /> : <CreatorIcon />}</span>{holders ? "Holder rewards" : "Creator"}</h2>
@@ -40,7 +47,7 @@ export function VaultRewards({ sale, vault, pending, retry }: Readonly<{ sale: S
     <dl className={styles.feeSummary}>
       {holders && balance("In the vault", vault.rewardsMeme, vault.rewardsQuote)}
       {holders && <div><dt>Holder share after Blast fees</dt><dd>{bpsPercent(vault.holders)}</dd></div>}
-      {(vault.creator > 0 || vault.ownerMeme > 0 || vault.ownerQuote > 0) && balance(vault.creator ? "Creator available" : "Creator balance", vault.ownerMeme, vault.ownerQuote)}
+      {creator && balance(vault.creator ? "Creator available" : "Creator balance", vault.ownerMeme, vault.ownerQuote)}
     </dl>
   </section>;
 }

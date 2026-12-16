@@ -224,7 +224,7 @@ test("presale rewards distinguish holder reserves from a residual creator balanc
 });
 
 test("recent traders rank only fully priced volume from both directions", async () => {
-  const { rankPoolTraders } = await import("#web/components/blast-ui/blocks/coin/PoolTraders.tsx");
+  const { rankPoolTraders } = await import("#web/components/blast-ui/blocks/coin/pool-traders.ts");
   const side = (usd: string, usd_complete = true) => ({
     count: 1, tokens: null, latest_ms: 10,
     amounts: [{ quote_type: SUI_COIN_TYPE, quote_symbol: "SUI", quote_decimals: 9, atoms: "1", usd, usd_complete }],

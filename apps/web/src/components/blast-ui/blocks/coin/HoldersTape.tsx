@@ -97,6 +97,11 @@ function columnsAttribute({ entry, profit }: TapeColumns): string {
   return entry ? (profit ? "figures" : "entry") : (profit ? "profit" : "plain");
 }
 
+function entryLabel(row: HolderRow) {
+  if (row.averageEntry && !row.concentrated) return "Avg entry " + row.averageEntry + " MC";
+  return row.share && row.share + " of supply";
+}
+
 function HolderRowView({ symbol, row, tags, columns, hidden, observe, balance, decimals, thesis, open, toggle }: Readonly<{
   symbol?: string; balance: string; decimals?: number; observe?: (node: HTMLElement | null) => void; hidden: boolean;
   row: HolderRow; tags?: ReadonlyMap<HolderTag, number>; columns: TapeColumns; thesis?: HolderThesis; open: boolean; toggle: () => void;
@@ -114,7 +119,7 @@ function HolderRowView({ symbol, row, tags, columns, hidden, observe, balance, d
     <td className={clsx(styles.cWho, styles.who)} data-tagged={tags?.size || undefined}><HolderName row={row} />
       <WalletTags tags={tags} locked={locked} />
       {!hidden && <span className={styles.entryLine} data-concentrated={row.concentrated || undefined}>
-        {row.concentrated || !row.averageEntry ? row.share && row.share + " of supply" : "Avg entry " + row.averageEntry + " MC"}
+        {entryLabel(row)}
       </span>}
     </td>
     <HolderDetails symbol={symbol} open={open} row={row} hidden={hidden} balance={balance} decimals={decimals} />

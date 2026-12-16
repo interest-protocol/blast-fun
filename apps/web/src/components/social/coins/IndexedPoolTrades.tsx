@@ -238,12 +238,12 @@ function mergeViews(head: TradeView, older: readonly ActivityRow[]): TradeView {
 
 type Window = TradeView & { before?: string | undefined };
 
-function tradeWindow(recent: TradeView, previous: Window | null): Window {
+function tradeWindow(recent: TradeView, previous: Window | null, singlePool: boolean): Window {
   // A reconnect can replace the whole live window. Resume from the new head
   // instead of attaching the stale tail across an unobserved gap.
   const overlap = previous?.rows[0] && recent.rows.some(row => row.position === previous.rows[0]!.position);
   if (!previous || !overlap || previous.rows.length >= 200) {
-    return { ...recent, before: recent.rows.length === POOL_TRADES_LOOKBACK
+    return { ...recent, before: singlePool && recent.rows.length === POOL_TRADES_LOOKBACK
       ? recent.rows.at(-1)?.position : recent.rows[0]?.position };
   }
   const quotes = new Map([...previous.quotes ?? [], ...recent.quotes ?? []]);
@@ -257,7 +257,7 @@ function useTradeHistory(trades: ReturnType<typeof useIndexedPoolTradeView>) {
   const latest = recent.rows[0];
   const last = window?.rows[0];
   if (requested && ((!window && full) || (window && latest && (!last || compareEventCursors(latest.position, last.position) > 0)))) {
-    setWindow(tradeWindow(recent, window));
+    setWindow(tradeWindow(recent, window, poolKeys.length === 1));
   }
   const before = window?.before;
   const history = useInfiniteQuery({

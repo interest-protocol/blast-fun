@@ -1224,11 +1224,22 @@ function useLegacyCoinActivity(coinType: string, poolKey: VenuePoolKey, poolKeys
   return { live, discovery, trades, cue };
 }
 
+function LegacyOverview({ homeMarket, major }: Readonly<{ homeMarket: ReturnType<typeof useHomeCoinMarket>; major: boolean }>) {
+  const phone = usePhoneLayout();
+  const facts = marketFacts(homeMarket, homeMarket.holders ?? null, { exists: true, dayVolumeUsd: null },
+    major ? null : homeMarket.fdvUsd ?? null, phone)
+    .map(fact => fact.label === "FDV" && fact.value == null ? { ...fact, value: homeMarket.fdvPending } : fact)
+    .filter(fact => fact.value != null);
+  return <>
+    <MarketOverview facts={facts} timing={homeMarket} />
+    {homeMarket.pressure && <PressureBar pressure={homeMarket.pressure} />}
+  </>;
+}
+
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean;
 }>) {
-  const phone = usePhoneLayout();
   const graduated = legacy && !major;
   const venue = major ? undefined : poolKey.split(":")[0];
   const quoteKey = quote.coinType === SUI_COIN_TYPE ? "sui" : quote.coinType === USDC_COIN_TYPE ? "usdc" : quote.coinType;
@@ -1260,13 +1271,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 chart={<SectionBoundary subject="chart">
                   <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>
                 </SectionBoundary>}
-                overview={<>
-                  <MarketOverview facts={marketFacts(homeMarket, homeMarket.holders ?? null, { exists: true, dayVolumeUsd: null },
-                    major ? null : homeMarket.fdvUsd ?? null, phone)
-                    .map(fact => fact.label === "FDV" && fact.value == null ? { ...fact, value: homeMarket.fdvPending } : fact)
-                    .filter(fact => fact.value != null)} timing={homeMarket} />
-                  {homeMarket.pressure && <PressureBar pressure={homeMarket.pressure} />}
-                </>}
+                overview={<LegacyOverview homeMarket={homeMarket} major={major} />}
                 activity={<CoinTradingActivity key={coinType} {...poolActivity(coinType, symbol)}
                   trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} />} />}
               />
