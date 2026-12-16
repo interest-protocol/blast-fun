@@ -175,7 +175,8 @@ test("the newest visible candle keeps its only matching trade while clipped and 
   const trade = { side: "buy" as const, label: "buy", count: 1, value: 42, marks: [{ value: 42, timestampMs: 120001 }] };
   const draw = (x: number) => traderMarks([trade], "1m", new Map([[60000, 50], [120000, x]]), v => v, 160, 320);
   assert.deepEqual(draw(310).map(({ x, y }) => [x, y]), [[310, 42]]);
-  assert.deepEqual(draw(319), []);
+  assert.equal(draw(319).length, 1);
+  assert.deepEqual(draw(321), []);
   const shared = traderMarks([trade, { ...trade, group: "Smart" }], "1m", new Map([[120000, 180]]), v => v, 160, 320);
   assert.deepEqual(shared.map(mark => [mark.smart, mark.large]), [[true, true]]);
   assert.deepEqual(traderMarks([trade], "1m", new Map([[60000, 50]]), v => v, 160, 320), []);
@@ -231,8 +232,8 @@ test("phone touch targets can stagger a missing group without moving it to anoth
 test("phone signals keep both sides of one group and the full tap area at either edge", () => {
   const trade = { side: "buy" as const, label: "buy", group: "Smart" as const, count: 1, value: 42, marks: [{ value: 42, timestampMs: 120001 }] };
   const levels = [trade, { ...trade, side: "sell" as const, marks: [{ value: 42, timestampMs: 180001 }] }];
-  for (const x of [8, 310]) {
-    const nearby = x === 8 ? 38 : 280;
+  for (const x of [0, 8, 310, 319]) {
+    const nearby = x < 22 ? 38 : 280;
     const bars = [x, nearby].map(pos => ({ x: pos, high: 70, low: 72 }));
     const raw = traderMarks(levels, "1m", new Map([[120000, x], [180000, nearby]]), () => 70, 220, 320);
     const pins = positionSignals(raw, bars, 32, 220, 320, true);
@@ -241,6 +242,19 @@ test("phone signals keep both sides of one group and the full tap area at either
     assert.ok(Math.abs(pins[0].y - pins[1].y) >= 44);
     assert.equal(pins.find(pin => pin.side === "buy")?.anchorX, x);
   }
+});
+
+test("repeated buys cannot exhaust the pin budget before an older sell", () => {
+  const bars = Array.from({ length: 28 }, (_, i) => ({ x: 24 + i * 36, high: 100, low: 105 }));
+  const levels = bars.map((_, i) => ({
+    side: i ? "buy" as const : "sell" as const, label: "trade", group: "Smart" as const,
+    count: 1, value: 42, marks: [{ value: 42, timestampMs: (i + 1) * 60000 }],
+  }));
+  const positions = new Map(bars.map((bar, i) => [(i + 1) * 60000, bar.x]));
+  const raw = traderMarks(levels, "1m", positions, () => 100, 220, 1024);
+  const pins = positionSignals(raw, bars, 32, 220, 1024);
+  assert.equal(pins.length, 24);
+  assert.ok(pins.some(pin => pin.side === "sell" && pin.x === 24));
 });
 
 test("six nearby prices keep distinct labels inside the mobile plot", () => {

@@ -35,7 +35,7 @@ function Signal({ mark, onInspect }: Readonly<{ mark: SignalMark; onInspect?: ()
       {groups.length === 1 && fills.length > 1 && <span aria-hidden="true">+</span>}
     </KitPopoverTrigger>
     <KitPopoverNote label={title}>
-      <div className={styles.inspector}>
+      <div className={styles.inspector} role="region" aria-label="Trades on this candle" tabIndex={0}>
         {groups.map(name => <Breakdown key={name} fills={fills.filter(fill => fill.group === name)} />)}
       </div>
     </KitPopoverNote>

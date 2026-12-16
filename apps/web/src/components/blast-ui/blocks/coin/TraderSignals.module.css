@@ -32,6 +32,7 @@
   overscroll-behavior: contain;
   font-variant-numeric: tabular-nums;
 }
+.inspector:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
 .inspector section + section { margin-block-start: .75rem; }
 .inspector strong { display: flex; align-items: center; gap: .5rem; }
 .inspector time { display: block; color: var(--ink-2); padding-block-start: .25rem; }

@@ -15,7 +15,7 @@ export function traderMarks(levels: readonly TradeLevel[], interval: CandleInter
       const bucket = candleBucketStart(interval, fill.timestampMs);
       const x = positions.get(bucket);
       const y = pixel(fill.value);
-      if (x === undefined || x <= 6 || x >= width - 8 || y < 36 || y > bottom - 6) continue;
+      if (x === undefined || x < 0 || x > width || y < 36 || y > bottom - 6) continue;
       const key = [bucket, level.side].join(":");
       const mark: SignalMark = marks.get(key) ?? { x, y, bucket, fills: [], side: level.side, smart: false, top: false };
       addSignal(mark, level, fill);
@@ -93,8 +93,8 @@ export function positionSignals(marks: SignalMark[], bars: readonly Wick[], top:
     }
   }
   const limit = width < 460 ? 14 : 24;
-  const placed = spacedMarks(candidates, limit);
-  reserveMissingSides(placed, candidates, edges, top + hit / 2, bottom - hit / 2, limit);
+  const placed = spacedMarks(candidates, limit, (selected, active) =>
+    reserveMissingSides(selected, active, edges, top + hit / 2, bottom - hit / 2, limit));
   if (!marks.some(mark => mark.dim || mark.focused)) balanceGroups(placed);
   return placed;
 }
@@ -104,10 +104,12 @@ export function positionSignals(marks: SignalMark[], bars: readonly Wick[], top:
 function reserveMissingSides(placed: SignalMark[], candidates: SignalMark[], bars: Map<number, Wick>, min: number, max: number, limit: number) {
   const identity = (fill: Fill) => fill.group + fill.side;
   const shown = new Set(placed.flatMap(mark => mark.fills.map(identity)));
-  for (const mark of candidates.sort((a, b) => b.bucket - a.bucket)) {
+  for (const mark of candidates) {
     if (placed.length >= limit) break;
-    if (mark.dim || mark.fills.every(fill => shown.has(identity(fill)))) continue;
-    const pin = staggeredPin(mark, bars.get(mark.anchorX ?? mark.x)!, placed, min, max);
+    if (mark.fills.every(fill => shown.has(identity(fill)))) continue;
+    const pin = placed.some(other => overlaps(mark, other))
+      ? staggeredPin(mark, bars.get(mark.anchorX ?? mark.x)!, placed, min, max)
+      : mark;
     if (!pin) continue;
     placed.push(pin);
     for (const fill of pin.fills) shown.add(identity(fill));
@@ -172,12 +174,14 @@ function groupRepresentatives<T extends Mark>(active: T[], limit: number) {
   return best;
 }
 
-export function spacedMarks<T extends Mark>(marks: T[], limit: number) {
+export function spacedMarks<T extends Mark>(marks: T[], limit: number, reserve?: (placed: T[], active: T[]) => void) {
   const recent = marks.slice().sort((a, b) => Number(!!a.dim) - Number(!!b.dim) || b.x - a.x);
   // Hovering a group with no visible fills dims everything. Keep the same placements.
   const focused = recent.filter(mark => !mark.dim);
   const active = focused.length ? focused : recent;
   const result = groupRepresentatives(active, limit);
+  // Reserve scarce directions before recent repeats consume the display limit.
+  reserve?.(result, active);
   const fits = (mark: Mark) => !result.some(other => overlaps(mark, other));
   for (const mark of recent) {
     if (result.length >= limit) break;
