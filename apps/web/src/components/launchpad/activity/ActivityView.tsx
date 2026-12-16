@@ -15,7 +15,7 @@ import { WalletAddress } from "./WalletAddress";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
 import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
-import { recordedTradeUsd } from "../chart/last-trade-usd";
+import { executionUsd, recordedTradeUsd } from "../chart/last-trade-usd";
 import { TradeListRequested } from "./trade-list-requested";
 import { usePublishWalletSellReturns } from "./wallet-trades";
 import { useTraderProfiles } from "./trader-profiles";
@@ -611,8 +611,7 @@ function tradeSide(row: ActivityRow) {
 
 function executionFigures(row: ActivityRow, units: ActivityUnits, supply: MarketCapSupply | null | undefined) {
   const paid = exactAtoms(row.amounts.quote, units.quoteDecimals);
-  const quote = dustQuoteUsd(units.quoteType, null) === "1" ? paid : null;
-  const usd = recordedTradeUsd(row.volumeUsd) ?? (quote?.n ? exactText(quote) : null);
+  const usd = executionUsd(row.volumeUsd, units.quoteType, paid);
   const amount = exactAtoms(row.amounts.meme, units.memeDecimals);
   // Same circulating supply as the chart. The feed has the fill, not a historical supply snapshot.
   const circulating = supply && exactAtoms(supply.atoms, supply.decimals);

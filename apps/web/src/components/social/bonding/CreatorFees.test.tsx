@@ -236,3 +236,26 @@ test("recent traders rank only fully priced volume from both directions", async 
     { ...trade, key: "c", buys: side("100", false) }]);
   assert.deepEqual(rows.map(row => [row.key, row.count]), [["b", 2], ["a", 1]]);
 });
+
+test("listed wallets combine priced buys and sells, ignoring unidentified and unpriced swaps", async () => {
+  const { rankPoolSwaps } = await import("#web/components/blast-ui/blocks/coin/pool-traders.ts");
+  const swap = { actor: capOwner, kind: "venue_buy", usd: "7.5" };
+  assert.deepEqual(rankPoolSwaps([]), []);
+  assert.deepEqual(rankPoolSwaps([{ ...swap, usd: null }]), []);
+  const unpriced = { ...swap, kind: "venue_sell", usd: null };
+  assert.deepEqual(rankPoolSwaps([swap, unpriced]), []);
+  assert.deepEqual(rankPoolSwaps([unpriced, swap]), []);
+  const rows = rankPoolSwaps([swap, { ...swap, kind: "venue_sell", usd: "2.6" },
+    { ...swap, actor: "0x" + "1".repeat(64), usd: "10" }, { ...swap, actor: null }, { ...swap, actor: launchId, usd: "0" }]);
+  assert.deepEqual(rows.map(row => [row.count, row.bought.n, row.sold.n, row.total.n, row.total.scale]),
+    [[2, 75n, 26n, 101n, 1], [1, 10n, 0n, 10n, 0]]);
+});
+
+test("listed trader volume uses the swap's own quote and only falls back to USDC at par", async () => {
+  const { executionUsd } = await import("#web/components/launchpad/chart/last-trade-usd.ts");
+  const { CREATE_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
+  const paid = { n: 314n, scale: 2 };
+  assert.equal(executionUsd("2.89", CREATE_QUOTE_TYPE, paid), "2.89");
+  assert.equal(executionUsd(undefined, CREATE_QUOTE_TYPE, paid), "3.14");
+  assert.equal(executionUsd(undefined, SUI_COIN_TYPE, paid), null);
+});

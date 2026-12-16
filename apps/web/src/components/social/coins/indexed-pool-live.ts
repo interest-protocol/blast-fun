@@ -23,6 +23,16 @@ export function poolWindowChange(known: readonly string[], recent: readonly stri
 /** One pool's newest swaps and the checkpoint the read answered at (null when it did not say). */
 export type PoolTradesRead = Readonly<{ next?: string | null; stale: boolean; rows: readonly ActivityRow[]; checkpoint: number | null }>;
 
+/** Alternates are filtered after the venue limit. An older row from a quieter
+ * venue may have unseen swaps ahead of it in another pool. */
+export function commonPoolCursor(reads: readonly (Pick<PoolTradesRead, "next"> | undefined)[]) {
+  return reads.flatMap(read => read?.next ? [read.next] : []).sort((a, b) => compareEventCursors(b, a))[0];
+}
+
+export function throughPoolCursor<T extends { position: string }>(rows: readonly T[], cursor: string | undefined) {
+  return cursor ? rows.filter(row => compareEventCursors(row.position, cursor) >= 0) : rows;
+}
+
 export const poolTradesKey = (poolKey: string) => ["indexed-pool-trades", poolKey] as const;
 
 /** `read`, unless the pool already shows a newer one: a slow poll never replaces a read pinned to a later fence. */
