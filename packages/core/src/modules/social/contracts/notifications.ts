@@ -19,6 +19,10 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   fetched ID in `{ through }`. Older clients with an empty body mark all read.
  *   Both answer `notification-unread-response`; repeating either is harmless.
  *
+ * Passing curves=1 on page, unread and mark-read requests includes Blast
+ * curve trades (follow), 90% bonding (fill) and completed bonds (graduated).
+ * Without it the legacy response and read watermark remain unchanged.
+ *
  * Kinds and the switch (`social_notification_preferences`, 0059) that turns
  * each source off:
  *
@@ -41,6 +45,7 @@ export const NOTIFICATION_KINDS = [
   "soon",
   "unlock",
   "call_up",
+  "graduated",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -144,6 +149,23 @@ export const socialNotificationPageSchema = z
                 .optional(),
             }),
           ]),
+          /**
+           * The coin the notification is about, on its bonding curve or past
+           * it: `coin_key` addresses its page (`/coin/<coin_key>`). Absent on
+           * a row written before V2, which carries `presale` instead.
+           */
+          coin: z
+            .xor([
+              z.null(),
+              z.strictObject({
+                coin_key: z.string().regex(SUI_OBJECT_ID_PATTERN),
+                name: z.string(),
+                symbol: z.string(),
+                icon_url: z.string(),
+                coin_type: z.string().min(1).optional(),
+              }),
+            ])
+            .optional(),
           actor: z.xor([
             z.null(),
             z.strictObject({

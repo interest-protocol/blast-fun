@@ -21,6 +21,11 @@ export type NotificationRow = Readonly<{
   id: string;
   kind: NotificationKind | "referral_paid";
   presale_id: string | null;
+  launch_id?: string | null;
+  coin_type?: string | null;
+  coin_name?: string | null;
+  coin_symbol?: string | null;
+  coin_icon_url?: string | null;
   occurred_at_ms: string | number;
   data: Readonly<Record<string, unknown>>;
   read: boolean;
@@ -150,6 +155,11 @@ function fillLines(row: NotificationRow, name: string, youHave: string | null): 
 function followLines(row: NotificationRow, name: string, nowMs: number): NotificationLines {
   const usd = typeof row.data.usd === "string" && row.data.usd !== "" ? Number(row.data.usd) : null;
   const who = first(row.display_name, row.callsign);
+  if (row.launch_id) {
+    const verb = row.data.side === "sell" ? "sold" : "bought";
+    const amount = usd !== null && Number.isFinite(usd) && usd > 0 ? `${bxUsd(usd)} of ` : "";
+    return { title: `${who} ${verb} ${amount}${name}`, sub: row.why ? `“${row.why}”` : "" };
+  }
   // Dollars at the commit's own time, shared with the tape and ticker's grammar (R3-05).
   const title = usd !== null && Number.isFinite(usd) ? `${who} blasted ${bxUsd(usd)} into ${name}` : `${who} blasted into ${name}`;
   return { title, sub: row.why ? `“${row.why}”` : saleStatus(row, nowMs) };
@@ -205,11 +215,17 @@ function callUpLines(row: NotificationRow, name: string, nowMs: number): Notific
 }
 
 function lines(row: NotificationRow, nowMs: number): NotificationLines {
-  const name = row.sale_name ?? "A presale";
+  const name = row.launch_id ? row.coin_name || row.coin_symbol || "A coin" : row.sale_name ?? "A presale";
   const mine = saleAmount(row, row.data.c);
   const youHave = mine !== null ? `You have ${mine} in` : null;
   switch (row.kind) {
-    case "fill": return fillLines(row, name, youHave);
+    case "graduated": {
+      const venue = typeof row.data.venue === "string" ? venueOf(row.data.venue) : null;
+      return { title: `${name} bonded`, sub: venue ? `Now trading on ${venue}` : "" };
+    }
+    case "fill": return row.launch_id
+      ? { title: `${name} reached ${row.data.progress}% of its bonding target`, sub: "" }
+      : fillLines(row, name, youHave);
     case "follow": return followLines(row, name, nowMs);
     case "claim":
       if (row.data.refund === true) {
@@ -243,7 +259,11 @@ export function renderNotification(row: NotificationRow, nowMs: number): SocialN
     sub,
     occurred_at_ms: Number(row.occurred_at_ms),
     read: row.read,
-    href: row.kind === "referral_paid" ? "/invites" : `/presale/${row.presale_id}`,
+    ...(row.launch_id && { coin: {
+      coin_key: row.launch_id, coin_type: row.coin_type ?? undefined, name: row.coin_name || row.coin_symbol || "A coin",
+      symbol: row.coin_symbol ?? "", icon_url: row.coin_icon_url ?? "",
+    } }),
+    href: row.launch_id ? `/coin/${row.launch_id}` : row.kind === "referral_paid" ? "/invites" : `/presale/${row.presale_id}`,
     presale,
     actor,
   };

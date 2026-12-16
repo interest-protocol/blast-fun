@@ -1,0 +1,1 @@
+ALTER TABLE social_notification_reads DROP COLUMN curve_read_through;
