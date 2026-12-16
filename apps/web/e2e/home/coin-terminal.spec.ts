@@ -39,6 +39,8 @@ for (const frame of ["phone", "desktop"] as const) {
     const box = (await dialog.boundingBox())!;
     assert.ok(box.y >= 0 && box.y + box.height <= viewport.height + 1);
     if (frame === "desktop") assert.ok(Math.abs(box.y + box.height / 2 - viewport.height / 2) <= 1);
+    assert.equal(await dialog.getByRole("button", { name: /^Disclosure/ }).count(), 0);
+    assert.equal(await dialog.getByRole("checkbox", { name: /Share the wallet/ }).count(), 0);
     const body = page.locator("textarea:visible").first();
     assert.ok((await body.boundingBox())!.width <= box.width - 24);
     const text = "Watching liquidity and returning buyers after graduation.";
@@ -51,27 +53,19 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.equal(await link.getAttribute("aria-invalid"), "true");
     await button(/Add evidence link/).click();
     await button(/Add evidence link/).click();
-    await button(/^Disclosure/).click();
     await button(/^Post thesis$/).click();
     assert.ok(await link.evaluate(input => input === document.activeElement), "return to the invalid URL");
-    await button(/^Disclosure/).click();
     await button(/Remove link 3/).click();
     await button(/Remove link 2/).click();
     await link.fill("https://example.org/research");
     assert.notEqual(await link.getAttribute("aria-invalid"), "true");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     await page.getByText("Source 1 · example.org", { exact: true }).waitFor();
-    await button(/^Disclosure/).click();
-    const consent = page.getByRole("checkbox", { name: /Share the wallet/ });
-    assert.equal(await consent.isChecked(), false);
-    await consent.click();
-    await page.getByText("Wallet public", { exact: true }).waitFor();
-    await consent.click();
     const post = button(/^Post thesis$/);
     const footer = (await post.boundingBox())!;
     const expanded = (await dialog.boundingBox())!;
     assert.ok(footer.y >= expanded.y && footer.y + footer.height <= expanded.y + expanded.height,
-      "the actions stay in the dialog while evidence and disclosure are expanded");
+      "the actions stay in the dialog with an evidence link");
     await post.click({ trial: true });
     await button(/Remove link 1/).click();
     assert.equal(await link.count(), 0);

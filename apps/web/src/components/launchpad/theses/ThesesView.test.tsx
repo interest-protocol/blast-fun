@@ -104,8 +104,7 @@ test("the composer labels every field with its limit and uses only the active si
   assert.equal(html.match(/role="radio"/g)?.length, 3);
   assert.match(words, /Thesis 0 \/ 1,000/);
   assert.match(words, /Add evidence link \(0\/3\)/);
-  assert.match(words, /Disclosure \(optional\) 0 \/ 280/);
-  assert.match(words, /Share the wallet I post with and whether it held this coin when Blast checked\./);
+  assert.doesNotMatch(words, /Disclosure|Share the wallet|Wallet public/i);
   assert.match(words, /Post thesis/);
   assert.match(words, /Requires a free wallet signature/);
   assert.doesNotMatch(text(form({ signer: "privy", creator: false })), /Post with|Creator update|free wallet/);

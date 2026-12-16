@@ -20,7 +20,6 @@ const PROVENANCE = {
   source: "replica", network: "mainnet", deployment: "5".repeat(64), checkpoint: 326_274_009, timestampMs: 1, observedAt: 1_790_000_000_000, lagMs: 400,
 } as const;
 const [UPDATE, DUPLICATE, REVISED] = FIXTURE_ALPHA_THESES.theses;
-const WALLET = `0x${"a3".repeat(32)}`;
 
 function served(items: readonly PublicPost[], nextCursor: string | null = null) {
   return { launchId: FIXTURE_LAUNCH_ALPHA, theses: { state: "available", data: { items, nextCursor }, provenance: PROVENANCE } } as const;
@@ -85,31 +84,27 @@ test("a draft becomes the exact write input, or says what to fix before anything
     stance: "bullish",
     body: "  Graduation looks near.\r\nThe creator answers.  ",
     links: "https://example.com/a\n\nhttps://example.com/a https://example.org/b",
-    disclosureText: "Small holder.",
-    discloseWallet: true,
   };
-  assert.deepEqual(draftInput(draft, FIXTURE_LAUNCH_ALPHA, WALLET), {
+  assert.deepEqual(draftInput(draft, FIXTURE_LAUNCH_ALPHA), {
     input: {
       launchId: FIXTURE_LAUNCH_ALPHA,
       kind: "community_thesis",
       stance: "bullish",
       body: "Graduation looks near.\nThe creator answers.",
       evidenceLinks: ["https://example.com/a", "https://example.org/b"],
-      disclosure: { text: "Small holder.", walletAddress: WALLET },
+      disclosure: { text: null, walletAddress: null },
       revisionOf: null,
     },
   });
-  assert.deepEqual(draftInput({ ...draft, discloseWallet: false, disclosureText: " " }, FIXTURE_LAUNCH_ALPHA, WALLET).input?.disclosure, { text: null, walletAddress: null });
-  assert.equal(draftInput({ ...draft, kind: "creator_update", stance: null }, FIXTURE_LAUNCH_ALPHA, null).input?.stance, null);
+  assert.equal(draftInput({ ...draft, kind: "creator_update", stance: null }, FIXTURE_LAUNCH_ALPHA).input?.stance, null);
 
-  const problems = (change: Partial<ComposerDraft>) => draftInput({ ...draft, ...change }, FIXTURE_LAUNCH_ALPHA, WALLET).problems;
+  const problems = (change: Partial<ComposerDraft>) => draftInput({ ...draft, ...change }, FIXTURE_LAUNCH_ALPHA).problems;
   assert.deepEqual(problems({ body: "   " }), ["Write the thesis: 1 to 1,000 characters."]);
   assert.deepEqual(problems({ body: "x".repeat(1_001) }), ["Write the thesis: 1 to 1,000 characters."]);
   assert.deepEqual(problems({ body: "safe \u202E txet" }), ["The thesis holds a control or direction-override character; remove it."]);
   assert.deepEqual(problems({ stance: null }), ["Choose a stance: Bullish, Bearish or Neutral."]);
   assert.deepEqual(problems({ links: "http://example.com/a" }), ["Evidence links must be https links without a password, at most 3."]);
   assert.deepEqual(problems({ links: "https://a.example/ https://b.example/ https://c.example/ https://d.example/" }), ["Evidence links must be https links without a password, at most 3."]);
-  assert.deepEqual(problems({ disclosureText: "y".repeat(281) }), ["Keep the disclosure to 280 characters."]);
 });
 
 test("after posting, the author learns what was stored: the kind kept and the holding observed", () => {

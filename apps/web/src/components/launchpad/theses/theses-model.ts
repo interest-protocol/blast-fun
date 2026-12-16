@@ -147,8 +147,6 @@ export type ComposerDraft = Readonly<{
   stance: ThesisStance | null;
   body: string;
   links: string;
-  disclosureText: string;
-  discloseWallet: boolean;
 }>;
 
 export const EMPTY_DRAFT: ComposerDraft = {
@@ -156,8 +154,6 @@ export const EMPTY_DRAFT: ComposerDraft = {
   stance: null,
   body: "",
   links: "",
-  disclosureText: "",
-  discloseWallet: false,
 };
 
 function textProblem(text: string, maximum: number, empty: string, control: string): string | null {
@@ -169,15 +165,10 @@ function textProblem(text: string, maximum: number, empty: string, control: stri
   }
 }
 
-/**
- * The draft as the write's exact input, with the posting wallet disclosed
- * when asked; or what to fix, checked by the write's own parsers and limits
- * before anything is sent. The server checks it all again.
- */
+/** Validate before requesting a signature. The composer never shares a wallet. */
 export function draftInput(
   draft: ComposerDraft,
   launchId: string,
-  walletAddress: string | null,
 ): Readonly<{ input: PostInput; problems?: undefined } | { input?: undefined; problems: string[] }> {
   const limits = SOCIAL_LIMITS;
   const problems: string[] = [];
@@ -195,16 +186,6 @@ export function draftInput(
   } catch {
     problems.push(`Evidence links must be https links without a password, at most ${limits.evidenceLinks}.`);
   }
-  const disclosureText = draft.disclosureText.trim() === "" ? null : draft.disclosureText;
-  if (disclosureText !== null) {
-    const problem = textProblem(
-      disclosureText,
-      limits.disclosureCodePoints,
-      `Keep the disclosure to ${limits.disclosureCodePoints} characters.`,
-      "The disclosure holds a control or direction-override character; remove it.",
-    );
-    if (problem) problems.push(problem);
-  }
   if (problems.length > 0) return { problems };
   return {
     input: {
@@ -213,10 +194,7 @@ export function draftInput(
       stance: draft.stance,
       body: parseInertText(draft.body, limits.bodyCodePoints),
       evidenceLinks,
-      disclosure: {
-        text: disclosureText === null ? null : parseInertText(disclosureText, limits.disclosureCodePoints),
-        walletAddress: draft.discloseWallet ? walletAddress : null,
-      },
+      disclosure: { text: null, walletAddress: null },
       revisionOf: null,
     },
   };

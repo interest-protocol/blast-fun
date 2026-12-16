@@ -13,7 +13,7 @@ const [, DUPLICATE, REVISED] = FIXTURE_ALPHA_THESES.theses;
 const PRIVY_WALLET = `0x${"42".repeat(32)}`;
 const DIRECT_WALLET = `0x${"a3".repeat(32)}`;
 
-const DRAFT: ComposerDraft = { ...EMPTY_DRAFT, stance: "neutral", body: "Graduation looks near for Alpha.", discloseWallet: true };
+const DRAFT: ComposerDraft = { ...EMPTY_DRAFT, stance: "neutral", body: "Graduation looks near for Alpha." };
 
 function signerOf(kind: SignerKind, overrides: Partial<LaunchpadSigner> = {}): LaunchpadSigner {
   return {
@@ -53,23 +53,21 @@ function publisher(outcome: PublishOutcome) {
   };
 }
 
-test("a Privy author posts with the session token, disclosing the embedded wallet only when asked", async () => {
+test("a Privy author posts without sharing the embedded wallet", async () => {
   const signers = source(async (kind) => signerOf(kind));
   const { sent, publish } = publisher({ status: "published", post: DUPLICATE });
   const attempt = await postThesis({ draft: DRAFT, launchId: FIXTURE_LAUNCH_ALPHA, signer: "privy", signers, publish });
   assert.deepEqual(attempt, { problems: [], published: true, result: { tone: "ok", message: "Posted as a community thesis." } });
   assert.deepEqual(signers.asked, ["privy"]);
   assert.deepEqual(sent[0].credential, { kind: "privy", accessToken: "privy-token" });
-  assert.deepEqual((sent[0].input as { disclosure: unknown }).disclosure, { text: null, walletAddress: PRIVY_WALLET });
-
-  await postThesis({ draft: { ...DRAFT, discloseWallet: false }, launchId: FIXTURE_LAUNCH_ALPHA, signer: "privy", signers, publish });
-  assert.deepEqual((sent[1].input as { disclosure: unknown }).disclosure, { text: null, walletAddress: null });
+  assert.deepEqual((sent[0].input as { disclosure: unknown }).disclosure, { text: null, walletAddress: null });
 });
 
 test("a wallet author proves the wallet it posts with, and is told when a creator kind was not kept", async () => {
   const signers = source(async (kind) => signerOf(kind));
   const { sent, publish } = publisher({ status: "published", post: REVISED });
   const attempt = await postThesis({ draft: { ...DRAFT, kind: "creator_thesis" }, launchId: FIXTURE_LAUNCH_ALPHA, signer: "wallet", signers, publish });
+  assert.deepEqual((sent[0].input as { disclosure: unknown }).disclosure, { text: null, walletAddress: null });
   assert.equal(sent[0].credential.kind, "wallet");
   assert.equal((sent[0].credential as { address: string }).address, DIRECT_WALLET);
   assert.equal(await (sent[0].credential as { signPersonalMessage(message: Uint8Array): Promise<string> }).signPersonalMessage(new Uint8Array()), "signature");

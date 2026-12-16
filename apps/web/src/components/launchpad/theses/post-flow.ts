@@ -25,8 +25,7 @@ function problem(message: string, code?: string, tone: "problem" | "cancelled" =
  * One post from the composer: the draft is checked first, so a draft with
  * problems asks nothing of any signer. Then the chosen signer connects
  * (Privy signs in, a wallet connects) and the post goes out under that
- * identity: a Privy session's token, or a Wallet Proof the wallet signs. A
- * disclosed wallet is always the one that posts.
+ * identity: a Privy session's token, or a Wallet Proof the wallet signs.
  */
 export async function postThesis({
   draft,
@@ -46,14 +45,13 @@ export async function postThesis({
   idempotencyKey?: string;
   publish?: typeof publishThesis;
 }>): Promise<PostAttempt> {
-  const checked = draftInput(draft, launchId, null);
+  const checked = draftInput(draft, launchId);
   if (checked.problems) return { problems: checked.problems, published: false, result: null };
 
   let credential: PostCredential;
-  let address: string;
   try {
     const signer = await signers.connect(kind);
-    address = signer.address;
+    const address = signer.address;
     const matches = () => currentSigner(signer, kind, active);
     const changed = "Your active wallet changed. Nothing was posted.";
     if (!matches()) return problem(changed);
@@ -70,9 +68,7 @@ export async function postThesis({
     return signInFailure(error);
   }
 
-  const { input } = draftInput(draft, launchId, address);
-  if (!input) return problem(`The post could not be prepared. ${NOTHING}`, "invalid_request");
-  const outcome = await publish({ input, credential, idempotencyKey });
+  const outcome = await publish({ input: checked.input, credential, idempotencyKey });
   if (outcome.status !== "published") return problem(outcome.message, undefined, outcome.status === "cancelled" ? "cancelled" : "problem");
   return { problems: [], published: true, result: { tone: "ok", message: publishedNote(draft.kind, outcome.post) } };
 }
