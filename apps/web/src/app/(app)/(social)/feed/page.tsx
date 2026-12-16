@@ -28,6 +28,10 @@ const requestNow = cache((): number => Date.now());
 let servedHome = false;
 const isColdHome = cache(() => !servedHome);
 
+function markHomeServed() {
+  servedHome = true;
+}
+
 /**
  * With the social feed enabled, `/` rewrites here. The shared frame can stream
  * while the server reads the saved tab and its first rows. Launches receives
@@ -40,7 +44,7 @@ export default async function SocialHomePage({ searchParams }: Readonly<{ search
   const params = await searchParams;
   const board = <HomeBoard params={params} />;
   if (params?.nojs === "1" || !isColdHome()) return board;
-  after(() => { servedHome = true; });
+  after(markHomeServed);
 
   // A streamed boundary needs React's reveal script. Only browsers without
   // scripting follow this same-origin reload to a complete, unstreamed board.
