@@ -862,7 +862,7 @@
     overflow: hidden;
   }
   .holderGrid.tapeRow {
-    grid-template-columns: 2.25rem minmax(0, 1fr) minmax(4rem, auto) 2.75rem;
+    grid-template-columns: 2.75rem minmax(0, 1fr) minmax(4rem, auto) 2.75rem;
     grid-template-rows: 2.75rem minmax(2.75rem, auto);
     gap: 0 .25rem;
     padding: 0;
@@ -874,7 +874,7 @@
   .holderGrid .cRank { grid-area: 1 / 1 / 3; justify-self: center; }
   .holderGrid:not([data-has-thesis]) .rank button, .holderGrid .exactBalance { display: none; }
   .holderGrid:not([data-has-thesis]) .rank > span { display: block; }
-  .holderGrid .rank button { inline-size: 2.25rem; padding: 0; }
+  .holderGrid .rank button { inline-size: 2.75rem; padding: 0; }
   .holderGrid .cWho { grid-area: 1 / 2; }
   .holderGrid .who button:not(.holderCopy) { color: var(--ink); font-weight: 600; }
   .holderGrid .who button:not(.holderCopy):not(:active) { background: transparent; }
@@ -901,7 +901,7 @@
   .holderGrid .walletMark { display: none; }
 }
 @container coin-activity (width < 21rem) {
-  .holderGrid.tapeRow { grid-template-columns: 2rem minmax(0, 1fr) minmax(3.5rem, auto) 2.75rem; font-size: .875rem; }
+  .holderGrid.tapeRow { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(3.5rem, auto) 2.75rem; font-size: .875rem; }
   .holderGrid .who { --address-start-display: none; }
 }
 /* The tape's pending bars: one line tall, so a row measures the same before and after its figures land. */

@@ -238,10 +238,10 @@ async function resolveScreen(params: Params, searchParams: SearchParams | undefi
   if (read.kind === "not-found") notFound();
   const requestHeaders = await headers();
   const screen = renderLaunchCoin((await params).coinKey, resolved.launchId, read.page, transfer, searchParams, flags, requestHeaders, { started, canonicalWaitMs });
-  // An in-app transition already has a visible screen and a progress line. Committing
-  // a new boundary here would clear that screen before the terminal is ready.
-  if (pageRequestKind(requestHeaders) === "rsc") return screen;
-  return <Suspense fallback={<CoinLoading />}>{screen}</Suspense>;
+  // The document can stream its placeholder. In-app navigation waits for the terminal
+  // before committing the same boundary, so a later router.refresh preserves list state.
+  const content = pageRequestKind(requestHeaders) === "rsc" ? await screen : screen;
+  return <Suspense fallback={<CoinLoading />}>{content}</Suspense>;
 }
 
 async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string }>, { trading }: LaunchFlags, searchParams?: SearchParams) {

@@ -466,9 +466,9 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   .tradeViewport[data-market-table] .tradeRow:not(:has(> a:not(.tradeAge))) {
     grid-template-columns: 2.75rem minmax(0, 1fr) 0 minmax(4rem, max-content) 1.25rem 0;
   }
-  .tradeWallet { grid-area: 1 / 2; align-self: center; }
-  .tradeWallet .traderCopy { font-size: .9375rem; }
-  .tradeAge { grid-area: 2 / 2; padding: 0 0 .75rem .25rem; justify-self: start; justify-content: start; align-items: center; min-block-size: 2.75rem; }
+  .tradeWallet { grid-area: 1 / 2; align-self: center; grid-template-columns: minmax(0, 1fr) auto; }
+  .tradeWallet .traderCopy { font-size: .9375rem; margin-inline: 0; justify-self: stretch; justify-content: flex-end; }
+  .tradeAge { grid-area: 2 / 2; padding: 0 0 .75rem .5rem; justify-self: start; justify-content: start; align-items: center; min-block-size: 2.75rem; }
   .tradeSummary b[data-side] { align-self: center; font-size: .875rem; line-height: 1.25rem; }
   .tradeSummary .tradeValue { padding-block-start: .375rem; font-size: .875rem; line-height: 1.25rem; }
   .tradeWallet[data-wallet-only] .traderCopy > span:last-child > span {
@@ -479,7 +479,8 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   .tradeWallet { --address-start-display: none; }
 }
 @container coin-activity (width < 21rem) {
-  .tradeIdentity .traderFace, .tradeIdentity .defaultAvatar { display: none; }
-  .tradeWallet, .tradeAge { grid-column: 1 / 3; }
+  .tradeIdentity .traderFace { display: inline-flex; }
+  .tradeIdentity .defaultAvatar { display: grid; }
   .tradeWallet .traderCopy { font-size: .875rem; }
+  .tradeSummary .tradeValue { max-inline-size: 6rem; }
 }
