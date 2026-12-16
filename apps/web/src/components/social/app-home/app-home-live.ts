@@ -1,6 +1,6 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 
-import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, compareBondingProgress, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, compareBondingProgress, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_NEW_SPAN_MS, HOME_TRENDING_WINDOWS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import {
@@ -636,11 +636,15 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
   } as AppHomeCoin;
 }
 
+// A lane can update progress without supplying a new price. Keep that time local to the board.
+type BoardRow = AppHomeCoin & { readonly progressAtMs?: number };
+const progressTime = (row: BoardRow) => row.progressAtMs ?? row.price_as_of_ms ?? 0;
+
 /**
  * A read row with the lane's numbers when the lane's are newer but not streamed (`k` 0: the lanes'
  * own read, about 10 s fresh), so a row without a held pool still moves.
  */
-function fresherRow(read: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin {
+function fresherRow(read: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): BoardRow {
   const s = coin.s;
   // The lane's newest trade counts whatever its numbers' age: streamed stats name no trade time.
   const ready = coin.cl === "migration_ready" && read.curve?.lifecycle === "live"
@@ -654,6 +658,7 @@ function fresherRow(read: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): 
   if (s.k !== 0 || s.t <= (row.price_as_of_ms ?? 0)) return row;
   return {
     ...row, market_cap_usd: s.m ?? row.market_cap_usd, change_24h_bps: s.c ?? row.change_24h_bps, progress_bps: curveComplete(row.curve?.lifecycle) ? 10_000 : s.p ?? row.progress_bps,
+    ...(s.p != null && { progressAtMs: s.t }),
     // The lane carries no price: `price_usd` and its time stay the read's.
     volume_usd: s.w[window]?.[0] ?? row.volume_usd,
   };
@@ -703,53 +708,82 @@ export function laneBoard(read: Board, views: LaneViews, window: HomeWindow): Bo
 /** Select the same progress for ranking and display when a stat outlives its subscribed pool. */
 export function currentProgress(row: AppHomeCoin, stat: LiveStat | undefined, indexed = row.progress_bps): number | null {
   if (row.curve && (curveComplete(row.curve.lifecycle) || curveComplete(stat?.lifecycle))) return 10_000;
-  if (!stat || (indexed !== null && (stat.progressAtMs ?? stat.atMs) < (row.price_as_of_ms ?? 0))) return indexed;
+  if (!stat || (indexed !== null && (stat.progressAtMs ?? stat.atMs) < progressTime(row))) return indexed;
   return stat.progressBps ?? indexed;
 }
 
-/** Apply live lifecycle and fill to the read's independent lanes. */
-export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: LiveStats, nowMs = 0): Board {
-  const keyOf = (coin: AppHomeCoin) => statKey(coin.coin_type);
-  const graduated = new Map(read.graduated.map((coin) => [keyOf(coin), coin]));
+const boardKey = (coin: AppHomeCoin) => statKey(coin.coin_type);
+
+/** Collapse stale copies before ranking. A confirmed migration wins even if its price is older. */
+function boardMembership(read: Board, launches: readonly AppHomeCoin[], nowMs: number) {
+  const graduated = new Map(read.graduated.map((coin) => [boardKey(coin), coin]));
   const movedIn = new Map<string, AppHomeCoin>();
   const ready = new Set<string>();
-  for (const coin of [...read.graduating, ...read.new, ...launches]) {
-    const key = keyOf(coin);
-    const indexed = readStage(coin).lifecycle;
-    const live = stats.get(key)?.lifecycle;
-    if (indexed === "migration_ready" || live === "migration_ready") ready.add(key);
-    if (!graduated.has(key) && !movedIn.has(key) && (indexed === "migrated" || live === "migrated")) {
+  const curves = new Map<string, AppHomeCoin>();
+  // Only transient launch hints expire. Indexed New rows can be any age.
+  for (const coin of launches) {
+    if ((coin.launched_ms ?? coin.opened_ms ?? nowMs) > nowMs - HOME_NEW_SPAN_MS) curves.set(boardKey(coin), coin);
+  }
+  for (const coin of [...read.new, ...read.graduating]) {
+    const key = boardKey(coin);
+    if (graduated.has(key)) continue;
+    const previous = curves.get(key);
+    if (!previous || progressTime(previous) <= progressTime(coin)) curves.set(key, coin);
+    const lifecycle = readStage(coin).lifecycle;
+    if (lifecycle === "migration_ready") ready.add(key);
+    if (lifecycle === "migrated") movedIn.set(key, closedCurve(coin, "migrated"));
+  }
+  return { graduated, movedIn, ready, curves };
+}
+
+function curvePosition(coin: AppHomeCoin, stat: LiveStat | undefined, ready: boolean) {
+  const closing = ready || stat?.lifecycle === "migration_ready";
+  const progressBps = closing ? 10_000 : currentProgress(coin, stat);
+  if (progressBps === null || (!closing && readStage(coin).lifecycle !== "live")) return null;
+  const column: AppHomeColumn = progressBps < APP_HOME_BONDING_MIN_BPS ? "new" : "graduating";
+  return { closing, progressBps, column };
+}
+
+/** Resolve each type once across HTTP, independently refreshed lanes and discovery. */
+export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: LiveStats, nowMs = 0,
+  filtered?: Partial<Record<AppHomeColumn, boolean>>): Board {
+  const { graduated, movedIn, ready, curves } = boardMembership(read, launches, nowMs);
+  const accepts = (column: AppHomeColumn, key: string) => !filtered?.[column] || read[column].some((row) => boardKey(row) === key);
+  const fresh: AppHomeCoin[] = [];
+  const bonding = [];
+  for (const [key, coin] of curves) {
+    if (graduated.has(key) || movedIn.has(key)) continue;
+    const stat = stats.get(key);
+    if (stat?.lifecycle === "migrated") {
       movedIn.set(key, closedCurve(coin, "migrated"));
+      continue;
     }
+    const position = curvePosition(coin, stat, ready.has(key));
+    if (!position) continue;
+    const { column, progressBps, closing } = position;
+    // A row moving from another column has not passed this column's server predicates.
+    if (!accepts(column, key)) continue;
+    if (column === "new") fresh.push(coin);
+    else bonding.push({ coin: closing ? closedCurve(coin, "migration_ready") : coin, coinType: coin.coin_type, progressBps });
   }
-  const filling = (coin: AppHomeCoin) => !graduated.has(keyOf(coin)) && !movedIn.has(keyOf(coin));
-
-  // Prefer the richer committed discovery row when HTTP catches up.
-  const committed = new Map([...read.graduating, ...read.new].map((coin) => [keyOf(coin), coin]));
-  const fresh = new Map<string, AppHomeCoin>();
-  for (const coin of [...launches, ...read.new]) {
-    const key = keyOf(coin);
-    const row = committed.get(key) ?? coin;
-    const born = row.launched_ms ?? row.opened_ms;
-    if (born != null && born <= nowMs - HOME_NEW_SPAN_MS) continue;
-    if (filling(row) && !ready.has(key) && readStage(row).lifecycle === "live" && row.progress_bps !== null) fresh.set(key, row);
-  }
-
-  const bonding = read.graduating.filter(filling).map((coin) => {
-    const key = keyOf(coin);
-    const closing = ready.has(key);
-    return {
-      coin: closing ? closedCurve(coin, "migration_ready") : coin, coinType: coin.coin_type,
-      progressBps: closing ? 10_000 : currentProgress(coin, stats.get(key)) ?? 0,
-    };
-  });
   return {
-    new: [...fresh.values()].sort((a, b) => (b.launched_ms ?? b.opened_ms ?? 0) - (a.launched_ms ?? a.opened_ms ?? 0))
+    new: fresh.sort((a, b) => (b.launched_ms ?? b.opened_ms ?? 0) - (a.launched_ms ?? a.opened_ms ?? 0))
       .slice(0, APP_HOME_COLUMN_ROWS),
-    graduating: bonding.filter(({ progressBps }) => progressBps > 0).sort(compareBondingProgress)
-      .slice(0, APP_HOME_COLUMN_ROWS).map(({ coin }) => coin),
+    graduating: bonding.sort(compareBondingProgress).slice(0, APP_HOME_COLUMN_ROWS).map(({ coin }) => coin),
     graduated: [...movedIn.values(), ...graduated.values()].slice(0, APP_HOME_COLUMN_ROWS),
   };
+}
+
+/** A filtered result and the live board can straddle a stage change. Never render both copies. */
+export function exclusiveLanes(lanes: Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | null>>) {
+  const newTimes = new Map(lanes.new?.map((row) => [boardKey(row), progressTime(row)]));
+  const graduated = new Set(lanes.graduated?.map(boardKey));
+  const graduating = lanes.graduating?.filter((row) =>
+    !graduated.has(boardKey(row)) && (readStage(row).lifecycle === "migration_ready" ||
+      progressTime(row) >= (newTimes.get(boardKey(row)) ?? 0))) ?? null;
+  const bonding = new Set(graduating?.map(boardKey));
+  const fresh = lanes.new?.filter((row) => !graduated.has(boardKey(row)) && !bonding.has(boardKey(row))) ?? null;
+  return { graduated: lanes.graduated, graduating, new: fresh };
 }
 
 /** A live price line from market-cap frames (supply is fixed, so its shape is the price's): one point per `TRAIL_STEP_MS`. */

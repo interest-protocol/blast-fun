@@ -4,7 +4,7 @@ import { SUI_OBJECT_ID_PATTERN } from "../../../lib/sui/ids.ts";
 import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, type CoinStatsFrame } from "../../launchpad-contract/market-stream.ts";
 import { marketCapUsd } from "../../launchpad-contract/market-cap-usd.ts";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
-import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
+import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
 import type { DiscoveryRow } from "../../launchpad-discovery/rows.ts";
 import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS } from "./create.ts";
 import { HOME_TRENDING_WINDOWS, HOME_NEW_SPAN_MS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "./home.ts";
@@ -284,7 +284,7 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
 export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): HomeLaneCoin | null {
   const q = CREATE_QUOTES.findIndex((each) => each.quote_type === row.quoteType);
   if (row.lifecycle !== "live" || !row.symbol || q < 0 || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
-  if (row.progressBps === null || row.createdAtMs <= atMs - HOME_NEW_SPAN_MS) return null;
+  if (row.progressBps === null || row.progressBps >= APP_HOME_BONDING_MIN_BPS || row.createdAtMs <= atMs - HOME_NEW_SPAN_MS) return null;
   const parsed = homeLaneCoinSchema.safeParse({
     i, coin: row.coinType, sym: truncate(row.symbol, 32), name: truncate(row.name || row.symbol, 64),
     ...(row.iconUrl && /^https:\/\/\S+$/.test(row.iconUrl) && row.iconUrl.length <= 256 ? { icon: row.iconUrl } : {}),

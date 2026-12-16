@@ -3,6 +3,11 @@ import { preloadLiveTicket } from "./live-socket-source.ts";
 
 let startup: AbortController | undefined;
 
+// Until the next publication, a crossing coin still streams on its previous topic.
+export function phoneHomeLanes(lane: "new" | "graduating" | "graduated") {
+  return lane === "graduated" ? ["graduated"] as const : ["new", "graduating"] as const;
+}
+
 export function finishHomeStart() {
   startup?.abort();
   startup = undefined;
@@ -36,7 +41,7 @@ export function startHomeMarket() {
       if (expired()) return;
       const phone = window.matchMedia(SHELL_PHONE_QUERY).matches;
       const sub = tabMarketStream()?.subscribe({
-        pools: [], expected: null, homeLanes: phone ? [lane] : ["new", "graduating", "graduated"],
+        pools: [], expected: null, homeLanes: phone ? phoneHomeLanes(lane) : ["new", "graduating", "graduated"],
         listener: { state: () => {} },
       });
       if (sub) signal.addEventListener("abort", sub.stop, { once: true });

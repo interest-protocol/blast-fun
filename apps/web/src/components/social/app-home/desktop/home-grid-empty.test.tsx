@@ -89,12 +89,12 @@ test("a remembered lane is the server's first frame: the desktop grid and the ph
 test("the settled phone list and grid show the mascot inside its swipeable lane", () => {
   const pages = [
     { key: "new", label: "New", rows: null },
-    { key: "graduating", label: "Bonding", rows: null, empty: <HomeEmpty title="Curves with bonding progress appear here" /> },
+    { key: "graduating", label: "Bonding", rows: null, empty: <HomeEmpty title="Coins at 50% or more appear here" /> },
   ];
   const props = { heading: "Launches", pages, page: 1 };
   const html = renderToStaticMarkup(<PhoneListCard {...props} view="grid" />);
   assert.match(html, mascot);
-  assert.match(html, /Curves with bonding progress appear here/);
+  assert.match(html, /Coins at 50% or more appear here/);
   assert.match(html, /class="ln-pg nosb[^"]*".*aria-label="Bonding"[^>]+role="tabpanel"><div[^>]+role="status"><picture/);
   assert.match(renderToStaticMarkup(<PhoneListCard {...props} view="list" />), mascot);
   assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} page={0} view="list" />), mascot);

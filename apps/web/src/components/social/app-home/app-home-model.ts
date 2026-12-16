@@ -126,7 +126,7 @@ export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = Object.freeze(
 
 export const LANE_EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
   new: "New launches land here live",
-  graduating: "Curves with bonding progress appear here",
+  graduating: "Coins at 50% or more appear here",
   graduated: "Graduations land here live",
 };
 

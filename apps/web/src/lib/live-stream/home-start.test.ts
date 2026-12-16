@@ -46,12 +46,12 @@ test("the first ticket starts before hydration and the mounted lane adopts a qui
   const socket = await waitFor(() => f.sockets[0], "early market socket", 2_000);
   socket.emit("hint", hello);
   const sent = socket.sets().at(-1)!;
-  assert.deepEqual(Reflect.get(sent, "home_lanes"), ["graduating"]);
-  socket.emit("set", { seq: sent.seq, ok: true, held: { pools: [], price_coins: [], presale: null, home_lanes: ["graduating"] } });
+  assert.deepEqual(Reflect.get(sent, "home_lanes"), ["new", "graduating"]);
+  socket.emit("set", { seq: sent.seq, ok: true, held: { pools: [], price_coins: [], presale: null, home_lanes: ["new", "graduating"] } });
   socket.emit("home_lane", { lane: "graduating", seq: 1, part: [0, 1], add: [], order: { "5m": [], "1h": [], "6h": [], "24h": [] } });
   const updates: [number, boolean][] = [];
   const sub = tabMarketStream()!.subscribe({
-    pools: [], expected: null, homeLanes: ["graduating"],
+    pools: [], expected: null, homeLanes: ["new", "graduating"],
     listener: { state: () => {}, homeLane: (_, view, _dated, delta) => updates.push([view.seq, delta]) },
   });
   finishHomeStart();

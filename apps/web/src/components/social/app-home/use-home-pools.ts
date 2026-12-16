@@ -13,7 +13,7 @@ import {
   type Arrival, type Board, type LiveStat, type PoolCoverage, type StreamHealth, type Trail,
 } from "./app-home-live";
 
-export type CurveLive = Readonly<{ metric?: DiscoveryMetrics; progressBps?: number | null }>;
+export type CurveLive = Readonly<{ metric?: DiscoveryMetrics }>;
 
 export type HomePools = Readonly<{
   /** Live figures per launch from the bonding views' stream pages. */
@@ -111,9 +111,10 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
   const { pages } = useLiveDiscovery(enabled && discoverLaunches);
   const curves = useMemo(() => {
     const map = new Map<string, CurveLive>();
+    // Discovery progress is undated. Use the same indexed row and pool stat for stage and display.
     for (const page of [pages.new, pages.near_graduation]) {
       if (!page || page.section.state !== "available") continue;
-      for (const row of page.section.data.rows) map.set(row.launchId, { metric: page.metrics?.[row.launchId], progressBps: row.progressBps });
+      for (const row of page.section.data.rows) map.set(row.launchId, { metric: page.metrics?.[row.launchId] });
     }
     return map;
   }, [pages]);

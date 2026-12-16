@@ -8,7 +8,7 @@ import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/m
 import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 
 import {
-  advanceLifecycle, GRADUATED_ARRIVAL_MS, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
+  advanceLifecycle, exclusiveLanes, GRADUATED_ARRIVAL_MS, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
   resumedTrail, rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
 } from "./app-home-live.ts";
 import { liveFigures, memoizeFigures } from "./app-home-model.ts";
@@ -299,7 +299,7 @@ test("legacy lanes use committed pool observations for holders and volume while 
 });
 
 test("a newer pool price does not make older curve progress outrank indexed progress", () => {
-  const row = coin(1, { price_as_of_ms: NOW + 500, progress_bps: 500 });
+  const row = coin(1, { price_as_of_ms: NOW + 500, progress_bps: 5_000 });
   const lanes = laneStats({ new: view([laneCoin(1, 0, { s: stat({ p: 0 }) })]) });
   const olderProgress = mergeStat(undefined, frame(1, { checkpoint: 99, timestamp_ms: NOW - 1_000, progress_bps: 100 }));
   const pool = mergeStat(olderProgress, frame(1, { checkpoint: 102, timestamp_ms: NOW + 1_000, progress_bps: undefined }));
@@ -569,21 +569,51 @@ test("lane arrivals: new launches and fresh graduations", () => {
   assert.deepEqual(laneArrivals("graduating", view([crossing]), view([crossed]), 0, NOW), []);
 });
 
-test("live board: buys and sells re-rank Bonding while New stays in launch order", () => {
-  const pq = coin(2, { progress_bps: 3_900 });
-  const read = {
-    new: [coin(1), pq],
-    graduating: [coin(3, { progress_bps: 6_000 }), pq, coin(4, { progress_bps: 0 })],
-    graduated: [],
-  };
-  const columns = (progressBps: number) => liveBoard(read, [coin(9), coin(1)], stats([[2, live({ progressBps })]]));
-  const bought = columns(7_000);
-  const sold = columns(3_469);
-  assert.deepEqual(bought.new.map((row) => row.symbol), ["C9", "C1", "C2"]);
-  assert.deepEqual(bought.graduating.map((row) => row.symbol), ["C2", "C3"]);
-  assert.deepEqual(sold.new.map((row) => row.symbol), ["C9", "C1", "C2"]);
-  assert.deepEqual(sold.graduating.map((row) => row.symbol), ["C3", "C2"]);
-  assert.deepEqual(columns(0).graduating.map((row) => row.symbol), ["C3"]);
+test("live board: one row moves both ways at 50%, even with stale duplicates and launch hints", () => {
+  const x = coin(2, { symbol: "X69", progress_bps: 4_999, launched_ms: NOW - 30 * 86_400_000 });
+  const bot = coin(3, { symbol: "BOT", progress_bps: 6_000 });
+  const read = { new: [coin(1, { launched_ms: NOW }), x, bot], graduating: [bot, bot], graduated: [] };
+  const columns = (progressBps: number) => liveBoard(read, [coin(2)], stats([[2, live({ progressBps })]]), NOW);
+  const bought = columns(5_000);
+  assert.deepEqual(bought.new.map((row) => row.symbol), ["C1"]);
+  assert.deepEqual(bought.graduating, [bot, x]);
+  const sold = liveBoard(bought, [], stats([[2, live({ progressBps: 4_999 })]]), NOW);
+  assert.deepEqual(sold.new.map((row) => row.symbol), ["C1", "X69"]);
+  assert.deepEqual(sold.graduating, [bot]);
+  assert.deepEqual(columns(7_000).graduating, [x, bot]);
+});
+
+test("a sell from Bonding cannot displace a matching coin from a full filtered New page", () => {
+  const rows = Array.from({ length: 20 }, (_, i) => coin(i + 1, { launched_ms: i }));
+  const read = { new: rows, graduating: [coin(21, { launched_ms: 21, progress_bps: 5_000 })], graduated: [] };
+  const board = liveBoard(read, [], stats([[21, live({ progressBps: 4_999 })]]), NOW, { new: true });
+  assert.deepEqual(board.new, rows.toReversed());
+  assert.deepEqual(board.graduating, []);
+});
+
+test("a newer lane sell beats a stale filtered Bonding row without redating its price", () => {
+  const old = coin(1, { price_as_of_ms: NOW - 1_000, progress_bps: 5_100 });
+  const read = { new: [], graduating: [old], graduated: [] };
+  const views = { new: view([laneCoin(1, 0, { s: stat({ k: 0, t: NOW, p: 4_900 }) })]), graduating: view([]) };
+  const board = liveBoard(laneBoard(read, views, "24h"), [], stats([[1, live({ atMs: NOW - 500, progressBps: 5_100 })]]));
+  const result = exclusiveLanes({ ...board, graduating: read.graduating });
+  assert.equal(result.new?.[0]?.price_as_of_ms, NOW - 1_000);
+  assert.equal(result.new?.[0]?.progress_bps, 4_900);
+  assert.deepEqual(result.graduating, []);
+});
+
+test("filtered and live lanes: normalized coin identity is unique and a pending column stays pending", () => {
+  const a = coin(1);
+  const alias = coin(1, { coin_type: "0x1::c::C" });
+  const b = coin(2, { symbol: a.symbol });
+  const dex = coin(3, { lifecycle: "migrated", curve: null });
+  assert.deepEqual(exclusiveLanes({ new: [a, b, coin(3)], graduating: [alias, coin(3)], graduated: [dex] }),
+    { new: [b], graduating: [alias], graduated: [dex] });
+  const sold = coin(1, { price_as_of_ms: NOW });
+  assert.deepEqual(exclusiveLanes({ new: [sold], graduating: [alias], graduated: [] }),
+    { new: [sold], graduating: [], graduated: [] });
+  assert.deepEqual(exclusiveLanes({ new: null, graduating: [a], graduated: null }),
+    { new: null, graduating: [a], graduated: null });
 });
 
 test("retained lane prices follow the same pool without promoting an HTTP curve to a DEX", () => {
@@ -641,7 +671,7 @@ test("a retained fallback can close the curve but only a confirmed DEX row can e
 test("live board: migration-ready stays in Bonding and migration removes both copies", () => {
   const pending = coin(2);
   const migrated = coin(4, { pool_key: "cetus:0x1", lifecycle: "migrated", curve: null });
-  const read = { new: [coin(1), pending], graduating: [pending, coin(3)], graduated: [migrated] };
+  const read = { new: [coin(1), pending], graduating: [pending, coin(3, { progress_bps: 5_000 })], graduated: [migrated] };
   const ready = liveBoard(read, [], stats([[2, live({ lifecycle: "migration_ready", progressBps: 10_000 })]]));
   assert.deepEqual(ready.new.map((row) => row.symbol), ["C1"]);
   assert.deepEqual(ready.graduating.map((row) => row.symbol), ["C2", "C3"]);
@@ -666,7 +696,7 @@ test("live board: New merges by launch time and drops expired fallback rows", ()
 });
 
 test("live board: an older zero cannot remove a coin with newer positive progress", () => {
-  const row = coin(1, { progress_bps: 3_900, price_as_of_ms: NOW });
+  const row = coin(1, { progress_bps: 5_900, price_as_of_ms: NOW });
   const read = { new: [row], graduating: [row], graduated: [] };
   const old = stats([[1, live({ progressBps: 0, atMs: NOW - 1_000 })]]);
   const next = stats([[1, live({ progressBps: 0, atMs: NOW + 1_000 })]]);

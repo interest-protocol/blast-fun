@@ -1273,6 +1273,29 @@ test("phone: the lane pill switches New, Bonding and Graduated", async (t) => {
 });
 
 for (const frame of FRAMES) {
+  test(`${frame}: one coin moves between New and Bonding without a duplicate`, async (t) => {
+    const home = await openHome(t, { frame, reducedMotion: true, autoTicker: false });
+    const { page } = home;
+    await home.row("MOON").waitFor();
+    await home.live({ scope: "home:new" });
+    const key = await home.row("MOON").evaluate((el) => el.closest<HTMLElement>("[data-list-row]")!.dataset.listRow);
+    const lanes = () => page.locator(`[data-${frame}-home] [data-list-row="${key}"][data-list-lane]:not([inert])`)
+      .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-list-lane")));
+    assert.deepEqual(await lanes(), ["new"]);
+    // Near the top so it is in the first nine visible desktop rows.
+    await stub.tick({ symbol: "MOON", capPct: 0, progress: 99.5 });
+    await eventually(async () => (await lanes()).join() === "graduating", "only in Bonding after the buy");
+    if (frame === "phone") {
+      await lanePill(page).getByRole("radio", { name: "Bonding" }).click();
+      await home.row("MOON").waitFor();
+      await home.live({ scope: "home:graduating" });
+    }
+    await stub.tick({ symbol: "MOON", capPct: 0, progress: 49.99 });
+    await eventually(async () => (await lanes()).join() === "new", "only in New after the sell");
+    if (frame === "phone") await lanePill(page).getByRole("radio", { name: "New" }).click();
+    await home.row("MOON").waitFor();
+  });
+
   test(`${frame}: Bonding re-ranks as curve progress falls and rises`, async (t) => {
     const home = await openHome(t, { frame, reducedMotion: true });
     await showRow(home.page, frame, "SNOW");

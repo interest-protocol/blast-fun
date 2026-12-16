@@ -7,7 +7,7 @@ import { namedWalletsOfSql, namedWalletsSql } from "@blast/core/modules/social/r
 import { tinyTradeSql, tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
-import { HOME_DISCOVER_COIN_SOURCES, HOME_LIST_COIN_SOURCES, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources } from "@blast/server/modules/social/home/sources.ts";
+import { appNewCurveSources, HOME_DISCOVER_COIN_SOURCES, HOME_LIST_COIN_SOURCES, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources } from "@blast/server/modules/social/home/sources.ts";
 
 import { HOME_KINDS, HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -129,7 +129,7 @@ type SelectedSale = Readonly<{
 }>;
 
 export type SaleScope =
-  | Readonly<{ kind: "discover"; almost?: TradedCurves; progress?: CurveProgress; launched?: Readonly<{ fromMs: number; allRecent?: boolean }>; presales?: Readonly<{ clockMs: number; fromMs: number }>; curves?: TradedCurves }>
+  | Readonly<{ kind: "discover"; almost?: TradedCurves; progress?: CurveProgress; appNew?: { filtered: boolean }; launched?: Readonly<{ fromMs: number; allRecent?: boolean }>; presales?: Readonly<{ clockMs: number; fromMs: number }>; curves?: TradedCurves }>
   | Readonly<{ kind: "selected"; coins: readonly SelectedSale[]; restrictActivity: boolean }>
   | Readonly<{ kind: "all"; includeStandalone?: boolean }>
   | Readonly<{ kind: "ids"; presaleIds: readonly string[]; includeStandalone?: boolean }>;
@@ -200,6 +200,7 @@ function tradedCurveSql(curves: TradedCurves, params: Params): string {
 }
 
 function discoverSourcesSql(scope: Extract<SaleScope, { kind: "discover" }>, params: Params): string {
+  if (scope.appNew) return appNewCurveSources(`${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`, scope.appNew.filtered);
   if (scope.progress) return homeClosestCurveSources("FALSE", `${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`, scope.progress);
   if (scope.almost) return homeClosestCurveSources(tradedCurveSql(scope.almost, params), `${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`);
   if (scope.launched) return homeNewCoinSources(`${params.add(scope.launched.fromMs)}::bigint`, scope.launched.allRecent);
@@ -253,7 +254,7 @@ export function rowsWithSql(request: RowsRequest, params: Params): string {
   const source = scopedHomeCoinsSql(sales, params);
   // A few coins: their own rows through the coin and sale indexes, not the whole window
   // (Graduating: at most `HOME_CLOSEST_CURVES` curves, all without a sale).
-  const fewCoins = (sales.kind === "discover" && (sales.almost || sales.progress))
+  const fewCoins = (sales.kind === "discover" && (sales.almost || sales.progress || sales.appNew))
     ? "AND a.coin_type IN (SELECT hs.coin_type FROM home_sales hs)"
     : ((sales.kind === "discover" && sales.launched) || (sales.kind === "selected" && sales.restrictActivity))
       ? `AND (a.coin_type IN (SELECT hs.coin_type FROM home_sales hs)

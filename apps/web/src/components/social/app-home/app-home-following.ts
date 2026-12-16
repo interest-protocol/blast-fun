@@ -1,4 +1,4 @@
-import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_BONDING_MIN_BPS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
 import { servedUsd } from "@blast/core/lib/format.ts";
@@ -6,18 +6,17 @@ import { servedUsd } from "@blast/core/lib/format.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { rowPool, statKey } from "./app-home-live";
 
-const FOLLOWING_PROGRESS_CUT_BPS = 4_000;
 const NO_LINKS = Object.freeze({ x: null, telegram: null, website: null });
 const usd = (value: string | null | undefined) => {
   const number = value == null ? NaN : Number(value);
   return Number.isFinite(number) ? Math.max(0, number).toFixed(2) : null;
 };
 
-/** Where a Following coin stands, so its row draws like the board's: filling, past 40 %, or graduated. */
+/** Where a Following coin stands, so its row draws like the board's: New, Bonding, or Graduated. */
 export function followingColumn(coin: Pick<AppHomeCoin, "curve" | "lifecycle" | "progress_bps">): AppHomeColumn {
   const lifecycle = coin.curve?.lifecycle ?? coin.lifecycle;
   if (lifecycle === "migrated") return "graduated";
-  if (lifecycle === "migration_ready" || (coin.progress_bps ?? 0) >= FOLLOWING_PROGRESS_CUT_BPS) return "graduating";
+  if (lifecycle === "migration_ready" || (coin.progress_bps ?? 0) >= APP_HOME_BONDING_MIN_BPS) return "graduating";
   return "new";
 }
 

@@ -125,7 +125,7 @@ export function ringTier(progress: number): "1" | "2" | "3" | "4" {
 }
 
 /**
- * The fill as people read it: tenths first, then down.
+ * Round down so a curve below the Bonding threshold never reads 50%.
  *
  * 100 means the curve is complete, and only a complete curve may say so. Everything short of it
  * reads at most 99, because rounding is what makes a number lie here: 99.99% rounds to 100 and
@@ -135,7 +135,7 @@ export function ringTier(progress: number): "1" | "2" | "3" | "4" {
  */
 export function bondingPercent(progress: number): number {
   if (progress >= 100) return 100;
-  return Math.min(99, Math.floor(Math.round(progress * 10) / 10));
+  return Math.floor(progress);
 }
 
 

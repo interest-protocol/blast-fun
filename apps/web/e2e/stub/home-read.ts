@@ -63,7 +63,7 @@ function sides(coin: BoardCoin, s: { vol: number }) {
 /** A seed coin's first-frame stats; numbered extras sit lower in their lane. */
 function seedStats(coin: BoardCoin, i: number): Stats {
   const [, , cap0, chg, prog] = coin.seed;
-  const extraProgress = coin.lane === "new" ? 900 : 5_000 - (i - SEEDS[coin.lane].length) * 300;
+  const extraProgress = coin.lane === "new" ? 900 : 5_900 - (i - SEEDS[coin.lane].length) * 100;
   return {
     cap: coin.extra ? Math.round(cap0 * 0.7) : cap0,
     holders: 40 + (coin.n * 7) % 900,

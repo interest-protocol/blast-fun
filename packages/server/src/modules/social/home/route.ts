@@ -172,8 +172,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
   /**
    * The app Home (`contracts/app-home.ts`): three bases of the window (New,
    * the app's Graduating, the whole list), cached like Discover's, and one
-   * answer per window and visibility for the fleet. The flags match the web
-   * Discover's, so a 1h or 24h New base is shared with it.
+   * answer per window and visibility for the fleet. New has a separate cache
+   * from Discover, whose age and progress rules differ.
    */
   const appHome = (window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"], {
     includeLiveMetrics = false, includeDexSides = false,
@@ -186,7 +186,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const load: ReadLoad<AppHome> = async (readAt) => {
       const db = database();
       const [fresh, graduating, all] = await Promise.all([
-        discoverBase(db, window, filters.new ? "app_new_filtered" : "new", ctxRead, readAt),
+        discoverBase(db, window, filters.new ? "app_new_filtered" : "app_new", ctxRead, readAt),
         discoverBase(db, window, filters.graduating ? "app_graduating_filtered" : APP_GRADUATING_BASE, ctxRead, readAt),
         discoverBase(db, window, "all", ctxRead, readAt),
       ]);
@@ -195,7 +195,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const filterKey = appHomeFilterParams(filters).toString();
     const key = JSON.stringify([window, hiddenKinds, ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : []),
       ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(filterKey ? [filterKey] : [])]);
-    return [key, sharedLoad(dependencies.shared, `app.home:v2:${key}`, load, now)];
+    return [key, sharedLoad(dependencies.shared, `app.home:v3:${key}`, load, now)];
   };
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {

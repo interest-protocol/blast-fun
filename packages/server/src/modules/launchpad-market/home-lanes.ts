@@ -497,7 +497,7 @@ export class HomeLanes {
     const fresh: number[] = [];
     for (const row of rows.toSorted((a, b) => a.createdAtMs - b.createdAtMs)) {
       const key = keyOf(row.coinType);
-      if (row.createdAtMs < lane.newestBorn || lane.ids.has(key)) continue;
+      if (row.createdAtMs < lane.newestBorn || lane.ids.has(key) || this.#lanes.graduating.ids.has(key) || this.#lanes.graduated.ids.has(key)) continue;
       // At the watermark, only a launch not already taken (and maybe pushed out since) joins.
       if (row.createdAtMs === lane.newestBorn && this.#bornAtNewest.has(key)) continue;
       const coin = homeLaneLaunchOf(row, lane.next, atMs);
