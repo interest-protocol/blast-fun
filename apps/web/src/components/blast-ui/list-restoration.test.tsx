@@ -7,7 +7,7 @@ const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { flushSync } = await import("react-dom");
-const { captureLists, initialListContent, savedList, saveListContent, useListContent, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
+const { captureLists, initialListContent, savedList, saveListContent, useListContent, useListVisit, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
 const frame = () => act(async () => { await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))); });
 
 test("history entries restore multiple expansions, loaded pages, focus and a nested scroll anchor once", async t => {
@@ -86,21 +86,25 @@ test("a refresh and reload keep Trades, while Back to a fresh visit opens Holder
     window.history.replaceState(null, "", "/");
   });
   const identity = "coin-activity:example";
-  function Coin() {
+  function Coin({ market }: { market: string }) {
+    const visit = useListVisit<string>();
+    return <Activity key={market} visit={visit} />;
+  }
+  function Activity({ visit }: { visit: ReturnType<typeof useListVisit<string>> }) {
     const [tab, setTab] = useState("holders");
-    useListContent(identity, tab, setTab, { restoreOnMount: true, visitDefault: "holders" });
+    useListContent(identity, tab, setTab, { visit });
     return <span>{tab}</span>;
   }
 
   window.history.replaceState({}, "", "/coin/example");
   window.history.pushState({}, "");
   saveListContent(identity, "trades");
-  await act(async () => root.render(<Coin />));
+  await act(async () => root.render(<Coin market="curve" />));
   assert.equal(container.textContent, "trades");
   window.history.replaceState({ __NA: true }, "");
-  await act(async () => root.render(<Coin />));
+  await act(async () => root.render(<Coin market="pool" />));
   assert.deepEqual(window.history.state, { __NA: true, blastListContent: { [identity]: "trades" } });
-  await act(async () => root.render(<Coin key="reload" />));
+  await act(async () => root.render(<Coin market="pool" key="reload" />));
   assert.equal(container.textContent, "trades");
 
   await act(async () => {
@@ -109,6 +113,14 @@ test("a refresh and reload keep Trades, while Back to a fresh visit opens Holder
   });
   assert.equal(container.textContent, "holders");
   assert.equal(window.history.state.blastListContent, undefined);
+
+  saveListContent(identity, "trades");
+  await act(async () => root.render(<Coin market="pool" key="reload" />));
+  assert.equal(container.textContent, "trades");
+  window.history.pushState({}, "");
+  window.history.pushState({}, "");
+  await act(async () => root.render(<Coin market="pool" key="reload" />));
+  assert.equal(container.textContent, "holders");
 });
 
 test("a router refresh keeps the list origin without giving it to another entry for the same coin", async (t) => {

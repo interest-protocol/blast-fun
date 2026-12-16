@@ -14,7 +14,7 @@ import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { saveListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import { saveListContent, useListContent, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeListRequested } from "#web/components/launchpad/activity/trade-list-requested.ts";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import { CoinMetadataRow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
@@ -473,7 +473,7 @@ export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode;
   </section>;
 }
 
-type ActivityTab = "holders" | "trades" | "posts" | "top" | "vestings";
+export type ActivityTab = "holders" | "trades" | "posts" | "top" | "vestings";
 /*
  * Holders leads and is the default at both widths (Jose, 2026-12-11, from a Fomo coin page): "who
  * else is in this, and why" is what a trader opens a coin to find out, and a tape that opens on
@@ -499,8 +499,9 @@ const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => 
  * on Holders. The sale page still opens on Trades; the presale board says Holders there too, and
  * that move lands with the presale screen and its own tests rather than silently here.
  */
-export function CoinTradingActivity({ trades, holders, posts, top, vestings, holderSummary, defaultTab, visitKey = null, coin = false, lazy = false }: Readonly<{
+export function CoinTradingActivity({ trades, holders, posts, top, vestings, holderSummary, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
   visitKey?: string | null;
+  visit?: ListVisit<ActivityTab>;
   vestings?: ReactNode;
   holderSummary?: (open: () => void, holders: ReactNode) => ReactNode;
   trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
@@ -529,7 +530,7 @@ export function CoinTradingActivity({ trades, holders, posts, top, vestings, hol
   // Keep the tab through a remount or reload of this visit. A new entry uses the route default.
   useListContent(visitKey, tab, saved => {
     if (tabs.some(([key]) => key === saved)) activate(saved);
-  }, { restoreOnMount: true, visitDefault: defaultTab });
+  }, { visit });
   return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
     {coin ? <UnderlineTabs<ActivityTab> label="Trading activity" className={vestings ? styles.vestingTabs : undefined} instant panelGroup={id}
       tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
