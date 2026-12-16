@@ -129,6 +129,28 @@ for (const frame of ["phone", "desktop"] as const) {
   });
 }
 
+for (const frame of ["phone", "desktop"] as const) {
+  test(frame + " coin activity keeps the chosen tab on reload and starts fresh on a new visit", async t => {
+    const { page } = await openHome(t, { frame, path });
+    const panel = page.getByRole("region", { name: "Trading activity" });
+    const tab = (name: string) => panel.getByRole("tab", { name, exact: true });
+    const selected = (name: string) => panel.getByRole("tab", { name, exact: true, selected: true }).waitFor();
+    await selected("Holders");
+    await tab("Trades").click();
+    await selected("Trades");
+    const link = page.url();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await selected("Trades");
+    await panel.getByRole("list", { name: "Recent trades" }).waitFor();
+    await tab("Theses").click();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await selected("Theses");
+    await page.goto("about:blank");
+    await page.goto(link, { waitUntil: "domcontentloaded" });
+    await selected("Holders");
+  });
+}
+
 test("holders page to the last rank on demand, keep position and copy the full address", async t => {
   const { page, context } = await openHome(t, { frame: "phone", path });
   const holders = page.locator('[data-activity-panel="holders"]');

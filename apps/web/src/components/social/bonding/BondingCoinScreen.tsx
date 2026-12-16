@@ -109,7 +109,8 @@ import { useActiveWallet } from "../use-active-wallet.ts";
 import { PendingPanel } from "../../blast-ui/PendingPanel.tsx";
 import { CoinVestingSummary, CoinSchedules } from "../../blast-ui/blocks/vesting/CoinVesting.tsx";
 import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
-import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
+import { ABSENT, type ActivityTab, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, CoinPageRanges, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -1448,14 +1449,15 @@ function CoinCreatorFees({ launchId, view, details, expected, setup }: Readonly<
  * had to choose a default tab as well as place everything else, and a card that is already three
  * named panels and three rules about them is the obvious thing to lift out.
  */
-function TradingActivity({ page, coinType, slots, slot, anchored }: Readonly<{
+function TradingActivity({ page, coinType, slots, slot, anchored, visit }: Readonly<{
+  visit: ListVisit<ActivityTab>;
   coinType: string | null;
   page: CoinPage;
   slots: TerminalSlots;
   slot: (name: keyof TerminalSlots) => ReactNode;
   anchored: boolean;
 }>) {
-  return <CoinTradingActivity coin key={page.launchId}
+  return <CoinTradingActivity coin key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
     holders={slot("holders")}
     holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} open={open}>{holders}</CoinVesting> : undefined}
     vestings={coinType ? <CoinVesting coinType={coinType} /> : null}
@@ -1484,6 +1486,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
   activityAnchored?: boolean;
 }>) {
   const view = coinView(page);
+  const visit = useListVisit<ActivityTab>();
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, showTheses, checkpoint } = coinPageMarket(page, view);
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
@@ -1499,7 +1502,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
             <CoinMarket key={marketKey} creator={creator} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
               identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
               chart={charted ? slot("chart") : null}
-              activity={marketOffline ? null : <TradingActivity page={page} coinType={view.identity.coinType} slots={slots} slot={slot} anchored={activityAnchored} />}
+              activity={marketOffline ? null : <TradingActivity visit={visit} page={page} coinType={view.identity.coinType} slots={slots} slot={slot} anchored={activityAnchored} />}
             />
           </CoinPriceCurrencyProvider>
         ) : null}

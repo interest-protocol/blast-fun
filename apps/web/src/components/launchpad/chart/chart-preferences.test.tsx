@@ -110,13 +110,15 @@ test("an explicit pool interval saves even when it matches the fetch beneath the
   const key = "blast.coin-chart.controls";
   const { history, location, localStorage } = dom.window;
   const url = location.href;
-  history.replaceState(null, "", "/coin/legacy");
+  const blastListContent = { "coin-activity:launch": "trades" };
+  history.replaceState({ blastListContent }, "", "/coin/legacy");
   t.after(() => { history.replaceState(null, "", url); localStorage.removeItem(key); });
   const chart = harness(t, false);
   const initial = { interval: "15m", range: "all" } as const;
   await chart.render(initial, false);
   await act(async () => { chart.hooks.controls.commit(initial, true, { interval: "4h", range: "all" }); });
   assert.equal(new URLSearchParams(localStorage.getItem(key) ?? "").get("interval"), "15m");
+  assert.deepEqual(history.state.blastListContent, blastListContent);
 });
 
 test("switching a pool range restores its fitted Launch without pinning an interval on the next coin", async t => {

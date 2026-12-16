@@ -53,19 +53,14 @@ export function TraderPanel({ data, pending, fetching, message, retry }: Readonl
 export function TraderResults({ data, hidden }: Readonly<{ data: Insights; hidden: boolean }>) {
   const traders = data.public_traders;
   if (!traders) return null;
-  if (!traders.length) return <EmptyState icon={<ChartLineIcon />} title="No ranked traders yet">
-    Rankings include public traders with a complete trade history and at least $1 bought.
-  </EmptyState>;
+  if (!traders.length) return <EmptyState icon={<ChartLineIcon />} title="No ranked traders yet" />;
   return <div className={styles.board}>
-    <>
-      <div className={styles.columns} aria-hidden="true">
-        <span>#</span><span>Trader</span><span>Bought</span><span>Sold</span><span>Holding</span><span>Profit</span>
-      </div>
-      <ol aria-label="Ranked by total profit">
-        {traders.map((trader, i) => <TraderRow key={trader.actor.callsign} trader={trader} rank={i + 1} hidden={hidden} />)}
-      </ol>
-    </>
-    <p className={styles.coverage}>Public traders · Fully tracked · $1+ bought</p>
+    <div className={styles.columns} aria-hidden="true">
+      <span>#</span><span>Trader</span><span>Bought</span><span>Sold</span><span>Holding</span><span>Profit</span>
+    </div>
+    <ol aria-label="Ranked by total profit">
+      {traders.map((trader, i) => <TraderRow key={trader.actor.callsign} trader={trader} rank={i + 1} hidden={hidden} />)}
+    </ol>
   </div>;
 }
 

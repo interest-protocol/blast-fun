@@ -329,24 +329,37 @@ export function saveListContent<T>(identity: string, value: T): void {
   window.history.replaceState({ ...state, blastListContent: { ...state.blastListContent, [identity]: value } }, "");
 }
 
+/** Keep this above any keyed market that can remount during a router refresh. */
+export type ListVisit<T> = { current: { identity: string; entry: string; pathname: string; value: T } | null };
+export function useListVisit<T>(): ListVisit<T> {
+  return useRef<ListVisit<T>["current"]>(null);
+}
+
 export function useListContent<T>(
-  identity: string,
+  identity: string | null,
   value: T,
   restore: (value: T) => void,
-  { restoreOnMount = false } = {},
+  { restoreOnMount = false, visit: visitRef }: { restoreOnMount?: boolean; visit?: ListVisit<T> } = {},
 ): void {
+  const initial = useRef(value);
   const current = useRef({ value, restore });
   useLayoutEffect(() => { current.current = { value, restore }; });
   useLayoutEffect(() => {
+    if (identity === null) {
+      if (visitRef) visitRef.current = null;
+      return;
+    }
     const capture = () => {
       saveListContent(identity, current.current.value);
     };
     const back = () => {
+      if (visitRef) visitRef.current = null;
       restoreTraversedLists();
       const saved = savedListContent<T>(identity);
       if (saved !== undefined) current.current.restore(saved);
+      else if (visitRef) current.current.restore(initial.current);
     };
-    if (restoreTraversedLists() || restoreOnMount) back();
+    if (restoreTraversedLists() || (restoreOnMount && !visitRef)) back();
     window.addEventListener("blast:capture-content", capture);
     window.addEventListener(LIST_TRAVERSAL_EVENT, back);
     window.addEventListener("popstate", back);
@@ -355,7 +368,24 @@ export function useListContent<T>(
       window.removeEventListener(LIST_TRAVERSAL_EVENT, back);
       window.removeEventListener("popstate", back);
     };
-  }, [identity, restoreOnMount]);
+  }, [identity, restoreOnMount, visitRef]);
+
+  // A refresh can replace history.state and remount a market in the same commit.
+  // Never reuse a choice for a new history entry, even if its URL is identical.
+  useLayoutEffect(() => {
+    if (!visitRef || identity === null) return;
+    // After Back, a new link can replace a forward entry without increasing history.length.
+    // On older browsers only recover at the original URL. Chart changes explicitly carry the choice.
+    const entry = window.navigation?.currentEntry?.key ?? window.history.length + ":" + window.location.href;
+    const pathname = window.location.pathname;
+    const previous = visitRef.current;
+    const same = previous?.identity === identity && previous.entry === entry && previous.pathname === pathname;
+    const saved = savedListContent<T>(identity);
+    const choice = saved !== undefined ? saved : same ? previous.value : initial.current;
+    visitRef.current = { identity, entry, pathname, value: choice };
+    if (same && saved === undefined && choice !== initial.current) saveListContent(identity, choice);
+    if (choice !== current.current.value) current.current.restore(choice);
+  });
 }
 
 /** The destination entry keeps its own contextual Back link, including browsers without Navigation API. */
