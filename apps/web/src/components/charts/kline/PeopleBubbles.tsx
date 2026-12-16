@@ -57,8 +57,8 @@ function useCardPosition() {
   const onOpenChange = useCallback((open: boolean) => {
     if (!open) return;
     inspect?.();
-    const bar = portal ? 0 : document.querySelector("[data-shell-topbar]")?.getBoundingClientRect().bottom ?? 0;
-    setTop(Math.max(0, bar) + EDGE);
+    const bars = portal ? [] : Array.from(document.querySelectorAll("[data-shell-desk-header] > header, [data-shell-topbar]"));
+    setTop(Math.max(0, ...bars.map(bar => bar.getBoundingClientRect().bottom)) + EDGE);
   }, [inspect, portal]);
   const positioner = useMemo(() => ({ ...CARD_POSITION, collisionPadding: { top, right: EDGE, bottom: EDGE, left: EDGE } }), [top]);
   return { positioner, onOpenChange };
