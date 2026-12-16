@@ -502,7 +502,7 @@ test("selecting a different coin restores focus to the same picker trigger on bo
 });
 
 
-test("persistent trading holds pending execution without reporting success or sending twice", async () => {
+for (const outcome of ["pending", "failed", "confirmed", "traded"] as const) test(`reopening a docked trade checks settlement without sending twice (${outcome})`, async () => {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;
   const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
@@ -511,23 +511,35 @@ test("persistent trading holds pending execution without reporting success or se
   const root = createRoot(container);
   const client = createTestQueryClient();
   let trades = 0;
+  let closed = false;
+  const dock = { applied: { current: null }, restore: () => undefined };
+  let reset = false;
   try {
-    await act(async () => root.render(withQueryClient(client, <SwapForm active persistent
+    const render = (active: boolean) => act(async () => root.render(withQueryClient(client, <SwapForm active={active} persistent dock={dock}
       inCoin={inCoin} outCoin={outCoin} field={typedAmount("100", inCoin.decimals)}
-      onField={() => undefined} detail={false} onDetail={() => undefined}
+      onField={next => { reset = next.typed === ""; }} detail={false} onDetail={() => undefined}
       onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
-      trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => { trades += 1; return { status: "pending" }; } }}
+      trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => { trades += 1; if (outcome === "traded") return { status: "traded" };
+        return { status: "pending", recheck: async () => closed ? outcome : "pending" }; } }}
     />)));
+    await render(true);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
     await pressTrade(button, client);
     assert.equal(button.disabled, true);
-    assert.equal(button.textContent, "Swapping…", "a sent trade still confirming keeps the running verb, off");
-    assert.equal(container.querySelector('[id$="-cost"]')!.textContent, "Waiting for your wallet. Check it before you trade again.");
-    assert.doesNotMatch(container.textContent!, /Successful|Swap successful/);
+    if (outcome !== "traded") {
+      assert.equal(button.textContent, "Swapping…");
+      assert.equal(container.querySelector('[id$="-cost"]')!.textContent, "Waiting for your wallet. Check it before you trade again.");
+      assert.doesNotMatch(container.textContent!, /Successful|Swap successful/);
+    }
     await act(async () => button.click());
-    assert.equal(trades, 1);
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, true);
+    await render(false);
+    closed = true;
+    await render(true);
+    assert.equal(trades, 1);
+    assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, outcome === "pending");
+    assert.equal(reset, outcome !== "pending");
   } finally {
     await act(async () => root.unmount());
     client.clear();

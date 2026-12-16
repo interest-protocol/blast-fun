@@ -368,12 +368,13 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       walletAddress: read.wallet.address,
       acceptFee: ask.acceptFee,
       idempotencyKey: ask.idempotencyKey,
+      trackPending: inline,
     });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
     if (result.status === "pending" && !signal?.aborted) setOpen(false);
     void load(signal);
-    return { status: result.status };
+    return result.status === "pending" ? { status: result.status, recheck: result.recheck } : { status: result.status };
   };
 
   const requestQuote = useCallback<CoinSheetTrading["requestQuote"]>((body, signal) => requestTradeQuote({ ...api, signal }, body), [api]);

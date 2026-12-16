@@ -275,9 +275,16 @@ function opensPurchase(props: Pick<CoinSheetProps, "first" | "wallet" | "extraCo
 
 function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const [receipt, setReceipt] = useState<ContributionReceipt | null>(null);
+  const finish = () => {
+    if (props.inline) setReceipt(null);
+    props.onClose();
+  };
+  useEffect(() => {
+    if (props.inline && !props.open) setReceipt(null);
+  }, [props.inline, props.open]);
   const draft = props.trading.walletAddress === props.walletDraft?.address ? props.walletDraft : undefined;
   return receipt
-    ? <CommitReceipt receipt={receipt} onDone={props.onClose} titleId={props.titleId} />
+    ? <CommitReceipt receipt={receipt} onDone={finish} titleId={props.titleId} />
     : <CoinSheetForm key={`${props.holdingsOwner ?? "visitor"}:${draft ? "resumed" : ""}`} {...props} walletDraft={draft} onConfirmed={setReceipt} />;
 }
 
