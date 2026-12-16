@@ -5,6 +5,9 @@ import { createContext, useContext, useLayoutEffect, useRef, type RefObject } fr
 /** A retained coin-page trade panel may be mounted while its mobile sheet is closed. */
 export const CoinTradeVisibility = createContext(true);
 
+/** An unsigned wallet handoff can reopen the retained ticket without issuing a new side request. */
+export const CoinTradeResume = createContext<(() => void) | null>(null);
+
 export type TradeSideRequest = Readonly<{ side: "buy" | "sell" }>;
 export const CoinTradeRequest = createContext<TradeSideRequest | null>(null);
 

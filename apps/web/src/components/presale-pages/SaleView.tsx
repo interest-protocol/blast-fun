@@ -1342,7 +1342,7 @@ function TradingSale(props: TradingProps) {
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
-      {supported && <CoinTradePlacement sheet={TradeSheet} execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
+      {supported && <CoinTradePlacement resumeWallet sheet={TradeSheet} execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
         <PresaleDetails {...props} metadata={details.metadata} />
       </div>

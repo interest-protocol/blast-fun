@@ -8,7 +8,7 @@ import { CoinMetadataRow } from "./CoinMetadataRow.tsx";
 import { CoinPageRanges, type CoinReturns } from "./coin-returns.ts";
 import { CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { createPortal } from "react-dom";
-import { CoinTradeRequest, CoinTradeVisibility, type TradeSideRequest } from "./coin-trade-visibility.ts";
+import { CoinTradeRequest, CoinTradeResume, CoinTradeVisibility, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import styles from "./bonding-coin.module.css";
@@ -58,8 +58,8 @@ export function CoinTerminal({ identity, metadata, price, foot, chart, returns, 
 
 export type CoinSheetProps = Readonly<{ open: boolean; title: string; onClose: () => void; children: ReactNode }>;
 
-export function CoinTradePlacement({ execution, checks, symbol, sheet: TradeSheet }: Readonly<{
-  execution: ReactNode; checks?: ReactNode; symbol: string | null; sheet: ComponentType<CoinSheetProps>;
+export function CoinTradePlacement({ execution, checks, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
+  execution: ReactNode; checks?: ReactNode; resumeWallet?: boolean; symbol: string | null; sheet: ComponentType<CoinSheetProps>;
 }>) {
   const phone = usePhoneLayout();
   const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
@@ -76,6 +76,14 @@ export function CoinTradePlacement({ execution, checks, symbol, sheet: TradeShee
     if (!host) setHost(panel);
   }, [host]);
 
+  // Listen for a wallet return before the first dock tap, without activating the ticket.
+  const prepareTicket = useCallback((dock: HTMLElement | null) => {
+    if (dock && !host) setHost(dock.ownerDocument.createElement("div"));
+  }, [host]);
+  const resume = useCallback(() => {
+    setRequest(null);
+    setOpen(true);
+  }, []);
   const action = (side: TradeSideRequest["side"]) => <KitButton aria-haspopup="dialog" onClick={event => {
     event.currentTarget.focus({ preventScroll: true });
     setRequest({ side });
@@ -86,7 +94,7 @@ export function CoinTradePlacement({ execution, checks, symbol, sheet: TradeShee
   return <>
     {docked && (
       <>
-        <div className={styles.tradeDock} data-coin-trade-dock="">
+        <div ref={resumeWallet && !open ? prepareTicket : undefined} className={styles.tradeDock} data-coin-trade-dock="">
           {action("buy")}{action("sell")}
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => setOpen(false)}>
@@ -106,7 +114,9 @@ export function CoinTradePlacement({ execution, checks, symbol, sheet: TradeShee
       </aside>
     )}
     {host ? createPortal(<CoinTradeVisibility value={!docked || open}>
-      <CoinTradeRequest value={docked && open ? request : null}>{execution}</CoinTradeRequest>
+      <CoinTradeResume value={docked && !open ? resume : null}>
+        <CoinTradeRequest value={docked && open ? request : null}>{execution}</CoinTradeRequest>
+      </CoinTradeResume>
     </CoinTradeVisibility>, host) : null}
   </>;
 }

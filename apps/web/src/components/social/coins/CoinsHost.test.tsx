@@ -2,7 +2,7 @@ import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { CoinTradeRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
+import { CoinTradeRequest, CoinTradeResume, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -17,6 +17,7 @@ const { SettingsWalletCard } = await import("../settings/WalletCard.tsx");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { TrendingCoinStripView } = await import("../happening/TrendingCoinStrip.tsx");
 const { fixtureDetail } = await import("../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
+const { saveSignInDraft } = await import("../sign-in-draft.ts");
 const { CoinsHost, DEPOSIT_POLL_MS } = await import("./CoinsHost.tsx");
 const { CoinsOverlay } = await import("./CoinsOverlay.tsx");
 const { FIXTURE_COINS, FIXTURE_WALLET_ADDRESS, DEFAULT_SWAP_MODE } = await import("../../../../test/fixtures/social/coins/coins-fixture-model.ts");
@@ -31,9 +32,9 @@ const WAL = { coin_type: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff20
 
 const graduated = { side: "buy" as const, coin: { coin_type: "0x123::graduated::GRAD", name: "Graduated", symbol: "GRAD", decimals: 9, icon_url: null, usd_price: null, presale_id: null } };
 
-function EntryPoints({ inline = false, showWalletCard = false }: Readonly<{ inline?: boolean | "graduated"; showWalletCard?: boolean }>) {
+function EntryPoints({ inline = false, showWalletCard = false, resume }: Readonly<{ resume?: () => void; inline?: boolean | "graduated"; showWalletCard?: boolean }>) {
   const run = useShellActions();
-  return <><ButtonBase onClick={() => run("openFund")}>Header Fund</ButtonBase><ButtonBase onClick={() => run("openTrade")}>Header Swap</ButtonBase><ButtonBase onClick={() => run("openCoin", WAL.coin_type)}>Search WAL</ButtonBase><TrendingCoinStripView coins={[trending]} onOpen={(key) => run("openCoin", key)} />{showWalletCard ? <SettingsWalletCard /> : null}<CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
+  return <><ButtonBase onClick={() => run("openFund")}>Header Fund</ButtonBase><ButtonBase onClick={() => run("openTrade")}>Header Swap</ButtonBase><ButtonBase onClick={() => run("openCoin", WAL.coin_type)}>Search WAL</ButtonBase><TrendingCoinStripView coins={[trending]} onOpen={(key) => run("openCoin", key)} />{showWalletCard ? <SettingsWalletCard /> : null}<CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost active={!resume} {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
 }
 
 function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getInputAtoms: () => bigint | undefined) {
@@ -55,9 +56,10 @@ function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getIn
 }
 
 async function mount(t: TestContext, {
-  failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms, getAccessToken = async () => "test-access-token",
+  resume, failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms, getAccessToken = async () => "test-access-token",
 }: Readonly<{
   getAccessToken?: () => Promise<string | null>;
+  resume?: () => void;
   failCoin?: boolean;
   tradeStatus?: "traded" | "pending";
   inline?: boolean | "graduated";
@@ -92,7 +94,7 @@ async function mount(t: TestContext, {
     globalThis.fetch = originalFetch;
   });
   const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }) };
-  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><EntryPoints inline={inline} showWalletCard={showWalletCard} /></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
+  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><EntryPoints inline={inline} resume={request ? undefined : resume} showWalletCard={showWalletCard} /></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
   await render(null);
   const click = async (label: string, selector = "button") => {
     const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find((element) => element.textContent.startsWith(label) || element.getAttribute("aria-label")?.startsWith(label));
@@ -283,6 +285,23 @@ test("an inline sale form keeps the global sheet actions and does not steal focu
   assert.equal(document.activeElement, dialog.querySelector('[data-coin-pick="in"]'), "picker Back restores focus in the sheet");
 });
 
+
+test("a wallet return opens a docked ticket and later Sell targets the page coin even after a pair change", async t => {
+  const focus = graduated.coin.coin_type;
+  const saved = saveSignInDraft(window.sessionStorage, `wallet-action:inline:${focus}:privy`, window.location.pathname, {
+    screen: JSON.stringify({ kind: "trade", key: "usdc", out: "sui", focus }),
+    coins: "[]", address: FIXTURE_WALLET_ADDRESS, amount: "12",
+  });
+  assert.equal(saved, true);
+  let resumes = 0;
+  const { render } = await mount(t, { inline: "graduated", resume: () => { resumes++; } });
+  assert.equal(resumes, 1);
+  await render({ side: "sell" });
+  const panel = document.querySelector("[data-inline-trade]")!;
+  await waitFor(() => panel.querySelector('[data-coin-pick="in"]')?.textContent?.includes("GRAD"), "Sell page coin");
+  assert.match(panel.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /USDC/);
+  assert.equal(resumes, 1);
+});
 
 test("a mobile Sell request selects the graduated coin once and never overrides manual changes", async (t) => {
   const { render } = await mount(t, { inline: "graduated" });

@@ -126,6 +126,7 @@ export type CoinSheetProps = Readonly<{
   open: boolean;
   /** A persistent page panel; uses the same form without dialog navigation. */
   inline?: boolean;
+  pageTrade?: CoinScreen;
   draftKey?: string;
   walletDraft?: WalletActionDraft;
   walletDraftSurface?: string;
@@ -192,7 +193,7 @@ function availableCoinScreen(screen: CoinScreen, coins: readonly WalletCoinView[
   return screen;
 }
 
-function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline" | "walletDraft"> & Readonly<{ titleId: string }>, firstIsPurchase: boolean) {
+function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline" | "walletDraft" | "pageTrade"> & Readonly<{ titleId: string }>, firstIsPurchase: boolean) {
   const { swap } = useSheet();
   const [stack, setStack] = useState<readonly Readonly<{ screen: CoinScreen; returnTrade: TradeState; returnFocus: string | null }>[]>(() => {
     const trade = initialTrade(props.first);
@@ -249,7 +250,7 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
   // Picker navigation unmounts the swap. Consume a dock press once across that whole trip.
   const applied = useRef<TradeSideRequest | null>(null);
   const restore = (side: TradeSideRequest["side"]) => {
-    const initial = initialTrade(props.first);
+    const initial = initialTrade(props.pageTrade ?? props.first);
     if (!props.inline || !initial.focus) return;
     const { pair, focus } = initial;
     const reverse = (pair.in === focus) !== (side === "sell");

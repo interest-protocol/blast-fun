@@ -1275,7 +1275,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
           </div>
         </CoinPriceCurrencyProvider>
       </WalletTradesProvider>
-      {trade == null ? null : <CoinTradePlacement sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol} />}
+      {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol} />}
       <LegacyMarketDetails market={discovery.market} decimals={decimals} symbol={symbol} />
     </div>
   </div>;
@@ -1368,7 +1368,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
             />
           </CoinPriceCurrencyProvider>
         ) : null}
-        <CoinTradePlacement sheet={TradeSheet} execution={slot("execution")} symbol={view.identity.symbol}
+        <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={slot("execution")} symbol={view.identity.symbol}
           checks={<>
             <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />
             {showMarket && fees}
