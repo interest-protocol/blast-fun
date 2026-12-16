@@ -25,7 +25,8 @@ import { TradeFloats } from "./TradeFloats.tsx";
 import { createSignalStore, type SignalStore } from "./signal-store.ts";
 import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import { BLAST_LEVELS } from "./level-study.ts";
-import { ChartLevels, EarlierCandlesFrom } from "./chart-coin.ts";
+import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
+import { ChartLevels, CoinPageRanges, EarlierCandlesFrom } from "./chart-coin.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { bubbleHeadroom } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
@@ -90,6 +91,12 @@ function readoutLayout(bars: readonly Bar[], interval: CandleInterval, showReado
   return { recent, bubbleInset, readoutSpace: bubbleInset + 16 };
 }
 
+function useFloorVolume(mobile: boolean) {
+  const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
+  const coinPage = useContext(CoinPageRanges) !== null;
+  return mobile || (stacked && coinPage);
+}
+
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
 export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
   const onInspect = useContext(ChartTouchInspection);
@@ -110,8 +117,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const { people, signals, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const precision = pricePrecision(bars, marketCap ? 0 : 2);
   const dollar = Boolean(quoteUsd);
-  const layout = mobile ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
-  const plotHeight = plotHeightFor(mobile);
+  const floorVolume = useFloorVolume(mobile);
+  const layout = floorVolume ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
+  const plotHeight = plotHeightFor(floorVolume);
   const [stepping, setStepping] = useState(false);
   // The price pane as drawn: a short phone or a tall window resizes the plot (`--kline-grow`), and the pane takes the change.
   const [pricePane, setPricePane] = useState<number | null>(null);
@@ -442,7 +450,7 @@ function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
   return marks.length ? <TraderSignals marks={marks} onInspect={inspect ?? undefined} /> : null;
 }
 
-/** Put volume under the candles on wide charts and on the price pane's floor on phones. */
+/** Put volume under the candles on wide charts and on the price pane's floor above the stacked ticket. */
 function useChartVolume(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, layout: (typeof PANE_LAYOUT)[keyof typeof PANE_LAYOUT], theme: number) {
   useLayoutEffect(() => {
     const current = chart.current;

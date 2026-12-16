@@ -772,6 +772,8 @@
   display: grid; grid-template-columns: minmax(0, 1fr) .75rem; gap: 0;
   padding-inline: .25rem; inline-size: 2.75rem; font: inherit; color: var(--ink-2);
 }
+/* The row already paints the hover surface. */
+.holderGrid .rank button::before { content: none; }
 .holderGrid .rank button svg { width: .75rem; height: .75rem; color: var(--muted); }
 .holderGrid .rank button[aria-expanded="true"] svg { rotate: 90deg; }
 @container (max-width: 48rem) {

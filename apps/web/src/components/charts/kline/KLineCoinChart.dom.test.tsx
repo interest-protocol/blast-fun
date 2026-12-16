@@ -188,3 +188,22 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   await show(false, true);
   assert.ok((gap() ?? 0) > 0, "switching to market cap reserves space for volume again");
 });
+
+test("a shared candle only shows arrows for the group on the pin", async t => {
+  const { TraderSignals } = await import("#web/components/blast-ui/blocks/coin/TraderSignals.tsx");
+  const container = dom.document.createElement("div");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const show = (group: "Smart Money" | "Top Traders") => act(async () => root.render(
+    <TraderSignals marks={[{ x: 48, y: 48, bucket: 120000, side: "buy", fills: [
+      { group: "Smart Money", side: "buy", timestampMs: 120001 }, { group, side: "sell", timestampMs: 120002 },
+    ] }]} />,
+  ));
+  await show("Top Traders");
+  assert.ok(container.querySelector('[aria-label^="Smart Money · Buy, Top Traders · Sell"]'));
+  const sell = () => container.querySelector('[data-signal="Smart Money"] [stroke="var(--coin-chart-down)"]');
+  assert.equal(sell(), null);
+  await show("Smart Money");
+  assert.ok(sell());
+});

@@ -216,6 +216,18 @@ test("shared candles keep every group inspectable and favour the highlighted sym
   }
 });
 
+test("phone touch targets can stagger a missing group without moving it to another candle", () => {
+  const market = { ...native, quoteType: quote, curve: true, venue: "cetus" };
+  const smart = traderLevels({ ...cohort, recent: cohort.recent.slice(0, 1) }, "Smart", market, true);
+  const top = traderLevels({ ...cohort, recent: cohort.recent.slice(1) }, "Top 10%", market, true);
+  const bars = [{ x: 65, high: 68, low: 72 }, { x: 96, high: 70, low: 74 }];
+  const raw = traderMarks([...smart, ...top], "1m", new Map([[120000, 65], [180000, 96]]), () => 70, 180, 240);
+  const marks = positionSignals(raw, bars, 32, 180, 240, true);
+  assert.deepEqual(marks.map(mark => mark.x).sort(), [65, 96]);
+  assert.ok(Math.abs(marks[0].y - marks[1].y) >= 44);
+  assert.equal(marks.find(mark => mark.stem)?.stem, 72);
+});
+
 test("six nearby prices keep distinct labels inside the mobile plot", () => {
   const levels = Array.from({ length: 6 }, (_, index) => ({ side: "buy" as const, value: index, label: "buy", count: 2 }));
   for (const y of [0, 130, 219]) {

@@ -22,16 +22,16 @@ export function TraderSignals({ marks, onInspect }: Readonly<{ marks: readonly S
 function Signal({ mark, onInspect }: Readonly<{ mark: SignalMark; onInspect?: () => void }>) {
   const hydrated = useHydrated();
   if (!hydrated) return null;
-  const { side, fills, x, y, hit } = mark;
-  const mixed = fills.some(fill => fill.side !== side);
-  const direction = mixed ? "Buy and sell" : side === "buy" ? "Buy" : "Sell";
+  const { fills, x, y, hit } = mark;
+  const primary = fills[0];
+  const both = fills.some(fill => fill.group === primary.group && fill.side !== primary.side);
   const groups = [...new Set(fills.map(fill => fill.group))];
-  const title = groups.join(", ") + " · " + direction;
+  const title = [...new Set(fills.map(fill => fill.group + " · " + (fill.side === "buy" ? "Buy" : "Sell")))].join(", ");
   return <KitPopover onOpenChange={open => { if (open) onInspect?.(); }}>
     <KitPopoverTrigger openOnHover className={styles.marker} data-dim={mark.dim}
       aria-label={title + " · " + tradeTime(fills[0].timestampMs)}
       style={hydrated ? { left: x, top: y, width: hit, height: hit } : undefined}>
-      <SignalGlyph name={groups[0]} side={mixed ? "both" : side} />
+      <SignalGlyph name={primary.group} side={both ? "both" : primary.side} />
       {fills.length > 1 && <span aria-hidden="true">+</span>}
     </KitPopoverTrigger>
     <KitPopoverNote label={title}>

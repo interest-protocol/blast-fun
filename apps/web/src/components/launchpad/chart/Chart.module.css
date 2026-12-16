@@ -357,7 +357,7 @@
 }
 @media (760px < width < 80rem) {
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
-    --kline-grow: calc(clamp(328px, 100svh - var(--coin-chart-dock-chrome, 26rem) - .5rem, 428px) - 428px);
+    --kline-grow: calc(clamp(184px, 100svh - var(--coin-chart-dock-chrome, 26rem) - .5rem, 428px) - 428px);
   }
 }
 @media (max-width: 760px) {

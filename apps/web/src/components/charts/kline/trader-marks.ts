@@ -4,7 +4,7 @@ import type { TradeLevel } from "./trade-levels.ts";
 
 type Mark = { hit?: number; x: number; y: number; side: TradeLevel["side"]; smart: boolean; top: boolean; large?: boolean; dim?: boolean };
 
-export type SignalMark = Mark & { fills: Fill[]; bucket: number; focused?: boolean };
+export type SignalMark = Mark & { fills: Fill[]; bucket: number; stem?: number; focused?: boolean };
 
 /** Only attach a fill to its own candle. A compressed gap must never shift a marker to the next trade. */
 export function traderMarks(levels: readonly TradeLevel[], interval: CandleInterval, positions: Map<number, number>,
@@ -82,9 +82,37 @@ export function positionSignals(marks: SignalMark[], bars: readonly Wick[], top:
       candidates.push(pin);
     }
   }
-  const placed = spacedMarks(candidates, width < 460 ? 14 : 24);
+  const limit = width < 460 ? 14 : 24;
+  const placed = spacedMarks(candidates, limit);
+  reserveMissingGroups(placed, candidates, edges, top + hit / 2, bottom - hit / 2, limit);
   if (!marks.some(mark => mark.dim || mark.focused)) balanceGroups(placed);
   return placed;
+}
+
+// Never shift a trade in time. When adjacent targets exclude a whole group,
+// try the next lane on the same candle and draw a leader back to its wick.
+function reserveMissingGroups(placed: SignalMark[], candidates: SignalMark[], bars: Map<number, Wick>, min: number, max: number, limit: number) {
+  for (const key of ["smart", "top", "large"] as const) {
+    if (placed.length >= limit || placed.some(mark => mark[key])) continue;
+    const missing = candidates.filter(mark => mark[key] && !mark.dim).sort((a, b) => b.x - a.x);
+    for (const mark of missing) {
+      const pin = staggeredPin(mark, bars.get(mark.x)!, placed, min, max);
+      if (!pin) continue;
+      placed.push(pin);
+      break;
+    }
+  }
+}
+
+function staggeredPin(mark: SignalMark, bar: Wick, placed: SignalMark[], min: number, max: number) {
+  const gap = (mark.hit ?? 28) + 4;
+  const above = { stem: bar.high, y: Math.round(bar.high) - 18 - gap };
+  const below = { stem: bar.low, y: Math.round(bar.low) + 18 + gap };
+  for (const slot of mark.side === "buy" ? [below, above] : [above, below]) {
+    const pin = { ...mark, ...slot };
+    if (pin.y < min || pin.y > max || placed.some(other => overlaps(pin, other))) continue;
+    return pin;
+  }
 }
 
 function balanceGroups(placed: SignalMark[]) {
