@@ -326,6 +326,13 @@
   color: var(--lp-muted);
 }
 
+.post[data-pending] .body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
 .post[data-pending] {
   opacity: 0.72;
 }

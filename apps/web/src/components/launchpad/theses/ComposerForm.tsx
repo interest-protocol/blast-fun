@@ -213,8 +213,16 @@ function EditorFields({ draft, creator, onChange }: Pick<EditorProps, "draft" | 
 }
 
 function ComposerFields({ draft, signer, creator, pending, problems, result, onChange, onPost, onRetry, onCancel }: EditorProps) {
+  const form = useRef<HTMLFormElement>(null);
+  const post = (who: SignerKind) => {
+    if (!draft.links.split("\n").some(invalid)) return onPost(who);
+    // Focus announces the linked error and brings it back into the scrollable editor.
+    const link = form.current?.querySelector<HTMLInputElement>('input[type="url"][aria-invalid="true"]');
+    link?.focus({ preventScroll: true });
+    link?.scrollIntoView({ block: "center" });
+  };
   return (
-    <form data-modal={onCancel ? "" : undefined} className={styles.composer} aria-label="Post a thesis" onSubmit={(event) => event.preventDefault()}>
+    <form ref={form} data-modal={onCancel ? "" : undefined} className={styles.composer} aria-label="Post a thesis" onSubmit={(event) => event.preventDefault()}>
       <EditorFields draft={draft} creator={creator} onChange={onChange} />
       {draft.discloseWallet && <p className={styles.note}>Your wallet and holding status will be public.</p>}
       {problems.length > 0 ? (
@@ -227,9 +235,10 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
 
       <div className={styles.actions}>
         <KitButton size="lg" onClick={onCancel} variant="text">{pending || result?.tone === "ok" ? "Close" : "Cancel"}</KitButton>
-        <PostButton signer={signer} label={draft.kind === "creator_update" ? "Post update" : "Post thesis"} pending={pending} onPost={who => { if (!draft.links.split("\n").some(invalid)) onPost(who); }} />
+        <PostButton signer={signer} label={draft.kind === "creator_update" ? "Post update" : "Post thesis"} pending={pending} onPost={post} />
         {signer === "wallet" && <span className={styles.hint}>Requires a free wallet signature</span>}
       </div>
+      <ComposerStatus pending={pending} result={result} />
       {pending !== null ? (
         <article className={styles.post} aria-label="Your post, posting" data-kind={draft.kind} data-pending="">
           <h3 className={styles.postHeading}>
@@ -240,7 +249,6 @@ function ComposerFields({ draft, signer, creator, pending, problems, result, onC
           <p className={styles.body}>{draft.body}</p>
         </article>
       ) : null}
-      <ComposerStatus pending={pending} result={result} />
       {pending === null && onRetry ? <Button onClick={onRetry} size="sm" type="button" variant="ghost">Retry</Button> : null}
     </form>
   );

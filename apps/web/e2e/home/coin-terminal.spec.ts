@@ -35,6 +35,14 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.equal(await link.evaluate(input => input === document.activeElement), true);
     await link.fill("invalid");
     assert.equal(await link.getAttribute("aria-invalid"), "true");
+    await button(/Add evidence link/).click();
+    await button(/Add evidence link/).click();
+    await button(/^Disclosure/).click();
+    await button(/^Post thesis$/).click();
+    assert.ok(await link.evaluate(input => input === document.activeElement), "return to the invalid URL");
+    await button(/^Disclosure/).click();
+    await button(/Remove link 3/).click();
+    await button(/Remove link 2/).click();
     await link.fill("https://example.org/research");
     assert.notEqual(await link.getAttribute("aria-invalid"), "true");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));

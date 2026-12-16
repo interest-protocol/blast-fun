@@ -156,13 +156,18 @@ export const CoinActivityTabs = {
   render: args => <div style={{maxWidth:840}}><CoinActivity {...args} /></div>,
 };
 
-function ThesisDraft() {
-  const [draft, setDraft] = useState(EMPTY_DRAFT);
+function ThesisDraft({ pending }) {
+  const [draft, setDraft] = useState(pending
+    ? { ...EMPTY_DRAFT, stance: 'neutral', body: 'I am watching liquidity and repeat buyers after graduation. '.repeat(16) }
+    : EMPTY_DRAFT);
   return <ComposerForm symbol="PICO" draft={draft} onChange={setDraft} creator={false}
-    signer="wallet" pending={null} problems={[]} result={null} onPost={() => {}} />;
+    signer="wallet" pending={pending ? "wallet" : null} problems={[]} result={null} onPost={() => {}} />;
 }
 
-export const CoinThesisComposer = { render: () => <ThesisDraft /> };
+export const CoinThesisComposer = {
+  args: { pending: false },
+  render: ({ pending }) => <ThesisDraft pending={pending} key={String(pending)} />,
+};
 
 const creatorFees = {
   meme: { accrued: 461200000000n, claimed: 10000000000n, outstanding: 451200000000n },
