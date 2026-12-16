@@ -201,6 +201,12 @@ export function CompactTradeList<Row extends { position: string }>({
     updateHold(keyboardFocus.current || openInspectors.current > 0);
   }, [updateHold]);
   const { offset, firstPosition, showLatest } = useReadingPosition(list, visibleRows, !!marketSide, page?.onReading);
+  // Listed pools can arrive in batches. Tint only the new visible head, never
+  // a retained trade revealed by changing tabs, filters or reading position.
+  const [arrival, setArrival] = useState({ cursor: entering, highlight: false });
+  if (page && (arrival.cursor !== entering || (arrival.highlight && (held || offset || entering !== firstPosition)))) {
+    setArrival({ cursor: entering, highlight: arrival.cursor !== entering && !held && !offset && !!entering && entering === firstPosition });
+  }
   const animate = !held && !offset && slide && entering === firstPosition;
   useTradeSlide(list, entering, animate);
 
@@ -230,7 +236,7 @@ export function CompactTradeList<Row extends { position: string }>({
             }}
           >
             {rendered.map((row) => children(row, {
-              entering: row.position === entering, leaving: row === leaving,
+              entering: row.position === entering && (!page || arrival.highlight), leaving: row === leaving,
             }))}
           </ol>
         </div>

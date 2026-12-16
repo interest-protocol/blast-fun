@@ -20,13 +20,6 @@ function Identity({ actor }: Pick<Participant, "actor">) {
 
 type Ranked = ReturnType<typeof rankPoolTraders>;
 
-function volumeScope(rows: Ranked, swapCount?: number, partial?: boolean) {
-  if (swapCount === undefined) return partial ? "24h volume · Latest participants" : "24h volume";
-  const sample = swapCount === 1 ? "Last swap" : "Last " + swapCount + " swaps";
-  const priced = rows.reduce((n, row) => n + row.count, 0);
-  return "Volume · " + sample + (priced < swapCount ? " · Fully priced wallets" : "");
-}
-
 export function PoolTraders({ rows, partial, pending, retry, swapCount }: Readonly<{
   rows?: Ranked; swapCount?: number; partial?: boolean; pending?: boolean; retry?: () => void;
 }>) {
@@ -37,7 +30,7 @@ export function PoolTraders({ rows, partial, pending, retry, swapCount }: Readon
   if (!rows.length) return <EmptyState title={partial ? "No recent traders with fully priced volume" : "No traders with fully priced volume in 24h"} />;
   const amount = (value: Ranked[number]["total"]) => amountsHidden ? HIDDEN_AMOUNT : readableUsd(exactText(value));
   return <div className={styles.board}>
-    <div className={styles.scope}>{volumeScope(rows, swapCount, partial)}</div>
+    {swapCount === undefined && <div className={styles.scope}>{partial ? "24h volume · Latest participants" : "24h volume"}</div>}
     <div className={styles.columns} aria-hidden="true">
       <span>#</span><span>Trader</span><span>Trades</span><span>Bought</span><span>Sold</span><span>Volume</span>
     </div>
@@ -45,10 +38,16 @@ export function PoolTraders({ rows, partial, pending, retry, swapCount }: Readon
       <span className={styles.rank}>{i + 1}</span><Identity actor={row.actor} />
       <span className={styles.figures}>
         <span className={styles.amount}>{row.count}<span>{row.count === 1 ? " trade" : " trades"}</span></span>
-        <span className={styles.amount}><span>Bought </span>{amount(row.bought)}</span>
-        <span className={styles.amount}><span>Sold </span>{amount(row.sold)}</span>
+        <span className={styles.amount} data-leg={row.bought.n ? "buy" : "none"}><span>Bought </span>{amount(row.bought)}</span>
+        <span className={styles.amount} data-leg={row.sold.n ? "sell" : "none"}><span>Sold </span>{amount(row.sold)}</span>
       </span>
-      <span className={styles.result}><strong>{amount(row.total)}</strong></span>
+      <span className={styles.result}>
+        <strong><span className="sr">Volume </span>{amount(row.total)}</strong>
+        <span className={styles.sides}>
+          {row.bought.n > 0n && <span data-leg="buy">Bought</span>}
+          {row.sold.n > 0n && <span data-leg="sell">Sold</span>}
+        </span>
+      </span>
     </li>)}</ol>
   </div>;
 }

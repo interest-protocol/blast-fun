@@ -388,7 +388,8 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.ok(recent);
   await act(async () => recent.click());
   const board = container.querySelector('[role="tabpanel"]:not([hidden])');
-  assert.match(board?.textContent ?? "", /Volume · Last 20 swaps/);
+  assert.doesNotMatch(board?.textContent ?? "", /Last 20 swaps|Fully priced wallets/);
+  assert.ok(board?.querySelector("li [data-leg=buy], li [data-leg=sell]"));
   assert.equal(board?.querySelectorAll("ol li").length, 20);
   assert.ok(board?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${wallet(116)}"]`));
 });
@@ -676,10 +677,14 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await emit({ kind: "swap", swap: delayed });
   assert.equal(flashes().length, 0);
 
+  const highlighted = () => rows().filter(row => row.hasAttribute("data-live-trade"));
+  assert.equal(highlighted().length, 0, "snapshots and delayed trades stay quiet");
   const fresh = shared(44, "3250000");
   await emit({ kind: "swap", swap: fresh });
   assert.match(pill()?.textContent ?? "", /Sell 3\.25\sDEEP/);
   assert.equal(rows().length, 21);
+  assert.equal(highlighted().length, 1);
+  assert.equal(rows()[0]?.getAttribute("data-live-trade"), "sell");
   assert.equal(flashes().length, 1);
   await emit({ kind: "swap", swap: fresh });
   assert.equal(flashes().length, 1);
@@ -712,6 +717,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await act(async () => activityTab("Trades").click());
   await waitFor(() => /Buy 4\.25\sSUI/.test(pill()?.textContent ?? ""), "the newest pinned gap fill reaches the pill quietly", 5_000);
   const recent = () => rows().map((row) => row.textContent).join(" ");
+  assert.equal(highlighted().length, 0, "pinned gap recovery is quiet");
   assert.equal(rows().length, 22, "the gap fill and previously visible canonical fills stay visible");
   assert.match(recent(), /4\.25\sSUI/);
   assert.match(recent(), /2\.5\sDEEP/);
@@ -728,6 +734,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await emit({ kind: "swap", swap: resumed });
   assert.match(pill()?.textContent ?? "", /Sell 3\.5\sDEEP/);
   assert.equal(flashes().length, 2, "the next genuine fill flashes once");
+  assert.equal(highlighted().length, 1, "new trade feedback resumes after a gap");
   assert.equal(poolReads.length, historyStart + pinnedReads.length);
 
   const unfinished = { ...earlier, cursor: "47:1:2:0", quote_amount: "4400000000" };

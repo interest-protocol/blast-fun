@@ -17,6 +17,19 @@ const { createRoot } = await import("react-dom/client");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { QueryClient } = await import("@tanstack/react-query");
 
+test("coin links preselect a known asset without setting an amount or trusting a ticker", async t => {
+  const { CORE_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const client = new QueryClient();
+  t.after(async () => { await act(() => root.unmount()); client.clear(); });
+  for (const symbol of ["DEEP", "MANIFEST", "unknown"]) {
+    const coin = CORE_COINS.find(item => item.symbol === symbol);
+    await act(() => root.render(<QueryProvider client={client}><CreateVesting key={symbol} initialCoin={coin?.coinType ?? "DEEP"} /></QueryProvider>));
+    assert.equal(container.querySelector("#vesting-coin")?.getAttribute("aria-label"), coin ? "Change coin, " + symbol : "Select coin");
+  }
+});
+
 test("restoring a signed-in session never offers sign-in; helpers settle without example data", async t => {
   const container = document.createElement("div"); document.body.append(container);
   const root = createRoot(container);

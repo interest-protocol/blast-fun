@@ -1,5 +1,6 @@
 "use client";
 
+import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { ReactNode } from "react";
 import { useDirectory, useReleaseClock } from "../../vesting/use-directory.ts";
 import { useActiveWallet } from "../use-active-wallet.ts";
@@ -14,7 +15,9 @@ export const CoinVesting = coinPanel(VestingPanel, function useCoinVesting(coinT
   const now = useReleaseClock(rows, read.dataUpdatedAt, open ? "amounts" : "list");
   const active = useActiveWallet(!open);
   const figures = { rows, now, partial: !!read.hasNextPage, aggregate: read.data?.pages[0]?.aggregate };
-  return { ...figures, open, children, wallet: active.isError ? null : active.wallet?.address ?? null,
+  const listed = indexedPoolCoin(coinType);
+  const vestCoin = listed ? { coinType: listed.coinType, symbol: listed.symbol } : undefined;
+  return { ...figures, open, children, vestCoin, wallet: active.isError ? null : active.wallet?.address ?? null,
     error: read.isError, pending: read.isPending, loading: read.isFetchingNextPage, moreFailed: read.isFetchNextPageError,
     retry: () => void read.refetch(), more: () => void read.fetchNextPage() };
 });

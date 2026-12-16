@@ -6,7 +6,7 @@ import { EmptyState } from "../../EmptyState.tsx";
 import { VestedWallets } from "../coin/vested-wallets.ts";
 import { lockedRecipients, coinSummary, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
-import { KitButton } from "../../kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
 import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
 import { VestingList } from "./VestingList.tsx";
 import styles from "./CoinVesting.module.css";
@@ -89,7 +89,8 @@ export function CoinSchedules({ wallet, ...figures }: Figures & { wallet: string
   </>;
 }
 
-export function VestingPanel({ open, children, wallet, error, pending, moreFailed, loading, retry, more, ...figures }: Figures & Readonly<{
+export function VestingPanel({ open, children, vestCoin, wallet, error, pending, moreFailed, loading, retry, more, ...figures }: Figures & Readonly<{
+  vestCoin?: { coinType: string; symbol: string };
   open?: () => void; children?: ReactNode; wallet: string | null; error?: boolean; pending?: boolean;
   moreFailed?: boolean; loading?: boolean; retry?: () => void; more?: () => void;
 }>) {
@@ -100,7 +101,10 @@ export function VestingPanel({ open, children, wallet, error, pending, moreFaile
   </VestedWallets.Provider>;
   if (error && !moreFailed) return <EmptyState title="Vestings unavailable" action={<KitButton onClick={retry}>Retry</KitButton>} />;
   if (pending) return <PendingPanel label="Loading vestings" />;
-  if (!rows.length) return <EmptyState title="No Blast vestings" />;
+  if (!rows.length) return <EmptyState title="No Blast vestings" action={vestCoin &&
+    <KitButtonLink variant="primary" prefetch={false} href={"/vesting/new?coin=" + encodeURIComponent(vestCoin.coinType)}>
+      Vest {vestCoin.symbol}
+    </KitButtonLink>} />;
   return <>
     <CoinSchedules {...figures} wallet={wallet} />
     {figures.partial && <KitButton size="lg" loading={!!loading} loadingLabel="Loading schedules" onClick={more}>
