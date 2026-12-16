@@ -13,13 +13,6 @@ import type { AppHomePrefs, TrendingWindow } from "./app-home-model";
 import { trendingQuery } from "./phone-home-model";
 
 /**
- * How long Home's first byte waits for a first-paint read. Ours, and not measured: a read past it paints
- * the tab's own loading, as before the server read it, where the relay alone would wait for the read's
- * work budget plus 5 s.
- */
-export const SEED_BUDGET_MS = 1_000;
-
-/**
  * How old a page is at mount when it is a replay from the router cache (browser Back) rather than one
  * just served, and how old the reopened list's rows may be on a return to Home before they are read
  * again. Ours, and not measured: Next keeps a dynamic page 30 s, and a page just served mounts within

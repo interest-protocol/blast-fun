@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Suspense } from "react";
 
 import { socialHomePath, withHomeDiscoverDetails, HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -20,8 +22,14 @@ function screen(page: { props: Record<string, unknown> }) {
 test("Home reads only the tab it reopens on, each on a budget, and paints without a read that fails or hangs", async () => {
   Object.defineProperty(globalThis, fixture, { value: state, configurable: true });
   const at = `globalThis[${JSON.stringify(fixture)}]`;
+  const opened = new Set<string>();
   const hooks = registerHooks({
     resolve(specifier, context, next) {
+      // In the server component graph Next supplies a reference to the client screen.
+      if (specifier === "#web/components/social/app-home/AppHomeScreen.tsx") {
+        return localModule("export function AppHomeScreen() {}");
+      }
+      if (specifier.endsWith("/home-seeds.ts") || specifier.endsWith("/social-reads.ts")) opened.add(specifier);
       if (specifier === "next/headers") {
         return localModule(`export async function headers() { return new Headers(${at}.headers); }
         export async function cookies() { return { get: (name) => name === "blast.appHome.v2" && ${at}.cookie ? { value: ${at}.cookie } : undefined }; }`);
@@ -29,7 +37,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
       if (specifier === "next/server" && context.parentURL?.includes("/(social)/feed/")) {
         return localModule("export async function connection() {}");
       }
-      if (specifier === "#web/lib/server-config.ts" && context.parentURL?.endsWith("/social-reads.ts")) {
+      if (specifier === "#web/lib/server-config.ts" && context.parentURL?.endsWith("/launches-read.ts")) {
         return localModule(`export function webConfig() { return { legacyDevHomeBoard: ${at}.legacyBoard, relay: { devHomeBoard: ${at}.publisher } }; }`);
       }
       if (specifier === "#web/lib/launch-flags.server.ts") {
@@ -38,7 +46,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
       if (specifier === "@blast/core/lib/metrics.ts" && context.parentURL?.includes("/(social)/feed/")) {
         return localModule(`export function recordMetric(name, fields) { ${at}.metrics.push([name, fields]); }`);
       }
-      if (specifier === "./private-page-read.ts" && context.parentURL?.endsWith("/social-reads.ts")) {
+      if (specifier === "./private-page-read.ts" && /\/(social-reads|launches-read)\.ts$/.test(context.parentURL ?? "")) {
         return localModule(`export async function readPrivateBackendPage(path, _dependencies, signal) {
           ${at}.requests.push(path);
           if (${at}.mode === "legacy" && path.includes("dex_swaps=1")) return new Response(null, { status: 400 });
@@ -57,9 +65,24 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
   };
 
   try {
-    const { default: Home } = await import("./page.tsx");
-    const { SEED_BUDGET_MS } = await import("#web/components/social/app-home/home-seeds.ts");
+    const { default: Page } = await import("./page.tsx");
+    const streamed = await Page({ searchParams: Promise.resolve({ positions: ["1", "0"], ref: "a&b" }) });
+    assert.equal(streamed.type, Suspense);
+    const html = renderToStaticMarkup(streamed.props.fallback);
+    assert.match(html, /aria-busy="true"/);
+    assert.match(html, /role="status"/);
+    assert.doesNotMatch(html, /<(?:button|a|input)\b|data-list-row/);
+    assert.match(html, /<noscript><meta http-equiv="refresh" content="0;url=\/\?positions=1&amp;positions=0&amp;ref=a%26b&amp;nojs=1"/);
+    assert.deepEqual(state.requests, [], "the fallback needs no reads");
+    // Run the same board outside the boundary, as a browser without scripting would.
+    const Home = async ({ searchParams }: Parameters<typeof Page>[0]) => {
+      const board = await Page({ searchParams: Promise.resolve({ ...await searchParams, nojs: "1" }) });
+      assert.equal(board.type, streamed.props.children.type);
+      return board.type(board.props);
+    };
+    const SEED_BUDGET_MS = 1_000;
     const first = await Home({});
+    assert.equal(opened.size, 0, "Launches skips the server imports for Trending and Posts");
     const newest = "/api/app/home?window=24h&dex_swaps=1&dex_sides=1&live_metrics=1";
     assert.deepEqual(state.requests.splice(0), [newest], "every reader shares one URL");
     assert.equal(screen(first).trading, true);
@@ -117,6 +140,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true }));
     state.cookie = saved({ tab: "following" });
     const following = await Home({});
+    assert.equal(opened.size, 2, "the saved tab loads its seed helpers");
     assert.deepEqual(state.requests.splice(0), [trendingSeed]);
     assert.deepEqual(pick(screen(following).initialPrefs), { tab: "trending", following: true });
     state.cookie = saved({ tab: "posts" });
@@ -143,7 +167,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.equal(screen(failed).initial, null);
     state.metrics.splice(0);
 
-    // A hung backend holds the first byte for the budget, not the relay's own deadline.
+    // A hung backend holds the board for the budget, not the relay's own deadline.
     state.cookie = saved({ tab: "posts" });
     state.mode = "hang";
     const started = Date.now();

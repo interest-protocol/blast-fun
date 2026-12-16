@@ -3,53 +3,88 @@ import type { ReferralSearchParams } from "#web/modules/social/referrals/share.t
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
-import { cache } from "react";
+import { cache, Suspense } from "react";
 
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { AppHomeScreen } from "#web/components/social/app-home/AppHomeScreen.tsx";
-import { APP_HOME_PREFS_COOKIE, isFollowingLink, LAUNCHES_WINDOW, parseAppHomePrefs, withFollowingLink } from "#web/components/social/app-home/app-home-model.ts";
+import { type AppHomePrefs, APP_HOME_PREFS_COOKIE, isFollowingLink, LAUNCHES_WINDOW, parseAppHomePrefs, withFollowingLink } from "#web/components/social/app-home/app-home-model.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
-import { readAppHomeFromBackend, readHomePostsFromBackend, readTrendingFromBackend } from "#web/lib/backend-api/social-reads.ts";
-import { homeSeedState, SEED_BUDGET_MS, trendingSeedQuery } from "#web/components/social/app-home/home-seeds.ts";
+import { readAppHomeFromBackend } from "#web/lib/backend-api/launches-read.ts";
 
 // Home's title is the brand alone (FEATURE-MAP §0.3). `/` serves this page, so `/` is its address.
 export async function generateMetadata({ searchParams }: Readonly<{ searchParams: ReferralSearchParams }>): Promise<Metadata> {
   return { ...await referralPageMetadata(searchParams) ?? { title: { absolute: "Blast" } }, alternates: { canonical: "/" } };
 }
 
+/** Bound the first board read independently of the relay's longer retry budget. */
+const SEED_BUDGET_MS = 1_000;
+
 const requestNow = cache((): number => Date.now());
 
 /**
- * `/` while the social feed is on (an internal rewrite): the app Home. The
- * device's `blast.appHome.v2` cookie picks the tab, lane, layout, filters and
- * quick-buy amount, so the server paints the first frame as the reader left
- * it. The tab it opens on is read on the server exactly as the browser reads
- * it (Launches' columns, Trending's first page, Posts' first page), so it
- * paints rows, not "Loading"; Trending's Following chip is the viewer's own
- * and stays a browser read. Trending and Posts reach the screen through the browser's
- * own query cache (`useHomeSeeds`). A read that fails or outlasts
- * `SEED_BUDGET_MS` paints the tab's own loading and retry.
+ * With the social feed enabled, `/` rewrites here. The shared frame can stream
+ * while the server reads the saved tab and its first rows. Launches receives
+ * the board directly. Trending and Posts hydrate the browser query cache.
+ * Following stays a browser read. If a read fails or exceeds the budget,
+ * the selected tab handles loading and retry.
  */
 export default async function SocialHomePage({ searchParams }: Readonly<{ searchParams?: ReferralSearchParams }>) {
   await connection();
-  const [jar, requestHeaders, params] = await Promise.all([cookies(), headers(), searchParams]);
+  const params = await searchParams;
+  const board = <HomeBoard params={params} />;
+  if (params?.nojs === "1") return board;
+
+  // A streamed boundary needs React's reveal script. Only browsers without
+  // scripting follow this same-origin reload to a complete, unstreamed board.
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value === undefined) continue;
+    for (const item of Array.isArray(value) ? value : [value]) query.append(key, item);
+  }
+  query.set("nojs", "1");
+  const fallback = <>
+    <noscript><meta httpEquiv="refresh" content={`0;url=/?${query}`} /></noscript>
+    <SkeletonRows label="Home" />
+  </>;
+  return <Suspense fallback={fallback}>{board}</Suspense>;
+}
+
+async function HomeBoard({ params }: Readonly<{ params: Awaited<ReferralSearchParams> | undefined }>) {
+  const [jar, requestHeaders] = await Promise.all([cookies(), headers()]);
   const saved = parseAppHomePrefs(jar.get(APP_HOME_PREFS_COOKIE)?.value);
   // An old Following link opens Trending with the Following chip on, for this visit: a link never
   // overwrites the saved choice (the next press saves the screen as it then is, and drops the link).
   const prefs = isFollowingLink((key) => params?.[key]) ? withFollowingLink(saved) : saved;
   // A personal Launches link must not show public rows before the viewer's filters hydrate.
   const personal = [params?.positions, params?.followBuys].some(value => (Array.isArray(value) ? value[0] : value) === "1");
-  // Only the opening tab is seeded. The browser reads the other tabs on demand.
-  const trendingRead = trendingSeedQuery(prefs.trendingWindow, prefs.sort);
-  const [{ trading }, initial, trending, posts] = await Promise.all([
+  // Launches renders the board directly. Only the other tabs need server-side
+  // React Query dehydration, their read validators and their client query keys.
+  const [{ trading }, board] = await Promise.all([
     requestLaunchFlags(),
-    prefs.tab === "launches" && !personal ? seedRead("app-home", (signal) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal)) : null,
-    prefs.tab === "trending" ? seedRead("trending", (signal) => readTrendingFromBackend(trendingRead, signal)) : null,
-    prefs.tab === "posts" ? seedRead("posts", readHomePostsFromBackend) : null,
+    prefs.tab === "launches"
+      ? launchBoard(personal)
+      : otherBoard(prefs),
   ]);
-  const at = requestNow();
-  const seeds = homeSeedState({ trending: trending && { query: trendingRead, page: trending }, posts }, at);
-  return <AppHomeScreen initial={initial} initialPrefs={prefs} nowMs={at} phoneOnly={phoneDocument(requestHeaders)} seeds={seeds} trading={trading} />;
+  return <AppHomeScreen {...board} initialPrefs={prefs} phoneOnly={phoneDocument(requestHeaders)} trading={trading} />;
+}
+
+async function launchBoard(personal: boolean) {
+  const initial = personal ? null : await seedRead("app-home", (signal) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal));
+  return { initial, nowMs: requestNow(), seeds: null };
+}
+
+async function otherBoard(prefs: AppHomePrefs) {
+  const [{ homeSeedState, trendingSeedQuery }, { readTrendingFromBackend, readHomePostsFromBackend }] = await Promise.all([
+    import("#web/components/social/app-home/home-seeds.ts"),
+    import("#web/lib/backend-api/social-reads.ts"),
+  ]);
+  const query = trendingSeedQuery(prefs.trendingWindow, prefs.sort);
+  const trending = prefs.tab === "trending" ? await seedRead("trending", (signal) => readTrendingFromBackend(query, signal)) : null;
+  const posts = prefs.tab === "posts" ? await seedRead("posts", readHomePostsFromBackend) : null;
+  const nowMs = requestNow();
+  const seeds = homeSeedState({ trending: trending && { query, page: trending }, posts }, nowMs);
+  return { initial: null, nowMs, seeds };
 }
 
 /** A first-paint read on the budget; one that fails, times out or answers nothing paints the tab's own loading and retry. */
