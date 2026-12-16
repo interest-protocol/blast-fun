@@ -58,5 +58,8 @@ export function useLinkedSession(current: UseSocialAccount) {
       return false;
     },
   }, client);
-  return enabled && pair.data === true;
+  return {
+    linkedSession: enabled && pair.data === true,
+    linkedSessionPending: enabled && pair.isPending,
+  };
 }

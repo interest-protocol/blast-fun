@@ -17,6 +17,7 @@
 }
 
 .wallet .address {
+  background: var(--wallet-skeleton-fill, var(--chip));
   inline-size: 55%;
   block-size: 0.625rem;
   animation: none;

@@ -1258,12 +1258,13 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (port
 | `desktop-header-portfolio-unpriced` | Portfolio, no prices available | desktop |
 | `desktop-header-portfolio-unknown` | Portfolio, performance unavailable | desktop |
 | `desktop-header-portfolio-hidden` | Portfolio, hidden balance | desktop |
+| `desktop-header-checking-wallet` | Account menu while a linked wallet is being verified | desktop |
 | `desktop-header-menu` | Account menu with two wallets shown directly | desktop |
 | `desktop-header-wallets` | Account menu with four wallets collapsed | desktop |
 | `desktop-header-wallets-expanded` | Account menu with four wallets expanded | desktop |
 | `desktop-header-unavailable` | Header with no portfolio valuation | desktop |
 | `desktop-header-empty` | Header, zero portfolio and zero balances | desktop |
-| `desktop-header-loading` | Header, total still loading (the stand-in holds the pill's width) | desktop |
+| `desktop-header-loading` | Header with balance and account controls waiting for the active wallet | desktop |
 | `desktop-header-preset` | Header, Quick Buy Settings open | desktop |
 | `desktop-header-shortcuts` | Hotkeys (from the rail, Search or ?): press a key chip, then a key; Escape cancels | desktop |
 | `desktop-home-frame` | Home frame: rail, header and Trending at the frame's width | desktop |

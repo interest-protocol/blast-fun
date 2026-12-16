@@ -10,7 +10,7 @@ import { BlastMenuItem } from "../../../BlastMenu.tsx";
 import { WalletIcon } from "../../../kit/icons.tsx";
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
-import { SkeletonRegion } from "../../../Skeleton.tsx";
+import { SkeletonBox, SkeletonRegion } from "../../../Skeleton.tsx";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
@@ -118,7 +118,7 @@ export function DesktopHeader({
   names,
 }: DesktopHeaderProps) {
   const profile = useRef<HTMLButtonElement>(null);
-  const menu = useDesktopAccount(accountState === "signed-in" && !switchingWallet && !accountFailure ? account : null);
+  const menu = accountState === "signed-in" && !switchingWallet && !accountFailure ? account : null;
   const ticker = useFocusedBuy(buy, names);
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
@@ -159,62 +159,53 @@ export function DesktopHeader({
   );
 }
 
-function useDesktopAccount(available: DesktopHeaderProps["account"]) {
-  // The wallet slot changes from a placeholder to live data while the user can already open Account.
-  const [menuOpen, setMenuOpen] = useState(false);
-  if (menuOpen && !available) setMenuOpen(false);
-  return available ? {
-    ...available,
-    menuOpen: available.menuOpen ?? menuOpen,
-    onMenuOpenChange(open: boolean) {
-      setMenuOpen(open);
-      available.onMenuOpenChange?.(open);
-    },
-  } : null;
-}
-
 /** The shell owns the profile and actions. The portfolio slot supplies the active wallet. */
 const DesktopAccount = createContext<DesktopHeaderProps["account"]>(null);
 
 export function DesktopMoneySkeleton({ switching }: Readonly<{ switching: boolean }>) {
   const preview = useWalletPreview();
-  const account = useContext(DesktopAccount);
   return (
     <div className={styles.money}>
       <SkeletonRegion label={switching ? "Switching wallets" : "Loading wallet"}>
         <span className={portfolioStyles.pillSkeleton} data-header-balance="loading"><HeaderWalletSkeleton /></span>
       </SkeletonRegion>
       <span data-header-wallet="loading" data-switch-address={preview.address}>
-        {account && !switching ? <DesktopAccountMenu /> : (
-          <span className={styles.pending} data-header-profile="">
-            <span className={styles.face}><HeaderPendingProfile /></span>
-            <HeaderWalletSkeleton text={preview.label} />
-          </span>
-        )}
+        <span className={styles.pending} data-header-profile="">
+          <DesktopAccountFace />
+          <HeaderWalletSkeleton text={preview.label} />
+        </span>
       </span>
     </div>
   );
 }
 
+function DesktopAccountFace() {
+  const account = useContext(DesktopAccount);
+  return (
+    <span className={styles.face}>
+      {account ? (
+        <AccountFace card={account.avatarCard} size={26} src={account.avatar}><ProfileIcon /></AccountFace>
+      ) : <HeaderPendingProfile />}
+    </span>
+  );
+}
+
 export function DesktopAccountMenu({ wallet, children }: Readonly<{
   wallet?: Readonly<{ label: string; description: string; title: string }>;
-  children?: (close: () => void) => ReactNode;
+  children: (close: () => void) => ReactNode;
 }>) {
   const account = useContext(DesktopAccount);
   const profile = useContext(ProfileAnchor);
   const id = useId();
-  const shown = account?.menuOpen ?? false;
+  const [open, setOpen] = useState(false);
+  const shown = account?.menuOpen ?? open;
   // Start on the active wallet so opening the menu never warms a different wallet.
   useLandFocus(shown, id, '.mm-i[aria-checked="true"], .mm-i[aria-expanded], .mm-i[href]');
   if (!account) return null;
   function change(open: boolean) {
+    setOpen(open);
     account?.onMenuOpenChange?.(open);
   }
-  const face = (
-    <span className={styles.face}>
-      <AccountFace card={account.avatarCard} size={26} src={account.avatar}><ProfileIcon /></AccountFace>
-    </span>
-  );
   return (
     <KitMenu highlightItemOnHover={false} onOpenChange={change} open={shown}>
       <KitMenuTrigger ref={profile}
@@ -224,14 +215,14 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
         data-header-profile=""
         data-header-wallet={wallet ? "" : undefined}
         className={styles.trigger}
-        render={<DisclosureButton leadingIcon={face} size="chip">
+        render={<DisclosureButton leadingIcon={<DesktopAccountFace />} size="chip">
           <span className={styles.label}>{wallet?.label ?? "Account"}</span>
           {wallet && <span aria-hidden="true" className={styles.suffix}>…{wallet.title.slice(-4)}</span>}
         </DisclosureButton>}
       />
       <KitMenuPopup aria-label="Account" aria-describedby={account.viewer?.callsign ? id + "-viewer" : undefined} className={clsx(kitSlots.accountMenu, styles.panel)} id={id} onKeyDown={preventMenuTypeahead}>
         <AccountIdentity id={id + "-viewer"} viewer={account.viewer} />
-        {children?.(() => change(false))}
+        {children(() => change(false))}
         {account.menu.map((item) => (
           <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>
         ))}
@@ -249,6 +240,19 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
   );
 }
 
+/** Reserve a row without exposing an unverified login or adding a focus target. */
+export function PendingWalletRow() {
+  return (
+    <SkeletonRegion label="Checking linked wallet" className={styles.pendingRow}>
+      <SkeletonBox className={styles.pendingMark} round />
+      <span className={styles.pendingDetails}>
+        <SkeletonBox className={styles.pendingName} />
+        <SkeletonBox className={styles.pendingAddress} />
+      </span>
+    </SkeletonRegion>
+  );
+}
+
 /** Keep the wallet tools in the same keyboard menu as Profile and Quick Buy Settings. */
 export function WalletDisclosure({ count, label, mark, children, defaultOpen = false }: Readonly<{
   count: number;
@@ -257,17 +261,17 @@ export function WalletDisclosure({ count, label, mark, children, defaultOpen = f
   children: ReactNode;
   defaultOpen?: boolean;
 }>) {
-  const [expanded, setExpanded] = useState(defaultOpen);
-  // Keep short lists direct. Longer lists fold to keep Profile and Quick Buy Settings in reach.
-  if (count <= 3) return <>{children}</>;
+  const short = count <= 3;
+  // A late linked session can grow an open list. Keep its focused row mounted until the menu closes.
+  const [expanded, setExpanded] = useState(short || defaultOpen);
   return <>
-    <BlastMenuItem aria-expanded={expanded} className={clsx(kitSlots.menuItem, styles.wallets)}
+    {!short && <BlastMenuItem aria-expanded={expanded} className={clsx(kitSlots.menuItem, styles.wallets)}
       closeOnClick={false} nativeButton onClick={() => setExpanded(open => !open)}
       render={<DisclosureButton leadingIcon={<WalletIcon />} size="chip" variant="ghost">
         <span>Wallets</span>
         <span className={styles.current}>{mark}<span className={styles.label} title={label}>{label}</span></span>
-      </DisclosureButton>} />
-    {expanded && children}
+      </DisclosureButton>} />}
+    {(short || expanded) && children}
   </>;
 }
 

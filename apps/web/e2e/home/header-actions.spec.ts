@@ -416,6 +416,7 @@ test("Home: keyboard menus restore focus and a long wallet label stays in its sl
   heldInPlace(await launch.boundingBox(), "Launch on keyboard focus");
 
   const wallet = page.locator("button[data-header-wallet]:visible");
+  await wallet.and(page.locator(account)).waitFor();
   assert.equal(await wallet.and(page.locator(account)).count(), 1);
   await wallet.press("Enter");
   const menu = page.getByRole("menu", { name: "Account", exact: true });
@@ -648,6 +649,72 @@ for (const frame of ["desktop", "phone"] as const) {
 }
 
 const token = `Bearer ${ALTERNATE_TOKEN}`;
+
+for (const count of [2, 4]) {
+  test(`desktop: a hard refresh waits for the active wallet and reveals ${count} wallets without reopening Account`, {
+    skip: process.env.E2E_HEADER_SIGN_IN !== "1",
+  }, async (t) => {
+    const { page, context } = await openHome(t, {
+      frame: "desktop", signedIn: true, reducedMotion: true,
+      cookies: { "privy-session": "e2e", [ALTERNATE_COOKIE]: "1", blast_active_account: "wallet" },
+    });
+    const owner = viewerAccount();
+    const extra = ["c", "d"].slice(0, count - 2).map(digit => ({
+      address: "0x" + digit.repeat(64), kind: "slush", linked_at_ms: Date.now(),
+    }));
+    const identity = await holdRequest(page, "**/api/social/me/wallet?identity=1", "GET");
+    const checking = Promise.withResolvers<void>();
+    const complete = Promise.withResolvers<void>();
+    await page.route("**/api/social/me", async route => {
+      if ((await route.request().allHeaders()).authorization === token) {
+        checking.resolve();
+        await complete.promise;
+      }
+      await route.fulfill({ json: { account: { ...owner, wallets: [...owner.wallets, ...extra] } } });
+    });
+    const cdp = await context.newCDPSession(page);
+    try {
+      await cdp.send("Page.reload", { ignoreCache: true });
+      await Promise.all([identity.waiting(), assertRequest(checking.promise, "GET", "linked account")]);
+      await page.locator(signedIn).waitFor();
+      const slot = page.locator('[data-header-wallet="loading"]:visible');
+      const trigger = page.locator(account);
+      const menu = page.getByRole("menu", { name: "Account" });
+      await slot.click();
+      assert.equal(await trigger.count(), 0);
+      assert.equal(await menu.count(), 0);
+      const box = await slot.boundingBox();
+      await identity.allow();
+      await trigger.press("Enter");
+      assertBox(await trigger.boundingBox(), box, "Account trigger");
+      const pending = menu.getByRole("status", { name: "Checking linked wallet" });
+      await pending.waitFor();
+      const active = menu.getByRole("menuitemradio", { checked: true }).and(page.locator(":focus"));
+      await active.waitFor();
+      assert.equal(await menu.getByRole("menuitemradio").count(), 1);
+      const popup = await menu.elementHandle();
+      const link = menu.getByRole("menuitem", { name: "Link a Sui wallet" });
+      const position = await link.boundingBox();
+      complete.resolve();
+      await menu.getByRole("menuitemradio").nth(count - 1).waitFor();
+      assert.equal(await pending.count(), 0);
+      assert.ok(await popup?.evaluate(el => el.isConnected), "the original popup stays mounted");
+      assert.equal(await active.count(), 1);
+      if (count === 2) assertBox(await link.boundingBox(), position, "Link a Sui wallet");
+      else await menu.getByRole("menuitem", { name: /^Wallets/, expanded: true }).waitFor();
+      await escapeTo(page, trigger);
+      if (count === 4) {
+        await menu.waitFor({ state: "hidden" });
+        await trigger.press("Enter");
+        await menu.getByRole("menuitem", { name: /^Wallets/, expanded: false }).waitFor();
+      }
+    } finally {
+      complete.resolve();
+      await identity.allow();
+      await cdp.detach();
+    }
+  });
+}
 
 async function alternateBalances(route: Route) {
   const url = new URL(route.request().url());

@@ -9,7 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import { shortAddress } from "@blast/core/web/format.ts";
 
 import { rotateSession } from "#web/lib/browser-session.ts";
-import { DesktopAccountMenu, WalletDisclosure } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
+import { DesktopAccountMenu, PendingWalletRow, WalletDisclosure } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { AccountIdentity } from "#web/components/blast-ui/blocks/home/AccountIdentity.tsx";
 import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
 import { LinkWalletMenuItem } from "#web/components/blast-ui/LinkWalletMenuItem.tsx";
@@ -279,7 +279,7 @@ function useWalletChoices({ active, closeMenu, home = false, privyAvailable, wal
   const viewer = useSocialViewer();
   const privy = usePrivySession();
   const wallet = useWalletSession();
-  const { account, refresh, linkedSession } = useSocialAccount();
+  const { account, refresh, linkedSession, linkedSessionPending } = useSocialAccount();
   const canUsePrivy = privy.authenticated && (active === "privy" || linkedSession === true);
   const client = useAppQueryClient();
   const run = useShellActions();
@@ -508,15 +508,19 @@ function useWalletChoices({ active, closeMenu, home = false, privyAvailable, wal
   const provider = signInMethodName(privy.user);
   const showPrivy = active === "privy" || canUsePrivy;
   const xHandle = walletXHandle(provider, account?.verified ? account.x_handle : null, canUsePrivy ? privy.user : null);
-  return { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount: !!account };
+  const pendingLink = privyLoading || linkedSessionPending || rows.sessionLoading;
+  return { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount: !!account, pendingLink };
 }
 
-function AccountChoices(props: AccountChoicesProps) {
-  const { home, inline, active } = props;
-  const { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount } = useWalletChoices(props);
+function WalletRows({ choices, home, inline, active }: Pick<AccountChoicesProps, "home" | "inline" | "active"> & Readonly<{
+  choices: ReturnType<typeof useWalletChoices>;
+}>) {
+  const { rows, rowProps, provider, showPrivy, xHandle, linkWallet, disconnect, hasAccount, pendingLink } = choices;
   const { privyAddress, receiveAddress, liveValue, activeValue, outside, sessionLoading, placeholderRow } = rows;
-  const choices = (
+  const reserveLink = inline && pendingLink && (active === "wallet" ? !showPrivy : outside.length === 0);
+  return (
     <>
+      {reserveLink && active === "wallet" && <PendingWalletRow />}
       <BlastMenuRadioGroup value={activeValue}>
         {showPrivy && (
           <AccountRow value="privy" name={provider} address={privyAddress} receiveAddress={receiveAddress}
@@ -533,11 +537,18 @@ function AccountChoices(props: AccountChoicesProps) {
           <AccountRow value={LIVE_WALLET} name={walletSessionName(null)} onDisconnect={disconnect} {...rowProps} />
         )}
       </BlastMenuRadioGroup>
+      {reserveLink && active === "privy" && <PendingWalletRow />}
       <LinkWalletMenuItem home={home ? walletStyles : undefined} inline={inline} pending={rowProps.pending || !hasAccount} onLink={linkWallet} />
     </>
   );
+}
 
+function AccountChoices(props: AccountChoicesProps) {
+  const { home, inline, active } = props;
+  const wallet = useWalletChoices(props);
+  const choices = <WalletRows choices={wallet} home={home} inline={inline} active={active} />;
   if (inline) {
+    const { rows: { activeValue, outside, placeholderRow }, provider, showPrivy, xHandle } = wallet;
     const count = outside.length + Number(showPrivy) + Number(placeholderRow);
     const current = outside.find(row => walletValue(row.address) === activeValue);
     const name = active === "privy" ? provider : walletSessionName(current?.address, current?.kind, current?.app);
