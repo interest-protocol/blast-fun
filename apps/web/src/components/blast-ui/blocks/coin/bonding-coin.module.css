@@ -1536,7 +1536,7 @@
 @media (min-width: 761px) {
   @container (width >= 46rem) {
     .market[data-sale-market] .marketChart:has([data-range-tools]) > .marketPriceRow {
-      margin-inline-end: 17rem;
+      margin-inline-end: 20rem;
       min-height: 4rem;
       position: relative;
       z-index: 1;

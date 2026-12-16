@@ -41,7 +41,7 @@ export function PostFollow({ callsign, iconOnly = false, persistent = false }: R
   }
 
   const label = on ? `Following @${callsign}. Unfollow` : `Follow @${callsign}`;
-  if (persistent && !iconOnly) return <CoinFollow following={on} label={label} onToggle={toggle} />;
+  if (persistent && !iconOnly) return <CoinFollow following={on} callsign={callsign} onToggle={toggle} />;
   return (
     <ButtonBase
       aria-label={label}

@@ -21,12 +21,13 @@ function projectLinkIcon(label: string) {
 }
 
 /** Keep the same target when the account or presale follow state changes. */
-export function CoinFollow({ following, label, onToggle }: Readonly<{
-  following: boolean; label: string; onToggle: () => void;
+export function CoinFollow({ following, callsign, onToggle }: Readonly<{
+  following: boolean; callsign?: string; onToggle: () => void;
 }>) {
-  return <KitButton className={toolbar.filter} data-feel-follow="" aria-label={label} aria-pressed={following}
-    title={following ? "Unfollow" : "Follow"} onClick={onToggle}>
-    {following ? "Unfollow" : "Follow"}
+  const action = following ? "Unfollow" : "Follow";
+  return <KitButton className={toolbar.filter} data-feel-follow="" aria-label={callsign ? `${action} @${callsign}` : action} aria-pressed={following}
+    title={action} onClick={onToggle}>
+    {action}
   </KitButton>;
 }
 

@@ -122,7 +122,7 @@ function FollowSale({ detail, compact, coinPage }: Readonly<{ detail: SocialPres
       .catch(() => toast("That didn't save", { sub: "Nothing changed. Try again in a moment." }));
   }
   if (coinPage) return gate.signedIn
-    ? <CoinFollow following={on} label="Follow" onToggle={toggle} />
+    ? <CoinFollow following={on} onToggle={toggle} />
     : <KitButtonLink className={toolbar.filter} data-feel-follow="" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Follow</KitButtonLink>;
   const className = cx("follow", on && "on");
   const content = (
