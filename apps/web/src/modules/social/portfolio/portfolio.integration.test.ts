@@ -1450,9 +1450,9 @@ test("History and PnL use the proven net purchase, exclude only its fee and pres
     await seedBasis(admin);
     await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type IN (SELECT sale_token FROM blast_infra_fixture.presales)");
     await admin.query("DELETE FROM blast_infra_fixture.activity");
-    const buy = tradeRow("buy", TRADED, "1000000000000", "300");
+    const buy = { ...tradeRow("buy", TRADED, "1000000000000", "300"), tx_slot: 1 };
     const fee = { ...buy, event_slot: 4294967295, part: 1, kind: "trade_sell", coin_amount: "20000000000", usd_value: null };
-    const sale = tradeRow("sell", TRADED, "980000000000", "500");
+    const sale = { ...tradeRow("sell", TRADED, "980000000000", "500"), tx_slot: 2 };
     await seedChainRead(admin, { activity: [buy, fee, sale] });
     await setBalance(admin, TRADED, "0");
     await seedTradeReceipts(admin);
