@@ -1028,7 +1028,7 @@ The Holders tape waiting for its read.
 
 [blocks/coin/HoldersTape.tsx](blocks/coin/HoldersTape.tsx) · examples [blocks/coin/HoldersTape.example.tsx](blocks/coin/HoldersTape.example.tsx) · `/dev/ui#blocks/coin/HoldersTape`
 
-The board's Holders tape: who is in this coin, how much of it they hold, what they paid, what they are up, and the thesis they wrote.
+Holder balances and public wallet actions with one expandable published thesis per wallet.
 
 | Example | Title | Frame |
 | --- | --- | --- |

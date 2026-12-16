@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { FIXTURE_ALPHA_THESES } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 import { mergeHolderPages } from "./holder-pages.ts";
-import { holderProfit, holderRows as positions, holderThesis, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { holderProfit, holderRows as positions, holderTheses, sameColumns, settledColumns, tapeColumns } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
-const holderRows = (rows: readonly HomeHolderPosition[], now: number) =>
-  positions(rows, now, { atoms: 1_000_000_000_000_000n, decimals: 6 });
-
-const NOW = 1_770_000_000_000;
+const holderRows = (rows: readonly HomeHolderPosition[]) =>
+  positions(rows, { atoms: 1_000_000_000_000_000n, decimals: 6 });
 
 function holder(over: Partial<HomeHolderPosition> = {}): HomeHolderPosition {
   return {
@@ -72,7 +71,7 @@ test("no profit without a figure", () => {
 });
 
 test("a transfer leaves verified buys intact while open profit stays unknown", () => {
-  const [row] = holderRows([holder({ basis_complete: false })], NOW);
+  const [row] = holderRows([holder({ basis_complete: false })]);
   assert.equal(row.averageEntry, "$48.2K");
   assert.equal(row.profit, null);
   // The rest of the row is unaffected: what it holds and what it is worth are still known.
@@ -80,30 +79,24 @@ test("a transfer leaves verified buys intact while open profit stays unknown", (
   assert.equal(row.share, "5%");
 });
 
-test("the thesis carries its rockets and its age", () => {
-  const thesis = holderThesis(
-    holder({ why: "Holders doubled this week while the price held.", why_rockets: 12, why_at_ms: NOW - 3_600_000, why_entry_id: "a:1:2:3:4" }),
-    NOW,
-  );
-  assert.deepEqual(thesis, { text: "Holders doubled this week while the price held.", rockets: 12, age: "1h", entryId: "a:1:2:3:4" });
+test("only the newest published thesis for each disclosed wallet is offered", () => {
+  const post = FIXTURE_ALPHA_THESES.theses[2]!;
+  const wallet = post.disclosure.walletAddress!;
+  for (const stance of ["bullish", "bearish", "neutral"] as const) {
+    const matches = holderTheses([{ ...post, stance }, { ...post, body: "Older" }]);
+    assert.deepEqual(matches.get(wallet), { id: post.id, stance, text: post.body });
+  }
 });
 
-test("a caller that did not ask for the why fields gets a thesis with no rockets and no age", () => {
-  // `?why=1` is opt-in, so the three fields arrive absent rather than null. Absent means nobody
-  // asked; it must not become a zero the row prints as a measured count.
-  const thesis = holderThesis(holder({ why: "Still early." }), NOW);
-  assert.deepEqual(thesis, { text: "Still early.", rockets: null, age: null, entryId: null });
-});
-
-test("no thesis where the holder wrote none, or only whitespace", () => {
-  assert.equal(holderThesis(holder({ why: null }), NOW), null);
-  assert.equal(holderThesis(holder({ why: "   " }), NOW), null);
+test("creator updates, unnamed wallets and empty bodies never produce a thesis tag", () => {
+  const [update, anonymous, post] = FIXTURE_ALPHA_THESES.theses;
+  assert.equal(holderTheses([update!, anonymous!, { ...post!, body: " " }]).size, 0);
 });
 
 test("an account with no public holder wallet has no copy target", () => {
   const [row] = holderRows([holder({
     actor: { type: "account", callsign: "mara", display_name: "Mara", avatar_url: null, x_handle: null, path: "/@mara", verified: true },
-  })], NOW);
+  })]);
   assert.equal(row.name, "Mara");
   assert.equal(row.path, "/@mara");
   assert.equal(row.address, null);
@@ -119,38 +112,38 @@ test("a verified single holder wallet copies in full and prefers its default Sui
   const publicPage = { data: { holders: [item] }, dataUpdatedAt: 1 };
   const privatePage = { data: { holders: [holder({ actor: item.actor })] }, dataUpdatedAt: 2 };
   for (const pages of [[publicPage, privatePage], [privatePage, publicPage], [privatePage, { ...publicPage, dataUpdatedAt: 2 }], [privatePage, { ...publicPage, dataUpdatedAt: 3 }], [{ ...publicPage, dataUpdatedAt: 3 }, privatePage]]) {
-    const reconciled = positions(mergeHolderPages(pages), NOW, null, names);
+    const reconciled = positions(mergeHolderPages(pages), null, names);
     assert.deepEqual(reconciled.map(row => [row.name, row.address]), [["@nova", null]]);
   }
-  const [named] = positions([item], NOW, null, names);
+  const [named] = positions([item], null, names);
   assert.deepEqual([named.name, named.address, named.path], ["luna.sui", wallet, "/@nova"]);
-  const [fresh] = positions([item], NOW, null);
+  const [fresh] = positions([item], null);
   assert.deepEqual([fresh.name, fresh.address], ["@nova", wallet]);
-  const [stale] = positions([item], NOW, null, names, true);
+  const [stale] = positions([item], null, names, true);
   assert.deepEqual([stale.name, stale.address], ["@nova", null]);
-  const [raw] = positions([holder({ holder_wallet: wallet })], NOW, null, names);
+  const [raw] = positions([holder({ holder_wallet: wallet })], null, names);
   assert.equal(raw.address, `0x${"a".repeat(64)}`);
 });
 
 test("a wallet reads short on screen and keeps the full address to copy", () => {
-  const [row] = holderRows([holder()], NOW);
+  const [row] = holderRows([holder()]);
   assert.equal(row.name, "0xaaaa…aaaa");
   assert.equal(row.address, `0x${"a".repeat(64)}`);
 });
 
 test("rows are ranked in the read's order and carry a bar fraction", () => {
-  const rows = holderRows([holder({ share_bps: 4000 }), holder({ share_bps: 500, actor: { type: "address", address: `0x${"b".repeat(64)}`, short: "0xbbbb…bbbb" } })], NOW);
+  const rows = holderRows([holder({ share_bps: 4000 }), holder({ share_bps: 500, actor: { type: "address", address: `0x${"b".repeat(64)}`, short: "0xbbbb…bbbb" } })]);
   assert.deepEqual(rows.map((row) => row.rank), [1, 2]);
   assert.deepEqual(rows.map((row) => row.key), [`0x${"a".repeat(64)}`, `0x${"b".repeat(64)}`]);
 });
 
 test("a share under a tenth of a percent never reads as zero", () => {
-  const [row] = holderRows([holder({ share_bps: 3 })], NOW);
+  const [row] = holderRows([holder({ share_bps: 3 })]);
   assert.equal(row.share, "<0.1%");
 });
 
 test("a read with no share draws no bar rather than an empty one", () => {
-  const [row] = holderRows([holder({ share_bps: null })], NOW);
+  const [row] = holderRows([holder({ share_bps: null })]);
   assert.equal(row.share, null);
 });
 
@@ -164,15 +157,15 @@ test("a column nobody on the page can answer is dropped, not filled with dashes"
   const unanswered = holderRows([
     holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_buy_usd: null }),
     holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_buy_usd: null }),
-  ], NOW);
-  assert.deepEqual(tapeColumns(unanswered), { entry: false, profit: false, thesis: false });
+  ]);
+  assert.deepEqual(tapeColumns(unanswered), { entry: false, profit: false });
 });
 
 test("one holder short of a figure keeps the column, because the others answer it", () => {
   const mixed = holderRows([
     holder(),
     holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_buy_usd: null }),
-  ], NOW);
+  ]);
   assert.equal(tapeColumns(mixed).entry, true, "a dash belongs in a row, not over a whole column");
   assert.equal(mixed[1]?.averageEntry, null);
   assert.equal(mixed[1]?.profit, null);
@@ -180,27 +173,28 @@ test("one holder short of a figure keeps the column, because the others answer i
 
 test("each cost-basis column answers for itself, now that they need different things", () => {
   // The basis is complete and the P&L is answered, but this read carries no verified buy price.
-  const half = holderRows([holder({ average_buy_usd: null })], NOW);
+  const half = holderRows([holder({ average_buy_usd: null })]);
   assert.equal(half[0]?.averageEntry, null);
-  assert.deepEqual(tapeColumns(half), { entry: false, profit: true, thesis: false });
-  const priced = holderRows([holder({ pnl_multiple: null, pnl_usd: null })], NOW);
-  assert.deepEqual(tapeColumns(priced), { entry: true, profit: false, thesis: false });
-  const whole = holderRows([holder()], NOW);
-  assert.deepEqual(tapeColumns(whole), { entry: true, profit: true, thesis: false });
+  assert.deepEqual(tapeColumns(half), { entry: false, profit: true });
+  const priced = holderRows([holder({ pnl_multiple: null, pnl_usd: null })]);
+  assert.deepEqual(tapeColumns(priced), { entry: true, profit: false });
+  const whole = holderRows([holder()]);
+  assert.deepEqual(tapeColumns(whole), { entry: true, profit: true });
 });
 
-test("the thesis column is independent of the figures", () => {
+test("legacy social text cannot add a thesis column or become a holder thesis", () => {
   const spoken = holderRows([
     holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_buy_usd: null, why: "Still early." }),
-  ], NOW);
-  assert.deepEqual(tapeColumns(spoken), { entry: false, profit: false, thesis: true });
+  ]);
+  assert.deepEqual(tapeColumns(spoken), { entry: false, profit: false });
+  assert.equal("thesis" in spoken[0]!, false);
 });
 
 test("average market cap uses the chart supply and stays unknown without it", () => {
-  assert.equal(positions([holder()], NOW, null)[0]?.averageEntry, null);
-  assert.equal(positions([holder()], NOW, { atoms: 0n, decimals: 6 })[0]?.averageEntry, null);
-  assert.equal(holderRows([holder()], NOW)[0]?.averageEntry, "$48.2K");
-  assert.equal(holderRows([holder({ average_buy_usd: "0.000000019" })], NOW)[0]?.averageEntry, "$19");
+  assert.equal(positions([holder()], null)[0]?.averageEntry, null);
+  assert.equal(positions([holder()], { atoms: 0n, decimals: 6 })[0]?.averageEntry, null);
+  assert.equal(holderRows([holder()])[0]?.averageEntry, "$48.2K");
+  assert.equal(holderRows([holder({ average_buy_usd: "0.000000019" })])[0]?.averageEntry, "$19");
 });
 
 /*
@@ -209,36 +203,28 @@ test("average market cap uses the chart supply and stays unknown without it", ()
  * thing that is not true. Live today HEAR's eighth holder is 1 basis point, one trade from zero.
  */
 test("a floored share reads as smaller than we show, not as a dash and not as none", () => {
-  assert.equal(holderRows([holder({ share_bps: 0 })], NOW)[0]?.share, "<0.01%");
-  assert.equal(holderRows([holder({ share_bps: 1 })], NOW)[0]?.share, "<0.1%");
+  assert.equal(holderRows([holder({ share_bps: 0 })])[0]?.share, "<0.01%");
+  assert.equal(holderRows([holder({ share_bps: 1 })])[0]?.share, "<0.1%");
   // Genuinely unanswered is still a dash, because then we really do not know.
-  assert.equal(holderRows([holder({ share_bps: null })], NOW)[0]?.share, null);
+  assert.equal(holderRows([holder({ share_bps: null })])[0]?.share, null);
 });
 
 test("a value that rounds to nothing reads as under a cent, not as zero", () => {
   // The holder owns atoms worth less than a cent. "$0" claims they own nothing.
-  assert.equal(holderRows([holder({ value_usd: "0.00", balance: "1" })], NOW)[0]?.value, "<$0.01");
+  assert.equal(holderRows([holder({ value_usd: "0.00", balance: "1" })])[0]?.value, "<$0.01");
   // A holder with no balance at all and no value is the honest zero.
-  assert.equal(holderRows([holder({ value_usd: "0.00", balance: "0" })], NOW)[0]?.value, "$0");
+  assert.equal(holderRows([holder({ value_usd: "0.00", balance: "0" })])[0]?.value, "$0");
 });
 
-/*
- * A column may arrive and may not leave. `tapeColumns` answers what this read has, and the thesis
- * column is drawn when any of the top eight wrote one -- so the day the one writer is outbid out of
- * eighth place, three columns leave the table and Value slides 366px in today's four-column set.
- * That is a column vanishing under the eyes of someone reading it.
- */
-test("the column set widens with a read and never narrows", () => {
-  const quiet = { entry: false, profit: false, thesis: false } as const;
-  const thesis = { entry: false, profit: false, thesis: true } as const;
-  assert.deepEqual(settledColumns(quiet, thesis), thesis, "a column arrives when its data does");
-  assert.deepEqual(settledColumns(thesis, quiet), thesis, "and does not leave when the data does");
-  // Each column settles on its own: the basis arriving must not drag the thesis in with it.
-  assert.deepEqual(settledColumns(thesis, { entry: true, profit: true, thesis: false }),
-    { entry: true, profit: true, thesis: true });
+test("a numeric column can appear independently and remains stable between reads", () => {
+  const quiet = { entry: false, profit: false };
+  const entry = { entry: true, profit: false };
+  assert.deepEqual(settledColumns(quiet, entry), entry);
+  assert.deepEqual(settledColumns(entry, quiet), entry);
+  assert.deepEqual(settledColumns(entry, { entry: false, profit: true }), { entry: true, profit: true });
 });
 
-test("sameColumns is what stops the widening from writing state on every poll", () => {
-  assert.equal(sameColumns({ entry: true, profit: true, thesis: false }, { entry: true, profit: true, thesis: false }), true);
-  assert.equal(sameColumns({ entry: true, profit: true, thesis: false }, { entry: true, profit: true, thesis: true }), false);
+test("sameColumns prevents redundant writes on each poll", () => {
+  assert.equal(sameColumns({ entry: true, profit: true }, { entry: true, profit: true }), true);
+  assert.equal(sameColumns({ entry: true, profit: true }, { entry: true, profit: false }), false);
 });

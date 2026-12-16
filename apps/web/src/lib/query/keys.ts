@@ -101,6 +101,7 @@ export const queryKeys = {
   appHome: (window: string) => [ROOT, "public", "app-home", window] as const,
   home: {
     all: [ROOT, "public", "home"] as const,
+    holderTheses: (launchId?: string) => [ROOT, "public", "home", "holder-theses", launchId] as const,
     discoveries: [ROOT, "public", "home", "discover"] as const,
     listedRefresh: (saleId: string) => [ROOT, "public", "home", "listed-refresh", saleId] as const,
     coinLists: [ROOT, "public", "home", "coins"] as const,

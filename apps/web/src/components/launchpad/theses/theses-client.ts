@@ -19,20 +19,21 @@ export type ThesesAnswer = ThesisListResponse | "invalid" | null;
 
 const LIST = "/api/launchpad/theses";
 
-export function thesesUrl(launchId: string, cursor: string | null = null): string {
+export function thesesUrl(launchId: string, cursor: string | null = null, limit?: number): string {
   const params = new URLSearchParams({ launchId });
   if (cursor !== null) params.set("cursor", cursor);
+  if (limit !== undefined) params.set("limit", String(limit));
   return `${LIST}?${params}`;
 }
 
 export async function readTheses(
   launchId: string,
   cursor: string | null,
-  options: Readonly<{ signal?: AbortSignal; fetcher?: typeof fetch }> = {},
+  options: Readonly<{ signal?: AbortSignal; fetcher?: typeof fetch; limit?: number }> = {},
 ): Promise<ThesesAnswer> {
   const fetcher = options.fetcher ?? gatedFetch;
   try {
-    const response = await fetcher(thesesUrl(launchId, cursor), {
+    const response = await fetcher(thesesUrl(launchId, cursor, options.limit), {
       cache: "no-store",
       headers: { Accept: "application/json" },
       signal: options.signal,

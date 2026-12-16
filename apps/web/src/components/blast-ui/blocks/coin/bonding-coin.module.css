@@ -675,14 +675,6 @@
   .headerStats .stats dd { margin: 0; }
 }
 
-/*
- * The board's Holders tape (Jose, 2026-12-11). Holders leads the tape at every width, and a
- * holder's row carries their thesis in its own column so the row stays one line tall: a why that
- * wrapped onto a second row would move every row under it when a long one landed.
- *
- * Column widths are the board's (`.hd-g`): rank, holder, share, value, average buy, profit, thesis.
- * The thesis takes whatever is left, which is the 382px the board measured at the desktop measure.
- */
 /* `thead` and `tbody` take `display: contents` so the rows, not the sections, are the grid's items.
    The table keeps its own `display: grid` for the column tracks the board draws. */
 .holderModes { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; padding-block: .5rem; }
@@ -697,34 +689,15 @@
 .holdersTape { display: grid; border-collapse: collapse; }
 .holdersTape:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
 .tapeGroup { display: contents; }
+.holdersTape[data-columns="figures"] { --t-holder-metrics: 5.25rem 5rem; }
+.holdersTape:is([data-columns="entry"], [data-columns="profit"]) { --t-holder-metrics: 5.25rem; }
 .holderGrid {
   display: grid;
-  grid-template-columns: 2.75rem 11.5rem 13rem 5.5rem 4.875rem var(--t-holder-metrics,) minmax(0, 1fr);
+  grid-template-columns: 2.75rem 12rem minmax(0, 1fr) 5.5rem 4.875rem var(--t-holder-metrics,);
   gap: .5rem;
   align-items: center;
 }
-/*
- * The cells, each named, so the phone can stack them into grid areas without a second copy of
- * the markup. Every one may shrink below its content: a long name or a big figure shortens rather
- * than widening the column and pushing the thesis out of the card.
- */
-.cRank, .cWho, .cShare, .cValue, .cEntry, .cProfit, .cThesis { min-inline-size: 0; }
-/* Each available figure gets its own track. Keep all wide rules at low specificity
-   so a phone never inherits a desktop column. */
-.holdersTape[data-columns^="figures-"] { --t-holder-metrics: 5.25rem 5rem; }
-.holdersTape:is([data-columns^="entry-"], [data-columns^="profit-"]) { --t-holder-metrics: 5.25rem; }
-:where(.holdersTape[data-columns$="-quiet"], .tapeBones) .holderGrid {
-  grid-template-columns: 2.75rem 12rem minmax(0, 1fr) 5.5rem 4.875rem var(--t-holder-metrics,);
-}
-/* Keep the thesis legible when all the numeric columns fit but the text does not. */
-@container (44rem < width < 62rem) {
-  .holdersTape .holderGrid {
-    grid-template-columns: 2.75rem 11.5rem minmax(0, 1fr) 5.5rem 4.875rem var(--t-holder-metrics,);
-  }
-  .holdersTape .holderGrid .cThesis { grid-row: 2; grid-column: 2 / -1; }
-  .holdersTape .tapeHead .cThesis, .holderGrid .cThesis:has(.thesisNone) { display: none; }
-  .holderGrid .cThesis { padding-block-end: .5rem; }
-}
+.cRank, .cWho, .cShare, .cValue, .cEntry, .cProfit { min-inline-size: 0; }
 /* `th` centres and `td` pads in the user-agent sheet; the board does neither. */
 .tapeHead { position: sticky; inset-block-start: 0; z-index: 1; background: var(--card); block-size: 2.5rem; padding-inline: .5rem; font-size: .8125rem; color: var(--muted); }
 .tapeHead th { padding: 0; font-weight: inherit; text-align: start; }
@@ -737,7 +710,7 @@
 .tapeRow .holderCopy { flex: none; margin-inline-start: -.25rem; }
 .tapeRow .who button > span:first-child { order: 1; flex: none; color: var(--ink-2); }
 .tapeRow .who { min-inline-size: 0; display: flex; align-items: center; gap: .5rem; }
-/* A figure column never runs over the thesis beside it, whatever figure the read sends. */
+/* Keep long figures inside their columns. */
 .tapeRow .num { font-variant-numeric: tabular-nums; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tapeRow .second { color: var(--ink-2); }
 /* Two classes deep so it outranks `.tapeHead th`, which has to name the element to undo the
@@ -752,21 +725,57 @@
    when a poll fails moves the eight under it -- which is the fault this card was built to avoid. */
 .holdersTape[data-stale] .tapeRow { opacity: .62; }
 
-/* The thesis: two clamped lines, then its rockets and its age. */
-.thesis { min-inline-size: 0; display: flex; align-items: center; gap: .5rem; font-size: .875rem; color: var(--ink-2); }
-.thesisText {
+.holderGrid .holderThesis {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
   min-inline-size: 0;
-  flex: 1 1 auto;
+  padding-block: .25rem 1rem;
+}
+.holderThesis [data-stance] {
+  flex: none;
+  padding: .125rem .5rem;
+  border-radius: var(--rd-s);
+  color: var(--ink-2);
+  background: var(--board-tint-6);
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.holderThesis [data-stance="bullish"] { background: var(--up-soft); color: var(--up); }
+.holderThesis [data-stance="bearish"] { background: var(--down-soft); color: var(--down); }
+.thesisPreview { position: relative; min-inline-size: 0; inline-size: 100%; }
+.thesisLines {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  line-clamp: 2;
   overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: .9375rem;
+  line-height: 1.5rem;
 }
-.thesisMeta { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .25rem; font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.thesisMeta > svg { inline-size: .875rem; block-size: .875rem; flex: 0 0 auto; }
-.thesisAge { margin-inline-start: .125rem; }
-.thesisNone { color: var(--muted); }
+.holderGrid .thesisPreview .readThesis {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: var(--rd-s);
+}
+.holderGrid .thesisPreview .readThesis::before { content: none; }
+@media (hover: hover) {
+  .thesisPreview:has(.readThesis:hover) { color: var(--pink-text); }
+}
+.fullThesis {
+  max-block-size: min(60dvh, 30rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
 
 .holderDetails {
   display: flex; align-items: center; min-inline-size: 0; gap: .25rem;
@@ -786,8 +795,14 @@
 .holderGrid .rank button::before { content: none; }
 .holderGrid .rank button svg { width: .75rem; height: .75rem; color: var(--muted); }
 .holderGrid .rank button[aria-expanded="true"] svg { rotate: 90deg; }
+.holderGrid[data-has-thesis] .rank button[aria-expanded="false"] svg { rotate: 90deg; }
+.holderGrid[data-has-thesis] .rank button[aria-expanded="true"] svg { rotate: -90deg; }
+.holderGrid[data-has-thesis] .rank > span { display: none; }
+.holderGrid[data-has-thesis] .rank button svg { color: var(--pink-text); }
 @container (width > 44rem) {
-  .holderGrid .rank button { display: none; }
+  .holderGrid[data-has-thesis] .rank button { grid-template-columns: 1fr; position: relative; }
+  .holderGrid[data-has-thesis] .rank button svg { position: absolute; inset-inline-end: 0; }
+  .holderGrid:not([data-has-thesis]) .rank button { display: none; }
   .holderDetails { font-size: .8125rem; }
 }
 @container (44rem < width <= 51rem) {
@@ -800,7 +815,7 @@
 @container (max-width: 44rem) {
   .holderGrid { grid-template-columns: 2.75rem minmax(0, 1fr) 4rem 5rem; gap: .25rem; padding-inline: .25rem; }
   .holderGrid.tapeHead .cRank { padding-inline-end: .75rem; }
-  .holderGrid :is(.balanceHead, .rank > span, .holderDetails[data-expanded="false"], .cEntry, .cProfit, .cThesis) { display: none; }
+  .holderGrid :is(.balanceHead, .rank > span, .holderDetails[data-expanded="false"], .cEntry, .cProfit) { display: none; }
   .holderGrid .holderDetails {
     grid-column: 1 / -1; grid-row: 2; padding-inline: .25rem; padding-block-end: .5rem;
     flex-wrap: wrap; gap: .25rem .5rem; color: var(--ink-2);
@@ -817,15 +832,19 @@
 }
 /* The simple wallet list fits inline sooner than the full account ranking. */
 @container (34rem <= width <= 44rem) {
-  .holdersTape:is([data-columns="plain-quiet"], .tapeBones) .holderGrid {
+  .holdersTape:is([data-columns="plain"], .tapeBones) .holderGrid {
     grid-template-columns: 2.75rem 10.5rem minmax(0, 1fr) 4rem 5rem;
   }
-  .holdersTape:is([data-columns="plain-quiet"], .tapeBones) :is(.balanceHead, .rank > span) { display: block; }
-  .holdersTape[data-columns="plain-quiet"] .rank button,
-  .holdersTape[data-columns="plain-quiet"] .balance > span { display: none; }
-  .holdersTape[data-columns="plain-quiet"] .holderDetails { display: flex; grid-area: auto; padding: 0; flex-wrap: nowrap; gap: .25rem; }
-  .holdersTape[data-columns="plain-quiet"] .balance { order: 0; margin-inline-start: auto; text-align: end; }
-  .holdersTape[data-columns="plain-quiet"] .cRank { padding: 0; }
+  .holdersTape:is([data-columns="plain"], .tapeBones) :is(.balanceHead, .rank > span) { display: block; }
+  .holdersTape[data-columns="plain"] .holderGrid:not([data-has-thesis]) .rank button,
+  .holdersTape[data-columns="plain"] .balance > span,
+  .holdersTape[data-columns="plain"] [data-has-thesis] .rank > span { display: none; }
+  .holdersTape[data-columns="plain"] .holderDetails { display: flex; grid-area: auto; padding: 0; flex-wrap: nowrap; gap: .25rem; }
+  .holdersTape[data-columns="plain"] .balance { order: 0; margin-inline-start: auto; text-align: end; }
+  .holdersTape[data-columns="plain"] .cRank { padding: 0; }
+}
+@container (max-width: 34rem) {
+  .holderGrid .holderThesis { grid-column: 1 / -1; flex-direction: column; gap: .5rem; padding-inline: .25rem; }
 }
 @container (max-width: 24rem) {
   .holderGrid { grid-template-columns: 2.75rem minmax(0, 1fr) 3.25rem 3.75rem; }

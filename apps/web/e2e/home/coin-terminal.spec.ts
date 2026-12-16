@@ -5,6 +5,7 @@ import { HOME_HOLDERS_DEFAULT } from "@blast/core/modules/social/contracts/coin-
 import { holdersCursor } from "@blast/core/modules/launchpad-contract/holders.ts";
 import { encodeCursor, decodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
+import { FIXTURE_ALPHA_THESES } from "../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 import { launchIdOf } from "../stub/board.ts";
 import { COINS, openHome, stub } from "../lib/home.ts";
 
@@ -152,6 +153,59 @@ test("holders page to the last rank on demand, keep position and copy the full a
   await page.getByRole("tab", { name: /^Trades/ }).click();
   await page.getByRole("tab", { name: /^Holders/ }).click();
   assert.equal(await holders.evaluate(e => e.scrollTop), scroll);
+});
+
+for (const frame of ["desktop", "phone"] as const) test("holder thesis expands only on request on " + frame, async t => {
+  const { page } = await openHome(t, { frame, path });
+  const holders = page.locator('[data-activity-panel="holders"]');
+  const rows = holders.locator("tr[data-stat]");
+  const post = FIXTURE_ALPHA_THESES.theses[2]!;
+  const launchId = launchIdOf(COINS.AUG!.n);
+  const items = (["bullish", "bearish", "neutral"] as const).map((stance, i) => ({
+    ...post, launchId, stance, body: "My view on supply " + (i + 1) + (i === 0 ? ". Volume is picking up and liquidity is holding.".repeat(18) : ""),
+    id: post.id.slice(0, -1) + i, thesisId: post.thesisId.slice(0, -1) + i,
+    disclosure: { ...post.disclosure, walletAddress: "0x" + (COINS.AUG!.n * 1000 + i + 1).toString(16).padStart(64, "a") },
+  }));
+  await page.route(url => url.pathname.endsWith("/theses"), async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    const older = new URL(route.request().url()).searchParams.has("cursor");
+    const data = older ? { items: items.slice(1), nextCursor: null } : { items: items.slice(0, 1), nextCursor: "older" };
+    await route.fulfill({ response, json: { launchId, theses: { ...json.theses, state: "available", data } } });
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await rows.first().waitFor();
+  await holders.scrollIntoViewIfNeeded();
+  const first = rows.first().getByRole("button", { name: "Holder 1 thesis" });
+  await first.waitFor();
+  const height = (await rows.first().boundingBox())!.height;
+  assert.equal(await holders.getByText(/My view on supply/).count(), 0);
+  assert.equal(await rows.nth(3).getByRole("button", { name: /thesis/ }).count(), 0);
+  for (const [i, label] of ["Bullish", "Bearish", "Neutral"].entries()) {
+    const row = rows.nth(i);
+    const trigger = row.getByRole("button", { name: "Holder " + (i + 1) + " thesis" });
+    await trigger.click();
+    assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+    await row.getByText(label, { exact: true }).waitFor();
+    await row.getByText(items[i]!.body, { exact: true }).waitFor();
+    const read = row.getByRole("button", { name: "Read full thesis" });
+    if (i === 0) {
+      await read.waitFor();
+      assert.ok((await read.boundingBox())!.height <= 49);
+      await read.click();
+      const dialog = page.getByRole("dialog", { name: "Bullish thesis" });
+      await dialog.waitFor();
+      await dialog.getByText(items[i]!.body, { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+    } else {
+      assert.equal(await read.count(), 0);
+    }
+    assert.equal(await holders.getByText(/My view on supply/).count(), 1);
+  }
+  await rows.nth(2).getByRole("button", { name: /thesis/ }).click();
+  assert.equal(await holders.getByText(/My view on supply/).count(), 0);
+  assert.equal((await rows.first().boundingBox())!.height, height);
 });
 
 function walletSnapshot(url: URL) {
