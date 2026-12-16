@@ -819,6 +819,12 @@ function useLaunchAuthor(address: string | null, timestampMs: number | undefined
   return isError ? null : data;
 }
 
+function CoinActions({ links, callsign }: Readonly<{ links: LaunchPageDetails["links"]; callsign?: string | null }>) {
+  return <CoinProjectLinks links={links}>
+    {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
+  </CoinProjectLinks>;
+}
+
 function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
   return <span className={styles.coinAddress}><CoinTypeTag inline coinType={coinType} /></span>;
 }
@@ -842,9 +848,7 @@ function CoinHeaderMetadata({ page, view, details, expected }: Readonly<{
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
         rel="noopener noreferrer" size="sm" target="_blank" variant="ghost"><XLogo />Fees @{assigned}</ButtonLink>}
     </span>
-    <CoinProjectLinks links={details?.links ?? []}>
-      {callsign && <PostFollow key={callsign} callsign={callsign} persistent />}
-    </CoinProjectLinks></>;
+    <CoinActions links={details?.links ?? []} callsign={callsign} /></>;
 }
 
 function PoolMetadata({ coinType, createdAt, pending }: Readonly<{
