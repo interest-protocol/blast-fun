@@ -43,7 +43,12 @@ export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiti
     const scale = suffix === "K" ? 1e3 : suffix === "M" ? 1e6 : suffix === "B" ? 1e9 : 1;
     return Number.isFinite(value) ? value * scale : Number.NEGATIVE_INFINITY;
   };
-  const shown = sort ? rows.toSorted((a, b) => figure(b) - figure(a)) : rows;
+  // The fixture only has 1h activity and 1h/24h changes. Leave other reads blank.
+  const windowRows = timeframe === "1h" ? rows : rows.map((row) => ({
+    ...row, c1: timeframe === "24h" ? row.c2 : null, c2: timeframe === "24h" ? row.c1 : row.c2,
+    volume: null, trades: null,
+  }));
+  const shown = sort ? windowRows.toSorted((a, b) => figure(b) - figure(a)) : windowRows;
   return (
     <div className={clsx("tr", styles.table)}>
       <KitDefs />
@@ -54,10 +59,11 @@ export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiti
               value, label: value, disabled: on && value !== "1h" && value !== "24h",
             }))}
             onValueChange={setFrame} value={timeframe} />
-          <FollowingChip on={on} onPress={() => setOn((now) => !now)} signedOut={following.signedOut} />
+          <FollowingChip on={on} onPress={() => { if (!following.signedOut) setOn((now) => !now); }} signedOut={following.signedOut} />
         </div>
       ) : null}
-      {empty ? <HomeEmpty action={<KitButton size="sm" variant="primary">All coins</KitButton>} title={empty} /> : <DesktopTrending label="Trending coins, 1 hour" liquidity={liquidity} other="24h" timeframe="1h"
+      {empty ? <HomeEmpty action={<KitButton size="sm" variant="primary">All coins</KitButton>} title={empty} /> : <DesktopTrending label={`Trending coins, ${timeframe}`}
+        liquidity={liquidity} other={timeframe === "24h" ? "1h" : "24h"} timeframe={timeframe}
         rows={waiting ? [] : shown.map((entry, n) => ({ ...entry, rank: n + 1, busy: busy === entry.coin.key }))}
         wait={waiting ? trendingShape(rows, liquidity) : undefined} sort={sort ? { key: sort, asc: false } : null} sortable={SORTABLE}
         onQuickBuy={(coin) => {
