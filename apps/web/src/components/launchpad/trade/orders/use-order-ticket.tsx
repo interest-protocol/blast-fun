@@ -89,7 +89,8 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const [amount, setAmount] = useState("");
   const [limit, setLimit] = useState<LimitState>(() => ({ target: { preset: side === "buy" ? "0.75" : "2", typed: "" }, stopOn: false, stop: "", expiry: String(7 * DAY) }));
   const [dca, setDca] = useState<DcaState>({ trades: "5", every: String(HOUR), capOn: false, cap: "" });
-  const balance = swapping ? payBalance : sideBalance(side, balances);
+  // A buy reads its coin's balance from the wallet (the coin list a sheet hands in can miss a held coin); the page's figure covers the wait.
+  const balance = swapping ? payBalance : side === "buy" ? payBalance ?? sideBalance(side, balances) : sideBalance(side, balances);
   // The keeper's gas is SUI: checked here when the order also pays in SUI; otherwise the wallet's dry run says so.
   const paysSui = sameCoin(market.quoteType, SUI_TYPE);
   const sui = paysSui && !swapping ? balances?.quote ?? null : null;
@@ -371,12 +372,12 @@ function usePayChoice(market: OrderMarket, side: OrderSide) {
   const own = legs(market, side).pay;
   const [picked, setPicked] = useState<WalletCoinView | null>(null);
   const coin: PayCoin = picked && side === "buy" ? { type: normalizeStructTag(picked.coinType), symbol: picked.symbol, decimals: picked.decimals, iconUrl: picked.iconUrl } : own;
-  const balance = usePayBalance(coin, !sameCoin(coin.type, own.type));
+  const balance = usePayBalance(coin, side === "buy");
   const picker = side === "buy" ? { selected: picked ?? payView(own), accepted: payView(own), onPick: (next: WalletCoinView) => setPicked(sameCoin(next.coinType, own.type) ? null : next) } : null;
   return { coin, balance, picker, reset: () => setPicked(null) };
 }
 
-/** The wallet's balance of a coin the buy pays with other than the quote coin; null while read or unused. */
+/** The wallet’s balance of the coin a buy pays with; null while read, or for a sell. */
 function usePayBalance(coin: PayCoin, enabled: boolean): bigint | null {
   const address = useActiveWallet().wallet?.address ?? null;
   const read = useWalletCoinBalance(address, coin.type, enabled);
