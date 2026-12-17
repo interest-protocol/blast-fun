@@ -189,6 +189,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | --- | --- | --- |
 | `coin-creator-icons` | Creator and claim | both |
 | `coin-resource-icons` | Website, docs and audit | both |
+| `coin-sell-burn-icon` | Sell burn | both |
 
 ### LinkWalletMenuItem
 
@@ -1162,6 +1163,17 @@ The market cap stays in USD.
 | --- | --- | --- |
 | `coin-currency` | Price in USD or SUI | both |
 | `coin-no-rate` | USD unavailable | both |
+
+### SellBurnTag
+
+[blocks/coin/SellBurnTag.tsx](blocks/coin/SellBurnTag.tsx) · examples [blocks/coin/SellBurnTag.example.tsx](blocks/coin/SellBurnTag.example.tsx) · `/dev/ui#blocks/coin/SellBurnTag`
+
+A curve coin's sell burn beside its ticker: a neutral tag with an outline flame (the pink HOT pill means trading fast, not this), whose press opens the rule and what sells have set aside.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `sell-burn-tag` | Sell burn with its total | both |
+| `sell-burn-tag-fraction` | Fractional rate, supply not read yet | both |
 
 ### SignalGlyph
 

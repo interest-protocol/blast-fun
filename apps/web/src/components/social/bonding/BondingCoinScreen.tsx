@@ -81,6 +81,8 @@ import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketC
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { BondSummary } from "#web/components/blast-ui/blocks/coin/BondSummary.tsx";
+import { SellBurnTag } from "#web/components/blast-ui/blocks/coin/SellBurnTag.tsx";
+import { burnFigures, sellBurn, supplyShare, type BurnFigures } from "#web/components/launchpad/coin/sell-burn.ts";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -178,12 +180,21 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
     symbol={identity.symbol}
     status={compact ? "" : statusLabel(lifecycle, page.confirmed)}
     graduated={lifecycle === "migrated"}
-    mark={<><CoinIdentityMarks coinName={identity.name ?? identity.symbol} verified={verified} postQuantum={details?.postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}</>}
+    mark={<><CoinIdentityMarks coinName={identity.name ?? identity.symbol} verified={verified} postQuantum={details?.postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}<CoinSellBurnTag view={view} /></>}
     compact={compact}
     metadataInChart={compact}
   >
     <CreatorByline page={page} />
   </CoinIdentityHeader>;
+}
+
+/** The sell burn beside the ticker while sells still burn: until graduation. */
+function CoinSellBurnTag({ view }: Readonly<{ view: View }>) {
+  const burn = sellBurn(view.fresh);
+  if (!burn?.active) return null;
+  const pending = view.inputs?.pendingBurnTotal ?? view.fresh?.pendingBurn ?? null;
+  const burned = pending === null || view.memeDecimals === null ? null : compactTradeValue({ n: pending, scale: view.memeDecimals }, view.identity.symbol);
+  return <SellBurnTag rate={burn.rate} symbol={view.identity.symbol} burned={burned} />;
 }
 
 function QuoteMark({ coinType, coinKey, symbol }: Readonly<{ coinType: string; coinKey: string; symbol: string }>) {
@@ -468,7 +479,7 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
       label: <CopyAddress inline value={row.recipient.destination} name={shortId(row.recipient.destination)} copyLabel="Copy recipient address" /> })),
   ];
   const allocated = portions.reduce((total, part) => total + part.bps, ZERO);
-  const sold = economics && migration ? economics.curveMeme - migration.disposedMeme : null;
+  const burns = burnFigures(fresh, view.economics?.inputs, view.inputs, graduated);
   const amount = (n: bigint) => <InspectValue value={atomsGrouped(n, memeDecimals) + " " + symbol} label="full token amount">
     <span className={styles.supplyAmount}>{compactTradeValue({ n, scale: memeDecimals }, symbol)}</span>
   </InspectValue>;
@@ -476,19 +487,49 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
     <CoinAge at={launch.createdAtMs} now={now} />
     <dl className={styles.facts}>
       <Fact label="Initial supply">{amount(initialSupply)}</Fact>
-      {sold !== null && <Fact label="Sold on the curve">{amount(sold)}</Fact>}
-      {migration && migration.disposedMeme > ZERO && <Fact label={migration.totalSupplyAfter < initialSupply ? "Burned at graduation" : "Sent to the burn address at graduation"}>
-        {amount(migration.disposedMeme)}
-      </Fact>}
-      {migration && <Fact label="After graduation">{amount(migration.totalSupplyAfter)}</Fact>}
+      <BurnFacts burns={burns} amount={amount} />
+      {migration && <GraduationFacts migration={migration} curveMeme={economics?.curveMeme ?? null} initialSupply={initialSupply} burned={burns.burned} amount={amount} />}
     </dl>
     <p className={styles.splitTitle}>Initial allocation</p>
     <AllocationDonut label="Initial allocation" total={bpsPercent(allocated)}
       portions={portions.map(({ key, label, bps, tone }) => ({ key, label, tone, bps: Number(bps), value: bpsPercent(bps) }))} />
     {!graduated && economics && <dl className={styles.facts}>
       <Fact label="Projected sales at graduation">{amount(economics.curveMemeReleased)}</Fact>
+      {burns.toBurn !== null && burns.toBurn > ZERO && <Fact label="Projected burn at graduation"><SupplyShare n={burns.toBurn} supply={burns.supply} amount={amount} /></Fact>}
     </dl>}
   </Card>;
+}
+
+type AmountView = (n: bigint) => ReactNode;
+
+/** An amount, then its share of the launch's supply in a quieter voice. */
+function SupplyShare({ n, supply, amount }: Readonly<{ n: bigint; supply: bigint | null; amount: AmountView }>) {
+  return <span className={styles.burnedFigure}>{amount(n)}{supply !== null && <span className={styles.burnedShare}>{supplyShare(n, supply)}</span>}</span>;
+}
+
+type Migration = NonNullable<NonNullable<View["curve"]>["launch"]["migration"]>;
+
+/** What graduation sold, disposed and left. Its disposal is left out when Total burned already says the same figure. */
+function GraduationFacts({ migration, curveMeme, initialSupply, burned, amount }: Readonly<{
+  migration: Migration; curveMeme: bigint | null; initialSupply: bigint; burned: bigint | null; amount: AmountView;
+}>) {
+  const { disposedMeme, totalSupplyAfter } = migration;
+  return <>
+    {curveMeme !== null && <Fact label="Sold on the curve">{amount(curveMeme - disposedMeme)}</Fact>}
+    {disposedMeme > ZERO && disposedMeme !== burned && <Fact label={totalSupplyAfter < initialSupply ? "Burned at graduation" : "Sent to the burn address at graduation"}>
+      {amount(disposedMeme)}
+    </Fact>}
+    <Fact label="After graduation">{amount(totalSupplyAfter)}</Fact>
+  </>;
+}
+
+/** What is already burned, and the sell burn's rate. */
+function BurnFacts({ burns, amount }: Readonly<{ burns: BurnFigures; amount: AmountView }>) {
+  const { burned, sell, supply } = burns;
+  return <>
+    {burned !== null && burned > ZERO && <Fact label="Total burned"><SupplyShare n={burned} supply={supply} amount={amount} /></Fact>}
+    {sell && <Fact label="Sell burn">{sell.active ? `${sell.rate} of each sell` : `${sell.rate} until graduation`}</Fact>}
+  </>;
 }
 
 function CoinFeeTotals({ launchId, expected, units, graduated }: Readonly<{
