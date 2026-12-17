@@ -1305,9 +1305,10 @@ function CoinCreatorFees({ launchId, view, details, expected, setup }: Readonly<
  * had to choose a default tab as well as place everything else, and a card that is already three
  * named panels and three rules about them is the obvious thing to lift out.
  */
-function TradingActivity({ page, coinType, slots, slot, anchored, visit }: Readonly<{
+function TradingActivity({ page, coinType, symbol, slots, slot, anchored, visit }: Readonly<{
   visit: ListVisit<ActivityTab>;
   coinType: string | null;
+  symbol: string;
   page: CoinPage;
   slots: TerminalSlots;
   slot: (name: keyof TerminalSlots) => ReactNode;
@@ -1316,7 +1317,7 @@ function TradingActivity({ page, coinType, slots, slot, anchored, visit }: Reado
   return <CoinTradingActivity coin key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
     holders={slot("holders")}
     holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} /> : undefined}
-    vestings={coinType ? <CoinVesting coinType={coinType} /> : null}
+    vestings={coinType ? <CoinVesting coinType={coinType} source={{ symbol }} /> : null}
     top={coinType ? <CoinTopTraders coinType={coinType} /> : null}
     trades={slots.activity}
     /*
@@ -1358,7 +1359,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
             <CoinMarket key={marketKey} creator={creator} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
               identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
               chart={charted ? slot("chart") : null}
-              activity={marketOffline ? null : <TradingActivity visit={visit} page={page} coinType={view.identity.coinType} slots={slots} slot={slot} anchored={activityAnchored} />}
+              activity={marketOffline ? null : <TradingActivity visit={visit} page={page} coinType={view.identity.coinType} symbol={view.identity.symbol} slots={slots} slot={slot} anchored={activityAnchored} />}
             />
           </CoinPriceCurrencyProvider>
         ) : null}

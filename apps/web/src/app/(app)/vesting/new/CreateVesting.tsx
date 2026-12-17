@@ -129,8 +129,18 @@ function useCreationForm(initialCoin?: string) {
   useLayoutEffect(() => { currentOwner.current = owner; }, [owner]);
   const toast = useToast();
   const router = useRouter();
-  // Only accept a known type. Precision and metadata always come from the picker.
-  const selected = ECOSYSTEM_COIN_VIEWS.find(item => item.coinType === initialCoin) ?? null;
+  // A linked coin outside the catalog takes precision and metadata from the chain, through the
+  // same resolver the picker uses. The URL only names the type.
+  const catalog = ECOSYSTEM_COIN_VIEWS.find(item => item.coinType === initialCoin) ?? null;
+  const linked = useQuery({
+    queryKey: ["blast", "vesting-coin", initialCoin],
+    enabled: !catalog && !!initialCoin,
+    queryFn: ({ signal }) => resolveVestingCoin(initialCoin!, signal),
+    staleTime: Infinity,
+    retry: 1,
+  });
+  const selected = catalog ?? linked.data ?? null;
+  const linking = linked.isLoading;
   const initial = selected ? { ...INITIAL, coinType: selected.coinType, decimals: selected.decimals } : INITIAL;
   const [draft, setDraft] = useVestingAccountState(owner, initial, true);
   const [coin, setCoin] = useVestingAccountState<WalletCoinView | null>(owner, selected, true);
@@ -322,6 +332,7 @@ function useCreationForm(initialCoin?: string) {
     draft,
     update,
     coin,
+    linking,
     chooseCoin,
     hidden,
     balance,
@@ -356,7 +367,7 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
       >
         <fieldset
           className={createStyles.fields}
-          disabled={form.preparing || form.wallet.busy || form.pending || form.checking}
+          disabled={form.preparing || form.wallet.busy || form.pending || form.checking || form.linking}
         >
           {form.walletNotice ? <p role="status">{form.walletNotice}</p> : null}
           <CoinAmountFields form={form} />
@@ -461,7 +472,7 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
         onClick={() => setOpen(true)}
         type="button"
       >
-        {coin ? <CoinIdentity showInitial coin={coin} /> : <span>Select coin</span>}
+        {coin ? <CoinIdentity showInitial coin={coin} /> : form.linking ? <SkeletonLine label="Resolving coin details" /> : <span>Select coin</span>}
 
       </DisclosureButton>
       <FieldError form={form} field="coin" />
