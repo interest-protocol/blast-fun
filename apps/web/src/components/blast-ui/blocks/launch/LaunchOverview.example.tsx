@@ -18,7 +18,9 @@ function required({ minimum = false, separate = false, paid = false, large = fal
   }, true);
 }
 
-const sui = { opening: valuation(2200, "SUI"), graduation: valuation(32900, "SUI") };
+// Defaults at $0.566 per SUI: a $5K opening market cap and about 14.7x that at graduation.
+const sui = { opening: valuation(8_834, "SUI", "0.566"), graduation: valuation(129_900, "SUI", "0.566") };
+const unpriced = { opening: valuation(8_834, "SUI"), graduation: valuation(129_900, "SUI") };
 const usdc = { opening: valuation(123450, "USDC"), graduation: valuation(987650, "USDC") };
 const waiting = requiredBalance({ finish: false, restoring: true, costs: null }, true);
 
@@ -30,6 +32,10 @@ const examples: KitExample[] = [
   {
     id: "launch-overview-large", title: "Large SUI first buy", frame: "both",
     render: () => frame(<LaunchOverview {...sui} required={required({ large: true })} />),
+  },
+  {
+    id: "launch-overview-unpriced", title: "No dollar rate yet", frame: "both",
+    render: () => frame(<LaunchOverview {...unpriced} required={required()} />),
   },
   {
     id: "launch-overview-loading", title: "Loading settings", frame: "both",

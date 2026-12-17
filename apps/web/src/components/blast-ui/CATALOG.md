@@ -2066,12 +2066,13 @@ The live balance comes from the Launch signer or portfolio cache.
 
 [blocks/launch/LaunchOverview.tsx](blocks/launch/LaunchOverview.tsx) · examples [blocks/launch/LaunchOverview.example.tsx](blocks/launch/LaunchOverview.example.tsx) · `/dev/ui#blocks/launch/LaunchOverview`
 
-Launch valuations and required funds.
+Launch market caps and required funds.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `launch-overview` | SUI launch | both |
 | `launch-overview-large` | Large SUI first buy | both |
+| `launch-overview-unpriced` | No dollar rate yet | both |
 | `launch-overview-loading` | Loading settings | both |
 | `launch-overview-unavailable` | Waiting for valid figures | both |
 | `launch-overview-paid` | Already paid | both |
