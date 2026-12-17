@@ -1140,6 +1140,16 @@ Holder balances and public wallet actions with one expandable published thesis p
 | `coin-pool-swaps` | Listed pool swaps | both |
 | `coin-pool-partial` | Recent volume | both |
 
+### PositionWell
+
+[blocks/coin/PositionWell.tsx](blocks/coin/PositionWell.tsx) · examples [blocks/coin/PositionWell.example.tsx](blocks/coin/PositionWell.example.tsx) · `/dev/ui#blocks/coin/PositionWell`
+
+A thesis's well: what the position or coin is on the left, up to three figures in columns of one width on the right, so the figures of every thesis line up.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `position-well` | Wells: a holding, a coin link with a footer, compact figures | both |
+
 ### PriceCurrencySelect
 
 [blocks/coin/PriceCurrencySelect.tsx](blocks/coin/PriceCurrencySelect.tsx) · examples [blocks/coin/PriceCurrencySelect.example.tsx](blocks/coin/PriceCurrencySelect.example.tsx) · `/dev/ui#blocks/coin/PriceCurrencySelect`
@@ -1166,11 +1176,10 @@ The market cap stays in USD.
 
 [blocks/coin/ThesisPost.tsx](blocks/coin/ThesisPost.tsx) · examples [blocks/coin/ThesisPost.example.tsx](blocks/coin/ThesisPost.example.tsx) · `/dev/ui#blocks/coin/ThesisPost`
 
-One thesis in a coin's feed: who and when, the author's words, then the position well that backs them, and the rockets.
+The one thesis, everywhere it appears: Home, a coin, a profile, its own page.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `position-well` | Wells: a holding, a coin link with a footer, compact figures | both |
 | `thesis-feed` | Holder theses: gain, loss, no figures | both |
 | `thesis-launch` | Launch theses: stance, creator, checked wallet | both |
 | `thesis-edges` | Edges: long name, unbroken text, links, three figures, no time | both |
@@ -1703,24 +1712,11 @@ The phone wallet sheet's total, 24-hour move, and balances.
 | `portfolio-wallet-unavailable` | Unknown portfolio value with funding actions | phone |
 | `portfolio-wallet-down` | Phone wallet money, a down day, no USDC and an unpriced coin | phone |
 
-### CurveSignalCard
-
-[blocks/home/posts/CurveSignalCard.tsx](blocks/home/posts/CurveSignalCard.tsx) · examples [blocks/home/posts/CurveSignalCard.example.tsx](blocks/home/posts/CurveSignalCard.example.tsx) · `/dev/ui#blocks/home/posts/CurveSignalCard`
-
-A market signal between the posts, in a post's shape so every row reads the same way: why it is here and when, the coin well, buyers against sellers (the day's volume, net and holders on a tap), then share beside the one-tap buy.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `curve-signal-desktop` | Signals: buyers, sellers (desktop) | desktop |
-| `curve-signal-desktop-details` | Details open: the day's volume, net and holders | desktop |
-| `curve-signal-phone` | Signals (phone) | phone |
-| `curve-signal-phone-quiet` | No volume or holders yet, no buy: no Details | phone |
-
 ### DesktopPost
 
 [blocks/home/posts/DesktopPost.tsx](blocks/home/posts/DesktopPost.tsx) · examples [blocks/home/posts/DesktopPost.example.tsx](blocks/home/posts/DesktopPost.example.tsx) · `/dev/ui#blocks/home/posts/DesktopPost`
 
-One desktop post (the board's `hp hpp` row): who and when, the headline and words (a press opens them in full, with the replies), the coin well with its live figures and curve, what the trades say, then reply, rocket and share beside the one-tap buy.
+One desktop thesis on Home (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it in full, with the replies), the coin well with its live figures and curve, what the trades say, then reply, rocket and share beside the one-tap buy.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1737,7 +1733,7 @@ One desktop post (the board's `hp hpp` row): who and when, the headline and word
 
 [blocks/home/posts/PhonePost.tsx](blocks/home/posts/PhonePost.tsx) · examples [blocks/home/posts/PhonePost.example.tsx](blocks/home/posts/PhonePost.example.tsx) · `/dev/ui#blocks/home/posts/PhonePost`
 
-One phone post (the board's `hp` row), in the desktop row's order: who and when, the headline and words (a press opens them with the replies), the coin well, what the trades say, then reply, rocket and share beside the one-tap buy.
+One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it with the replies), the coin well, what the trades say, then reply, rocket and share beside the one-tap buy.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1763,19 +1759,19 @@ One phone post (the board's `hp` row), in the desktop row's order: who and when,
 
 [blocks/home/posts/PostsPanel.tsx](blocks/home/posts/PostsPanel.tsx) · examples [blocks/home/posts/PostsPanel.example.tsx](blocks/home/posts/PostsPanel.example.tsx) · `/dev/ui#blocks/home/posts/PostsPanel`
 
-The Posts tab's panel.
+The Theses tab's panel.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `posts-panel-desktop` | Posts tab (board) | desktop |
-| `posts-panel-desktop-feed` | Signals feed: trades, a call, missing figures | desktop |
+| `posts-panel-desktop-feed` | Theses feed: trades, a call, missing figures | desktop |
 | `posts-panel-desktop-top` | Sorted by Top | desktop |
 | `posts-panel-desktop-new` | Two new posts waiting (the pill shows them) | desktop |
 | `posts-panel-desktop-loading` | First page loading | desktop |
 | `posts-panel-desktop-empty` | No posts, no highlights | desktop |
 | `posts-panel-desktop-live` | Live: the first coin trades every two seconds | desktop |
 | `posts-panel-phone` | Posts tab (board) | phone |
-| `posts-panel-phone-feed` | Signals feed: trades, a call, missing figures | phone |
+| `posts-panel-phone-feed` | Theses feed: trades, a call, missing figures | phone |
 | `posts-panel-phone-new` | Three new posts waiting | phone |
 | `posts-panel-phone-open` | A post open with its replies | phone |
 | `posts-panel-phone-loading` | First page loading | phone |

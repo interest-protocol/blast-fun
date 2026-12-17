@@ -21,7 +21,7 @@ import { actorIdentity, type ActorIdentity } from "../actor-identity";
 import styles from "./CoinPanel.module.css";
 
 /** `noun` and `emptyTitle` name the list for the tab it sits under (the coin's Theses tab says theses, audit 25), in its empty and failed states. */
-export function CoinPosts({asset,reads,visible,noun="Posts",emptyTitle="No posts yet"}:Readonly<{asset:CoinAsset;reads:Pick<CoinReads, "posts">;visible:boolean;noun?:"Posts" | "Theses";emptyTitle?:string}>) {
+export function CoinPosts({asset,reads,visible,noun="Theses",emptyTitle="No theses yet"}:Readonly<{asset:CoinAsset;reads:Pick<CoinReads, "posts">;visible:boolean;noun?:"Posts" | "Theses";emptyTitle?:string}>) {
   const [cursor,setCursor]=useState<string|null>(null);
   const [selected,setSelected]=useState<{ presaleId: string | null; item: HomeDiscussionPage["items"][number]; nowMs: number } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -37,20 +37,20 @@ export function CoinPosts({asset,reads,visible,noun="Posts",emptyTitle="No posts
   function list() {
   if(!asset.presale_id || !reads.posts)return <PanelEmptyState title={`${noun} unavailable for this coin`} />;
   if(read.status === "error")return <EmptyState role="alert" title={`${noun} could not load`} action={<Button variant="secondary" size="sm" type="button" onClick={read.retry}>{`Retry ${noun.toLowerCase()}`}</Button>} />;
-  if(!page)return read.status === "pending" ? <div role="status" aria-label="Loading coin posts"><SkeletonText>Post author and summary</SkeletonText></div> : <PanelEmptyState title={`${noun} unavailable for this coin`} />;
+  if(!page)return read.status === "pending" ? <div role="status" aria-label="Loading coin theses"><SkeletonText>Post author and summary</SkeletonText></div> : <PanelEmptyState title={`${noun} unavailable for this coin`} />;
   const nowMs=page.as_of.timestamp_ms+page.as_of.lag_ms;
   return <>
-    {page.as_of.lag_ms > SOCIAL_FEED_DELAYED_LAG_MS && <p role="status" className={styles.note}>Posts may be delayed.</p>}
-    {page.items.length === 0 ? <PanelEmptyState title={emptyTitle} /> : <ol className={styles.posts} aria-label="Coin posts">{page.items.slice(pageOffset,pageOffset+3).map(item => <CoinPostRow key={item.entry_id} item={item} nowMs={nowMs} onSelect={() => setSelected({ presaleId: asset.presale_id, item, nowMs })} />)}</ol>}
+    {page.as_of.lag_ms > SOCIAL_FEED_DELAYED_LAG_MS && <p role="status" className={styles.note}>Theses may be delayed.</p>}
+    {page.items.length === 0 ? <PanelEmptyState title={emptyTitle} /> : <ol className={styles.posts} aria-label="Coin theses">{page.items.slice(pageOffset,pageOffset+3).map(item => <CoinPostRow key={item.entry_id} item={item} nowMs={nowMs} onSelect={() => setSelected({ presaleId: asset.presale_id, item, nowMs })} />)}</ol>}
     <PostPagination page={page} cursor={cursor} offset={pageOffset} setCursor={setCursor} setOffset={setOffset} />
   </>;
   }
   return <>
-    <div ref={listRef} tabIndex={-1} aria-label="Coin posts">{list()}</div>
+    <div ref={listRef} tabIndex={-1} aria-label="Coin theses">{list()}</div>
     <Sheet open={Boolean(item) && visible} onRequestClose={()=>setSelected(null)} labelledBy={title} onClosed={() => {
       if (document.activeElement === document.body) listRef.current?.focus({ preventScroll: true });
     }}>
-      <SheetClose onClick={()=>setSelected(null)}/><SheetHeading id={title} title="Post"/>
+      <SheetClose onClick={()=>setSelected(null)}/><SheetHeading id={title} title="Thesis"/>
       {item && (postView(item,null) ? <PostCard item={item} nowMs={selected!.nowMs} variant="detail"/> : <p>Activity from a newer post type.</p>)}
     </Sheet>
   </>;

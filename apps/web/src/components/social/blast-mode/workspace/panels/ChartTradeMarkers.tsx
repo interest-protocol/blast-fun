@@ -110,7 +110,7 @@ function TradeDetail({ trade, coin }: Readonly<{ trade: ChartTrade; coin: CoinRe
 
 function AuthoredPost({ post }: Readonly<{ post: FeedItem }>) {
   return <div className={styles.authoredPost}>
-    <span className={styles.postType}>{post.call ? "Call" : "Thesis"}</span>
+    <span className={styles.postType}>Thesis</span>
     {post.why && <p className={styles.thesis}>{post.why.text}</p>}
     <IntentLink className={styles.postLink} href={postPath(post.entry_id)}>View post</IntentLink>
   </div>;

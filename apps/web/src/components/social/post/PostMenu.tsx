@@ -136,7 +136,7 @@ export function PostMenu({ postId, txDigest, items, whyId, onWhyDeleted, profile
     <BlastMenu
       className={styles.menu}
       id={`post-menu-${postId}`}
-      label="Post"
+      label="Thesis"
       placement={() => POST_MENU_PLACEMENT}
       trigger={
         <BlastMenuTrigger aria-label="More" render={<IconButton aria-label="More" size="sm" />} title="More">

@@ -151,7 +151,7 @@ function FeedResult({
   const title = useId();
   if (!read.data)
     return read.isError ? (
-      <LoadFailed onRetry={() => void read.refetch()} title="Posts could not load" />
+      <LoadFailed onRetry={() => void read.refetch()} title="Theses could not load" />
     ) : (
       <div role="status" aria-label="Loading posts" aria-busy="true">
         <SkeletonText>Post author, summary and asset</SkeletonText>
@@ -172,7 +172,7 @@ function FeedResult({
         <DelayedNote />
       )}
       {read.isError && (
-        <RefreshFailed onRetry={() => void read.refetch()} title="Posts could not refresh" />
+        <RefreshFailed onRetry={() => void read.refetch()} title="Theses could not refresh" />
       )}
       {assets.isError && (
         <RefreshFailed onRetry={() => void assets.refetch()} retryLabel="Retry assets" title="Assets could not load">Posts are still shown.</RefreshFailed>
@@ -206,7 +206,7 @@ function FeedResult({
         labelledBy={title}
       >
         <SheetClose onClick={() => onOpen(null)} />
-        <SheetHeading id={title} title="Post" />
+        <SheetHeading id={title} title="Thesis" />
         {selected &&
           (postView(selected, null) ? (
             <PostCard
@@ -281,7 +281,7 @@ function FeedRows({
       .map((coin) => [coin.presale_id, coin]),
   );
   return (
-    <ol className={styles.list} ref={list} aria-label="Posts" aria-busy={busy}>
+    <ol className={styles.list} ref={list} aria-label="Theses" aria-busy={busy}>
       {items.map((item) => (
         <PostRow
           key={item.entry_id}

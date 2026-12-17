@@ -10,7 +10,7 @@ export function PostHeader() {
       <div className={styles.backbar} data-back-bar="">
         <PageBack parent={{ href: "/", label: "Home" }} />
       </div>
-      <PageHeader title="Post" />
+      <PageHeader title="Thesis" />
     </>
   );
 }

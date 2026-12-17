@@ -1,53 +1,42 @@
 "use client";
 
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
-import clsx from "clsx";
 
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
-import { VerifiedMark } from "../../../kit/Tag.tsx";
+import { ThesisPost } from "../../coin/ThesisPost.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { ReplyIcon, RocketIcon, ShareIcon, SharedIcon } from "./post-icons.tsx";
 import { rocketWords, replyWords, type PostHandlers, type PostView } from "./post.ts";
-import { postMeta, tileTint } from "./post-parts.ts";
-import { CoinWell, PostBody, PostFooter } from "./PostParts.tsx";
-import styles from "./PostRow.module.css";
+import { postMeta, thesisAction, tileTint } from "./post-parts.ts";
+import { CoinWell } from "./PostParts.tsx";
 import { TradeDisclosure } from "./TradeDisclosure.tsx";
 import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
 
 /**
- * One phone post (the board's `hp` row), in the desktop row's order: who and when, the headline
- * and words (a press opens them with the replies), the coin well, what the trades say, then reply,
- * rocket and share beside the one-tap buy.
+ * One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live coin well): who
+ * and when, what they did and say (a press opens it with the replies), the coin well, what the
+ * trades say, then reply, rocket and share beside the one-tap buy.
  */
 export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handlers: PostHandlers }>) {
   const { author } = post;
   return (
-    <article className={clsx("hp", post.fresh && "k-new", post.open && "hp-x")} data-list-row={post.id} data-pid={post.id}>
-      <div>
-        {author.kind === "team" ? (
-          <Tile decorative src={author.logo} symbol={author.symbol} tone={tileTint(author.tone)} toneKey={author.toneKey} />
-        ) : (
-          <AvatarBall decorative name={author.name} src={author.avatar} tone={author.tone} toneKey={author.toneKey} />
-        )}
-      </div>
-      <div className={clsx("hp-main", styles.main)}>
-        <div className="hp-top">
-          <span className="k-name">
-            <span>{author.name}</span>
-            {author.verified ? <VerifiedMark size="s" /> : null}
-          </span>
-          <span className="hp-meta">{postMeta(post)}</span>
-        </div>
-        <PostBody frame="phone" post={post} onToggle={() => handlers.onToggle(post.id)} />
-        {post.coin ? <CoinWell coin={post.coin} frame="phone" /> : null}
-        <PostFooter lead={<TradeDisclosure handlers={handlers} post={post} />} actions={<PhoneActions handlers={handlers} post={post} />} buy={post.quickBuy ? (
-          <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="phone-post"
-            label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} signs={post.quickBuy.signs} />
-        ) : null} />
-        {post.open && post.replies ? <PostRepliesRegion form="phone" handlers={handlers} id={post.id} replies={post.replies} /> : null}
-      </div>
-    </article>
+    <ThesisPost
+      rowId={post.id} coin={post.coin?.symbol} fresh={post.fresh}
+      avatar={author.kind === "team" ? <Tile decorative src={author.logo} symbol={author.symbol} tone={tileTint(author.tone)} toneKey={author.toneKey} />
+        : <AvatarBall decorative name={author.name} src={author.avatar} tone={author.tone} toneKey={author.toneKey} />}
+      author={author.name} verified={author.verified} time={postMeta(post)}
+      action={thesisAction(post)} body={post.text}
+      press={{ open: post.open, onOpen: () => handlers.onToggle(post.id), frame: "phone" }}
+      well={post.coin ? <CoinWell coin={post.coin} frame="phone" /> : null}
+      lead={<TradeDisclosure handlers={handlers} post={post} />}
+      actions={<PhoneActions handlers={handlers} post={post} />}
+      buy={post.quickBuy ? (
+        <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="phone-post"
+          label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} signs={post.quickBuy.signs} />
+      ) : null}
+      after={post.open && post.replies ? <PostRepliesRegion form="phone" handlers={handlers} id={post.id} replies={post.replies} /> : null}
+    />
   );
 }
 

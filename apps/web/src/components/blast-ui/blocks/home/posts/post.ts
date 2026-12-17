@@ -86,21 +86,6 @@ export type PostView = Readonly<{
   label: string;
 }>;
 
-/** Public market data has a coin link and no author or social entry ID. */
-export type CurveSignal = Readonly<{
-  id: string;
-  reason: string;
-  time: string;
-  coin: PostCoin;
-  quickBuy: PostView["quickBuy"];
-  shared: boolean;
-  buyers: number;
-  sellers: number;
-  volume: Readonly<{ text: string | null; label: string }>;
-  net?: Pick<import("../coin-stats.ts").CoinStat, "text" | "tone" | "say"> | undefined;
-  holders: number | null;
-}>;
-
 export type PostHandlers = Readonly<{
   onToggle: (id: string) => void;
   onRocket: (id: string) => void;
@@ -111,11 +96,8 @@ export type PostHandlers = Readonly<{
   onSend?: (id: string) => void;
 }>;
 
-/** The rail's "Talked about" row: a coin several posts on screen are about. */
-export type RailTalk = Readonly<{ key: string; symbol: string; logo: string | null; toneKey: string; href: string; posts: number; trades?: number; marketCap: string | null; change: Readonly<{ text: string; dir: DeltaDir }> | null; standout?: Standouts | undefined; label: string }>;
-
-/** The rail's "Calls" row: a call on screen and how far it went. */
-export type RailCall = Readonly<{ id: string; who: string; avatar: string | null; toneKey: string; tone?: AvatarTone; symbol: string; from: string | null; multiple: string; label: string }>;
+/** The rail's "Most traded" row: a coin on Launches and how many trades it had in the window. */
+export type RailCoin = Readonly<{ key: string; symbol: string; logo: string | null; toneKey: string; href: string; trades: number; marketCap: string | null; change: Readonly<{ text: string; dir: DeltaDir }> | null; standout?: Standouts | undefined; label: string }>;
 
 /** "Rocket, 41". */
 export function rocketWords(count: number): string {
@@ -144,16 +126,12 @@ export function repliesWords(count: number): string {
   return `${count} ${count === 1 ? "reply" : "replies"}`;
 }
 
-/** "1 new post", "4 new posts". */
+/** "1 new thesis", "4 new theses". */
 export function newPostsWords(count: number, more = false): string {
-  return `${count}${more ? "+" : ""} new ${count === 1 && !more ? "post" : "posts"}`;
+  return `${count}${more ? "+" : ""} new ${count === 1 && !more ? "thesis" : "theses"}`;
 }
 
-/** Automatic trades are activity, not authored posts. */
-export function postsWords(count: number, trades = 0): string {
-  const posts = count - trades;
-  return [
-    posts && `${posts} ${posts === 1 ? "post" : "posts"}`,
-    trades && `${trades} ${trades === 1 ? "trade" : "trades"}`,
-  ].filter(Boolean).join(" · ");
+/** "1 trade", "39 trades". */
+export function tradesWords(count: number): string {
+  return `${count.toLocaleString("en-US")} ${count === 1 ? "trade" : "trades"}`;
 }

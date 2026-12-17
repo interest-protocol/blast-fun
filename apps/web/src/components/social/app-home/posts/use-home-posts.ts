@@ -12,13 +12,13 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { SOCIAL_FEED_NEW_PATH, socialFeedNewResponseSchema, type SocialFeedNewResponse } from "@blast/core/web/contracts/feed.ts";
-import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 import { quickBuyLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import type { CurveSignal, PostHandlers } from "#web/components/blast-ui/blocks/home/posts/post.ts";
-import { newPostsWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
+import type { PostHandlers, RailCoin } from "#web/components/blast-ui/blocks/home/posts/post.ts";
+import { newPostsWords, tradesWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -42,9 +42,7 @@ import { useQuickBuyState, type HomeController } from "../use-home-controller";
 import type { HomeTradeHistory } from "../use-home-board";
 import { useRowFigures } from "../use-home-rows";
 import type { HomeBuyPress } from "../use-quick-buy";
-import { ago } from "../../post/post-format";
-import { curveSignals, liveCurve, signalReason, type BoardCoin } from "./curve-signals";
-import { groupTrades, homePost, newestAt, railCalls, railTalk, shownItems, sortPosts, type HomePost, type LiveCoin } from "./posts-model";
+import { groupTrades, homePost, mostTraded, newestAt, shownItems, sortPosts, type HomePost, type LiveCoin } from "./posts-model";
 
 export type HomePostsInput = Readonly<{
   home: HomeController;
@@ -57,6 +55,8 @@ export type HomePostsInput = Readonly<{
   /** The screen's trade history, so a trade seen on Posts reaches the shared ticker. */
   tradeHistory?: HomeTradeHistory;
 }>;
+
+type BoardCoin = Readonly<{ row: AppHomeCoin; column: AppHomeColumn }>;
 
 const SHARED_MS = 1_400;
 const NO_ROWS: ReadonlyMap<string, BoardCoin> = new Map();
@@ -85,9 +85,9 @@ function boardCoinOf(coins: ReadonlyMap<string, BoardCoin>, sale: FeedItemPresal
  * Launches (one shared cache entry, so no extra request when Launches already has it): opened
  * first, Posts had no board, and every post fell back to a bare price.
  */
-function useBoardCoins(signals: boolean): ReadonlyMap<string, BoardCoin> {
+function useBoardCoins(): ReadonlyMap<string, BoardCoin> {
   const client = useAppQueryClient();
-  const board = useQuery({ ...appHomeQuery(LAUNCHES_WINDOW), refetchInterval: signals ? 30_000 : false }, client).data;
+  const board = useQuery(appHomeQuery(LAUNCHES_WINDOW), client).data;
   return useMemo(() => {
     if (!board) return NO_ROWS;
     const rows = new Map<string, BoardCoin>();
@@ -154,27 +154,13 @@ function useFeedEnd(feed: FeedPaging, shown: number, generation: number) {
 }
 
 function feedMessage(loaded: boolean, failed: boolean, count: number) {
-  if (loaded) return count ? null : "No posts yet";
-  return failed ? "Posts did not load" : null;
+  if (loaded) return count ? null : "No theses yet";
+  return failed ? "Theses did not load" : null;
 }
 
 function feedSelection(data: FeedPages) {
   const last = data.pages.length > 1 ? data.pages.at(-1)?.page : undefined;
   return { items: feedItems(data), lastIds: last && new Set(last.items.map((item) => item.entry_id)) };
-}
-
-/** Update the numbers in place. A new ranking must never move a different buy under the pointer. */
-function useCurveSignals(coins: ReadonlyMap<string, BoardCoin>, active: boolean, nowMs: number) {
-  const ranked = useMemo(() => active ? curveSignals(coins.values(), nowMs) : [], [coins, active, nowMs]);
-  const [held, setHeld] = useState<readonly BoardCoin[] | null>(null);
-  if (active && coins.size && !held) setHeld(ranked);
-  if (!active && held) setHeld(null);
-  const picks = useMemo(() => (held ?? ranked).map((prior) => {
-    const current = coins.get(statKey(prior.row.coin_type));
-    return current && liveCurve(current.row) ? { coin: current, available: true } : { coin: prior, available: false };
-  }), [coins, held, ranked]);
-  const changed = held && (held.length !== ranked.length || held.some(({ row }, i) => row.coin_type !== ranked[i]?.row.coin_type));
-  return { picks, changed, refresh: () => setHeld(ranked) };
 }
 
 export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHistory }: HomePostsInput) {
@@ -204,16 +190,17 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
     if (store && entryIds.length) store.want({ entryIds });
   }, [store, entryIds]);
 
-  const coins = useBoardCoins(sort === "signals");
-  const { picks, changed, refresh } = useCurveSignals(coins, sort === "signals", nowMs);
+  const coins = useBoardCoins();
+  // The rail's most traded coins on Launches: the board's own counts, no extra read.
+  const tradedRows = useMemo(() => mostTraded(new Set([...coins.values()])), [coins]);
   const onScreen = useMemo(() => {
-    const rows = new Set<AppHomeCoin>(picks.map(({ coin }) => coin.row));
+    const rows = new Set<AppHomeCoin>(tradedRows.map(({ row }) => row));
     for (const item of items) {
       const coin = boardCoinOf(coins, item.presale);
       if (coin) rows.add(coin.row);
     }
     return [...rows];
-  }, [items, coins, picks]);
+  }, [items, coins, tradedRows]);
   const { figuresOf } = useRowFigures(onScreen, { window: HOME_DEFAULT_WINDOW, nowMs, tradeHistory });
   // Pink marks the coins that stand out among the ones the posts on screen are about.
   const standouts = listStandouts(onScreen, figuresOf);
@@ -239,23 +226,19 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
         ...(buy.pill.amount ? { amount: buy.pill.amount, coin: buy.pill.coin } : {}),
       } : null,
     };
-    return { live, view, volume: figures.volume };
+    return { live, view };
   };
   const live = (sale: FeedItemPresale) => {
     const coin = boardCoinOf(coins, sale);
     return coin && market(coin).live;
   };
-  const signals: CurveSignal[] = picks.map(({ coin, available }) => {
-    const { row } = coin;
-    const { live: { buy, ...figures }, view, volume } = market(coin);
-    const id = `curve:${view.address}`;
-    const reason = available ? signalReason(row, view.progress, nowMs) : "No longer on Launches";
-    const time = row.last_trade_ms !== null ? `Last trade ${ago(row.last_trade_ms, nowMs)}` : `Launched ${view.age}`;
+  const traded: RailCoin[] = tradedRows.map((coin) => {
+    const { live: { marketCap, change, standout }, view } = market(coin);
+    const trades = coin.row.activity.events;
     return {
-      id, reason, time, buyers: row.activity.buyers, sellers: row.activity.sellers,
-      volume, net: view.stats?.net, holders: view.holders,
-      coin: { ...figures, href: view.href, symbol: view.symbol, name: view.name, logo: view.logo, toneKey: row.coin_type },
-      quickBuy: available && view.progress !== 100 ? buy : null, shared: id === shared,
+      key: coin.row.coin_type, symbol: view.symbol, logo: view.logo, toneKey: coin.row.coin_type, href: view.href, trades, marketCap, change,
+      ...(standout ? { standout } : {}),
+      label: [view.symbol, tradesWords(trades), marketCap ? `market cap ${marketCap}` : null, change?.text ?? null].filter(Boolean).join(", "),
     };
   });
 
@@ -276,7 +259,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
   });
   const byId = new Map(posts.map((post) => [post.view.id, post]));
 
-  const shown = groupTrades(sortPosts(posts, sort === "signals" ? "latest" : sort), expanded);
+  const shown = groupTrades(sortPosts(posts, sort), expanded);
   // A page entirely folded into the last card leaves the sentinel in view. Avoid draining the feed.
   const lastIds = feed.data?.lastIds;
   const foldedPage = lastIds && !shown.some((row) => lastIds.has(row.id));
@@ -318,19 +301,17 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
       });
     },
     onShare: (id) => {
-      const path = signals.find((signal) => signal.id === id)?.coin.href ?? postPath(id);
-      const link = `${window.location.origin}${path}`;
+      const link = `${window.location.origin}${postPath(id)}`;
       navigator.clipboard.writeText(link).then(() => {
         setShared(id);
         window.setTimeout(() => setShared((now) => (now === id ? null : now)), SHARED_MS);
       }, () => kitToast({ text: link }, { id: `share:${id}` }));
     },
     onBuy: (id, dialog = false) => {
-      const signal = signals.find((entry) => entry.id === id);
-      const coin = signal ? coins.get(statKey(signal.coin.toneKey)) : boardCoinOf(coins, items.find((item) => item.entry_id === id)?.presale);
+      const coin = boardCoinOf(coins, items.find((item) => item.entry_id === id)?.presale);
       if (!coin) return;
       const buy = rowBuy(coin.row, home.quick, nowMs, trading, balances);
-      const view = signal?.coin ?? byId.get(id)?.view.coin;
+      const view = byId.get(id)?.view.coin;
       if (buy && view) onBuy(buy, { key: homeCoinKey(coin.row), href: view.href, symbol: coin.row.symbol }, dialog);
     },
   };
@@ -338,13 +319,11 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
   const failed = feed.failureReason !== null && !feed.isFetching;
   return {
     posts: shown,
-    signals,
     handlers,
     sort,
     onSort: setSort,
-    newPosts: waiting ? newPostsWords(waiting.count, waiting.more) : changed ? "New signals" : null,
+    newPosts: waiting ? newPostsWords(waiting.count, waiting.more) : null,
     onShowNew: () => {
-      if (changed) refresh();
       if (waiting) showNew();
     },
     more: Boolean(more),
@@ -353,11 +332,6 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
     loading: !loaded && feed.isFetching,
     empty: feedMessage(loaded, failed, posts.length),
     onRetry: failed && !loaded ? () => void refetch() : null,
-    talk: railTalk(posts),
-    calls: railCalls(posts),
-    onOpenCall: (id: string) => {
-      setOpen(id);
-      document.querySelector(`[data-pid="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" });
-    },
+    traded,
   };
 }

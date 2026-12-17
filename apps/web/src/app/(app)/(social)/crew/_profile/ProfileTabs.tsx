@@ -24,7 +24,7 @@ const TABS = [
   { value: "trades", label: "Trades", id: "profile-tab-trades", "aria-controls": PANEL },
   { value: "positions", label: "Portfolio", id: "profile-tab-positions", "aria-controls": PANEL },
   { value: "presales", label: "Presales", id: "profile-tab-presales", "aria-controls": PANEL },
-  { value: "posts", label: "Posts", id: "profile-tab-posts", "aria-controls": PANEL },
+  { value: "posts", label: "Theses", id: "profile-tab-posts", "aria-controls": PANEL },
 ] as const;
 type TradeScope = Readonly<{ pnl: Loadable<SocialPnl>; shared: boolean; hidden: boolean }>;
 export type ProfileTab = (typeof TABS)[number]["value"];
@@ -93,7 +93,7 @@ function SectionContent({ trades, preview, callsign, holdings, loading, tab, now
   return (
     <OwnProfileActivity value={own}>
       <FeedList
-        empty={<EmptyState icon={<HelmetMark />} title="No posts yet">Public posts from this trader will appear here.</EmptyState>}
+        empty={<EmptyState icon={<HelmetMark />} title="No theses yet">Public theses from this trader will appear here.</EmptyState>}
         endpoint={socialProfileItemsPath(callsign)}
         heading={`@${callsign}'s posts`}
         initial={null}

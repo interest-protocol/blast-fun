@@ -190,7 +190,7 @@ export function panelGroups({ term, topic, recents, coins, people, posts, hot = 
   const showCoins = (all || topic === "coins") && hot.length === 0;
   if (showCoins) groups.push({ id: "coins", title: term ? "Coins" : "Trending", rows: coins.slice(0, limit) });
   if (all || topic === "people") groups.push({ id: "people", title: "People", rows: people.slice(0, all ? 3 : limit) });
-  if (all || topic === "posts") groups.push({ id: "posts", title: "Posts", rows: posts.slice(0, all ? 3 : limit) });
+  if (all || topic === "posts") groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
   return groups.filter((group) => group.rows.length);
 }
 

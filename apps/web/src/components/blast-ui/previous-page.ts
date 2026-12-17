@@ -21,7 +21,7 @@ function sourceLabel(url: URL, origin: string | null, parent?: Destination) {
   if (path === "/competitions") return "Competitions";
   if (path.startsWith("/competitions/")) return "Competition";
   if (path.startsWith("/coin/")) return "Coin";
-  if (path.startsWith("/p/")) return "Post";
+  if (path.startsWith("/p/")) return "Thesis";
   if (path === "/vesting" || path.startsWith("/vesting/")) return "Vesting";
   if (path.startsWith("/presale/")) return "Presale";
   return pageLabel(path) ?? extraPages.get(path);

@@ -15,7 +15,7 @@ export function PostSkeleton({ presale = false, named = true }: Readonly<{
     <article
       aria-busy={named || undefined}
       aria-hidden={named ? undefined : true}
-      aria-label={named ? "Loading post" : undefined}
+      aria-label={named ? "Loading thesis" : undefined}
       className={post.post}
       role={named ? "status" : undefined}
     >
@@ -50,7 +50,7 @@ export function PostSkeleton({ presale = false, named = true }: Readonly<{
           </span>
         </div>
         <p className={post.why}>
-          <Text>Post content</Text>
+          <Text>Thesis content</Text>
         </p>
         </>}
         <div className={post.pfoot}>
@@ -68,7 +68,7 @@ export function FeedSkeleton() {
   return (
     <div
       aria-busy="true"
-      aria-label="Loading posts"
+      aria-label="Loading theses"
       className={feed.feed}
       role="status"
     >

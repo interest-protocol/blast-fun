@@ -233,7 +233,7 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
   return <>
       {isFeedDelayed(asOf) ? (
         <p className={styles.delayed} role="status">
-          <strong>Activity is delayed.</strong> Recent posts may be missing for a moment; everything shown here stays accurate.
+          <strong>Activity is delayed.</strong> Recent theses may be missing for a moment; everything shown here stays accurate.
         </p>
       ) : null}
       {!loaded && status === "loading" ? (
@@ -241,7 +241,7 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
       ) : null}
       {loaded && items.length === 0 ? (
         empty ?? (
-          <EmptyState action={<Link className="btn btn-line" href="/presale">Browse presales</Link>} framed icon={<PeopleIcon />} title="No posts yet">Explore presales to find conversations.</EmptyState>
+          <EmptyState action={<Link className="btn btn-line" href="/presale">Browse presales</Link>} framed icon={<PeopleIcon />} title="No theses yet">Explore presales to find conversations.</EmptyState>
         )
       ) : null}
       {items.length === 0 ? null : hydrated ? (
@@ -263,12 +263,12 @@ function FeedEnd({ status, loaded, more, count, loadMore, sentinel, error }: Rea
 }>) {
   return (
       <div className={styles.more}>
-        {status === "loading" && loaded ? <SkeletonRegion className={styles.moreSkeleton} label="Loading more posts"><PostSkeleton named={false} /><PostSkeleton named={false} /></SkeletonRegion> : null}
-        {status === "loading" && !loaded ? <p className={styles.srOnly} role="status">Loading posts…</p> : null}
+        {status === "loading" && loaded ? <SkeletonRegion className={styles.moreSkeleton} label="Loading more theses"><PostSkeleton named={false} /><PostSkeleton named={false} /></SkeletonRegion> : null}
+        {status === "loading" && !loaded ? <p className={styles.srOnly} role="status">Loading theses…</p> : null}
         {status === "error" ? (
           <>
             <p role="alert">
-              {diagnosticMessage(loaded ? "Couldn’t load more posts. What’s shown above is unchanged." : "Couldn’t load posts. Check your connection and try again.", error instanceof PublicError ? error : { code: "request_failed" })}
+              {diagnosticMessage(loaded ? "Couldn’t load more theses. What’s shown above is unchanged." : "Couldn’t load theses. Check your connection and try again.", error instanceof PublicError ? error : { code: "request_failed" })}
             </p>
             <Button onClick={loadMore}>Try again</Button>
           </>

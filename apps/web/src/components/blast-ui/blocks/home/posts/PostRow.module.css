@@ -1,73 +1,7 @@
 /*
- * One post or signal row, at every width: who and when, the headline (first), the words, the coin
- * well with its figures in fixed columns (second), what the trades say, then the actions and the
- * buy (third). Rows sit flat on the feed's matte surface and part on a hairline; the well is the
- * one nested surface.
+ * Home's coin well parts (the ticker and name, the curve bar) and what a run of trades says. The
+ * thesis row itself is `ThesisPost`.
  */
-
-[data-blast-ui] .main:global(.hp-main) { gap: 0.5rem; }
-
-/*
- * The well's figures answer to the well's own width. The query container is this slot, not the
- * row: a container contains layout, which would shrink the row-wide press target to one column.
- */
-.wellSlot { container-type: inline-size; min-width: 0; }
-
-/* On a phone the well spans the avatar column (2.5rem and its .75rem gap), so MC and 24h stay beside the coin at 320. */
-.wellSlot.wide { margin-inline-start: calc(-2.5rem - 0.75rem); }
-
-/* The headline and words sit 4px under the name, not a full gap. */
-[data-blast-ui] .main > .body:global(.hp-open) {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: -0.25rem 0 0;
-}
-
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.5rem;
-  color: var(--ink);
-  font-size: 1.0625rem;
-  font-weight: 700;
-  line-height: 1.5rem;
-  letter-spacing: -0.0125rem;
-}
-
-/* Green is a buy, red a sell, everywhere in the feed; a call and news stay ink. */
-.head[data-k="up"] { color: var(--up); }
-.head[data-k="down"] { color: var(--down); }
-
-.multiple {
-  display: inline-flex;
-  align-items: center;
-  height: 1.5rem;
-  padding-inline: 0.5rem;
-  border-radius: var(--rd-xs);
-  background: var(--up-soft);
-  color: var(--up);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  line-height: 1.5rem;
-  letter-spacing: 0;
-}
-
-.text {
-  display: -webkit-box;
-  overflow: hidden;
-  max-width: 68ch;
-  color: var(--ink-2);
-  font-size: 0.9375rem;
-  font-weight: 400;
-  line-height: 1.25rem;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-
-:global(.hp-x) .text { display: block; }
 
 /* The well's coin: the ticker first, the name under it. */
 .ticker { overflow-wrap: anywhere; }
@@ -128,97 +62,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-:is(.split, .details) [data-tone="up"] { color: var(--up); }
-:is(.split, .details) [data-tone="down"] { color: var(--down); }
+.split [data-tone="up"] { color: var(--up); }
+.split [data-tone="down"] { color: var(--down); }
 
 @media (pointer: coarse) {
   .evidence > button { min-block-size: 44px; }
 }
-
-/* A signal's secondary figures, shown on a tap: short label-over-value columns. */
-.details {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
-  gap: 0.5rem;
-  margin: 0;
-  font-size: 0.75rem;
-  line-height: 1rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.details[hidden] { display: none; }
-.details dt { color: var(--muted); }
-.details dd {
-  margin: 0;
-  color: var(--ink);
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.25rem;
-}
-
-/* The last line: the trades' split on the left; the actions and the buy on the right, its edge on the well's. */
-.tail {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.75rem;
-}
-
-.footer {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.5rem;
-  margin-inline-start: auto;
-}
-
-.footer > * { flex-shrink: 0; }
-
-.actions {
-  display: flex;
-  align-items: center;
-}
-
-.actions :global(svg.i) {
-  flex: 0 0 auto;
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
-[data-blast-ui] .footer.footer :global(.hp-qb.k-qbuy.ct-bolt) { margin: 0; }
-/* The kit slides a row's buy in from 4px on hover; here it is always shown, so it rests on the well's edge. */
-[data-blast-ui] .footer :global(.k-qbuy):not(:active) { transform: none; }
-
-/* A signal has no author: a quiet trades mark holds the avatar column so every row starts on one edge. */
-.mark {
-  display: grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: var(--rd-f);
-  background: var(--chip);
-  color: var(--muted);
-}
-
-.mark svg { width: 1.25rem; height: 1.25rem; }
-
-/* Why the signal is here, never cut; when it fills the line, its time moves under it. */
-.signalHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.5rem;
-  min-width: 0;
-  font-size: 0.9375rem;
-  line-height: 1.25rem;
-}
-
-.reason { color: var(--ink); font-weight: 650; }
-
-/* On a phone the time sits under the reason, so the head clears the mark before the full-width well. */
-@media (max-width: 760px) {
-  .signalHead { flex-direction: column; }
-}
-.when { color: var(--muted); font-size: 0.8125rem; }

@@ -367,7 +367,7 @@ function PresaleMarketActivity({ asset, reads, visible, participants }: Readonly
   const [tab, setTab] = useState("Participants");
   const id = useId();
   return <section className={focusStyles.activity} aria-label="Presale participation">
-    <div role="group" aria-label="Presale context" className={focusStyles.tabs}>{["Participants", "Posts"].map(label => <Button variant="segment" size="sm" type="button" key={label} aria-pressed={tab === label} aria-controls={id} onClick={() => setTab(label)}>{label}</Button>)}</div>
+    <div role="group" aria-label="Presale context" className={focusStyles.tabs}>{["Participants", "Theses"].map(label => <Button variant="segment" size="sm" type="button" key={label} aria-pressed={tab === label} aria-controls={id} onClick={() => setTab(label)}>{label}</Button>)}</div>
     <div id={id} className={focusStyles.activityBody}>{tab === "Participants" ? participants : <CoinPosts asset={asset} reads={reads} visible={visible} />}</div>
   </section>;
 }
