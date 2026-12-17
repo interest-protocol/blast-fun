@@ -11,11 +11,14 @@ function linksOf(launchId: string, body: Body): CreatorLinks {
   return { launch_id: launchId, site: text(body.site), x_handle: text(body.x_handle), telegram: text(body.telegram), docs_url: text(body.docs_url), audit_url: text(body.audit_url) };
 }
 
-/** The links of the Blast publication that created `launchId`, as its draft stores them; null without one. */
-export async function readCreatorLinks(db: ReadableDatabase, launchId: string): Promise<CreatorLinks | null> {
-  const { rows } = await db.read<{ body: Body }>(
-    "SELECT body FROM social_launch_drafts WHERE published_launch_id = $1", [launchId],
-  );
+/**
+ * The links of the Blast publication that created `launchId`, as its draft stores them; null without
+ * one. `draftId`: the draft of a verified X assignment whose publication is not recorded yet.
+ */
+export async function readCreatorLinks(db: ReadableDatabase, launchId: string, draftId: string | null = null): Promise<CreatorLinks | null> {
+  const { rows } = draftId === null
+    ? await db.read<{ body: Body }>("SELECT body FROM social_launch_drafts WHERE published_launch_id = $1", [launchId])
+    : await db.read<{ body: Body }>("SELECT body FROM social_launch_drafts WHERE draft_id = $1 AND published_launch_id IS NULL", [draftId]);
   return rows[0] ? linksOf(launchId, rows[0].body) : null;
 }
 
