@@ -25,12 +25,12 @@
 .sentence {
   margin: 0;
   font-size: .875rem;
-  line-height: 1.45;
+  line-height: 1.25rem;
   color: var(--ink);
 }
-.ticket { --trade-gap: 1rem; display: flex; flex-direction: column; gap: var(--trade-gap); min-inline-size: 0; }
+.ticket { display: flex; flex-direction: column; gap: 1rem; min-inline-size: 0; }
 .action { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
-.note, .failure { margin: 0; font-size: .8125rem; line-height: 1.5; color: var(--muted); }
+.note, .failure { margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
 .failure { color: var(--down); }
 /* Storybook only: the phone sheet's dock, a sticky band on the card. */
 .dock { position: sticky; inset-block-end: 0; padding-block: .75rem 1rem; background: var(--card); }
