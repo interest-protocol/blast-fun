@@ -12,7 +12,7 @@ import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PositionPortfolio } from "./ProfilePositions.tsx";
-import { OwnProfileActivity } from "#web/components/social/post/own-profile-activity.ts";
+import { OwnProfileActivity, ProfileFeedCallsign } from "#web/components/social/post/own-profile-activity.ts";
 import { FeedList } from "#web/components/social/FeedList.tsx";
 import { OwnPositions, PublicPositions } from "./ProfilePositions.tsx";
 import type { Loadable } from "#web/components/social/profile/use-profile-data.ts";
@@ -92,13 +92,15 @@ function SectionContent({ trades, preview, callsign, holdings, loading, tab, now
   if (tab === "positions" && holdings) return <HoldingsList holdings={holdings} />;
   return (
     <OwnProfileActivity value={own}>
-      <FeedList
-        empty={<EmptyState icon={<HelmetMark />} title="No theses yet">Public theses from this trader will appear here.</EmptyState>}
-        endpoint={socialProfileItemsPath(callsign)}
-        heading={`@${callsign}'s posts`}
-        initial={null}
-        nowMs={nowMs}
-      />
+      <ProfileFeedCallsign value={callsign}>
+        <FeedList
+          empty={<EmptyState icon={<HelmetMark />} title="No theses yet">Public theses from this trader will appear here.</EmptyState>}
+          endpoint={socialProfileItemsPath(callsign)}
+          heading={`@${callsign}'s posts`}
+          initial={null}
+          nowMs={nowMs}
+        />
+      </ProfileFeedCallsign>
     </OwnProfileActivity>
   );
 }

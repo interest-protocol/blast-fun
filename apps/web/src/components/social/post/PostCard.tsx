@@ -26,10 +26,10 @@ import { useBoundaryClock } from "../use-boundary-clock";
 import { useCoinMoves } from "./coin-moves";
 import { Facepile } from "./Facepile";
 import { ago, fullDate } from "./post-format";
-import { canAddWhy, postMenuItems, postView, type PostBody, type PostChip, type PostCta, type PostView } from "./post-model";
+import { canAddWhy, menuProfilePath, postMenuItems, postView, type PostBody, type PostChip, type PostCta, type PostView } from "./post-model";
 import styles from "./PostCard.module.css";
 import { PostFollow } from "./PostFollow";
-import { OwnProfileActivity } from "./own-profile-activity";
+import { OwnProfileActivity, ProfileFeedCallsign } from "./own-profile-activity";
 import { PresaleMark, WalletAvatar } from "./PostMedia";
 import { PostMenu } from "./PostMenu";
 import { RocketButton } from "./RocketButton";
@@ -284,6 +284,7 @@ function NewsLine({ body }: Readonly<{ body: PostBody }>) {
  */
 export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: FeedItem; nowMs: number; variant?: "feed" | "detail" }>) {
   const viewer = useSocialViewer();
+  const profileCallsign = useContext(ProfileFeedCallsign);
   const why = useLocalWhy(item);
   const shown = why.why === item.why ? item : { ...item, why: why.why };
   // A why just posted here takes focus once it renders, so a screen reader reads it.
@@ -318,7 +319,7 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
             {post.followCallsign ? <PostFollow callsign={post.followCallsign} /> : null}
             <PostMenu
               items={postMenuItems(post)}
-              profilePath={post.header.kind === "account" ? post.header.path : undefined}
+              profilePath={menuProfilePath(post.header, profileCallsign)}
               onWhyDeleted={() => why.set(null)}
               postId={post.postId}
               txDigest={post.txDigest}
