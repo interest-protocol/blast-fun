@@ -13,6 +13,8 @@ export type CreatorCapsSimulation = Readonly<{ status: "success" }> | Readonly<{
 export type CreatorCapsChain = Readonly<{
   /** The launch as the node shows it now; null when no launch of this deployment has that ID. */
   launch(launchId: string): Promise<LaunchState | null>;
+  /** The address owning object `objectId` (a claimed creator cap) now; null when none does. */
+  addressOwner(objectId: string, options?: Signal): Promise<string | null>;
   /** Applied signer admissions in the launchpad RuntimeConfig. */
   signerPublicKeys(options?: Signal): Promise<readonly string[]>;
   /** `launch::claim_creator_caps`, both caps sent to `claimant`, as transaction kind bytes. */
@@ -31,6 +33,10 @@ export function createCreatorCapsChain(chain: LaunchReadChain): CreatorCapsChain
       const fresh = await readFresh(launchId);
       if (fresh.status === "unavailable") throw new Error(fresh.reason);
       return fresh.status === "read" ? fresh.launch : null;
+    },
+    async addressOwner(objectId, options = {}) {
+      const { object } = await core.getObject({ objectId, signal: options.signal });
+      return object.owner.$kind === "AddressOwner" ? normalizeSuiAddress(object.owner.AddressOwner) : null;
     },
     async signerPublicKeys(options = {}) {
       const { object } = await core.getObject({ objectId: deployment.runtimeConfig.objectId, include: { content: true }, signal: options.signal });
