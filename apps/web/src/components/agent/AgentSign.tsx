@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { TransactionError } from "@mysten/sui/client";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
-import { AgentSignView, type AgentSignState } from "#web/components/blast-ui/blocks/agent/AgentSignView.tsx";
+import { AGENT_SIGN_REASONS as R, AgentSignView, type AgentSignState } from "#web/components/blast-ui/blocks/agent/AgentSignView.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "#web/components/social/coins/signers.tsx";
 import { blastWalletSigner } from "#web/components/social/commit/commit-signers.ts";
-import { createMainnetClient, executeOnFullnode, signExactly } from "#web/components/social/sponsored-transaction.ts";
+import { createMainnetClient, executeOnFullnode, SETTLE_DELAYS_MS, signExactly } from "#web/components/social/sponsored-transaction.ts";
+import { walletIdentityScope } from "#web/components/social/queries.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useActiveWallet, useActiveWalletQuery } from "#web/components/social/use-active-wallet.ts";
 import { telegramClient } from "#web/components/telegram/client.ts";
@@ -44,14 +45,13 @@ function subscribe(onChange: () => void) {
   return () => window.removeEventListener("hashchange", onChange);
 }
 
-/** The link's fragment, or the one kept before a sign-in; "" when there is none. */
+/**
+ * The link's fragment; with none, the one kept before a sign-in; "" when there
+ * is neither. A fragment with a `tx` is the link, valid or not.
+ */
 function currentHash() {
   const hash = window.location.hash;
-  if (hash && fragmentBytes(hash)) {
-    store(hash);
-    return hash;
-  }
-  return stored();
+  return new URLSearchParams(hash.replace(/^#/, "")).has("tx") ? hash : stored();
 }
 
 /**
@@ -63,6 +63,9 @@ function currentHash() {
 export function AgentSign() {
   // Null on the server and during hydration; "" once the client has no link.
   const hash = useSyncExternalStore(subscribe, currentHash, () => null);
+  useEffect(() => {
+    if (hash && fragmentBytes(hash)) store(hash);
+  }, [hash]);
   if (hash === null) return <PendingPanel label="Reading the link" />;
   const bytes = fragmentBytes(hash);
   const checked = bytes ? checkOwnerAction(bytes) : null;
@@ -72,11 +75,11 @@ export function AgentSign() {
   return <Review key={checked.digest} bytes={bytes} checked={checked} />;
 }
 
-const REASONS: Record<Exclude<Readiness["kind"], "ready">, string> = {
-  account: "This link is for another Blast account.",
-  stale: "This link has expired. Ask the agent again.",
-  vault: "This vault isn’t owned by the AI wallet.",
-  alias: "Your active wallet can’t sign for this AI wallet.",
+const READINESS: Record<Exclude<Readiness["kind"], "ready">, string> = {
+  account: R.account,
+  stale: R.stale,
+  vault: R.vault,
+  alias: R.alias,
 };
 
 type Outcome = Exclude<AgentSignState, { kind: "signed-out" | "session" | "review" }> | null;
@@ -98,28 +101,34 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
 
   const chainQuery = { queryKey: ["agent-sign", "chain", checked.digest], queryFn: () => readChain(createMainnetClient(), checked) };
   const aiQuery = {
-    queryKey: ["agent-sign", "ai-wallet", viewer.accountId ?? null],
+    queryKey: ["agent-sign", "ai-wallet", walletIdentityScope(viewer)],
+    // The account's AI wallet address, or null when it has none.
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
-      if (!getAccessToken) return null;
+      if (!getAccessToken) throw new Error("unauthorized");
       const status = await telegramClient(getAccessToken, signal).status();
+      if (status.aiWallet === undefined) throw new Error("ai_wallet_unavailable");
       return status.aiWallet?.address ?? null;
     },
   };
   const chain = useQuery({ ...chainQuery, staleTime: 15_000 }, queries);
-  const ai = useQuery({ ...aiQuery, enabled: signedIn, staleTime: 60_000, retry: false }, queries);
+  const ai = useQuery({ ...aiQuery, enabled: signedIn, staleTime: 60_000, retry: 1 }, queries);
 
   const main = wallet.wallet?.address ? normalizeSuiAddress(wallet.wallet.address) : null;
-  const ready = chain.data && main && ai.isSuccess ? readiness(checked, chain.data, main, ai.data) : null;
+  const privyWallet = wallet.wallet?.signer === "privy";
+  const ready = chain.data && main && ai.data ? readiness(checked, chain.data, main, ai.data) : null;
+  const failed = wallet.isError || chain.isError || ai.isError;
   const retry = () => {
     void wallet.refetch();
     void chain.refetch();
     void ai.refetch();
   };
-  const reason = wallet.isError || chain.isError ? "Couldn’t check your wallet and Sui."
-    : ai.isError ? REASONS.account
-    : !main ? "Waiting for your wallet."
-    : !ready ? "Checking Sui."
-    : ready.kind === "ready" ? null : REASONS[ready.kind];
+  const reason = wallet.isError || chain.isError ? R.read
+    : ai.isError ? R.aiRead
+    : !main ? (wallet.isPending ? R.wallet : R.noWallet)
+    : !privyWallet ? R.privy
+    : ai.isSuccess && ai.data === null ? R.noAi
+    : !ready ? R.checking
+    : ready.kind === "ready" ? null : READINESS[ready.kind];
 
   async function approve() {
     if (!main || ready?.kind !== "ready" || outcome?.kind === "signing") return;
@@ -134,8 +143,8 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
       ]);
       const address = fresh?.address ? normalizeSuiAddress(fresh.address) : null;
       const now = address ? readiness(checked, view, address, aiWallet) : null;
-      if (address !== main || now?.kind !== "ready") {
-        setOutcome({ kind: "error", message: now && now.kind !== "ready" ? REASONS[now.kind] : "Your wallet changed. Nothing was sent." });
+      if (address !== main || fresh?.signer !== "privy" || !aiWallet || now?.kind !== "ready") {
+        setOutcome({ kind: "error", message: now && now.kind !== "ready" ? READINESS[now.kind] : "Your wallet changed. Nothing was sent." });
         return;
       }
       const signer = blastWalletSigner(fresh, (at) => privy.current?.signer(at) ?? null);
@@ -151,7 +160,7 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
       const client = createMainnetClient();
       const sent = await executeOnFullnode(client, bytes, signed.signature);
       const executed = sent.executed === "unknown" ? await landed(client, checked.digest) : sent.executed;
-      if (executed === "success") store(null);
+      store(null);
       setOutcome({ kind: "done", executed, explorer: `https://suiscan.xyz/mainnet/tx/${checked.digest}` });
     } catch {
       setOutcome({ kind: "error", message: "Couldn’t check your wallet and Sui. Nothing was sent." });
@@ -160,7 +169,7 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
 
   const state: AgentSignState = gate.sessionPending ? { kind: "session" }
     : !gate.signedIn ? { kind: "signed-out" }
-    : outcome ?? { kind: "review", reason, ...(wallet.isError || chain.isError ? { retry } : {}) };
+    : outcome ?? { kind: "review", reason, ...(failed ? { retry } : {}) };
   const { action } = checked;
   return <>
     <AgentSignView
@@ -178,12 +187,16 @@ function Review({ bytes, checked }: Readonly<{ bytes: Uint8Array; checked: Check
   </>;
 }
 
-/** After an unanswered send: whether Sui has the transaction at all. */
-async function landed(client: ReturnType<typeof createMainnetClient>, digest: string): Promise<"success" | "failure" | "rejected" | "unknown"> {
-  try {
-    const result = await client.core.getTransaction({ digest, include: { effects: true } });
-    return result.$kind === "Transaction" ? "success" : "failure";
-  } catch (error) {
-    return error instanceof TransactionError && error.reason === "notFound" ? "rejected" : "unknown";
+/** After an unanswered send: reads the digest a few times, since a lost reply can still land. */
+async function landed(client: ReturnType<typeof createMainnetClient>, digest: string): Promise<"success" | "failure" | "unknown"> {
+  for (const delay of [0, ...SETTLE_DELAYS_MS]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      const result = await client.core.getTransaction({ digest, include: { effects: true } });
+      return result.$kind === "Transaction" ? "success" : "failure";
+    } catch (error) {
+      if (!(error instanceof TransactionError && error.reason === "notFound")) return "unknown";
+    }
   }
+  return "unknown";
 }
