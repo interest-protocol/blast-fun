@@ -1,5 +1,5 @@
 import { observeMetric } from "@blast/core/lib/metrics.ts";
-import { privyAccountReadProofSchema, socialMeResponseSchema } from "@blast/core/modules/social/contracts/me.ts";
+import { SOCIAL_ME_SIGN_IN_FIELD_HEADER, privyAccountReadProofSchema, socialMeResponseSchema } from "@blast/core/modules/social/contracts/me.ts";
 import { readWalletSessionToken } from "@blast/core/modules/social/wallet-sign-in/session-cookies.ts";
 
 import { selectedAccountSession } from "#web/components/social/account-selection.ts";
@@ -48,6 +48,8 @@ export async function readHeaderSession(
   const headers = new Headers(request.headers);
   headers.delete("authorization");
   if (privyToken) headers.set("authorization", `Bearer ${privyToken}`);
+  // This build reads the additive fields, so the seeded account carries them (`signing_wallet` signs an unlink).
+  headers.set(SOCIAL_ME_SIGN_IN_FIELD_HEADER, "1");
   // Bun restores trusted SSR metadata only after verifying the separate read-only proof.
   // With Privy enabled, an unselected wallet cookie can coexist with a browser-only Privy session.
   const explicitWallet = selection === "wallet" || !privyEnabled;
