@@ -151,10 +151,10 @@ function FeedResult({
   const title = useId();
   if (!read.data)
     return read.isError ? (
-      <LoadFailed onRetry={() => void read.refetch()} title="Posts could not load" />
+      <LoadFailed onRetry={() => void read.refetch()} title="Theses could not load" />
     ) : (
-      <div role="status" aria-label="Loading posts" aria-busy="true">
-        <SkeletonText>Post author, summary and asset</SkeletonText>
+      <div role="status" aria-label="Loading theses" aria-busy="true">
+        <SkeletonText>Thesis author, summary and asset</SkeletonText>
       </div>
     );
   return (
@@ -163,19 +163,19 @@ function FeedResult({
         <span className={styles.note}>For you</span>
         <RefreshButton
           busy={read.isFetching}
-          label="Refresh posts"
+          label="Refresh theses"
           onRefresh={() => void read.refetch()}
-          title="Refresh posts"
+          title="Refresh theses"
         />
       </div>
       {read.data.as_of.lag_ms > SOCIAL_FEED_DELAYED_LAG_MS && (
         <DelayedNote />
       )}
       {read.isError && (
-        <RefreshFailed onRetry={() => void read.refetch()} title="Posts could not refresh" />
+        <RefreshFailed onRetry={() => void read.refetch()} title="Theses could not refresh" />
       )}
       {assets.isError && (
-        <RefreshFailed onRetry={() => void assets.refetch()} retryLabel="Retry assets" title="Assets could not load">Posts are still shown.</RefreshFailed>
+        <RefreshFailed onRetry={() => void assets.refetch()} retryLabel="Retry assets" title="Assets could not load">Theses are still shown.</RefreshFailed>
       )}
       <FeedRows
         items={items}
@@ -186,11 +186,11 @@ function FeedResult({
         onRead={onOpen}
       />
       {!read.isPlaceholderData && items.length === 0 && (
-        <NothingHere title="No posts yet" action={<ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink>}>New posts from the community appear here.</NothingHere>
+        <NothingHere title="No theses yet" action={<ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink>}>New theses from the community appear here.</NothingHere>
       )}
       <div className={styles.footer}>
         <Pager
-          what="posts"
+          what="theses"
           page={page}
           pages={Math.max(
             page,
@@ -206,7 +206,7 @@ function FeedResult({
         labelledBy={title}
       >
         <SheetClose onClick={() => onOpen(null)} />
-        <SheetHeading id={title} title="Post" />
+        <SheetHeading id={title} title="Thesis" />
         {selected &&
           (postView(selected, null) ? (
             <PostCard
@@ -215,7 +215,7 @@ function FeedResult({
               variant="detail"
             />
           ) : (
-            <p>Activity from a newer post type.</p>
+            <p>This thesis needs a newer version of Blast.</p>
           ))}
       </Sheet>
     </>
@@ -281,7 +281,7 @@ function FeedRows({
       .map((coin) => [coin.presale_id, coin]),
   );
   return (
-    <ol className={styles.list} ref={list} aria-label="Posts" aria-busy={busy}>
+    <ol className={styles.list} ref={list} aria-label="Theses" aria-busy={busy}>
       {items.map((item) => (
         <PostRow
           key={item.entry_id}

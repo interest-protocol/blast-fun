@@ -8,9 +8,8 @@
 import { useEffect, useState } from "react";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
-import type { CurveSignal, PostHandlers, PostReply, PostView } from "./post.ts";
+import type { PostHandlers, PostReply, PostView } from "./post.ts";
 import { newPostsWords } from "./post.ts";
-import { CurveSignalCard } from "./CurveSignalCard.tsx";
 import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
 import { PostsPanel, type PostsPanelProps, type PostsSort } from "./PostsPanel.tsx";
@@ -118,18 +117,15 @@ export function PostCardsExample({ frame, posts, ...start }: Start & Readonly<{ 
   );
 }
 
-export function PostsExample({ frame, posts, signals, newPosts = null, sort: initialSort = "latest", more = true, loading, empty, talk, calls, defs = true, ...start }: Start & Readonly<{
+export function PostsExample({ frame, posts, newPosts = null, sort: initialSort = "latest", more = true, loading, empty, traded, defs = true, ...start }: Start & Readonly<{
   frame: "desktop" | "phone";
   posts: readonly PostView[];
-  /** Market signals between the posts, as the Signals sort shows them. */
-  signals?: readonly CurveSignal[];
   newPosts?: readonly PostView[] | null;
   sort?: PostsSort;
   more?: boolean;
   loading?: boolean;
   empty?: string;
-  talk?: PostsPanelProps["talk"];
-  calls?: PostsPanelProps["calls"];
+  traded?: PostsPanelProps["traded"];
   /** Draws the shared gradients; off inside the phone stage, which draws them. */
   defs?: boolean;
 }>) {
@@ -141,9 +137,9 @@ export function PostsExample({ frame, posts, signals, newPosts = null, sort: ini
   return (
     <>
       {defs ? <KitDefs /> : null}
-      <PostsPanel calls={calls} empty={empty} frame={frame} handlers={pressed.handlers} loading={loading} more={more}
-        newPosts={waiting?.length ? newPostsWords(waiting.length) : null} posts={list} signals={signals} sort={sort} talk={talk}
-        onOpenCall={pressed.open} onSort={setSort}
+      <PostsPanel empty={empty} frame={frame} handlers={pressed.handlers} loading={loading} more={more}
+        newPosts={waiting?.length ? newPostsWords(waiting.length) : null} posts={list} sort={sort} traded={traded}
+        onSort={setSort}
         onShowNew={() => {
           setShown((now) => [...(waiting ?? []).map((post) => ({ ...post, fresh: true })), ...now]);
           setWaiting(null);
@@ -178,25 +174,12 @@ export function LivePostsExample({ frame, posts, defs }: Readonly<{ frame: "desk
   return <PostsExample defs={defs} frame={frame} more={false} posts={[{ ...first, coin }, ...posts.slice(1, 3)]} />;
 }
 
-/** The rail alone; a call's press is a no-op here (in the panel it opens the post). */
-export function RailExample({ talk, calls }: Readonly<{ talk: PostsPanelProps["talk"]; calls: PostsPanelProps["calls"] }>) {
+/** The rail alone. */
+export function RailExample({ traded }: Readonly<{ traded: PostsPanelProps["traded"] }>) {
   return (
     <>
       <KitDefs />
-      <PostsRail calls={calls ?? []} onOpenCall={() => undefined} talk={talk ?? []} />
-    </>
-  );
-}
-
-/** Signals alone, in the feed's list, each answering its presses. */
-export function SignalsExample({ frame, signals, detailsOpen }: Readonly<{ frame: "desktop" | "phone"; signals: readonly CurveSignal[]; detailsOpen?: boolean }>) {
-  const pressed = usePresses([], {});
-  return (
-    <>
-      <KitDefs />
-      <div className="hp-grid">
-        {signals.map((signal) => <CurveSignalCard detailsOpen={detailsOpen} frame={frame} handlers={pressed.handlers} key={signal.id} signal={signal} />)}
-      </div>
+      <PostsRail traded={traded ?? []} />
     </>
   );
 }

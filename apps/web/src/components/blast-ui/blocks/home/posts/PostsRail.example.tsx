@@ -1,14 +1,15 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
-import { BOARD_CALLS, BOARD_TALK } from "./example-posts.ts";
+import { BOARD_TRADED } from "./example-posts.ts";
 import { RailExample } from "./example-posts-live.tsx";
 import styles from "./example-posts.module.css";
 
 const examples: KitExample[] = [
-  // The board's rail beside the Posts tab: Talked about, then Calls.
-  { id: "posts-rail", title: "Talked about and Calls (board)", frame: "desktop", height: 520,
-    render: () => <div className={styles.rail}><RailExample calls={BOARD_CALLS} talk={BOARD_TALK} /></div> },
-  { id: "posts-rail-talk", title: "Talked about only (no calls on screen)", frame: "desktop", height: 300,
-    render: () => <div className={styles.rail}><RailExample calls={[]} talk={BOARD_TALK} /></div> },
+  // The rail beside the Theses tab: the most traded coins on Launches.
+  { id: "posts-rail", title: "Most traded", frame: "desktop", height: 360,
+    render: () => <div className={styles.rail}><RailExample traded={BOARD_TRADED} /></div> },
+  // A quiet board: one coin traded (was "Talked about only").
+  { id: "posts-rail-talk", title: "Most traded, quiet board (one coin)", frame: "desktop", height: 200,
+    render: () => <div className={styles.rail}><RailExample traded={BOARD_TRADED.slice(-1)} /></div> },
 ];
 
 export default examples;

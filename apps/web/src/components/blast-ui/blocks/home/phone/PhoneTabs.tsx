@@ -16,7 +16,7 @@ export type PhoneHomeTab = "launches" | "trending" | "posts";
 export const PHONE_TAB_NAME: Readonly<Record<PhoneHomeTab, string>> = {
   launches: "Launches",
   trending: "Trending",
-  posts: "Posts",
+  posts: "Theses",
 };
 
 /** The filter button at the end of the row. */

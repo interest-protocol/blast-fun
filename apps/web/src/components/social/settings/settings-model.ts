@@ -40,7 +40,7 @@ export const COPY = {
     off: "Only you can see it",
     on: "Anyone can see your balances and holdings",
   },
-  privacyNote: "Onchain data is public. A private account can still appear by wallet address in big-move posts, without your name.",
+  privacyNote: "Onchain data is public. A private account can still appear by wallet address in theses about big moves, without your name.",
   holdCoin: { title: "Hold-to-commit coin", label: "Hold-to-commit coin", sale: "Each sale’s coin" },
   explorer: { title: "Explorer", sub: "Where transaction and wallet links open" },
   transactionDelay: { title: "Transaction delay", sub: "3 seconds to cancel any transaction" },

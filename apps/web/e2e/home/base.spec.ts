@@ -666,7 +666,7 @@ for (const frame of FRAMES) {
     const start = await bounds();
     const sizes = await list.getByRole("tab").evaluateAll((tabs) => tabs.map((tab) => getComputedStyle(tab).fontSize));
     assert.deepEqual(sizes, Array(3).fill(frame === "desktop" ? "18px" : "15px"));
-    for (const name of ["Posts", "Trending", "Launches", "Trending", "Posts", "Launches"]) {
+    for (const name of ["Theses", "Trending", "Launches", "Trending", "Theses", "Launches"]) {
       await list.getByRole("tab", { name, exact: true }).click();
       await eventually(async () => (await selectedTab(home.page)) === name, `${name} selected`);
       const result = await list.getByRole("tab", { selected: true }).evaluate(async (tab) => {
@@ -1574,7 +1574,7 @@ test("desktop: the keys Q W E, G, /, ?, L, S, P, U and M work", async (t) => {
   await home.row("MOON").waitFor();
   const press = (key: string) => page.locator("body").press(key);
 
-  for (const [key, name] of [["w", "Trending"], ["e", "Posts"], ["q", "Launches"]] as const) {
+  for (const [key, name] of [["w", "Trending"], ["e", "Theses"], ["q", "Launches"]] as const) {
     await press(key);
     await eventually(async () => (await selectedTab(page)) === name, `${key.toUpperCase()} opens ${name}`);
   }

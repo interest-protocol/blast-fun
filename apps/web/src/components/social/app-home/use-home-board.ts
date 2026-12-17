@@ -16,7 +16,7 @@ import type { ActivityTradeFees } from "@blast/core/modules/live/hint-frames.ts"
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { isVenue, type ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { blastV1Coin, CORE_COINS, coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { CORE_COINS, coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
@@ -63,18 +63,22 @@ const CURVE_SELL_POP_MS = 3_000;
 
 type TickerCoin = Pick<AppHomeCoin, "coin_type" | "symbol" | "name" | "icon_url" | "decimals" | "presale_id" | "launch_id">;
 
+/** Catalog coins small enough that a trade in one is news: community coins, and Blast's own V1 coins. */
+const TICKER_CATEGORIES: ReadonlySet<string> = new Set(["Community", "Legacy"]);
+
 /**
- * Whether a coin's trades may take Home's ticker. The ticker is a glance at what is happening on
- * Blast, so only coins launched here take it: a catalog coin from elsewhere (SUI, stablecoins,
- * wrapped BTC and ETH, ecosystem and community coins) trades all day, tells a Blast trader nothing
- * and would crowd out the Blast trades that do. Blast's V1 coins are catalog rows too, and stay in.
- * The coin keeps its row's pop on Trending and its trades everywhere else; only this ticker skips it.
+ * Whether a coin's trades may take Home's ticker. The big coins everybody knows (SUI, stablecoins,
+ * wrapped BTC and ETH, liquid-staked SUI, real assets and the Sui ecosystem's majors such as DEEP,
+ * WAL and CETUS) trade all day, tell a trader nothing and would crowd out the trades that do, so
+ * they stay off it. Blast launches, Blast's V1 coins and community coins (ONE, LOFI, FAITH...) take it.
+ * Only this ticker skips them: they keep their row's pop on Trending and their trades everywhere else.
  */
 export function homeTickerCoin(coinType: string): boolean {
-  return coreCoin(coinType) === undefined || blastV1Coin(coinType) !== undefined;
+  const coin = coreCoin(coinType);
+  return coin === undefined || TICKER_CATEGORIES.has(coin.category) || ("verifiedCommunity" in coin && coin.verifiedCommunity === true);
 }
 
-/** The indexed markets Home listens to for its ticker alone: Blast's V1 coins, wherever the tab is. */
+/** The indexed markets Home listens to for its ticker alone, wherever the tab is. */
 const MARKET_COINS: readonly TickerCoin[] = CORE_COINS.filter((coin) => homeTickerCoin(coin.coinType) && indexedPoolCoin(coin.coinType))
   .slice(0, MARKET_STREAM_BUDGET.maxPriceCoinsPerClient)
   .map(({ coinType, symbol, name, decimals, logoUrl }) => ({
@@ -82,7 +86,7 @@ const MARKET_COINS: readonly TickerCoin[] = CORE_COINS.filter((coin) => homeTick
   }));
 const MARKET_TYPES = MARKET_COINS.map((coin) => coinKey(coin.coin_type)!);
 
-/** The latest real trade in a Blast coin: on the board, in a Home list, or in a V1 market. */
+/** The latest real trade the ticker may show: on the board, in a Home list, or in a ticker market. */
 export type HomeTickerTrade = Readonly<{
   id: string;
   position?: string;

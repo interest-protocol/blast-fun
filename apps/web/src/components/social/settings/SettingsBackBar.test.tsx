@@ -89,7 +89,7 @@ test("Back preserves the source query and hash, skipping only in-page history", 
   for (const [path, label] of [
     ["/", "Home"], ["/feed", "Home"], ["/presale/0xabc", "Presale"], ["/notifications", "Notifications"],
     ["/invites", "Invites"], ["/@kai", "@kai"], ["/@kai/followers", "Followers"], ["/coin/y", "Coin"],
-    ["/competitions", "Competitions"], ["/p/abc", "Post"], ["/launch", "Launch"],
+    ["/competitions", "Competitions"], ["/p/abc", "Thesis"], ["/launch", "Launch"],
   ] as const) {
     history([path, "/coin/x"]);
     assert.equal(previousPage(null)?.label, label, path);

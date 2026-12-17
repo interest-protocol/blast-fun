@@ -45,11 +45,13 @@ export const NOTIFICATION_KINDS = [
 ] as const;
 
 /**
- * The kinds V2 writes and reads (Jose, 2026-12-11). V2 launches bonding
- * curves and no presales, so the presale kinds (`fill`, `claim`, `funded`,
- * `soon`, `unlock`) are no longer generated, and neither is `call_up`, whose
- * entry price came from a sale's claims; rows written before that stay in
- * the table until retention clears them and the reads leave them out.
+ * The kinds V2 writes and reads. Curve coins: `follow` and `graduated` (Jose,
+ * 2026-12-11). Presales tell their backers whether they succeeded or failed
+ * (Jose, 2026-12-17): `funded`, and `claim` for tokens or a refund. The other
+ * presale kinds (`fill`, `soon`, `unlock`) are not generated, and neither is
+ * `call_up`, whose entry price came from a sale's claims; rows written before
+ * that stay in the table until retention clears them and the reads leave them
+ * out.
  *
  * A tab already open on the previous bundle cannot read a page that carries
  * `graduated` or `coin`: the item schema is strict and its kind enum had
@@ -58,7 +60,7 @@ export const NOTIFICATION_KINDS = [
  * until the reload happens. That is the cost of a new kind while the item
  * schema stays strict, and it is worth knowing before the next kind.
  */
-export const LIVE_NOTIFICATION_KINDS = ["follow", "graduated"] as const;
+export const LIVE_NOTIFICATION_KINDS = ["follow", "graduated", "funded", "claim"] as const;
 export type LiveNotificationKind = (typeof LIVE_NOTIFICATION_KINDS)[number];
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

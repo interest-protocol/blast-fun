@@ -50,15 +50,15 @@ export function reportWhy(options: SocialApiOptions, whyId: string, reason?: str
 
 /** The why box's words for a text the shared rules refuse (the design's two, then ours). */
 export const WHY_TEXT_MESSAGES: Readonly<Record<WhyTextRefusal, string>> = {
-  why_has_link: "Links aren’t allowed in a why.",
+  why_has_link: "Links aren’t allowed in a thesis.",
   why_too_long: "Keep it to 280 characters.",
   why_invalid: "Keep it to one line.",
-  why_empty: "Write your why first.",
+  why_empty: "Write your thesis first.",
 };
 
 /** The why box's words for a refused or failed publish; each says what happened and what is left to do. */
 export function addWhyFailureMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
-  if (result.status !== "refused") return diagnosticMessage("Couldn’t post your why. Check your connection and try again.", result);
+  if (result.status !== "refused") return diagnosticMessage("Couldn’t post your thesis. Check your connection and try again.", result);
   switch (result.code) {
     case "why_has_link":
     case "why_too_long":
@@ -66,44 +66,44 @@ export function addWhyFailureMessage(result: Exclude<ApiResult<unknown>, { statu
     case "why_empty":
       return diagnosticMessage(WHY_TEXT_MESSAGES[result.code], result);
     case "blocked_term":
-      return diagnosticMessage("That why contains a word that is not allowed.", result);
+      return diagnosticMessage("That thesis contains a word that is not allowed.", result);
     case "why_window_closed":
-      return diagnosticMessage("A why can be added only within 24 hours of the post.", result);
+      return diagnosticMessage("A thesis can be added only within 24 hours of the trade.", result);
     case "why_exists":
-      return diagnosticMessage("This post already has a why. Reload to see it.", result);
+      return diagnosticMessage("This trade already has a thesis. Reload to see it.", result);
     case "why_removed":
-      return diagnosticMessage("The Blast team removed this post’s why, so it can’t take another.", result);
+      return diagnosticMessage("The Blast team removed this trade’s thesis, so it can’t take another.", result);
     case "why_limit":
-      return diagnosticMessage("This post has had all the whys it can take.", result);
+      return diagnosticMessage("This trade has had all the theses it can take.", result);
     case "not_author":
-      return diagnosticMessage("Only the author can add a why to this post.", result);
+      return diagnosticMessage("Only the author can add a thesis to this trade.", result);
     case "not_found":
-      return diagnosticMessage("This post is no longer shown.", result);
+      return diagnosticMessage("This trade is no longer shown.", result);
     case "rate_limited":
-      return diagnosticMessage("You’ve posted a lot of whys. Try again later.", result);
+      return diagnosticMessage("You’ve posted a lot of theses. Try again later.", result);
     case "unauthorized":
-      return diagnosticMessage("Sign in again to post your why.", result);
+      return diagnosticMessage("Sign in again to post your thesis.", result);
     default:
-      return diagnosticMessage("Couldn’t post your why. Try again.", result);
+      return diagnosticMessage("Couldn’t post your thesis. Try again.", result);
   }
 }
 
 /** The toast for a delete the route refused or the network lost (T-022). */
 export function deleteWhyFailureMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
-  if (result.status !== "refused") return diagnosticMessage("Couldn’t delete your why. Check your connection and try again.", result);
+  if (result.status !== "refused") return diagnosticMessage("Couldn’t delete your thesis. Check your connection and try again.", result);
   switch (result.code) {
     case "not_found":
-      return diagnosticMessage("This why is no longer shown.", result);
+      return diagnosticMessage("This thesis is no longer shown.", result);
     case "not_author":
-      return diagnosticMessage("Only the author can delete this why.", result);
+      return diagnosticMessage("Only the author can delete this thesis.", result);
     case "why_removed":
-      return diagnosticMessage("The Blast team removed this why.", result);
+      return diagnosticMessage("The Blast team removed this thesis.", result);
     case "rate_limited":
-      return diagnosticMessage("You’ve changed a lot of whys. Try again later.", result);
+      return diagnosticMessage("You’ve changed a lot of theses. Try again later.", result);
     case "unauthorized":
-      return diagnosticMessage("Sign in again to delete your why.", result);
+      return diagnosticMessage("Sign in again to delete your thesis.", result);
     default:
-      return diagnosticMessage("Couldn’t delete your why. Try again.", result);
+      return diagnosticMessage("Couldn’t delete your thesis. Try again.", result);
   }
 }
 
@@ -112,13 +112,13 @@ export function reportWhyFailureMessage(result: Exclude<ApiResult<unknown>, { st
   if (result.status !== "refused") return diagnosticMessage("Couldn’t send your report. Check your connection and try again.", result);
   switch (result.code) {
     case "not_found":
-      return diagnosticMessage("This why is no longer shown.", result);
+      return diagnosticMessage("This thesis is no longer shown.", result);
     case "cannot_report_self":
-      return diagnosticMessage("You can’t report your own why.", result);
+      return diagnosticMessage("You can’t report your own thesis.", result);
     case "rate_limited":
-      return diagnosticMessage("You’ve reported a lot of whys. Try again later.", result);
+      return diagnosticMessage("You’ve reported a lot of theses. Try again later.", result);
     case "unauthorized":
-      return diagnosticMessage("Sign in again to report this why.", result);
+      return diagnosticMessage("Sign in again to report this thesis.", result);
     default:
       return diagnosticMessage("Couldn’t send your report. Try again.", result);
   }
@@ -128,4 +128,4 @@ export function reportWhyFailureMessage(result: Exclude<ApiResult<unknown>, { st
 export const WHY_REPORTED_TOAST = "Thanks. The Blast team will review it.";
 
 /** What the card says once the author's why is gone. */
-export const WHY_DELETED_TOAST = "Why deleted";
+export const WHY_DELETED_TOAST = "Thesis deleted";

@@ -41,7 +41,7 @@ test("UI-07: a switch is shown only when it decides something, and every shown o
     assert.ok(NOTIFICATION_PREFERENCE_KEYS.includes(gone as never), `${gone} stays stored`);
     assert.equal(NOTIFICATION_ROWS.find((row) => row.key === gone), undefined, `${gone} is not shown`);
   }
-  assert.equal(COPY.privacyNote, "Onchain data is public. A private account can still appear by wallet address in big-move posts, without your name.");
+  assert.equal(COPY.privacyNote, "Onchain data is public. A private account can still appear by wallet address in theses about big moves, without your name.");
 });
 
 test("UI-07: wallet linking and failure feedback retain their copy", () => {

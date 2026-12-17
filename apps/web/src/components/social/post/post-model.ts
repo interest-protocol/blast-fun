@@ -464,19 +464,7 @@ export function canAddWhy(item: FeedItem, viewerCallsign: string | null, nowMs: 
 
 /** The why box's label: the commit dialog's question for buying in, plain words otherwise. */
 export function whyPrompt(kind: string): string {
-  return kind === "presale_commit" || kind === "trade_buy" ? "Why are you in?" : "Your why";
-}
-
-/**
- * OA-24: on phones the footer's "6 blasted too" is hidden and the post's
- * social proof is its own line under it instead — "6 blasted too through this
- * post · $3.1K", or "through you" on the viewer's own post. Null when nobody
- * acted through the post.
- */
-export function phoneThroughLine(post: PostView): string | null {
-  if (!post.through) return null;
-  const volume = post.through.volume === null ? "" : ` · ${post.through.volume}`;
-  return `${post.through.people.toLocaleString("en-US")} ${post.throughWord} through ${ownPost(post) ? "you" : "this post"}${volume}`;
+  return kind === "presale_commit" || kind === "trade_buy" ? "Why are you in?" : "Your thesis";
 }
 
 /** Whether the post is the viewer's own (its named actor is the viewer). */

@@ -6,7 +6,6 @@ import { countNoun, missingChange } from "#web/components/blast-ui/blocks/home/d
 import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { curveSignals, signalReason } from "./posts/curve-signals.ts";
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
@@ -563,39 +562,6 @@ test("one buy or sell reads singular, in the label and on the row", () => {
   assert.equal(tradeSidesLabel({ buys: 1, sells: 1 }, "1m"), "1 buy and 1 sell in the last 1 minute");
   assert.equal(tradeSidesLabel({ buys: 1_204, sells: 0 }, "5m"), "1,204 buys and 0 sells in the last 5 minutes");
   assert.deepEqual(["1", "2", "1.2K"].map((text) => countNoun(text, "buy", "buys")), ["buy", "buys", "buys"]);
-});
-
-test("Signals selects active public curves once per type and explains the displayed live progress", () => {
-  const curve = (key: string, extra: Partial<AppHomeCoin> = {}) => ({
-    row: coin(key, { venue: "blast_curve", lifecycle: "live", ...extra }), column: "new" as const,
-  });
-  const hot = curve("a", { hot: true });
-  const near = curve("b", { lifecycle: "ended", progress_bps: 9300 });
-  const old = NOW - 90_000_000;
-  const rows = [
-    curve("c", { launched_ms: old, last_trade_ms: old }),
-    curve("d", { curve: null }),
-    near, hot, near, curve("f"),
-  ];
-  assert.deepEqual(curveSignals(rows, NOW).map(({ row }) => row.symbol), ["A", "B", "F"]);
-  assert.equal(signalReason(hot.row, 50, NOW), "Trading picked up in 5m");
-  assert.equal(signalReason(near.row, 100, NOW), "Curve filled");
-  assert.equal(signalReason(near.row, 90, NOW), "Near graduation");
-  assert.equal(signalReason(near.row, 89.99, NOW), "More buyers than sellers");
-  assert.equal(signalReason({ ...near.row, activity: { buyers: 2, sellers: 7 } }, 85, NOW), "More sellers than buyers");
-  assert.equal(curveSignals([], NOW).length, 0);
-});
-
-test("Signals keeps a live curve after launch migration and drops it when the curve migrates", () => {
-  const row = coin("j", {
-    presale_id: null, lifecycle: "migrated", venue: "blast_curve", launched_ms: NOW - 60_000,
-    curve: { lifecycle: "live", progress_bps: 4, quote_remaining: "1" },
-  });
-  const pick = (candidate: AppHomeCoin) => curveSignals([{ row: candidate, column: "new" }], NOW);
-  assert.equal(pick(row)[0]?.row, row);
-  assert.equal(pick({ ...row, venue: "cetus" }).length, 0);
-  assert.equal(pick({ ...row, curve: { lifecycle: "migration_ready", progress_bps: 10_000, quote_remaining: "0" } }).length, 0);
-  assert.equal(pick({ ...row, curve: { lifecycle: "migrated", progress_bps: 10_000, quote_remaining: "0" } }).length, 0);
 });
 
 test("view: a presale raising now is tagged with its raise in the raise coin and fills as progress until it trades", () => {

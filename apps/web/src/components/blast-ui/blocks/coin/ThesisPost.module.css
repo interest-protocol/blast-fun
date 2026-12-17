@@ -1,83 +1,155 @@
 /*
- * A thesis row: avatar, then who and when, the words, the position well and
- * the rockets. Rows sit flat on the panel and part on a hairline, as Home's
- * post feed does; the well is the one nested surface, marking the position
- * that backs the words.
+ * The one thesis: avatar, then who and when; what they did (green a buy, red a sell) and what they
+ * say; the well that backs it; then the evidence, the actions and the buy on one last line. The
+ * row is the kit's `.hp` (its press target, focus and open state); inside `ThesisList` rows sit
+ * flat on one matte surface and part on a hairline, as Home's lanes do.
  */
 
-.post {
-  display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr);
-  column-gap: .75rem;
-  min-width: 0;
-  padding-block: 1rem;
-  box-shadow: inset 0 -1px 0 var(--hair);
-}
-
-.post:focus-visible {
-  outline: .125rem solid var(--focus-color, var(--ink));
-  outline-offset: -.125rem;
-  border-radius: var(--rd-m);
-}
-
+[data-blast-ui] .main:global(.hp-main) { gap: 0.5rem; }
 .avatar { display: flex; }
 
-.main {
-  container-type: inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: .5rem;
-  min-width: 0;
-}
-
-.head {
+.top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .25rem .5rem;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+  min-height: 1.25rem;
+}
+
+.who {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.25rem;
   min-width: 0;
   margin: 0;
-  font-size: .9375rem;
+  font-size: 0.9375rem;
   font-weight: 400;
   line-height: 1.25rem;
 }
 
-.author {
+.name {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
   color: var(--ink);
-  font-weight: 650;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+.name a { color: inherit; text-decoration: none; }
 
 .time {
+  flex: 0 0 auto;
   color: var(--muted);
-  font-size: .8125rem;
+  white-space: nowrap;
 }
 
-.body {
-  margin: 0;
-  color: var(--ink);
-  font-size: .9375rem;
-  line-height: 1.25rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.time a { color: inherit; text-decoration: none; }
+
+/* Links and controls in the header sit over the row's press target. */
+.top :is(a, button) { position: relative; z-index: 1; }
+
+.end {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
 }
 
 .tag {
   display: inline-flex;
   align-items: center;
   height: 1.375rem;
-  padding-inline: .5rem;
+  padding-inline: 0.5rem;
   border-radius: var(--rd-xs);
   background: var(--chip);
   color: var(--ink-2);
-  font-size: .75rem;
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1;
 }
 
 .tag.up { background: var(--up-soft); color: var(--up); }
 .tag.down { background: var(--down-soft); color: var(--down); }
+
+/* What they did and what they say sit 4px under the name, not a full gap. */
+[data-blast-ui] .main > .words {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: -0.25rem 0 0;
+}
+
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.5rem;
+  letter-spacing: -0.0125rem;
+}
+
+/* Green is a buy, red a sell, on every thesis; anything else stays ink. */
+.action[data-k="up"] { color: var(--up); }
+.action[data-k="down"] { color: var(--down); }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 1.5rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--rd-xs);
+  background: var(--chip);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.5rem;
+  letter-spacing: 0;
+}
+
+.badge[data-k="up"] { background: var(--up-soft); color: var(--up); }
+.badge[data-k="down"] { background: var(--down-soft); color: var(--down); }
+
+.body {
+  display: block;
+  max-width: 68ch;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A feed shows three lines until the thesis is open. */
+.clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+:global(.hp-x) .clamp { display: block; }
+
+/*
+ * The well's figures answer to the well's own width. The query container is this slot, not the
+ * row: a container contains layout, which would shrink the row-wide press target to one column.
+ */
+.wellSlot { container-type: inline-size; min-width: 0; }
+
+/*
+ * On a phone the well and the last line span the avatar column (2.5rem and its .75rem gap), so the
+ * figures stay beside the coin at 320 and the buy keeps its place on the well's edge.
+ */
+@media (max-width: 760px) {
+  .wellSlot,
+  .tail { margin-inline-start: calc(-2.5rem - 0.75rem); }
+}
 
 /* The position that backs the words: what it is on the left, up to three figures in fixed columns on the right. */
 .well {
@@ -166,27 +238,91 @@
 .stat > b.up { color: var(--up); }
 .stat > b.down { color: var(--down); }
 
-.footer {
+/* The last line: the evidence on the left; the actions and the buy on the right, its edge on the well's. */
+.tail {
+  position: relative;
+  z-index: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: .75rem;
+  gap: 0.25rem 0.75rem;
   min-height: 1.25rem;
-  margin-block-start: .25rem;
   color: var(--muted);
-  font-size: .8125rem;
+  font-size: 0.8125rem;
   line-height: 1.25rem;
 }
+
+/* On the narrowest rows with counts, the buy drops under the actions and stays on the right edge. */
+/* The actions and the buy stay one group on the right edge: when the line is short the whole group
+   drops under the evidence, so the buy never moves within it. */
+.footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.footer > * { flex-shrink: 0; }
+
+.actions {
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+}
+
+.actions :global(svg.i) {
+  flex: 0 0 auto;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+[data-blast-ui] .footer.footer :global(.hp-qb.k-qbuy.ct-bolt) { margin: 0; }
+/* The kit slides a row's buy in from 4px on hover; here it is always shown, so it rests on the well's edge. */
+[data-blast-ui] .footer :global(.k-qbuy):not(:active) { transform: none; }
 
 .rockets {
   display: inline-flex;
   align-items: center;
-  gap: .25rem;
+  gap: 0.25rem;
 }
 
 .icon { width: 1rem; height: 1rem; }
 
 .aside { min-width: 0; text-align: right; }
+
+/* A list: one matte surface; rows flat, parted by hairlines, the corners on the surface. */
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border-radius: var(--rd-l);
+  list-style: none;
+}
+
+.list > li { min-width: 0; }
+
+[data-blast-ui] .list :global(.hp),
+[data-blast-ui] .flat :global(.hp) {
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 -1px 0 var(--hair);
+}
+
+[data-blast-ui] .list > :last-child:global(.hp),
+[data-blast-ui] .list > :last-child :global(.hp),
+[data-blast-ui] .flat :global(.hp):last-of-type { box-shadow: none; }
+
+/* Inside the clipped surface the focus ring draws inward. */
+[data-blast-ui] :is(.list, .flat) :global(.hp):has(:global(.hp-open):focus-visible) { outline-offset: -0.125rem; }
+
+[data-blast-ui] :is(.list, .flat) :global(.hp):has(:global(.hp-open):active) { transform: none; background: var(--chip); }
+
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] :is(.list, .flat) :global(.hp):hover { background: var(--raised); }
+}
 
 /* Narrow panels: the figures drop under what the position is, still in their own columns. Three figures need more room than two. */
 @container (max-width: 21rem) {
@@ -222,12 +358,8 @@
   .compact .stat { align-items: flex-start; text-align: left; }
 }
 
-.list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 
-.list > li { min-width: 0; }
-.list > li:last-child > .post { box-shadow: none; }
+/* Small phones: tighter action padding keeps the actions and the buy on one line (targets stay 44px). */
+@media (max-width: 360px) {
+  [data-blast-ui] .actions :global(.hp-act) { min-width: 44px; padding-inline: 0.5rem; justify-content: center; }
+}

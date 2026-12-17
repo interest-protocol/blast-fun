@@ -244,3 +244,16 @@ a.name:active { opacity: .6; } /* the gate's `.prow a.n` */
 
 :global(html[data-blast-input="keyboard"]) :is(.face, .tip) { transition: none; }
 @media (prefers-reduced-motion: reduce) { .face, .tip { transition: opacity var(--t1) linear; } }
+
+/*
+ * The thesis (`ThesisPost`, the one thesis on every page): the lead is the row's 2.5rem avatar, and
+ * the who-came-through line sits on the last line at every width.
+ */
+.thesis { min-width: 0; }
+.thesis .lead { position: relative; width: 2.5rem; height: 2.5rem; }
+@media (pointer: coarse) {
+  .thesis .lead::after { content: ""; position: absolute; inset: -2px; }
+}
+.thesis .thru { display: inline-flex; }
+.thesis .sub { margin: 0; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.25rem; }
+.skeleton { display: contents; }

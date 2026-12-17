@@ -247,7 +247,7 @@ test("mounted adapters journal the final input and restore a saved setup with no
     );
     // Discover's navigation is fixed (audit 06/28): a setup that hid every view still shows the served tabs.
     const tabs = [...restored.dom.window.document.querySelectorAll('[role="tablist"][aria-label="What to discover"] [role="tab"]')].map((tab) => tab.textContent?.trim());
-    for (const view of ["Coins", "Presales", "Posts"]) assert.ok(tabs.includes(view), `${view} stays in Discover`);
+    for (const view of ["Coins", "Presales", "Theses"]) assert.ok(tabs.includes(view), `${view} stays in Discover`);
     assert.equal(
       restored.dom.window.document.querySelectorAll("[data-panel-id]").length,
       0,
@@ -505,12 +505,12 @@ function DraftAdapter() {
   );
 }
 
-test("Data view tabs expose all seven default views (Posts and Bonding included) and label the Data panel", async () => {
+test("Data view tabs expose all seven default views (Theses and Bonding included) and label the Data panel", async () => {
   const page = await mounted();
   try {
     await page.openPicker();
     const doc = page.dom.window.document;
-    assert.deepEqual(await menuOptions(doc, "Data view"), ["Coins", "Presales", "Bonding", "Posts", "Traders", "Activity", "Portfolio"]);
+    assert.deepEqual(await menuOptions(doc, "Data view"), ["Coins", "Presales", "Bonding", "Theses", "Traders", "Activity", "Portfolio"]);
     await choose(doc, "Data view", "Portfolio");
     // A More view never becomes a fifth tab: More shows it, no tab is selected, and the panel carries its own name.
     assert.equal(doc.querySelector("#workspace-data-tab-Portfolio"), null);

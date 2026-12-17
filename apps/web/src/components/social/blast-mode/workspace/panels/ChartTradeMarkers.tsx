@@ -55,18 +55,16 @@ export function ChartTradeStatus({ start, end }: Readonly<{ start: number; end: 
 function describeTrades(trades: readonly ChartAnnotation[]) {
   const buys = trades.filter(trade => "event" in trade && trade.event.kind === "trade_buy").length;
   const sells = trades.filter(trade => "event" in trade && trade.event.kind === "trade_sell").length;
-  const calls = trades.filter(trade => "post" in trade && trade.post.call).length;
-  const theses = trades.filter(trade => "post" in trade && !trade.post.call).length;
-  const hasThesis = theses > 0 || trades.some(trade => "event" in trade && !!trade.thesis?.why);
-  const hasCall = calls > 0 || trades.some(trade => "event" in trade && trade.thesis?.call);
+  const theses = trades.filter(trade => "post" in trade).length;
+  const hasThesis = theses > 0 || trades.some(trade => "event" in trade && (!!trade.thesis?.why || !!trade.thesis?.call));
   const identities = [...new Map(trades.map(trade => { const identity = actorIdentity(trade.actor); return [actorKey(identity), identity] as const; })).values()];
   const names = identities.map(identity => identity.kind === "account" ? identity.name : identity.short).join(", ");
-  const label = `${buys} ${buys === 1 ? "buy" : "buys"}, ${sells} ${sells === 1 ? "sell" : "sells"}${calls ? `, ${calls} calls` : ""}${theses ? `, ${theses} theses` : ""}. ${names}. ${hasCall ? "Call available. " : ""}${hasThesis ? "Thesis available. " : ""}`;
-  return { buys, sells, calls, theses, hasCall, hasThesis, identities, label };
+  const label = `${buys} ${buys === 1 ? "buy" : "buys"}, ${sells} ${sells === 1 ? "sell" : "sells"}${theses ? `, ${theses} ${theses === 1 ? "thesis" : "theses"}` : ""}. ${names}. ${hasThesis ? "Thesis available. " : ""}`;
+  return { buys, sells, theses, hasThesis, identities, label };
 }
 
 function TradeMarker({ trades, coin, left, top }: Readonly<{ trades: readonly ChartAnnotation[]; coin: CoinRecord | null; left: number; top: number | null }>) {
-  const { buys, sells, calls, theses, hasCall, hasThesis, identities, label: activityLabel } = describeTrades(trades);
+  const { buys, sells, theses, hasThesis, identities, label: activityLabel } = describeTrades(trades);
   const label = `${activityLabel}${top === null ? "Time only; no chart price observation. " : ""}Inspect chart activity`;
   return <div className={styles.markerPosition} data-time-only={top === null || undefined} {...dyn({ left: `${left}%`, top: `clamp(22px, ${top ?? 100}%, calc(100% - 22px))` })}>
     <Popover.Root>
@@ -74,14 +72,14 @@ function TradeMarker({ trades, coin, left, top }: Readonly<{ trades: readonly Ch
         <Facepile identities={identities} size={22} max={2} />
         {trades.length > 1 && <span className={styles.markerCount} aria-hidden="true">{trades.length > 9 ? "9+" : trades.length}</span>}
         <span className={styles.directionBadge} aria-hidden="true">
-          {buys > 0 && <span className={styles.buy}>↑</span>}{sells > 0 && <span className={styles.sell}>↓</span>}{(hasCall || hasThesis) && <span className={styles.postBadge}>{hasCall ? "C" : "T"}</span>}
+          {buys > 0 && <span className={styles.buy}>↑</span>}{sells > 0 && <span className={styles.sell}>↓</span>}{hasThesis && <span className={styles.postBadge}>T</span>}
         </span>
       </Popover.Trigger>
       <PopoverSurface
         positioner={{ side: "top", sideOffset: 8, collisionPadding: 12, className: styles.layer }}
         popup={{ className: styles.popup, "aria-label": "Chart trade details" }}
       >
-          <Popover.Title className={styles.title}>{trades.length} {calls || theses ? "chart events" : trades.length === 1 ? "trade" : "trades"}</Popover.Title>
+          <Popover.Title className={styles.title}>{trades.length} {theses ? "chart events" : trades.length === 1 ? "trade" : "trades"}</Popover.Title>
           <p className={styles.note}>{top === null ? "Time only · price unavailable" : "Execution price unavailable"}</p>
           <ul className={styles.trades}>{trades.map(trade => "event" in trade ? <TradeDetail key={annotationId(trade)} trade={trade} coin={coin} /> : <PostDetail key={annotationId(trade)} post={trade.post} />)}</ul>
           <Popover.Close render={<Button variant="ghost" size="sm" />} className={actionClasses.smallQuiet}>Close</Popover.Close>
@@ -110,16 +108,16 @@ function TradeDetail({ trade, coin }: Readonly<{ trade: ChartTrade; coin: CoinRe
 
 function AuthoredPost({ post }: Readonly<{ post: FeedItem }>) {
   return <div className={styles.authoredPost}>
-    <span className={styles.postType}>{post.call ? "Call" : "Thesis"}</span>
+    <span className={styles.postType}>Thesis</span>
     {post.why && <p className={styles.thesis}>{post.why.text}</p>}
-    <IntentLink className={styles.postLink} href={postPath(post.entry_id)}>View post</IntentLink>
+    <IntentLink className={styles.postLink} href={postPath(post.entry_id)}>View thesis</IntentLink>
   </div>;
 }
 
 function PostDetail({ post }: Readonly<{ post: FeedItem }>) {
   return <li>{post.actor && <ActorCell identity={actorIdentity(post.actor)} showFollowing={false} />}
     <AuthoredPost post={post} />
-    <span>Post · <DateStamp at={post.occurred_at_ms} label="post time" /></span>
+    <span>Thesis · <DateStamp at={post.occurred_at_ms} label="post time" /></span>
   </li>;
 }
 

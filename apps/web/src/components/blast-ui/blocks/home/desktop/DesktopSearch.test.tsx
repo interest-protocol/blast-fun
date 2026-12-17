@@ -24,7 +24,7 @@ test("Desktop search keeps a whole coin type, which runs past 64 characters", as
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   await act(async () => root.render(<Search />));
 
-  const input = document.querySelector<HTMLInputElement>('input[aria-label="Search coins, people and posts"]');
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="Search coins, people and theses"]');
   assert.ok(input);
   await act(async () => {
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(input, coinType);

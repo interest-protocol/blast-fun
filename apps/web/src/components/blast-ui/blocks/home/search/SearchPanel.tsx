@@ -18,11 +18,10 @@ import { SegTabs } from "../../../kit/Seg.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import { HotCoins, type HotCoinCard } from "./HotCoins.tsx";
 import styles from "./SearchPanel.module.css";
+import { SEARCH_TOPICS, SEARCH_TOPIC_LABEL, type SearchTopic } from "./search-topics.ts";
 
-/** The panel's topics, in the board's order; Alt+1..4 picks them while the field has focus. */
-export const SEARCH_TOPICS = ["all", "coins", "people", "posts"] as const;
-export type SearchTopic = (typeof SEARCH_TOPICS)[number];
-export const SEARCH_TOPIC_LABEL: Readonly<Record<SearchTopic, string>> = { all: "All", coins: "Coins", people: "People", posts: "Posts" };
+export type { SearchTopic } from "./search-topics.ts";
+
 
 /** A row's picture: a coin tile (its logo, else its letter) or a person's ball. */
 export type SearchRowFace =
@@ -85,7 +84,7 @@ function SearchFeedback({ topic, typed, onClear, onRetry, error }: Pick<SearchPa
   const title = topic === "all" ? "No results found" : `No matching ${topic}`;
   return <EmptyState compact icon={<SearchIcon />} role="status" title={typed ? title : "Start a search"}
     action={typed && onClear ? <KitButton onClick={onClear} size="lg">Clear search</KitButton> : null}>
-    {topic === "people" ? "Try a trader’s name or @handle." : topic === "posts" ? "Try a word from a post." : "Try a ticker or a name."}
+    {topic === "people" ? "Try a trader’s name or @handle." : topic === "posts" ? "Try a word from a thesis." : "Try a ticker or a name."}
   </EmptyState>;
 }
 

@@ -19,7 +19,7 @@ const examples: KitExample[] = [
   { id: "board-swap-row", title: "Swap row", frame: "both", render: () => (<BoardAction surface="swapRow">SUI</BoardAction>) },
   { id: "board-search-shortcut", title: "Search shortcut", frame: "both", render: () => (<BoardAction surface="searchShortcut">Search</BoardAction>) },
   { id: "board-navigation", title: "Navigation", frame: "both", render: () => (<BoardAction surface="navigation">Home</BoardAction>) },
-  { id: "board-tab", title: "Tab", frame: "both", render: () => (<BoardAction surface="tab">Posts</BoardAction>) },
+  { id: "board-tab", title: "Tab", frame: "both", render: () => (<BoardAction surface="tab">Theses</BoardAction>) },
   { id: "board-profile-tab", title: "Profile tab", frame: "both", render: () => (<BoardAction surface="profileTab">Holdings</BoardAction>) },
   { id: "board-open-tab", title: "Open tab", frame: "both", render: () => (<BoardAction surface="openTab">Open</BoardAction>) },
   { id: "board-account", title: "Account", frame: "both", render: () => (<BoardAction surface="account">Profile</BoardAction>) },

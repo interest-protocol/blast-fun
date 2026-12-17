@@ -49,25 +49,25 @@ test("coin information compacts long participant counts while retaining exact co
   } finally { zero.window.close(); unknown.window.close(); }
 });
 
-test("posts retain a valid page when a polled page shrinks, expose meaningful labels and support confirmed empty/error recovery", async () => {
+test("theses retain a valid page when a polled page shrinks, expose meaningful labels and support confirmed empty/error recovery", async () => {
   const dom = new JSDOM('<div data-blast-ui><div id="mount"></div></div>', { url: "https://blast.test" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, IS_REACT_ACT_ENVIRONMENT: true });
   const root = createRoot(document.getElementById("mount")!);
   const time = handClock();
   let count = 7, fail = false;
   const reads = { posts: async () => { if (fail) throw new Error("Unavailable"); return auditPosts(auditPresaleId, count); } };
-  const rows = () => document.querySelectorAll('ol[aria-label="Coin posts"] > li');
+  const rows = () => document.querySelectorAll('ol[aria-label="Coin theses"] > li');
   const click = async (text: string) => act(async () => [...document.querySelectorAll("button")].find(button => button.textContent === text)!.click());
   try {
     await act(async () => root.render(<WorkspaceLiveProvider clock={time.clock}><CoinPosts asset={asset} reads={reads} visible /></WorkspaceLiveProvider>));
     assert.equal(rows().length, 3);
-    assert.match(rows()[0]!.querySelector("button")!.getAttribute("aria-label")!, /Read post by Alexandria.*thoughtful discussion/);
-    await click("More posts"); await click("More posts"); assert.equal(rows().length, 1);
+    assert.match(rows()[0]!.querySelector("button")!.getAttribute("aria-label")!, /Read thesis by Alexandria.*thoughtful discussion/);
+    await click("More theses"); await click("More theses"); assert.equal(rows().length, 1);
     count = 2; await act(async () => time.advance(15_000)); assert.equal(rows().length, 2, "a shrinking snapshot never leaves a falsely empty page");
-    assert.ok(![...document.querySelectorAll("button")].some(button => button.textContent === "Previous posts"));
-    count = 0; await act(async () => time.advance(15_000)); assert.match(document.body.textContent!, /No posts yet/);
-    fail = true; await act(async () => time.advance(15_000)); assert.match(document.body.textContent!, /Posts could not load/); assert.doesNotMatch(document.body.textContent!, /No posts yet/);
-    fail = false; count = 2; await click("Retry posts"); assert.equal(rows().length, 2);
+    assert.ok(![...document.querySelectorAll("button")].some(button => button.textContent === "Previous theses"));
+    count = 0; await act(async () => time.advance(15_000)); assert.match(document.body.textContent!, /No theses yet/);
+    fail = true; await act(async () => time.advance(15_000)); assert.match(document.body.textContent!, /Theses could not load/); assert.doesNotMatch(document.body.textContent!, /No theses yet/);
+    fail = false; count = 2; await click("Retry theses"); assert.equal(rows().length, 2);
   } finally { await act(async () => root.unmount()); dom.window.close(); }
 });
 
