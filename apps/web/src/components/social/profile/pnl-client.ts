@@ -27,7 +27,8 @@ export function fetchPortfolioPnl(options: SocialApiOptions) {
 }
 
 // An API without the estimate answers without the field; the card then reads the exact total only.
-const periodWithEstimateSchema = periodPnlSchema.extend({ estimate: periodPnlEstimateSchema.optional() });
+// A malformed estimate drops to the exact figures instead of failing the whole read.
+const periodWithEstimateSchema = periodPnlSchema.extend({ estimate: periodPnlEstimateSchema.optional().catch(undefined) });
 
 export function fetchPeriodPnl(options: SocialApiOptions, period: "1w" | "1m") {
   return scopedPnl(options, SOCIAL_PNL_PATH + "?period=" + period + "&estimate=1", periodWithEstimateSchema.refine(p => p.period === period));

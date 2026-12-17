@@ -114,12 +114,14 @@ function coinList(symbols: readonly string[]) {
 }
 
 /** The coins an approximate total skips, named on a badge; the reason is one tap away. */
-function excludedFlag({ excluded }: ReturnType<typeof recordState>) {
-  if (excluded.length === 0) return null;
-  const all = excluded.length === 1 ? excluded[0]! : excluded.slice(0, -1).join(", ") + " and " + excluded.at(-1);
-  const note = "Blast can’t price " + all + " yet, so " + (excluded.length === 1 ? "it’s" : "they’re") + " skipped. The real total may be a little different.";
+function excludedFlag({ excluded, approximate }: ReturnType<typeof recordState>) {
+  if (!approximate) return null;
+  const shown = excluded.length > 3 ? [...excluded.slice(0, 3), (excluded.length - 3) + " more"] : excluded;
+  const all = shown.length === 1 ? shown[0]! : shown.slice(0, -1).join(", ") + " and " + shown.at(-1);
+  const note = excluded.length === 0 ? "Blast can’t price every trade here yet, so this is close but not exact."
+    : "Blast can’t price " + all + " yet, so " + (excluded.length === 1 ? "it’s" : "they’re") + " skipped. The real total may be a little different.";
   return <KitPopover>
-    <KitPopoverTrigger render={<TagButton />}>Skips {coinList(excluded)}</KitPopoverTrigger>
+    <KitPopoverTrigger render={<TagButton />}>{excluded.length ? "Skips " + coinList(excluded) : "Approximate"}</KitPopoverTrigger>
     <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
   </KitPopover>;
 }

@@ -25,5 +25,11 @@ test("account results stay with the requested linked wallets and interval", asyn
   assert.equal(valid.body.daily_usd[1], null);
   assert.equal(valid.body.total_usd, "50.00");
   assert.equal(valid.body.estimate, undefined);
+  const odd = await fetchPeriodPnl({ getAccessToken: async () => null, fetch: async () => Response.json({
+    period: "1w", start_ms: 0, end_ms: 1, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null,
+    daily_usd: [], estimate: { total_usd: "1.00", realized_usd: "1.00", unrealized_change_usd: "0.00", excluded: [""] },
+  }) }, "1w");
+  assert.equal(odd.status, "ok");
+  assert.equal(odd.status === "ok" ? odd.body.estimate : null, undefined);
   assert.equal((await read("1m")).status, "error");
 });
