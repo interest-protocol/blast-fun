@@ -4,7 +4,7 @@ import { accountHistorySchema, HISTORY_LIMIT, type HistoryEvent } from "@blast/c
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { decodeActivityCursor } from "../activity/read.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY } from "./trade-evidence.ts";
+import { SETTLED_AT_STAMP_USD, TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY } from "./trade-evidence.ts";
 
 // Preserve the app's hidden-sale policy. A curve pool identifies its launch
 // even before display metadata arrives, including after graduation.
@@ -69,7 +69,7 @@ export async function accountHistory(db: ReadableDatabase, addresses: readonly s
     coalesce(b.quote_type, s.quote_type, a.quote_type) AS quote_type, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_atoms,
     CASE WHEN b.checkpoint IS NOT NULL OR s.checkpoint IS NOT NULL THEN 'wallet' WHEN a.kind IN ('trade_buy','trade_sell') THEN 'gross' END AS settlement, a.quote_refund::text AS refund_atoms,
     coverage.first_checkpoint::text AS transfers_from,
-    a.venue, a.counterparty, (CASE WHEN b.checkpoint IS NOT NULL THEN b.usd_value WHEN s.checkpoint IS NOT NULL THEN s.usd_value ELSE a.usd_value END)::text AS usd_value,
+    a.venue, a.counterparty, (CASE WHEN b.checkpoint IS NOT NULL THEN b.usd_value WHEN s.checkpoint IS NOT NULL THEN coalesce(s.usd_value, ${SETTLED_AT_STAMP_USD}) ELSE a.usd_value END)::text AS usd_value,
     concat_ws(':', a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part) || '.' || md5(a.activity_id) AS cursor
   FROM (
     WITH eligible_coins AS MATERIALIZED ${HISTORY_COINS},

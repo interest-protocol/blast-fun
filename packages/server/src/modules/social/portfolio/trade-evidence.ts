@@ -32,6 +32,16 @@ const EXCLUDE_BUY_FEE = `NOT (a.kind = 'trade_sell' AND a.event_slot = 429496729
     = (a.checkpoint, a.tx_slot, a.actor, a.coin_type, a.digest, a.part)
 ) IS TRUE)`;
 
+// A Blast curve event's own trade, not a balance-derived row: its quote amount is exact, and its
+// USD stamp prices the quote at that trade (Pyth when the quote has a feed, otherwise the
+// quote's pinned SUI pool times SUI Pyth, as trades, charts and market caps use).
+export const CURVE_STAMP = `a.venue = 'blast_curve' AND a.event_slot <> 4294967295 AND a.quote_amount > 0`;
+
+// A wallet settlement in a quote with no oracle price has no USD value. Value its settled amount
+// at the curve stamp's price per quote atom, in the same quote coin only.
+export const SETTLED_AT_STAMP_USD = `CASE WHEN ${CURVE_STAMP} AND s.quote_type = a.quote_type
+  THEN trim_scale(trunc(a.usd_value * s.quote_amount / a.quote_amount, 18)) END`;
+
 // The two evidence sources are disjoint and unique by transaction. Bind both
 // primary keys before joining so a wallet read never scans the historical book.
 export function transactionEvidence(source: "a" | "d") {
