@@ -1,8 +1,10 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { NO_VALUE } from "@blast/core/web/format.ts";
-import { Sheet, SheetClose, SheetCta } from "../../Sheet.tsx";
+import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
+import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
+import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { Tile } from "../../kit/Tile.tsx";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
@@ -47,31 +49,31 @@ export function PositionSheet({ coin, open, onClose, onClosed, realized, share, 
   /** The quick Sell, as on the row. */
   sell?: ReactNode;
 }>) {
-  const heading = useId();
+  const phone = usePhoneLayout();
+  const Popup = phone ? KitSheetPopup : KitDialogPopup;
+  const Heading = phone ? KitSheetHeader : KitDialogHeader;
   const facts = positionFacts(coin, realized);
   return (
-    <Sheet hasCta labelledBy={heading} onClosed={onClosed} onRequestClose={onClose} open={open}>
-      <SheetClose onClick={onClose} />
-      <div className={styles.head}>
-        <Tile decorative size="lg" src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
-        <div className={styles.name}>
-          <h2 className={styles.symbol} id={heading}>${coin.symbol}</h2>
-          {coin.name && coin.name !== coin.symbol ? <span className={styles.sub}>{coin.name}</span> : null}
+    <KitSheet open={open} onOpenChange={next => { if (!next) onClose(); }} onOpenChangeComplete={next => { if (!next) onClosed?.(); }}>
+      <Popup className={styles.popup}>
+        <Heading title={`$${coin.symbol}`} />
+        <div className={styles.hero}>
+          <Tile decorative size="lg" src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
+          <div className={styles.worth}>
+            <span className={styles.label}>Value</span>
+            <span className={styles.value}>{coin.value || NO_VALUE}</span>
+            <PositionGain coin={coin} />
+          </div>
         </div>
-      </div>
-      <div className={styles.hero}>
-        <span className={styles.label}>Value</span>
-        <span className={styles.value}>{coin.value || NO_VALUE}</span>
-        <PositionGain coin={coin} />
-      </div>
-      {facts.length ? <dl className={styles.facts}>
-        {facts.map(fact => <div key={fact.key}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}
-      </dl> : null}
-      {share ? <div className={styles.share}>{share}</div> : null}
-      <SheetCta className={styles.cta}>
-        {sell}
-        {coin.href ? <KitButtonLink block href={coin.href} variant="primary">Trade</KitButtonLink> : null}
-      </SheetCta>
-    </Sheet>
+        {facts.length ? <dl className={styles.facts}>
+          {facts.map(fact => <div key={fact.key}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}
+        </dl> : null}
+        {share ? <div className={styles.share}>{share}</div> : null}
+        <div className={styles.actions}>
+          {sell}
+          {coin.href ? <KitButtonLink block href={coin.href} variant="primary">Trade</KitButtonLink> : null}
+        </div>
+      </Popup>
+    </KitSheet>
   );
 }
