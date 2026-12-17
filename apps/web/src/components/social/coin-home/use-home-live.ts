@@ -12,11 +12,8 @@ import { discoverQuery } from "./home-client";
 import { hintTrade, homeHintReads, popsOn, type HomeCueTrade } from "./home-model";
 import { marketReadCoolingDown } from "./market-refresh";
 
-/**
- * Priced trade hints are collected this long, then their pops land together (one render per batch). One
- * frame: trades of one burst still share a render, and a pop is no longer held back a quarter second.
- */
-export const HOME_HINT_CUE_COLLECT_MS = 16;
+/** Priced trade hints are collected this long, then their pops land together (one render per batch). */
+export const HOME_HINT_CUE_COLLECT_MS = 250;
 
 /** How many reported trade ids a mounted Home list remembers. */
 const HOME_SEEN_TRADES = 1_024;

@@ -121,7 +121,7 @@ export function hintOf(frame: Readonly<Record<string, unknown>>): Hint | null {
 
 const USD_SCALE = 10n ** 18n;
 /** A committed trade older than this no longer prices a provisional one. */
-export const PROVISIONAL_USD_RATE_MAX_AGE_MS = 10 * 60_000;
+export const PROVISIONAL_USD_RATE_MAX_AGE_MS = 2 * 60_000;
 
 /** `usd` as an integer of 18 fractional digits. */
 function scaledUsd(usd: string): bigint {
@@ -139,7 +139,8 @@ function usdText(scaled: bigint): string {
 /**
  * The dollar rate of each quote coin, taken from the latest committed trade hint that priced it, so a
  * provisional trade (which has no price yet) shows dollars at once. The estimate is that trade's dollars
- * per atom times this trade's atoms, rounded down: a cue only, replaced by the committed figure.
+ * per atom times this trade's atoms, rounded down. The committed hint for the same trade carries the same
+ * activity_id, so screens that already showed the estimate keep it; a short rate age keeps it close.
  */
 export class QuoteUsdRates {
   readonly #rates = new Map<string, Readonly<{ usd: bigint; atoms: bigint; atMs: number }>>();
