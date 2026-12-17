@@ -299,10 +299,10 @@ test("the right column per step: how it appears, the Summary and Continue, the p
   const summary = aside(ready({ step: "raise" }));
   assert.match(summary, />Summary</);
   assert.doesNotMatch(summary, /<span>target<\/span>|Blast fee/, "the target and the Blast fee stay in their field and tile");
-  assert.match(summary, /<dt>Presale price<\/dt><dd class="num">\$0\.00056<\/dd>/);
-  assert.match(summary, /<dt>Launch price<\/dt><dd class="num">\$0\.00063 <span class="[^"]*muted[^"]*">\+13%<\/span><\/dd>/);
-  // The FDV is the Launch step's figure, not the Summary's: two prices are enough beside the form.
-  assert.doesNotMatch(summary, /Launch FDV/);
+  // Market caps, never per-token prices (owner ruling, 2026-12-17).
+  assert.match(summary, /<dt>Backers’ entry MCap<\/dt><dd class="num">\$556K<\/dd>/);
+  assert.match(summary, /<dt>Launch MCap<\/dt><dd class="num">\$625K <span class="[^"]*muted[^"]*">\+13%<\/span><\/dd>/);
+  assert.doesNotMatch(summary, /price|FDV/i);
   assert.doesNotMatch(summary, /Who can join|<dt>Pool<\/dt>/, "the form beside it already states who can join and the pool");
   assert.match(summary, />Continue<\/button>/);
   const details = aside(ready({ step: "details" }));
@@ -316,9 +316,9 @@ test("the right column per step: how it appears, the Summary and Continue, the p
     "Coin: Add a name", "Coin: Add a ticker",
     "Token split: Add Team&#x27;s Sui address", "Token split: Add Treasury&#x27;s Sui address",
   ]);
-  // The preview card shows at most three numbers (TS-4): progress, target and the presale price.
+  // The preview card shows at most three numbers (TS-4): progress, target and backers’ entry market cap.
   const card = details.match(/<div class="[^"]*cr-preview[^"]*">(.*?)<\/dl><\/div>/)?.[1] ?? "";
-  assert.deepEqual([...card.replace(/<[^>]+>/g, " ").matchAll(/[$\d][\d,.]*/g)].map((match) => match[0]), ["$0", "$250,000", "$0.00056"]);
+  assert.deepEqual([...card.replace(/<[^>]+>/g, " ").matchAll(/[$\d][\d,.]*/g)].map((match) => match[0]), ["$0", "$250,000", "$556"]);
   assert.equal([...details.matchAll(/<li class="[^"]*\bok\b[^"]*">/g)].length, 0, "done sections are not listed: only the to-do list");
   assert.doesNotMatch(aside(ready({ phase: "loading", step: "details" })), /Before publishing/, "while the draft loads only the heading shows");
   assert.deepEqual(issuesOf(ready({ draft: filledSample() })), []);
@@ -770,23 +770,23 @@ test("Review derives its prices, premium and value at launch from the draft and 
     return Object.fromEntries(rows.map((row) => [row.key, row.value]));
   };
   const usdc = launch({});
-  // Two significant digits tell the two prices apart (TS-4).
-  assert.equal(usdc["Presale price"], "$0.00056");
-  assert.equal(usdc["Launch price"], "$0.00063 · +13% versus presale");
-  assert.equal(usdc["Launch FDV"], "$625K");
+  // Market caps, never per-token prices (owner ruling, 2026-12-17); the launch MCap is the old FDV, so it is not repeated.
+  assert.equal(usdc["Backers’ entry MCap"], "$556K");
+  assert.equal(usdc["Launch MCap"], "$625K · +13% versus entry");
+  assert.equal(usdc["Launch FDV"], undefined);
+  assert.equal(usdc["Presale price"], undefined);
   assert.equal(usdc["Pool"], "1% pool fee");
   assert.equal(usdc["Launch window"], "7 days after it closes");
   assert.equal(usdc["Blast fee"], undefined, "the raise fee is stated once, on the Raise step");
   const fees = { ...CREATE_DEFAULT_FEE_POLICY, token_bps: 200 };
   const adjusted = launch({ draft: { ...draft, buyers_bps: 4_400 }, fees });
-  assert.equal(adjusted["Launch price"], "$0.00063 · +10% versus presale");
+  assert.match(adjusted["Launch MCap"]!, / · \+10% versus entry$/);
   const sui = launch({ draft: { ...draft, quote_type: CREATE_SUI_QUOTE_TYPE } });
-  assert.equal(sui["Presale price"], "0.00056 SUI");
-  assert.equal(sui["Launch price"], "0.00063 SUI · +13% versus presale");
-  assert.match(launch({ fees: { ...CREATE_DEFAULT_FEE_POLICY, raise_bps: 3_000 } })["Launch price"]!, / · −29% versus presale$/);
+  assert.equal(sui["Backers’ entry MCap"], "556K SUI");
+  assert.equal(sui["Launch MCap"], "625K SUI · +13% versus entry");
+  assert.match(launch({ fees: { ...CREATE_DEFAULT_FEE_POLICY, raise_bps: 3_000 } })["Launch MCap"]!, / · −29% versus entry$/);
   const noPool = launch({ draft: { ...draft, pool_bps: 0 } });
-  assert.equal(noPool["Launch price"], undefined);
-  assert.equal(noPool["Launch FDV"], undefined);
+  assert.equal(noPool["Launch MCap"], undefined);
   const html = view(ready({ draft, step: "review" }));
   assert.match(html, /<dt>Pool<\/dt><dd class="num"><span class="[^"]*"[^>]*title="Bluefin">.*?<\/span><span>1% pool fee<\/span>/);
 });

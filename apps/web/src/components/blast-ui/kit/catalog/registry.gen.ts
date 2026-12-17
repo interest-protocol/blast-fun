@@ -105,6 +105,7 @@ import blocksCoinWalletLabelIcon from "#web/components/blast-ui/blocks/coin/Wall
 import blocksHomeAccountIdentity from "#web/components/blast-ui/blocks/home/AccountIdentity.example.tsx";
 import blocksHomeBuyLifetime from "#web/components/blast-ui/blocks/home/BuyLifetime.example.tsx";
 import blocksHomeLaunchFilterControls from "#web/components/blast-ui/blocks/home/LaunchFilterControls.example.tsx";
+import blocksHomePresaleTag from "#web/components/blast-ui/blocks/home/PresaleTag.example.tsx";
 import blocksHomeBridgeBridgeView from "#web/components/blast-ui/blocks/home/bridge/BridgeView.example.tsx";
 import blocksHomeDesktopDesktopCoinCard from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.example.tsx";
 import blocksHomeDesktopDesktopCoinRow from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.example.tsx";
@@ -146,6 +147,7 @@ import blocksHomeWalletPhoneWalletSheet from "#web/components/blast-ui/blocks/ho
 import blocksHomeWalletWalletDeposit from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.example.tsx";
 import blocksHomeWalletWalletDialog from "#web/components/blast-ui/blocks/home/wallet/WalletDialog.example.tsx";
 import blocksHomeWalletWalletWithdraw from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.example.tsx";
+import blocksLaunchCreatorStepCard from "#web/components/blast-ui/blocks/launch/CreatorStepCard.example.tsx";
 import blocksLaunchLaunchBalance from "#web/components/blast-ui/blocks/launch/LaunchBalance.example.tsx";
 import blocksLaunchLaunchOverview from "#web/components/blast-ui/blocks/launch/LaunchOverview.example.tsx";
 import blocksLaunchLaunchPair from "#web/components/blast-ui/blocks/launch/LaunchPair.example.tsx";
@@ -295,6 +297,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeAccountIdentity, { component: "AccountIdentity", path: "src/components/blast-ui/blocks/home/AccountIdentity.tsx", layer: 3 }),
   ...withSource(blocksHomeBuyLifetime, { component: "BuyLifetime", path: "src/components/blast-ui/blocks/home/BuyLifetime.tsx", layer: 3 }),
   ...withSource(blocksHomeLaunchFilterControls, { component: "LaunchFilterControls", path: "src/components/blast-ui/blocks/home/LaunchFilterControls.tsx", layer: 3 }),
+  ...withSource(blocksHomePresaleTag, { component: "PresaleTag", path: "src/components/blast-ui/blocks/home/PresaleTag.tsx", layer: 3 }),
   ...withSource(blocksHomeBridgeBridgeView, { component: "BridgeView", path: "src/components/blast-ui/blocks/home/bridge/BridgeView.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinCard, { component: "DesktopCoinCard", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinRow, { component: "DesktopCoinRow", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx", layer: 3 }),
@@ -336,6 +339,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeWalletWalletDeposit, { component: "WalletDeposit", path: "src/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx", layer: 3 }),
   ...withSource(blocksHomeWalletWalletDialog, { component: "WalletDialog", path: "src/components/blast-ui/blocks/home/wallet/WalletDialog.tsx", layer: 3 }),
   ...withSource(blocksHomeWalletWalletWithdraw, { component: "WalletWithdraw", path: "src/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx", layer: 3 }),
+  ...withSource(blocksLaunchCreatorStepCard, { component: "CreatorStepCard", path: "src/components/blast-ui/blocks/launch/CreatorStepCard.tsx", layer: 3 }),
   ...withSource(blocksLaunchLaunchBalance, { component: "LaunchBalance", path: "src/components/blast-ui/blocks/launch/LaunchBalance.tsx", layer: 3 }),
   ...withSource(blocksLaunchLaunchOverview, { component: "LaunchOverview", path: "src/components/blast-ui/blocks/launch/LaunchOverview.tsx", layer: 3 }),
   ...withSource(blocksLaunchLaunchPair, { component: "LaunchPair", path: "src/components/blast-ui/blocks/launch/LaunchPair.tsx", layer: 3 }),

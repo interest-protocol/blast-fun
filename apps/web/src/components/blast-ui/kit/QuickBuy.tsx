@@ -36,6 +36,8 @@ export type QuickBuyProps = Readonly<{
   disabled?: boolean;
   /** A press signs a trade: while the signing wallet loads it shows the waiting look. */
   signs?: boolean;
+  /** `commit`: a presale row's action, which opens the commit sheet with this amount. A presale has no buy or sell until its pool opens. */
+  verb?: "buy" | "commit";
   /**
    * Desktop only: the words of the styled tip shown on hover and keyboard focus. Without them the
    * tip says the label, so a desktop ⚡ never falls back to the browser's title.
@@ -58,7 +60,7 @@ const AMOUNT_BUTTON_VARIANTS = {
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
  * `:active` scale. Phone cards keep their size while LoadingIndicator covers the amount.
  */
-export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, belowQuote, onClick, onIntent }: QuickBuyProps) {
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, verb = "buy", tip, belowQuote, onClick, onIntent }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
   const warm = wait || disabled || busy ? undefined : onIntent;
   useEffect(() => signs && warm ? idleCode(warm) : undefined, [signs, warm]);
@@ -74,8 +76,8 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
       title={title}
       type="button"
     >
-      {form === "phone-card" ? <CardAmount amount={amount} coin={coin} busy={busy} /> : <>
-        <QuickBuyContent amount={amount} coin={coin} form={form} />
+      {form === "phone-card" ? <CardAmount amount={amount} coin={coin} busy={busy} verb={verb} /> : <>
+        <QuickBuyContent amount={amount} coin={coin} form={form} verb={verb} />
         <Spinner />
       </>}
     </ActionButton>
@@ -98,20 +100,20 @@ function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBu
 }
 
 /** Long fractional amounts can wrap at the decimal on narrow artwork. */
-function CardAmount({ amount, coin, busy }: Pick<QuickBuyProps, "amount" | "coin" | "busy">) {
+function CardAmount({ amount, coin, busy, verb }: Pick<QuickBuyProps, "amount" | "coin" | "busy" | "verb">) {
   const [whole, fraction] = amount?.split(".") ?? [];
-  return <span><LoadingIndicator label="Buying" loading={busy}><span className={styles.amount}>
-    Buy {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
+  return <span><LoadingIndicator label={verb === "commit" ? "Committing" : "Buying"} loading={busy}><span className={styles.amount}>
+    {verbText(verb)} {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
     {coin}
   </span></LoadingIndicator></span>;
 }
 
-function QuickBuyContent({ amount, coin, form }: Pick<QuickBuyProps, "amount" | "coin" | "form">) {
+function QuickBuyContent({ amount, coin, form, verb }: Pick<QuickBuyProps, "amount" | "coin" | "form" | "verb">) {
   const surface = form === "phone-post" ? "phone" : form;
 
   return (
     <span className={styles.in} data-form={surface} data-row={surface === "phone" || undefined}>
-      {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} />}
+      {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} verb={verb} />}
     </span>
   );
 }
@@ -127,14 +129,28 @@ function PostContent({ form }: Readonly<{ form: QuickBuyProps["form"] }>) {
 }
 
 /** Keep the exact preset and currency visible on the action. */
-function AmountContent({ form, amount, coin }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin }>) {
+function AmountContent({ form, amount, coin, verb }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin; verb: QuickBuyProps["verb"] }>) {
   const pay = coin ?? (form === "phone" ? "SUI" : undefined);
+  const buy = amount ? `Buy ${amount}${pay ? ` ${pay}` : ""}` : "Buy";
   return (
     <>
       {form === "desktop" ? <Bolt /> : null}
-      <span>{amount ? `Buy ${amount}${pay ? ` ${pay}` : ""}` : "Buy"}</span>
+      {verb === "commit" ? <CommitWord sizer={buy} /> : <span>{buy}</span>}
     </>
   );
+}
+
+/**
+ * A presale row's "Commit": the press opens the commit sheet with the preset amount, so the label
+ * is the verb alone, in a box as wide as the Buy beside it would be. The quick action keeps one
+ * width down a list, so the figures before it stay aligned with the curve rows around it.
+ */
+function CommitWord({ sizer }: Readonly<{ sizer: string }>) {
+  return <span className={styles.verbSlot}><span aria-hidden="true" className={styles.sizer}>{sizer}</span><span>Commit</span></span>;
+}
+
+function verbText(verb: QuickBuyProps["verb"]): string {
+  return verb === "commit" ? "Commit" : "Buy";
 }
 
 function Bolt() {

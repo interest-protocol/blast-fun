@@ -67,7 +67,7 @@ function sale(overrides: Partial<CommitSaleRead["presale"]> = {}, rest: Partial<
       wallet_cap_atoms: "25000000000",
       ...overrides,
     },
-    terms: { presale_price_usd: "0.000556", presale_price_quote: "0.000556", supply: { total: "1000000000000000000" } },
+    terms: { presale_price_usd: "0.000556", presale_price_quote: "0.000556", launch_price_usd: "0.000625", launch_price_quote: "0.000625", supply: { total: "1000000000000000000" } },
     vesting: { start_ms: START, cliff_end_ms: START + 3 * MONTH, end_ms: START + 12 * MONTH },
     ...rest,
   };
@@ -117,7 +117,7 @@ test("§4: a USDC sale is quoted in dollars, and the reads' USD becomes the sale
 const suiRead = (rest: Partial<Omit<CommitSaleRead, "presale">> = {}) => sale({
   quote_type: "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, min_commitment_atoms: "25000000000", wallet_cap_atoms: "5000000000000",
   raised_atoms: "99970000000000", target_atoms: "100000000000000", min_commitment_usd: "85.50", wallet_cap_usd: "17100.00",
-}, { terms: { presale_price_usd: "0.000760", presale_price_quote: "0.000222222222", supply: { total: "1000000000000000000" } }, ...rest });
+}, { terms: { presale_price_usd: "0.000760", presale_price_quote: "0.000222222222", launch_price_usd: "0.000855", launch_price_quote: "0.00025", supply: { total: "1000000000000000000" } }, ...rest });
 
 test("R3-41: a SUI-quoted sale's minimum, cap, raise and price are the chain's own figures in SUI, from its atoms, with or without a price", () => {
   const read = commitSaleOf(suiRead(), { suiUsd: 3.42 });
@@ -217,8 +217,8 @@ test("§4: the viewer's balances and own commitment come from the reads, in the 
 
 test("§11: the three fact tiles are the reference's, and an unread projection shows em dashes", () => {
   assert.deepEqual(saleFacts(sale()), [
-    { label: "Presale price", value: "$0.000556", note: "per MRDN" },
-    { label: "FDV at presale", value: "$556K", note: "1B supply" },
+    { label: "Backers’ entry MCap", value: "$556K", note: "1B supply" },
+    { label: "Launch MCap", value: "$625K", note: "at the pool’s opening price" },
     { label: "Buyer vesting", value: "Unavailable", note: "check the presale page" },
   ]);
   // No vesting at all, and vesting with no cliff.
@@ -226,13 +226,13 @@ test("§11: the three fact tiles are the reference's, and an unread projection s
   assert.equal(saleFacts(sale({}, { terms: { ...sale().terms!, buyer_vesting: { cliff_ms: "0", duration_ms: String(6 * MONTH) } } }))[2]!.note, "From your claim");
   // The terms come from the presale projection, which may be unreadable.
   const blind = saleFacts(sale({}, { terms: null }));
-  assert.deepEqual([blind[0]!.value, blind[1]!.value, blind[1]!.note], ["—", "—", null]);
+  assert.deepEqual([blind[0]!.value, blind[0]!.note, blind[1]!.value], ["—", null, "—"]);
 });
 
-test("R3-40: a SUI-quoted sale's dialog reads in SUI — price, FDV and the target a pending sale needs — with no price needed", () => {
+test("R3-40: a SUI-quoted sale's dialog reads in SUI — market caps and the target a pending sale needs — with no price needed", () => {
   assert.deepEqual(saleFacts(suiRead()).slice(0, 2), [
-    { label: "Presale price", value: "0.000222 SUI", note: "per MRDN" },
-    { label: "FDV at presale", value: "222K SUI", note: "1B supply" },
+    { label: "Backers’ entry MCap", value: "222K SUI", note: "1B supply" },
+    { label: "Launch MCap", value: "250K SUI", note: "at the pool’s opening price" },
   ]);
   assert.match(saleDialogLine(sale({ phase: "pending", quote_type: "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, target_atoms: "100000000000000" }), START), /Needs 100,000 SUI to succeed\./);
 });
