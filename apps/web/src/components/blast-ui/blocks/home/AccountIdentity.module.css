@@ -17,7 +17,7 @@
 }
 /* The profile row: the kit's menu-row hover, press and focus, on the identity's own box. */
 .link {
-  border-radius: var(--rd-m, .5rem);
+  border-radius: var(--rd-m);
   color: inherit;
   text-decoration: none;
   cursor: pointer;
@@ -29,7 +29,7 @@
   .link:hover .chevron { color: var(--ink); }
 }
 .link:active { background-color: rgba(var(--c-fg-rgb, 255, 255, 255), .1); }
-.link:focus-visible { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: -2px; }
+.link:focus-visible { outline: .125rem solid var(--focus-color, var(--ink)); outline-offset: -.125rem; }
 .chevron {
   flex: none;
   inline-size: 1rem;
