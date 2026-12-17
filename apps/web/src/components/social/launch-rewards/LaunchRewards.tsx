@@ -176,7 +176,7 @@ function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaun
           </div>
         ) : null}
       </div>
-      <DisclosureButton aria-controls={detailsId} aria-expanded={expanded} aria-label={`${units.memeSymbol} fee details`} onClick={() => setExpanded(!expanded)} size="sm" variant="ghost">Details</DisclosureButton>
+      <DisclosureButton aria-controls={detailsId} aria-expanded={expanded} aria-label={`${units.memeSymbol} fee details`} className={own.detailsToggle} onClick={() => setExpanded(!expanded)} size="sm" variant="ghost">Details</DisclosureButton>
       <Collapse id={detailsId} open={expanded}><div className={styles.details}>
         <Ledger label={row.vault ? "Bonding curve, until migration" : "Bonding curve"} share={row.curve} row={units} hidden={hidden} />
         {row.vault ? <Ledger label="Migration vault, since migration" share={row.vault} row={units} hidden={hidden} /> : null}

@@ -159,13 +159,15 @@ export function VestingsList({
               <div><dt>Unclaimed</dt><dd>{view.balances.remaining} <span>{view.symbol}</span></dd></div>
               <div><dt>Available to claim</dt><dd>{view.balances.available} <span>{view.symbol}</span></dd></div>
             </dl>}
-            <div className={compact ? undefined : vestingStyles.action}><Right claims={claims} label={compact ? "Claim" : undefined} presaleId={view.presale.presale_id} right={view.right} /></div>
+            <div className={compact ? undefined : vestingStyles.action}>
+              {compact ? null : <VestingShare id={vesting.schedule_id} />}
+              <Right claims={claims} label={compact ? "Claim" : undefined} presaleId={view.presale.presale_id} right={view.right} />
+            </div>
             {compact ? null : <>
               <div className={join(styles.vzRow, vestingStyles.progress)}>
                 <UnlockBar className={vestingStyles.bar} pct={view.bar} />
                 <span><b>{view.progress}</b>{view.remaining ? <> · {view.remaining}</> : null}</span>
               </div>
-              <div className={vestingStyles.share}><VestingShare id={vesting.schedule_id} /></div>
             </>}
           </div>
         );
