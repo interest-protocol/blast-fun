@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { vestingPath, type PublicVesting } from "@blast/core/modules/vesting/model.ts";
 import { oneTimeRelease, unlockDate } from "#web/lib/vesting/schedule-display.ts";
@@ -10,20 +10,14 @@ import { artworkColors as c, pnlPaint as ink } from "../../artwork-colors.ts";
 import { CopyIcon } from "../../Icons.tsx";
 import { QrCode } from "../../QrCode.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { CoinInitial } from "../../CoinArtwork.tsx";
-import { IdentityGradient } from "../../IdentityGradient.tsx";
-import { coinArtworkIdentity } from "../../coin-artwork-identity.ts";
-import { coinBrand } from "../../coin-brand.ts";
-import { coinLogoUrl, useCoinImages } from "../../coin-images.ts";
-import { prepareCoinIcon } from "../../social-card-icon.ts";
 import { ScheduleIcon } from "../../kit/icons.tsx";
+import { CardCoin, useCardLogo, type CardLogo } from "../../card-coin.tsx";
+import { saveCardWithFonts } from "../../card-export.ts";
 import { ShareIcon } from "../profile/identity-actions.tsx";
 import { KitSheet, KitSheetPopup, KitSheetHeader } from "../../kit/KitSheet.tsx";
 import { KitDialogPopup, KitDialogHeader } from "../../kit/KitDialog.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
-import { saveCard } from "../../save-card.ts";
 import { CARD_DEFS, FIELD, LOCKUP } from "../profile/pnl-art.ts";
-import { fontCss, loadFonts } from "../../social-card-fonts.ts";
 import { vestingChartData } from "#web/lib/vesting/vesting-plot.ts";
 import styles from "./VestingCard.module.css";
 
@@ -57,43 +51,15 @@ function ReleaseCurve({ schedule, now }: Pick<Props, "schedule" | "now">) {
 }
 
 // Draw the same self-contained image in the dialog and in the downloaded file.
-function useCardLogo(schedule: PublicVesting, open = true) {
-  const images = useCoinImages();
-  const brand = coinBrand(schedule.coin_type);
-  const source = open ? brand?.src ?? coinLogoUrl(schedule.coin_icon_url, schedule.coin_type, images.failed) : undefined;
-  const [icon, setIcon] = useState<{ source: string; png?: string }>();
-  useEffect(() => {
-    if (!source) return;
-    let active = true;
-    void prepareCoinIcon(source).then(png => {
-      if (active) setIcon({ source, png });
-    });
-    return () => { active = false; };
-  }, [source]);
-  return { shape: brand?.shape, png: icon?.source === source ? icon?.png : undefined, pending: !!source && icon?.source !== source };
+function useScheduleLogo(schedule: PublicVesting, open = true) {
+  return useCardLogo(schedule.coin_type, schedule.coin_icon_url, open);
 }
 
-type Logo = ReturnType<typeof useCardLogo>;
-
-function CardCoin({ logo, type, symbol }: { logo: Logo; type: string; symbol: string }) {
-  const clip = useId();
-  const inset = logo.shape === "glyph" ? 12 : 0;
-  return <g transform="translate(44 130)">
-    <defs><clipPath id={clip}><rect width="80" height="80" rx={logo.shape ? 40 : 22} /></clipPath></defs>
-    <g clipPath={`url(#${clip})`}>
-      {logo.png ? <image href={logo.png} x={inset} y={inset} width={80 - inset * 2} height={80 - inset * 2}
-        preserveAspectRatio={inset ? "xMidYMid meet" : "xMidYMid slice"} /> :
-        <g transform="scale(80)">
-          <IdentityGradient identity={coinArtworkIdentity(type, type)} />
-          <CoinInitial symbol={symbol} />
-        </g>}
-    </g>
-  </g>;
-}
+type Logo = CardLogo;
 
 /** Export only public facts. The image is a dated snapshot, the link opens the live object. */
 export function VestingCard(props: Props) {
-  const logo = useCardLogo(props.schedule);
+  const logo = useScheduleLogo(props.schedule);
   return <VestingArtwork {...props} logo={logo} />;
 }
 
@@ -179,12 +145,7 @@ function VestingArtwork({ schedule: s, now, symbol, art, logo }: Props & { art?:
 }
 
 async function saveVestingCard(node: SVGSVGElement) {
-  // Freeze the displayed amounts before waiting for the same Inter faces as the PnL cards.
-  const snapshot = node.cloneNode(true) as SVGSVGElement;
-  const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
-  style.textContent = fontCss(await loadFonts());
-  snapshot.prepend(style);
-  await saveCard(snapshot, "blast-vesting.png");
+  await saveCardWithFonts(node, "blast-vesting.png");
 }
 
 export function VestingShare(props: Props) {
@@ -192,7 +153,7 @@ export function VestingShare(props: Props) {
   const Popup = phone ? KitSheetPopup : KitDialogPopup;
   const Heading = phone ? KitSheetHeader : KitDialogHeader;
   const [open, setOpen] = useState(false);
-  const logo = useCardLogo(props.schedule, open);
+  const logo = useScheduleLogo(props.schedule, open);
   const [feedback, setFeedback] = useState("");
   const [manualCopy, setManualCopy] = useState(false);
   const ref = useRef<SVGSVGElement>(null);

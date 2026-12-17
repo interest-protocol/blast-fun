@@ -1027,6 +1027,20 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-returns` | Weekly and launch returns | both |
 | `coin-sparse` | Missing history | both |
 
+### CoinShareCard
+
+[blocks/coin/CoinShareCard.tsx](blocks/coin/CoinShareCard.tsx) · examples [blocks/coin/CoinShareCard.example.tsx](blocks/coin/CoinShareCard.example.tsx) · `/dev/ui#blocks/coin/CoinShareCard`
+
+The card as an image, for the catalog and for checks.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-share-card` | Bonding coin | both |
+| `coin-share-card-quote` | Other quote coin with sell burn | both |
+| `coin-share-card-graduated` | Graduated coin | both |
+| `coin-share-card-long` | Long ticker and full line | both |
+| `coin-share-open` | Share button | both |
+
 ### CoinTerminal
 
 [blocks/coin/CoinTerminal.tsx](blocks/coin/CoinTerminal.tsx) · examples [blocks/coin/CoinTerminal.example.tsx](blocks/coin/CoinTerminal.example.tsx) · `/dev/ui#blocks/coin/CoinTerminal`
