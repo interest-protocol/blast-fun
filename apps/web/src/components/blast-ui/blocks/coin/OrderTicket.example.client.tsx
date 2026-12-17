@@ -25,15 +25,15 @@ function Amount({ label }: Readonly<{ label: string }>) {
 }
 
 function useLimit(sell: boolean): LimitTicket {
-  const [target, setTarget] = useState(sell ? "27400" : "10300");
+  const [target, setTarget] = useState(sell ? "27,400" : "10,300");
   const [stopOn, setStopOn] = useState(sell);
-  const [stop, setStop] = useState("9600");
+  const [stop, setStop] = useState("9,600");
   const [expiry, setExpiry] = useState(WEEK);
   return {
     label: sell ? "Sell when MC rises to" : "Buy when MC falls to",
     now: "$13.7K",
     target: { value: target, onChange: setTarget, move: sell ? { text: "+100%", direction: "up" } : { text: "−25%", direction: "down" } },
-    presets: sell ? [{ value: "1.5", label: "+50%" }, { value: "2", label: "2x" }, { value: "5", label: "5x" }] : [{ value: "0.9", label: "−10%" }, { value: "0.75", label: "−25%" }, { value: "0.5", label: "−50%" }],
+    presets: sell ? [{ value: "1.5", label: "+50%" }, { value: "2", label: "+100%" }, { value: "5", label: "+400%" }] : [{ value: "0.9", label: "−10%" }, { value: "0.75", label: "−25%" }, { value: "0.5", label: "−50%" }],
     preset: sell ? "2" : "0.75",
     onPreset: () => undefined,
     stop: sell ? { on: stopOn, onToggle: setStopOn, value: stop, onChange: setStop, move: { text: "−30%", direction: "down" } } : null,
@@ -53,7 +53,7 @@ function useDca(): DcaTicket {
     counts: ["3", "5", "10", "24"].map((value) => ({ value, label: value })),
     count,
     onCount: setCount,
-    intervals: [[HOUR, "1h", "1 hour"], [String(4 * 3_600_000), "4h", "4 hours"], [String(24 * 3_600_000), "1d", "1 day"], [WEEK, "1w", "1 week"]].map(([value, label, name]) => ({ value: value!, label: label!, "aria-label": name })),
+    intervals: [[HOUR, "1 hour"], [String(4 * 3_600_000), "4 hours"], [String(24 * 3_600_000), "1 day"], [WEEK, "1 week"]].map(([value, label]) => ({ value: value!, label: label! })),
     interval,
     onInterval: setInterval,
     limitLabel: "Skip buys above an MC",

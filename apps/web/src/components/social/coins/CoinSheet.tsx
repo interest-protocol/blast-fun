@@ -551,6 +551,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
           walletFee={sheetWalletFee(props.wallet)}
           draftSurface={props.walletDraftSurface}
           slippageBps={props.walletDraft?.slippageBps ?? (props.first.kind === "trade" ? props.first.slippageBps : undefined)}
+          walletCoins={props.inline ? [...coins, ...picked, ...extraCoins] : undefined}
         />
         <SwapCompetitionNotice competitions={promotions.competitions} coinTypes={[inCoin.coinType, outCoin.coinType]} onNavigate={props.onClose} />
       </>

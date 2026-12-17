@@ -34,6 +34,7 @@ import {
   type OrderMarket,
   type OrderSide,
 } from "./order-math.ts";
+import { sameCoin, SUI_TYPE } from "./aftermath-orders.ts";
 import { orderFee } from "./order-fee.ts";
 import { OrderSignError, OrderUncertainError, placeOrder, useRefreshOrders } from "./use-orders.ts";
 
@@ -42,10 +43,10 @@ export type OrderMode = "limit" | "dca";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const BUY_TARGETS = [["0.9", "−10%"], ["0.75", "−25%"], ["0.5", "−50%"]] as const;
-const SELL_TARGETS = [["1.5", "+50%"], ["2", "2x"], ["5", "5x"]] as const;
+const SELL_TARGETS = [["1.5", "+50%"], ["2", "+100%"], ["5", "+400%"]] as const;
 const EXPIRIES = [[String(DAY), "1 day"], [String(7 * DAY), "7 days"], [String(30 * DAY), "30 days"]] as const;
 const TRADES = [["3", "3"], ["5", "5"], ["10", "10"], ["24", "24"]] as const;
-const EVERY = [[String(HOUR), "1h"], [String(4 * HOUR), "4h"], [String(DAY), "1d"], [String(7 * DAY), "1w"]] as const;
+const EVERY = [[String(HOUR), "1 hour"], [String(4 * HOUR), "4 hours"], [String(DAY), "1 day"], [String(7 * DAY), "1 week"]] as const;
 const options = (list: readonly (readonly [string, string])[]) => list.map(([value, label]) => ({ value, label }));
 
 type Phase = Readonly<{ kind: "idle" } | { kind: "signing" } | { kind: "failed"; message: string }>;
@@ -73,7 +74,9 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const [limit, setLimit] = useState<LimitState>(() => ({ target: { preset: side === "buy" ? "0.75" : "2", typed: "" }, stopOn: false, stop: "", expiry: String(7 * DAY) }));
   const [dca, setDca] = useState<DcaState>({ trades: "5", every: String(HOUR), capOn: false, cap: "" });
   const balance = balances === null ? null : side === "buy" ? balances.quote : balances.meme;
-  const sui = balances?.quote ?? null;
+  // The keeper's gas is SUI: checked here when the order also pays in SUI; otherwise the wallet's dry run says so.
+  const paysSui = sameCoin(market.quoteType, SUI_TYPE);
+  const sui = paysSui ? balances?.quote ?? null : null;
   const amountAtoms = atoms(amount, pay.decimals);
   const trades = Number(dca.trades);
   const limitDraft = {
@@ -86,12 +89,12 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   };
   const dcaDraft = { side, amount: amountAtoms, trades, everyMs: Number(dca.every), limit: dca.capOn ? parseCap(dca.cap) : null, limitOn: dca.capOn };
   const problem = mode === "limit" ? limitProblem(market, limitDraft, balance, sui) : dcaProblem(market, dcaDraft, balance, sui);
-  return { amount, setAmount, limit, setLimit, dca, setDca, balance, spendable: spendableOf(side, balance, keeperSui(mode === "dca" ? trades : 1)), limitDraft, dcaDraft, problem };
+  return { amount, setAmount, limit, setLimit, dca, setDca, balance, spendable: spendableOf(side, balance, paysSui ? keeperSui(mode === "dca" ? trades : 1) : null), limitDraft, dcaDraft, problem };
 }
 
-/** A buy keeps back the keeper's gas and about 0.03 SUI for the network fee, so Max still places. */
-function spendableOf(side: OrderSide, balance: bigint | null, keeper: bigint): bigint | null {
-  if (balance === null || side === "sell") return balance;
+/** A buy in SUI keeps back the keeper's gas and about 0.03 SUI for the network fee, so Max still places. */
+function spendableOf(side: OrderSide, balance: bigint | null, keeper: bigint | null): bigint | null {
+  if (balance === null || side === "sell" || keeper === null) return balance;
   const reserve = keeper + 30_000_000n;
   return balance > reserve ? balance - reserve : 0n;
 }
@@ -150,7 +153,7 @@ export function useOrderTicket({ id, mode, side, market, balances, payUnit, rece
   mode: OrderMode;
   side: OrderSide;
   market: OrderMarket;
-  /** The wallet's SUI (`quote`) and coin (`meme`) balances, null while read. */
+  /** The wallet's quote coin (`quote`) and coin (`meme`) balances, null while read. */
   balances: Balances;
   payUnit: ReactNode;
   receiveUnit: ReactNode;
@@ -227,7 +230,7 @@ function limitTicket(side: OrderSide, market: OrderMarket, state: LimitState, se
     label: side === "buy" ? "Buy when MC falls to" : "Sell when MC rises to",
     now: capText(market.cap),
     target: {
-      value: state.target.typed || (target === null ? "" : String(Math.round(target))),
+      value: state.target.typed || (target === null ? "" : Math.round(target).toLocaleString("en-US")),
       onChange: (typed) => setState((current) => ({ ...current, target: { preset: null, typed } })),
       move: capMove(market.cap, target),
     },
@@ -253,7 +256,7 @@ function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setSta
     counts: options(TRADES),
     count: state.trades,
     onCount: (trades) => setState((current) => ({ ...current, trades })),
-    intervals: EVERY.map(([value, label]) => ({ value, label, "aria-label": spanText(Number(value)) })),
+    intervals: EVERY.map(([value, label]) => ({ value, label })),
     interval: state.every,
     onInterval: (every) => setState((current) => ({ ...current, every })),
     limitLabel: side === "buy" ? "Skip buys above an MC" : "Skip sells below an MC",
@@ -274,8 +277,8 @@ function limitSentence(side: OrderSide, draft: Readonly<{ target: number | null;
   const days = spanText(draft.expiryMs);
   const stop = draft.stop === null ? "" : `, or at ${capText(draft.stop)} if it falls`;
   return side === "buy"
-    ? `Spends ${amount} ${paySymbol} if MC falls to ${capText(draft.target)} at today’s SUI price, within ${days}. Holds 0.05 SUI for gas.`
-    : `Sells ${amount} ${paySymbol} for ${getSymbol} if MC rises to ${capText(draft.target)}${stop} at today’s SUI price, within ${days}. Holds 0.05 SUI for gas.`;
+    ? `Spends ${amount} ${paySymbol} if MC falls to ${capText(draft.target)} at today’s ${paySymbol} price, within ${days}. Holds 0.05 SUI for gas.`
+    : `Sells ${amount} ${paySymbol} for ${getSymbol} if MC rises to ${capText(draft.target)}${stop} at today’s ${getSymbol} price, within ${days}. Holds 0.05 SUI for gas.`;
 }
 
 function dcaSentence(draft: Readonly<{ side: OrderSide; trades: number; everyMs: number }>, amount: string, paySymbol: string): string {

@@ -102,14 +102,12 @@ function OrderButton({ id, action }: Readonly<{ id: string; action: OrderTicketA
   </div>;
 }
 
-function Move({ move }: Readonly<{ move: CapMove }>) {
-  return move && <b data-direction={move.direction}> {move.text}</b>;
-}
-
+/** The cap field: "$" leads, the figure, then its move from now trailing, so the field reads "$10,300 −25%". */
 function CapInput({ id, field, label }: Readonly<{ id: string; field: CapField; label?: string }>) {
   return <FieldBox num end surface="toolbar">
     <span>$</span>
     <FieldBoxInput id={id} aria-label={label} inputMode="decimal" autoComplete="off" placeholder="0" value={field.value} {...decimalFieldProps(field.onChange)} />
+    <b className={styles.move} data-direction={field.move?.direction} aria-live="polite">{field.move?.text}</b>
   </FieldBox>;
 }
 
@@ -117,7 +115,7 @@ function LimitFields({ id, limit, receive }: Readonly<{ id: string; limit: Limit
   const { stop } = limit;
   return <>
     <FieldGroup label={limit.label} htmlFor={`${id}-order-target`} className={styles.group}>
-      <span className={styles.now}>Now {limit.now}<Move move={limit.target.move} /></span>
+      <span className={styles.now}>Now {limit.now}</span>
       <CapInput id={`${id}-order-target`} field={limit.target} />
       <Presets surface="toolbar" aria-label="Target market cap" options={limit.presets} value={limit.preset} onPick={limit.onPreset} />
     </FieldGroup>
@@ -125,7 +123,7 @@ function LimitFields({ id, limit, receive }: Readonly<{ id: string; limit: Limit
     {stop && <div className={styles.toggle}>
       <span id={`${id}-order-stop-label`}>Stop loss</span>
       <Switch aria-labelledby={`${id}-order-stop-label`} checked={stop.on} onCheckedChange={stop.onToggle} />
-      {stop.on && <FieldGroup label={<>Or sell if MC falls to<Move move={stop.move} /></>} htmlFor={`${id}-order-stop`} className={styles.wide}>
+      {stop.on && <FieldGroup label="Or sell if MC falls to" htmlFor={`${id}-order-stop`} className={styles.wide}>
         <CapInput id={`${id}-order-stop`} field={stop} />
       </FieldGroup>}
     </div>}
@@ -147,7 +145,7 @@ function DcaFields({ id, dca }: Readonly<{ id: string; dca: DcaTicket }>) {
     <div className={styles.toggle}>
       <span id={`${id}-order-limit-label`}>{dca.limitLabel}</span>
       <Switch aria-labelledby={`${id}-order-limit-label`} checked={limit.on} onCheckedChange={limit.onToggle} />
-      {limit.on && <FieldGroup label={<>Market cap<Move move={limit.move} /></>} htmlFor={`${id}-order-limit`} className={styles.wide}>
+      {limit.on && <FieldGroup label="Market cap" htmlFor={`${id}-order-limit`} className={styles.wide}>
         <CapInput id={`${id}-order-limit`} field={limit} />
       </FieldGroup>}
     </div>

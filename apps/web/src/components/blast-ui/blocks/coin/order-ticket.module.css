@@ -9,9 +9,10 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.now b, .toggle b { font-weight: 600; }
-.now b[data-direction="up"], .toggle b[data-direction="up"] { color: var(--up); }
-.now b[data-direction="down"], .toggle b[data-direction="down"] { color: var(--down); }
+/* The move trails the figure inside the field, at the figure's size, in a fixed width so the figure never shifts. */
+.move { min-inline-size: 3.25rem; font-weight: 600; text-align: end; color: var(--muted); }
+.move[data-direction="up"] { color: var(--up); }
+.move[data-direction="down"] { color: var(--down); }
 .toggle {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

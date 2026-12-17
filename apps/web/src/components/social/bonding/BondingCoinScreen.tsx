@@ -66,7 +66,7 @@ import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { BurnIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCurveRecovery } from "./use-curve-recovery.ts";
@@ -300,9 +300,9 @@ function CoinOrdersLink({ currency, price, ...props }: Omit<Parameters<typeof us
   return useCoinOrdersLink({ ...props, quoteUsd: currency?.rate ?? null, quotePerToken });
 }
 
-function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, coinType = null }: Readonly<{
+function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, coinType = null, quoteType }: Readonly<{
   units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
-  changeBps?: number | null; coinType?: string | null;
+  changeBps?: number | null; coinType?: string | null; quoteType?: string | null;
 }>) {
   const price = read?.price;
   const last = useLastPrice(price);
@@ -315,7 +315,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
     cap={cap} change={cap ? dayPriceChange(changeBps) : null} holder={<>
       <HolderLine coinType={coinType} capUsd={capUsd} units={units} />
-      <CoinOrdersLink coinType={coinType} capUsd={capUsd} units={units} currency={currency} price={price} />
+      <CoinOrdersLink coinType={coinType} quoteType={quoteType} capUsd={capUsd} units={units} currency={currency} price={price} />
     </>}
     activity={activity} showCurrency={showCurrency} />;
 }
@@ -518,8 +518,13 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
 type AmountView = (n: bigint) => ReactNode;
 
 /** An amount, then its share of the launch's supply in a quieter voice. */
+/** A burn row's value, led by the flame so every burn figure reads as one family. */
+function Burned({ children }: Readonly<{ children: ReactNode }>) {
+  return <span className={styles.burnedFigure}><BurnIcon className={styles.burnedIcon} />{children}</span>;
+}
+
 function SupplyShare({ n, supply, amount }: Readonly<{ n: bigint; supply: bigint | null; amount: AmountView }>) {
-  return <span className={styles.burnedFigure}>{amount(n)}{supply !== null && <span className={styles.burnedShare}>{supplyShare(n, supply)}</span>}</span>;
+  return <Burned>{amount(n)}{supply !== null && <span className={styles.burnedShare}>{supplyShare(n, supply)}</span>}</Burned>;
 }
 
 type Migration = NonNullable<NonNullable<View["curve"]>["launch"]["migration"]>;
@@ -532,7 +537,7 @@ function GraduationFacts({ migration, curveMeme, initialSupply, burned, amount }
   return <>
     {curveMeme !== null && <Fact label="Sold on the curve">{amount(curveMeme - disposedMeme)}</Fact>}
     {disposedMeme > ZERO && disposedMeme !== burned && <Fact label={totalSupplyAfter < initialSupply ? "Burned at graduation" : "Sent to the burn address at graduation"}>
-      {amount(disposedMeme)}
+      <Burned>{amount(disposedMeme)}</Burned>
     </Fact>}
     <Fact label="After graduation">{amount(totalSupplyAfter)}</Fact>
   </>;
@@ -543,7 +548,7 @@ function BurnFacts({ burns, amount }: Readonly<{ burns: BurnFigures; amount: Amo
   const { burned, sell, supply } = burns;
   return <>
     {burned !== null && burned > ZERO && <Fact label="Total burned"><SupplyShare n={burned} supply={supply} amount={amount} /></Fact>}
-    {sell && <Fact label="Sell burn">{sell.active ? `${sell.rate} of each sell` : `${sell.rate} until graduation`}</Fact>}
+    {sell && <Fact label="Sell burn"><Burned>{sell.active ? `${sell.rate} of each sell` : `${sell.rate} until graduation`}</Burned></Fact>}
   </>;
 }
 
@@ -822,7 +827,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           share={share} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
-          activity={recent} />}
+          quoteType={view.identity.quoteType} activity={recent} />}
         foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
@@ -1328,7 +1333,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
             <ChartMarketCapSupply value={homeMarket.supply}>
               <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
-                price={{ coinType: major ? null : coinType, units, read: price, tradeId: price?.price != null && !price.quiet ? price.cursor : null,
+                price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: price?.price != null && !price.quiet ? price.cursor : null,
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
                 metadata={metadata} returns={homeMarket.returns}
                 foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}
