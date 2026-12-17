@@ -30,7 +30,12 @@ export function createSocialPnlRoutes({ kit, wallets, database, now = Date.now }
           if (scope.selected || params.has("card") || params.getAll("period").length !== 1 || (period !== "1w" && period !== "1m")) {
             throw new SocialRouteError("invalid_parameter", { extra: { parameter: "period" } });
           }
-          return context.json(await readPeriodPnl(database(), scope.wallets.map(wallet => wallet.address), now(), period));
+          // `estimate=1` adds the total over the coins Blast can value (`periodPnlWithEstimateSchema`).
+          const estimate = params.getAll("estimate");
+          if (estimate.length > 1 || (estimate.length === 1 && estimate[0] !== "1")) {
+            throw new SocialRouteError("invalid_parameter", { extra: { parameter: "estimate" } });
+          }
+          return context.json(await readPeriodPnl(database(), scope.wallets.map(wallet => wallet.address), now(), period, estimate.length === 1));
         }
         if (params.has("card")) {
           if (scope.selected !== null || params.getAll("card").length !== 1 || params.get("card") !== "portfolio") {

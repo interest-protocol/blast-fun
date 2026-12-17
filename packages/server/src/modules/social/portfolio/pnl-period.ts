@@ -1,5 +1,5 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import type { PeriodPnl } from "@blast/core/modules/social/contracts/pnl.ts";
+import type { PeriodPnl, PeriodPnlEstimate } from "@blast/core/modules/social/contracts/pnl.ts";
 import { atomsToUsdExact } from "@blast/core/modules/social/portfolio/read.ts";
 import { rollingPriceAtSql } from "../prices/price-at.ts";
 import { costBasisBook, usdOf, type CostBasisLedger, type CoinLedgerState } from "./cost-basis.ts";
@@ -9,8 +9,9 @@ import { readWalletHoldings, walletHoldingExactValue, type WalletHoldings } from
 
 const DAY = 86_400_000;
 const MAX_MARKS = 960;
-type Mark = { coin: string; at: number; atoms: string; decimals: number };
-type Sample = { at: number; marks: Mark[]; basis: bigint; realized: bigint | null; known: boolean };
+type Mark = { id: string; coin: string; at: number; atoms: string; decimals: number; basis: bigint };
+/** `unpriced` names the coins held with no cost basis or identity; they make the point unknown. */
+type Sample = { at: number; marks: Mark[]; basis: bigint; realized: bigint | null; known: boolean; unpriced: string[]; capped?: true };
 
 /** Walk the book once. A sale in the interval still uses the original acquisition cost. */
 function samplesOf(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], start: number, days: number) {
@@ -21,18 +22,27 @@ function samplesOf(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[],
   let acquired: bigint | null = 0n;
   let known = true;
   let budget = MAX_MARKS;
+  // Per coin, for the estimate: in-period gains (null once one is unknown) and external transfers.
+  const gains = new Map<string, bigint | null>();
+  const moved = new Set<string>();
   function snapshot(coins: ReadonlyMap<string, CoinLedgerState>) {
     const at = start + samples.length * DAY;
-    const point: Sample = { at, marks: [], basis: 0n, realized, known };
+    const point: Sample = { at, marks: [], basis: 0n, realized, known, unpriced: [] };
     for (const [id, coin] of coins) {
       if (!coin.tracked) continue;
       const item = metadata.get(id);
-      if (!item || coin.unknown || --budget < 0) {
+      if (!item || coin.unknown) {
         point.known = false;
+        point.unpriced.push(id);
+        continue;
+      }
+      if (--budget < 0) {
+        point.known = false;
+        point.capped = true;
         break;
       }
       point.basis += coin.basis;
-      point.marks.push({ coin: item.coin_type, at, atoms: coin.tracked.toString(), decimals: item.decimals });
+      point.marks.push({ id, coin: item.coin_type, at, atoms: coin.tracked.toString(), decimals: item.decimals, basis: coin.basis });
     }
     samples.push(point);
   }
@@ -46,24 +56,30 @@ function samplesOf(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[],
     onBuy(_id, _atoms, cost) {
       if (active) acquired = cost === null || acquired === null ? null : acquired + cost;
     },
-    onSale(_coin, _cost, gain) {
-      if (active) realized = gain === null || realized === null ? null : realized + gain;
+    onSale(coin, _cost, gain) {
+      if (!active) return;
+      realized = gain === null || realized === null ? null : realized + gain;
+      const previous = gains.get(coin.asset_id);
+      gains.set(coin.asset_id, gain === null || previous === null ? null : (previous ?? 0n) + gain);
     },
-    onTransfer() {
+    onTransfer(coin) {
       // Removing unrealized gains with an external transfer is not a trading loss.
       // Internal transfers have already canceled in the combined custody ledger.
-      if (active) known = false;
+      if (!active) return;
+      known = false;
+      moved.add(coin.asset_id);
     },
   });
   while (samples.length < days) snapshot(book.coins);
   // The latest wallet price may be later than the final provable receipt.
   // Request the closing mark in the same bounded batch as the opening marks.
   if (ledger.observation) snapshot(book.coins);
-  return { book, samples, realized, acquired, known };
+  return { book, samples, realized, acquired, known, gains, moved };
 }
 
-async function marksOf(db: ReadableDatabase, samples: Sample[]) {
-  const requests = samples.flatMap(point => point.known ? point.marks : []);
+/** The estimate also needs the opening and closing marks of a point with an unpriced coin. */
+async function marksOf(db: ReadableDatabase, samples: Sample[], days: number) {
+  const requests = samples.flatMap((point, index) => point.known || index === 0 || index === days ? point.marks : []);
   const prices = new Map<string, string>();
   if (requests.length) {
     const { rows } = await db.read<{ coin: string; cut: string; price: string }>(`SELECT m.coin, m.at_ms::text AS cut, p.usd_price::text AS price
@@ -72,17 +88,77 @@ async function marksOf(db: ReadableDatabase, samples: Sample[]) {
       WHERE p.as_of_ms <= m.at_ms`, [requests.map(m => m.coin), requests.map(m => m.at)]);
     for (const row of rows) prices.set(row.cut + row.coin, row.price);
   }
-  return samples.map(point => {
+  const valueOf = (mark: Mark) => {
+    const price = prices.get(mark.at + mark.coin);
+    return price === undefined ? null : usdOf(atomsToUsdExact(mark.atoms, mark.decimals, price));
+  };
+  const values = samples.map(point => {
     if (!point.known) return null;
     let value = 0n;
     for (const mark of point.marks) {
-      const price = prices.get(mark.at + mark.coin);
-      const amount = price === undefined ? null : usdOf(atomsToUsdExact(mark.atoms, mark.decimals, price));
+      const amount = valueOf(mark);
       if (amount === null) return null;
       value += amount;
     }
     return value;
   });
+  return { values, valueOf };
+}
+
+/** Each coin's unrealized gain at a point; null for a coin held without a price or cost basis. */
+function gainsAt(point: Sample, valueOf: (mark: Mark) => bigint | null) {
+  if (point.capped) return null;
+  const gains = new Map<string, bigint | null>(point.unpriced.map(id => [id, null]));
+  for (const mark of point.marks) {
+    const value = valueOf(mark);
+    gains.set(mark.id, value === null ? null : value - mark.basis);
+  }
+  return gains;
+}
+
+function closingGains(book: ReturnType<typeof costBasisBook>, wallet: WalletHoldings, end: number) {
+  const holdings = new Map(wallet.holdings.map(h => [h.launch_id ?? h.presale_id, h]));
+  const gains = new Map<string, bigint | null>();
+  for (const [id, coin] of book.coins) {
+    if (!coin.tracked) continue;
+    const holding = holdings.get(id);
+    const value = holding && !coin.unknown ? usdOf(walletHoldingExactValue(holding, end)) : null;
+    gains.set(id, value === null ? null : value - coin.basis);
+  }
+  return gains;
+}
+
+/**
+ * The interval's PnL over the coins that can be valued: each coin's in-period gains plus the change
+ * in its unrealized gain. A coin with an unknown gain, price or cost, or an external transfer in the
+ * interval, is left out whole and named. Owner rule (2026-12-17): never leave the PnL blank.
+ */
+function estimateOf(input: Readonly<{ opening: Map<string, bigint | null> | null; closing: Map<string, bigint | null> | null;
+  gains: Map<string, bigint | null>; moved: Set<string>; assets: readonly PnlAssetMetadata[] }>): PeriodPnlEstimate {
+  const { opening, closing, gains, moved, assets } = input;
+  // Past the mark budget the held coins are not all listed, so none can be named as left out.
+  if (!opening || !closing) return null;
+  const symbols = new Map(assets.map(asset => [asset.launch_id ?? asset.presale_id, asset.symbol]));
+  const ids = new Set([...opening.keys(), ...closing.keys(), ...gains.keys(), ...moved]);
+  const excluded = new Set<string>();
+  let realized = 0n;
+  let change = 0n;
+  let counted = 0;
+  for (const id of ids) {
+    const open = opening.has(id) ? opening.get(id)! : 0n;
+    const close = closing.has(id) ? closing.get(id)! : 0n;
+    const gain = gains.has(id) ? gains.get(id)! : 0n;
+    if (open === null || close === null || gain === null || moved.has(id) || !symbols.has(id)) {
+      excluded.add(symbols.get(id) ?? "a coin");
+      continue;
+    }
+    realized += gain;
+    change += close - open;
+    counted++;
+  }
+  if (counted === 0 && excluded.size > 0) return null;
+  return { total_usd: usd(realized + change), realized_usd: usd(realized), unrealized_change_usd: usd(change),
+    excluded: [...excluded].sort().slice(0, 64) };
 }
 
 function endingUnrealized(book: ReturnType<typeof costBasisBook>, wallet: WalletHoldings, end: number) {
@@ -107,15 +183,24 @@ function closingGain(values: readonly (bigint | null)[], samples: Sample[], days
 }
 
 export async function periodResult(db: ReadableDatabase, ledger: CostBasisLedger, wallet: WalletHoldings,
-  assets: readonly PnlAssetMetadata[], now: number, period: PeriodPnl["period"]): Promise<PeriodPnl> {
+  assets: readonly PnlAssetMetadata[], now: number, period: PeriodPnl["period"]): Promise<PeriodPnl & { estimate: PeriodPnlEstimate }> {
   const end = ledger.observation?.as_of_ms ?? now;
   const days = period === "1w" ? 7 : 30;
   const start = end - days * DAY;
   const base = { period, start_ms: start, end_ms: end };
   const current = lifetimePnl(ledger, wallet, assets, now);
-  if (!current.history_complete) return { ...base, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [] };
-  const { book, samples, realized, acquired, known } = samplesOf(ledger, assets, start, days);
-  const values = await marksOf(db, samples);
+  const loading = ledger.truncated || wallet.sync.status !== "ready";
+  if (!current.history_complete && loading) return { ...base, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [], estimate: null };
+  const { book, samples, realized, acquired, known, gains, moved } = samplesOf(ledger, assets, start, days);
+  const { values, valueOf } = await marksOf(db, samples, days);
+  const close = samples[days];
+  // A coin the lifetime figures could not account for stays out of the estimate too.
+  const unaccounted = current.assets.flatMap(asset => asset.realized_usd === null && asset.basis_usd === null
+    && asset.unrealized_usd === null ? [asset.launch_id ?? asset.presale_id!] : []);
+  const estimate = estimateOf({ opening: gainsAt(samples[0]!, valueOf),
+    closing: close ? gainsAt(close, valueOf) : closingGains(book, wallet, end),
+    gains: new Map([...gains, ...unaccounted.map(id => [id, null] as const)]), moved, assets });
+  if (!current.history_complete) return { ...base, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [], estimate };
   const opening = values[0] ?? null;
   const initial = opening === null ? null : opening - samples[0]!.basis;
   const daily = samples.slice(0, days).map((point, index) => {
@@ -129,11 +214,14 @@ export async function periodResult(db: ReadableDatabase, ledger: CostBasisLedger
   const booked = realized === null ? null : usd(realized);
   const total = realized === null || delta === null ? null : usd(realized + delta);
   return { ...base, realized_usd: booked, unrealized_change_usd: change, total_usd: total,
-    capital_usd: opening === null || acquired === null || !known ? null : usd(opening + acquired), daily_usd: [...daily, total] };
+    capital_usd: opening === null || acquired === null || !known ? null : usd(opening + acquired), daily_usd: [...daily, total],
+    estimate: total === null ? estimate : { total_usd: total, realized_usd: booked!, unrealized_change_usd: change!, excluded: [] } };
 }
 
-export async function readPeriodPnl(db: ReadableDatabase, addresses: readonly string[], now: number, period: PeriodPnl["period"]) {
+/** `estimate` adds the field only for a caller that asked; the default response is unchanged. */
+export async function readPeriodPnl(db: ReadableDatabase, addresses: readonly string[], now: number, period: PeriodPnl["period"], estimate = false) {
   const wallet = await readWalletHoldings(db, addresses);
   const ledger = await readPnlLedger(db, addresses, wallet);
-  return periodResult(db, ledger, wallet, await readPnlAssets(db, pnlAssetIds(ledger)), now, period);
+  const { estimate: approximate, ...result } = await periodResult(db, ledger, wallet, await readPnlAssets(db, pnlAssetIds(ledger)), now, period);
+  return estimate ? { ...result, estimate: approximate } : result;
 }

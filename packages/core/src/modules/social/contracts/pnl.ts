@@ -91,6 +91,22 @@ export const periodPnlSchema = z.strictObject({
 });
 export type PeriodPnl = z.infer<typeof periodPnlSchema>;
 
+const knownUsdSchema = z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/);
+
+/**
+ * Requested with `estimate=1`. The interval's PnL over the coins Blast can value, so a total shows
+ * even when one coin has no price. `excluded` names the coins left out; empty means it equals
+ * `total_usd`. Null when no coin can be valued or the wallet history is still loading.
+ */
+export const periodPnlEstimateSchema = z.strictObject({
+  total_usd: knownUsdSchema,
+  realized_usd: knownUsdSchema,
+  unrealized_change_usd: knownUsdSchema,
+  excluded: z.array(z.string().min(1).max(64)).max(64),
+}).nullable();
+export const periodPnlWithEstimateSchema = periodPnlSchema.extend({ estimate: periodPnlEstimateSchema });
+export type PeriodPnlEstimate = z.infer<typeof periodPnlEstimateSchema>;
+
 export const SOCIAL_PNL_PATH = "/api/social/me/pnl";
 
 export function socialPublicPnlPath(callsign: string): string {
