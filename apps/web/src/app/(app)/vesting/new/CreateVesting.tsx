@@ -134,16 +134,18 @@ function useCreationForm(initialCoin?: string) {
   const catalog = ECOSYSTEM_COIN_VIEWS.find(item => item.coinType === initialCoin) ?? null;
   const linked = useQuery({
     queryKey: ["blast", "vesting-coin", initialCoin],
-    enabled: !catalog && !!initialCoin,
+    enabled: !catalog && !!initialCoin?.includes("::"),
     queryFn: ({ signal }) => resolveVestingCoin(initialCoin!, signal),
     staleTime: Infinity,
     retry: 1,
   });
   const selected = catalog ?? linked.data ?? null;
-  const linking = linked.isLoading;
+  const linking = linked.isPending && linked.fetchStatus !== "idle";
   const initial = selected ? { ...INITIAL, coinType: selected.coinType, decimals: selected.decimals } : INITIAL;
-  const [draft, setDraft] = useVestingAccountState(owner, initial, true);
+  const [stored, setDraft] = useVestingAccountState(owner, initial, true);
   const [coin, setCoin] = useVestingAccountState<WalletCoinView | null>(owner, selected, true);
+  // The shown coin owns precision, even when a linked coin resolves after other fields were typed.
+  const draft = coin ? { ...stored, coinType: coin.coinType, decimals: coin.decimals } : stored;
   const [review, setReview] = useVestingAccountState<CreationReviewState | null>(owner, null);
   const [preparing, setPreparing] = useVestingAccountState(owner, false);
   const [pendingReview, setPendingReview] = useVestingAccountState<CreationReviewState | null>(owner, null);
@@ -333,6 +335,7 @@ function useCreationForm(initialCoin?: string) {
     update,
     coin,
     linking,
+    linkFailed: linked.isError && !coin,
     chooseCoin,
     hidden,
     balance,
@@ -476,6 +479,7 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
 
       </DisclosureButton>
       <FieldError form={form} field="coin" />
+      {form.linkFailed ? <span className={createStyles.fieldError}>The linked coin could not load. Select it to continue.</span> : null}
       <AmountField form={form} />
       {coin?.metadataAvailable === false ? (
         <p>
