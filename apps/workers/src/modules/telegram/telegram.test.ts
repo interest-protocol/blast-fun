@@ -362,7 +362,7 @@ test("ten active scenes, stable rare variants, no fill misidentified as a whale"
     record({ ...post, kind: "graduated", trade: undefined });
   }
   assert.deepEqual([...scenes].sort(), ["boost", "burn", "buy", "dance", "gold", "graduated", "launch", "stretch", "target", "whale"]);
-  for (const name of scenes) {
+  for (const name of [...scenes, "burn-qsui"]) {
     const file = await readFile(new URL(`../../../../../packages/server/assets/telegram/${name}.mp4`, import.meta.url));
     assert.equal(file.toString("ascii", 4, 8), "ftyp");
     assert.ok(file.length < 2 * 1024 * 1024);
