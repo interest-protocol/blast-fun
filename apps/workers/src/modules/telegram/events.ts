@@ -43,7 +43,7 @@ export type Trade = Details & {
   asset: string | null;
   buyUsd?: number;
 };
-export type Burn = { atoms: string; decimals: number; cap?: string | null };
+export type Burn = { atoms: string; decimals: number };
 export type Post = {
   source: string;
   ms: number;
@@ -102,7 +102,7 @@ function burnOf(row: Row): Burn | undefined {
   const { burn, coinDecimals } = row;
   if (row.event !== "Sold" || !burn || !/^[1-9]\d*$/.test(burn) || !meetsMinimum(row.usd) ||
       coinDecimals == null || !Number.isInteger(coinDecimals) || coinDecimals < 0 || coinDecimals > 38) return;
-  return { atoms: burn, decimals: coinDecimals, cap: row.cap };
+  return { atoms: burn, decimals: coinDecimals };
 }
 
 const levels = [10000, 9000, 6000];

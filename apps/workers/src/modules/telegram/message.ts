@@ -1,6 +1,6 @@
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { quantumCoins } from "./qsui.ts";
-import { burned, coinUrl, details, money } from "./context.ts";
+import { burned, coinUrl, details } from "./context.ts";
 import { priority, type Post, type Trade } from "./events.ts";
 
 function amount(trade: Trade): string {
@@ -60,10 +60,8 @@ function burnHeadline(post: Post, name: string): string {
   const amount = burn && burned(burn);
   if (!burn || !amount) throw new Error("telegram.invalid_burn");
   const ticker = post.symbol.startsWith("$") ? post.symbol.slice(1) : "";
-  const cap = money(burn.cap, true);
   return `🔥 <b>${name} · Burned!</b>\n🔥🔥🔥🔥🔥🔥\n\n` +
     `<b>${amount}${ticker ? " " + ticker : ""}</b> burned forever` +
-    (cap ? `\n💎 Market cap  <b>${cap}</b>` : "") +
     (progress !== undefined && progress < 10000 ? `\n${meter(progress)} to graduation` : "");
 }
 
