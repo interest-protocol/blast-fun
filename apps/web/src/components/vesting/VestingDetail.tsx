@@ -4,7 +4,6 @@ import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coin
 import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { vestingEligibilitySchema } from "@blast/core/modules/vesting/responses.ts";
 
@@ -13,7 +12,6 @@ import { VestingCapabilityUnavailable, retryVestingRead } from "./read-availabil
 import { VestingSubmissionPendingError, VestingReviewRequiredError } from "./vesting-errors";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Button } from "#web/components/blast-ui/Button.tsx";
-import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -29,7 +27,7 @@ import {
 } from "#web/components/blast-ui/Sheet.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { EXPLORER_NAMES, explorerAccountUrl, explorerObjectUrl, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
+import { EXPLORER_NAMES, explorerObjectUrl, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import {
@@ -394,7 +392,6 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
           </div>
         </div>
         <ScheduleManagement view={view} />
-        <ScheduleDetails view={view} />
       </section>
     );
   }
@@ -466,8 +463,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
             </div>
           ) : null}
           <ScheduleManagement view={view} />
-          <ScheduleDetails view={view} />
-        </div>
+          </div>
       </div>
       {view.bounds && unlock === null ? (
         <div className={clsx("card", styles.panel, detailStyles.chartCard)}>
@@ -536,41 +532,6 @@ function ScheduleFacts({ view }: Readonly<{ view: DetailView }>) {
         </div>
       ) : null}
     </dl>
-  );
-}
-
-function Activity({ view }: Readonly<{ view: DetailView }>) {
-  const { read } = view;
-  if (!read.data.events.length) return null;
-  const names: Record<string, string> = {
-    created: "Vesting created",
-    claimed: "Coins claimed",
-    canceled: "Vesting canceled",
-    closed: "Schedule closed",
-  };
-  const events = (
-    <>
-      {read.data.events.length === 100 ? (
-        <p>Showing the 100 most recent events.</p>
-      ) : null}
-      {read.data.events.map((event) => {
-        const href = explorerTransactionUrl(view.explorer, event.digest);
-        return (
-          <div className={detailStyles.event} key={event.event_id}>
-            <div>
-              <b>{names[event.kind] ?? event.kind}</b>
-              <ExactDate value={event.timestamp_ms} clock />
-            </div>
-            {href ? <TransactionLink href={href} /> : null}
-          </div>
-        );
-      })}
-    </>
-  );
-  return read.data.events.length === 1 ? events : (
-    <Disclosure title={read.data.events.length === 100 ? "Recent activity" : `Activity (${read.data.events.length})`}>
-      <div className={detailStyles.history} role="region" aria-label="Vesting transactions" tabIndex={0}>{events}</div>
-    </Disclosure>
   );
 }
 
@@ -699,57 +660,6 @@ function ClaimGas({ view: { amounts, wallet } }: Readonly<{ view: DetailView }>)
   if (wallet.fee === "sponsored") return <p>Gas covered by Blast</p>;
   if (wallet.fee === "wallet") return <p>Network gas paid in SUI</p>;
   return null;
-}
-
-function ScheduleDetails({ view }: Readonly<{ view: DetailView }>) {
-  const { schedule, wallet } = view;
-  return (
-    <section className={clsx("card", styles.panel, detailStyles.technical)}>
-      <Activity view={view} />
-      <Disclosure title="Contract details">
-        <dl>
-          <div>
-            <dt>Network</dt>
-            <dd>Sui Mainnet · All times UTC</dd>
-          </div>
-          <div>
-            <dt>{schedule.creator === schedule.beneficiary ? "Creator & recipient" : "Recipient"}</dt>
-            <dd><Identifier compact value={schedule.beneficiary} label="beneficiary address" href={explorerAccountUrl(view.explorer, schedule.beneficiary) ?? undefined} explorer={EXPLORER_NAMES[view.explorer]} /></dd>
-          </div>
-          <div>
-            <dt>Schedule ID</dt>
-            <dd>
-              <Identifier
-                compact
-                value={schedule.schedule_id}
-                label="schedule ID"
-                href={explorerObjectUrl(view.explorer, schedule.schedule_id) ?? undefined}
-                explorer={EXPLORER_NAMES[view.explorer]}
-              />
-            </dd>
-          </div>
-          <div>
-            <dt>Coin type</dt>
-            <dd>
-              <Identifier value={schedule.coin_type} label="coin type" />
-            </dd>
-          </div>
-          {schedule.refund_recipient ? (
-            <div>
-              <dt>Refund recipient</dt>
-              <dd>
-                <Identifier
-                  value={schedule.refund_recipient}
-                  label="refund recipient address"
-                  isWallet={wallet.wallet === schedule.refund_recipient}
-                />
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-      </Disclosure>
-    </section>
-  );
 }
 
 function ScheduleManagement({ view }: Readonly<{ view: DetailView }>) {
