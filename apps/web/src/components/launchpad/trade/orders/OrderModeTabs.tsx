@@ -33,9 +33,9 @@ export function useOrderTabs(asset: TradedAsset | null, known: Readonly<{ coinTy
     setMode(request.mode);
     setDirection(request.side);
   }), [setDirection]);
-  usePublishedSigner(asset !== null);
-  // The page's cap is read in its own quote, so the ticket must pay in that same coin.
-  const market: OrderMarket | null = asset && coinType && figures && sameCoin(figures.quote.coinType, asset.quote.coinType)
+  const signers = usePublishedSigner(asset !== null);
+  // The page's cap is read in its own quote, so the ticket must pay in that same coin; with no wallet session above, nothing could sign.
+  const market: OrderMarket | null = signers && asset && coinType && figures && sameCoin(figures.quote.coinType, asset.quote.coinType)
     ? { coinType, symbol: asset.symbol, decimals: asset.decimals, quoteType: figures.quote.coinType, quoteSymbol: figures.quote.symbol, quoteDecimals: figures.quote.decimals, cap: figures.cap, quotePerToken: figures.quotePerToken, quoteUsd: figures.quoteUsd }
     : null;
   const tabs = market && <UnderlineTabs label="Order type" tabs={MODES} tab={mode} names={NAMES} onTab={setMode} />;
@@ -53,4 +53,5 @@ function usePublishedSigner(enabled: boolean) {
     publishSigner(identity && signers ? signers.current() : null);
     return () => publishSigner(null);
   }, [enabled, identity, signers]);
+  return signers;
 }

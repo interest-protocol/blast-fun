@@ -768,7 +768,7 @@ function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children
   const card = (body: ReactNode) => <CoinTradeCard id={id} side={direction} sideLocked={locked} onSide={(next) => { if (next !== direction) flip(); }} modes={orders.tabs}
     className={styles.swapDialog} data-trade-dock={phone || undefined}>{body}</CoinTradeCard>;
   if (!quote || orders.mode === "market" || !orders.market) return card(children);
-  const quoteCoin = walletCoins?.find((entry) => sameCoin(entry.coinType, quote.coinType)) ?? null;
+  const quoteCoin = walletCoinOf(walletCoins, quote.coinType);
   return card(
     <div id={`${id}-panel-${direction}`} role="tabpanel" aria-labelledby={`${id}-tab-${direction}`}>
       <InlineOrderTicket key={`${orders.mode}:${direction}`} id={id} mode={orders.mode} side={direction} market={orders.market}
@@ -778,9 +778,10 @@ function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children
   );
 }
 
-/** The wallet's atoms of one coin; a coin it does not hold is zero. */
-function heldAtoms(walletCoins: readonly WalletCoinView[], type: string): bigint {
-  return walletCoins.find((entry) => sameCoin(entry.coinType, type))?.atoms ?? 0n;
+const heldAtoms = (coins: readonly WalletCoinView[], coinType: string): bigint => walletCoinOf(coins, coinType)?.atoms ?? 0n;
+
+function walletCoinOf(coins: readonly WalletCoinView[] | null, coinType: string): WalletCoinView | null {
+  return coins?.find((entry) => sameCoin(entry.coinType, coinType)) ?? null;
 }
 
 function InlineOrderTicket(props: Parameters<typeof useOrderTicket>[0]) {
