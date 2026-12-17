@@ -80,8 +80,8 @@ async function checkToolbarFeedback(page, id) {
     if (divider !== 'none') throw new Error('The Trending header should meet the first row without a divider');
   }
   if (id === 'blocks-home-posts-postspanel--story-posts-panel-desktop') {
-    const sort = page.getByRole('tablist', { name: 'Sort posts' });
-    if (await sort.evaluate(node => node.offsetHeight) !== 40) throw new Error('Posts sorting must match the 40px Home toolbar');
+    const sort = page.getByRole('tablist', { name: 'Sort theses' });
+    if (await sort.evaluate(node => node.offsetHeight) !== 40) throw new Error('Theses sorting must match the 40px Home toolbar');
   }
   if (id === 'blocks-home-desktop-desktoptabs--story-desktop-tabs-grid-filtered') return checkGridPress(page);
   if (id !== 'blocks-home-desktop-desktoptabs--story-desktop-tabs-held-order') return;
