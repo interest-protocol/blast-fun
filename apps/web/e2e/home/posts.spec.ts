@@ -1,5 +1,5 @@
 /**
- * Home's Posts tab (`HomePosts`) on the phone (390x844) and the desktop (1440x900): the stub's posts, the sort,
+ * Home's Posts tab (`HomePosts`) on the phone (390x844) and the desktop (1440x900): the stub's posts,
  * load more, the new-posts pill, the call box's live market cap, the one-tap quick buy, rocket and share, the
  * desktop rail, and sign-in for a signed-out press. The feed's pages are the stub's own items, reshaped in the
  * page (`page.route`) where a spec needs a second page, a coin talked about twice or newer posts.
@@ -209,19 +209,6 @@ for (const frame of FRAMES) {
   });
 }
 
-test("desktop: Top puts the most rocketed posts first, Latest puts them back", async (t) => {
-  const posts = await openPosts(t, "desktop", { waitForLive: false });
-  assert.ok(posts, "Posts must be mounted");
-  await eventually(async () => (await posts.ids()).length === 3, "three posts");
-  const sort = posts.page.getByRole("tablist", { name: "Sort theses" });
-  await sort.getByRole("tab", { name: "Top" }).click();
-  // The stub's rockets: MOON 3, AUG 4, SNOW 5.
-  await eventually(async () => (await posts.ids())[0] === SNOW_POST, "SNOW first");
-  assert.deepEqual(await posts.ids(), [SNOW_POST, AUG_POST, MOON_POST]);
-  await sort.getByRole("tab", { name: "Latest" }).click();
-  await eventually(async () => (await posts.ids())[0] === MOON_POST, "MOON first again");
-});
-
 test("desktop: the rail aligns with the first thesis and lists the most traded coins, with their market cap", async (t) => {
   const posts = await openPosts(t, "desktop", { waitForLive: false });
   assert.ok(posts, "Posts must be mounted");
@@ -261,8 +248,7 @@ for (const frame of FRAMES) {
       return { ...page, items: older(page.items.slice(1), 900), next_cursor: null };
     });
     assert.ok(posts);
-    await posts.page.getByRole("tab", { name: "Latest", exact: true }).click();
-    const olderPosts = posts.page.getByRole("button", { name: "Load older posts" });
+    const olderPosts = posts.page.getByRole("button", { name: "Load older theses" });
     await olderPosts.waitFor();
     assert.deepEqual(cursors, ["more-trades"]);
     assert.deepEqual(await posts.ids(), [MOON_POST]);
@@ -276,14 +262,3 @@ for (const frame of FRAMES) {
     assert.deepEqual(cursors, ["more-trades", "more-posts"]);
   });
 }
-
-test("Posts keeps Latest across the phone breakpoint in both directions", async (t) => {
-  const posts = await openPosts(t, "desktop", { waitForLive: false });
-  assert.ok(posts);
-  const { page } = posts;
-  await page.getByRole("tab", { name: "Latest", exact: true }).click();
-  for (const width of [761, 760, 390, 761, 1512]) {
-    await page.setViewportSize({ width, height: 844 });
-    await page.getByRole("tab", { name: "Latest", exact: true, selected: true }).waitFor();
-  }
-});

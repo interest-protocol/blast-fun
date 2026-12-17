@@ -42,7 +42,7 @@ import { useQuickBuyState, type HomeController } from "../use-home-controller";
 import type { HomeTradeHistory } from "../use-home-board";
 import { useRowFigures } from "../use-home-rows";
 import type { HomeBuyPress } from "../use-quick-buy";
-import { groupTrades, homePost, mostTraded, newestAt, shownItems, sortPosts, type HomePost, type LiveCoin } from "./posts-model";
+import { groupTrades, homePost, mostTraded, newestAt, shownItems, type HomePost, type LiveCoin } from "./posts-model";
 
 export type HomePostsInput = Readonly<{
   home: HomeController;
@@ -176,7 +176,6 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
   const store = useViewerStateStore();
   useSyncExternalStore(store?.subscribe ?? subscribeNothing, () => store?.version() ?? 0, () => 0);
 
-  const { postsSort: sort, setPostsSort: setSort } = home;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const [shared, setShared] = useState<string | null>(null);
@@ -259,7 +258,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
   });
   const byId = new Map(posts.map((post) => [post.view.id, post]));
 
-  const shown = groupTrades(sortPosts(posts, sort), expanded);
+  const shown = groupTrades(posts, expanded);
   // A page entirely folded into the last card leaves the sentinel in view. Avoid draining the feed.
   const lastIds = feed.data?.lastIds;
   const foldedPage = lastIds && !shown.some((row) => lastIds.has(row.id));
@@ -320,8 +319,6 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
   return {
     posts: shown,
     handlers,
-    sort,
-    onSort: setSort,
     newPosts: waiting ? newPostsWords(waiting.count, waiting.more) : null,
     onShowNew: () => {
       if (waiting) showNew();

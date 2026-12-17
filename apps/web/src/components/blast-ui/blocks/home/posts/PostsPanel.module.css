@@ -7,16 +7,22 @@
 .panel .standalone:global(.hp-wrap) { grid-template-columns: minmax(0, 48.5rem); justify-content: center; }
 
 [data-blast-ui] .panel :global(.hp-wrap) { row-gap: 0; }
-.panel :global(.hp-head) { grid-column: 1; }
 .panel :global(.hp-feed) { grid-column: 1; }
+
+/* Beside the rail the feed takes the rest of the row, so the rail ends where Home's toolbar ends
+   and no empty band is left on wide screens. */
+@container (min-width: 961px) {
+  [data-blast-ui] .panel :global(.hp-wrap):not(.standalone) { grid-template-columns: minmax(0, 1fr) 21.25rem; }
+}
+
+/* The new-theses pill floats over the top of the feed, just under the sticky Home tabs. */
+[data-blast-ui] .deskDock:global(.np-dock) { top: calc(64px + var(--home-tabs-height, 0px) + 0.75rem); }
 
 [data-blast-ui] .panel :global(.hp-rail) {
   /* The kit toolbar sticks at 64px; 4rem drifts from it when the root font size is not 16px. */
   top: calc(64px + var(--home-tabs-height, 0px));
   padding-top: 0;
 }
-
-.phoneSort { display: flex; padding-block-end: 0.75rem; }
 
 /* Desktop list: the theses sit flat on one matte surface (`ThesisPost`'s flat list); the top edge meets the rail's first card. */
 .feedList { overflow: clip; border-radius: var(--rd-l); }
@@ -31,5 +37,3 @@
 
 /* Each grid card answers to its own width, even on a wide grid. */
 .grid :global(.hp) { container-type: inline-size; }
-
-[data-blast-ui] :is(.panel, .phoneList) :global(.hp-seg) { width: min(100%, 16rem); }

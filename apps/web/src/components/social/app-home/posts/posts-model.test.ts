@@ -5,7 +5,7 @@ import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../../../../test/fixtures/social/feed-fixtures.ts";
 import { presaleHref } from "../../feed-ui/shell-bridge-model.ts";
-import { groupTrades, homePost, mostTraded, newestAt, shownItems, sortPosts, type LiveCoin, type PostContext } from "./posts-model.ts";
+import { groupTrades, homePost, mostTraded, newestAt, shownItems, type LiveCoin, type PostContext } from "./posts-model.ts";
 
 const MIN = 60_000;
 const SALE = fixturePresale();
@@ -87,13 +87,6 @@ test("open, shared and fresh follow the tab's state", () => {
   assert.equal(view.shared, true);
   assert.equal(view.fresh, true);
   assert.equal("fresh" in post(item).view, false);
-});
-
-test("Top sorts by rockets, keeping the feed's order among equals; Latest keeps it", () => {
-  const posts = [10, 41, 10, 64].map((rocket, n) => post(feedItem({ entry_id: `a:${5000 - n}:1:0:0`, reactions: { rocket } })));
-  assert.deepEqual(sortPosts(posts, "top").map((one) => one.view.rockets.count), [64, 41, 10, 10]);
-  assert.deepEqual(sortPosts(posts, "top").slice(2).map((one) => one.view.id), ["a:5000:1:0:0", "a:4998:1:0:0"]);
-  assert.equal(sortPosts(posts, "latest"), posts);
 });
 
 test("the rail: the most traded coins on Launches, most trades first, at most four, none without a trade", () => {

@@ -174,14 +174,6 @@ function callMultiple(sale: FeedItemPresale | null): number | null {
   return decimal(market?.multiple);
 }
 
-/** Desktop's Sort: Latest keeps timestamp order; Top puts the most rockets first, keeping the order among equals. */
-export function sortPosts(posts: readonly HomePost[], sort: "latest" | "top"): readonly HomePost[] {
-  if (sort === "latest") return posts;
-  return posts.map((post, index) => ({ post, index }))
-    .sort((a, b) => b.post.view.rockets.count - a.post.view.rockets.count || a.index - b.index)
-    .map(({ post }) => post);
-}
-
 /** Collapse only adjacent automatic trades in the selected order, across page boundaries. */
 export function groupTrades(posts: readonly HomePost[], expanded: ReadonlySet<string>): PostView[] {
   const rows: PostView[] = [];

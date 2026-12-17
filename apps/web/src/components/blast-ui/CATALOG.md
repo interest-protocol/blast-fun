@@ -1778,13 +1778,13 @@ One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live 
 
 [blocks/home/posts/PostsPanel.tsx](blocks/home/posts/PostsPanel.tsx) · examples [blocks/home/posts/PostsPanel.example.tsx](blocks/home/posts/PostsPanel.example.tsx) · `/dev/ui#blocks/home/posts/PostsPanel`
 
-The Theses tab's panel.
+The Theses tab's panel, newest first.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `posts-panel-desktop` | Theses tab (board) | desktop |
 | `posts-panel-desktop-feed` | Theses feed: trades, a call, missing figures | desktop |
-| `posts-panel-desktop-top` | Sorted by Top | desktop |
+| `posts-panel-desktop-top` | Wide desktop: the feed fills beside the rail | desktop |
 | `posts-panel-desktop-new` | Two new theses waiting (the pill shows them) | desktop |
 | `posts-panel-desktop-loading` | First page loading | desktop |
 | `posts-panel-desktop-empty` | No theses, no most traded | desktop |
