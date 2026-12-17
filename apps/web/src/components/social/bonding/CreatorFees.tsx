@@ -1,7 +1,6 @@
 "use client";
 
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -17,13 +16,9 @@ import type { FeeUnits } from "#web/components/launchpad/fees/FeesView.tsx";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { ClaimButton, useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { claimPathSupports, creatorCapsClaimTarget, launchClaimTarget } from "#web/components/social/claim/claims.ts";
-import { fetchCreatorCapsEligibility } from "#web/components/social/claim/creator-caps-client.ts";
 import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { gatedFetch } from "#web/lib/api-gate-client.ts";
-import { unwrapApiResult } from "#web/lib/query/client.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useCreatorRewards, TRADE_REFRESH_MS, FEE_FALLBACK_MS } from "./creator-rewards.ts";
@@ -33,7 +28,7 @@ import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
-import { CreatorLinksEditor } from "./CreatorLinks.tsx";
+import { CreatorLinksEditor, creatorCapsEligibilityQuery, curveFeeCapOwnerQuery } from "./CreatorLinks.tsx";
 
 const EditCoin = lazy(() => import("./EditCoin.tsx").then(({ EditCoin }) => ({ default: EditCoin })));
 
@@ -49,19 +44,7 @@ function ClaimRights({ launch }: Readonly<{ launch: Launch }>) {
   const router = useRouter();
   const runShellAction = useShellActions();
   const path = useShellClaimPath();
-  const getAccessToken = viewer.getAccessToken ?? noToken;
-  const eligibility = useQuery({
-    queryKey: queryKeys.me.creatorCaps(walletIdentityScope(viewer), launch.launchId),
-    queryFn: async ({ signal }) => {
-      const result = await fetchCreatorCapsEligibility({ getAccessToken, signal }, launch.launchId);
-      if (result.status === "refused" && result.code === "blast_wallet_missing" && result.reasons?.includes("creator_recipient_verified")) return null;
-      return unwrapApiResult(result);
-    },
-    retry: false,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  }, client);
+  const eligibility = useQuery({ ...creatorCapsEligibilityQuery(viewer, launch.launchId), refetchOnMount: "always" }, client);
   const claims = useToastedClaims(path, { onSettled: () => router.refresh() });
 
   if (!eligibility.isSuccess) return null;
@@ -84,13 +67,7 @@ function OwnedFees({ capId, ...fees }: Withdrawal & Readonly<{ capId: string }>)
   const wallet = useQuery(walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken), client);
   const address = wallet.isSuccess && wallet.data.address ? normalizeSuiAddress(wallet.data.address) : null;
   const owner = useQuery({
-    queryKey: [...queryKeys.public, "curve-fee-cap-owner", capId],
-    queryFn: async ({ signal }) => {
-      const response = await gatedFetch(`/api/launchpad/creator-caps/${capId}`, { signal });
-      if (!response.ok) throw new Error("Creator cap unavailable");
-      const { owner }: { owner?: unknown } = await response.json();
-      return typeof owner === "string" && SUI_OBJECT_ID_PATTERN.test(owner) ? owner : null;
-    },
+    ...curveFeeCapOwnerQuery(capId),
     enabled: !!address && fees.visible,
     staleTime: TRADE_REFRESH_MS,
     refetchInterval: (query) => fees.visible && (query.state.status === "error" || query.state.data === address) ? pollInterval(FEE_FALLBACK_MS, query) : false,
@@ -132,7 +109,7 @@ function WithdrawFees({ launch, units, curve, pool, refresh }: Withdrawal) {
   </div>;
 }
 
-function CreatorHeading({ launch, units, metadataCapId, visible, setup }: FeePanel & { visible: boolean }) {
+function CreatorHeading({ launch, units, metadataCapId, visible, setup, recipientPending, capId }: FeePanel & { visible: boolean }) {
   const viewer = useSocialViewer();
   const active = viewer.signedIn && !viewer.sessionPending;
   return <div className={styles.creatorTitle}>
@@ -142,7 +119,7 @@ function CreatorHeading({ launch, units, metadataCapId, visible, setup }: FeePan
         <EditCoin key={walletIdentityScope(viewer) + metadataCapId} setup={setup} visible={visible} symbol={units.symbol}
           target={{ launchId: launch.launchId, capId: metadataCapId, coinType: units.coinType }} />
       </Suspense>}
-      <CreatorLinksEditor key={walletIdentityScope(viewer)} launchId={launch.launchId} visible={visible} />
+      <CreatorLinksEditor key={walletIdentityScope(viewer)} launchId={launch.launchId} visible={visible} recipientPending={recipientPending} capId={capId} />
     </span>}
   </div>;
 }

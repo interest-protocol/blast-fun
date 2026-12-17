@@ -278,12 +278,17 @@ test("the creator, and only the creator, edits the coin's links from the card", 
   const client = createTestQueryClient();
   let refreshed = 0;
   const saved: unknown[] = [];
+  const linkGates: (string | null)[] = [];
+  let linkReads = 0;
   let links = { launch_id: launchId, site: "https://x69.example", x_handle: "x69", telegram: "", docs_url: "", audit_url: "" };
   t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
     const path = new URL(input, "http://localhost").pathname;
     const account = new Headers(init.headers).get("authorization");
-    if (path !== "/api/social/me/creator-links") return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    if (path === "/api/social/me/creator-caps") linkGates.push(account);
     if (account !== "Bearer recipient") return Response.json({ error: { code: "not_creator_recipient" } }, { status: 403 });
+    if (path === "/api/social/me/creator-caps") return Response.json({ launch_id: launchId, claimant: capOwner });
+    if (path !== "/api/social/me/creator-links") return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    linkReads += init.method === "PUT" ? 0 : 1;
     if (init.method === "PUT") {
       const body = JSON.parse(String(init.body));
       saved.push(body);
@@ -320,6 +325,7 @@ test("the creator, and only the creator, edits the coin's links from the card", 
 
   await render("launcher");
   assert.equal(trigger(), null, "someone who can't claim sees no links editor");
+  assert.deepEqual([linkGates, linkReads], [["Bearer launcher"], 0], "only the card's claim check runs for them");
 
   await render("recipient");
   await waitFor(trigger, "the creator's links button");
