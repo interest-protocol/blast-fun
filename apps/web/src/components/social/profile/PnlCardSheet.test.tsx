@@ -82,7 +82,7 @@ test("sharing and cancellation always use the current card", async (t) => {
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); motion.all.length = 0; });
   await act(async () => root.render(<PnlCardSheet card={card} onClose={() => {}} />));
-  const share = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Share card")!;
+  const share = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Share")!;
   const status = container.querySelector('[role="status"]')!;
   await act(async () => share.click());
   assert.equal(share.disabled, true);

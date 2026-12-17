@@ -7,6 +7,11 @@ const LOGIN_PATH = "/_blast-dev-access";
 const ACCESS_COOKIE = "__Host-blast-dev-access";
 const ACCESS_SECONDS = 24 * 60 * 60;
 const MAX_FORM_BYTES = 1024;
+/**
+ * A PnL card its owner published to share (POST /api/social/me/pnl/card) and its image. X's crawler must read
+ * them for the post to show the card; they hold nothing the owner did not choose to make public.
+ */
+const PUBLISHED_CARD = /^\/card\/pnl\/[a-f0-9]{64}(?:\/image)?\/?$/;
 
 export function isDevSite(request: NextRequest): boolean {
   return requestHost(request)?.replace(/\.$/, "") === DEV_HOST;
@@ -24,6 +29,10 @@ export async function protectDevSite(
   }
   if (!password) {
     return preventCaching(new NextResponse(null, { status: 503 }));
+  }
+
+  if (PUBLISHED_CARD.test(pathname) && (request.method === "GET" || request.method === "HEAD")) {
+    return next(request);
   }
 
   if (pathname === LOGIN_PATH) {

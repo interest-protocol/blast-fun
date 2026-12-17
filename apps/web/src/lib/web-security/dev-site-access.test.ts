@@ -81,3 +81,14 @@ test("the cookie admits the browser for 24 hours without extending the deadline 
   assert.equal((await protectDevSite(devRequest("/", { headers }), password, next, now + 86_400)).status, 401);
   assert.equal((await protectDevSite(devRequest("/", { headers }), "rotated-password", next, now)).status, 401);
 });
+
+test("a published PnL card and its image open without the password so X can read them", async () => {
+  const id = "a".repeat(64);
+  for (const path of [`/card/pnl/${id}`, `/card/pnl/${id}?ref=nova`, `/card/pnl/${id}/image`]) {
+    assert.equal((await protectDevSite(devRequest(path), password, next, now)).headers.get("set-cookie"), "existing=1; Path=/", path);
+  }
+  for (const path of [`/card/pnl/${"a".repeat(63)}`, `/card/pnl/${id}/other`, "/card/pnl", `/card/x/${id}`]) {
+    assert.equal((await protectDevSite(devRequest(path), password, next, now)).status, 401, path);
+  }
+  assert.equal((await protectDevSite(devRequest(`/card/pnl/${id}`, { method: "POST" }), password, next, now)).status, 401);
+});
