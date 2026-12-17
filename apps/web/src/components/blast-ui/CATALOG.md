@@ -190,6 +190,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `coin-creator-icons` | Creator and claim | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `coin-sell-burn-icon` | Sell burn | both |
+| `replay-control-icons` | Replay controls | both |
 
 ### LinkWalletMenuItem
 
@@ -764,6 +765,16 @@ The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its 
 | `qbuy-disabled` | Desktop, disabled | desktop |
 | `qbuy-alone` | Buy (Posts), USDC, no coin, in a table dock | both |
 | `qbuy-coin-mark` | Thesis Buy with the coin's logo | both |
+
+### RangeSlider
+
+[kit/RangeSlider.tsx](kit/RangeSlider.tsx) · examples [kit/RangeSlider.example.tsx](kit/RangeSlider.example.tsx) · `/dev/ui#kit/RangeSlider`
+
+A native range input with the kit's track: ink fill up to the thumb, 44px tall hit area, visible focus.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `range-slider-replay` | Replay position (40%) | both |
 
 ### Seg
 
@@ -2262,6 +2273,20 @@ Keep the opener focused through the first code load.
 | --- | --- | --- |
 | `card-account` | Account card | both |
 | `card-coin` | Coin card | both |
+
+### PnlReplayCard
+
+[blocks/profile/PnlReplayCard.tsx](blocks/profile/PnlReplayCard.tsx) · examples [blocks/profile/PnlReplayCard.example.tsx](blocks/profile/PnlReplayCard.example.tsx) · `/dev/ui#blocks/profile/PnlReplayCard`
+
+The replay: the line draws from the first trade to now, each buy and sell lands as the head passes it, and the PnL follows the line until it settles on the exact figure.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `replay-trade-gain` | Trade replay, open in profit | both |
+| `replay-trade-loss` | Trade replay, closed at a loss | both |
+| `replay-portfolio-approx` | Portfolio replay, approximate total | both |
+| `replay-art-midway` | One frame, part way (the head mid-line) | both |
+| `replay-final-frame` | Final frame (Reduce Motion, PNG) | both |
 
 ### PositionCards
 

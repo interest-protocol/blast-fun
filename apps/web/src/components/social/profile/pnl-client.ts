@@ -1,4 +1,4 @@
-import { periodPnlEstimateSchema, periodPnlSchema, SOCIAL_PNL_PATH, socialPublicPnlPath, socialPnlSchema, portfolioPnlSchema, walletPnlSchema, type SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { periodPnlEstimateSchema, periodPnlSchema, pnlReplaySchema, type PnlReplayRange, SOCIAL_PNL_PATH, socialPublicPnlPath, socialPnlSchema, portfolioPnlSchema, walletPnlSchema, type SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { callSocialApi, parseSocialResponse, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
 
 export function isSocialPnl(value: unknown): value is SocialPnl {
@@ -32,6 +32,12 @@ const periodWithEstimateSchema = periodPnlSchema.extend({ estimate: periodPnlEst
 
 export function fetchPeriodPnl(options: SocialApiOptions, period: "1w" | "1m") {
   return scopedPnl(options, SOCIAL_PNL_PATH + "?period=" + period + "&estimate=1", periodWithEstimateSchema.refine(p => p.period === period));
+}
+
+/** What the PnL card replays: the portfolio over a range, or one coin from its first buy. Owner-only. */
+export function fetchPnlReplay(options: SocialApiOptions, scope: Readonly<{ range: PnlReplayRange } | { coin: string }>) {
+  const query = "range" in scope ? new URLSearchParams({ replay: scope.range }) : new URLSearchParams({ replay: "coin", coin: scope.coin });
+  return callSocialApi(options, SOCIAL_PNL_PATH + "?" + query, { method: "GET" }, pnlReplaySchema);
 }
 
 export function fetchWalletPnl(options: SocialApiOptions, address: string) {

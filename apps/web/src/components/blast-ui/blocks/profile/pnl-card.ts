@@ -31,7 +31,7 @@ const widths: Record<string, number> = {
   "8": .602, "9": .606, "+": .638, "−": .638, "-": .638, "%": .978, ".": .226, ",": .226, "$": .645,
 };
 
-function width(text: string) {
+export function width(text: string) {
   return [...text].reduce((sum, c) => sum + (widths[c] ?? .6), 0);
 }
 

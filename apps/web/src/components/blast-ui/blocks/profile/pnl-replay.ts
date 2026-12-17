@@ -1,0 +1,115 @@
+import { shortDollars } from "@blast/core/web/format.ts";
+import { pnlFigure } from "./pnl-model.ts";
+
+/**
+ * A replayed PnL card: one trade (the line is the coin's market cap) or the whole portfolio (the line is the
+ * trading PnL itself). `pnl[i]` is the profit at `line[i].at`; the last entry is the exact server figure.
+ */
+export type ReplayPoint = Readonly<{ at: number; value: number; pnl: number; pct: number | null }>;
+export type ReplayMark = Readonly<{ at: number; side: "buy" | "sell"; icon?: string | null; symbol?: string }>;
+export type PnlReplay = Readonly<{
+  kind: "trade" | "portfolio";
+  callsign: string;
+  avatar?: string | null;
+  /** "Open", "Closed", "7 days"… the chip under the callsign. */
+  status: string;
+  endMs: number;
+  coin?: Readonly<{ symbol: string; icon?: string | null }>;
+  line: readonly ReplayPoint[];
+  marks: readonly ReplayMark[];
+  /** The exact closing figures, shown once the replay reaches the end. */
+  total: string;
+  returnText: string | null;
+  facts: readonly (readonly [label: string, value: string])[];
+  /** Some coins could not be valued: the total reads "≈". */
+  approximate?: boolean;
+}>;
+
+export type ReplayFrame = Readonly<{
+  /** 0…1 across the line, by time. */
+  x: number;
+  value: number;
+  pnl: string;
+  tone: "up" | "down" | null;
+  pct: string | null;
+  tag: string;
+  /** Marks the head has passed. */
+  shown: number;
+}>;
+
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+export function signedPct(value: number) {
+  const rounded = Math.abs(value) >= 100 ? Math.round(value) : Math.round(value * 10) / 10;
+  return (rounded > 0 ? "+" : rounded < 0 ? "−" : "") + Math.abs(rounded).toLocaleString("en-US") + "%";
+}
+
+/** Where the head is at `progress` (0…1 of the replay time), and the figures it reads there. */
+export function replayFrame(replay: PnlReplay, progress: number): ReplayFrame {
+  const { line } = replay;
+  const first = line[0]!;
+  const last = line.at(-1)!;
+  const span = Math.max(1, last.at - first.at);
+  const end = progress >= 1;
+  const at = lerp(first.at, last.at, Math.min(1, Math.max(0, progress)));
+  let i = 0;
+  while (i < line.length - 2 && line[i + 1]!.at <= at) i++;
+  const a = line[i]!;
+  const b = line[Math.min(i + 1, line.length - 1)]!;
+  const k = b.at === a.at ? 1 : Math.min(1, Math.max(0, (at - a.at) / (b.at - a.at)));
+  const value = lerp(a.value, b.value, k);
+  const profit = lerp(a.pnl, b.pnl, k);
+  const pct = a.pct === null || b.pct === null ? null : lerp(a.pct, b.pct, k);
+  const figure = end ? pnlFigure(replay.total) : pnlFigure(profit.toFixed(2));
+  const approx = replay.approximate ? "≈\u00a0" : "";
+  return {
+    x: (at - first.at) / span,
+    value,
+    pnl: approx + figure.text,
+    tone: figure.tone,
+    pct: end ? replay.returnText : pct === null ? null : signedPct(pct),
+    tag: replay.kind === "trade" ? shortDollars(value) : approx + pnlFigure(value.toFixed(2), false, true).text,
+    shown: replay.marks.filter(mark => mark.at <= at).length,
+  };
+}
+
+/** The line's own value at a time, for placing a mark on it. */
+export function valueAt(line: readonly ReplayPoint[], at: number) {
+  let i = 0;
+  while (i < line.length - 2 && line[i + 1]!.at <= at) i++;
+  const a = line[i]!;
+  const b = line[Math.min(i + 1, line.length - 1)]!;
+  const k = b.at === a.at ? 1 : Math.min(1, Math.max(0, (at - a.at) / (b.at - a.at)));
+  return lerp(a.value, b.value, k);
+}
+
+export type ReplayTrade = Readonly<{ at: number; side: "buy" | "sell"; usd: number }>;
+
+/**
+ * One coin's position along its market-cap line. A buy of $u at market cap M takes u / M of the supply, so the
+ * holding's worth at any later cap is that share times the cap: no token amounts or decimals are needed.
+ */
+export function tradeLine(caps: readonly Readonly<{ at: number; value: number }>[], trades: readonly ReplayTrade[]) {
+  const times = [...new Set([...caps.map(c => c.at), ...trades.map(t => t.at)])].sort((a, b) => a - b);
+  const capAt = (at: number) => valueAt(caps.map(c => ({ ...c, pnl: 0, pct: null })), at);
+  const queue = [...trades].sort((a, b) => a.at - b.at);
+  let share = 0, basis = 0, realized = 0, invested = 0, bought = 0;
+  const line: ReplayPoint[] = [];
+  for (const at of times.filter(t => t >= (queue[0]?.at ?? 0))) {
+    const value = capAt(at);
+    while (queue[0] && queue[0].at <= at) {
+      const trade = queue.shift()!;
+      const cap = capAt(trade.at);
+      if (trade.side === "buy") { share += trade.usd / cap; basis += trade.usd; invested += trade.usd; bought += trade.usd / cap; }
+      else if (share > 0) {
+        const part = Math.min(1, trade.usd / (share * cap));
+        realized += trade.usd - basis * part;
+        basis *= 1 - part;
+        share *= 1 - part;
+      }
+    }
+    const pnl = realized + share * value - basis;
+    line.push({ at, value, pnl, pct: invested ? pnl / invested * 100 : null });
+  }
+  return { line, invested, averageEntry: bought ? invested / bought : null };
+}
