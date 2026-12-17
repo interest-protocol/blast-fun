@@ -3,7 +3,7 @@ import { collectLocks } from "./vesting.ts";
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
-import { addDay, collect, market, type Identity, type Feed, type Tx } from "./collect.ts";
+import { addBurnTotal, addDay, collect, market, type Identity, type Feed, type Tx } from "./collect.ts";
 import { current, type Post, type QueuedPost, type State } from "./events.ts";
 import { choose } from "./message.ts";
 import type { Result } from "./delivery.ts";
@@ -16,7 +16,7 @@ type Cursor = {
 };
 type Claim = { id: string; posts: Post[]; attempts: number };
 
-async function reserve(tx: Tx, feed: Feed, cursor: Cursor, now: number, locks: boolean): Promise<Claim | undefined> {
+async function reserve(tx: Tx, feed: Feed, cursor: Cursor, now: number, locks: boolean, launchpad: string): Promise<Claim | undefined> {
   if (Number(cursor.next_send_ms) > now) return;
   // Do not touch the restricted view if vesting is off or its collection failed.
   const active = locks ? `EXISTS (
@@ -49,6 +49,7 @@ async function reserve(tx: Tx, feed: Feed, cursor: Cursor, now: number, locks: b
   const posts = choose(ready, now, cursor.trade_sends.map(Number));
   if (!posts.length) return;
   if (posts.length === 1) await addDay(tx, posts[0]);
+  if (posts.length === 1) await addBurnTotal(tx, posts[0], launchpad);
   const id = randomUUID();
   const updated = await tx.write<{ attempts: number }>("telegram_posts", `UPDATE telegram_posts SET
     status='sending',claim=$3,claimed_ms=$4,attempts=attempts+1
@@ -78,7 +79,7 @@ export function prepare(pool: Pool, config: Config, now: number, locks = false) 
     if (start !== end) await tx.write("telegram_feeds",
       "UPDATE telegram_feeds SET checkpoint=$2,checkpoint_ms=$3 WHERE feed=$1",
       [feed, end, caughtUp ? cut.ms : cursor.checkpoint_ms]);
-    const claim = caughtUp && !cursor.paused ? await reserve(tx, feed, cursor, now, locks) : undefined;
+    const claim = caughtUp && !cursor.paused ? await reserve(tx, feed, cursor, now, locks, config.launchpad) : undefined;
     return { queued, claim, caughtUp, paused: cursor.paused, lag: now - cut.ms };
   }, { isolationLevel: "REPEATABLE READ", retry: true, label: "telegram.prepare" });
 }

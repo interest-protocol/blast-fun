@@ -587,3 +587,16 @@ test("burns reach both bots, expire with nothing to show and render as a looping
   assert.notDeepEqual(overlay(post, "burn"), overlay(bigger, "burn"));
   assert.notDeepEqual(overlay(post, "burn", undefined, true), overlay(post, "burn"));
 });
+
+test("a burn message shows the launch's running total once it exceeds this burn", async () => {
+  const [post] = project([burnSale()], new Map());
+  const later = { ...post, burn: { ...post.burn!, total: "7200000000000000" } };
+  assert.match(message([later], now).text, /7\.2M[^\n]* burned in total/);
+  // The first burn of a coin, a missing total and a bogus total add nothing.
+  for (const total of [undefined, "1500000000000000", "100", "-1", "1.5"]) {
+    assert.doesNotMatch(message([{ ...post, burn: { ...post.burn!, total } }], now).text, /in total/);
+  }
+  // The card keeps showing only this burn.
+  const { overlay } = await import("./overlay.ts");
+  assert.deepEqual(overlay(later, "burn"), overlay(post, "burn"));
+});
