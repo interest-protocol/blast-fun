@@ -52,15 +52,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
   const [sending, setSending] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Once shown, the picker stays (a reload shows its skeleton), so the sheet never flips back to the button.
-  const [picking, setPicking] = useState(false);
-  // No known app, or it is not installed here (or the wallet list failed): any wallet that holds the signer's address
-  // signs. The Blast wallet needs none. A wallet that registers mid-signature leaves the sheet as it is.
-  const wantsPicker = !signer.blast && (!signer.app || (!pending && wallets !== null && !known));
-  // Only an app wallet waits for this browser's wallet list.
-  const findingWallets = !signer.blast && wallets === null;
-  if (wantsPicker && !picking) setPicking(true);
-  const pickApp = picking || wantsPicker;
+  const { pickApp, findingWallets, offerEveryWallet } = useAppPicker(signer, known, wallets, pending);
   const busyLabel = sending ? sendingLabel(closesAccount) : undefined;
   useEffect(() => () => {
     if (attempt.current && !attempt.current.sending) attempt.current.cancelled = true;
@@ -95,8 +87,8 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       return;
     }
     setError(failure);
-    // The known app may no longer hold the address: offer every wallet. The Blast wallet keeps its button to retry.
-    if (!choice && !signer.blast) setPicking(true);
+    // The known app may no longer hold the address: offer every wallet.
+    if (!choice) offerEveryWallet();
   }
 
   return (
@@ -131,7 +123,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
           <Button
             disabled={findingWallets}
             loading={pending}
-            loadingLabel={busyLabel ?? (signer.blast ? sendingLabel(closesAccount) : `Confirm in ${signer.name}`)}
+            loadingLabel={busyLabel ?? signingLabel(signer, closesAccount)}
             onClick={() => void confirm()}
             size="lg"
             variant="danger"
@@ -142,6 +134,29 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       </SheetCta>
     </Sheet>
   );
+}
+
+/**
+ * Whether the trader picks the app that holds the signer: its app is unknown, or not installed here (or the wallet
+ * list failed). Once shown, the picker stays (a reload shows its skeleton), so the sheet never flips back to the
+ * button; a wallet that registers mid-signature leaves the sheet as it is. The Blast wallet needs no app.
+ */
+function useAppPicker(signer: UnlinkSigner, known: LinkWalletChoice | undefined, wallets: LinkWallets, pending: boolean) {
+  const [picking, setPicking] = useState(false);
+  const appWallet = !signer.blast;
+  const wantsPicker = appWallet && (!signer.app || (!pending && wallets !== null && !known));
+  if (wantsPicker && !picking) setPicking(true);
+  return {
+    pickApp: appWallet && (picking || wantsPicker),
+    // Only an app wallet waits for this browser's wallet list.
+    findingWallets: appWallet && wallets === null,
+    /** After a failed signature with the known app; the Blast wallet keeps its button to retry. */
+    offerEveryWallet: () => { if (appWallet) setPicking(true); },
+  };
+}
+
+function signingLabel(signer: UnlinkSigner, closesAccount: boolean): string {
+  return signer.blast ? sendingLabel(closesAccount) : `Confirm in ${signer.name}`;
 }
 
 function UnlinkWalletHeading({
