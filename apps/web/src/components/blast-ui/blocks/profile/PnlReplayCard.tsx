@@ -197,8 +197,8 @@ export function PnlReplayArt({ replay, progress, fontData, burst }: Readonly<{ r
     fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={pnlPaint.ink} role="img"
     aria-label={`@${replay.callsign} ${replay.coin ? "$" + replay.coin.symbol : "portfolio"} PnL ${frame.pnl}${frame.pct ? ", " + frame.pct : ""}`}>
     <defs>
-      {/* The PNG embeds its fonts: an SVG drawn into a canvas loads nothing. */}
-      {fontData ? <style>{fontCss(fontData)}</style> : null}
+      {/* The PNG and video embed their fonts: an SVG drawn into a canvas loads nothing, and no page class reaches it. */}
+      {fontData ? <style>{fontCss(fontData) + "text{font-variant-numeric:tabular-nums}"}</style> : null}
       <clipPath id={ids.avatar}><circle cx="40" cy="44" r="20" /></clipPath>
       <clipPath id={ids.coin}><circle cx="326" cy="44" r="14" /></clipPath>
       <pattern id={id + "d"} width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".9" fill={pnlPaint.ink} fillOpacity=".07" /></pattern>

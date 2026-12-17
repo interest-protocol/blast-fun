@@ -18,23 +18,37 @@ import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
 const FAILED = "Card could not render. Try again.";
 
-function CardActions({ image, filename, sharing, status, share, shareOnX, retry }: Readonly<{
-  image: { url: string; file: File } | null; filename: string; sharing: boolean; status: string;
+const MAKING = "Making your replay video";
+
+/** Download and Share hand on the replay video once it is recorded; the PNG when there is no video. */
+function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardImage; recording: boolean; sharing: boolean; share: () => void }>) {
+  if (recording) return <>
+    <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Download</LoadingIndicator></KitButton>
+    <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Share</LoadingIndicator></KitButton>
+  </>;
+  const canShare = typeof navigator !== "undefined" && navigator.canShare?.({ files: [file.file] });
+  return <>
+    <a className="btn btn-line" download={file.file.name} href={file.url}>Download</a>
+    {canShare ? <KitButton variant="line" disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share</LoadingIndicator> : "Share"}</KitButton> : null}
+  </>;
+}
+
+function CardActions({ image, video, recording, sharing, status, share, shareOnX, retry }: Readonly<{
+  image: CardImage | null; video: CardImage | null; recording: boolean; sharing: boolean; status: string;
   share: () => void; shareOnX: () => void; retry: () => void;
 }>) {
   return <SheetCta className={styles.pnlCardActions}>
     {image ? <>
       <KitButton variant="primary" disabled={sharing} onClick={shareOnX}>{sharing ? <LoadingIndicator label="Preparing your card link">Share on X</LoadingIndicator> : "Share on X"}</KitButton>
-      <a className="btn btn-line" download={filename} href={image.url}>Download PNG</a>
-      {typeof navigator !== "undefined" && navigator.canShare?.({ files: [image.file] }) ? <KitButton variant="line" disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share card</LoadingIndicator> : "Share card"}</KitButton> : null}
+      <SaveActions file={video ?? image} recording={recording} sharing={sharing} share={share} />
     </> : status === FAILED ? <KitButton variant="line" onClick={retry}>Retry card</KitButton> : null}
   </SheetCta>;
 }
 
 function CardPreview({ card, failed, image, replay }: Readonly<{ card: PnlCard; failed: boolean; image: CardImage | null; replay: PnlReplay | null | undefined }>) {
   // The replay plays at once; the PNG it shares renders behind it from the last frame.
-  if (replay) return <PnlReplayCard replay={replay} />;
-  if (replay === undefined) return <div aria-busy className={styles.pnlReplaySlot}><SkeletonBox className={styles.pnlCardSkeleton} /><PendingStatus label="Loading your trades" /></div>;
+  if (replay) return <div className={styles.pnlReplayFit}><PnlReplayCard replay={replay} /></div>;
+  if (replay === undefined) return <div className={styles.pnlReplayFit}><div aria-busy className={styles.pnlReplaySlot}><SkeletonBox className={styles.pnlCardSkeleton} /><PendingStatus label="Loading your trades" /></div></div>;
   return <div aria-busy={!image && !failed} className={styles.pnlCardCanvas}>
     {image ? <Image alt={pnlCardDescription(card)} className={styles.pnlCardPreview} height={SHARE_H} src={image.url} unoptimized width={SHARE_W} /> : failed ? null : <><SkeletonBox className={styles.pnlCardSkeleton} /><PendingStatus label="Creating PnL card" /></>}
   </div>;
@@ -64,18 +78,19 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
   }
 
   const replay = usePnlReplay(card);
-  const { image, failed, stage } = usePnlCardImage(card, replay, filename + "#" + attempt, filename);
+  const { image, failed, stage, video, recording } = usePnlCardImage(card, replay, filename + "#" + attempt, filename);
   const status = failed ? FAILED : image ? note : "Creating PnL card…";
 
   async function share() {
-    if (!image || sharing) return;
+    const file = video ?? image;
+    if (!file || sharing) return;
     setSharing(true);
     setStatus("");
     try {
-      await navigator.share({ files: [image.file], title: "My Blast PnL", url: new URL(referralPath(card.callsign), window.location.origin).href });
+      await navigator.share({ files: [file.file], title: "My Blast PnL", url: new URL(referralPath(card.callsign), window.location.origin).href });
       setStatus("Card shared.");
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) setStatus("Sharing unavailable. Download the PNG instead.");
+      if (!(error instanceof DOMException && error.name === "AbortError")) setStatus("Sharing unavailable. Download the card instead.");
     }
     setSharing(false);
   }
@@ -94,15 +109,17 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
 
   return <Sheet hasCta labelledBy={heading} onClosed={onClose} onRequestClose={close} open={open}>
     <SheetClose onClick={close} />
-    <SheetHeading id={heading} title="Your PnL card" lead={<span className={styles.pnlCardLabel}>{cardLabel(card)}</span>} />
-    <p className={styles.pnlNote}>Share on X creates a public card link. Your portfolio settings stay the same.</p>
+    {/* The replay names its own scope (Portfolio · All time, $COIN · Open), so the lead only heads the still card. */}
+    <SheetHeading id={heading} title="Your PnL card" lead={replay ? undefined : <span className={styles.pnlCardLabel}>{cardLabel(card)}</span>} />
     <CardPreview card={card} failed={failed} image={image} replay={replay} />
     {stage}
-    {card.returnText ? <p className={styles.pnlNote}>
-      {card.days ? "Return on opening value plus purchases." : "Return on total purchases."}
-      {card.values?.length ? " Line shows trading PnL over the selected period." : null}
-    </p> : null}
+    {/* Below the card, so the whole replay and its controls fit one short phone screen. */}
+    <p className={styles.pnlNote}>
+      {card.returnText ? card.days ? "Return on opening value plus purchases. " : "Return on total purchases. " : null}
+      {card.values?.length ? "Line shows trading PnL over the selected period. " : null}
+      {video || recording ? "Download and Share give you the replay as a video. " : null}Share on X creates a public card link. Your portfolio settings stay the same.
+    </p>
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === "Creating PnL card…" || sharing ? <span className="sr">{status}</span> : status}</p>
-    <CardActions filename={filename} image={image} retry={() => { setStatus(""); setAttempt(attempt + 1); }} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} status={status} />
+    <CardActions image={image} video={video} recording={recording} retry={() => { setStatus(""); setAttempt(attempt + 1); }} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} status={status} />
   </Sheet>;
 }
