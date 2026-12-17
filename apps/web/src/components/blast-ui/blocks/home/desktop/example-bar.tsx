@@ -12,7 +12,7 @@ import { headerChange, headerDollars } from "../../../header-figures.ts";
 import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import { DesktopWalletExample, type DesktopWalletExampleState } from "./DesktopHeader.example.client.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
-import { ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
+import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
 import { DesktopCorner } from "./DesktopCorner.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
 import { DesktopHotkeys } from "./DesktopHotkeys.tsx";
@@ -31,9 +31,8 @@ import type { QuickPreset } from "../quick-preset.ts";
 import type { WalletTab } from "../wallet/wallet-icons.tsx";
 import { WalletPanelExample } from "../wallet/example-wallet.tsx";
 
-/** The board's account menu, top to bottom; Log out follows the line. */
+/** The board's account menu below the identity row (which links to the profile); Log out follows the line. */
 export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
-  { label: "Profile", href: "#profile", icon: <ProfileIcon /> },
   { label: "Settings", href: "#settings", icon: <SettingsIcon /> },
 ];
 
@@ -213,6 +212,7 @@ export function HeaderExample({ buy = BOARD_BUY, hint = null, who = "ready", men
       <DesktopHeader buy={shownBuy} hint={hint} money={who === "loading" ? null : money} onSignIn={() => undefined}
         account={signedIn ? {
           menu: ACCOUNT_MENU,
+          profileHref: "#profile",
           avatar: "/blast-star-eyes-logo.png",
           viewer: { accountId: "kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: "/blast-star-eyes-logo.png", verified: true },
           onQuickBuySettings: () => setOpen("preset"),

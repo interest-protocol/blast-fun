@@ -85,7 +85,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
   return (
     <DesktopHeader
       account={signedIn ? {
-        viewer: avatar.viewer, avatar: avatar.src, avatarCard: avatar.card, menu: shellAccountMenu(profileHref),
+        viewer: avatar.viewer, avatar: avatar.src, avatarCard: avatar.card, menu: shellAccountMenu(profileHref), profileHref,
         onMenuOpenChange: (open) => {
           if (open) {
             if (profileHref) warmProfile();

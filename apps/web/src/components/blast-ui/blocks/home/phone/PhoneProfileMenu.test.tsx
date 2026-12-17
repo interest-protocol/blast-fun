@@ -120,3 +120,13 @@ test("the bottom menu describes the signed-in viewer once and hides it on sign-o
   assert.doesNotMatch(guest.menu.textContent ?? "", /@kai/);
   await act(async () => guest.root.unmount());
 });
+
+test("the identity row is the way to the profile, so no Profile row repeats it", async () => {
+  const viewer = { accountId: "kai", callsign: "kai", displayName: "Kai Moreno", avatarUrl: null, verified: false };
+  const { menu, root } = await open({ viewer });
+  const identity = menu.querySelector('[role="menuitem"][aria-label^="Your profile"]')!;
+  assert.equal(identity.getAttribute("href"), "/@kai");
+  assert.equal(identity.getAttribute("aria-label"), "Your profile, Kai Moreno, @kai");
+  assert.deepEqual(rows(menu).slice(1, 3), ["Leaderboard", "Vesting"]);
+  await act(async () => root.unmount());
+});

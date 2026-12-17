@@ -50,6 +50,8 @@ import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
 import { CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
+import { CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
+import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-orders.tsx";
 import { coinMarketFacts, windowPressure } from "#web/components/social/bonding/coin-market-facts.ts";
 import { PressureBar, ChartCard, CoinCapFigure, CoinPriceFigure, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
@@ -305,6 +307,7 @@ function PoolOverview({ coin, market, live, timing, tradeId, volume }: Readonly<
   });
   return <>
     <MarketOverview timing={timing} tradeId={tradeId} facts={facts} />
+    {phone && <CoinPositionSlot />}
     <PressureBar pressure={windowPressure(coin?.activity ?? null)} />
   </>;
 }
@@ -559,7 +562,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity, content, openin
   const read = usePresalePoolRead(pool);
   const uncharted = <EmptyState icon={<ChartLineIcon />} title="No price history for this pool yet">The chart starts with the first recorded swap.</EmptyState>;
   const frame = (chart: ReactNode) => (
-    <SaleChartCard content={content} market={market} move={extras.move} activity={activity} showCurrency={!poolKey || chart === uncharted}>
+    <SaleChartCard content={content} market={market} symbol={sale.symbol.replace(/^\$/, "")} move={extras.move} activity={activity} showCurrency={!poolKey || chart === uncharted}>
       {chart}
     </SaleChartCard>
   );
@@ -632,16 +635,16 @@ function presaleChange(market: HomeCoinMarket, move: PriceMove | null | undefine
 
 type SaleHeadline = ReturnType<typeof usePresaleHeadline>;
 
-function SaleChartCard({ market, move, activity, showCurrency, children, content }: Readonly<{
+function SaleChartCard({ market, symbol, move, activity, showCurrency, children, content }: Readonly<{
   content?: TerminalContent;
-  market: HomeCoinMarket; move?: PriceMove | null; activity: ReactNode; showCurrency: boolean; children: ReactNode;
+  market: HomeCoinMarket; symbol: string; move?: PriceMove | null; activity: ReactNode; showCurrency: boolean; children: ReactNode;
 }>) {
   const headline = usePresaleHeadline(market, move);
   const returns = {
     "1h": market.windows["1h"]?.change_bps, "6h": market.change_6h_bps,
     "24h": headline.dayMove?.bps, "7d": market.change_7d_bps, all: market.change_launch_bps,
   };
-  const price = <PresaleMarketPrice coinHeader={!!content} market={market} headline={headline} activity={activity} showCurrency={showCurrency} />;
+  const price = <PresaleMarketPrice coinHeader={!!content} market={market} symbol={symbol} headline={headline} activity={activity} showCurrency={showCurrency} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;
   if (content) return <CoinTerminal {...content} price={price} foot={foot} returns={returns} chart={children} />;
   return <div className={coinStyles.market} data-sale-market="">
@@ -651,9 +654,9 @@ function SaleChartCard({ market, move, activity, showCurrency, children, content
   </div>;
 }
 
-function PresaleMarketPrice({ market, headline, activity, showCurrency, coinHeader }: Readonly<{
+function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, coinHeader }: Readonly<{
   coinHeader: boolean;
-  market: HomeCoinMarket; headline: SaleHeadline; activity: ReactNode; showCurrency: boolean;
+  market: HomeCoinMarket; symbol: string; headline: SaleHeadline; activity: ReactNode; showCurrency: boolean;
 }>) {
   const { currency, live, last, prices, caps, leads, priceEmpty, change } = headline;
   const quoteSymbol = prices.usd ? undefined : market.quote.symbol;
@@ -673,7 +676,19 @@ function PresaleMarketPrice({ market, headline, activity, showCurrency, coinHead
     price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={tradeId} /> : NO_VALUE}
     reserve={held ? <CoinPriceFigure price={prices.price(last)} quoteSymbol={quoteSymbol} tradeId={null} /> : null}
     cap={cap} change={change}
-    holder={<HolderLine coinType={market.coin_type} capUsd={caps && shown ? caps.price(shown.price) : null} />} />;
+    holder={<SaleHolder market={market} symbol={symbol} capUsd={caps && shown ? caps.price(shown.price) : null} price={shown?.price} />} />;
+}
+
+/**
+ * The holder's line, and the live cap handed to the trade card's Limit and DCA with the wallet's open
+ * orders placed under the position, as on every coin page.
+ */
+function SaleHolder({ market, symbol, capUsd, price }: Readonly<{ market: HomeCoinMarket; symbol: string; capUsd: string | null; price: string | undefined }>) {
+  const units = { symbol, memeDecimals: market.decimals, quoteDecimals: market.quote.decimals, quoteSymbol: market.quote.symbol };
+  const quotePerToken = price == null ? null : poolPrices(market.decimals, market.quote.decimals).price(price);
+  const quoteUsd = useCoinPriceCurrency()?.rate ?? null;
+  const orders = useCoinOrdersLink({ coinType: market.coin_type, quoteType: market.quote.type, capUsd, quotePerToken, quoteUsd, units });
+  return <><HolderLine coinType={market.coin_type} capUsd={capUsd} />{orders}</>;
 }
 
 function presaleCap(caps: ReturnType<typeof usePresaleHeadline>["caps"], leads: boolean,

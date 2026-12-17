@@ -198,6 +198,22 @@ export const CloseIcon = (p: IconProps & Readonly<{ strokeWidth?: "2" | "2.2" }>
     <path d="M6 6l12 12M18 6 6 18" />
   </LineIcon>
 );
+/** Playback (the PnL replay): play, pause, and play again from the start. */
+export const PlayIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M8 5.5v13l10.5-6.5L8 5.5Z" fill="currentColor" />
+  </LineIcon>
+);
+export const PauseIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M8.5 5.5v13M15.5 5.5v13" />
+  </LineIcon>
+);
+export const ReplayIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" />
+  </LineIcon>
+);
 export const ExternalIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <path d="M7 17 17 7M9 7h8v8" />

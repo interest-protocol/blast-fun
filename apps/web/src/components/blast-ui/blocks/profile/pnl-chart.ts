@@ -17,7 +17,7 @@ export function executionSeries(asset: PnlAsset, period?: string, mark?: number)
 const round = (n: number) => Math.round(n * 100) / 100;
 
 // The supplied pnl_card.js curve. Its seeded samples are replaced by actual observations.
-function smooth(points: Point[]) {
+export function smooth(points: Point[]) {
   let d = "M" + points[0]!.join(" ");
   if (points.length === 2) return d + "L" + points[1]!.join(" ");
   for (let i = 0; i + 1 < points.length; i++) {
